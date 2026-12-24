@@ -1,183 +1,15 @@
-//! Frames in a function body (decision 0045): building a `DataFrame` from its columns, and
-//! reading a column, `df.price` or `df["price"]`, and the attributes `shape` and `columns`.
+//! Frames in a function body (decision 0045): reading a column, `df.price` or
+//! `df["price"]`, and the attributes `shape` and `columns`.
 //!
 //! A frame's type lists its columns, so every column name here is checked when compiling: a
 //! name the frame does not have is an error that lists the names it has.
 
 use super::calls::Arguments;
-use super::{Body, relations};
-use crate::frames::{COLUMN_TYPES, column_element, is_column};
+use super::{Body, pandas_names, relations};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
-    /// `DataFrame({"price": prices, "volume": volumes})`: a frame whose columns are the arrays,
-    /// which move into it, named by the keys, in the order written. The names are string
-    /// literals, since they become part of the frame's type. When the context expects a frame
-    /// with these columns, such as `trades: DataFrame[Trade] = DataFrame({...})`, the result
-    /// is that type, so its rows are that struct.
-    pub(super) fn frame_new(
-        &mut self,
-        node: NodeId,
-        arguments: &Arguments,
-        expected: Option<Type<'db>>,
-    ) -> Type<'db> {
-        let wanted = match expected.map(|ty| ty.kind(self.db)) {
-            Some(TypeKind::DataFrame { columns, .. }) => columns.clone(),
-            _ => Vec::new(),
-        };
-        let table = match (arguments.positional.as_slice(), arguments.keywords.len()) {
-            (&[table], 0) if self.tree.kind(table) == SyntaxKind::Dictionary => table,
-            (&[rows], 0) => return self.frame_from_rows(rows, expected),
-            _ => {
-                self.untyped(arguments);
-                return self.lowerer.error(
-                    node,
-                    "`DataFrame(...)` takes a dict of its columns or a list of its rows",
-                    "wrong arguments",
-                    Some(
-                        "for example `DataFrame({\"price\": prices, \"volume\": volumes})`, or \
-                         `DataFrame(trades)` with `trades: list[Trade]`",
-                    ),
-                );
-            }
-        };
-        let mut columns: Vec<Column<'db>> = Vec::new();
-        let mut complete = true;
-        let entries: Vec<NodeId> = self.tree.children_with(table, Role::Item).collect();
-        for entry in entries {
-            let column = self.frame_entry(entry, &wanted);
-            complete &= column.is_some();
-            let Some(column) = column else { continue };
-            if columns.iter().any(|earlier| earlier.name == column.name) {
-                let message = format!("the column `{}` is given twice", column.name);
-                self.lowerer.error(entry, &message, "a second time", None);
-                complete = false;
-            } else {
-                columns.push(column);
-            }
-        }
-        if !complete {
-            return self.lowerer.unknown();
-        }
-        if columns.is_empty() {
-            return self.lowerer.error(
-                table,
-                "a `DataFrame` needs at least one column",
-                "no columns",
-                None,
-            );
-        }
-        match expected {
-            Some(expected) if wanted == columns => expected,
-            _ => Type::new(self.db, TypeKind::DataFrame { columns, row: None }),
-        }
-    }
-
-    /// `DataFrame(rows)`: a frame with one row for each struct of the list `rows`, in order,
-    /// and one column for each field of the struct, which is the frame's schema. The list is
-    /// read, not moved: each field is copied into its column. The context's row struct gives
-    /// an empty list, `DataFrame([])`, its type.
-    fn frame_from_rows(&mut self, rows: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
-        let wanted = match expected.map(|ty| ty.kind(self.db)) {
-            Some(&TypeKind::DataFrame { row: Some(row), .. }) => {
-                Some(Type::new(self.db, TypeKind::List(row)))
-            }
-            _ => None,
-        };
-        let found = self.expression(rows, wanted);
-        match found.kind(self.db) {
-            &TypeKind::List(row) => self.lowerer.frame_of(rows, row),
-            _ if relations::is_open(self.db, found) => self.lowerer.unknown(),
-            _ => {
-                let message = format!(
-                    "`DataFrame(...)` takes a dict of its columns or a list of its rows, found \
-                     `{}`",
-                    self.show(found)
-                );
-                self.lowerer.error(
-                    rows,
-                    &message,
-                    "neither a dict of columns nor a list of rows",
-                    Some(
-                        "for example `DataFrame({\"price\": prices, \"volume\": volumes})`, or \
-                         `DataFrame(trades)` with `trades: list[Trade]`",
-                    ),
-                )
-            }
-        }
-    }
-
-    /// One `"name": values` entry of the dict a frame is built from: the column it gives, or
-    /// `None` after an error. `wanted` holds the columns the context expects, which give a
-    /// literal such as `Array([1, 2])` its element type.
-    fn frame_entry(&mut self, entry: NodeId, wanted: &[Column<'db>]) -> Option<Column<'db>> {
-        let key = self.tree.child(entry, Role::Key);
-        let value = self.tree.child(entry, Role::Value);
-        let (Some(key), Some(value)) = (key, value) else {
-            for child in self.tree.children(entry).collect::<Vec<_>>() {
-                self.expression(child, None);
-            }
-            self.lowerer.error(
-                entry,
-                "`**` cannot give the columns of a `DataFrame`",
-                "unpacks a dict",
-                Some("write each column: `DataFrame({\"price\": prices})`"),
-            );
-            return None;
-        };
-        let name = self.literal_text(key).map(str::to_owned);
-        if name.is_none() {
-            self.expression(key, None);
-            self.lowerer.error(
-                key,
-                "a column's name is written as a string literal",
-                "not a string literal",
-                Some(
-                    "a `DataFrame`'s type lists its columns, so each name must be known when \
-                     compiling",
-                ),
-            );
-        }
-        let context = name.as_ref().and_then(|name| {
-            let column = wanted.iter().find(|column| column.name == *name)?;
-            Some(self.column_type(column))
-        });
-        let mut found = self.expression(value, context);
-        // Values in another unit of the column's kind are converted, as when a column is
-        // assigned (decision 0100).
-        if let Some(wanted) = context
-            && self.quantity_parts(wanted).is_some()
-            && self.quantity_parts(found).is_some()
-        {
-            self.expect(value, wanted, found, "the column holds");
-            found = wanted;
-        }
-        self.consume(value, found);
-        let element = match column_element(self.db, found) {
-            Some(element) if is_column(self.db, element) => element,
-            _ if relations::is_open(self.db, found) => return None,
-            Some(element) => {
-                let message = format!(
-                    "a column of a `DataFrame` cannot hold `{}` yet",
-                    self.show(element)
-                );
-                self.lowerer
-                    .error(value, &message, "not a column yet", Some(COLUMN_TYPES));
-                return None;
-            }
-            _ => {
-                let message = format!(
-                    "a column is an array of rank 1, found `{}`",
-                    self.show(found)
-                );
-                self.lowerer.error(value, &message, "not a column", None);
-                return None;
-            }
-        };
-        name.map(|name| Column { name, element })
-    }
-
     /// `df.name` on a frame: the attribute `shape` or `columns`, or else the column of that
     /// name, as in pandas, where an attribute hides a column of the same name and
     /// `df["shape"]` still reaches it. `None` when `base` is not a frame.
@@ -396,7 +228,14 @@ impl<'db> Body<'db> {
             .map(|column| format!("`{}`", column.name))
             .collect();
         let message = format!("`{}` has no column `{name}`", self.show(base));
-        let hint = format!("its columns are {}", names.join(", "));
+        let hint = pandas_names::attribute_note(name)
+            .or_else(|| crate::astropy_names::table_attribute_note(name))
+            .map(str::to_owned)
+            .or_else(|| {
+                let has = |name: &str| columns.iter().any(|column| column.name == name);
+                crate::photutils_names::renamed_note(name, has)
+            })
+            .unwrap_or_else(|| format!("its columns are {}", names.join(", ")));
         self.lowerer
             .error(node, &message, "not a column", Some(&hint))
     }
@@ -419,6 +258,12 @@ impl<'db> Body<'db> {
         if let Some(frame) = self.schema_method(function, base, callee, arguments) {
             return frame;
         }
+        if let Some(nothing) = self.info_method(function, callee, arguments) {
+            return nothing;
+        }
+        if let Some(frame) = self.reshape_method(function, base, callee, arguments) {
+            return frame;
+        }
         if let Some(frame) = self.sort_method(function, base, callee, arguments) {
             return frame;
         }
@@ -431,11 +276,17 @@ impl<'db> Body<'db> {
         if let Some(frame) = self.describe_method(function, base, callee, arguments) {
             return frame;
         }
+        if let Some(frame) = self.whole_method(function, base, callee, arguments) {
+            return frame;
+        }
         if let Some(nothing) = self.csv_method(function, base, callee, arguments) {
             return nothing;
         }
         if let Some(nothing) = self.parquet_method(function, base, callee, arguments) {
             return nothing;
+        }
+        if let Some(result) = self.everyday_method(function, base, callee, arguments) {
+            return result;
         }
         let given = arguments.positional.len() + arguments.keywords.len();
         self.untyped(arguments);
@@ -462,12 +313,14 @@ impl<'db> Body<'db> {
                     function,
                     &message,
                     "not defined yet",
-                    Some(
+                    Some(pandas_names::method_note(callee).or_else(|| crate::astropy_names::table_method_note(callee)).unwrap_or(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
-                         `rename`, `sort_values`, `groupby(...).agg(...)`, `merge`, \
-                         `drop_duplicates`, `dropna`, `fillna` and `to_csv` today; the rest of \
-                         decision 0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
-                    ),
+                         `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, \
+                         `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` \
+                         and `to_csv`, and `sum`, `min`, `max`, `count`, `mean`, `var`, `std`, \
+                         `median` and `nunique` of every column, today; the rest of decision \
+                         0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
+                    )),
                 )
             }
         }

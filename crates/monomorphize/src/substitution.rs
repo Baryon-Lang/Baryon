@@ -147,6 +147,7 @@ impl<'db> Substitution<'_, 'db> {
                 item,
                 type_arguments,
                 callable,
+                captures,
             } => {
                 if type_arguments.is_empty() {
                     return ty;
@@ -155,6 +156,7 @@ impl<'db> Substitution<'_, 'db> {
                     item: *item,
                     type_arguments: list(type_arguments),
                     callable: self.ty(*callable),
+                    captures: list(captures),
                 }
             }
         };
@@ -184,7 +186,8 @@ impl<'db> Substitution<'_, 'db> {
             }
             Rvalue::Aggregate(ty, operands)
             | Rvalue::NewArray(ty, operands)
-            | Rvalue::ZeroedArray(ty, operands) => {
+            | Rvalue::ZeroedArray(ty, operands)
+            | Rvalue::Reshaped(ty, operands) => {
                 *ty = self.ty(*ty);
                 for operand in operands {
                     self.operand(operand);

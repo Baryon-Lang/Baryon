@@ -5,6 +5,7 @@
 //! which monomorphization adds once it knows the function (`monomorphize::extra_defaults`), so
 //! the call stays direct.
 
+use crate::passing::one_way;
 use types::{Declaration, Item, Mode, Type, TypeDb, TypeKind};
 
 /// The signature `function`, a function's own type, shows where `expected` is wanted, as
@@ -19,6 +20,7 @@ pub(crate) fn shown<'db>(
             item,
             type_arguments,
             callable,
+            ..
         } => fitting(db, expected, (*item, type_arguments, *callable)),
         _ => function,
     }
@@ -49,7 +51,7 @@ pub(crate) fn defaulted<'db>(
 }
 
 /// The signature a function's own type shows where `expected` is wanted: its whole signature,
-/// `callable`, or, when `expected` is a `Callable` that takes fewer parameters and every
+/// `callable`, without the parameters after `*`, which a call of a value cannot name; or, when `expected` is a `Callable` that takes fewer parameters and every
 /// parameter of `item` past them has a default, the signature cut to the `Callable`'s length.
 ///
 /// Not cut, so not fitting, when a parameter left out is `InOut`, whose change a caller could
@@ -78,6 +80,22 @@ fn fitting<'db>(
     let unpacked = wanted
         .iter()
         .any(|ty| matches!(ty.kind(db), TypeKind::Unpacked(_)));
+    let shortened = |length: usize| {
+        Type::new(
+            db,
+            TypeKind::Callable {
+                parameters: parameters[..length].to_vec(),
+                modes: modes[..length].to_vec(),
+                returns: *returns,
+            },
+        )
+    };
+    let by_position = parameters
+        .len()
+        .saturating_sub(one_way(db, item).count_by_name());
+    if by_position < parameters.len() && wanted.len() > by_position {
+        return shortened(by_position);
+    }
     if unpacked || !type_arguments.is_empty() || parameters.len() <= wanted.len() {
         return callable;
     }
@@ -92,13 +110,5 @@ fn fitting<'db>(
     {
         return callable;
     }
-    let length = wanted.len();
-    Type::new(
-        db,
-        TypeKind::Callable {
-            parameters: parameters[..length].to_vec(),
-            modes: modes[..length].to_vec(),
-            returns: *returns,
-        },
-    )
+    shortened(wanted.len())
 }

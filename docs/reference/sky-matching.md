@@ -13,12 +13,12 @@ from astrobaryon.coordinates import SkyCoord
 
 def main() -> Raises[None, ValueError | IndexError]:
     catalog = SkyCoord(
-        ra=Array([83.8221, 83.8186, 83.8259, 83.8105, 83.8330, 83.8015]) * u.deg,
-        dec=Array([-5.3911, -5.3897, -5.3870, -5.3950, -5.3920, -5.3840]) * u.deg,
+        ra=[83.8221, 83.8186, 83.8259, 83.8105, 83.8330, 83.8015] * u.deg,
+        dec=[-5.3911, -5.3897, -5.3870, -5.3950, -5.3920, -5.3840] * u.deg,
     )
     found = SkyCoord(
-        l=Array([209.01374, 209.01080, 209.01200, 209.01980, 209.00500]) * u.deg,
-        b=Array([-19.38160, -19.38400, -19.37640, -19.37225, -19.39000]) * u.deg,
+        l=[209.01374, 209.01080, 209.01200, 209.01980, 209.00500] * u.deg,
+        b=[-19.38160, -19.38400, -19.37640, -19.37225, -19.39000] * u.deg,
         frame="galactic",
     )
     idx, d2d, d3d = found.match_to_catalog_sky(catalog)
@@ -108,11 +108,12 @@ table above says.
 
 ## Cost
 
-Matching 1,000,000 positions to a catalog of 2,000,000 takes 1.6 s on 4 cores and 4.9 s on one,
-against AstroPy's 4.2 s on the same machine: 0.6 s builds the tree, on one core, and the rest is
-the queries, one position per iteration of a `prange` loop. Searching the same sets for pairs
-within 0.01° takes 1.4 s on 4 cores and 4.4 s on one, against AstroPy's 1.9 s, which searches
-two trees against each other where AstroBaryon searches one tree for each position.
+Matching 1,000,000 positions to a catalog of 2,000,000 takes 1.0 s on 4 cores and 2.1 s on one,
+against AstroPy's 4.2 s: 0.6 s builds the tree, on one core, and the rest is the queries, one
+position per iteration of a `prange` loop. Searching the same sets for pairs within 0.01° takes 0.8
+s on 4 cores and 1.4 s on one, against AstroPy's 2.5 s. AstroPy searches two trees against each
+other; AstroBaryon searches one tree for each position, neighbours one after another, so that the
+parts of the tree they share are still in the processor's cache.
 
 ## Not yet built
 

@@ -36,17 +36,22 @@ def describe(shape: Circle | Square) -> f64:
 /// How many instances of `shown` are in the module of [`SHAPES`] followed by `main`: one for
 /// each arm of the `match` that is compiled.
 fn arms(main: &str) -> Result<usize, String> {
-    let mut session = Session::new();
-    session
-        .add_file("main.byn", format!("{SHAPES}\n\n{main}"))
-        .map_err(|error| format!("{error:?}"))?;
-    let module = session
-        .compile(None, Profile::Debug)
-        .map_err(|errors| format!("{errors:?}"))?;
+    let module = compiled(main)?;
     Ok(module
         .lines()
         .filter(|line| line.starts_with("define ") && line.contains("main.shown"))
         .count())
+}
+
+/// The module of [`SHAPES`] followed by `main`, as text.
+fn compiled(main: &str) -> Result<String, String> {
+    let mut session = Session::new();
+    session
+        .add_file("main.byn", format!("{SHAPES}\n\n{main}"))
+        .map_err(|error| format!("{error:?}"))?;
+    session
+        .compile(None, Profile::Debug)
+        .map_err(|errors| format!("{errors:?}"))
 }
 
 /// The arm for a struct that the program never makes is left out, with the functions only that
@@ -61,6 +66,19 @@ fn an_arm_for_a_struct_never_made_is_left_out() {
         arms("def main():\n    print(describe(Square(1.0)))\n"),
         Ok(1)
     );
+}
+
+/// An arm that was left out panics with a message that asks for a report, should the compiler have
+/// missed a way to make its struct; a `match` with every arm has no such message.
+#[test]
+fn an_arm_left_out_asks_for_a_report() {
+    let message = "this `match` met a struct the compiler left out; please report this as a bug in \
+                   Baryon";
+    let one = compiled("def main():\n    print(describe(Circle(1.0)))\n");
+    assert_eq!(one.map(|module| module.contains(message)), Ok(true));
+    let main = "def main():\n    print(describe(Circle(1.0)) + describe(Square(1.0)))\n";
+    let both = compiled(main);
+    assert_eq!(both.map(|module| module.contains(message)), Ok(false));
 }
 
 /// Making the struct anywhere brings its arm back, in a function never called too: every
@@ -100,4 +118,27 @@ def main():
 ";
     // The arm for a `Square`; no `Circle` is made.
     assert_eq!(arms(main), Ok(1));
+}
+
+/// The code that draws a second axis of a plot is compiled only into a program that attaches one
+/// with `twinx` or `twiny` (decision 0046): any other plot does not pay for it.
+#[test]
+fn a_plot_without_a_second_axis_leaves_its_drawing_out() -> Result<(), String> {
+    let plain = "import byplot as plt\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    \
+                 ax = plt.axes()\n    ax.savefig(\"plot.svg\")\n";
+    let second = plain.replace("    ax.savefig", "    ax.twiny(plt.axes())\n    ax.savefig");
+    let drawing = ["_joint_range", "_draw_top", "_draw_right", "_twin_view"];
+    for (program, compiled) in [(plain, false), (second.as_str(), true)] {
+        let mut session = Session::new();
+        session
+            .add_file("main.byn", program)
+            .map_err(|error| format!("{error:?}"))?;
+        let module = session
+            .compile(None, Profile::Debug)
+            .map_err(|errors| format!("{errors:?}"))?;
+        for name in drawing {
+            assert_eq!(module.contains(name), compiled, "{name}");
+        }
+    }
+    Ok(())
 }

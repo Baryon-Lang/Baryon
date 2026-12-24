@@ -173,13 +173,14 @@ error: `==` cannot compare `Quantity[f64, km]` and `f64`
    |
 11 |     print(d == 2.0)
    |            ^^^^^^^ not two quantities
-   = note: two quantities of one kind compare; a unit's own value does not
+   = note: two quantities of one kind compare, and two units with `==` or `!=`
 
 error: `x` has type `f64`, found `Quantity[f64, km]`
   --> main.byn:12:17
    |
 12 |     print(plain(d))
-   |                 ^ type `Quantity[f64, km]`"
+   |                 ^ type `Quantity[f64, km]`
+   = note: `d.value` is the number alone, in `km`; `.to_value(...)` gives it in a unit you name"
     );
 }
 
@@ -204,6 +205,50 @@ def main():
 6 |     d = 500.0 * u.m
   |         ^^^^^^^^^^^ in `m`
   = note: a variable keeps the unit it first held; convert the value with `.to(...)`, or declare the variable with its unit, as in `span: Quantity[u.m] = ...`"
+    );
+}
+
+/// A tuple of quantities given to a parameter in other units converts item by item only when it
+/// is written out there: one held in a variable keeps its units, and so does the tuple a variable
+/// already holds when it is given a new one (roadmap 4.2.19.6).
+#[test]
+fn a_tuple_converts_only_where_it_is_written() {
+    let program = r"
+import units as u
+
+
+def area(size: tuple[Quantity[u.m], Quantity[u.m]]) -> Quantity[u.m ** 2]:
+    return size[0] * size[1]
+
+
+def main():
+    print(area((1.0 * u.km, 2.0 * u.m)))
+    held = (1.0 * u.m, 2.0 * u.m)
+    held = (1.0 * u.km, 2.0 * u.m)
+    other = (1.0 * u.km, 2.0 * u.m)
+    print(area(other), held)
+    print(area((1.0 * u.s, 2.0 * u.m)))
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `held` has type `tuple[Quantity[f64, m], Quantity[f64, m]]`, so it cannot hold `tuple[Quantity[f64, km], Quantity[f64, m]]`
+  --> main.byn:11:12
+   |
+11 |     held = (1.0 * u.km, 2.0 * u.m)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ type `tuple[Quantity[f64, km], Quantity[f64, m]]`
+   = note: a variable keeps one type for its whole scope; give this value a new name
+
+error: `size` has type `tuple[Quantity[f64, m], Quantity[f64, m]]`, found `tuple[Quantity[f64, km], Quantity[f64, m]]`
+  --> main.byn:13:16
+   |
+13 |     print(area(other), held)
+   |                ^^^^^ type `tuple[Quantity[f64, km], Quantity[f64, m]]`
+
+error: `size` has type `tuple[Quantity[f64, m], Quantity[f64, m]]`, found `tuple[Quantity[f64, s], Quantity[f64, m]]`
+  --> main.byn:14:16
+   |
+14 |     print(area((1.0 * u.s, 2.0 * u.m)))
+   |                ^^^^^^^^^^^^^^^^^^^^^^ type `tuple[Quantity[f64, s], Quantity[f64, m]]`"
     );
 }
 
@@ -317,7 +362,7 @@ def main():
     d = 2.0 * u.km
     d.value = 3.0
     d.unit = u.m
-    print(d.shape, d.decompose(), u.km.name)
+    print(d.shape, d.magnitude(), u.km.name)
     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
 ";
     assert_eq!(
@@ -339,21 +384,21 @@ error: a quantity's `value` and `unit` cannot be assigned
 error: `Quantity[f64, km]` has no attribute `shape`
  --> main.byn:8:11
   |
-8 |     print(d.shape, d.decompose(), u.km.name)
+8 |     print(d.shape, d.magnitude(), u.km.name)
   |           ^^^^^^^ not defined on this type
   = note: a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's other members are reached through `.value`
 
-error: `Quantity[f64, km]` has no method `decompose`
+error: `Quantity[f64, km]` has no method `magnitude`
  --> main.byn:8:20
   |
-8 |     print(d.shape, d.decompose(), u.km.name)
+8 |     print(d.shape, d.magnitude(), u.km.name)
   |                    ^^^^^^^^^^^ not defined on this type
   = note: a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's other members are reached through `.value`
 
 error: `Unit[km]` has no attribute `name`
  --> main.byn:8:35
   |
-8 |     print(d.shape, d.decompose(), u.km.name)
+8 |     print(d.shape, d.magnitude(), u.km.name)
   |                                   ^^^^^^^^^ not defined on this type
   = note: a unit multiplies, divides and takes a power; it has no members
 
@@ -364,12 +409,11 @@ error: `to` takes the unit to convert to
   |           ^^^^^^ not one unit
   = note: for example `distance.to(u.m)`
 
-error: `to_value` takes the unit to convert to
- --> main.byn:9:19
+error: `equivalencies=` takes the `Equivalencies` that `u.spectral()` and its kin give, not `f64`
+ --> main.byn:9:35
   |
 9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
-  |                   ^^^^^^^^^^^^^^^^^^^^ not one unit
-  = note: for example `distance.to_value(u.m)`
+  |                                   ^^^ not equivalencies
 
 error: `to` takes the unit to convert to
  --> main.byn:9:41

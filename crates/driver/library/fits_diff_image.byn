@@ -1,0 +1,269 @@
+"""How `fits.FITSDiff` compares two images, or two data units of a kind FITS lets a program define
+(roadmap 4.2.19.9), as AstroPy 8.0.3's `ImageDataDiff` and `RawDataDiff`. A program cannot import
+this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from fits_diff_text import indented, shown_pair
+from fits_diff_values import Found, Limits, Values, compare, floats_of, how_many, largest
+from fits_diff_values import number, place_in, shown, wholes_of
+from fits_open import HDU
+from fits_tiles import tiles
+from fits_tiles_header import damaged, plain, text, value, whole
+from frame_fits_write import fits_card
+
+_PART: Final = 1048576  # how many pixels are held as numbers at a time
+
+
+class _Image(Struct):
+    """An image's bytes, and the cards that say what they are."""
+
+    raw: Array[u8, 1]
+    order: str  # the order of their bytes, `">"` or `"<"`
+    bitpix: int
+    axes: list[int]  # the lengths of its axes, `NAXIS1` first
+    scale: float  # `BSCALE`
+    zero: float  # `BZERO`
+    blank: int | None  # `BLANK`
+
+
+def raw_of(hdu: HDU) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the HDU's data, as the file stores them."""
+    if hdu._place.path == "":
+        return hdu._place.held.copy()
+    return Array.fromfile(hdu._place.path, u8, count=hdu._place.size, offset=hdu._place.start)
+
+
+def number_card(
+    cards: list[str], keyword: str, default: float, path: str
+) -> Raises[float, OSError]:
+    """The number of the card `keyword`, or `default` without one."""
+    field = plain(value(cards, keyword))
+    if field == "":
+        return default
+    try:
+        return float(field.replace("D", "E").replace("d", "E"))
+    except ValueError:
+        raise damaged(path, f"the FITS keyword {keyword} is not a number: {field}")
+
+
+def _image(hdu: HDU) -> Raises[_Image, OSError]:
+    """The image of `hdu`, its tiles decoded when it is a compressed one."""
+    path = hdu._place.path.copy()
+    packed = hdu._compressed()
+    cards = [card.copy() for card in hdu._place.layout]
+    for card in hdu.header._cards:
+        cards.append(card.copy())
+    first = "Z" if packed else ""
+    axes: list[int] = []
+    rank = whole(cards, first + "NAXIS", 0, path)
+    if rank < 0 or rank > 999:  # the most the standard allows
+        raise damaged(path, f"the FITS header has {first}NAXIS = {rank}")
+    for axis in range(1, rank + 1):
+        axes.append(whole(cards, f"{first}NAXIS{axis}", 0, path))
+    blank: int | None = None
+    if value(cards, "BLANK") != "":
+        blank = whole(cards, "BLANK", 0, path)
+    zero = number_card(cards, "BZERO", 0.0, path)
+    if hdu._place.zero != "":
+        zero = number_card([f"BZERO   = {hdu._place.zero}"], "BZERO", 0.0, path)
+    raw = tiles(path, hdu._place.ext) if packed else raw_of(hdu)
+    bitpix = whole(cards, first + "BITPIX", 0, path)
+    if bitpix not in [8, 16, 32, 64, -32, -64]:
+        raise damaged(path, f"the FITS header has BITPIX = {bitpix}")
+    size = _count(axes) * abs(bitpix) // 8
+    if len(raw) < size:
+        raise damaged(path, "the file ends inside an image")
+    # `PCOUNT` and `GCOUNT` may count bytes after the pixels, which are not the image's.
+    return _Image(
+        raw if len(raw) == size else raw[:size].copy(), "<" if packed else ">", bitpix, axes,
+        number_card(cards, "BSCALE", 1.0, path), zero, blank,
+    )
+
+
+def _count(axes: list[int]) -> int:
+    """How many pixels an image with these axes has, 0 for one without axes."""
+    if len(axes) == 0 or 0 in axes:
+        return 0
+    count = 1
+    for length in axes:
+        count *= length
+    return count
+
+
+def _pixels(image: _Image, start: int, count: int) -> Values:
+    """The `count` pixels from the one numbered `start`, as AstroPy's `hdu.data` gives them."""
+    width = abs(image.bitpix) // 8
+    raw = image.raw[start * width : (start + count) * width].copy()
+    scaled = image.scale != 1.0 or image.zero != 0.0
+    if image.bitpix < 0:
+        single = image.bitpix == -32
+        floats = _floats(raw, image.order, single)
+        if scaled:
+            floats = _scaled(floats, image.scale, image.zero, single)
+        return floats_of("float32" if single else "float64", floats)
+    wholes = whole_numbers(raw, image.order, image.bitpix)
+    shift = -128.0 if image.bitpix == 8 else 2.0 ** float(image.bitpix - 1)
+    unsigned = image.scale == 1.0 and image.zero == shift
+    if unsigned and image.blank is None:
+        return shifted(wholes, image.bitpix)
+    if not scaled and image.blank is None:
+        return wholes_of("uint8" if image.bitpix == 8 else f"int{image.bitpix}", wholes)
+    single = image.bitpix < 32
+    floats = wholes.astype(f64)
+    if unsigned:
+        # Shifted as whole numbers, as a float would lose the last digits of a `uint64`.
+        numbers = shifted(wholes, image.bitpix)
+        for at in range(count):
+            floats[at] = number(numbers, at)
+    elif scaled:
+        floats = _scaled(floats, image.scale, image.zero, single)
+    if image.blank is not None:
+        blank = image.blank
+        for at in range(count):
+            if wholes[at] == blank:
+                floats[at] = nan
+    return floats_of("float32" if single else "float64", floats)
+
+
+def _floats(raw: Array[u8, 1], order: str, single: bool) -> Array[f64, 1]:
+    """The floats of the bytes `raw`."""
+    if order == ">":
+        if single:
+            return Array.frombuffer(raw, f32, byteorder=">").astype(f64)
+        return Array.frombuffer(raw, f64, byteorder=">")
+    return Array.frombuffer(raw, f32).astype(f64) if single else Array.frombuffer(raw, f64)
+
+
+def whole_numbers(raw: Array[u8, 1], order: str, bits: int) -> Array[i64, 1]:
+    """The whole numbers of `bits` bits of the bytes `raw`: signed ones, but for those of 8."""
+    if bits == 8:
+        return raw.astype(i64)
+    if order == ">":
+        if bits == 16:
+            return Array.frombuffer(raw, i16, byteorder=">").astype(i64)
+        if bits == 32:
+            return Array.frombuffer(raw, i32, byteorder=">").astype(i64)
+        return Array.frombuffer(raw, i64, byteorder=">")
+    if bits == 16:
+        return Array.frombuffer(raw, i16).astype(i64)
+    if bits == 32:
+        return Array.frombuffer(raw, i32).astype(i64)
+    return Array.frombuffer(raw, i64)
+
+
+def shifted(wholes: Array[i64, 1], bits: int) -> Values:
+    """The numbers of a type FITS lacks, `int8` or an unsigned one, stored shifted by half of the
+    type's range."""
+    if bits == 8:
+        return wholes_of("int8", wholes - 128)
+    if bits < 64:
+        return wholes_of(f"uint{bits}", wholes + (1 << (bits - 1)))
+    # The top bit is the shift.
+    out = wholes.copy()
+    for at in range(len(out)):
+        out[at] = out[at] ^ (-9223372036854775807 - 1)
+    return wholes_of("uint64", out)
+
+
+def _scaled(floats: Array[f64, 1], scale: float, zero: float, single: bool) -> Array[f64, 1]:
+    """The numbers times `scale` plus `zero`, all as `f32`s when `single`, as NumPy has it."""
+    out = floats.copy()
+    times = f64(f32(scale)) if single else scale
+    plus = f64(f32(zero)) if single else zero
+    for at in range(len(out)):
+        number = f64(f32(out[at])) if single else out[at]
+        if scale != 1.0:
+            number = f64(f32(number * times)) if single else number * times
+        if zero != 0.0:
+            number = f64(f32(number + plus)) if single else number + plus
+        out[at] = number
+    return out
+
+
+def image_report(
+    a: HDU, b: HDU, limits: Limits, level: int
+) -> Raises[tuple[bool, str], OSError]:
+    """Whether two images differ, and what a report says of them, `level` steps in. One without axes
+    has no pixels to compare."""
+    first = _image(a)
+    second = _image(b)
+    if len(first.axes) == 0 or len(second.axes) == 0:
+        return (False, "")
+    if first.axes != second.axes:
+        lines = " Data dimensions differ:\n"
+        lines = lines + f"  a: {_dimensions(first.axes)}\n  b: {_dimensions(second.axes)}\n"
+        return (True, indented(lines + " No further data comparison performed.\n", level))
+    alike = first.bitpix == second.bitpix and first.order == second.order
+    alike = alike and first.scale == second.scale and first.zero == second.zero
+    alike = alike and first.blank == second.blank
+    if alike and not (first.raw != second.raw).any():
+        return (False, "")
+    return _compared(first, second, limits, level, False)
+
+
+def raw_report(
+    a: HDU, b: HDU, limits: Limits, level: int
+) -> Raises[tuple[bool, str], OSError]:
+    """Whether the bytes of two data units differ, and what a report says of them, `level` steps
+    in."""
+    first = _bytes_of(raw_of(a))
+    second = _bytes_of(raw_of(b))
+    if len(first.raw) != len(second.raw):
+        lines = f" Data sizes differ:\n  a: {len(first.raw)} bytes\n  b: {len(second.raw)} bytes\n"
+        return (True, indented(lines + " No further data comparison performed.\n", level))
+    return _compared(first, second, limits, level, True)
+
+
+def _bytes_of(raw: Owned[Array[u8, 1]]) -> _Image:
+    """The bytes `raw` as an image of one axis."""
+    size = len(raw)
+    return _Image(raw, ">", 8, [size], 1.0, 0.0, None)
+
+
+def _dimensions(axes: list[int]) -> str:
+    """The lengths of the axes as a report writes them, `100 x 50`."""
+    return " x ".join([f"{length}" for length in axes])
+
+
+def _compared(
+    a: _Image, b: _Image, limits: Limits, level: int, as_bytes: bool
+) -> tuple[bool, str]:
+    """Whether two images of one shape, or the bytes of two data units, differ, and what a report
+    says of them."""
+    count = _count(a.axes)
+    shape = a.axes.copy()
+    shape.reverse()
+    found = Found(0, [], 0, 0.0, 0.0, False)
+    for start in range(0, count, _PART):
+        size = min(_PART, count - start)
+        compare(_pixels(a, start, size), _pixels(b, start, size), limits, start, found)
+    if found.total == 0:
+        return (False, "")
+    if len(found.first) == 0:
+        return (True, "")
+    out: list[str] = []
+    for at in found.first:
+        if as_bytes:
+            out.append(indented(f" Data differs at byte {at}:\n", level))
+        else:
+            place = place_in(at, shape)
+            place.reverse()
+            fits_place = [one + 1 for one in place]
+            out.append(indented(f" Data differs at {fits_place}:\n", level))
+        out.append(shown_pair(shown(_pixels(a, at, 1), 0), shown(_pixels(b, at, 1), 0), level + 1))
+    part = f"{float(found.total) / float(count):.2%}"
+    if as_bytes:
+        lines = f" ...\n {found.total} different bytes found ({part} different).\n"
+        return (True, "".join(out) + indented(lines, level))
+    if found.total > len(found.first):
+        out.append(indented(" ...\n", level))
+    relative, absolute = largest(found)
+    out.append(indented(f" {found.total} different pixels found ({part} different).\n", level))
+    out.append(indented(f" Maximum relative difference: {relative}\n", level))
+    out.append(indented(f" Maximum absolute difference: {absolute}\n", level))
+    return (True, "".join(out))

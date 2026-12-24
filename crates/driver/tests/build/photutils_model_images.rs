@@ -1,6 +1,6 @@
 //! Photutils-Baryon's simulated images, `make_model_image` and the tables of parameters of
 //! `photutils.datasets`, and `make_psf_model_image` of `photutils.psf` (roadmap 4.7.2 and
-//! 4.7.15), against the images Photutils 3.1.1 recorded in `tests/fixtures/model_images/`.
+//! 4.7.15), against the images Photutils 3.2.0 recorded in `tests/fixtures/model_images/`.
 
 use super::examples::prints;
 use super::photutils_psf::{example_of, prints_beside};

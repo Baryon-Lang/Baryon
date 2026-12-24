@@ -91,9 +91,16 @@ def parallax() -> Equivalencies:
 
 
 def temperature() -> Equivalencies:
-    """AstroPy's `u.temperature()`: kelvins and degrees Celsius. AstroPy's pairs with degrees
-    Fahrenheit are left out, since `astropy.units` names no such unit."""
-    return Equivalencies([_plain(1.0, "K:1", 1.0, "deg_C:1", 18, 19)], ["temperature"])
+    """AstroPy's `u.temperature()`: kelvins, degrees Celsius and degrees Fahrenheit,
+    each into the others. `astrobaryon.units.imperial` names the last."""
+    return Equivalencies(
+        [
+            _plain(1.0, "K:1", 1.0, "deg_C:1", 18, 19),
+            _plain(1.0, "deg_C:1", 1.0, "deg_F:1", 24, 25),
+            _plain(1.0, "K:1", 1.0, "deg_F:1", 26, 27),
+        ],
+        ["temperature"],
+    )
 
 
 def temperature_energy() -> Equivalencies:

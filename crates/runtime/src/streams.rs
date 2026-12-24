@@ -131,10 +131,7 @@ pub(crate) fn line_bytes(reader: &mut dyn BufRead) -> io::Result<Vec<u8>> {
             }
             break;
         }
-        match buffer
-            .iter()
-            .position(|&byte| byte == b'\n' || byte == b'\r')
-        {
+        match line_end(buffer) {
             Some(end) if buffer[end] == b'\n' => {
                 bytes.extend_from_slice(&buffer[..=end]);
                 reader.consume(end + 1);
@@ -153,6 +150,20 @@ pub(crate) fn line_bytes(reader: &mut dyn BufRead) -> io::Result<Vec<u8>> {
         }
     }
     Ok(bytes)
+}
+
+/// Where the first `\n` or `\r` of `buffer` is. Sixteen bytes are tested at a time, which the
+/// processor does in one step, so a long line costs little more than a short one.
+fn line_end(buffer: &[u8]) -> Option<usize> {
+    let ends = |byte: u8| byte == b'\n' || byte == b'\r';
+    let (chunks, _) = buffer.as_chunks::<16>();
+    let clear = chunks
+        .iter()
+        .take_while(|chunk| !chunk.iter().fold(false, |found, &byte| found | ends(byte)))
+        .count();
+    let start = clear * 16;
+    let after = buffer[start..].iter().position(|&byte| ends(byte))?;
+    Some(start + after)
 }
 
 /// `input(prompt)`: writes `prompt` to standard output and writes standard output out, so the
@@ -186,6 +197,22 @@ fn without_line_end(line: &[u8]) -> &[u8] {
 mod tests {
     use super::{Standard, input_line, line_bytes, without_line_end};
     use std::io::{BufReader, Cursor};
+
+    /// A line of any length ends at its first `\\n` or `\\r`, whichever of the sixteen bytes read
+    /// together holds it.
+    #[test]
+    fn lines_of_every_length_end_where_they_end() {
+        for length in 0..70 {
+            let line = "x".repeat(length);
+            for end in ["\n", "\r", "\r\n"] {
+                let text = format!("{line}{end}after\nlast");
+                assert_eq!(
+                    lines(&text, 1000),
+                    [&format!("{line}{end}"), "after\n", "last"]
+                );
+            }
+        }
+    }
 
     /// The lines `line_bytes` finds in `text`, read through a buffer of `capacity` bytes.
     fn lines(text: &str, capacity: usize) -> Vec<String> {

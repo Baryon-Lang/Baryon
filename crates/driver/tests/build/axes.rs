@@ -5,12 +5,16 @@
 //! Reductions along several axes at once (roadmap 1.14.19) are here too: `sum`, `min`, `max`,
 //! `mean`, `var` and `std` with a tuple of axes, against `NumPy` the same way.
 
+/// `min` and `max` along the last axes, a stretch of each row at a time (roadmap 3.10.18).
+mod extremes;
 /// `keepdims=True` on the reductions (roadmap 1.14.19).
 mod kept;
 /// Sums along an axis of a transposed array or one with an axis of length 1 (issue #853).
 mod layout;
 /// `prod`, whole and along an axis (roadmap 1.14.21).
 mod products;
+/// `any` and `all` along an axis (roadmap 1.14.37).
+mod truths;
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;

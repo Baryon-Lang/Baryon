@@ -1,0 +1,14 @@
+unit 'm': 'm' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas
+unit 'deg,deg,deg,deg': unit takes one or two angle units, got 4 in 'deg,deg,deg,deg'
+unit '': '' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas
+unit 'deg,m': 'm' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg
+'10.5': Cannot parse first argument data "10.5": it needs two angles
+160.26249999999996 41.26916666666666
+'10h41m03s': Cannot parse first argument data "10h41m03s": it needs two angles
+'': Cannot parse first argument data "": it needs two angles
+'M31': Cannot parse first argument data "M31": it needs two angles
+'10 41 03 +41 xx 09': Invalid character at col 4 parsing angle '+41 xx 09'
+No unit specified
+Input parameters lon and lat cannot be broadcast
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 95.0 deg

@@ -1,6 +1,7 @@
 //! Reductions along one axis (roadmap 3.9): `a.sum(axis=k)`, `a.prod(axis=k)` (roadmap
-//! 1.14.21), `a.min(axis=k)` and `a.max(axis=k)` on an `Array` or a `Fixed` array, as loop
-//! nests, with `NumPy`'s results.
+//! 1.14.21), `a.min(axis=k)` and `a.max(axis=k)` on an `Array` or a `Fixed` array, and
+//! `mask.any(axis=k)` and `mask.all(axis=k)` of `bool`s (roadmap 1.14.37), as loop nests, with
+//! `NumPy`'s results.
 //!
 //! The result has the array's lengths without axis `k`, and each element reduces the line of
 //! elements along `k` that passes through it. The order of the additions is `NumPy`'s, so a float
@@ -16,9 +17,8 @@
 //! Integer sums use the second form for every axis, since integer addition is exact in any order;
 //! each `+` is checked for overflow as the operator is (decision 0030). A product uses the second
 //! form for every axis too, starting each place at 1: `NumPy` multiplies one element at a time
-//! from the first along every axis, floats included, so the bits are its. `min` and `max` start
-//! each place at the line's first element and scan the rest in row-major order with the rule of
-//! `a.min()`: a NaN anywhere in a line gives NaN. A `min` or `max` along an axis of length 0
+//! from the first along every axis, floats included, so the bits are its. `min` and `max` are in
+//! [`axis_extremes`](crate::axis_extremes). A `min` or `max` along an axis of length 0
 //! panics, as `NumPy`'s does, even when the result would be empty. An array of rank 1 reduces to
 //! one number, as `a.sum()` does.
 //!
@@ -27,7 +27,7 @@
 //! axis with no kept axis between them span one run of memory, which the pairwise tree sums in
 //! one call. When other axes are reduced too, each result starts at 0 and those sums are added
 //! into it one at a time, in row-major order. When the last axis is kept, the elements are
-//! added that way, as for one axis. `min` and `max` scan every element in row-major order.
+//! added that way, as for one axis.
 //!
 //! A sum along an axis of a whole-array expression, `((u - v) * (u - v)).sum(axis=0)`, is a call
 //! of [`Builtin::SumAlong`] instead, which array expansion turns into these loops over the
@@ -44,8 +44,9 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::TypeKind;
 
 impl<'db> Builder<'db> {
-    /// `a.sum(axis)`, `a.prod(axis)`, `a.min(axis)` or `a.max(axis)`, the method `method` of
-    /// `array` called with the axis argument `axis`, one axis or a tuple of them, into `place`.
+    /// `a.sum(axis)`, `a.prod(axis)`, `a.min(axis)`, `a.max(axis)`, `a.any(axis)` or
+    /// `a.all(axis)`, the method `method` of `array` called with the axis argument `axis`, one
+    /// axis or a tuple of them, into `place`.
     /// A tuple that names every axis reduces the whole array, as the method without an axis
     /// does.
     pub(crate) fn axis_reduction(
@@ -64,6 +65,10 @@ impl<'db> Builder<'db> {
             return match method {
                 "sum" => self.array_sum(place, array, node),
                 "prod" => self.array_product(place, array, node),
+                "any" | "all" => {
+                    let source = self.borrow(array);
+                    self.truth_of(place, method == "all", (&source, ty), node);
+                }
                 _ => self.array_extreme(place, method == "min", array, node),
             };
         }
@@ -122,9 +127,9 @@ impl<'db> Builder<'db> {
         found
     }
 
-    /// The reduction `method`, `"sum"`, `"min"` or `"max"`, along `axes`, some but not all of
-    /// the dimensions of the array at `source`, in order, of type `ty` with real elements, into
-    /// `place` as `result_type`, the array's type without those axes. `a.mean(axis=k)` and
+    /// The reduction `method`, as [`axis_reduction`](Self::axis_reduction) names it, along `axes`,
+    /// some but not all of the dimensions of the array at `source`, in order, of type `ty` with real
+    /// elements, into `place` as `result_type`, the array's type without those axes. `a.mean(axis=k)` and
     /// `a.var(axis=k)` sum through here too.
     pub(crate) fn reduce_along(
         &mut self,
@@ -177,11 +182,12 @@ impl<'db> Builder<'db> {
             }
             "sum" => self.fold_along(&reduced, element, BinaryOperator::Add, node),
             "prod" => self.fold_along(&reduced, element, BinaryOperator::Multiply, node),
+            "any" | "all" => self.truth_along(&reduced, method == "all", node),
             _ => {
                 if self.may_be_empty(ty) {
                     self.not_empty(&along, false, node);
                 }
-                self.extreme_along(&reduced, (element, method == "min"), node);
+                self.extreme_along(&reduced, (ty, element), method == "min", node);
             }
         }
         let moved = self.take(Place::from(result), result_type);
@@ -284,7 +290,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Sets each place of the result to `value`, 0 or 1, of the type `counted`.
-    fn zero_each(
+    pub(crate) fn zero_each(
         &mut self,
         reduced: &Reduced<'_, 'db>,
         counted: types::Type<'db>,
@@ -342,54 +348,6 @@ impl<'db> Builder<'db> {
             TypeKind::Fixed { shape, .. } => shape.lengths().contains(&0),
             _ => false,
         }
-    }
-
-    /// Sets each place of the result to the first element of its line, then keeps the
-    /// `smallest` or largest of every element in row-major order.
-    fn extreme_along(
-        &mut self,
-        reduced: &Reduced<'_, 'db>,
-        (element, smallest): (types::Type<'db>, bool),
-        node: NodeId,
-    ) {
-        let first = self.zero_index(node);
-        self.loop_nest(
-            reduced.kept,
-            &mut Vec::new(),
-            node,
-            &mut |builder, outer| {
-                let mut indices = outer.to_vec();
-                for &axis in reduced.axes {
-                    indices.insert(axis as usize, first);
-                }
-                let value = reduced.source.clone().project(Projection::Index(indices));
-                builder.assign(reduced.at(outer), Rvalue::Use(Operand::Copy(value)), node);
-            },
-        );
-        let test = if smallest {
-            BinaryOperator::Less
-        } else {
-            BinaryOperator::Greater
-        };
-        let float = self.is_float(element);
-        let scratch = (
-            self.temporary(element, node),
-            self.temporary(self.boolean_type(), node),
-            self.temporary(self.boolean_type(), node),
-        );
-        self.loop_nest(
-            reduced.lengths,
-            &mut Vec::new(),
-            node,
-            &mut |builder, indices| {
-                let best = reduced.at(&reduced.without_axes(indices));
-                let value = reduced
-                    .source
-                    .clone()
-                    .project(Projection::Index(indices.to_vec()));
-                builder.keep_extreme(best, value, (test, float), scratch, node);
-            },
-        );
     }
 
     /// `a.sum()` or, when `method` is `"prod"`, `a.prod()` of `array`, into `place`.

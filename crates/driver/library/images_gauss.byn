@@ -148,12 +148,14 @@ def _blurred[T: Number, B: Number](
         first = strip * _WIDTH
         count = min(_WIDTH, columns - first)
         line = Array.zeros((rows + 2 * reach, count * channels), f64)
-        for row in range(rows):
-            for column in range(count):
-                for channel in range(channels):
-                    place = column * channels + channel
-                    light = bands[row // _WIDTH, first + column, row % _WIDTH * channels + channel]
-                    line[reach + row, place] = unpack(light)
+        # Band by band, since what a strip needs of one band lies together in it.
+        for band in range(bands.shape[0]):
+            for row in range(min(_WIDTH, rows - band * _WIDTH)):
+                place = reach + band * _WIDTH + row
+                for column in range(count):
+                    for channel in range(channels):
+                        light = bands[band, first + column, row * channels + channel]
+                        line[place, column * channels + channel] = unpack(light)
         _pass(line, kernels[1])
         # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
         for row in range(rows if colors == channels else 0):

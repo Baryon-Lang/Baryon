@@ -5,7 +5,7 @@ sources of an image whose sky is not flat, measure stars given by their place on
 a star's light outward, and fit ellipses to a galaxy. It carries on from
 [Measuring with AstroBaryon](astronomy-measurements.md). Each Baryon program builds and runs in
 CI exactly as shown, and each sits beside the Python program that prints the same lines, run
-with AstroPy 8.0.3 and Photutils 3.1.1.
+with AstroPy 8.0.3 and Photutils 3.1.1, or 3.2.0 for the isophotes.
 
 Every image here is made by the program itself, so there is nothing to download, and a small
 fixed ripple stands in for noise so that both programs see the same pixels. To read your own
@@ -180,13 +180,12 @@ def main() -> Raises[None, ValueError]:
     circles = SkyCircularAperture(stars, r=1.6 * u.arcsec)
     rings = SkyCircularAnnulus(stars, r_in=3.0 * u.arcsec, r_out=5.0 * u.arcsec)
     table = aperture_photometry(image, circles, wcs=wcs)
-    light = table.aperture_sum
     ring_stats = ApertureStats(image, rings, wcs=wcs)
     sky = ring_stats.median
     on_image = circles.to_pixel(wcs)
     area = on_image.area
     for k in range(2):
-        flux = light[k] - sky[k] * area
+        flux = table.aperture_sum[k] - sky[k] * area
         magnitude = 25.0 - 2.5 * log10(flux)
         print(f"pixel ({x[k]:.2f}, {y[k]:.2f})  sky {sky[k]:.2f}  flux {flux:.1f}  "
               f"mag {magnitude:.3f}")
@@ -381,11 +380,11 @@ def main() -> Raises[None, IndexError | RuntimeError | ValueError]:
 
 ```text
 $ baryon run galaxy
- 2.07 px: 281.988, ellipticity 0.279, angle 0.607 rad
- 4.55 px: 173.113, ellipticity 0.294, angle 0.601 rad
-10.00 px:  75.312, ellipticity 0.298, angle 0.598 rad
-21.97 px:  18.436, ellipticity 0.300, angle 0.600 rad
-rebuilt from 5 to 25 px within 3.7%
+ 2.07 px: 281.553, ellipticity 0.276, angle 0.617 rad
+ 4.55 px: 172.847, ellipticity 0.294, angle 0.600 rad
+10.00 px:  75.272, ellipticity 0.298, angle 0.601 rad
+21.97 px:  18.437, ellipticity 0.300, angle 0.600 rad
+rebuilt from 5 to 25 px within 3.6%
 ```
 
 Away from the centre the fit finds the ellipticity and the tilt it should. Nearer in than about
@@ -426,6 +425,8 @@ print(f"rebuilt from 5 to 25 px within {100 * worst:.1f}%")
 
 ## Where to go next
 
+- [A Photutils script in Baryon](photutils-stars.md) takes six whole programs over and lists every
+  line that has to change.
 - [From a raw frame to a catalog](astronomy-survey.md) puts these steps together on one image with
   galaxies, touching stars and bad pixels, and checks the answer.
 - [Choosing how to measure](astronomy-choices.md) compares the ways to estimate the sky, centre a star,

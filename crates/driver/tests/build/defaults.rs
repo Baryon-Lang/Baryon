@@ -241,7 +241,7 @@ def main():
     assert!(!built.status.success());
     assert!(
         stderr(&built).starts_with(
-            "error: lowering does not handle leaving out a defaulted argument of a generic \
+            "error: the compiler cannot handle leaving out a defaulted argument of a generic \
              function yet\n  --> main.byn:23:22\n"
         ),
         "{}",

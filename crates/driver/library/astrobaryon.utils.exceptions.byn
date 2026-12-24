@@ -1,6 +1,6 @@
-"""The `astrobaryon.utils.exceptions` module: the category AstroBaryon and Photutils-Baryon warn
-with, as AstroPy's `astropy.utils.exceptions` names it (roadmap 1.7.26). Use it to choose which
-warnings a program shows:
+"""The `astrobaryon.utils.exceptions` module: the categories AstroBaryon and Photutils-Baryon
+warn with, as AstroPy's `astropy.utils.exceptions` names them (roadmap 1.7.26). Use them to choose
+which warnings a program shows:
 
 ```
 import warnings
@@ -20,3 +20,8 @@ class AstropyUserWarning(Warning):
     """The category of a warning about the values a program passed or what came of them, such as
     an image with NaN pixels or a fit that failed. Most warnings of AstroBaryon and
     Photutils-Baryon are of this one."""
+
+
+class AstropyDeprecationWarning(Warning):
+    """The category of a warning about a use that AstroPy means to stop allowing, such as
+    `LMLSQFitter` on a model with bounds (roadmap 4.2.19.14)."""

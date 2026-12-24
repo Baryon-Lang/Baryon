@@ -1,7 +1,7 @@
 //! Dictionaries (decision 0035): displays, `d[k]`, `k in d`, the methods and the loops.
 //!
 //! A `dict[K, V]` maps keys to values in insertion order. Keys compare exactly, so `K` is an
-//! integer, `bool`, `str`, enum or a tuple of them, never a float ([`key_error`]). A lookup
+//! integer, `bool`, `str`, enum or a tuple of them, never a float (the `keys` module). A lookup
 //! borrows the key, a display or `d[k] = v` moves the key and value in, and `d.pop(k)` is the
 //! only way a value moves out.
 //!
@@ -17,9 +17,10 @@
 use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
+use super::keys::{Holder, key_error};
 use super::relations;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Mode, Primitive, Type, TypeDb, TypeKind};
+use types::{Mode, Type, TypeDb, TypeKind};
 
 /// The methods a `dict` has, for the error on any other.
 const DICT_METHODS: &str = "`get`, `pop`, `setdefault`, `update`, `clear`, `copy`, and `keys`, \
@@ -30,6 +31,11 @@ impl<'db> Body<'db> {
     /// the context or the first entry. An empty display needs its type written, unless the
     /// annotation it would come from already had an error.
     pub(super) fn dictionary(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        let set = expected.is_some_and(|ty| ty.set_item(self.db).is_some());
+        if set && self.tree.children_with(node, Role::Item).next().is_none() {
+            return self.braces_for_set(node);
+        }
+        let expected = expected.filter(|_| !set);
         let (mut key, mut value) = match expected.map(|ty| ty.kind(self.db)) {
             Some(&TypeKind::Dict { key, value }) => (Some(key), Some(value)),
             Some(TypeKind::Unknown)
@@ -80,7 +86,16 @@ impl<'db> Body<'db> {
                             "dict {what} must share one type, found {}",
                             self.found_pair(first, found)
                         );
-                        self.lowerer.error(part, &message, "a different type", None);
+                        let named = self
+                            .tree
+                            .child(item, Role::Key)
+                            .is_some_and(|key| self.tree.kind(key) == SyntaxKind::StringLiteral);
+                        let record = named && role == Role::Value;
+                        let hint = record.then_some(
+                            "a dict maps every key to one type; for facts about one thing, write a \
+                             class with a field for each: `class Star(Struct):`",
+                        );
+                        self.lowerer.error(part, &message, "a different type", hint);
                     }
                     Some(_) => {}
                 }
@@ -92,7 +107,7 @@ impl<'db> Body<'db> {
             value = self.bare_none(node, "a dict", "d: dict[str, f64 | None] = {\"a\": None}");
         }
         if expected.is_none()
-            && let Some((message, label, hint)) = key_error(self.db, key)
+            && let Some((message, label, hint)) = key_error(self.db, key, Holder::Dict)
             && let Some(first) = self.tree.children_with(node, Role::Item).next()
         {
             let at = self.tree.child(first, Role::Key).unwrap_or(first);
@@ -154,7 +169,7 @@ impl<'db> Body<'db> {
             part(body, Role::Value, value, "the dict's values are")
         });
         if expected.is_none()
-            && let Some((message, label, hint)) = key_error(self.db, key_type)
+            && let Some((message, label, hint)) = key_error(self.db, key_type, Holder::Dict)
             && let Some(at) = self.tree.child(node, Role::Key)
         {
             return self.lowerer.error(at, &message, label, Some(&hint));
@@ -203,58 +218,17 @@ impl<'db> Body<'db> {
         value
     }
 
-    /// `del d[k]`, which removes `k`'s entry from the `dict` `d` and drops its key and value; a
-    /// missing key panics, as `d[k]` does. The syntax check allows `del` only on one subscript,
-    /// and here the subscript must be of a `dict`: a list or an array keeps its length.
-    pub(super) fn delete(&mut self, statement: NodeId) {
-        let Some(target) = self.tree.child(statement, Role::Target) else {
-            return;
-        };
-        let (Some(receiver), Some(index)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return;
-        };
-        if self.environ_changed(target) {
-            return;
-        }
-        let base = self.expression(receiver, None);
-        if self.class_delete(target, (receiver, base), index) {
-            return;
-        }
-        let &TypeKind::Dict { key, .. } = base.kind(self.db) else {
-            self.expression(index, None);
-            if !matches!(base.kind(self.db), TypeKind::Unknown) {
-                let message = format!(
-                    "`del` removes a dict entry, not an element of `{}`",
-                    self.show(base)
-                );
-                let hint = self
-                    .class_hint(base, "__delitem__")
-                    .unwrap_or("a list shrinks with `xs.pop()`; an array keeps its length");
-                self.lowerer
-                    .error(target, &message, "not a dict", Some(hint));
-            }
-            return;
-        };
-        let found = self.expression(index, Some(key));
-        self.expect(index, key, found, "the dict's keys are");
-        self.change(receiver);
-        // The parallel-loop rule reads writes off the places it visits, and it visits `d[k]`,
-        // not the `d` inside it, so the entry removed is the write it sees (roadmap 1.9.875).
-        // Before, `del d[k]` in a `prange` or `simd` loop counted as a read of `d`, and the
-        // workers removed entries of one dict at once.
-        for parallel in &mut self.parallel {
-            parallel.writes.insert(target);
-        }
-    }
-
-    /// Checks `left in right` or `left not in right` when `right` is a `dict`: `left` must be
-    /// of the key type.
+    /// Checks `left in right` or `left not in right` when `right` is a `dict` or a `set`: `left`
+    /// must be of the key or element type.
     pub(super) fn dict_contains(&mut self, left: NodeId, left_type: Type<'db>, right: Type<'db>) {
         if let &TypeKind::Dict { key, .. } = right.kind(self.db) {
-            self.expect(left, key, left_type, "the dict's keys are");
+            let is_set = right.set_item(self.db).is_some();
+            let what = if is_set {
+                "the set's elements are"
+            } else {
+                "the dict's keys are"
+            };
+            self.expect(left, key, left_type, what);
         }
     }
 
@@ -305,19 +279,20 @@ impl<'db> Body<'db> {
         match (name, positional) {
             ("get", [k]) => {
                 key_argument(self, *k);
-                if let Some(error) = self.copied_out(node, "`get` with no default", value) {
+                if let Some(error) = self.copied_out(node, "`get` with no default", (key, value)) {
                     return error;
                 }
                 types::optional(self.db, value)
             }
             ("get", [k, fallback]) => {
                 key_and_default(self, *k, *fallback);
-                self.copied_out(node, "`get`", value).unwrap_or(value)
+                self.copied_out(node, "`get`", (key, value))
+                    .unwrap_or(value)
             }
             ("setdefault", [k, fallback]) => {
                 key_and_default(self, *k, *fallback);
                 self.change(receiver);
-                self.copied_out(node, "`setdefault`", value)
+                self.copied_out(node, "`setdefault`", (key, value))
                     .unwrap_or(value)
             }
             ("update", [other]) => {
@@ -328,6 +303,7 @@ impl<'db> Body<'db> {
                     found,
                     "`update` takes a dict of the same type,",
                 );
+                self.refuse_no_copy(*other, base);
                 // `d.update(d)` would read the dict it changes, so it is an overlap.
                 let mode = |node, mode| Passed {
                     node,
@@ -379,25 +355,44 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The error for `what`, a method that copies a value of type `value` out of a `dict`, when
-    /// the value cannot be copied out, or `None` when it can: a copy type, a `str`, or a tuple
-    /// of them. A `str` is copied as a key is, since it is short text. Copying a list or an
-    /// array out of a lookup would hide a large copy, so the program asks with `in` and borrows
-    /// `d[k]` instead (the chief designer's choice for roadmap 1.13.14).
-    fn copied_out(&mut self, node: NodeId, what: &str, value: Type<'db>) -> Option<Type<'db>> {
+    /// The error for `what`, a method that copies a value of type `value` out of a `dict` with keys
+    /// of type `key`, when the value cannot be copied out, or `None` when it can: a copy type, a
+    /// `str`, or a tuple of them. A `str` is copied as a key is, since it is short text. Copying a
+    /// list or an array out of a lookup would hide a large copy, so the program asks with `in` and
+    /// borrows `d[k]` instead (the chief designer's choice for roadmap 1.13.14).
+    fn copied_out(
+        &mut self,
+        node: NodeId,
+        what: &str,
+        (key, value): (Type<'db>, Type<'db>),
+    ) -> Option<Type<'db>> {
         if copies_out(self.db, value) {
             return None;
         }
+        let ask = "ask first, then borrow it: `if k in d:` and `d[k]`";
+        let makes = match value.kind(self.db) {
+            TypeKind::List(_) => "list",
+            TypeKind::Dict { .. } if value.set_item(self.db).is_some() => "set",
+            TypeKind::Dict { .. } => "dict",
+            _ => "",
+        };
+        let advice = if what == "`setdefault`" && !makes.is_empty() {
+            let types = format!("{}, {}", self.show(key), self.show(value));
+            format!(
+                "to group values, let the dict make each missing one: \
+                 `d: defaultdict[{types}] = defaultdict({makes})`, and then `d[k]`; or {ask}"
+            )
+        } else {
+            ask.to_owned()
+        };
         let message = format!(
             "{what} needs values that copy or are `str`, found `{}`",
             self.show(value)
         );
-        Some(self.lowerer.error(
-            node,
-            &message,
-            "would copy the value out",
-            Some("ask first, then borrow it: `if k in d:` and `d[k]`"),
-        ))
+        Some(
+            self.lowerer
+                .error(node, &message, "would copy the value out", Some(&advice)),
+        )
     }
 
     /// The element type of a `for` loop over `d.keys()`, `d.values()` or `d.items()`, or `None`
@@ -424,9 +419,13 @@ impl<'db> Body<'db> {
             return None;
         }
         let dict = self.expression(value, None);
+        let dict = self.dict_within(dict)?;
         let &TypeKind::Dict { key, value: held } = dict.kind(self.db) else {
             return None;
         };
+        if dict.set_item(self.db).is_some() {
+            return None;
+        }
         let element = match method {
             "keys" => key,
             "values" => held,
@@ -449,10 +448,10 @@ impl<'db> Body<'db> {
                 self.tree.text(attribute, self.text),
                 "keys" | "values" | "items"
             )
-            && matches!(
-                self.typed.expression(receiver).map(|ty| ty.kind(self.db)),
-                Some(TypeKind::Dict { .. })
-            );
+            && self
+                .typed
+                .expression(receiver)
+                .is_some_and(|ty| self.dict_within(ty).is_some());
         is_view.then_some(receiver)
     }
 }
@@ -465,39 +464,5 @@ fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
         TypeKind::Str => true,
         TypeKind::Tuple(items) => items.iter().all(|&item| copies_out(db, item)),
         _ => crate::copy_types::field_copies(db, ty),
-    }
-}
-
-/// Why `ty` cannot be a `dict` key, as a message, a label and a hint, or `None` when it can:
-/// integers, `bool`, `str`, enums and tuples of them compare exactly (decision 0035). An unknown
-/// type had its error already.
-pub(crate) fn key_error<'db>(
-    db: &'db dyn TypeDb,
-    ty: Type<'db>,
-) -> Option<(String, &'static str, String)> {
-    let shown = ty.display(db);
-    match ty.kind(db) {
-        TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool)
-        | TypeKind::Str
-        | TypeKind::Enum(_)
-        | TypeKind::Unknown => None,
-        TypeKind::Tuple(items) => items.iter().find_map(|&item| key_error(db, item)),
-        TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_)) => Some((
-            format!("`{shown}` cannot be a dict key"),
-            "a float key",
-            "floats are not compared exactly: `0.1 + 0.2` is not `0.3`. Bin the value to an \
-             integer first, such as `int(x / width)`"
-                .to_owned(),
-        )),
-        TypeKind::Struct(_) => Some((
-            format!("`{shown}` cannot be a dict key"),
-            "a struct key",
-            "use a tuple of its fields as the key".to_owned(),
-        )),
-        _ => Some((
-            format!("`{shown}` cannot be a dict key"),
-            "not a key type",
-            "a key is an integer, `bool`, `str`, enum, or a tuple of them".to_owned(),
-        )),
     }
 }

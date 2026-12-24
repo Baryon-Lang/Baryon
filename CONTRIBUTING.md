@@ -90,8 +90,8 @@ open decision and idea, with who is working on what.
   [`docs/agent-lanes.md`](docs/agent-lanes.md) says which paths and roadmap rows each owns, how a
   draft pull request claims work, and which numbers each may use.
 
-`cargo xtask check-roadmap` validates every row, and CI fails any change that does not update
-`ROADMAP.md`.
+`cargo xtask check-roadmap` validates every row, and CI fails any change that loses a row or does
+not update `ROADMAP.md`.
 
 ## Rule 4: exceptionally clean
 
@@ -127,6 +127,11 @@ The repository should look like someone obsessive built it, because someone did.
   programs under Valgrind on Linux. A new type that owns memory, or a new way to move or drop a
   value, gets a kind or a site in it. A bug it finds is listed in its `KNOWN` table with the fix's
   owner, and the fix deletes the entry.
+- The borrowed-value sweep (`crates/driver/tests/build/borrowed_values.rs`) lists every place that
+  takes a value, such as an item of a list display or the default of `dict.get`, and gives each a
+  value the program only borrows. New syntax, a new built-in function or a new method of a list,
+  a dict or a set fails its tests until the change adds a place to
+  `tests/fixtures/borrowed_values/`, or says why it takes no value.
 - Hunting for bugs is standard process ([Bug hunts](docs/bug-hunts.md)): fuzzing runs every
   night under Valgrind; a full hunt runs every week against `main`, and at feature freeze, then
   again until a full pass is clean, before every tag ([release checklist](docs/releasing.md)).

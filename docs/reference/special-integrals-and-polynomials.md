@@ -89,16 +89,21 @@ How each is computed:
   backwards from its tail so its rounding errors shrink. **Ei** is −E₁(−x) below 0, the series
   γ + log x + Σ xᵏ / (k k!) up to 40, all of whose terms are then positive, and its asymptotic
   series eˣ/x Σ k!/xᵏ above.
-- **Si and Ci** are power series up to 2; above, Ci(x) − i Si(x) + iπ/2 = E₁(ix), the same
-  continued fraction with a complex argument. **Shi and Chi** are power series of positive
-  terms up to 2, and (Ei(x) ± E₁(x))/2 above.
-- **S and C** are power series below 1.5; above, C + iS comes from the continued fraction of
-  the complementary error function.
-- **ζ(x)** is an Euler–Maclaurin sum from 0 up, which stops summing powers directly once the
-  rest is below 1e-17 of the sum, and the reflection formula below 0, with
-  log 2π carried as two `f64`s so that large negative arguments keep their digits. ζ(x, q) is
-  the same sum from `q`. `zetac` sums from 2 for large `x`, so 1 is never subtracted from a
-  number near 1.
+- **Si and Ci**, **Shi and Chi**, and **S and C** are fitted ratios of polynomials (roadmap
+  3.18.47), each a part of the result beside a term that is exact or nearly so. Si and Ci up to 2,
+  and Shi and Chi up to 4, are x, or γ + log x, plus a function of x²; S and C below 1.5 are x³ and
+  x times a function of x⁴. Above, Si, Ci, S and C come from their auxiliary functions f and g, which
+  fall smoothly, and the sine and cosine they multiply (DLMF 6.2.17 and 7.5.2). Shi and Chi are
+  eˣ/(2x) times 1 and a function of 1/x up to 20, and both Ei(x)/2 from there, where E₁(x) no longer
+  counts.
+- **ζ(x)** from 0.01 up is one of four polynomials fitted with mpmath (roadmap 3.18.37): below 12
+  the pole's own term 1/(x − 1) plus a polynomial, from 12 to 54 one plus the fourth power of a
+  polynomial, and 1 from there. Below 0 it is the reflection formula, with log 2π carried as two
+  `f64`s so that large negative arguments keep their digits, and within 0.01 of 0 a Taylor
+  polynomial. ζ(x, q) is an Euler–Maclaurin sum
+  from `q`, which stops summing powers directly once the rest is below 1e-17 of the sum.
+  `zetac` from 2 to 12 is the fourth power of a fitted polynomial over x − 1 (roadmap 3.18.47), and
+  above it sums from 2, so 1 is never subtracted from a number near 1.
 - **Spence's function** is the dilogarithm Li₂(1 − x), summed as a series in −log(1 − y) from
   ½ to 2, where 1 − x is exact; below ½ and above 2, identities of the dilogarithm bring the
   argument into that range. So its zero at 1 keeps its relative precision.
@@ -286,6 +291,10 @@ polynomial's interval of orthogonality that recurrence is stable. Near one of th
 zeros, though, the value is a small difference of large terms, so the error is a few ULP of the
 largest value the recurrence passes through, not of the value. The tests measure it that way,
 allowing 8 ULP for each degree.
+
+`eval_legendre` up to degree 160 on [−1, 1] carries k! Pₖ(x), whose recurrence has no division, and
+divides once at the end (roadmap 3.18.43). From |x| = 0.7 up it carries k! (Pₖ(x) − Pₖ₋₁(x)) too,
+which keeps the digits near ±1.
 
 `sph_harm_y` carries the normalized functions √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ)
 through their own recurrence, starting from sinᵐθ and carried under a power of 2. No factorial

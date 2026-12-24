@@ -4,14 +4,16 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, expm1, fma, isfinite, isinf, isnan, log, log1p, nan, pi, pow, sqrt
-from special_gamma import gammaln, polygamma, psi, rgamma_near_one, rgamma_near_two, stirling
+from math import exp, expm1, fma, isinf, isnan, log, log1p, nan, pi, pow, sqrt
+from special_gamma import gammaln, polygamma, psi, stirling
+from special_gamma_fitted import rgamma_near_one, rgamma_near_two
 from special_beta import log_gamma_ratio, beta, betaln
 from special_beta_large import beta_both_large
 from special_beta_tiny import TINY_SHAPES, tiny_beta_inverse
 from special_common import TWO_TO_600
 from special_ndtri import ndtri
-from special_incomplete_gamma import gamma_parts, log1pmx, log_minus_linear
+from special_incomplete_fractions import beta_fraction
+from special_incomplete_gamma import gamma_parts, halley_step, log1pmx, log_minus_linear
 
 
 _LOPSIDED: Final = 2.0e-3  # how far below the large shape `_large_shape` takes the small one
@@ -47,13 +49,17 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
         correction = stirling(total) - stirling(a) - stirling(b)
         # a b overflowed from 1.3e154 on, giving NaN away from the mean (roadmap 1.9.942).
         return sqrt((a / total) * (b / (2.0 * pi))) * exp(exponent + correction)
+    if a < 10.0 and b < 10.0:
+        left = _power(x, a)
+        right = _power(y, b)
+        below = beta(a, b)
+        if min(left, right) > 1.0e-140 and below < 1.0e300:
+            return left * right / below
     if x <= 0.5:
         logarithm = a * log(x) + b * log1p(-x)
     else:
         logarithm = a * log1p(-y) + b * log(y)
     scale = betaln(a, b)
-    if a < 10.0 and b < 10.0 and logarithm > -700.0 and abs(scale) < 700.0:
-        return pow(x, a) * pow(y, b) / beta(a, b)
     return exp(logarithm - scale)
 
 
@@ -81,47 +87,21 @@ def _prefix_lopsided(small: f64, large: f64, x: f64, y: f64) -> f64:
     return exp(exponent + stirling(total) - stirling(large) - gammaln(small))
 
 
-def _beta_fraction(a: f64, b: f64, x: f64) -> f64:
-    """The continued fraction of Iₓ(a, b) / (xᵃ yᵇ / (a B(a, b))), Abramowitz and Stegun
-    26.5.8, evaluated by Lentz's method. It converges fast for `x` below (a + 1)/(a + b + 2)."""
-    tiny = 1.0e-300
-    total = a + b
-    c = 1.0
-    d = 1.0 - total * x / (a + 1.0)
-    if abs(d) < tiny:
-        d = tiny
-    d = 1.0 / d
-    value = d
-    for m in range(1, 1000000):
-        twice = 2.0 * m
-        numerator = m * (b - m) * x / ((a + twice - 1.0) * (a + twice))
-        if not isfinite(numerator):
-            numerator = (m / (a + twice - 1.0)) * ((b - m) / (a + twice)) * x
-        d = 1.0 + numerator * d
-        if abs(d) < tiny:
-            d = tiny
-        c = 1.0 + numerator / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1.0 / d
-        value *= d * c
-        numerator = -(a + m) * (total + m) * x / ((a + twice) * (a + twice + 1.0))
-        if not isfinite(numerator):
-            # Shapes past 1e154 overflow each product, and NaN never converged: every one
-            # of the million steps ran (roadmap 1.9.942). Their ratios do not.
-            numerator = -((a + m) / (a + twice)) * ((total + m) / (a + twice + 1.0)) * x
-        d = 1.0 + numerator * d
-        if abs(d) < tiny:
-            d = tiny
-        c = 1.0 + numerator / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1.0 / d
-        change = d * c
-        value *= change
-        if abs(change - 1.0) <= 1.0e-16:
-            break
-    return value
+def _below_mean(a: f64, b: f64, x: f64, y: f64) -> f64:
+    """Iₓ(a, b) for `x` below (a + 1)/(a + b + 2) by the continued fraction, which is not begun
+    where the factor before it is 0."""
+    prefix = _beta_prefix(a, b, x, y)
+    if prefix == 0.0:
+        return 0.0
+    return prefix * beta_fraction(a, b, x, y)
+
+
+def _power(base: f64, exponent: f64) -> f64:
+    """`base` to the `exponent`, by `sqrt` for the ½ of Student's t and of F with one degree of
+    freedom: the same digits as `pow`, sooner."""
+    if exponent == 0.5:
+        return sqrt(base)
+    return pow(base, exponent)
 
 
 def _log_gamma_shift(a: f64, b: f64) -> f64:
@@ -319,12 +299,13 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
         upper, lower = _beta_small_parts(b, a, y)
         return (lower, upper)
     if x <= (a + 1.0) / (a + b + 2.0):
-        lower = _beta_prefix(a, b, x, y) * _beta_fraction(a, b, x) / a
+        lower = _below_mean(a, b, x, y)
         return (lower, 1.0 - lower)
-    upper = _beta_prefix(a, b, x, y) * _beta_fraction(b, a, y) / b
+    upper = _below_mean(b, a, y, x)
     return (1.0 - upper, upper)
 
 
+@elementwise
 def betainc(a: f64, b: f64, x: f64) -> f64:
     """The regularized incomplete beta function Iₓ(a, b), as `scipy.special.betainc`: the
     probability that a beta variable with shapes `a` and `b` is below `x`.
@@ -353,6 +334,7 @@ def betainc(a: f64, b: f64, x: f64) -> f64:
     return lower
 
 
+@elementwise
 def betaincc(a: f64, b: f64, x: f64) -> f64:
     """The complement of `betainc`, 1 − Iₓ(a, b), as `scipy.special.betaincc`, with its own
     precision where Iₓ is near 1.
@@ -403,15 +385,17 @@ def _beta_inverse_guess(a: f64, b: f64, lower: f64, upper: f64) -> f64:
     return 1.0 - pow(b * whole * upper, 1.0 / b)
 
 
-def beta_inverse(a: f64, b: f64, lower: f64, upper: f64) -> f64:
+def beta_inverse(a: f64, b: f64, lower: f64, upper: f64, start: f64 = nan) -> f64:
     """The `x` with Iₓ(a, b) = `lower` and 1 − Iₓ(a, b) = `upper`, both strictly between 0
     and 1, each passed with its own precision so a target near 1 loses nothing.
 
-    Newton's method on the logarithm of whichever of Iₓ and 1 − Iₓ is smaller, from a first
-    guess, kept inside a bracket that shrinks with every step; a step that would leave the
-    bracket halves it instead, by its geometric mean near 0 so tiny roots are reached. An
-    infinite shape, or one that rounded to 0, as half of the smallest `f64` does, gives NaN, as
-    `SciPy`'s inverses give: the search would otherwise run all its steps (roadmap 1.9.181).
+    Halley's method on the logarithm of whichever of Iₓ and 1 − Iₓ is smaller, from `start` where
+    the caller has a good one and a first guess otherwise, kept inside a bracket that shrinks with
+    every step; a step that would leave the bracket halves it instead, by its geometric mean near
+    0 so tiny roots are reached. It ends at the step after which another value of Iₓ would only
+    repeat its rounding error (roadmap 3.18.48). An infinite shape, or one that rounded to 0, as
+    half of the smallest `f64` does, gives NaN, as `SciPy`'s inverses give: the search would
+    otherwise run all its steps (roadmap 1.9.181).
     """
     if isinf(a) or isinf(b) or a <= 0.0 or b <= 0.0:
         return nan
@@ -423,7 +407,9 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64) -> f64:
         return tiny_beta_inverse(a, b, lower, -lifted)
     low = 0.0
     high = 1.0
-    x = min(max(_beta_inverse_guess(a, b, lower, upper), 1.0e-300), 1.0 - 1.0e-16)
+    if isnan(start):
+        start = _beta_inverse_guess(a, b, lower, upper)
+    x = min(max(start, 1.0e-300), 1.0 - 1.0e-16)
     for _ in range(400):
         below, above = beta_parts(a, b, x, 1.0 - x)
         if lower <= 0.5:
@@ -449,15 +435,22 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64) -> f64:
             following = 0.5 * (low + high)
         slope = _beta_prefix(a, b, x, 1.0 - x) / (x * (1.0 - x))
         if value > 0.0 and slope > 0.0 and not isinf(slope):
-            step = log(value / target) / (sign * slope / value)
+            slope = sign * slope / value
+            bend = (a - 1.0) / x - (b - 1.0) / (1.0 - x) - slope
+            odds = x / (1.0 - x)
+            size = a + 1.0 + (b + 1.0) * odds * odds + (bend * x) * (bend * x)
+            step, last = halley_step(log(value / target) / slope, bend, size, x)
             if x - step > low and x - step < high:
                 following = x - step
+                if last:
+                    return following
         if abs(following - x) <= 4.0e-16 * x:
             return following
         x = following
     return x
 
 
+@elementwise
 def betaincinv(a: f64, b: f64, y: f64) -> f64:
     """The inverse of `betainc` in `x`, as `scipy.special.betaincinv`: the `x` with
     Iₓ(a, b) = y, for `y` from 0 to 1.
@@ -475,6 +468,7 @@ def betaincinv(a: f64, b: f64, y: f64) -> f64:
     return beta_inverse(a, b, y, 1.0 - y)
 
 
+@elementwise
 def betainccinv(a: f64, b: f64, y: f64) -> f64:
     """The inverse of `betaincc` in `x`, as `scipy.special.betainccinv`: the `x` with
     1 − Iₓ(a, b) = y, for `y` from 0 to 1, with its own precision when `y` is tiny.

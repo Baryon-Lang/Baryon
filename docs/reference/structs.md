@@ -75,7 +75,8 @@ class Particle(Struct):
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
   `__iadd__` and the rest: see [Operators on structs](operators.md). It answers `x[i]`, `len(x)`,
   `in` and `for` by defining `__getitem__` and the rest: see
-  [Indexing, length and loops on classes](class-indexing.md).
+  [Indexing, length and loops on classes](class-indexing.md). It says how it prints by defining
+  [`__str__` and `__repr__`](#how-a-class-prints-__str__-and-__repr__).
 - A method decorated `@property` is read as an attribute, without parentheses: see
   [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
@@ -107,6 +108,49 @@ class Particle(Struct):
 
 Python programmers will recognize this as a `@dataclass`. It is written as a class with a base
 rather than a decorator so that the base, not a convention, is what changes the semantics.
+
+### How a class prints: `__str__` and `__repr__`
+
+A struct prints as its class and its fields, `Point(x=1.0, y=2.0)`. A class that defines `__str__` or
+`__repr__` says how its values are written instead, as in Python
+([decision 0108](../decisions/0108-a-class-writes-itself.md)).
+
+```python
+class Star(Struct):
+    name: str
+    magnitude: f64
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.magnitude:.1f} mag)"
+
+    def __repr__(self) -> str:
+        return f"Star({self.name!r}, {self.magnitude})"
+
+
+def main() -> None:
+    vega = Star("Vega", 0.03)
+    print(vega)                      # Vega (0.0 mag)
+    print(f"{vega} and {vega!r}")    # Vega (0.0 mag) and Star('Vega', 0.03)
+    print([vega])                    # [Star('Vega', 0.03)]
+```
+
+- **`print(x)`, `str(x)` and `f"{x}"`** write what `__str__` returns, or `__repr__` when the class
+  has no `__str__`.
+- **Inside a list, a tuple, a dict or another class's fields**, and for `repr(x)`, `{x!r}` and
+  `{x=}`, it is `__repr__`. `{x!s}` is `str(x)`. A class with only `__str__` is written there as its
+  fields. So is a class with neither, everywhere.
+- **`f"{x:.2f}"`** calls `__format__`, which gets the text after the colon and returns what to
+  write: `def __format__(self, specification: str) -> str`. A class that defines it writes `f"{x}"`
+  with it too, given `""`. Without it a specification is a compile error. In a generic function,
+  and for a `T | None`, `f"{x}"` writes what `print` does.
+- **The signature is `def __str__(self) -> str`.** Neither method may take anything else or raise.
+  A field that is a `str` is returned as a copy, `return self.name.copy()`.
+- **An error that ends the program** is reported by its `__repr__`.
+- **An error class, a generic class and a `Copy` class** define them the same way. An embedded
+  struct's are not taken over: the outer class defines its own.
+- **A method that writes its own value**, `f"{self}"` inside `__str__`, would never end. The program
+  stops with a message after 1000 calls inside one another.
+- **Cost**: one direct call, and the text it returns.
 
 ### `__init__`
 

@@ -118,8 +118,8 @@ class NearestNDInterpolator(Struct):
         self.values = y.copy()
 
     def __call__(self, xi: Array[f64, 2]) -> Raises[Array[f64, 1], ValueError]:
-        """The value nearest each row of `xi`, on every core. Raises `ValueError` for a row of another length than
-        the points or not finite."""
+        """The value nearest each row of `xi`, on every core. Raises `ValueError` for a row
+        of another length than the points or not finite."""
         for i in range(xi.shape[0]):
             for k in range(xi.shape[1]):
                 if not isfinite(xi[i, k]):
@@ -137,7 +137,8 @@ class NearestNDInterpolator(Struct):
 
 
 def _nearest(
-    out: InOut[Array[f64, 1]], tree: KDTree, values: Array[f64, 1], places: Array[f64, 2], start: int
+    out: InOut[Array[f64, 1]], tree: KDTree, values: Array[f64, 1], places: Array[f64, 2],
+    start: int,
 ):
     """The values nearest up to `BLOCK` rows of `places` from `start` on, all finite."""
     for i in range(min(BLOCK, places.shape[0] - start)):
@@ -189,8 +190,9 @@ def griddata(
 
     `method` is "linear" for flat triangles, "cubic" for a smooth surface and "nearest" for the
     value of the nearest point. `fill_value` stands outside the points for the first two. To ask
-    more than once, build the interpolator once: `LinearNDInterpolator`, `CloughTocher2DInterpolator` or
-    `NearestNDInterpolator`. Raises `ValueError` as they do; panics for another method."""
+    more than once, build the interpolator once: `LinearNDInterpolator`,
+    `CloughTocher2DInterpolator` or `NearestNDInterpolator`. Raises `ValueError` as they do; panics
+    for another method."""
     if method == "nearest":
         nearest = NearestNDInterpolator(points, values, rescale)
         return nearest(xi)

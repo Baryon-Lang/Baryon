@@ -10,7 +10,8 @@ context needs an `f64`. `fits.Card` is `<std>/fits_card_class.byn`'s. The functi
 start with `_` are the compiler's; no program can import them.
 
 `fits.open` and `fits.info` list what a file holds, `fits.HDUList` writes one
-(`<std>/fits_open.byn`), and `fits.setval` and `fits.delval` change one card of it
+(`<std>/fits_open.byn`), `fits.Column` is a column of a table (`<std>/fits_columns.byn`), and
+`fits.setval` and `fits.delval` change one card of it
 (`<std>/fits_files.byn`). `fits.CompImageHDU` writes a tile-compressed image
 (`<std>/fits_compimage.byn`).
 """
@@ -19,33 +20,31 @@ from fits_card_class import Card as Card
 from fits_card_class import VerifyError as VerifyError
 from fits_card_class import card_from_image, card_records
 from fits_card_warnings import VerifyWarning as VerifyWarning
+from fits_columns import ColDefs as ColDefs
+from fits_columns import Column as Column
 from fits_compimage import CompImageHDU as CompImageHDU
+from fits_diff import FITSDiff as FITSDiff
+from fits_diff import HDUDiff as HDUDiff
+from fits_diff_header import HeaderDiff as HeaderDiff
+from fits_diff_print import printdiff as printdiff
 from fits_files import delval as delval
 from fits_files import setval as setval
 from fits_header_edit import edit_append, edit_find, edit_image, edit_keywords, edit_starts
-from fits_header_ops import (
-    entry_bool,
-    entry_float,
-    entry_int,
-    entry_str,
-    entry_undefined,
-    op_append,
-    op_commentary,
-    op_count,
-    op_index,
-    op_insert,
-    op_insert_image,
-    op_remove,
-    op_rename,
-    op_text,
-    op_textfile,
-    op_where,
-)
+from fits_header_edit import edit_remove_card
+from fits_header_moves import Extending, Keywords, move_delete, move_extend
+from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
+from fits_header_ops import op_append, op_commentary, op_count, op_index, op_insert
+from fits_header_ops import op_insert_image, op_remove, op_rename, op_shown, op_text
+from fits_header_ops import op_textfile
+from fits_header_ops import op_update, op_where
+from fits_header_values import card_at
+from fits_make import stripped
 from fits_open import HDU as HDU
 from fits_open import HDUList as HDUList
-from fits_open import info as info
-from fits_open import fitsopen as fitsopen
-from fits_open import open as open
+from fits_opening import info as info
+from fits_opening import fitsopen as fitsopen
+from fits_opening import open as open
+from fits_section import Section as Section
 from fits_tiles import tiles as _decoded
 from fits_tiles_header import first_image
 
@@ -58,11 +57,13 @@ class Header(Struct):
     reads a value as the type the context needs, `header.get("FILTER", "none")` as the type of
     the default, `"EXPTIME" in header` asks whether a card is there, and
     `header["EXPTIME"] = 30.0` or `header["EXPTIME"] = (30.0, "seconds")` sets one, as in
-    AstroPy. Keywords are matched without regard to case. The methods are AstroPy's: `append`,
-    `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, `add_comment`,
-    `add_history`, `add_blank`, `tostring` and `totextfile`. A string too long for a card goes
-    on over `CONTINUE` cards, and a keyword longer than 8 characters makes a HIERARCH card, as
-    in AstroPy (`<std>/fits_card_format.byn`).
+    AstroPy. Keywords are matched without regard to case. The methods are AstroPy's: `set`, `pop`
+    (`<std>/fits_header_place.byn`), `append`, `extend`, `insert`, `remove`, `clear`,
+    `rename_keyword`, `update`, `count`, `index`, `keys`, `copy`, `strip`, `add_comment`,
+    `add_history`, `add_blank`, `tostring` and `totextfile`, and `len(header)` counts its cards.
+    `print(header)` writes `tostring()`, as in AstroPy, and `f"{header!r}"` a card a line.
+    A string too long for a card goes on over `CONTINUE` cards, and a keyword longer than 8
+    characters makes a HIERARCH card, as in AstroPy (`<std>/fits_card_format.byn`).
     """
 
     # Every card before `END`, in order, each at most 80 characters, or 80 and then the whole
@@ -91,15 +92,77 @@ class Header(Struct):
             listed.append(card_from_image(edit_image(self._cards, starts, card)))
         return listed
 
+    def __str__(self) -> str:
+        """What `print` shows, AstroPy's text: `tostring()`, every card on one line."""
+        return op_shown(self._cards, "", True)
+
+    def __repr__(self) -> str:
+        """The cards a line each, without `END`, as AstroPy's `repr(header)`."""
+        return op_shown(self._cards, "\n", False)
+
     def __contains__(self, key: str) -> bool:
         """`key in header`: whether a card has the keyword `key`, in any case."""
         return edit_find(self._cards, key) >= 0
 
+    def __len__(self) -> int:
+        """How many cards the header has, one for a long string over several records."""
+        return len(edit_keywords(self._cards))
+
+    def copy(self) -> Header:
+        """A new header of the same cards."""
+        return Header([card.copy() for card in self._cards])
+
+    def copy(self, strip: bool) -> Header:
+        """A new header of the same cards; with `strip`, without those `strip()` takes out."""
+        return Header(stripped(self._cards)) if strip else self.copy()
+
+    def strip(self: InOut[Self]):
+        """Takes out the cards that say how the data of an HDU is laid out, from `SIMPLE` or
+        `XTENSION` to `NAXISn`, and those of a table's columns, as AstroPy's `header.strip()`."""
+        self._cards = stripped(self._cards)
+
+    def clear(self: InOut[Self]):
+        """Takes out every card, as AstroPy's `header.clear()`."""
+        self._cards = []
+
+    def __iter__(self) -> Keywords:
+        """The keyword of each card, in order, for `for keyword in header:`."""
+        return Keywords(self._cards)
+
+    def __delitem__(self: InOut[Self], key: str) -> Raises[None, KeyError]:
+        """`del header[key]`: takes out every card with the keyword `key`, or, for a wildcard such
+        as `"CR*"`, every one that fits it. A keyword with no card raises `KeyError`."""
+        move_delete(self._cards, key)
+
+    def __delitem__(self: InOut[Self], key: int) -> Raises[None, IndexError]:
+        """`del header[index]`: takes out the card at the index, counted from the end when
+        negative. An index past either end raises `IndexError`."""
+        edit_remove_card(self._cards, card_at(self._cards, key, "Header index out of range."))
+
+    def extend(
+        self: InOut[Self], cards: Header, strip: bool = True, unique: bool = False,
+        update: bool = False, update_first: bool = False, useblanks: bool = True,
+        bottom: bool = False, end: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Appends the cards of the header `cards`, as AstroPy's `extend`: without those `strip()`
+        takes out; with `unique`, without those whose keyword is here; with `update`, setting the
+        card that is here instead. `useblanks`, `bottom` and `end` place them as `append` does."""
+        flags = (useblanks, bottom, end)
+        move_extend(
+            self._cards, cards._cards, Extending(strip, unique, update, update_first, flags)
+        )
+
+    def extend(
+        self: InOut[Self], cards: list[Card], strip: bool = True, unique: bool = False,
+        update: bool = False, update_first: bool = False, useblanks: bool = True,
+        bottom: bool = False, end: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Appends the cards `cards`, as `extend` of a header does."""
+        given = Header(cards)
+        self.extend(given, strip, unique, update, update_first, useblanks, bottom, end)
+
     def append(
-        self: InOut[Self],
-        card: str,
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: str, useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends a card with the keyword `card` and no value, as AstroPy's `append` does: after
@@ -111,90 +174,63 @@ class Header(Struct):
         op_append(self._cards, card, entry_undefined(), "", (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, str],
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: tuple[str, str], useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends the card `(keyword, value)` of a `str`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_str(card[1]), "", (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, str, str],
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: tuple[str, str, str], useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends the card `(keyword, value, comment)` of a `str`."""
         op_append(self._cards, card[0], entry_str(card[1]), card[2], (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, int],
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: tuple[str, int], useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends the card `(keyword, value)` of an `int`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_int(card[1]), "", (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, int, str],
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: tuple[str, int, str], useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends the card `(keyword, value, comment)` of an `int`."""
         op_append(self._cards, card[0], entry_int(card[1]), card[2], (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, float],
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: tuple[str, float], useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends the card `(keyword, value)` of a `float`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_float(card[1]), "", (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, float, str],
-        useblanks: bool = True,
-        bottom: bool = False,
-        end: bool = False,
+        self: InOut[Self], card: tuple[str, float, str], useblanks: bool = True,
+        bottom: bool = False, end: bool = False,
     ):
         """Appends the card `(keyword, value, comment)` of a `float`."""
         op_append(self._cards, card[0], entry_float(card[1]), card[2], (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, bool],
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: tuple[str, bool], useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends the card `(keyword, value)` of a `bool`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_bool(card[1]), "", (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: tuple[str, bool, str],
-        useblanks: bool = True,
-        bottom: bool = False,
-        end: bool = False,
+        self: InOut[Self], card: tuple[str, bool, str], useblanks: bool = True,
+        bottom: bool = False, end: bool = False,
     ):
         """Appends the card `(keyword, value, comment)` of a `bool`."""
         op_append(self._cards, card[0], entry_bool(card[1]), card[2], (useblanks, bottom, end))
 
     def append(
-        self: InOut[Self],
-        card: Card,
-        useblanks: bool = True,
-        bottom: bool = False,
+        self: InOut[Self], card: Card, useblanks: bool = True, bottom: bool = False,
         end: bool = False,
     ):
         """Appends a copy of the card `card`, as `append` of a keyword places it."""
@@ -223,80 +259,56 @@ class Header(Struct):
         op_insert(self._cards, key, card, entry_undefined(), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, str], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value)` of a `str` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_str(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, str, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, str, str], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value, comment)` of a `str` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_str(card[1]), card[2], (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, int],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, int], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value)` of an `int` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_int(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, int, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, int, str], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value, comment)` of an `int` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_int(card[1]), card[2], (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, float],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, float], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value)` of a `float` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_float(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, float, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, float, str], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value, comment)` of a `float` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_float(card[1]), card[2], (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, bool],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, bool], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value)` of a `bool` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_bool(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: int,
-        card: tuple[str, bool, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: int, card: tuple[str, bool, str], useblanks: bool = True,
         after: bool = False,
     ):
         """Inserts `(keyword, value, comment)` of a `bool` before the card at the index `key`."""
@@ -311,10 +323,7 @@ class Header(Struct):
         op_insert(self._cards, at, card, entry_undefined(), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, str], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of a `str` before the first card `key`."""
@@ -322,10 +331,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_str(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, str, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, str, str], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of a `str` before the first card `key`."""
@@ -333,10 +339,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_str(card[1]), card[2], (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, int],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, int], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of an `int` before the first card `key`."""
@@ -344,10 +347,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_int(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, int, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, int, str], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of an `int` before the first card `key`."""
@@ -355,10 +355,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_int(card[1]), card[2], (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, float],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, float], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of a `float` before the first card `key`."""
@@ -366,10 +363,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_float(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, float, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, float, str], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of a `float` before the first card `key`."""
@@ -377,10 +371,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_float(card[1]), card[2], (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, bool],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, bool], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of a `bool` before the first card `key`."""
@@ -388,10 +379,7 @@ class Header(Struct):
         op_insert(self._cards, at, card[0], entry_bool(card[1]), "", (useblanks, after))
 
     def insert(
-        self: InOut[Self],
-        key: str,
-        card: tuple[str, bool, str],
-        useblanks: bool = True,
+        self: InOut[Self], key: str, card: tuple[str, bool, str], useblanks: bool = True,
         after: bool = False,
     ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of a `bool` before the first card `key`."""
@@ -413,6 +401,25 @@ class Header(Struct):
         `ValueError` unless `force`, as does renaming to `CONTINUE` or between commentary and
         other keywords."""
         op_rename(self._cards, oldkeyword, newkeyword, force)
+
+    def update(self: InOut[Self], other: Header) -> Raises[None, ValueError]:
+        """Takes in each card of `other`, as AstroPy's `header.update(other)`: a keyword that is
+        here gets the value and the comment there, a new one is appended, and `COMMENT`,
+        `HISTORY` and blank cards are always added. Raises `ValueError` for a card that cannot be
+        read.
+
+        ```
+        import fits
+
+        header = fits.Header()
+        header["OBJECT"] = "M31"
+        solved = fits.Header()
+        solved["CRVAL1"] = (10.7, "degrees")
+        header.update(solved)
+        print(header.keys())
+        ```
+        """
+        op_update(self._cards, other._cards)
 
     def count(self, keyword: str) -> Raises[int, KeyError]:
         """How many cards have the keyword `keyword`; none raises `KeyError`."""
@@ -459,7 +466,8 @@ class Header(Struct):
 
 def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The compiler's call before `fits.getdata(path, ext)` reads an image: the decoded pixels
-    when the HDU is a tile-compressed image, else no bytes (`<std>/fits_tiles.byn`)."""
+    when the HDU is a tile-compressed image, a FITS file of it when the file is gzipped, else no
+    bytes (`<std>/fits_tiles.byn`)."""
     return _decoded(path, ext)
 
 

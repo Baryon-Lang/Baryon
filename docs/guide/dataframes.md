@@ -4,6 +4,8 @@ This page takes one small pandas analysis and writes it again in Baryon, line fo
 can see what carries over and what changes. Then it shows how fast the same operations run on a
 table of 10 million rows. It assumes you have read
 [Data, files and plots](data-files-and-plots.md), which introduces `DataFrame`.
+["10 minutes to pandas" line by line](beginner-guides.md#10-minutes-to-pandas) is the place to
+look one call up.
 
 The data is three days of weather from three stations, in a CSV file. Two thermometers
 failed, so two temperatures are *missing*: the file has a row for them, with an empty cell
@@ -185,9 +187,10 @@ Every method call is the one pandas has, with the same arguments. Step by step:
   explains `Raises`.
 - **A column is built from an array.** For the `stations` table pandas takes a Python list;
   Baryon takes `Array([...])`, which stores the numbers side by side with no object for each.
-- **A missing value is `None`, never `NaN`.** pandas reads the empty cell as the float `NaN`
+- **A missing cell is read as `None`, not `NaN`.** pandas reads the empty cell as the float `NaN`
   and prints `NaN`. Baryon reads it as `None`, in integer and text columns too, and prints
-  `<NA>` as pandas does for its own nullable types.
+  `<NA>` as pandas does for its own nullable types. A `NaN` that a computation leaves counts as
+  missing too, as in pandas: `isna`, `dropna`, `fillna` and the averages treat both alike.
   [Missing values](../reference/missing-values.md) has the rules.
 - **A variable keeps one type.** `readings.assign(...)` has two more columns than `readings`,
   so it is a different type and needs a new name, `wider`. pandas lets you reuse `readings`.
@@ -210,6 +213,7 @@ too, and each has its page in the reference:
 | `df.drop("a", axis=1)`, `df.rename(columns={...})`, `df[["a", "b"]]` | [Choosing and changing columns](../reference/dataframes.md#choosing-and-changing-columns) |
 | `sort_values(["a", "b"], ascending=[True, False], na_position="first")` | [Sorting, grouping and joining](../reference/dataframe-operations.md) |
 | `agg` with `sum`, `mean`, `min`, `max`, `count`, `size`, `nunique`, `first`, `last`, `std`, `var`, `median` | [Grouping](../reference/dataframe-operations.md#grouping) |
+| `df.price.std()` is `df.price.std(ddof=1)`: a column's `std` and `var` say how they divide | [Columns](../reference/dataframes.md#columns) |
 | `merge` with `how=`, `left_on=`, `right_on=` and `suffixes=` | [Sorting, grouping and joining](../reference/dataframe-operations.md) |
 | `drop_duplicates(keep="last")`, `value_counts(normalize=True)`, `describe(percentiles=[0.1, 0.9])` | [Sorting, grouping and joining](../reference/dataframe-operations.md) |
 | `isna`, `notna`, `fillna`, `dropna`, arithmetic and masks with missing values | [Missing values in frames](../reference/missing-values-in-frames.md) |
@@ -217,7 +221,7 @@ too, and each has its page in the reference:
 | `DataFrame.read_parquet(path)`, `df.to_parquet(path)` | [Parquet files](../reference/parquet-files.md) |
 
 [What works and what is coming](../reference/status.md) lists what is not built yet, such as the
-keyword arguments of `read_csv`.
+`usecols=` and `names=` keywords of `read_csv`.
 
 ## How fast is it
 
@@ -227,28 +231,30 @@ million rows in Baryon, pandas and Polars, and checks that they compute the same
 
 | Operation | Baryon | pandas 3.0 | Polars 2.1 |
 | --- | --- | --- | --- |
-| `filter`: rows where a column is over 0.5 | 0.09 | 0.12 | 0.02 |
+| `filter`: rows where a column is over 0.5 | 0.03 | 0.12 | 0.02 |
 | `assign`: a column computed from two others | 0.05 | 0.07 | 0.03 |
 | `groupby`: sum and mean for 1000 keys | 0.24 | 0.19 | 0.10 |
 | `sort`: `sort_values` by a float column | 0.91 | 1.14 | 0.47 |
-| `merge`: inner join to a table of 1000 rows | 0.93 | 0.78 | 0.09 |
-| `missing`: a mask and a mean over a column with gaps | 0.22 | 0.15 | 0.03 |
+| `merge`: inner join to a table of 1000 rows | 0.14 | 0.21 | 0.08 |
+| `missing`: a mask and a mean over a column with gaps | 0.08 | 0.15 | 0.03 |
 | `counts`: `size` and `nunique` for 1000 keys | 1.54 | 1.62 | not measured |
 | `write`: `to_csv` of three columns, 424 MB | 24.9 | 29.3 | not measured |
 | `read`: `read_csv` of that file | 3.9 | 2.5 | not measured |
 
 The Baryon and pandas columns are from 2026-11-21. The Polars column is from 2026-11-18, on
 the same kind of machine; Polars was not installed where the last three operations were
-added.
+added. The `filter`, `merge` and `missing` rows are from 2026-12-23, with pandas 3.1 and Polars
+2.2, less the time of building the table.
 
-Baryon ran each operation on one core, as pandas 3.0 does. It was ahead of pandas in five of the
-nine and behind in four: a little in `merge` and in `groupby`, whose sums are correctly rounded
-([Grouping](../reference/dataframe-operations.md#grouping)) where pandas's are not, and more
-in `missing` and in `read`. Polars is ahead where it was measured because it uses every core.
-Running Baryon's column loops on every core is the next step, and these numbers are its starting
-line. `read_csv` has taken it: that file takes 0.59 s on 4 cores where it took 2.37 s, and pandas
-3.1, which reads on every core as well, takes 0.20 s ([Cost](../reference/csv-files.md#cost)).
-The benchmark's own page says how each number is measured and how to run it on your machine.
+Baryon ran `filter`, `merge` and `missing` on every core and the others on one core, as pandas 3.0
+does. It was ahead of pandas in seven of the nine and behind in two: a little in `groupby`, whose
+sums are correctly rounded ([Grouping](../reference/dataframe-operations.md#grouping)) where
+pandas's are not, and more in `read`. Polars is ahead where it was measured because it uses every
+core. Running Baryon's other column loops on every core is the next step, and these numbers are its
+starting line. `read_csv` has taken it: that file takes 0.59 s on 4 cores where it took 2.37 s, and
+pandas 3.1, which reads on every core as well, takes 0.20 s
+([Cost](../reference/csv-files.md#cost)). The benchmark's own page says how each number is measured
+and how to run it on your machine.
 
 ## Where to go next
 

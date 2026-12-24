@@ -78,10 +78,10 @@ fn either(paths: &[Use]) -> Use {
 
 impl<'db> Body<'db> {
     /// Records what is moved at a `continue` or a `break` of the innermost loop. The jump
-    /// leaves each `with` block inside the loop, so a name such a block's end consumes gets
-    /// that end's mark (roadmap 1.9.368). Outside every loop, the jump is an error.
+    /// leaves each `with` block inside the loop, so a name such a block's end consumes gets its
+    /// mark (roadmap 1.9.368). A `finally` inside the loop runs first and takes the jump on.
     pub(super) fn jump(&mut self, statement: NodeId) {
-        let Some(ends) = self.jumps.last().map(|jumps| jumps.ends) else {
+        let Some((ends, tries)) = self.jumps.last().map(|jumps| (jumps.ends, jumps.tries)) else {
             let word = self.tree.text(statement, self.text);
             self.lowerer.error(
                 statement,
@@ -91,6 +91,9 @@ impl<'db> Body<'db> {
             );
             return;
         };
+        if self.jumps_through(statement, tries) {
+            return;
+        }
         self.block_end_raises(ends);
         if self.tree.kind(statement) != SyntaxKind::Break {
             self.fetch_raises();
@@ -216,15 +219,13 @@ impl<'db> Body<'db> {
             }
             let name = self.tree.text(binding, self.text);
             let message = format!("`{name}` is moved in one pass of the loop and read in the next");
-            self.lowerer.error(
-                site,
-                &message,
-                "moved here, inside a loop",
-                Some(
-                    "move a copy, `.copy()`, or assign the variable a new value on every path \
-                     before the loop's next pass",
-                ),
+            let hint = format!(
+                "the first pass moves the value on, so the next has none; {}, or give `{name}` a \
+                 new value on every path before the next pass",
+                self.copy_advice(site, "move a copy")
             );
+            self.lowerer
+                .error(site, &message, "moved here, inside a loop", Some(&hint));
         }
     }
 
@@ -336,6 +337,11 @@ impl<'db> Body<'db> {
                 then(header, || self.block_use(statement, Role::Body, binding))
             }
             SyntaxKind::Match => self.match_use(statement, binding),
+            SyntaxKind::ExpressionStatement
+                if child(Role::Value).is_some_and(|value| self.ends_program(value)) =>
+            {
+                then(self.read_use(statement, binding), || Use::Exits)
+            }
             _ => self.read_use(statement, binding),
         }
     }

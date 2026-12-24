@@ -1,0 +1,389 @@
+"""`DogBoxLSQFitter` and `LMLSQFitter` of `astropy.modeling.fitting` (roadmap 4.2.19.14): the
+fitters that run SciPy's `least_squares` by its `"dogbox"` and `"lm"` methods.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the fitters.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyDeprecationWarning
+from astrobaryon_fitting import (
+    DEFAULT_ACC, DEFAULT_EPS, DEFAULT_MAXITER, Limits, NonFiniteValueError, Points, TRFFitInfo,
+    free_bounds, free_values, limits_of,
+)
+from astrobaryon_fitting_runs import (
+    Options, checked_ties, grid_raveled, jacobian_1d, jacobian_2d, points_of, residuals_1d,
+    residuals_2d, trf_checked, trf_done, untied, warn_unsuccessful_trf,
+)
+from astrobaryon_fitting_solvers import Run, dogbox, levenberg_marquardt
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+
+
+class DogBoxLSQFitter(Struct):
+    """The dogleg fitter, as `AstroPy`'s `DogBoxLSQFitter`: SciPy's `least_squares` by Powell's
+    dogleg method within a box, the way it recommends for small problems with bounds. A parameter
+    that meets its bound ends exactly on it, where `TRFLSQFitter` stops a little inside. As with
+    `TRFLSQFitter`, a fit agrees with `AstroPy`'s to about 1e-12 of each parameter with the
+    model's derivatives and to about 1e-7 with differences.
+
+    ```
+    from astrobaryon.modeling.fitting import DogBoxLSQFitter, NonFiniteValueError
+    from astrobaryon.modeling.models import Gaussian1D
+
+
+    def main() -> Raises[None, NonFiniteValueError | ValueError]:
+        x = Array([-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0])
+        y = Array([0.05, 1.2, 2.3, 3.1, 2.4, 1.1, 0.04])
+        start = Gaussian1D(amplitude=2.0, mean=0.2, stddev=0.8)
+        start.amplitude.max = 2.5
+        fitter = DogBoxLSQFitter()
+        line = fitter(start, x, y)
+        assert line.amplitude.value == 2.5
+    ```
+    """
+
+    fit_info: TRFFitInfo | None  # what the last fit did, or None before the first
+
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. `calc_uncertainties` is taken so that a program written
+        for `AstroPy` builds, and changes nothing: every fit finds `fit_info.param_cov`, as
+        `AstroPy`'s does."""
+        self.fit_info = None
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False,
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """A copy of the one-input `model` fitted to the values `y` at the points `x`, with the
+        options of `TRFLSQFitter`.
+
+        # Errors
+
+        Raises as `TRFLSQFitter`, with `AstroPy`'s or SciPy's messages."""
+        checked_ties(model.fit_parameters(), False)
+        arrays = (x.copy(), Array.zeros(0), y.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_1d(model, points, options, untied[M], False)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model."""
+        checked_ties(model.fit_parameters(), True)
+        arrays = (x.copy(), Array.zeros(0), y.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_1d(model, points, options, tied, False)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False,
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """A copy of the two-input `model` fitted to the values `z` at the points
+        `(x[k], y[k])`, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
+        arrays = (x.copy(), y.copy(), z.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, untied[M], False)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model."""
+        checked_ties(model.fit_parameters(), True)
+        arrays = (x.copy(), y.copy(), z.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, tied, False)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False,
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
+        `mgrid` gives, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, filter_non_finite)
+        length = len(points.measured) if filter_non_finite else y.shape[0]
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, untied[M], False)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model."""
+        checked_ties(model.fit_parameters(), True)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, filter_non_finite)
+        length = len(points.measured) if filter_non_finite else y.shape[0]
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, tied, False)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+
+class LMLSQFitter(Struct):
+    """The Levenberg-Marquardt fitter that runs SciPy's `least_squares` by its `"lm"` method, as
+    `AstroPy`'s `LMLSQFitter`. `LevMarLSQFitter` runs the same algorithm through `leastsq`, which
+    stops by other tolerances. Both keep bounds by clipping while they search; `AstroPy` deprecates
+    that for this one, so a model with bounds gives its `AstropyDeprecationWarning`, and the fitted
+    parameters can lie past them. `Gaussian1D`'s `stddev` has a bound from the start. For a
+    model with bounds use `TRFLSQFitter` or `DogBoxLSQFitter`.
+
+    ```
+    import math
+
+    from astrobaryon.modeling.fitting import LMLSQFitter, NonFiniteValueError
+    from astrobaryon.modeling.models import Exponential1D
+
+
+    def main() -> Raises[None, NonFiniteValueError | ValueError]:
+        x = Array([0.0, 1.0, 2.0, 3.0])
+        fitter = LMLSQFitter()
+        curve = fitter(Exponential1D(amplitude=1.0, tau=1.0), x, 2.0 * math.exp(x / 3.0))
+        assert abs(curve.tau.value - 3.0) < 1e-6
+    ```
+    """
+
+    fit_info: TRFFitInfo | None  # what the last fit did, or None before the first
+
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. `calc_uncertainties` is taken so that a program written
+        for `AstroPy` builds, and changes nothing: every fit finds `fit_info.param_cov`, as
+        `AstroPy`'s does."""
+        self.fit_info = None
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False,
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """A copy of the one-input `model` fitted to the values `y` at the points `x`, with the
+        options of `TRFLSQFitter`.
+
+        # Errors
+
+        Raises `NonFiniteValueError` with `AstroPy`'s message when a residual is not finite,
+        and `ValueError` with `AstroPy`'s or SciPy's when the points and weights differ in
+        length, there are fewer points than free parameters, no parameter is free, `maxiter` is
+        below 1 or `acc` below 2.22e-16, or a parameter's tie does not match `tied`."""
+        checked_ties(model.fit_parameters(), False)
+        arrays = (x.copy(), Array.zeros(0), y.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_1d(model, points, options, untied[M], True)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model."""
+        checked_ties(model.fit_parameters(), True)
+        arrays = (x.copy(), Array.zeros(0), y.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_1d(model, points, options, tied, True)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False,
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """A copy of the two-input `model` fitted to the values `z` at the points
+        `(x[k], y[k])`, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
+        arrays = (x.copy(), y.copy(), z.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, untied[M], True)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model."""
+        checked_ties(model.fit_parameters(), True)
+        arrays = (x.copy(), y.copy(), z.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        length = len(points.measured)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, tied, True)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False,
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
+        `mgrid` gives, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, filter_non_finite)
+        length = len(points.measured) if filter_non_finite else y.shape[0]
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, untied[M], True)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model."""
+        checked_ties(model.fit_parameters(), True)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, filter_non_finite)
+        length = len(points.measured) if filter_non_finite else y.shape[0]
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = _fit_2d(model, points, options, tied, True)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+
+def _fit_1d[M: Fittable1DModel](
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None],
+    clipping: bool,
+) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
+    """`LMLSQFitter`'s fit of the one-input `model` to `points` when `clipping`, else
+    `DogBoxLSQFitter`'s: the fitted model and the fit's `fit_info`. `tie` sets the tied
+    parameters after each step."""
+    limits = limits_of(model.fit_parameters(), clipping)
+    plain = points.weights is None
+    deriving = not options.estimate_jacobian
+    if deriving:
+        deriving = model.fit_derivatives(points.x, limits.start) is not None
+    if clipping:
+        _checked_lm(limits, points, options)
+    else:
+        trf_checked(limits, points, options)
+    run = Run(deriving, options.maxiter, options.acc, options.epsilon)
+    x0 = free_values(limits)
+    held = limits_of(model.fit_parameters(), clipping)
+    args = (model.with_parameters(limits.start), points, held, tie)
+    if clipping:
+        fit = levenberg_marquardt(residuals_1d[M], jacobian_1d[M], x0, run, args)
+    else:
+        fit = dogbox(residuals_1d[M], jacobian_1d[M], x0, free_bounds(limits), run, args)
+    return trf_done(model, limits, fit, (options, plain), tie)
+
+
+def _fit_2d[M: Fittable2DModel](
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None],
+    clipping: bool,
+) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
+    """`LMLSQFitter`'s fit of the two-input `model` to `points` when `clipping`, else
+    `DogBoxLSQFitter`'s: the fitted model and the fit's `fit_info`. `tie` sets the tied
+    parameters after each step."""
+    limits = limits_of(model.fit_parameters(), clipping)
+    plain = points.weights is None
+    deriving = not options.estimate_jacobian
+    if deriving:
+        deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
+    if clipping:
+        _checked_lm(limits, points, options)
+    else:
+        trf_checked(limits, points, options)
+    run = Run(deriving, options.maxiter, options.acc, options.epsilon)
+    x0 = free_values(limits)
+    held = limits_of(model.fit_parameters(), clipping)
+    args = (model.with_parameters(limits.start), points, held, tie)
+    if clipping:
+        fit = levenberg_marquardt(residuals_2d[M], jacobian_2d[M], x0, run, args)
+    else:
+        fit = dogbox(residuals_2d[M], jacobian_2d[M], x0, free_bounds(limits), run, args)
+    return trf_done(model, limits, fit, (options, plain), tie)
+
+
+def _checked_lm(limits: Limits, points: Points, options: Options) -> Raises[None, ValueError]:
+    """Nothing when `least_squares` takes this fit by `"lm"`; otherwise its `ValueError`. Warns
+    first, as `AstroPy` does, when the model has bounds."""
+    if limits.has_bounds:
+        warnings.warn(
+            "Using LMLSQFitter for models with bounds is now deprecated since astropy 7.0. "
+            + "We recommend you use another non-linear fitter such as TRFLSQFitter or "
+            + "DogBoxLSQFitter instead as these have full support for fitting models with bounds",
+            AstropyDeprecationWarning,
+        )
+    if options.maxiter <= 0:
+        raise ValueError("`max_nfev` must be None or positive integer.")
+    if not options.acc >= 2.220446049250313e-16:
+        raise ValueError(
+            "All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'."
+        )
+    if len(limits.free) == 0:
+        raise ValueError(
+            "The return value of `jac` has wrong shape: expected "
+            + f"({len(points.measured)}, 0), actual (1, 0)."
+        )

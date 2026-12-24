@@ -19,6 +19,7 @@ from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_series_terms import (
     chebyshev_rows, chebyshev_terms, legendre_rows, legendre_terms, series_steps, series_sum,
 )
+from astrobaryon_models_text import text_series_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, raveled, turned, window_of,
@@ -64,6 +65,14 @@ class Chebyshev2D(Struct, Linear2DModel):
         self.y_domain = y_domain
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
         self.coefficients = named_coefficients(_series_names(x_degree, y_degree), coefficients)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        degrees = [f"X_Degree: {self.x_degree}", f"Y_Degree: {self.y_degree}"]
+        return text_series_2d(
+            "Chebyshev2D", degrees, self.coefficients, self.x_domain, self.y_domain, self.x_window,
+            self.y_window,
+        )
 
     @property
     def param_names(self) -> list[str]:
@@ -239,6 +248,14 @@ class Legendre2D(Struct, Linear2DModel):
         self.y_domain = y_domain
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
         self.coefficients = named_coefficients(_series_names(x_degree, y_degree), coefficients)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        degrees = [f"X_Degree: {self.x_degree}", f"Y_Degree: {self.y_degree}"]
+        return text_series_2d(
+            "Legendre2D", degrees, self.coefficients, self.x_domain, self.y_domain, self.x_window,
+            self.y_window,
+        )
 
     @property
     def param_names(self) -> list[str]:

@@ -29,7 +29,7 @@ impl<'db> Builder<'db> {
     ) {
         let keepdims = matches!(
             method,
-            "sum" | "prod" | "min" | "max" | "mean" | "var" | "std"
+            "sum" | "prod" | "min" | "max" | "mean" | "var" | "std" | "any" | "all"
         )
         .then(|| self.call_arguments(node).1)
         .and_then(|keywords| keywords.into_iter().find(|(name, _)| *name == "keepdims"));

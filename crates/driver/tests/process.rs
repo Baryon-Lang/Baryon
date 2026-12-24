@@ -33,7 +33,7 @@ import sys
 def f() -> str:
     args: list[str] = sys.argv
     n: int = sys.argv
-    sys.exit("failed")
+    sys.exit([1])
     sys.exit(1, 2)
     home: str | None = os.getenv("HOME")
     threads: str = os.environ.get("OMP_NUM_THREADS", "1")
@@ -51,18 +51,18 @@ def f() -> str:
 7 |     n: int = sys.argv
   |              ^^^^^^^^ the annotation says `i64`
 
-error: expected `i64`, found `str`
+error: expected `i64`, found `list[i64]`
  --> main.byn:8:14
   |
-8 |     sys.exit("failed")
-  |              ^^^^^^^^ an exit status is `i64`
+8 |     sys.exit([1])
+  |              ^^^ an exit status is `i64`
 
 error: `sys.exit` takes one status
  --> main.byn:9:5
   |
 9 |     sys.exit(1, 2)
   |     ^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `sys.exit(2)`, an `int` from 0 to 255
+  = note: for example `sys.exit(2)`, an `int` from 0 to 255, or `sys.exit("no such file")`
 
 error: this value may be `None`
   --> main.byn:12:16
@@ -82,14 +82,14 @@ error: `sys.path` is not in Baryon yet
    |
 14 |     line = sys.path
    |                ^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)
 
 error: `os.environ.setdefault` is not in Baryon yet
   --> main.byn:15:5
    |
 15 |     os.environ.setdefault("A", "B")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"#
     );
 }
 
@@ -213,17 +213,17 @@ def fail() -> Raises[None, OSError]:
 /// A call of a member a standard module does not have is reported at the call, as `os` and
 /// `sys` report theirs (roadmap 1.9.52): a `math` function, a name imported from a module
 /// written in Baryon, and one reached through the module. Before, each passed the checker
-/// with an unknown type and the build stopped on "lowering does not handle this call yet".
+/// with an unknown type and the build stopped on "the compiler cannot handle this call yet".
 #[test]
 fn missing_members_of_standard_modules_are_reported() {
     let program = r"
 import math
 import special
-from linalg import norm
+from linalg import cond
 
 
 def use_them(x: f64) -> f64:
-    return math.nothing(x) + norm(x) + special.nothing(x)
+    return math.nothing(x) + cond(x) + special.nothing(x)
 ";
     assert_eq!(
         check_one(program),
@@ -231,15 +231,15 @@ def use_them(x: f64) -> f64:
 error: `math.nothing` is not in Baryon yet
  --> main.byn:7:12
   |
-7 |     return math.nothing(x) + norm(x) + special.nothing(x)
+7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |            ^^^^^^^^^^^^^^^ not built
   = note: the language reference lists what `math` has; the roadmap's Ideas table is the place \
 to ask for more
 
-error: `linalg.norm` is not in Baryon yet
+error: `linalg.cond` is not in Baryon yet
  --> main.byn:7:30
   |
-7 |     return math.nothing(x) + norm(x) + special.nothing(x)
+7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |                              ^^^^^^^ not built
   = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the place \
 to ask for more
@@ -247,7 +247,7 @@ to ask for more
 error: `special.nothing` is not in Baryon yet
  --> main.byn:7:40
   |
-7 |     return math.nothing(x) + norm(x) + special.nothing(x)
+7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |                                        ^^^^^^^^^^^^^^^^^^ not built
   = note: the language reference lists what `special` has; the roadmap's Ideas table is the \
 place to ask for more"
@@ -344,6 +344,6 @@ error: `s` was moved
   |
 6 |     v = os.getenv(\"NAME\", s)
   |                           - `s` moved here
-  = note: to keep both, move a copy: `s.copy()`"
+  = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `v = os.getenv(\"NAME\", s.copy())`"
     );
 }

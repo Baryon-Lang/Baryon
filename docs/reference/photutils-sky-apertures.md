@@ -58,7 +58,7 @@ def main() -> Raises[None, ValueError]:
 It prints what Photutils prints for the same system:
 
 ```text
-(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393
+(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393 rad
 r 3.6000 arcsec, RA 150.120000
 ```
 
@@ -117,13 +117,13 @@ It prints `1.500 arcsec 1.299 arcsec 30.0 deg`, then `150.1000 2.1500 3599.0 arc
 
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
-| `SkyCircularAperture(positions, r=1.5 * u.arcsec)` with `positions` one `SkyCoord` holding many | The same, or `positions` a `list[SkyCoord]` | `aperture.positions` is always a list |
+| `SkyCircularAperture(positions, r=1.5 * u.arcsec)` with `positions` one `SkyCoord` holding many | The same, or `positions` a `list[SkyCoord]` | `aperture.positions` is always one `SkyCoord` of many. A list must be in one frame |
 | `sky[0]`, `sky[2:5]`, `sky[mask]`, `len(sky)` | The same | As for [pixel apertures](photutils-aperture.md#pixels-and-positions) |
 | `sky.r`, `sky.a`, `sky.w` and the other sizes | The same, as a `Quantity` in arcseconds; `sky.theta` in degrees | Photutils keeps the unit given; convert with `.to(...)` |
 | `sky.to_pixel(wcs)`, `aperture.to_sky(wcs)` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | The positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of themselves and angles within 1e-6 degrees of Photutils', but for near-round shapes (see Validation) |
 | `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` on circles and rings | The same: a union of the circle's and the ellipse's type, read with `match` | `as_ellipse` is a keyword without a default; the angle of a nearly round image can differ, see Validation |
 | `SkyPolygonAperture(positions, offsets)` | The same, `offsets` an `Array` times an angle unit | Offsets held in arcseconds |
-| `sky_polygon.vertices` | The same, a list of corners per position | Always one list per position; reading it can raise `ValueError`, as a call can |
+| `sky_polygon.vertices` | The same, a list of corners per position | A list with one `SkyCoord` of the corners for each position, where Photutils gives one of two dimensions; reading it can raise `ValueError`, as a call can |
 | `SkyPolygonAperture.from_vertices(vertices)`, `from_regular_polygon(positions, 6, 1.5 * u.arcsec, theta=30 * u.deg)` | The same, or `vertices` a `list[SkyCoord]` | None |
 
 ## Validation

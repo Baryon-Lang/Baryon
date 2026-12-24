@@ -1,0 +1,79 @@
+"""What the texture functions of `images.analysis` refuse, and settings at the ends of their
+range."""
+
+from math import inf, nan
+
+from images.analysis import graycomatrix, graycoprops, hog, local_binary_pattern
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    levels = image.astype(int)
+    match case:
+        case 0:
+            graycomatrix(Array.zeros((0, 5), int), [1.0], [0.0])
+        case 1:
+            graycomatrix(levels, [1.0], [0.0], 0)
+        case 2:
+            graycomatrix(levels, [1.0], [0.0], 65537)
+        case 3:
+            graycomatrix(levels, [1.0], [0.0], 9)
+        case 4:
+            graycomatrix(levels - 1, [1.0], [0.0])
+        case 5:
+            graycomatrix(levels, [nan], [0.0])
+        case 6:
+            graycomatrix(levels, [1.0], [inf])
+        case 7:
+            graycomatrix(levels, [1.0], [0.0], 65536)
+        case 8:
+            graycoprops(Array.zeros((2, 3, 1, 1)))
+        case 9:
+            graycoprops(Array.zeros((2, 2, 0, 1)))
+        case 10:
+            graycoprops(Array.zeros((2, 2, 1, 0)))
+        case 11:
+            graycoprops(Array.zeros((2, 2, 1, 1)), "size")
+        case 12:
+            local_binary_pattern(image, 0, 1.0)
+        case 13:
+            local_binary_pattern(image, 53, 1.0)
+        case 14:
+            local_binary_pattern(image, 8, nan)
+        case 15:
+            local_binary_pattern(image, 8, 1.0, "round")
+        case 16:
+            hog(image, 0)
+        case 17:
+            hog(image, pixels_per_cell=(8, 0))
+        case 18:
+            hog(image, block_norm="L3")
+        case 19:
+            hog(image)
+        case 20:
+            hog(image * 1.0e200, 9, (2, 2), (1, 1))
+        case 21:
+            hog(image - 1.0, 9, (2, 2), (1, 1), transform_sqrt=True)
+        case _:
+            hog(image, 9000000000000000000, (2, 2), (1, 1))
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    image[4, 5] = 9.0
+    for case in range(23):
+        try:
+            refused(case, image)
+            print(case, "passed")
+        except ValueError as error:
+            print(case, error)
+
+    # Steps past the picture count nothing, and even ground has no pattern.
+    print(graycomatrix(image.astype(int), [1.0e9, 12.0], [0.0], 10).sum())
+    print(graycoprops(Array.zeros((4, 4, 1, 1)), "entropy"))
+    print(graycoprops(Array.zeros((4, 4, 1, 1)), "correlation"))
+    print(local_binary_pattern(image * 0.0, 52, -1.0e9, "ror").max() == 2.0 ** 52 - 1.0)
+    print(local_binary_pattern(Array.zeros((0, 3)), 8, 1.0).shape)
+    print(hog(image * 0.0, 9, (3, 4), (3, 3)).sum())
+    print(hog(image * 1.0e149, 9, (9, 12), (1, 1)).sum() < 9.0)
+    print(hog(image, 3, (1, 1), (1, 1), visualize=True)[1].sum())

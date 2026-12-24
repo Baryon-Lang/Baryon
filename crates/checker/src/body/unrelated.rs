@@ -38,6 +38,8 @@ enum Kind<'db> {
     List,
     /// A dict, which is ordered by nothing.
     Dict,
+    /// A set, which is ordered by what it holds.
+    Set,
 }
 
 impl<'db> Body<'db> {
@@ -93,7 +95,8 @@ impl<'db> Body<'db> {
         false
     }
 
-    /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict,
+    /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict, a set
+    /// (two of one type combine, which the `sets` module checks first),
     /// `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`,
     /// which [`Body::uncombinable`] checks.
     pub(super) fn no_arithmetic(&self, ty: Type<'db>) -> bool {
@@ -102,7 +105,7 @@ impl<'db> Body<'db> {
             TypeKind::Optional(_) => false,
             _ => matches!(
                 self.kind_of(ty),
-                Some(Kind::Record | Kind::Member(_) | Kind::Dict | Kind::Nothing)
+                Some(Kind::Record | Kind::Member(_) | Kind::Dict | Kind::Set | Kind::Nothing)
             ),
         }
     }
@@ -132,8 +135,19 @@ impl<'db> Body<'db> {
             );
             return true;
         }
+        if operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right {
+            let hint = "copy one and add the other to it: `both = a.copy()`, then \
+                        `both.update(b)`";
+            self.lowerer.error(
+                node,
+                "`|` of two dicts is not built yet",
+                "not built yet",
+                Some(hint),
+            );
+            return true;
+        }
         let refused = if self.no_arithmetic(left) || self.no_arithmetic(right) {
-            !(operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right)
+            true
         } else if sequence(left_kind) || sequence(right_kind) {
             let repeats = operator == Operator::Multiply
                 && ((sequence(left_kind) && self.is_count(right))
@@ -213,6 +227,7 @@ impl<'db> Body<'db> {
             TypeKind::Struct(_) => Kind::Record,
             TypeKind::Tuple(_) => Kind::Tuple,
             TypeKind::List(_) => Kind::List,
+            TypeKind::Dict { .. } if ty.set_item(self.db).is_some() => Kind::Set,
             TypeKind::Dict { .. } => Kind::Dict,
             _ => return None,
         })
@@ -312,6 +327,14 @@ impl<'db> Body<'db> {
                 Some("a type parameter may stand for a float; give the index the type `i64`")
             }
             TypeKind::Enum(_) => None,
+            // `m[m.nonzero()]` (roadmap 1.7.99).
+            TypeKind::Tuple(items)
+                if items
+                    .iter()
+                    .any(|item| matches!(item.kind(self.db), TypeKind::Array { .. })) =>
+            {
+                Some("choose the elements with the mask itself: `m[m < 5]`")
+            }
             _ => whole.then_some(
                 "only an `Array` takes a choice of elements, `a[mask]` or `a[positions]`",
             ),

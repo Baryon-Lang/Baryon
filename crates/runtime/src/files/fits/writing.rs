@@ -4,9 +4,9 @@
 
 use super::checksum::{Sum, Summing, checksummed, timestamp, with_cards};
 use super::{BUFFER, CARD, ErrorKind, OsFailure, Pixel, padded};
-use std::fs;
+use crate::files::replacing::Replacement;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::Path;
 
 /// The cards `AstroPy`'s `writeto` writes first for an image of `pixel`s with the axes `axes`,
 /// `NAXIS1` first: `SIMPLE`, `BITPIX`, `NAXIS`, each `NAXISn`, `EXTEND`, and `BSCALE` and
@@ -79,6 +79,19 @@ fn card_text(card: &str) -> &str {
     }
 }
 
+/// The failure of making the file `path` afresh: `AstroPy`'s words, which say how to replace it, when
+/// one is there already, and the operating system's otherwise.
+fn already_there(error: &io::Error, path: &str) -> OsFailure {
+    if error.kind() != io::ErrorKind::AlreadyExists {
+        return OsFailure::from_io(error, path);
+    }
+    let message = format!(
+        "File {path} already exists. If you mean to replace it then use the argument \
+         \"overwrite=True\"."
+    );
+    OsFailure::new(ErrorKind::FileExists, message, "")
+}
+
 /// Writes a FITS file of one image to `path` as `AstroPy`'s `writeto` does: `SIMPLE`, `BITPIX`,
 /// `NAXIS` and each `NAXISn`; then `EXTEND` when the program gave no header, or the program's
 /// `cards` without their mandatory ones when it did; with `BSCALE` and `BZERO` for a type stored
@@ -92,8 +105,8 @@ fn card_text(card: &str) -> &str {
 ///
 /// # Errors
 ///
-/// Fails as the operating system does, with `FILE_EXISTS` when the file exists and
-/// `overwrite` is false, and with `INVALID_DATA` when a card is longer than 80 characters or
+/// Fails as the operating system does, with `FILE_EXISTS` and `AstroPy`'s message when the file
+/// exists and `overwrite` is false, and with `INVALID_DATA` when a card is longer than 80 characters or
 /// not ASCII.
 pub(crate) fn write(
     path: &str,
@@ -119,13 +132,12 @@ pub(crate) fn write(
             path,
         ));
     }
-    let file = if overwrite {
-        replaced(path)
+    let mut new = if overwrite {
+        Replacement::over(Path::new(path)).map_err(failed)
     } else {
-        fs::File::create_new(path)
-    }
-    .map_err(failed)?;
-    let mut writer = BufWriter::with_capacity(BUFFER, file);
+        Replacement::fresh(Path::new(path)).map_err(|error| already_there(&error, path))
+    }?;
+    let mut writer = BufWriter::with_capacity(BUFFER, new.file());
     // `mandatory` gives the cards up to each `NAXISn`, then `EXTEND`, then the scaling cards.
     let mandatory = mandatory(pixel, axes);
     let (leading, rest) = mandatory.split_at(3 + axes.len());
@@ -184,37 +196,8 @@ pub(crate) fn write(
         file.seek(SeekFrom::Start(0)).map_err(failed)?;
         file.write_all(header(datasum).as_bytes()).map_err(failed)?;
     }
-    Ok(())
-}
-
-/// An empty file at `path`, in place of the one there. A plain file with no other name is removed
-/// and made again with its permissions, as `AstroPy` removes it: emptying a file makes some
-/// file systems, such as `ext4`, write the new pixels to the disk before the program goes on,
-/// longer than everything else here takes (roadmap 4.2.5.7). Anything else, such as a link or a
-/// device, or a file in a folder that does not let its files be removed, is emptied and written
-/// to.
-///
-/// # Errors
-///
-/// Fails as the operating system does.
-fn replaced(path: &str) -> io::Result<fs::File> {
-    let plain = fs::symlink_metadata(path)
-        .ok()
-        .filter(|old| old.is_file() && old.nlink() == 1 && !old.permissions().readonly());
-    if let Some(old) = plain
-        && fs::remove_file(path).is_ok()
-    {
-        // Made with the old permissions, so nobody else can open it even for a moment; the second
-        // step gives back what the process's own mask took away.
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(old.mode())
-            .open(path)?;
-        file.set_permissions(old.permissions())?;
-        return Ok(file);
-    }
-    fs::File::create(path)
+    drop(writer);
+    new.finish().map_err(failed)
 }
 
 /// The program's cards `program` with the scaling cards `scaling` among them, as `AstroPy`

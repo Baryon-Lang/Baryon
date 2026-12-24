@@ -10,9 +10,11 @@ major axis's angle from north toward east, as `sky_orientation_from_covariance`.
 
 from math import atan2, isfinite, nan
 
+from astrobaryon.units import deg as _deg
 from coordinates_frames import ICRS
 from coordinates_sky import SkyCoord
 
+from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 from photutils_to_sky import sky_positions
 from photutils_skywcs import RADIANS_TO_DEGREES, forward_jacobian
@@ -36,28 +38,25 @@ def sky_stats(
     return SkyStats(sky_positions(centroid, wcs), orientation)
 
 
-def sky_centroid(sky: SkyStats | None) -> list[SkyCoord] | None:
+def sky_centroid(sky: SkyStats | None) -> SkyCoord[Array[f64, 1]] | None:
     """The sky centroids, or `None` without a system."""
     if sky is None:
         return None
-    return sky.centroid.copy()
+    return gathered(sky.centroid)
 
 
-def sky_centroid_icrs(sky: SkyStats | None) -> list[SkyCoord] | None:
+def sky_centroid_icrs(sky: SkyStats | None) -> SkyCoord[Array[f64, 1]] | None:
     """The sky centroids in ICRS, as Photutils' `sky_centroid_icrs`, or `None`."""
     if sky is None:
         return None
-    out: list[SkyCoord] = []
-    for position in sky.centroid:
-        out.append(position.transform_to(ICRS()))
-    return out
+    return gathered(sky.centroid).transform_to(ICRS())
 
 
-def sky_orientation(sky: SkyStats | None) -> Array[f64, 1] | None:
+def sky_orientation(sky: SkyStats | None) -> Quantity[Array[f64, 1], _deg] | None:
     """The sky orientations, or `None` without a system."""
     if sky is None:
         return None
-    return sky.orientation.copy()
+    return sky.orientation.copy() * _deg
 
 
 def sky_covariance(

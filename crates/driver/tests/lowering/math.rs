@@ -267,7 +267,7 @@ fn(_1: f64, _2: i32) -> f64 {
 fn a_string_converted_to_a_number_is_a_call_that_can_fail() {
     let program = "\
         def parse() -> Raises[f64, ValueError]:\n\
-        \x20   return float(\"nan\")\n";
+        \x20   return float(\"x\")\n";
     assert_eq!(
         lower(program, "parse"),
         "\
@@ -277,7 +277,7 @@ fn() -> f64 {
     let _2: Raises[None, ValueError];
 
     bb0: {
-        _1 = \"nan\";
+        _1 = \"x\";
         _0 = call float(_1) -> [return: bb2, error _2: bb1];
     }
 
@@ -295,22 +295,22 @@ fn() -> f64 {
     );
 }
 
-/// A form not built for a type parameter's value names row 1.7.32 in its note, since the same
-/// form builds with a concrete type; any other form names 1.9.3 (roadmap 1.7.32).
+/// A form that has no one body for every type of a type parameter says so in its note, since the
+/// same form builds for each instance and with a concrete type (roadmap 1.7.32).
 #[test]
-fn a_form_a_type_parameter_reaches_names_checking_per_instance() {
+fn a_form_a_type_parameter_reaches_says_so() {
     let program = "\
         def magnitude[T: Number](v: T) -> T:\n\
         \x20   return abs(v)\n";
     assert_eq!(
         lower(program, "magnitude"),
         "\
-error: lowering does not handle `abs` of this type yet
+error: the compiler cannot handle `abs` of this type yet
  --> main.byn:2:12
   |
 2 |     return abs(v)
-  |            ^^^^^^ not lowered yet
-  = note: a type parameter's value reaches this form, which waits for checking per instance \
-(roadmap item 1.7.32); give the value a concrete type for now"
+  |            ^^^^^^ not built yet
+  = note: a type parameter's value reaches this form, which is not built for every type a \
+call gives it; give the value a concrete type for now"
     );
 }

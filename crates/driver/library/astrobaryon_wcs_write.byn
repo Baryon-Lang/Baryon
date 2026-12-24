@@ -1,14 +1,15 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): writing a `Wcsprm` back into FITS
 header cards, for `WCS.to_header`. Internal to `astrobaryon.wcs`.
 
-The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written here reads back
-in AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's,
-`CDELTi`, `CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial
-axes, `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. As
-AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1, celestial axes are in
-degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and `RADESYS` and
-`EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4 before
-1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
+The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written here reads back in
+AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's, `CDELTi`,
+`CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
+`LATPOLE`, `RESTFRQ` and `RESTWAV` when given, `MJDREF`, `DATE-OBS` and `MJD-OBS` when known, then
+`RADESYS` and `EQUINOX` for equatorial and ecliptic axes, `SPECSYS` when given, and the `PVi_m` of
+a TPV distortion that are not 0. As AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi`
+1, celestial axes are in degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and
+`RADESYS` and `EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox,
+FK4 before 1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
 
 The values are written whole, each float as Python's shortest text for it, where AstroPy
 rounds to 14 significant digits, and the comments are Baryon's own words (the chief designer,
@@ -16,11 +17,14 @@ card 203).
 """
 
 import fits
+from fits_card_format import card_printable
+from math import isfinite, isnan
 
-from astrobaryon_wcs_prm import (
-    Wcsprm, linear_matrix, projection_of, reference_frame, setup, takes_frame,
-)
+from astrobaryon_wcs_axes import axes_of
+from astrobaryon_wcs_prm import Wcsprm, celestial_axes, linear_matrix, normalized
+from astrobaryon_wcs_prm import reference_frame, setup, takes_frame
 from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_types import projection_of
 
 
 def _axis_name(ctype: str) -> str:
@@ -63,14 +67,17 @@ def _write_sip(header: InOut[fits.Header], name: str, coefficients: Array[f64, 2
                 header[f"{name}_{p}_{q}"] = (coefficients[p, q], f"SIP coefficient of {name}")
 
 
-def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
-    """The header cards of the system `prm` with the distortion `sip`, as AstroPy's
+def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
+    """The header cards of the system `given` with the distortion `sip`, as AstroPy's
     `WCS.to_header(relax)` writes them: with `relax`, the SIP cards too, and `-SIP` after
     each celestial `CTYPEi`; without it, neither. Raises `ValueError` for a system that cannot
-    be set up, as `WCS` does."""
-    ready = setup(prm)
+    be set up, as `WCS` does, and for a number or text no card can hold."""
+    ready = setup(given) if given.naxis == 2 else axes_of(given).sky
+    prm = normalized(given)
+    lng, lat = celestial_axes(prm)
     header = fits.Header()
     header["WCSAXES"] = (prm.naxis, "Number of world coordinate axes")
+    _check_written(prm, sip if relax else None)
     for i in range(prm.naxis):
         header[f"CRPIX{i + 1}"] = (prm.crpix[i], "Reference pixel, counted from 1")
     cd = prm.has_cd()
@@ -83,7 +90,7 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
     units: list[str] = []
     for i in range(prm.naxis):
         unit = prm.cunit[i].copy()
-        if ready.celestial:
+        if i == lng or i == lat:
             unit = "deg"
         units.append(unit)
     for i in range(prm.naxis):
@@ -97,20 +104,23 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         if kind.endswith("-SIP"):
             kind = kind[: len(kind) - 4].copy()
         note = "Axis type"
-        if ready.celestial:
+        if i == lng or i == lat:
             note = f"{_axis_name(kind)}, {projection_of(kind)} projection"
+            if ready.has_tpv:
+                kind = kind[:5] + "TPV"
+                note = note + ", TPV"
             if relax and sip is not None:
                 kind = kind + "-SIP"
-                note = note + " with SIP distortion"
+                note = note + ", SIP"
         if kind != "":
             header[f"CTYPE{i + 1}"] = (kind.copy(), note)
     for i in range(prm.naxis):
-        note = _unit_note(units[i], "World coordinate at the reference pixel")
+        note = _unit_note(units[i], "Coordinate at the reference pixel")
         header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
     for axis, number, value in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
         written = value
-        if ready.celestial and axis == ready.lng + 1:
+        if axis == lng + 1:
             if number == 3:  # the pole the transformation uses, as `LONPOLE` and `LATPOLE`
                 written = ready.rotation.phi
             elif number == 4:
@@ -121,15 +131,58 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header["LONPOLE"] = (ready.rotation.phi, "[deg] Native longitude of the celestial pole")
         latpole = ready.rotation.delta
     header["LATPOLE"] = (latpole, "[deg] Celestial latitude of the native pole")
+    if prm.restfrq != 0.0:
+        header["RESTFRQ"] = (prm.restfrq, "[Hz] Rest frequency of the line")
+    if prm.restwav != 0.0:
+        header["RESTWAV"] = (prm.restwav, "[m] Rest wavelength of the line")
     header["MJDREF"] = (0.0, "[d] Reference time, MJD")
+    if prm.dateobs != "":
+        header["DATE-OBS"] = (prm.dateobs.copy(), "Date of the observation")
+    if not isnan(prm.mjdobs):
+        header["MJD-OBS"] = (prm.mjdobs, "[d] Date of the observation, MJD")
     if takes_frame(prm):
         system, equinox = reference_frame(prm)
         header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
         if equinox == equinox:
             header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")
+    if prm.specsys != "":
+        header["SPECSYS"] = (prm.specsys.copy(), "Observer's frame of the spectral axis")
+    for axis, number, value in prm._tpv:
+        if value != 0.0:
+            header[f"PV{axis}_{number}"] = (value, f"Term {number} of the TPV distortion")
     if relax:
         _write_sips(header, sip)
     return header
+
+
+def _check_written(prm: Wcsprm, sip: Sip | None) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless every number of `prm` and `sip` is finite and every text is
+    printable ASCII: a header from damaged bytes can give others, which stop a program that puts
+    them in a card."""
+    numbers = [prm.latpole, prm.restfrq, prm.restwav] + [value for _, _, value in prm.pv]
+    numbers = numbers + [value for _, _, value in prm._tpv]
+    given = [prm.lonpole, prm.equinox, prm.mjdobs]  # NaN when a header does not give them
+    numbers = numbers + [value for value in given if not isnan(value)]
+    matrix = linear_matrix(prm)
+    has_cd = prm.has_cd()
+    for i in range(prm.naxis):
+        numbers = numbers + [prm.crpix[i], prm.crval[i], 1.0 if has_cd else prm.cdelt[i]]
+        for j in range(prm.naxis):
+            numbers.append(matrix[i, j])
+    if sip is not None:
+        numbers = numbers + [_finite(sip.a), _finite(sip.b), _finite(sip.ap), _finite(sip.bp)]
+    for number in numbers:
+        if not isfinite(number):
+            raise ValueError("a system with a number that is not finite cannot be written")
+    others = [prm.dateobs.copy(), prm.radesys.copy(), prm.specsys.copy()]
+    for text in prm.ctype + prm.cunit + others:
+        if not card_printable(text):
+            raise ValueError(f"a header cannot hold {text!r}: a card is printable ASCII")
+
+
+def _finite(coefficients: Array[f64, 2] | None) -> f64:
+    """0, or NaN for a polynomial with a coefficient that is not finite."""
+    return 0.0 if coefficients is None else (coefficients * 0.0).sum()
 
 
 def _write_sips(header: InOut[fits.Header], sip: Sip | None):

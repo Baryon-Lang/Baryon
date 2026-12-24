@@ -25,10 +25,9 @@ from special_gamma import psi as psi, digamma as digamma
 from special_loggamma import loggamma as loggamma
 from special_gamma import polygamma as polygamma, factorial as factorial
 from special_beta import beta as beta, betaln as betaln, poch as poch
-from special_error import erf as erf, erfc as erfc, erfcx as erfcx, erfinv as erfinv
-from special_error import erfcinv as erfcinv, ndtr as ndtr, log_ndtr as log_ndtr
-from special_ndtri import ndtri as ndtri
-from special_error import dawsn as dawsn
+from special_error import erf as erf, erfc as erfc, erfcx as erfcx, dawsn as dawsn
+from special_error import ndtr as ndtr, log_ndtr as log_ndtr
+from special_ndtri import ndtri as ndtri, erfinv as erfinv, erfcinv as erfcinv
 from special_faddeeva import wofz as wofz
 from special_bessel_jy import j0 as j0, j1 as j1, y0 as y0, y1 as y1, jn as jn, yn as yn
 from special_bessel_ik import i0e as i0e, i1e as i1e, i0 as i0, i1 as i1, k0e as k0e, k1e as k1e
@@ -93,12 +92,13 @@ from special_elliptic import ellipk as ellipk, ellipkm1 as ellipkm1, ellipe as e
 from special_elliptic import ellipkinc as ellipkinc, ellipeinc as ellipeinc, ellipj as ellipj
 from special_carlson import elliprc as elliprc, elliprd as elliprd, elliprf as elliprf
 from special_carlson import elliprg as elliprg, elliprj as elliprj
-from special_orthogonal import eval_legendre as eval_legendre, eval_chebyt as eval_chebyt
+from special_legendre import eval_legendre as eval_legendre, lpmv as lpmv
+from special_legendre import sph_harm_y as sph_harm_y
+from special_orthogonal import eval_chebyt as eval_chebyt
 from special_orthogonal import eval_chebyu as eval_chebyu, eval_hermite as eval_hermite
 from special_orthogonal import eval_hermitenorm as eval_hermitenorm, eval_laguerre as eval_laguerre
 from special_orthogonal import eval_genlaguerre as eval_genlaguerre, eval_jacobi as eval_jacobi
-from special_orthogonal import eval_gegenbauer as eval_gegenbauer, lpmv as lpmv
-from special_orthogonal import sph_harm_y as sph_harm_y
+from special_orthogonal import eval_gegenbauer as eval_gegenbauer
 from special_quadrature import roots_legendre as roots_legendre, roots_chebyt as roots_chebyt
 from special_quadrature import roots_chebyu as roots_chebyu, roots_hermite as roots_hermite
 from special_quadrature import roots_hermitenorm as roots_hermitenorm

@@ -18,7 +18,9 @@ use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
 use source::{FileId, SourceFile, Sources};
-use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at, interned so a query can take it.
 #[salsa::interned(debug)]
@@ -60,6 +62,13 @@ pub(super) enum Ready<'db> {
     Errors(Vec<Diagnostic>),
 }
 
+/// The body of `wanted`, an instance of a generic function, checked with its types in place
+/// ([`checker::body_at`]), kept so that lowering can read it.
+#[salsa::tracked(returns(ref))]
+fn checked_at<'db>(db: &'db dyn TypeDb, wanted: Wanted<'db>) -> TypedBody<'db> {
+    checker::body_at(db, *wanted.item(db), wanted.arguments(db))
+}
+
 /// The body of `wanted` ready for a backend ([`instances::ready`]), or the errors of what
 /// lowering cannot handle yet.
 #[salsa::tracked(returns(ref))]
@@ -86,6 +95,7 @@ pub(super) fn ready_body<'db>(
         &destructor,
         &implementation,
         &copy_method,
+        &|| checked_at(db, wanted),
     ) {
         Ok(body) => Ready::Body(body),
         Err(errors) => Ready::Errors(errors),
@@ -115,15 +125,7 @@ pub(super) fn written<'db>(
         &shorter
     };
     let item = *wanted.item(db);
-    // A default's function raises what the function it belongs to declares.
-    let owner = owner(db, package, item);
-    let raises = match &db.declaration(owner).declaration {
-        Declaration::Function(signature) => match signature.returns.kind(db) {
-            TypeKind::Fallible { errors, .. } => errors.as_slice(),
-            _ => &[],
-        },
-        _ => &[],
-    };
+    let raises = raises(db, package, item);
     let declared = declared(db, package);
     let names = names(db, package);
     let symbol =
@@ -145,6 +147,8 @@ pub(super) fn written<'db>(
     let mut module = llvm_backend::Module::new(db, &sources, &declared, &names, &symbol);
     module.destructors(&destructor);
     module.copiers(&copier);
+    let shown_by = shown_by(db, package);
+    module.shown_by(&shown_by);
     let compile = |outlined: &Body<'db>, reductions: &[mir::ReductionOperator]| {
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
@@ -170,6 +174,30 @@ pub(super) fn written<'db>(
                 None => at(db, item, unsupported.to_string()),
             }),
     )
+}
+
+/// The errors the function `item` raises, in order: those its signature lists, those of the
+/// function a default belongs to, or those a lambda's expression can fail with.
+fn raises<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> &'db [types::Type<'db>] {
+    let returns = if let Some(function) = functions::around_lambda(db, item) {
+        let lambda = db.body(function).expression(item.name(db));
+        lambda.and_then(|lambda| match lambda.kind(db) {
+            TypeKind::Function { callable, .. } => match callable.kind(db) {
+                TypeKind::Callable { returns, .. } => Some(*returns),
+                _ => None,
+            },
+            _ => None,
+        })
+    } else {
+        match &db.declaration(owner(db, package, item)).declaration {
+            Declaration::Function(signature) => Some(signature.returns),
+            _ => None,
+        }
+    };
+    match returns.map(|returns| returns.kind(db)) {
+        Some(TypeKind::Fallible { errors, .. }) => errors,
+        _ => &[],
+    }
 }
 
 /// The text of `file` up to the end of the line holding the byte at `end`: the part of the
@@ -341,8 +369,13 @@ fn shown<'db>(db: &'db dyn TypeDb, package: Package, ty: types::Type<'db>) -> St
 }
 
 /// The symbol of `item` without type arguments, from its file's functions; empty for an item
-/// that is no function.
+/// that is no function. A lambda's is that of the function around it, then its number there
+/// (the decision 0026 amendment of 2026-12-23).
 fn base_symbol<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> String {
+    if let Some(function) = functions::around_lambda(db, item) {
+        let function = base_symbol(db, package, function);
+        return format!("{function}:lambda{}", functions::lambda_number(db, item));
+    }
     file_functions(db, package, item.file(db))
         .iter()
         .find_map(|function| {
@@ -383,7 +416,21 @@ pub(super) fn declared<'db>(
     db: &'db dyn TypeDb,
     package: Package,
 ) -> impl Fn(&Nominal<'db>) -> types::Declared<'db> {
-    move |nominal| checker::declared(db, package, nominal)
+    remembered(move |nominal: &Nominal<'db>| checker::declared(db, package, nominal))
+}
+
+/// `answer`, asked once for each struct or enum: the passes and the backend ask about the same few
+/// types at every statement that touches one, and working an answer out reads the whole class.
+fn remembered<'db, T: Clone>(answer: impl Fn(&Nominal<'db>) -> T) -> impl Fn(&Nominal<'db>) -> T {
+    let known: RefCell<HashMap<Nominal<'db>, T>> = RefCell::default();
+    move |nominal| {
+        let found = known.borrow().get(nominal).cloned();
+        found.unwrap_or_else(|| {
+            let answer = answer(nominal);
+            known.borrow_mut().insert(nominal.clone(), answer.clone());
+            answer
+        })
+    }
 }
 
 /// The `__del__` a drop of each struct of `package` calls first, when its class has one
@@ -393,7 +440,7 @@ pub(super) fn destructors<'db>(
     db: &'db dyn TypeDb,
     package: Package,
 ) -> impl Fn(&Nominal<'db>) -> Option<llvm_backend::Destructor<'db>> {
-    move |nominal| {
+    remembered(move |nominal: &Nominal<'db>| {
         let (item, fallible) = checker::destructor(db, package, nominal)?;
         let errors = match &db.declaration(item).declaration {
             Declaration::Function(signature) if fallible => match signature.returns.kind(db) {
@@ -407,7 +454,7 @@ pub(super) fn destructors<'db>(
             class: names(db, package)(nominal).class,
             errors,
         })
-    }
+    })
 }
 
 /// The symbol of the `copy` method of each struct of `package` whose class defines one, which a
@@ -419,8 +466,20 @@ fn copiers<'db>(db: &'db dyn TypeDb, package: Package) -> impl Fn(&Nominal<'db>)
     }
 }
 
+/// The symbol of the `__str__` or `__repr__` that writes each struct of `package` as text, when
+/// its class has one (decision 0108): the one for a value inside another when the flag is set.
+pub(super) fn shown_by<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+) -> impl Fn(&Nominal<'db>, bool) -> Option<String> {
+    move |nominal, inside| {
+        checker::shown_by(db, package, nominal, inside)
+            .map(|item| symbol(db, package, item, &nominal.arguments))
+    }
+}
+
 /// The names `print` writes for each struct or enum of `package`: the class's name, then its
-/// fields' or members' names in declaration order.
+/// fields' or members' names in declaration order, and which field is an error's text.
 pub(super) fn names<'db>(
     db: &'db dyn TypeDb,
     package: Package,
@@ -443,6 +502,7 @@ pub(super) fn names<'db>(
                 .display(db)
                 .to_string(),
             members,
+            message: checker::message_of(db, package, nominal),
         }
     }
 }

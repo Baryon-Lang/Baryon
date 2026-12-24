@@ -1,0 +1,103 @@
+"""What the compiler calls to make an HDU of an array or a frame, and to read `hdu.data` back
+(roadmap 4.2.19.4), beside `<std>/fits_open.byn`, whose `HDU` they make. A program cannot import
+this file.
+
+`fits.PrimaryHDU` and `fits.ImageHDU` become `made_image`, or `made_empty` without data, and
+`fits.BinTableHDU` becomes `made_table`. `hdu.data` of an image asks `hdu_held` for the bytes to
+read, and of a table asks `hdu_table_plan`, then `hdu_table_read`.
+"""
+
+import os
+
+from fits_gzip import alone
+from fits_make import bitpix_of, image_header, stored, table_header, zero_of
+from fits_open import HDU, hdu_made
+from fits_tiles import tiles
+from fits_tiles_header import data_bytes, header_in, text, value
+from frame_fits import fits_table_cards, fits_table_columns
+from frame_fits_columns import FitsRead, fits_table_held
+from frame_fits_write import fits_card
+
+
+def made_image(
+    raw: Array[u8, 1], shape: list[int], kind: str, primary: bool, header: list[str],
+    given: bool, name: str, ver: list[int],
+) -> HDU:
+    """The HDU `fits.PrimaryHDU(data, header)`, or `fits.ImageHDU(data, header, name, ver=ver)`,
+    makes of an array: `raw` holds the bytes of its numbers of the type `kind`, in this machine's
+    order. `header` counts when `given`, and `ver` holds the version, if any."""
+    zero = zero_of(kind)
+    named = (name.copy(), ver.copy())
+    cards = image_header(shape, bitpix_of(kind), zero, primary, header if given else None, named)
+    return hdu_made(cards, stored(raw, kind), primary, zero)
+
+
+def made_empty(
+    primary: bool, header: list[str], given: bool, name: str, ver: list[int]
+) -> HDU:
+    """`made_image` of an HDU without data."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    return made_image(nothing, [], "u8", primary, header, given, name, ver)
+
+
+def made_table(
+    table: Array[u8, 1], header: list[str], given: bool, name: str, ver: list[int]
+) -> HDU:
+    """The HDU `fits.BinTableHDU(frame, header, name, ver=ver)` makes: `table` is the FITS file
+    of the frame, which holds the table after a block for the primary HDU."""
+    try:
+        cards, size = header_in(table, 2880)
+        named = (name.copy(), ver.copy())
+        records = table_header(cards, header if given else None, named)
+        start = 2880 + size
+        data = table[start : start + data_bytes(cards, "")].copy()
+        return hdu_made(records, data, False, "")
+    except OSError:
+        assert False, "the table was written with a header that can be read"
+        return made_empty(False, [], False, "", [])
+
+
+def hdu_held(hdu: HDU) -> Raises[Array[u8, 1], OSError]:
+    """The compiler's call before `hdu.data` reads an image: what `<std>/fits.byn`'s `_tiles` gives
+    for an HDU of a file, and for one the program made or read from a gzipped file, whose path is
+    `""`, a FITS file of it in memory."""
+    if hdu._place.path != "":
+        return tiles(hdu._place.path, hdu._place.ext)
+    # Written out, as a program that only reads files would otherwise compile what makes headers.
+    records = [card.copy() for card in hdu._place.layout]
+    for card in hdu._place.cards:
+        records.append(card.copy())
+    if hdu._place.zero != "":
+        records.append(fits_card("BZERO", hdu._place.zero, ""))
+    return alone(records, hdu._place.held)
+
+
+def hdu_label(hdu: HDU) -> str:
+    """How an error of `hdu.data` names where the table is: the file, or `the HDU`."""
+    return hdu._place.path.copy() if hdu._place.path != "" else "the HDU"
+
+
+def hdu_table_plan(hdu: HDU, names: list[str]) -> Raises[list[int], OSError | ValueError]:
+    """The compiler's call for `hdu.data` where a `DataFrame` is needed: `fits_table_plan` of
+    `<std>/frame_fits.byn` for the columns `names` of the HDU's table."""
+    path = hdu_label(hdu)
+    # The layout's cards are found first, whatever the program did to the header's.
+    cards = [card.copy() for card in hdu._place.layout]
+    start = 0
+    size = len(hdu._place.held)
+    if hdu._place.path != "":
+        cards, start = fits_table_cards(path, hdu._place.ext)
+        size = os.path.getsize(path)
+    elif text(value(cards, "XTENSION")) != "BINTABLE":
+        raise ValueError("the HDU is an image, not a binary table")
+    else:
+        for card in hdu._place.cards:
+            cards.append(card.copy())
+        for card in hdu.header._cards:
+            cards.append(card.copy())
+    return fits_table_columns(cards, path, start, size, names, [])
+
+
+def hdu_table_read(plan: list[int], hdu: HDU) -> Raises[FitsRead, OSError | ValueError]:
+    """The compiler's call after `hdu_table_plan`: the planned columns, read."""
+    return fits_table_held(plan, hdu._place.path, hdu._place.held)

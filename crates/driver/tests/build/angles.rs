@@ -137,7 +137,7 @@ def main():
         except ValueError as error:
             print(error.message)
     try:
-        Longitude("1:00:00", "arcmin")
+        Longitude("1:00:00", "mrad")
     except ValueError as error:
         print(error.message)
     try:
@@ -153,10 +153,10 @@ def main():
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
         "deg\ndeg\nrad\n\
-         'foo' is not an angle unit; the units are deg, hourangle, rad\n\
-         'm' is not an angle unit; the units are deg, hourangle, rad\n\
-         'arcmin' is not an angle unit; the units are deg, hourangle, rad\n\
-         '' is not an angle unit; the units are deg, hourangle, rad\n"
+         'foo' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n\
+         'm' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n\
+         'mrad' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n\
+         '' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n"
     );
     Ok(())
 }
@@ -246,5 +246,28 @@ fn many_angles_match_astropy() -> io::Result<()> {
     assert!(run.status.success(), "{run:?}");
     let printed = String::from_utf8_lossy(&run.stdout);
     assert_eq!(printed, include_str!("../fixtures/angles/many.txt"));
+    Ok(())
+}
+
+/// An index past the start of many angles stops the program with the index as it was written, not
+/// as it is counted from the end (roadmap 4.2.18.18).
+#[test]
+fn an_index_past_the_start_of_many_angles_is_named_as_written() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.coordinates import Angle
+
+
+def main() -> Raises[None, ValueError]:
+    angles = Angle(Array([1.5, 2.5]), "deg")
+    print(angles[-1].degree, angles[-2].degree)
+    print(angles[-3].degree)
+"#;
+    let directory = package("angles-index", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "2.5 1.5\n");
+    let report = String::from_utf8_lossy(&run.stderr);
+    assert!(report.contains("index -3 is out of range"), "{report}");
     Ok(())
 }

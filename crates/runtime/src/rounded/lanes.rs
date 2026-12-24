@@ -1,6 +1,6 @@
-//! `exp`, `sin` and `cos` of eight numbers at once, and the last two together, for loops the
-//! compiler vectorizes (roadmap 1.13.26 and 1.13.31). Every result has the bits of the function of
-//! one number.
+//! `exp`, `log`, `log2`, `log10`, `sin`, `cos`, the last two together, `pow`, `asin`, `atan`, `atan2`
+//! and `hypot` of eight numbers at once, for loops the compiler vectorizes (roadmap 1.13.26, 1.13.28,
+//! 1.13.31, 1.13.42, 1.13.44 and 4.7.48). Every result has the bits of the function of one number.
 //!
 //! # How the bits are kept
 //!
@@ -28,17 +28,24 @@
 //!
 //! # How the lanes arrive
 //!
-//! In four vector registers of two floats each, which every x86-64 and arm64 processor has and
-//! both C calling conventions pass, so a program built for any processor can call these. Through
-//! memory, four small stores read back as two wide loads would cost more than the arithmetic.
+//! In four vector registers of two floats each, eight for the two arguments of `pow`, which every
+//! x86-64 and arm64 processor has and both C calling conventions pass, so a program built for any
+//! processor can call these. Through memory, four small stores read back as two wide loads would
+//! cost more than the arithmetic.
 
+mod arcsine_steps;
 #[cfg(target_arch = "x86_64")]
 mod avx2;
+mod logarithm_steps;
 #[cfg(target_arch = "aarch64")]
 mod neon;
+mod point_steps;
 mod steps;
 #[cfg(test)]
 mod tests;
+
+use super::inverse_tables::{ARCSINES as ROWS, ARCTANGENTS as FEWER};
+use super::pair::Pair;
 
 /// The numbers in one call.
 pub(crate) const LANES: usize = 8;
@@ -46,6 +53,37 @@ pub(crate) const LANES: usize = 8;
 /// `1.5 * 2**52`: adding it to a number below `2**51` in size rounds that to a whole number, which
 /// the last bits of the sum then hold.
 const SHIFT: f64 = 6_755_399_441_055_744.0;
+
+/// The largest float below the normal ones, and infinity: a logarithm's or a power's lane takes the
+/// numbers between them.
+const NORMAL: (f64, f64) = (f64::from_bits(0x000f_ffff_ffff_ffff), f64::INFINITY);
+
+/// The arctangents of `k / 64`, for `k` to 64, in a table whose length is a power of two.
+static ARCTANGENTS: [Pair; 128] = {
+    let mut table = [Pair::from_bits(0, 0); 128];
+    let mut index = 0;
+    while index < FEWER.len() {
+        table[index] = FEWER[index];
+        index += 1;
+    }
+    table
+};
+
+/// The polynomials of the arcsine's table, turned: entry `k` holds for each row its coefficients
+/// `2 * k` and `2 * k + 1`, in a table whose length is a power of two.
+static ARCSINES: [[Pair; 16]; 6] = {
+    let mut table = [[Pair::from_bits(0, 0); 16]; 6];
+    let mut place = 0;
+    while place < 6 * ROWS.len() {
+        let (pair, row) = (place / ROWS.len(), place % ROWS.len());
+        table[pair][row] = Pair {
+            high: ROWS[row][2 * pair],
+            low: ROWS[row][2 * pair + 1],
+        };
+        place += 1;
+    }
+    table
+};
 
 /// Two floats in one register, as compiled code passes them.
 #[cfg(target_arch = "x86_64")]
@@ -73,6 +111,24 @@ fn finish<Result>(
     for (lane, (result, argument)) in results.iter_mut().zip(spread(arguments)).enumerate() {
         if settled >> lane & 1 == 0 {
             *result = function(argument);
+        }
+    }
+}
+
+/// [`finish`] for a `function` of two numbers, the lanes of `bases` and of `exponents`.
+#[cold]
+#[inline(never)]
+fn finish_two(
+    results: &mut [f64; LANES],
+    bases: Arguments,
+    exponents: Arguments,
+    settled: u32,
+    function: fn(f64, f64) -> f64,
+) {
+    let arguments = spread(bases).into_iter().zip(spread(exponents));
+    for (lane, (result, (base, exponent))) in results.iter_mut().zip(arguments).enumerate() {
+        if settled >> lane & 1 == 0 {
+            *result = function(base, exponent);
         }
     }
 }
@@ -135,6 +191,21 @@ lanes_function! {
 }
 
 lanes_function! {
+    /// [`log`](super::log) of eight numbers, written to `results`: the same bits.
+    log -> f64, logs, super::log
+}
+
+lanes_function! {
+    /// [`log2`](super::log2) of eight numbers, written to `results`: the same bits.
+    log2 -> f64, binary_logs, super::log2
+}
+
+lanes_function! {
+    /// [`log10`](super::log10) of eight numbers, written to `results`: the same bits.
+    log10 -> f64, decimal_logs, super::log10
+}
+
+lanes_function! {
     /// [`sin`](super::sin) of eight numbers, written to `results`: the same bits.
     sin -> f64, sines, super::sin
 }
@@ -145,7 +216,87 @@ lanes_function! {
 }
 
 lanes_function! {
+    /// [`asin`](super::asin) of eight numbers, written to `results`: the same bits.
+    asin -> f64, arcsines, super::asin
+}
+
+lanes_function! {
+    /// [`atan`](super::atan) of eight numbers, written to `results`: the same bits.
+    atan -> f64, arctangents, super::atan
+}
+
+lanes_function! {
     /// [`sin_and_cos`](super::sin_and_cos) of eight numbers, each sine beside its cosine in
     /// `results`: the same bits.
     sin_and_cos -> [f64; 2], sines_and_cosines, sine_beside_cosine
+}
+
+/// Defines `$name` as [`lanes_function`] does, of eight pairs of numbers: the first of each in the
+/// first four registers and the second in the last four.
+macro_rules! lanes_function_of_two {
+    ($(#[$documentation:meta])* $name:ident, $fast:ident, $function:path) => {
+        $(#[$documentation])*
+        #[inline]
+        #[allow(
+            clippy::too_many_arguments,
+            reason = "an array of registers would go through memory"
+        )]
+        pub(crate) fn $name(
+            results: &mut [f64; LANES],
+            first: Two,
+            second: Two,
+            third: Two,
+            fourth: Two,
+            first_other: Two,
+            second_other: Two,
+            third_other: Two,
+            fourth_other: Two,
+            needed: u32,
+        ) {
+            #[cfg(target_arch = "x86_64")]
+            #[allow(unsafe_code, reason = "calls code for processor features it checked for")]
+            if std::arch::is_x86_feature_detected!("avx2")
+                && std::arch::is_x86_feature_detected!("fma")
+            {
+                // SAFETY: the processor has AVX2 and fused multiply-add, all the function needs.
+                unsafe {
+                    avx2::$fast(
+                        results, first, second, third, fourth, first_other, second_other,
+                        third_other, fourth_other, needed,
+                    );
+                }
+            } else {
+                let ones = [first, second, third, fourth];
+                let others = [first_other, second_other, third_other, fourth_other];
+                finish_two(results, ones, others, !needed, $function);
+            }
+            #[cfg(target_arch = "aarch64")]
+            #[allow(unsafe_code, reason = "calls code for a feature every arm64 processor has")]
+            // SAFETY: every processor this target runs on has NEON, all the function needs.
+            unsafe {
+                neon::$fast(
+                    results, first, second, third, fourth, first_other, second_other,
+                    third_other, fourth_other, needed,
+                );
+            }
+        }
+    };
+}
+
+lanes_function_of_two! {
+    /// [`pow`](super::pow) of eight pairs of numbers, the bases in the first four registers and the
+    /// exponents in the last four, written to `results`: the same bits.
+    pow, powers, super::pow
+}
+
+lanes_function_of_two! {
+    /// [`atan2`](super::atan2) of eight points, the ordinates in the first four registers and the
+    /// abscissas in the last four, written to `results`: the same bits.
+    atan2, angles, super::atan2
+}
+
+lanes_function_of_two! {
+    /// [`hypot`](super::hypot) of eight pairs of sides, one of each in the first four registers and
+    /// the other in the last four, written to `results`: the same bits.
+    hypot, hypotenuses, super::hypot
 }

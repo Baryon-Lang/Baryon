@@ -99,17 +99,19 @@ pub enum Builtin {
     /// has the same bits as `(a * b).sum()` without building `a * b`. A multiply and an add are
     /// never fused into one rounding. Integer dot products lower to a loop, as integer sums do.
     Dot,
-    /// `left @ right` of two matrices through the system BLAS, in a program built with
-    /// `--blas` (decision 0040): three arguments, `left` and `right` passed `Borrow` and the
-    /// result passed `InOut`, each a rank-2 `Array` of one float type, `f32` or `f64`. Lowering
-    /// has checked that `left`'s columns match `right`'s rows and made the result with
-    /// `left`'s rows and `right`'s columns; the call overwrites every element of it. The
-    /// destination has type `None`. The backend calls `cblas_dgemm` or `cblas_sgemm`, which
-    /// may add the products in any order and on several threads, so the result can differ from
-    /// the native `@` in the last bits, as `NumPy`'s does. A build without `--blas` never makes
-    /// this call: lowering writes `@` as a loop nest with a fixed order instead. The call
-    /// cannot fail.
-    MatrixProduct,
+    /// `left @ right` of two matrices as one call (decision 0040): three arguments, `left` and
+    /// `right` passed `Borrow` and the result passed `InOut`, each a rank-2 `Array` of one float
+    /// type, `f32` or `f64`. Lowering has checked that `left`'s columns match `right`'s rows and
+    /// made the result with `left`'s rows and `right`'s columns; the call overwrites every
+    /// element of it. The destination has type `None`. The call cannot fail.
+    MatrixProduct {
+        /// Whether the system BLAS multiplies, in a program built with `--blas`. The backend then
+        /// calls `cblas_dgemm` or `cblas_sgemm`, which may add the products in any order, so the
+        /// result can differ in the last bits, as `NumPy`'s does. Otherwise the runtime
+        /// multiplies, and each entry has the bits of adding its products one at a time from
+        /// the first, as the loop nest does that lowering writes for a small product.
+        blas: bool,
+    },
     /// How many leaves the pairwise tree of [`Sum`](Self::Sum) has for `count` values (decision
     /// 0041): one argument, `count`, an `i64` passed `Owned`; the destination is an `i64`, 1 for
     /// up to 128 values. Array expansion calls it, with
@@ -149,6 +151,13 @@ pub enum Builtin {
     /// `f64`. It draws the generator's next 64-bit output `u` and gives `(u >> 11) * 2**-53`, a
     /// float in `[0, 1)`, as `NumPy`'s `Generator.random()` does. The call cannot fail.
     Uniform,
+    /// The full product of two whole numbers with a carry added, `a * b + c`: three arguments,
+    /// each a `u64` passed `Owned`; the destination is a `tuple[u64, u64]`, the high 64 bits of
+    /// the 128 and then the low 64. The result always fits, so nothing is checked in any build
+    /// and the call cannot fail. It is one multiplication and one addition of the processor:
+    /// numbers of several words are multiplied, and with `b` of 1 added, by passing the high
+    /// half on as the next carry. Only the standard library's own files can write it.
+    CarryingProduct,
     /// Compares two `str`s as Python orders them, by code point with a prefix first: two
     /// arguments, each a `str` passed `Borrow`, or `Owned` for a literal; the destination has type
     /// `i64` and gets -1 when the first comes first, 0 when they are equal and 1 when the second
@@ -211,6 +220,13 @@ pub enum Builtin {
     /// position at or after the argument that holds an entry, or -1 when none does. A loop over a
     /// `dict` starts at 0 and passes one past each position it visits. The call cannot fail.
     DictNext,
+    /// `s.pop()` on a set, a `dict` whose values take no memory: one argument, the `dict` passed
+    /// `InOut`; the destination has the key type and receives the key of the newest entry, the
+    /// last in insertion order, moved out. The entry is gone, at the same cost at any size, and
+    /// the other entries keep their positions. The values must own no memory, since the call
+    /// leaves the entry's value undropped. An empty one panics with `pop from an empty set`, the
+    /// message of Python's `KeyError`; the call cannot fail otherwise.
+    SetPop,
     /// `len(sys.argv)`, how many command-line arguments the program was started with, the
     /// program itself included (decision 0036): no arguments; the destination has type `i64`.
     /// Lowering builds `sys.argv` from it and [`Argument`](Self::Argument). The call cannot fail.
@@ -255,6 +271,15 @@ pub enum Builtin {
     /// jump when the system's date is set, so time a computation with
     /// [`MonotonicClock`](Self::MonotonicClock) instead. The call cannot fail.
     WallClock,
+    /// How many seconds the computer's own clock is ahead of UTC at a moment, with summer time:
+    /// one argument, an `i64` of seconds since 1970 began in UTC, passed `Owned`; the destination
+    /// is an `i64`. The standard `datetime` module reads it.
+    LocalOffset,
+    /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
+    /// destination has type `None`. The thread that calls it waits that long, or a little longer,
+    /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
+    /// system's clock panic.
+    Sleep,
     /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13): two arguments, the list
     /// passed `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
     /// has type `None`. The elements are numbers, `bool`s or `str`s, which Python orders: numbers
@@ -377,12 +402,14 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::SumAlong.name(), "sum along an axis");
     /// assert_eq!(mir::Builtin::Max.name(), "max");
     /// assert_eq!(mir::Builtin::Dot.name(), "dot");
-    /// assert_eq!(mir::Builtin::MatrixProduct.name(), "@ through BLAS");
+    /// assert_eq!(mir::Builtin::MatrixProduct { blas: true }.name(), "@ through BLAS");
+    /// assert_eq!(mir::Builtin::MatrixProduct { blas: false }.name(), "@");
     /// assert_eq!(mir::Builtin::PairwiseCombine.name(), "pairwise combine");
     /// assert_eq!(mir::Builtin::Append.name(), "list.append");
     /// assert_eq!(mir::Builtin::Pop.name(), "list.pop");
     /// assert_eq!(mir::Builtin::Philox.name(), "random.Philox");
     /// assert_eq!(mir::Builtin::Uniform.name(), "Philox.uniform");
+    /// assert_eq!(mir::Builtin::CarryingProduct.name(), "carrying product");
     /// assert_eq!(mir::Builtin::ContainsStr.name(), "str in");
     /// assert_eq!(mir::Builtin::CharacterStr.name(), "str character");
     /// assert_eq!(mir::Builtin::Text(mir::TextMethod::Split).name(), "str.split");
@@ -390,6 +417,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Exit.name(), "sys.exit");
     /// assert_eq!(mir::Builtin::MonotonicClock.name(), "time.monotonic");
     /// assert_eq!(mir::Builtin::WallClock.name(), "time.time");
+    /// assert_eq!(mir::Builtin::Sleep.name(), "time.sleep");
     /// assert_eq!(mir::Builtin::Sort.name(), "sorted");
     /// assert_eq!(mir::Builtin::Copy.name(), "copy through a type parameter");
     /// assert_eq!(mir::Builtin::FromBuffer.name(), "Array.frombuffer");
@@ -416,7 +444,8 @@ impl Builtin {
             Self::Min => "min",
             Self::Max => "max",
             Self::Dot => "dot",
-            Self::MatrixProduct => "@ through BLAS",
+            Self::MatrixProduct { blas: true } => "@ through BLAS",
+            Self::MatrixProduct { blas: false } => "@",
             Self::PairwiseLeaves => "pairwise leaves",
             Self::PairwiseLeafEnd => "pairwise leaf end",
             Self::PairwiseCombine => "pairwise combine",
@@ -424,6 +453,7 @@ impl Builtin {
             Self::Pop => "list.pop",
             Self::Philox => "random.Philox",
             Self::Uniform => "Philox.uniform",
+            Self::CarryingProduct => "carrying product",
             Self::CompareStr => "str comparison",
             Self::ContainsStr => "str in",
             Self::LengthStr => "len of str",
@@ -434,6 +464,7 @@ impl Builtin {
             Self::DictInsert => "dict insert",
             Self::DictRemove => "dict remove",
             Self::DictNext => "dict iteration",
+            Self::SetPop => "set pop",
             Self::ArgumentCount => "len of sys.argv",
             Self::Argument => "sys.argv item",
             Self::EnvironmentGet => "os.environ.get",
@@ -441,6 +472,8 @@ impl Builtin {
             Self::Exit => "sys.exit",
             Self::MonotonicClock => "time.monotonic",
             Self::WallClock => "time.time",
+            Self::LocalOffset => "time._local_offset",
+            Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
             Self::FromBuffer => "Array.frombuffer",

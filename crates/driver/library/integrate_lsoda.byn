@@ -217,8 +217,8 @@ class Lsoda(Struct):
             self.y[i] = self.past.rows[0, i]
 
     def give(self: InOut[Self], rates: Array[f64, 1]):
-        """Takes the derivatives asked for and goes on to the next question. Panics when there is not
-        one for each value of the state."""
+        """Takes the derivatives asked for and goes on to the next question. Panics when there is
+        not one for each value of the state."""
         assert len(rates) == len(self.y), (
             f"The size of the array returned by func ({len(rates)}) does not match the size of y0 "
             f"({len(self.y)})."

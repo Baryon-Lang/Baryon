@@ -262,13 +262,13 @@ import byplot as plt
 
 def main():
     ax = plt.axes()
-    ax.imshow(Array.zeros((2, 2)), cmap=\"jet\")
+    ax.imshow(Array.zeros((2, 2)), cmap=\"rainbow\")
 ";
     let (ran, _directory) = run("plotting-cmap", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
         panic_report(&ran).starts_with(
-            "panic: assertion failed: 'jet' is not a colormap: use 'viridis', 'plasma'"
+            "panic: assertion failed: 'rainbow' is not a colormap: use 'viridis', 'plasma'"
         ),
         "{}",
         panic_report(&ran)
@@ -289,6 +289,53 @@ def main():
         "{}",
         panic_report(&ran)
     );
+}
+
+/// The colorbar of an image with one value has matplotlib 3.11.2's ticks: the range moves a tenth
+/// of the value apart on each side, or to -0.1 and 0.1 for zero, also when `vmin` and `vmax` are
+/// given and equal, and the image takes the middle color. An image without a colorbar keeps the
+/// colormap's first color, and one whose `vmin` is above its `vmax` keeps both.
+#[test]
+fn the_colorbar_of_an_image_with_one_value_has_ticks() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    blank = plt.axes()
+    blank.imshow(Array.zeros((2, 2)))
+    print(blank.images[0].vmin, blank.images[0].vmax)
+    blank.colorbar(label=\"counts\")
+    print(blank.images[0].vmin, blank.images[0].vmax)
+    blank.savefig(\"blank.svg\")
+    five = plt.axes()
+    five.imshow(5.0 * Array.ones((2, 2)), vmin=5.0, vmax=5.0)
+    five.colorbar()
+    print(five.images[0].vmin, five.images[0].vmax)
+    five.savefig(\"five.svg\")
+    turned = plt.axes()
+    turned.imshow(Array.ones((2, 2)), vmin=2.0, vmax=1.0)
+    turned.colorbar()
+    print(turned.images[0].vmin, turned.images[0].vmax)
+";
+    let (ran, directory) = run("plotting-flat-colorbar", program).unwrap();
+    assert!(ran.status.success(), "{}", panic_report(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "0.0 0.0\n-0.1 0.1\n4.5 5.5\n2.0 1.0\n"
+    );
+    for (name, ticks) in [
+        (
+            "blank.svg",
+            &["\u{2212}0.100", "\u{2212}0.025", "0.000", "0.075", "0.100"][..],
+        ),
+        ("five.svg", &["4.6", "4.8", "5.0", "5.2", "5.4"][..]),
+    ] {
+        let svg = fs::read_to_string(directory.join(name)).unwrap();
+        for tick in ticks {
+            assert!(svg.contains(&format!(">{tick}</text>")), "{name}: {tick}");
+        }
+    }
 }
 
 /// Asserts that each file of `names` in `directory` is the reference file of that name.

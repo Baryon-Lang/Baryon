@@ -3,9 +3,13 @@
 //! `NumPy`'s numbers bit for bit, so `NumPy` solves the very same system. Results are printed to 12
 //! significant digits, since `LAPACK`, under `NumPy`, adds in its own order.
 
+mod banded;
 mod blas;
+mod blocks;
 mod complex;
 mod edges;
+mod norm;
+mod orthogonal;
 mod tiny;
 
 use super::examples::prints;
@@ -298,7 +302,7 @@ def main() -> Raises[None, LinAlgError]:
     assert_eq!(
         panic_report(&ran),
         "panic: assertion failed: solve needs b as long as a has rows\n  \
-         --> <std>/linalg_factor.byn:110:5\n"
+         --> <std>/linalg_factor.byn:95:5\n"
     );
 }
 

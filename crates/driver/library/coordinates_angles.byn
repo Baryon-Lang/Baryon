@@ -2,7 +2,7 @@
 written, angles wrapped into a range, and latitudes checked, each as AstroPy 8 does it, digit
 for digit; `coordinates_angle_text` reads it.
 
-An angle here is a value and its unit, `"deg"`, `"hourangle"` or `"rad"`, as an AstroPy `Angle`
+An angle here is a value and its unit, one of `angle_units`, as an AstroPy `Angle`
 keeps the unit it was made in: converting only when asked keeps every digit AstroPy prints.
 `Angle`, `Longitude` and `Latitude` will wrap these functions once units (roadmap 4.2.3.1) and
 `@property` (roadmap 3.34) build; until then the `astrobaryon.coordinates` module is their only
@@ -13,11 +13,12 @@ caller.
 """
 
 from math import copysign, floor, fmod, isnan
+from shown_numbers import fixed_text
 
 
 def angle_units() -> list[str]:
     """The angle units the engine knows, AstroPy's names for them."""
-    return ["deg", "hourangle", "rad"]
+    return ["deg", "hourangle", "rad", "arcmin", "arcsec", "mas", "uas"]
 
 
 def angle_factor(unit: str, to: str) -> f64:
@@ -27,10 +28,58 @@ def angle_factor(unit: str, to: str) -> f64:
     if unit == to:
         return 1.0
     if unit == "deg":
-        return 0.06666666666666668 if to == "hourangle" else 0.017453292519943295
+        if to == "rad":
+            return 0.017453292519943295
+        if to == "hourangle":
+            return 0.06666666666666668
+    elif unit == "hourangle":
+        if to == "deg":
+            return 14.999999999999998
+        if to == "rad":
+            return 0.2617993877991494
+    elif unit == "rad":
+        if to == "deg":
+            return 57.29577951308232
+        if to == "hourangle":
+            return 3.8197186342054885
+    return _small_factor(_place(unit), _place(to))
+
+
+def _place(unit: str) -> int:
+    """Where `unit` stands in `angle_units`, without making the list, or -1 when it does not."""
+    if unit == "deg":
+        return 0
     if unit == "hourangle":
-        return 14.999999999999998 if to == "deg" else 0.2617993877991494
-    return 57.29577951308232 if to == "deg" else 3.8197186342054885
+        return 1
+    if unit == "rad":
+        return 2
+    if unit == "arcmin":
+        return 3
+    if unit == "arcsec":
+        return 4
+    if unit == "mas":
+        return 5
+    return 6 if unit == "uas" else -1
+
+
+def _small_factor(unit: int, to: int) -> f64:
+    """`angle_factor` from or to an arcminute or smaller, the units given by `_place`: a row of the
+    table for each unit, with 0.0 for the pairs `angle_factor` holds."""
+    factors = [
+        0.0, 0.0, 0.0, 60.0, 3600.0, 3599999.9999999995, 3600000000.0,
+        0.0, 0.0, 0.0, 900.0, 53999.99999999999, 53999999.99999999, 53999999999.99999,
+        0.0, 0.0, 0.0, 3437.7467707849396, 206264.80624709636, 206264806.24709633,
+        206264806247.09637,
+        0.016666666666666666, 0.0011111111111111111, 0.0002908882086657216, 1.0, 60.0,
+        59999.99999999999, 60000000.0,
+        0.0002777777777777778, 1.851851851851852e-05, 4.84813681109536e-06, 0.016666666666666666,
+        1.0, 999.9999999999999, 1000000.0,
+        2.777777777777778e-07, 1.851851851851852e-08, 4.84813681109536e-09,
+        1.6666666666666667e-05, 0.001, 1.0, 1000.0000000000001,
+        2.7777777777777777e-10, 1.851851851851852e-11, 4.84813681109536e-12,
+        1.6666666666666667e-08, 1e-06, 0.001, 1.0,
+    ]
+    return factors[7 * unit + to]
 
 
 def angle_to(value: f64, unit: str, to: str) -> f64:
@@ -41,16 +90,24 @@ def angle_to(value: f64, unit: str, to: str) -> f64:
 
 
 def angle_unit(unit: str) -> Raises[str, ValueError]:
-    """`unit` checked against the units the engine knows; `"degree"` is `"deg"`, as AstroPy
-    reads both."""
+    """`unit` as the engine names it: AstroPy's longer names, `"degree"`, `"radian"`,
+    `"arcminute"` and `"arcsecond"`, by the short ones, and an hour, the name of `u.hour`, as
+    `"hourangle"`, as AstroPy reads the unit of an angle. Raises `ValueError` when it is not an
+    angle unit."""
+    if _place(unit) >= 0:
+        return unit.copy()
     if unit == "degree":
         return "deg"
     if unit == "radian":
         return "rad"
-    if unit not in ["deg", "hourangle", "rad"]:
-        known = ", ".join(angle_units())
-        raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
-    return unit.copy()
+    if unit == "h" or unit == "hour":
+        return "hourangle"
+    if unit == "arcminute":
+        return "arcmin"
+    if unit == "arcsecond":
+        return "arcsec"
+    known = ", ".join(angle_units())
+    raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
 
 
 def _missing_precision() -> ValueError:
@@ -106,48 +163,14 @@ def latitude_check(value: f64, unit: str) -> Raises[f64, ValueError]:
     limit = 90.0
     if unit == "rad":
         limit = 0.5 * 3.141592653589793
-    elif unit == "hourangle":
-        limit = angle_to(90.0, "deg", "hourangle")
+    elif unit != "deg":
+        limit = angle_to(90.0, "deg", unit)
     if abs(value) > limit:
         degrees = angle_to(value, unit, "deg")
         raise ValueError(
             f"Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got {degrees} deg"
         )
     return value
-
-
-def _fixed(value: f64, digits: int) -> Raises[str, ValueError]:
-    """`value` with `digits` digits after the point, as Python's `f"{value:.{digits}f}"`
-    writes it, for 0 to 12 digits."""
-    match digits:
-        case 0:
-            return f"{value:.0f}"
-        case 1:
-            return f"{value:.1f}"
-        case 2:
-            return f"{value:.2f}"
-        case 3:
-            return f"{value:.3f}"
-        case 4:
-            return f"{value:.4f}"
-        case 5:
-            return f"{value:.5f}"
-        case 6:
-            return f"{value:.6f}"
-        case 7:
-            return f"{value:.7f}"
-        case 8:
-            return f"{value:.8f}"
-        case 9:
-            return f"{value:.9f}"
-        case 10:
-            return f"{value:.10f}"
-        case 11:
-            return f"{value:.11f}"
-        case 12:
-            return f"{value:.12f}"
-        case _:
-            raise ValueError(f"precision must be from 0 to 12, not {digits}")
 
 
 def _separators(sep: str, fields: int) -> Raises[list[str], ValueError]:
@@ -200,7 +223,7 @@ def _sexagesimal_string(
     if fields >= 2 and minutes >= 60.0:
         minutes = 0.0
         first += 1.0
-    lead = _fixed(first, 0)
+    lead = fixed_text(first, 0)
     if sign < 0.0:
         lead = "-" + lead
     if pad:
@@ -209,12 +232,12 @@ def _sexagesimal_string(
             lead = "-0" + lead[1:] if lead.startswith("-") else "0" + lead
     text = lead + separators[0]
     if fields >= 2:
-        whole_minutes = _fixed(minutes, 0)
+        whole_minutes = fixed_text(minutes, 0)
         if len(whole_minutes) == 1:
             whole_minutes = "0" + whole_minutes
         text = text + whole_minutes + separators[1]
     if fields == 3:
-        last = _fixed(seconds, digits)
+        last = fixed_text(seconds, digits)
         if precision < 0:
             last = last.rstrip("0").rstrip(".")
         if len(last) == 1 or last[1:2] == ".":
@@ -241,8 +264,8 @@ def angle_string(
     `precision` is the seconds' digits, -1 for up to 8 with trailing zeros cut, or -2 for a
     negative one the caller gave; `alwayssign` puts `+` before a positive angle; `pad` writes
     the first field with two digits; `fields`, 1 to 3, is how many fields are written.
-    Radians, and decimal angles, are written as Python's `g` format writes them, or with
-    `precision` digits, radians followed by `" rad"`.
+    Other units, and decimal angles, are written as Python's `g` format writes them, or with
+    `precision` digits, the other units followed by their name, `"30 arcmin"`.
 
     Raises `ValueError` as AstroPy does: for a separator with `decimal`, more than three
     separators, `fields` outside 1 to 3, a unit that is not an angle unit, or a negative
@@ -262,7 +285,7 @@ def angle_string(
     if isnan(shown):
         return "nan"
     text = ""
-    if not decimal and target != "rad":
+    if not decimal and (target == "deg" or target == "hourangle"):
         marks = sep.copy()
         if sep == "fromunit":
             marks = "dms" if target == "deg" else "hms"
@@ -270,9 +293,9 @@ def angle_string(
     else:
         if precision < -1:
             raise _missing_precision()
-        text = f"{shown:g}" if precision < 0 else _fixed(shown, precision)
+        text = f"{shown:g}" if precision < 0 else fixed_text(shown, precision)
         if not decimal:
-            text = text + " rad"
+            text = f"{text} {target}"
     if alwayssign and not text.startswith("-"):
         text = "+" + text
     return text

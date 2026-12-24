@@ -140,8 +140,8 @@ def main():
     df = DataFrame({"a": Array([1, 2]), "b": Array([3, 4])})
     name = "a"
     one = df.assign(Array([1, 2]))
-    two = df.assign(c=[1])
-    three = df.assign(c=["x", "y"])
+    two = df.assign(c=(1, 2))
+    three = df.assign(c=("x", "y"))
     four = df.drop(["a"])
     five = df.drop(columns=["a", "b"])
     six = df.drop(columns=["z"])
@@ -159,7 +159,7 @@ def main():
   |
 7 |     other = df.drop(columns=["a"])
   |             ^^ moved here
-  = note: move a copy instead: `df.copy()`, or take the parameter as `Owned[...]`
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `other = df.copy().drop(columns=["a"])`, or take it over with `df: Owned[DataFrame[Pair]]`
 
 error: `assign` takes each new column by name
   --> main.byn:14:11
@@ -168,19 +168,19 @@ error: `assign` takes each new column by name
    |           ^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `df.assign(notional=df.price * df.volume)`
 
-error: a column is an array of rank 1 or one value for every row, found `list[i64]`
+error: a column is an array of rank 1, a list or one value for every row, found `tuple[i64, i64]`
   --> main.byn:15:23
    |
-15 |     two = df.assign(c=[1])
-   |                       ^^^ not a column
-   = note: one value is a number, a `bool` or a `str`: `df.assign(fee=0.5)`
+15 |     two = df.assign(c=(1, 2))
+   |                       ^^^^^^ not a column
+   = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
-error: a column is an array of rank 1 or one value for every row, found `list[str]`
+error: a column is an array of rank 1, a list or one value for every row, found `tuple[str, str]`
   --> main.byn:16:25
    |
-16 |     three = df.assign(c=["x", "y"])
+16 |     three = df.assign(c=("x", "y"))
    |                         ^^^^^^^^^^ not a column
-   = note: one value is a number, a `bool` or a `str`: `df.assign(fee=0.5)`
+   = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: `drop` takes the columns to leave out as `columns=`, or first with `axis=1`
   --> main.byn:17:12
@@ -238,7 +238,7 @@ error: `df` was moved
    |
 24 |     kept = df.drop(columns=["a"])
    |            -- `df` moved here
-   = note: to keep both, move a copy: `df.copy()`"#
+   = note: a value has one owner, so once it is moved `df` no longer holds it; to keep both, move a copy: `kept = df.copy().drop(columns=["a"])`"#
     );
 }
 
@@ -268,19 +268,19 @@ def main():
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: a column is an array of rank 1 or one value for every row, found `f64 | None`
+        r#"error: a column is an array of rank 1, a list or one value for every row, found `f64 | None`
  --> main.byn:5:30
   |
 5 |     a = df.copy().assign(fee=gone)
   |                              ^^^^ not a column
-  = note: one value is a number, a `bool` or a `str`: `df.assign(fee=0.5)`
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
-error: a column is an array of rank 1 or one value for every row, found `tuple[i64, i64]`
+error: a column is an array of rank 1, a list or one value for every row, found `tuple[i64, i64]`
  --> main.byn:6:31
   |
 6 |     b = df.copy().assign(pair=(1, 2))
   |                               ^^^^^^ not a column
-  = note: one value is a number, a `bool` or a `str`: `df.assign(fee=0.5)`
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: `drop` takes the columns to leave out as `columns=`, or first with `axis=1`
  --> main.byn:7:9

@@ -18,6 +18,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
+use crate::declare::example_type;
 use crate::outline::{Base, Kind, outline};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -104,6 +105,14 @@ impl<'db> Body<'db> {
         });
     }
 
+    /// Whether `binding` is the `self` of the `__init__` being checked, whose fields are still
+    /// variables of their own.
+    pub(super) fn is_built_receiver(&self, binding: NodeId) -> bool {
+        self.initializer
+            .as_ref()
+            .is_some_and(|initializer| initializer.receiver == binding)
+    }
+
     /// The struct this `__init__` builds when it writes its receiver, `self: Box[f64]`
     /// (decision 0087), with every type argument written.
     fn written_receiver(&self) -> Option<Nominal<'db>> {
@@ -140,7 +149,7 @@ impl<'db> Body<'db> {
 
     /// The field of `self` that `node` names inside `__init__`, `self.offset`: its name,
     /// declaring node and type. `None` for anything else.
-    fn initialized_field(&self, node: NodeId) -> Option<(String, NodeId, Type<'db>)> {
+    pub(super) fn initialized_field(&self, node: NodeId) -> Option<(String, NodeId, Type<'db>)> {
         let initializer = self.initializer.as_ref()?;
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return None;
@@ -159,7 +168,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `self.something` inside `__init__`, a field or not.
-    fn on_receiver(&self, node: NodeId) -> bool {
+    pub(super) fn on_receiver(&self, node: NodeId) -> bool {
         let Some(initializer) = &self.initializer else {
             return false;
         };
@@ -183,8 +192,8 @@ impl<'db> Body<'db> {
             return true;
         }
         let Some((_, declared, ty)) = self.initialized_field(target) else {
-            self.expression(value, None);
-            self.missing_field(target);
+            let found = self.expression(value, None);
+            self.missing_field(target, Some((value, found)));
             return true;
         };
         let found = self.expression(value, Some(ty));
@@ -202,7 +211,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let Some((name, declared, ty)) = self.initialized_field(node) else {
-            return Some(self.missing_field(node));
+            return Some(self.missing_field(node, None));
         };
         if !self.state.assigned.contains(&declared) {
             let message = format!("`self.{name}` is read before `__init__` sets it");
@@ -216,20 +225,28 @@ impl<'db> Body<'db> {
         Some(ty)
     }
 
-    /// `self.name` inside `__init__` where the struct has no field `name`.
-    fn missing_field(&mut self, node: NodeId) -> Type<'db> {
+    /// `self.name` inside `__init__` where the struct has no field `name`, given the `value` set,
+    /// if any: the expression and its type, which the note's declaration takes when it is known.
+    fn missing_field(&mut self, node: NodeId, value: Option<(NodeId, Type<'db>)>) -> Type<'db> {
         let attribute = self.tree.child(node, Role::Attribute).unwrap_or(node);
         let name = self.tree.text(attribute, self.text);
         let class = self.show(self.signature.returns);
         let message = format!("`{class}` has no field `{name}`");
-        self.lowerer.error(
-            attribute,
-            &message,
-            "not a field",
-            Some(
-                "`__init__` sets the fields the class declares, and uses `self` only through them",
-            ),
-        )
+        let example = match value {
+            Some((_, ty))
+                if !relations::is_unknown(self.db, ty)
+                    && !matches!(ty.kind(self.db), TypeKind::None) =>
+            {
+                self.show(ty)
+            }
+            value => example_type(self.tree, value.map(|(node, _)| node), name).to_owned(),
+        };
+        let hint = format!(
+            "the class declares its fields above `__init__`, each on a line with its type: \
+             `{name}: {example}`"
+        );
+        self.lowerer
+            .error(attribute, &message, "not a field", Some(&hint))
     }
 
     /// The name `node` read as a value: an error for `self` inside `__init__`, otherwise the

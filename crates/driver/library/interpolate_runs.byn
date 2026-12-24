@@ -1,0 +1,40 @@
+"""The array form of every one-dimensional interpolator of `interpolate` (roadmap 3.21.9):
+`evaluate_runs` gives an interpolator's value at each point of an array, on every core when the
+array is long.
+
+An interpolator says how it evaluates a run of points in order, as the trait `Runs`: it keeps the
+interval of the point before, so sorted points cost no search, and one piece of scratch memory
+for the run. A result does not depend on where the runs start, so it is the same on any number
+of cores and the same as from one call a point.
+
+The interpolators' files import this one; a program cannot import it.
+"""
+
+# The points of one run: enough that starting it costs little beside it, and few enough that an
+# array of some thousands is worth sharing among the cores.
+_RUN: Final[int] = 1024
+
+
+class Runs(Protocol):
+    """An interpolator that evaluates points in order."""
+
+    def _evaluate_run(self, x: Array[f64, 1], nu: int, extrapolate: bool) -> Array[f64, 1]:
+        """The `nu`-th derivative at each point of `x`. `extrapolate` says whether a point
+        outside is read from the nearest piece; an interpolator with its own rule ignores it."""
+        ...
+
+
+def evaluate_runs[I: Runs](
+    interpolator: I, x: Array[f64, 1], nu: int, extrapolate: bool
+) -> Array[f64, 1]:
+    """`interpolator`'s `nu`-th derivative at each point of `x`, in a new array."""
+    count = len(x)
+    if count <= _RUN:
+        return interpolator._evaluate_run(x, nu, extrapolate)
+    runs = (count + _RUN - 1) // _RUN
+    values: Array[f64, 2] = Array.zeros((runs, _RUN))
+    for run in prange(runs):
+        start = run * _RUN
+        length = min(_RUN, count - start)
+        values[run, :length] = interpolator._evaluate_run(x[start:start + length], nu, extrapolate)
+    return values.reshape((runs * _RUN,))[:count].copy()

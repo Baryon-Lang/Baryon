@@ -40,7 +40,8 @@ def main() -> None:
 - **The element type** is `dtype`; with none it is the type the context needs, as for `halves`
   above; otherwise `f64`, as in NumPy. It is a type every pattern of bytes is a value of: a
   number, a `bool`, a `Fixed` array of them or a `Copy` struct of them, as for
-  [`Array.fromfile`](files-and-processes.md#array-files). A byte read as a `bool` is `True`
+  [`Array.fromfile`](files-and-processes.md#array-files). In a generic
+  function it may be a `T` bounded by `Number` or `Float`. A byte read as a `bool` is `True`
   unless it is 0. `tobytes` and `a.tofile` take an array of the same element types, of any
   rank. The padding of a struct, the bytes alignment leaves between its fields, is zero in an
   array a program builds, and keeps the bytes read in an array `frombuffer` or `fromfile`
@@ -142,6 +143,7 @@ for real numbers, with Python's names:
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
+| [Whole numbers](#whole-numbers) | `gcd(a, b)`, `lcm(a, b)`, `factorial(n)`, `comb(n, k)`, `perm(n, k)`, `isqrt(n)`, and `prod(values)` |
 | Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
@@ -149,8 +151,27 @@ for real numbers, with Python's names:
 sign of `x`, as C's does, where `x % y` takes the sign of `y`, as Python's does: `fmod(-7.5, 2.0)`
 is `-1.5` and `-7.5 % 2.0` is `0.5`. `lgamma` is safe to call from a `prange` loop.
 
-The functions of integers alone, such as `gcd`, `factorial` and `isqrt`, and `prod` come later
-in the standard library (roadmap 1.13).
+### Whole numbers
+
+`gcd` and `lcm` take two to four `int`s. `factorial(n)`, `comb(n, k)` (choices of `k` of `n` things)
+and `perm(n, k)` (choices in order) count exactly, and `isqrt(n)` is the square root rounded down,
+right where `int(sqrt(n))` may be one off (roadmap 1.7.122):
+
+```python
+import math
+
+
+def main():
+    print(math.gcd(1920, 1080), math.comb(52, 5), math.factorial(20))   # 120 2598960 2432902008176640000
+    print(math.isqrt(10**16 - 1), math.prod([2, 3, 7]))                 # 99999999 42
+```
+
+An `int` has 64 bits, so a result past 9223372036854775807 panics, in a `--release` build too, where
+Python's grows: 20 is the largest `n` whose factorial fits, and `gamma(n + 1.0)` is near it above
+that. A negative argument panics where Python raises `ValueError`. `math.prod` takes a list of
+`int`s or floats, with `start=`; an array has the method `a.prod()`.
+
+### Constants, precision and arrays
 
 The constants `pi`, `e`, `tau`, `inf` and `nan` are each an `f64` with Python's value.
 
@@ -184,7 +205,7 @@ def cell(x: f64, width: f64) -> int:
 Each function of one number also takes an `Array` or a `Fixed` array of numbers, of any rank,
 and gives an array of the same shape with the function applied to each element, as NumPy's
 `np.sin` does ([decision 0073](../decisions/0073-elementwise-functions.md)). The built-in `abs`
-does the same for arrays of floats. Each function of two numbers, `pow`, `atan2`, `hypot`,
+does the same for arrays of numbers. Each function of two numbers, `pow`, `atan2`, `hypot`,
 `copysign`, `fmod` and `log(x, base)`, takes numbers and arrays in any mix, and broadcasts its
 array arguments as `a + b` does ([Broadcasting](array-arithmetic.md#broadcasting)):
 
@@ -222,8 +243,46 @@ value, such as `-128` for `i8`, does not fit the type: it panics with
 negative value back. A `--release` build leaves the check out, as for every integer `-`, and
 then gives NumPy's result (roadmap 1.14.17).
 
-`fma` does not take arrays yet, nor does `abs` of complex numbers, nor do `floor`, `ceil` and
-`trunc` of integers other than `int`: each is a compile error that says so.
+`abs` of an array of complex numbers is an array of their sizes, `hypot(z.real, z.imag)` for each:
+`f64`s for `complex128` and `f32`s for `complex64`, as NumPy's is. So the strengths in a spectrum
+are `abs(rfft(samples))`, and its power is `abs(spectrum) ** 2`
+([example](linear-algebra.md#fft)). Four million take 45 ms on one core, where NumPy takes 14 ms.
+
+### Parts of a complex array
+
+An array of complex numbers has NumPy's attributes `real` and `imag`, arrays of floats of its shape,
+and its methods `conjugate()`, or `conj()` for short, `sum()` and `mean()`:
+
+```python
+from fft import fft
+
+
+def main():
+    z = Array([3.0 + 4.0j, -2.0j, 1.0 + 0.5j])
+    print(z.real, z.imag)            # [ 3. -0.  1.] [ 4.  -2.   0.5]
+    print(z.conjugate())             # [ 3.-4.j  -0.+2.j   1.-0.5j]
+    print((z * z.conjugate()).real)  # [25.    4.    1.25]
+    print(z.sum(), z.mean())         # (4+2.5j) (1.3333333333333333+0.8333333333333333j)
+    flow = Array([1.0, 0.0, -1.0, 0.0])
+    print(fft(flow.astype(complex128)).real)  # [0. 2. 0. 2.]
+```
+
+- **`z.real` and `z.imag` are new arrays**, `f64`s for `complex128` and `f32`s for `complex64`. In
+  NumPy each is a view, so `z.real[0] = 1.0` changes `z`; here `z.real = x`, `z.real[0] = 1.0`,
+  `z.real.fill(0.0)` and passing `z.real` as `InOut` are compile errors, as the change would be
+  lost. Change the numbers themselves: `z[i] = complex(x, z[i].imag)`, or `z = x + 1j * z.imag`.
+- **Each is part of the expression it is in**, as `abs` is: `z.real ** 2 + z.imag ** 2` runs as one
+  loop that writes only the result.
+- **`z.sum()` has the bits of `numpy.sum`**, by the rule of
+  [the order `sum` adds in](array-methods.md#the-order-sum-adds-in), with blocks of 64 numbers and 4
+  running totals, as NumPy counts a complex number as two floats. `z.mean()` is that sum times
+  `1 / n`, as NumPy computes it, and NaN in both parts for an empty array. Four million
+  `complex128`s sum in 13 ms on one core, where NumPy takes 8 ms.
+- **For now** `sum` and `mean` take an `Array` of rank 1 or 2, with no arguments. Along an axis, take
+  each part: `z.real.sum(axis=0)`. A real array has no `real` or `imag`.
+
+`fma` does not take arrays yet, nor do `floor`, `ceil` and `trunc` of integers other than `int`: each
+is a compile error that says so.
 
 The standard library marks other functions of numbers the same way, with `@elementwise` before the
 `def`, so they take arrays by the same rules: the [special-function
@@ -295,8 +354,10 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
-runs eight iterations at a time in a release build (`baryon build --release`):
+A loop that takes `exp`, `log`, `log2`, `log10`, `sin`, `cos`, `asin`, `atan`, `atan2`, `hypot` or
+a power (`x ** y` or `math.pow`) of an `f64`, and calls nothing but mathematical functions, runs
+eight iterations at a time in a release build (`baryon build --release`), over `range` or `prange`.
+So does an expression on whole arrays, such as `-2.5 * log10(flux) + 25.0`:
 
 ```python
 import math
@@ -312,17 +373,27 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
-an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
-and both of one angle 3.2 and 7.8. On an x86-64 processor without AVX2 and fused multiply-add, those
-from before 2013, the loop takes as long as the calls.
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a logarithm 2.2 and 4.4, a `sin`
+or a `cos` 1.8 and 5.0, both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `asin` 4.7 and
+8 to 10, an `atan` 3.9 and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64
+processor without AVX2 and fused multiply-add, those from before 2013, the loop takes as long as the
+calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but
-mathematical functions and every element read behind the test is read by the test too, as in
-`if x[i] < c: total += math.exp(-x[i])`. It makes one at a time where only the elements that pass read
-`x[i]`, as in `if u[i] < c: total += math.exp(-x[i])`; where the test guards two stores or more; and
-with a `clang` older than 17. Eight at a time is two to three times as fast where half the elements
-pass, and up to 0.3 nanoseconds an element slower where one in fifty does.
+mathematical functions and every element read behind the test can be read for every pass:
+
+- the test reads it too, as in `if x[i] < c: total += math.exp(-x[i])`; or
+- it is an element of an array held in a variable, each index is a loop's variable or a value the
+  loop does not change, and nothing is stored between the test and the read, as in
+  `if u[i] < c: total += math.exp(-x[i])`. Its index checks are then made before the loop. Where one
+  would fail, the loop makes its calls one at a time and stops only if an element whose test holds is
+  missing.
+
+It makes one at a time where the element is another, such as `x[i + 1]` or `x[order[i]]`; where the
+test guards two stores or more; and with a `clang` older than 17. Eight at a time is two to three
+times as fast where half the elements pass. Where one in ten or fewer does, it can take up to half a
+nanosecond an element longer.
 
 A sine and a cosine of the same angle, as a rotation or an orbit takes, are computed together, for
 less than the two apart, in a loop or outside one. Write `math.sin(angle)` and `math.cos(angle)`
@@ -469,6 +540,7 @@ def temperature_at(times: Array[f64, 1]) -> Array[f64, 1]:
 
 - `xp` must increase. That is not checked, as NumPy does not check it; points out of order give
   values that mean nothing.
+- `x` may be one number, and the result is then one `f64`: `Array.interp(7.5, hours, celsius)`.
 - Below `xp[0]` the result is `left`, by default `fp[0]`, and above the last point it is
   `right`, by default the last value: `Array.interp(x, xp, fp, left=0.0, right=0.0)`.
 - With `period=`, `x` and `xp` are taken modulo the period, for angles or times of day, and `xp`
@@ -478,14 +550,67 @@ def temperature_at(times: Array[f64, 1]) -> Array[f64, 1]:
   where NumPy raises `ValueError`, as [decision 0040](../decisions/0040-linear-algebra-and-fft.md)
   does for shapes that do not fit.
 
-Differences from NumPy:
-
-- `x` must be an array. NumPy also takes one number and gives one back. Here, write
-  `Array.interp(Array([t]), xp, fp)[0]` until functions apply element by element (idea I.61).
-- Complex `fp` is not built yet.
+Difference from NumPy: complex `fp` is not built yet.
 
 Cost: a bisection of `xp` for each element of `x`, so `O(len(x) * log(len(xp)))`, and one new
 array as long as `x`. With `period=`, `xp` is also sorted into a copy.
+
+## Fitting a polynomial
+
+```python
+def polyfit(x: Array[f64, 1], y: Array[f64, 1], deg: int, rcond: f64 | None = None, w: Array[f64, 1] | None = None) -> Raises[Array[f64, 1], LinAlgError]: ...
+def polyval(p: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]: ...
+def polyval(p: Array[f64, 1], x: f64) -> f64: ...
+```
+
+`Array.polyfit(x, y, deg)` is NumPy's `polyfit`: the coefficients, highest power first, of the
+polynomial of degree `deg` nearest to the points `(x[i], y[i])` by least squares. With degree 1 it
+fits a line and gives its slope and its value at 0. `Array.polyval(p, x)` gives the values of the
+polynomial with the coefficients `p`, at each element of an array or at one number.
+
+```python
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, LinAlgError]:
+    seconds = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    metres = Array([1.0, 3.5, 5.5, 8.5, 10.0])
+    line = Array.polyfit(seconds, metres, 1)
+    print(line)
+    print(round(Array.polyval(line, 5.0), 6))
+    print(metres - Array.polyval(line, seconds))
+```
+
+prints
+
+```text
+[2.3 1.1]
+12.6
+[-0.1  0.1 -0.2  0.5 -0.3]
+```
+
+- `w` gives each point a weight that multiplies its miss: `w=1.0 / sigma` where `sigma` holds the
+  standard error of each measurement.
+- `rcond` says how small a singular value, against the largest, counts as 0; without it, the number
+  of points times 2⁻⁵². Points that do not settle every coefficient, such as three points for degree
+  5, give the coefficients of least size and the
+  [warning](warnings.md) `RuntimeWarning: Polyfit may be poorly conditioned`.
+- Raises `LinAlgError("SVD did not converge in Linear Least Squares")` when `x` or `w` holds an
+  infinity or a NaN, or a power of `x` passes the largest `f64`. A NaN in `y` gives NaN coefficients.
+- `x` and `y` of different lengths, no points, or a degree below 0 panic with NumPy's message where
+  NumPy raises an exception.
+- `Array.polyfit(x, y, deg, cov=True)` gives a pair, the coefficients and their covariance matrix,
+  so `sqrt(Array.diag(cov))` holds the standard errors. As in NumPy it is scaled by how far the
+  points lie from the curve, and it needs more points than coefficients.
+- Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
+
+Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no
+`full` or `cov`; [`curve_fit`](optimize.md) gives the covariance of what it fits. The warning is a
+`RuntimeWarning`, the parent of NumPy's `RankWarning`. The coefficients agree with NumPy's to the
+accuracy of the problem, not to the bit; `polyval` has NumPy's bits.
+
+Cost: about `2 * len(x) * (deg + 2)**2` multiply-adds: a cubic through a million points takes 0.06 s
+on one core, where NumPy takes 0.17 s.
 
 ## Random numbers
 

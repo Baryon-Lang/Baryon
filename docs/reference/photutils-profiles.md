@@ -44,8 +44,9 @@ flux in squares: [ 360.04220371 1150.47991116 1865.13374044 2445.64658346]
 
 ## What every profile shares
 
-Each class takes the image `data`, the centre `xycen` as `(x, y)` pixels, its sizes, and the
-keywords `error=None` (each pixel's 1-sigma error, an image), `mask=None` (`True` marks a pixel
+Each class takes the image `data`, the centre `xycen` as `(x, y)` pixels or in an array of the two,
+as [`centroid_2dg`](photutils-centroids.md) gives it, its sizes, an array of any real numbers such
+as `Array.arange(26)`, and the keywords `error=None` (each pixel's 1-sigma error, an image), `mask=None` (`True` marks a pixel
 to leave out), `method="exact"` and `subpixels=5`. The method says how much of each pixel an
 aperture covers, as in [aperture photometry](photutils-aperture.md): `"exact"` geometry,
 `"center"` (a pixel counts wholly or not at all) or `"subpixel"` (`subpixels` samples a side).
@@ -54,7 +55,9 @@ every pixel left out.
 
 The sizes must be at least two, increasing and not negative. Each profile is measured when it is
 made: one aperture photometry per size, costing the pixels of each aperture's bounding box. An
-aperture off the image measures NaN.
+aperture off the image measures NaN. Making a profile also reads the whole image once and keeps a
+copy of it, of the error and of the mask, about 9 ms for a 2048 by 2048 image: for many sources in a
+large image, a cutout about each saves that.
 
 `normalize(method="max")` divides `profile` and `profile_error` by their largest value, or by
 their sum with `method="sum"`, NaN values ignored; `normalization_value` holds what it divided
@@ -174,6 +177,7 @@ agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief 
 | `theta` as an angle `Quantity` | The same | `profile.theta` is a number of radians |
 | Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized or fitted) | The same | None |
 | `rp.gaussian_fit` and the five like it | The same, or `None` | `None` too when the fit fails; fitted at each read, where Photutils keeps the fit |
+| A Gaussian or Moffat fit to three or fewer finite points of a profile | The same call | Many curves pass through so few points, so the two can end at different ones |
 | `profile.plot(ax)`, `profile.plot_error(ax)` | The same | `ax` is needed, and they return nothing |
 | `print(profile)` | The fields | Not Photutils' short form |
 

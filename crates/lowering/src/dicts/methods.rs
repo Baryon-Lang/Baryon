@@ -36,8 +36,8 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// A method of a `dict`, such as `d.get(k)`, `d.pop(k, default)` or `d.update(other)`, with
-    /// `arguments`, the receiver first, into `place`.
+    /// A method of a `dict` or a set, such as `d.get(k)`, `d.pop(k, default)` or
+    /// `d.update(other)`, with `arguments`, the receiver first, into `place`.
     pub(crate) fn dict_method(
         &mut self,
         place: Place,
@@ -45,6 +45,11 @@ impl<'db> Builder<'db> {
         arguments: &[NodeId],
         node: NodeId,
     ) {
+        if let Some(&receiver) = arguments.first()
+            && self.ty(receiver).set_item(self.db).is_some()
+        {
+            return self.set_method(place, method, arguments, node);
+        }
         match (method, arguments) {
             ("get", [dict, key, rest @ ..]) if rest.len() <= 1 => {
                 self.dict_get(place, (*dict, *key, rest.first().copied()), node);
@@ -186,7 +191,7 @@ impl<'db> Builder<'db> {
     /// Cost: one lookup per entry of `other`.
     fn dict_update(&mut self, dict: NodeId, other: NodeId, node: NodeId) {
         let ty = self.ty(dict);
-        let Some((key, value)) = self.copyable_parts(ty, node) else {
+        let Some((key, value)) = self.dict_types(ty, node) else {
             return;
         };
         let Some(target) = self.changed_place(dict) else {
@@ -194,14 +199,14 @@ impl<'db> Builder<'db> {
         };
         let source = self.borrow(other);
         self.each_entry(&source, node, &mut |builder, position| {
-            let key_copy = builder.copied(entry(source.clone(), position, 0), key, node);
+            let key_copy = builder.entry_copy(entry(source.clone(), position, 0), key, node);
             let owned = builder.temporary(key, node);
             builder.assign(
                 Place::from(owned),
                 Rvalue::Use(Operand::Move(key_copy)),
                 node,
             );
-            let value_copy = builder.copied(entry(source.clone(), position, 1), value, node);
+            let value_copy = builder.entry_copy(entry(source.clone(), position, 1), value, node);
             builder.set_entry(&target, owned, Operand::Move(value_copy), node);
             if builder.needs_drop(key) {
                 // The key moved into a new entry, or is dropped here when the entry was there.
@@ -254,7 +259,7 @@ impl<'db> Builder<'db> {
 
     /// `d.clear()`: drops every key and value and leaves `d` empty, as a new empty `dict`
     /// replacing the old one.
-    fn dict_clear(&mut self, dict: NodeId, node: NodeId) {
+    pub(super) fn dict_clear(&mut self, dict: NodeId, node: NodeId) {
         let ty = self.ty(dict);
         let Some(base) = self.changed_place(dict) else {
             return;
@@ -264,23 +269,14 @@ impl<'db> Builder<'db> {
         self.replace(base, Operand::Move(Place::from(empty)), node);
     }
 
-    /// The key and value types of the `dict` type `ty`, when both are copy types or `str`, which
-    /// `update` copies; otherwise reports `update` as not built for them.
-    fn copyable_parts(&mut self, ty: Type<'db>, node: NodeId) -> Option<(Type<'db>, Type<'db>)> {
-        let (key, value) = self.dict_types(ty, node)?;
-        for part in [key, value] {
-            if !self.is_copy(part) && !matches!(part.kind(self.db), TypeKind::Str) {
-                let shown = part.display(self.db);
-                self.unsupported(node, &format!("`update` of a dict of `{shown}`"));
-                return None;
-            }
-        }
-        Some((key, value))
-    }
-
     /// Runs `visit` with the position of each entry of the `dict` at `dict`, in insertion order.
-    /// The `dict` must not change while it runs.
-    fn each_entry(&mut self, dict: &Place, node: NodeId, visit: &mut dyn FnMut(&mut Self, Local)) {
+    /// The `dict` must not grow while it runs.
+    pub(super) fn each_entry(
+        &mut self,
+        dict: &Place,
+        node: NodeId,
+        visit: &mut dyn FnMut(&mut Self, Local),
+    ) {
         let int = self.int_type();
         let position = self.temporary(int, node);
         self.next_entry(

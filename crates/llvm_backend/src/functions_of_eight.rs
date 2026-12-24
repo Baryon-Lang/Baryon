@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 
 /// The start of the text that names a function of eight which takes which of them need it, in
 /// LLVM's words for a vector function with a mask.
-const MASKED: &str = "\"vector-function-abi-variant\"=\"_ZGV_LLVM_M8v_";
+const MASKED: &str = "\"vector-function-abi-variant\"=\"_ZGV_LLVM_M8v";
 
 /// `module`, the text of an LLVM module, for a `clang` older than version 17: the calls that some
 /// iterations of a loop pass by no longer name a function of eight. Such a `clang` calls that
@@ -42,12 +42,15 @@ struct Shared<'a> {
     name: &'a str,
     /// What a call gives, in LLVM's words: a `double`, or the two of a pair as an `fp128`.
     element: &'a str,
+    /// The names of the numbers it takes.
+    parameters: &'a [&'a str],
 }
 
 /// The sine and the cosine of one angle together.
 const PAIR: Shared<'_> = Shared {
     name: "sin_and_cos",
     element: "fp128",
+    parameters: &["x"],
 };
 
 impl Shared<'_> {
@@ -58,7 +61,7 @@ impl Shared<'_> {
 
     /// The symbol of the function of one number for a call every iteration makes.
     fn one(self) -> String {
-        let Self { name, element } = self;
+        let Self { name, element, .. } = self;
         if element == "double" {
             format!("baryon_rt_{name}_f64")
         } else {
@@ -66,23 +69,39 @@ impl Shared<'_> {
         }
     }
 
-    /// The lines that call the runtime's function of eight for the numbers of `%x` that the bits
-    /// of the `i32` `needed` mark, and leave the results in `%all`. `%results` is memory for them.
+    /// Its parameters of type `ty`, such as `double %x, double %y`.
+    fn parameters(self, ty: &str) -> String {
+        let named: Vec<String> = (self.parameters.iter())
+            .map(|parameter| format!("{ty} %{parameter}"))
+            .collect();
+        named.join(", ")
+    }
+
+    /// The letters LLVM names its parameters with in the attribute: `v`, a vector, for each.
+    fn letters(self) -> String {
+        "v".repeat(self.parameters.len())
+    }
+
+    /// The lines that call the runtime's function of eight for the numbers of its parameters that
+    /// the bits of the `i32` `needed` mark, and leave the results in `%all`. `%results` is memory
+    /// for them.
     ///
     /// The numbers go in registers of two floats on every processor, as LLVM splits a vector.
     fn call_eight(self, needed: &str) -> String {
-        let Self { name, element } = self;
+        let Self { name, element, .. } = self;
         let mut text = String::new();
         let mut pairs = Vec::new();
-        for pair in 0..4 {
-            let first = 2 * pair;
-            let _ = writeln!(
-                text,
-                "  %pair{pair} = shufflevector <8 x double> %x, <8 x double> poison, <2 x i32> \
-                 <i32 {first}, i32 {}>",
-                first + 1
-            );
-            pairs.push(format!("<2 x double> %pair{pair}"));
+        for parameter in self.parameters {
+            for pair in 0..4 {
+                let first = 2 * pair;
+                let _ = writeln!(
+                    text,
+                    "  %{parameter}{pair} = shufflevector <8 x double> %{parameter}, \
+                     <8 x double> poison, <2 x i32> <i32 {first}, i32 {}>",
+                    first + 1
+                );
+                pairs.push(format!("<2 x double> %{parameter}{pair}"));
+            }
         }
         let _ = write!(
             text,
@@ -100,13 +119,14 @@ impl Shared<'_> {
     fn eight(self) -> String {
         let element = self.element;
         format!(
-            "define weak_odr hidden <8 x {element}> @{}(<8 x double> %x) nounwind willreturn \
+            "define weak_odr hidden <8 x {element}> @{}({}) nounwind willreturn \
              readnone {{
   %results = alloca <8 x {element}>
 {}
   ret <8 x {element}> %all
 }}",
             self.symbol(),
+            self.parameters("<8 x double>"),
             self.call_eight("255")
         )
     }
@@ -114,9 +134,12 @@ impl Shared<'_> {
     /// The definition of `symbol`, the function of one number under a name of its own, which LLVM
     /// may move as `attributes` say. `noinline` keeps LLVM from seeing through it.
     fn one_named(self, symbol: &str, attributes: &str) -> String {
-        let Self { name, element } = self;
+        let Self { name, element, .. } = self;
+        let parameters = self.parameters("double");
         let body = if element == "double" {
-            format!("  %y = tail call double @baryon_rt_{name}_f64(double %x)\n  ret double %y")
+            format!(
+                "  %one = tail call double @baryon_rt_{name}_f64({parameters})\n  ret double %one"
+            )
         } else {
             format!(
                 "  %y = call {{ double, double }} @baryon_rt_{name}_f64(double %x)
@@ -129,7 +152,7 @@ impl Shared<'_> {
             )
         };
         format!(
-            "define weak_odr hidden {element} @{symbol}(double %x) noinline nounwind willreturn \
+            "define weak_odr hidden {element} @{symbol}({parameters}) noinline nounwind willreturn \
              {attributes} {{\n{body}\n}}"
         )
     }
@@ -146,8 +169,18 @@ impl Shared<'_> {
         } else {
             self.tested()
         };
+        let mut taken = String::new();
+        let mut arguments = Vec::new();
+        for parameter in self.parameters {
+            let _ = writeln!(
+                taken,
+                "  %{parameter}.one = extractelement <8 x double> %{parameter}, i8 %at"
+            );
+            arguments.push(format!("double %{parameter}.one"));
+        }
+        let arguments = arguments.join(", ");
         format!(
-            "define weak_odr hidden <8 x {element}> @{}_tested(<8 x double> %x, <8 x i1> %needed) \
+            "define weak_odr hidden <8 x {element}> @{}_tested({}, <8 x i1> %needed) \
              nounwind willreturn readnone {{
   %results = alloca <8 x {element}>
   %bits = bitcast <8 x i1> %needed to i8
@@ -160,9 +193,8 @@ some:
   br i1 %single, label %one, label %eight
 one:
   %at = call i8 @llvm.cttz.i8(i8 %bits, i1 true)
-  %argument = extractelement <8 x double> %x, i8 %at
-  %y = call {element} @{one}(double %argument)
-  %placed = insertelement <8 x {element}> poison, {element} %y, i8 %at
+{taken}  %single.result = call {element} @{one}({arguments})
+  %placed = insertelement <8 x {element}> poison, {element} %single.result, i8 %at
   ret <8 x {element}> %placed
 eight:
   %wide = zext i8 %bits to i32
@@ -172,6 +204,7 @@ skip:
   ret <8 x {element}> poison
 }}",
             self.symbol(),
+            self.parameters("<8 x double>"),
             self.call_eight("%wide")
         )
     }
@@ -189,12 +222,19 @@ impl Function<'_, '_, '_> {
     /// space before it. Nothing where there is no function of eight numbers, or no loop to use it
     /// in.
     pub(crate) fn in_lanes(&mut self, name: &str, suffix: &str) -> (Option<String>, String) {
-        if suffix != "f64" || !matches!(name, "exp" | "sin" | "cos") {
-            return (None, String::new());
-        }
+        let parameters: &[&str] = match name {
+            "exp" | "log" | "log2" | "log10" | "sin" | "cos" | "asin" | "atan"
+                if suffix == "f64" =>
+            {
+                &["x"]
+            }
+            "pow" | "atan2" | "hypot" if suffix == "f64" => &["x", "y"],
+            _ => return (None, String::new()),
+        };
         let shared = Shared {
             name,
             element: "double",
+            parameters,
         };
         match self.lanes.want(self.block) {
             Sharing::No | Sharing::Once => (None, String::new()),
@@ -238,17 +278,16 @@ impl Function<'_, '_, '_> {
     /// iteration makes, which names it.
     fn name_eight(&mut self, shared: Shared<'_>) -> String {
         let runtime = format!("baryon_rt_{}_f64x8", shared.name);
+        let pairs = vec!["<2 x double>"; 4 * shared.parameters.len()].join(", ");
         self.declare(
             &runtime,
-            &format!(
-                "declare void @{runtime}(ptr, <2 x double>, <2 x double>, <2 x double>, \
-                 <2 x double>, i32) nounwind willreturn"
-            ),
+            &format!("declare void @{runtime}(ptr, {pairs}, i32) nounwind willreturn"),
         );
         let symbol = shared.symbol();
         self.declare(&symbol, &shared.eight());
         let one = shared.one();
-        format!(" \"vector-function-abi-variant\"=\"_ZGV_LLVM_N8v_{one}({symbol})\"")
+        let letters = shared.letters();
+        format!(" \"vector-function-abi-variant\"=\"_ZGV_LLVM_N8{letters}_{one}({symbol})\"")
     }
 
     /// Writes the functions `shared` needs for a call behind a test, and returns the attribute of
@@ -260,6 +299,8 @@ impl Function<'_, '_, '_> {
         self.declare("llvm.cttz.i8", "declare i8 @llvm.cttz.i8(i8, i1 immarg)");
         let symbol = format!("{}_tested", shared.symbol());
         self.declare(&symbol, &shared.eight_tested());
-        format!(" {MASKED}{one}({symbol})\"")
+        // The mark holds the letter of the first parameter.
+        let others = &shared.letters()[1..];
+        format!(" {MASKED}{others}_{one}({symbol})\"")
     }
 }

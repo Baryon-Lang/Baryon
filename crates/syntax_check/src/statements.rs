@@ -123,8 +123,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Checks a `try` statement: every `except` names its types, and there is no `except*`,
-    /// `else` or `finally`.
+    /// Checks a `try` statement: every `except` names its types, there is no `except*`, and
+    /// nothing jumps out of `finally`.
     fn try_statement(&mut self, id: NodeId) {
         let handlers: Vec<NodeId> = self.tree.children_with(id, Role::Handler).collect();
         if self.tree.node(id).flags().contains(Flags::STAR) {
@@ -157,26 +157,51 @@ impl Checker<'_> {
                 );
             }
         }
-        if let Some(clause) = self.tree.child(id, Role::Else) {
-            let span = self.clause_keyword("else", id, clause);
-            self.error(
-                "`try` with `else` is not supported",
-                span,
-                "",
-                &["move this code to the end of the `try` body"],
-            );
+        let block: Vec<NodeId> = self.tree.children_with(id, Role::Finally).collect();
+        for statement in block {
+            self.leaves_finally(statement, false);
         }
-        if let Some(clause) = self.tree.child(id, Role::Finally) {
-            let span = self.clause_keyword("finally", id, clause);
+    }
+
+    /// Reports each `return`, `break` and `continue` in `node`, part of a `finally` block, that
+    /// leaves the block: it would drop the error or the value on its way out, silently. Python
+    /// 3.14 warns about them for that reason (PEP 765). A `break` or `continue` of a loop
+    /// `in_loop` inside the block stays in it. A `finally` nested in the block reports its own.
+    fn leaves_finally(&mut self, node: NodeId, in_loop: bool) {
+        let kind = self.tree.kind(node);
+        let leaves = match kind {
+            SyntaxKind::Return => true,
+            SyntaxKind::Break | SyntaxKind::Continue => !in_loop,
+            _ => false,
+        };
+        if leaves {
+            let start = self.tree.node(node).start();
+            let word = match kind {
+                SyntaxKind::Return => "return",
+                SyntaxKind::Break => "break",
+                _ => "continue",
+            };
+            let length = u32::try_from(word.len()).unwrap_or(0);
             self.error(
-                "`try` with `finally` is not supported",
-                span,
-                "",
+                format!("`{word}` cannot leave a `finally` block"),
+                source::Span::new(self.tree.file(), start, start + length),
+                "leaves the block",
                 &[
-                    "cleanup is automatic: every value is destroyed when its owner goes out of \
-                   scope, on every path out of a function",
+                    "it would hide the error or the result that is on its way out; Python 3.14 \
+                     warns about it",
+                    "put it after the `try` statement, or in the `try` body",
                 ],
             );
+            return;
+        }
+        let repeats = matches!(kind, SyntaxKind::For | SyntaxKind::While);
+        let children: Vec<NodeId> = self.tree.children(node).collect();
+        for child in children {
+            // A loop's `else` runs after the loop, so it is not inside it.
+            let role = self.tree.node(child).role();
+            if role != Role::Finally {
+                self.leaves_finally(child, in_loop || (repeats && role == Role::Body));
+            }
         }
     }
 
@@ -216,12 +241,13 @@ impl Checker<'_> {
             return;
         }
         self.error(
-            "`del` is supported only on a dict entry",
+            "`del` removes only an entry of a dict or elements of a list",
             self.tree.span(id),
             "",
             &[
                 "a value is destroyed when its owner goes out of scope, so nothing else needs `del`",
-                "remove one dict entry with `del d[k]`",
+                "remove one dict entry with `del d[k]`, and list elements with `del xs[i]` or \
+                 `del xs[i:j]`",
             ],
         );
     }

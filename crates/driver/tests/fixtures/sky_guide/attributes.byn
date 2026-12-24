@@ -1,0 +1,35 @@
+"""What a frame says of itself: its time, or AstroPy's default for one given none, and the place it
+is seen from; and the proper motions of a position in an ecliptic frame."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    AltAz, EarthLocation, FK4, FK4NoETerms, GeocentricMeanEcliptic, GeocentricTrueEcliptic, HADec,
+    HCRS, HeliocentricMeanEcliptic, HeliocentricTrueEcliptic, PrecessedGeocentric, SkyCoord, TETE,
+)
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    t = Time("2025-01-15 08:00:00")
+    print(HCRS().obstime, HCRS(obstime=t).obstime, PrecessedGeocentric().obstime)
+    print(HeliocentricMeanEcliptic().obstime, HeliocentricTrueEcliptic(obstime=t).obstime)
+    print(GeocentricMeanEcliptic(equinox="J2010").obstime, GeocentricTrueEcliptic().obstime)
+    print(FK4().obstime, FK4(equinox="B1975").obstime, FK4(obstime=t).obstime)
+    print(FK4NoETerms(equinox="J1975").obstime, f"{HCRS().obstime!r}", HCRS().obstime.jd)
+    site = EarthLocation.from_geodetic(-70.7375 * u.deg, -30.2407 * u.deg, 2715.0 * u.m)
+    for place in [
+        AltAz(obstime=t, location=site).location, HADec(obstime=t, location=site).location,
+        TETE(obstime=t, location=site).location,
+    ]:
+        print(place, place.lon, place.lat, f"{place.height.value:.6f}", place.x == site.x)
+
+    motion = 3.0 * u.mas / u.yr
+    star = SkyCoord(1.0 * u.deg, 2.0 * u.deg, pm_ra_cosdec=motion, pm_dec=motion)
+    turned = star.barycentricmeanecliptic
+    print(f"{turned.pm_lon_coslat.value:.10f} {turned.pm_lat.value:.10f} {turned.pm_lat.unit}")
+    stars = SkyCoord(
+        lon=[1.0, 2.0] * u.deg, lat=[3.0, 4.0] * u.deg, pm_lon_coslat=[5.0, 6.0] * u.mas / u.yr,
+        pm_lat=[7.0, 8.0] * u.mas / u.yr, frame="barycentrictrueecliptic",
+    )
+    print(stars.pm_lon_coslat, stars.pm_lat)

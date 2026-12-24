@@ -23,6 +23,7 @@ from astrobaryon_table_text import table_is_text
 from astrobaryon_table_text_header import MACHINE, text_form
 from astrobaryon_table_text_write import text_write
 from astrobaryon_table_votable import no_objects, table_is_votable
+from astrobaryon_table_votable_objects import votable_objects
 from astrobaryon_table_votable_write import votable_write
 from astrobaryon_units_text import unit_factor
 from frame_csv import csv_there
@@ -107,7 +108,8 @@ def ecsv_write(
         message = message + "argument \"overwrite=True\"."
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     if votable or text:
-        no_objects(path, names, datatypes, "VOTable" if votable else format.copy())
+        if text:
+            no_objects(path, names, datatypes, format)
         units_written = [unit_written(units[at], scales[at], bases[at]) for at in range(len(units))]
         if text and text_form(format) == MACHINE:
             return cds_write(
@@ -117,7 +119,11 @@ def ecsv_write(
             return text_write(
                 path, format, names, datatypes, quantities, units_written, columns, rows
             )
-        return votable_write(path, names, datatypes, quantities, units_written, columns, rows)
+        return votable_write(
+            path, votable_objects(
+                path, names, datatypes, quantities, units_written, kinds, columns, rows
+            ), rows,
+        )
     listed: list[YamlNode] = []
     headings: list[str] = []
     parts_of: list[int] = []
@@ -126,7 +132,8 @@ def ecsv_write(
         if kinds[index] != "":
             entries = written_columns(names[index], datatypes[index], kinds[index])
         elif quantities[index]:
-            entries[0][2] = unit_written(units[index], scales[index], bases[index])
+            unit = unit_written(units[index], scales[index], bases[index])
+            entries[0] = (names[index].copy(), datatypes[index].copy(), unit)
         parts_of.append(len(entries))
         for name, datatype, unit in entries:
             if name in headings:

@@ -32,6 +32,7 @@ mod text;
 mod text_arrays;
 mod vector;
 mod views;
+mod wide;
 
 use crate::{Module, Unsupported};
 use database::{Db, File, Package, ParsedFile, Resolution};
@@ -444,7 +445,7 @@ fn inout_parameters_checked_arithmetic_and_calls() {
     assert_eq!(
         text,
         "\
-define void @step(ptr noalias align 8 dereferenceable(8) %a1, i64 %a2) {
+define void @step(ptr noalias nocapture align 8 dereferenceable(8) %a1, i64 %a2) {
 start:
   %_3 = alloca { i64, i1 }
   br label %bb0
@@ -474,7 +475,7 @@ p0:
 @baryon.loc.1 = private unnamed_addr constant { ptr, i64, i32, i32 } { ptr @baryon.str.0, i64 8, i32 1, i32 1 }
 @baryon.str.2 = private unnamed_addr constant [23 x i8] c\"integer overflow in `+`\"
 
-declare void @baryon_rt_panic(ptr, i64, ptr) cold noreturn nounwind
+declare void @baryon_rt_panic(ptr, i64, ptr) cold nomerge noreturn nounwind
 declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare void @report(i64)
 "
@@ -512,7 +513,7 @@ fn unsupported_types_are_named() {
     let result = module.define("make", &Body::new(unknown, span()), &[]);
     assert_eq!(
         result.map_err(|error: Unsupported| error.to_string()),
-        Err("the LLVM backend does not compile values of type `unknown` yet".to_owned())
+        Err("the compiler cannot handle values of type `unknown` yet".to_owned())
     );
     assert_eq!(module.finish(), "");
 }

@@ -1,0 +1,139 @@
+"""Choosing the rows of a frame where a mask is true, on every core, written in Baryon
+(decision 0045, roadmap 3.13.29 and 3.13.30).
+
+The compiler calls these functions; a program cannot import this file.
+
+A column's rows are chosen in *blocks*, runs of 65,536 rows. `chosen_starts` counts the rows
+each block keeps, so where a block's rows go in the result is known before any is copied, and
+the blocks are then copied side by side by `choose_block`. The compiler makes the new array and
+runs that loop itself: every block writes a part of the array no other block touches, which
+the rule for `prange`, one element for each iteration, cannot say. A frame of one block runs on
+one core, and the rows and their order are the same on any number of cores.
+
+A validity bitmap has eight elements to a byte, so two blocks can meet inside a byte. It is
+read into one `bool` for each element by `missing` of `<std>/frame_missing.byn`, chosen as a
+column is, and put back in bits by `packed_bits`. The reductions of a column need no new
+bitmap, so `gap_starts` and `present_block` gather its elements from the bitmap itself.
+"""
+
+from frame_missing import present_count
+
+
+def chosen_starts(mask: Array[bool, 1]) -> Array[i64, 1]:
+    """Where the rows each block of `mask` keeps start in the result, and after them how many
+    rows are kept in all: one element more than there are blocks. Cost: one pass over `mask`."""
+    size = 65536
+    count = len(mask)
+    blocks = (count + size - 1) // size
+    starts = Array.zeros(blocks + 1, dtype=i64)
+    for block in prange(blocks):
+        kept = 0
+        # SAFETY: the range ends at `count`, the length of `mask`.
+        with unsafe:
+            for at in range(block * size, min((block + 1) * size, count)):
+                kept += int(mask.unchecked[at])
+        starts[block] = kept
+    total = 0
+    for block in range(blocks + 1):
+        kept = starts[block]
+        starts[block] = total
+        total += kept
+    return starts
+
+
+def long_starts(mask: Array[bool, 1]) -> Array[i64, 1]:
+    """`chosen_starts` for a mask of 262,144 elements or more, and an empty array for a shorter
+    one, whose rows are chosen on one core without it."""
+    if len(mask) < 262144:
+        return Array.zeros(0, dtype=i64)
+    return chosen_starts(mask)
+
+
+def choose_block[T: Copy](
+    result: InOut[Array[T, 1]],
+    column: Array[T, 1],
+    mask: Array[bool, 1],
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Copies the elements of `column` in block `block` where `mask` is true to their place in
+    `result`, which `starts` of `chosen_starts` gives. It writes no other element of `result`,
+    so the blocks can be copied at once.
+
+    Every element up to the last one kept is written to the next free place, and the place
+    moves on only when the element is kept: with no branch to guess, a mask in no order costs
+    what a regular one does.
+    """
+    to = starts[block]
+    if to == starts[block + 1]:
+        return
+    end = min((block + 1) * 65536, len(mask))
+    # SAFETY: the block keeps an element, so `end` stops after the last one, inside the block.
+    # `starts` counts the elements kept, so no store before that one is past them.
+    with unsafe:
+        while not mask.unchecked[end - 1]:
+            end -= 1
+        for at in range(block * 65536, end):
+            result.unchecked[to] = column.unchecked[at]
+            to += int(mask.unchecked[at])
+
+
+def gap_starts(bits: Array[u8, 1], count: int) -> Array[i64, 1]:
+    """Where the elements that are there of each block of 65,536 start among all that are, for
+    the `count` elements whose validity bitmap is `bits`, and after them how many are there:
+    `chosen_starts` for a bitmap. Cost: one pass over `bits`."""
+    blocks = (count + 65535) // 65536
+    starts = Array.zeros(blocks + 1, dtype=i64)
+    for block in prange(blocks):
+        first = block * 65536
+        starts[block] = present_count(bits[first // 8 :], min(65536, count - first))
+    total = 0
+    for block in range(blocks + 1):
+        kept = starts[block]
+        starts[block] = total
+        total += kept
+    return starts
+
+
+def present_block[T: Copy](
+    result: InOut[Array[T, 1]],
+    values: Array[T, 1],
+    bits: Array[u8, 1],
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Copies the elements of `values` in block `block` that are there to their place in
+    `result`, which `starts` of `gap_starts` gives. It writes no other element of `result`, so
+    the blocks can be copied at once, as `present` copies a whole array."""
+    to = starts[block]
+    end = starts[block + 1]
+    at = block * 65536
+    # SAFETY: `starts` counts the elements there, so `to` reaches `end` inside the block.
+    with unsafe:
+        while to < end:
+            result.unchecked[to] = values.unchecked[at]
+            to += (int(bits.unchecked[at >> 3]) >> (at & 7)) & 1
+            at += 1
+
+
+def packed_bits(there: Array[bool, 1]) -> Array[u8, 1]:
+    """The validity bitmap with a 1 for each true element of `there`. Cost: one pass."""
+    count = len(there)
+    bits = Array.zeros((count + 7) // 8, dtype=u8)
+    # SAFETY: a byte below `count // 8` has all its eight elements in `there`.
+    with unsafe:
+        for byte in prange(count // 8):
+            at = byte * 8
+            packed = int(there.unchecked[at])
+            packed = packed | (int(there.unchecked[at + 1]) << 1)
+            packed = packed | (int(there.unchecked[at + 2]) << 2)
+            packed = packed | (int(there.unchecked[at + 3]) << 3)
+            packed = packed | (int(there.unchecked[at + 4]) << 4)
+            packed = packed | (int(there.unchecked[at + 5]) << 5)
+            packed = packed | (int(there.unchecked[at + 6]) << 6)
+            packed = packed | (int(there.unchecked[at + 7]) << 7)
+            bits.unchecked[byte] = u8(packed)
+    for at in range(count - count % 8, count):
+        if there[at]:
+            bits[at // 8] = bits[at // 8] | (u8(1) << u8(at % 8))
+    return bits

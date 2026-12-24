@@ -1,0 +1,82 @@
+"""Internal file of `images` (roadmap 4.8.38): counts the values of a picture's samples, and finds
+the box around those that are not 0. A program cannot import this file.
+"""
+
+_PARTS: Final = 16  # the groups of rows that are counted apart, each on a core of its own
+
+
+def counted(samples: Array[u8, 3], mask: Array[u8, 3]) -> list[int]:
+    """How many of the 8-bit `samples` have each of 256 values, those of the first channel first.
+    Unless `mask` is empty, only pixels count at which it is not 0."""
+    return _counted(samples, mask, 256, _byte)
+
+
+def counted(samples: Array[u16, 3], mask: Array[u8, 3]) -> list[int]:
+    """The same for the 65,536 values of 16-bit `samples`."""
+    return _counted(samples, mask, 65536, _word)
+
+
+def _counted[T: Number](
+    samples: Array[T, 3], mask: Array[u8, 3], values: int, value: Callable[[T], int]
+) -> list[int]:
+    """`counted` for samples of so many `values`, which `value` makes an index."""
+    rows, columns, channels = samples.shape
+    counts: Array[int, 2] = Array.zeros((_PARTS, channels * values), int)
+    for part in prange(_PARTS):
+        for row in range(rows * part // _PARTS, rows * (part + 1) // _PARTS):
+            for column in range(columns):
+                if len(mask) == 0 or mask[row, column, 0] != 0:
+                    for channel in range(channels):
+                        counts[part, channel * values + value(samples[row, column, channel])] += 1
+    return [int(count) for count in counts.sum(axis=0)]
+
+
+def _byte(sample: u8) -> int:
+    """An 8-bit sample as an index."""
+    return int(sample)
+
+
+def _word(sample: u16) -> int:
+    """A 16-bit sample as an index."""
+    return int(sample)
+
+
+def box_of[T: Number](
+    samples: Array[T, 3], alpha_only: bool
+) -> tuple[int, int, int, int] | None:
+    """The left, upper, right and lower edge of the smallest box that holds every pixel with a
+    sample other than 0, the last two just past it, or `None` when there is none. With
+    `alpha_only`, only the alpha of 2 or 4 channels counts."""
+    rows, columns, channels = samples.shape
+    first = channels - 1 if alpha_only and channels % 2 == 0 else 0
+    upper, lower = 0, rows
+    while upper < rows and _is_empty(samples, upper, 0, columns, first):
+        upper += 1
+    if upper == rows:
+        return None
+    while _is_empty(samples, lower - 1, 0, columns, first):
+        lower -= 1
+    # Each row needs a look only outside the box that the rows above it have made.
+    left, right = columns, 0
+    for row in range(upper, lower):
+        column = 0
+        while column < left and _is_empty(samples, row, column, column + 1, first):
+            column += 1
+        left = column
+        column = columns
+        while column > right and _is_empty(samples, row, column - 1, column, first):
+            column -= 1
+        right = column
+    return (left, upper, right, lower)
+
+
+def _is_empty[T: Number](
+    samples: Array[T, 3], row: int, start: int, end: int, first: int
+) -> bool:
+    """Whether the pixels of `row` from the column `start` to `end` are 0 in each channel from
+    `first` on."""
+    for column in range(start, end):
+        for channel in range(first, samples.shape[2]):
+            if samples[row, column, channel] != T(0):
+                return False
+    return True

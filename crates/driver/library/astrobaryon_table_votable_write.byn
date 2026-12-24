@@ -11,6 +11,7 @@ things that keep what a column holds: units as `<std>/astrobaryon_units_votable.
 file that could not hold a column's type or name is refused.
 """
 
+from astrobaryon_table_votable_objects import VotableObjects, VotableSystem
 from astrobaryon_units_votable import votable_unit
 
 
@@ -77,7 +78,7 @@ def _datatype(path: str, name: str, datatype: str) -> Raises[str, ValueError]:
     """How VOTable names the type `datatype` of the column `name`."""
     kinds = {
         "bool": "bit", "uint8": "unsignedByte", "int16": "short", "int32": "int", "int64": "long",
-        "string": "unicodeChar", "float32": "float", "float64": "double",
+        "string": "unicodeChar", "timestamp": "char", "float32": "float", "float64": "double",
     }
     if datatype in kinds:
         return kinds[datatype].copy()
@@ -85,55 +86,68 @@ def _datatype(path: str, name: str, datatype: str) -> Raises[str, ValueError]:
     raise ValueError(message + "; convert it, or write an ECSV file")
 
 
+def _system(element: VotableSystem, identity: str) -> str:
+    """The line of a `COOSYS` or a `TIMESYS` whose `ID` is `identity`. A `Time` does not know where
+    its times were taken, which the standard asks for, so that is `UNKNOWN`."""
+    if not element.times:
+        start = f" equinox=\"{element.start}\"" if element.start != "" else ""
+        return f"  <COOSYS ID=\"{identity}\"{start} system=\"{element.name}\"/>\n"
+    start = f" timeorigin=\"{element.start}\"" if element.start != "" else ""
+    line = f"  <TIMESYS ID=\"{identity}\" refposition=\"UNKNOWN\"{start}"
+    return line + f" timescale=\"{element.name}\"/>\n"
+
+
 def votable_write(
-    path: str,
-    names: list[str],
-    datatypes: list[str],
-    quantities: list[bool],
-    units: list[str],
-    columns: list[list[str]],
-    rows: int,
+    path: str, table: VotableObjects, rows: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the VOTable `path`, over any file there. The lists are as `ecsv_write` takes them.
+    """Writes the VOTable `path`, over any file there, of the `rows` rows of `table`.
     Raises `OSError` as the operating system does when the file cannot be written, and `ValueError`,
     naming the file and the column, for a type, a unit or a text that a VOTable cannot hold, and for
     two columns of one name; nothing is written then."""
     if path.lower().endswith(".gz"):
         raise ValueError(f"{path}: `Table` reads compressed VOTable files and does not write them")
+    names = table.names.copy()
     fields: list[str] = []
     used: list[str] = []
     texts: list[list[str]] = []
+    references: list[str] = []
+    for element in table.elements:
+        references.append(_identity(element.identity, used))
+        used.append(references[-1].copy())
     for at in range(len(names)):
         name = names[at].copy()
         if name in names[:at]:
             raise ValueError(f"{path}: two columns would be named '{name}'")
-        datatype = _datatype(path, name, datatypes[at])
+        datatype = _datatype(path, name, table.datatypes[at])
         _checked(path, name, name)
         identity = _identity(name, used)
         used.append(identity.copy())
         cells: list[str] = []
         longest = 1
-        for cell in columns[at]:
+        for cell in table.columns[at]:
             text = _text_of(cell)
-            if datatype == "unicodeChar":
+            if datatype == "unicodeChar" or datatype == "char":
                 longest = max(longest, len(text))
                 _checked(path, name, text)
                 text = _escaped(text, False)
             elif datatype == "bit" and text != "":
                 text = "1" if text == "True" else "0"
             elif datatype == "double" or datatype == "float":
-                text = _number(text, datatypes[at])
+                text = _number(text, table.datatypes[at])
             cells.append(text)
         texts.append(cells)
         line = f"   <FIELD ID=\"{identity}\""
-        if datatype == "unicodeChar":
+        if datatype == "unicodeChar" or datatype == "char":
             line += f" arraysize=\"{longest}\""
         line += f" datatype=\"{datatype}\" name=\"{_escaped(name, True)}\""
-        if quantities[at]:
+        if table.systems[at] >= 0:
+            line += f" ref=\"{references[table.systems[at]]}\""
+        if table.quantities[at]:
             try:
-                line += f" unit=\"{votable_unit(units[at])}\""
+                line += f" unit=\"{votable_unit(table.units[at])}\""
             except ValueError as error:
                 raise ValueError(f"{path}: the column '{name}' cannot be written: {error.message}")
+        line += " xtype=\"timestamp\"" if datatype == "char" else ""
         fields.append(line + "/>\n")
     with open(path, "w") as out:
         out.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
@@ -142,7 +156,10 @@ def votable_write(
         out.write(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"")
         out.write(" xsi:schemaLocation=\"http://www.ivoa.net/xml/VOTable/v1.3")
         out.write(" http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd\">\n")
-        out.write(" <RESOURCE type=\"results\">\n  <TABLE>\n")
+        out.write(" <RESOURCE type=\"results\">\n")
+        for at in range(len(references)):
+            out.write(_system(table.elements[at], references[at]))
+        out.write("  <TABLE>\n")
         for field in fields:
             out.write(field)
         if rows > 0:

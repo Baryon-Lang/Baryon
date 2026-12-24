@@ -11,7 +11,7 @@
 
 use super::string_lists::{OwnedList, write_list};
 use super::strings::text;
-use super::text::{OwnedText, owned};
+use super::text::{OwnedText, handed_over, owned};
 use crate::files::{ErrorKind, Mode, OpenFile, OsFailure};
 use crate::panic::{Failure, panic};
 
@@ -86,12 +86,13 @@ pub(super) unsafe fn finish<T>(
 }
 
 /// `open(path, mode)`: opens the file whose path is the `length` bytes at `path`, in the mode
-/// numbered `mode` (0 `"r"`, 1 `"w"`, 2 `"a"`, 3 `"x"`), and writes the new `File` to `*out`.
-/// Returns `true`, with the error at `error`, when the operating system refuses.
+/// numbered `mode` (0 `"r"`, 1 `"w"`, 2 `"a"`, 3 `"x"`, 4 `"r"` with `newline=""`), and writes the
+/// new `File` to `*out`. Returns `true`, with the error at `error`, when the operating system
+/// refuses.
 ///
 /// # Panics
 ///
-/// Ends the program with a panic for a mode number outside 0 to 3, which the checker never
+/// Ends the program with a panic for a mode number outside 0 to 4, which the checker never
 /// passes.
 ///
 /// # Safety
@@ -115,6 +116,30 @@ pub unsafe extern "C" fn baryon_rt_file_open(
     let result = OpenFile::open(path, mode);
     // SAFETY: the caller guarantees `out` is writable.
     let write = |file| unsafe { out.write(Box::into_raw(file)) };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(result, write, error) }
+}
+
+/// A second handle on `file`, which writes into the file's buffer, written to `*out` as a new
+/// `File`. Returns `true`, with the error at `error`, when the file is open for reading. Writing
+/// through the handle fails once `file` is closed or dropped.
+///
+/// # Safety
+///
+/// `file` came from [`baryon_rt_file_open`] or this function, is not closed or dropped, and nothing
+/// else uses it during the call; `out` is a writable pointer and `error` points to a writable
+/// [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_file_share(
+    file: *mut OpenFile,
+    out: *mut *mut OpenFile,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller's promise about `file`, passed on.
+    let result = unsafe { open_file(file) }.share();
+    // SAFETY: the caller guarantees `out` is writable.
+    let write = |handle| unsafe { out.write(Box::into_raw(handle)) };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, write, error) }
 }
@@ -148,7 +173,7 @@ pub unsafe extern "C" fn baryon_rt_file_read(
     // SAFETY: the caller's promise about `file`, passed on.
     let result = unsafe { open_file(file) }.read();
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |text: String| unsafe { out.write(owned(&text)) };
+    let write = |text: String| unsafe { out.write(handed_over(text)) };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, write, error) }
 }
@@ -168,7 +193,7 @@ pub unsafe extern "C" fn baryon_rt_file_read_line(
     // SAFETY: the caller's promise about `file`, passed on.
     let result = unsafe { open_file(file) }.read_line();
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |line: String| unsafe { out.write(owned(&line)) };
+    let write = |line: String| unsafe { out.write(handed_over(line)) };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, write, error) }
 }

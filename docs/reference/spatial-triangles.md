@@ -17,7 +17,8 @@ def main() -> Raises[None, ValueError]:
     mesh = Delaunay(points)
     print(f"{len(mesh.simplices)} triangles")
     inside = mesh.find_simplex(Array([[0.9, 0.5], [3.0, 3.0]]))
-    a, b, c = mesh.simplices[inside[0], 0], mesh.simplices[inside[0], 1], mesh.simplices[inside[0], 2]
+    corners = mesh.simplices[inside[0], :].copy()
+    a, b, c = corners[0], corners[1], corners[2]
     print(f"(0.9, 0.5) is between points {sorted([a, b, c])}, (3, 3) in triangle {inside[1]}")
 
     hull = ConvexHull(points)

@@ -31,11 +31,13 @@
 //!   `Fixed` array's constant length; `assert` becomes an [`Assert`](mir::TerminatorKind::Assert).
 //! - **Generic bodies.** A generic function lowers once, with its type parameters left open:
 //!   `+`, `-` and `*` on a `T: Number` and its number literals become the instance's arithmetic
-//!   and constants once monomorphization substitutes `T`. A call of a trait's method on a `T`
-//!   stays a call of the trait's method, with `T` as its type argument, until monomorphization
-//!   sends it to the type's own method (decision 0031). A call of a generic function from any
-//!   body passes each argument at its parameter's type with the call's type arguments in
-//!   place, `int` for the `Owned[T]` of `first(3)` (the `generics` module).
+//!   and constants once monomorphization substitutes `T`. A form whose instructions depend on
+//!   the type, such as `==` or `//` on a `T`, has no such body: [`lower`] refuses it, and the
+//!   application calls [`lower_instance`] for each instance instead. A call of a trait's method
+//!   on a `T` stays a call of the trait's method, with `T` as its type argument, until
+//!   monomorphization sends it to the type's own method (decision 0031). A call of a generic
+//!   function from any body passes each argument at its parameter's type with the call's type
+//!   arguments in place, `int` for the `Owned[T]` of `first(3)` (the `generics` module).
 //! - **Embedded structs.** A name the checker found through `Embed` fields (decision 0031)
 //!   steps into each one: `ion.m` is the place `ion.particle.m`, and `ion.energy()` passes
 //!   `ion.particle` as `self`.
@@ -105,10 +107,11 @@
 //!   part into its target, left to right, so `a, b = b, a` swaps two arrays without copying them.
 //!   A target that is itself a tuple, `a, (b, c) = value`, unpacks its part in turn.
 //! - **Parallel loops.** The body of a `prange` loop is outlined into a body of its own that runs
-//!   one iteration, and the loop becomes a [`ParallelFor`](mir::TerminatorKind::ParallelFor)
-//!   that passes it the shared variables, each borrowed or `InOut`, the scalars it reduces
-//!   into with `+=`, `-=`, `*=`, `min` or `max` (the `parallel` module), and the arrays listed
-//!   in `accumulate=`, which it adds into with `Accumulate` statements (the `accumulate` module).
+//!   a chunk of iterations, and the loop becomes a
+//!   [`ParallelFor`](mir::TerminatorKind::ParallelFor) that passes it the shared variables, each
+//!   borrowed or `InOut`, the scalars it reduces into with `+=`, `-=`, `*=`, `min` or `max` (the
+//!   `parallel` module), and the arrays listed in `accumulate=`, which it adds into with
+//!   `Accumulate` statements (the `accumulate` module).
 //!   A `simd(range(...))` loop lowers as the `range` loop inside it, with its header block
 //!   listed in [`vectorized`](mir::Body::vectorized). One that sums or multiplies into a
 //!   shared float adds into 8 fixed lanes instead, combined in a pairwise tree, so it
@@ -135,7 +138,7 @@
 //! # What it does not lower yet
 //!
 //! Lowering grows in slices. A construct outside them gives an error that names it and roadmap
-//! 1.9.3, and no body: `/`, `//` and `%` on a `Number` type parameter, indexing and slicing lists
+//! 1.9.3, and no body: indexing and slicing lists
 //! and strings, `match` captures inside `|`, `raise ... from`, an `except` that names its error
 //! through a module, calls that leave out an argument of a generic function other than a literal
 //! or `Final` constant of a type every instance shares, the built-in functions and methods other
@@ -288,6 +291,10 @@
 //! }
 //! "
 //! );
+//!
+//! // `double` has no type parameter, so its one instance is the same body.
+//! let typed = database.body(double);
+//! assert_eq!(lowering::lower_instance(&database, double, typed, &[]), Ok(body));
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
@@ -301,6 +308,7 @@ mod array_sums;
 mod arrays;
 mod assertions;
 mod axes;
+mod axis_extremes;
 mod axis_lines;
 mod boolean_chains;
 mod borrowed_items;
@@ -308,6 +316,7 @@ mod builder;
 mod built_copies;
 mod callable_defaults;
 mod calls;
+mod cell_rows;
 mod changed_arguments;
 mod chosen_extremes;
 mod chosen_rows;
@@ -317,11 +326,14 @@ mod class_loops;
 mod collections;
 mod compensated;
 mod complex;
+mod complex_sums;
 mod comprehensions;
 mod conditionals;
 mod constant_integers;
 mod constants;
 mod creation;
+mod csv_marks;
+mod default_dicts;
 mod defaults;
 mod device;
 mod dicts;
@@ -332,34 +344,49 @@ mod escapes;
 mod evaluation_order;
 mod everyday_builtins;
 mod expressions;
+mod extreme_positions;
 mod extremes;
 mod facts;
 mod field_defaults;
 mod files;
 mod filled_specs;
+mod finally;
 mod fits;
 mod fits_make;
+mod fits_pair;
+mod fits_section;
 mod fits_table;
+mod fits_update;
 mod float_powers;
 mod formatted;
+mod frame_beside;
+mod frame_choice;
 mod frame_counts;
 mod frame_csv;
 mod frame_describe;
 mod frame_distinct;
 mod frame_dropna;
+mod frame_everyday;
 mod frame_group_counts;
+mod frame_group_gaps;
 mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
+mod frame_info;
 mod frame_joins;
+mod frame_lists;
+mod frame_members;
 mod frame_missing;
+mod frame_numbers;
 mod frame_outer;
 mod frame_parquet;
+mod frame_reshape;
 mod frame_rows;
 mod frame_schema;
 mod frame_sort;
 mod frame_stack;
 mod frame_text;
+mod frame_whole;
 mod frames;
 mod generators;
 mod generics;
@@ -375,23 +402,29 @@ mod iterable_lists;
 mod iterators;
 mod joining;
 mod kept_axes;
+mod lambdas;
 mod lanes;
 mod light_curves;
 mod list_contains;
 mod list_edits;
 mod list_methods;
+mod list_patterns;
 mod list_search;
 mod list_slices;
 mod lists;
 mod loops;
 mod managers;
+mod masked;
 mod math;
 mod matrix;
 mod methods;
 mod named_constants;
 mod nested_arrays;
 mod netcdf;
+mod next_value;
+mod npz;
 mod number_builtins;
+mod numbered_loops;
 mod numpy_methods;
 mod object_columns;
 mod operators;
@@ -405,6 +438,7 @@ mod optional_text;
 mod parallel;
 mod parallel_private;
 mod parallel_writes;
+mod partial_index;
 mod paths;
 mod patterns;
 mod process;
@@ -431,10 +465,16 @@ mod table_fits;
 mod tests;
 mod text;
 mod text_arrays;
+mod text_choices;
+mod text_columns;
 mod text_methods;
 mod text_searches;
+mod text_stores;
 mod unions;
 mod unit_equivalencies;
+mod unit_names;
+mod unit_questions;
+mod unit_text;
 mod units;
 mod unpacking;
 mod user_iterators;
@@ -446,7 +486,9 @@ use builder::Builder;
 use diagnostics::Diagnostic;
 use mir::Body;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, TypeDb};
+use types::{Declaration, Item, Parameter, Signature, Type, TypeDb, TypedBody};
+
+pub use lambdas::enclosing_function;
 
 /// The IR body of the function or method `item`, in [`Phase::Built`](mir::Phase).
 ///
@@ -461,7 +503,11 @@ use types::{Declaration, Item, TypeDb};
 /// documentation), in source order. Fails with no errors when `item` is not a function, or its
 /// declaration or body has errors, which the checker already reports.
 pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec<Diagnostic>> {
-    if definition(db.parse(item.file(db)).tree(), item.name(db)).is_none() {
+    let tree = db.parse(item.file(db)).tree();
+    if tree.kind(item.name(db)) == SyntaxKind::Lambda {
+        return lambdas::lower(db, item);
+    }
+    if definition(tree, item.name(db)).is_none() {
         if let Some(body) = field_defaults::lower(db, item) {
             return body;
         }
@@ -470,7 +516,58 @@ pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return Err(Vec::new());
     };
-    let typed = db.body(item);
+    lower_checked(db, item, signature, db.body(item))
+}
+
+/// The IR body of one instance of the generic function `item`, whose body the checker checked
+/// with the instance's types in place of its type parameters: `typed`, as the checker's
+/// `body_at` gives it. `arguments` are those types, the class's first for a method.
+///
+/// [`lower`] compiles a generic body once for all its instances. A form whose instructions
+/// depend on the type, such as `==` on two values of a `T`, has no such body, and is lowered
+/// here for each instance instead, where a `T` is a `str` or a `list[f64]` like any other
+/// (roadmap 1.7.32). Its `Callable` parameters stay open, as [`lower`] leaves them.
+///
+/// Cost: that of [`lower`], for each instance. See the crate example.
+///
+/// # Errors
+///
+/// As [`lower`].
+pub fn lower_instance<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    typed: &'db TypedBody<'db>,
+    arguments: &[Type<'db>],
+) -> Result<Body<'db>, Vec<Diagnostic>> {
+    let Declaration::Function(signature) = &db.declaration(item).declaration else {
+        return Err(Vec::new());
+    };
+    let parameters = generics::parameters_in_scope(db, item, signature);
+    let map = |ty| generics::replaced(db, ty, &parameters, arguments);
+    let signature = Signature {
+        type_parameters: Vec::new(),
+        parameters: signature
+            .parameters
+            .iter()
+            .map(|parameter| Parameter {
+                ty: map(parameter.ty),
+                ..parameter.clone()
+            })
+            .collect(),
+        returns: map(signature.returns),
+        borrows: signature.borrows,
+    };
+    lower_checked(db, item, &signature, typed)
+}
+
+/// The IR body of `item`, a function or method whose signature is `signature` and whose checked
+/// body is `typed`, as [`lower`] says.
+fn lower_checked<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    signature: &Signature<'db>,
+    typed: &'db TypedBody<'db>,
+) -> Result<Body<'db>, Vec<Diagnostic>> {
     if has_errors(&db.declaration(item).diagnostics) || has_errors(&typed.diagnostics) {
         return Err(Vec::new());
     }

@@ -3,7 +3,10 @@
 //! writes of a `Header`'s values, each a call of a library function.
 //!
 //! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
-//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU.
+//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU. The cards of a
+//!   tile-compressed image go through `<std>/fits_gzip.byn`'s `cards_read` on the way, which
+//!   gives the image's instead of its table's (roadmap 4.2.19.26), and reads those of a gzipped
+//!   file (roadmap 4.2.19.29).
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
@@ -12,7 +15,7 @@
 //!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
-//!   For the `data` of an `HDU`, `<std>/fits_open.byn`'s `hdu_held` stands in for `_tiles`: of one
+//!   For the `data` of an `HDU`, `<std>/fits_made.byn`'s `hdu_held` stands in for `_tiles`: of one
 //!   the program made, whose path is empty, it gives a FITS file in memory for the runtime to read
 //!   in the file's place (roadmap 4.2.19.4).
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
@@ -28,6 +31,7 @@
 use crate::builder::Builder;
 use mir::{
     Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
+    Rvalue,
 };
 use syntax::{NodeId, SyntaxKind};
 use types::{Item, Primitive, Type, TypeKind};
@@ -44,6 +48,9 @@ impl<'db> Builder<'db> {
     ) {
         let int = self.int_type();
         match (name, arguments) {
+            ("fits.section", [Some(section), items @ ..]) => {
+                return self.fits_section(place, *section, items, node);
+            }
             ("fits.table", &[Some(path), ext]) => {
                 return self.frame_read_fits(place, path, ext, node);
             }
@@ -51,7 +58,11 @@ impl<'db> Builder<'db> {
                 return self.frame_write_fits(place, path, frame, overwrite, node);
             }
             ("fits.getdata", &[Some(path), ext, checksum]) => {
-                return self.fits_getdata(place, path, (ext, checksum), node);
+                self.fits_getdata(place, path, (ext, checksum), node);
+                return;
+            }
+            ("fits.getdata_header", &[Some(path), ext, checksum]) => {
+                return self.fits_getdata_header(place, path, (ext, checksum), node);
             }
             ("fits.PrimaryHDU" | "fits.ImageHDU", &[data, header, name_given, version]) => {
                 let primary = name == "fits.PrimaryHDU";
@@ -61,17 +72,27 @@ impl<'db> Builder<'db> {
             ("fits.BinTableHDU", &[Some(frame), header, name, version]) => {
                 return self.fits_table_hdu(place, frame, (header, name, version), node);
             }
+            ("fits.append", &[Some(path), Some(data), header, checksum]) => {
+                return self.fits_append(place, path, (data, header), checksum, node);
+            }
+            ("fits.update", &[Some(path), Some(data), header, Some(ext), version]) => {
+                return self.fits_update(place, path, (data, header), (ext, version), node);
+            }
+            ("fits.set_data", &[Some(hdu), Some(data)]) => {
+                return self.fits_set_data(place, hdu, data, node);
+            }
             _ => {}
         }
         let given = match (name, arguments) {
             ("fits.getheader", &[Some(path), ext]) => {
-                let path = self.text_argument(path);
-                let ext = Argument::Owned(ext.map_or_else(
+                let path = self.borrow(path);
+                let ext = ext.map_or_else(
                     || Operand::Constant(Constant::integer(int, 0)),
                     |ext| self.operand_as(ext, int),
-                ));
-                let given = vec![path, ext];
-                return self.wrapped_call(ArrayFile::FitsHeader, given, Vec::new(), place, node);
+                );
+                let ext = Place::from(self.held(int, ext, node));
+                let ty = self.ty(node);
+                return self.fits_getheader(place, (path, ext), ty, node);
             }
             ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
                 let path = self.text_argument(path);
@@ -90,8 +111,52 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsWrite), given, place, node);
     }
 
+    /// `fits.getheader(path, ext)` into `place`, of the type `ty`: the runtime reads the cards, and
+    /// `<std>/fits_gzip.byn`'s `cards_read` turns those of a tile-compressed image's table into the
+    /// image's, as `AstroPy` gives them (roadmap 4.2.19.26), and reads those of a gzipped file, of
+    /// which the runtime gives none (roadmap 4.2.19.29). The header is written at once, as
+    /// [`Self::wrapped_call`] says.
+    pub(crate) fn fits_getheader(
+        &mut self,
+        place: Place,
+        (path, ext): (Place, Place),
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        let Some(item) = self.library_item("fits_gzip", "cards_read") else {
+            return self.unsupported(node, "`fits.getheader` without the standard library");
+        };
+        let texts = Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)));
+        let read = Place::from(self.temporary(texts, node));
+        self.raising_call(
+            Builtin::ArrayFile(ArrayFile::FitsHeader),
+            vec![
+                Argument::Borrow(path.clone()),
+                Argument::Owned(Operand::Copy(ext.clone())),
+            ],
+            read.clone(),
+            node,
+        );
+        let cards = Place::from(self.temporary(texts, node));
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = vec![
+            Argument::Borrow(path),
+            Argument::Borrow(ext),
+            Argument::Owned(Operand::Move(read)),
+        ];
+        self.raising_callee(callee, given, cards.clone(), node);
+        self.assign(
+            place,
+            Rvalue::Aggregate(ty, vec![Operand::Move(cards)]),
+            node,
+        );
+    }
+
     /// The value of a flag of `fits.writeto` or `fits.getdata`, `False` when left out.
-    fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
+    pub(crate) fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
         let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         flag.map_or_else(
             || {
@@ -111,23 +176,25 @@ impl<'db> Builder<'db> {
     /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
     /// `ext` left out is what `_first_image(path)` gives, `AstroPy`'s choice: the primary HDU, or
     /// HDU 1 when the primary HDU has no axes, where a compressed image always is. Each call goes
-    /// to the `getdata` call's error edge.
-    fn fits_getdata(
+    /// to the `getdata` call's error edge. Gives the places that hold the path and the HDU, or
+    /// `None` after a report.
+    pub(crate) fn fits_getdata(
         &mut self,
         place: Place,
         path: NodeId,
         (ext, checksum): (Option<NodeId>, Option<NodeId>),
         node: NodeId,
-    ) {
+    ) -> Option<(Place, Place)> {
         let (Some(tiles), Some(first)) = (
             self.library_item("fits", "_tiles"),
             self.library_item("fits", "_first_image"),
         ) else {
-            return self.unsupported(node, "`fits.getdata` without the standard library");
+            self.unsupported(node, "`fits.getdata` without the standard library");
+            return None;
         };
         // An HDU that the program made has no file; the library function gives its bytes.
         let (hdu, path, given) = self.fits_place(path, ext, node);
-        let held = hdu.and_then(|hdu| Some((self.library_item("fits_open", "hdu_held")?, hdu)));
+        let held = hdu.and_then(|hdu| Some((self.library_item("fits_made", "hdu_held")?, hdu)));
         if checksum.is_some() {
             let checking = Argument::Owned(self.fits_flag(checksum));
             let nothing = Type::new(self.db, TypeKind::None);
@@ -150,11 +217,12 @@ impl<'db> Builder<'db> {
         let given = given.into_iter().map(Argument::Borrow).collect();
         self.raising_callee(callee, given, Place::from(decoded), node);
         let given = vec![
-            Argument::Borrow(path),
-            Argument::Owned(Operand::Copy(ext)),
+            Argument::Borrow(path.clone()),
+            Argument::Owned(Operand::Copy(ext.clone())),
             Argument::Borrow(Place::from(decoded)),
         ];
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsData), given, place, node);
+        Some((path, ext))
     }
 
     /// The path and the HDU number, held in a temporary, that a read of `node` names: the
@@ -210,7 +278,8 @@ impl<'db> Builder<'db> {
     /// checker recorded at it. A `NetCDF`
     /// `ds.variables[name]` is one too, and `var[:]` and the target of `var[:] = values`, each
     /// a built-in call (decision 0047), as are an HDF5 dataset's `dset[...]` and the target of
-    /// `f.attrs[name] = values` of an array (decision 0052).
+    /// `f.attrs[name] = values` of an array (decision 0052), and `Array.load(path)["x"]` of a
+    /// `.npz` archive (decision 0043).
     pub(crate) fn is_library_access(&self, node: NodeId) -> bool {
         matches!(
             self.tree.kind(node),
@@ -224,11 +293,17 @@ impl<'db> Builder<'db> {
                     matches!(
                         name.as_str(),
                         "fits.getdata"
+                            | "fits.section"
+                            | "fits.set_data"
                             | "fits.table"
                             | "netCDF4.read"
                             | "netCDF4.write"
                             | "h5by.read"
                             | "h5by.set_array"
+                            | "Array.load[...]"
+                            | "Unit.physical_type"
+                            | "Unit.equals"
+                            | "Unit.differs"
                     )
                 }
                 _ => false,

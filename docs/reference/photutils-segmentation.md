@@ -254,7 +254,7 @@ for a negative label.
 | `remove_label(label, relabel=False)`, `remove_labels(labels, relabel=False)` | Remove these labels |
 | `remove_border_labels(border_width, partial_overlap=True, relabel=False)` | Remove each label with a pixel within `border_width` of the edge, or with `partial_overlap=False` only those wholly inside that border |
 | `remove_masked_labels(mask, partial_overlap=True, relabel=False)` | Remove each label with a pixel under `mask`, or only those wholly under it |
-| `make_source_mask()`, `make_source_mask(size=s)`, `make_source_mask(size=(rows, columns))`, `make_source_mask(footprint=f)` | True on every labelled pixel, or on every pixel a box of that size, or the footprint reflected, centred on it covers a labelled pixel |
+| `make_source_mask()`, `make_source_mask(size=s)`, `make_source_mask(size=(rows, columns))`, `make_source_mask(footprint=f)` | True on every labelled pixel, or on every pixel a box of that size, or the footprint reflected, centred on it covers a labelled pixel. `f` is a mask, or whole numbers whose nonzero ones count, such as `circular_footprint(5)` |
 
 The edits raise `ValueError` with Photutils' messages: for a label the image lacks, naming
 every one once and in order (`labels [4, 8] are invalid`), a negative `new_label`, a
@@ -418,7 +418,7 @@ it drops.
 | `segm.plot_patches(ax=ax, edgecolor="white", lw=2)` | `segm.plot_patches(ax, edgecolor="w", lw=2.0)` | `ax` is needed, as `byplot` has no current axes; the patch takes `edgecolor`, `facecolor`, `lw` and `alpha`, colours by `byplot`'s names |
 | `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
 | `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image |
-| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
+| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; a seed gives Photutils' colours |
 | `segm[10:50, 20:80]` | The same | A `ValueError` when no pixel is left; `segm[0]` is a compile error, and Photutils' `TypeError` |
 | `segm.to_regions(edgecolor="red")` | `segm.to_regions(settings={"color": "red"})` | DS9's settings, not matplotlib's; the label is `region.text`, where Photutils has `region.meta["label"]` |
 | `segm.to_regions(group=True)` | `segm.get_regions(labels)` | A list with the `Regions` of each label, one or several long, where Photutils gives a lone region for a label in one piece |

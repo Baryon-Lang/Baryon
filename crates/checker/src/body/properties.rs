@@ -14,7 +14,7 @@ use super::exclusive::Passed;
 use super::operator_methods::Operand;
 use super::relations;
 use crate::embed::{self, Lookup, Own};
-use crate::properties::is_property;
+use crate::properties::{copied_field, is_property};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Declaration, Item, Key, Mode, Type, TypeKind};
@@ -71,7 +71,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
-    /// is a `Card`'s `value`.
+    /// is a `Card`'s `value`, or `real` or `imag` of an array of complex numbers.
     pub(super) fn is_property_read(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
@@ -81,6 +81,9 @@ impl<'db> Body<'db> {
         };
         // An enum member's name and value are chosen by the member on every read (roadmap 1.7.52).
         if matches!(wanted, "name" | "value") && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
+            return true;
+        }
+        if self.is_complex_array_part(ty, wanted) {
             return true;
         }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
@@ -130,10 +133,33 @@ impl<'db> Body<'db> {
         }
         let read = self.tree.text(place, self.text);
         let message = format!("`{read}` is a property, so a change to what it gives would be lost");
-        let hint = format!("name the value first, `value = {read}`, then change `value`");
+        let hint = match self.copied_field(place) {
+            Some(field) => format!("change `{field}`, which it copies"),
+            None => format!("name the value first, `value = {read}`, then change `value`"),
+        };
         self.lowerer
             .error(node, &message, "a new value on every read", Some(&hint));
         true
+    }
+
+    /// The field the property read `node` gives a copy of, as the program would write it:
+    /// `ccd.meta` for `ccd.header`, whose body is `return self.meta.copy()`. The change belongs
+    /// there, and a named copy would lose it too (roadmap 4.2.19.30). `None` for any other place.
+    fn copied_field(&self, node: NodeId) -> Option<String> {
+        let (ty, wanted) = self.attribute_read(node)?;
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        let Lookup::Found {
+            member: Own::Method { item, .. },
+            ..
+        } = embed::lookup(self.db, self.lowerer.package, nominal, wanted)
+        else {
+            return None;
+        };
+        let field = copied_field(self.db, item)?;
+        let value = self.tree.child(node, Role::Value)?;
+        Some(format!("{}.{field}", self.tree.text(value, self.text)))
     }
 
     /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
@@ -142,13 +168,18 @@ impl<'db> Body<'db> {
         let property = self.is_property_read(node);
         if property {
             let read = self.attribute_read(node);
-            let hint = if read.is_some_and(|(ty, _)| matches!(ty.kind(self.db), TypeKind::Enum(_)))
-            {
+            let copied = self
+                .copied_field(node)
+                .map(|field| format!("assign `{field}`, which it copies"));
+            let hint = if let Some(hint) = copied.as_deref() {
+                hint
+            } else if read.is_some_and(|(ty, _)| matches!(ty.kind(self.db), TypeKind::Enum(_))) {
                 // An enum has no other property, and a struct's type is a struct.
                 "assign another member to the variable; a member's name and value are written in its class"
             } else if read.is_some_and(|(ty, name)| name == "data" && self.is_hdu(ty)) {
-                "an HDU's `data` is read from the file; change a named array and write it with \
-                 `fits.writeto`"
+                "an HDU's `data` is read on each use; change a named array, then set `hdu.data` to it"
+            } else if read.is_some_and(|(ty, name)| self.is_complex_array_part(ty, name)) {
+                "each read gives a new array; build a complex one: `z = x + 1j * z.imag`"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

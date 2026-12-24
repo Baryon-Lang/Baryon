@@ -5,7 +5,8 @@ Writes `start.fits`, a file of each type of HDU, and `changes.txt`: a line a cal
 then after each group of calls a line with the SHA-256 of the whole file, or before it a line
 with the message of the `KeyError` a call raised. Writes also `sealed.fits` and
 `sealed_after.fits`, for the checksum cards, `open.txt`, what `open.byn` prints, and
-`made.fits`, `joined.fits` and `write.txt`, what `write.byn` writes and prints first. Run it with
+`made.fits`, `joined.fits` and `write.txt`, what `write.byn` writes and prints first, and
+`updated.fits` and `update.txt`, what `update.byn` writes and prints. Run it with
 `python record.py` where AstroPy 8.0.3 is installed; it writes next to itself.
 """
 
@@ -176,6 +177,55 @@ def written():
         joined.writeto("joined.fits", overwrite=True)
 
 
+def updated():
+    """Writes `updated.fits` with the calls of `update.byn` and prints what that program prints."""
+    path = "updated.fits"
+    image = np.arange(6, dtype="f4").reshape(2, 3)
+    header = fits.Header()
+    header["OBJECT"] = ("M31", "the target")
+    header["GAIN"] = 2.0
+    solved = fits.Header()
+    solved["GAIN"] = (1.5, "electrons")
+    solved["CRVAL1"] = 10.7
+    solved.add_history("solved")
+    header.update(solved)
+    stars = np.array([(b"Vega", 0.03), (b"Sirius", -1.46)], dtype=[("name", "S6"), ("mag", "f8")])
+    with contextlib.chdir(HERE):
+        Path(path).unlink(missing_ok=True)
+        fits.append(path, image, header)
+        fits.append(path, stars)
+        fits.append(path, image + 1.0, header, checksum=True)
+        for ver in range(1, 4):
+            named = fits.Header()
+            named["EXTNAME"] = "SCI"
+            named["EXTVER"] = ver
+            fits.append(path, np.full((2, 2), ver, "u2"), named)
+        fits.update(path, np.full(3, 7, "i8"), 2)
+        fits.update(path, image, header, "sci")
+        fits.update(path, stars, "SCI", 2)
+        fits.update(path, np.full((2, 2, 2), 0.5), header=header, ext=("SCI", 3))
+        for ext in [9, "NOPE", ("SCI", 7), 0]:
+            try:
+                fits.update(path, np.zeros((2, 2)), ext)
+            except (IndexError, KeyError) as error:
+                print(error.args[0])
+            except fits.VerifyError as error:
+                print(str(error).strip())
+        print("a table")
+        with fits.open(path) as hdul:
+            hdul[0].data = image[:, :2] * 2.0
+            hdul[2].data = np.full((2, 2), 9, "u2")
+            hdul.insert(1, fits.ImageHDU(image, name="FIRST"))
+            hdul.insert(-1, fits.PrimaryHDU(image, header))
+            hdul[3] = fits.ImageHDU(name="EMPTY")
+            hdul["FIRST"] = fits.BinTableHDU(stars, name="CAT")
+            del hdul[-1]
+            hdul.insert(0, fits.ImageHDU(image))
+            print(hdul[1].data.sum())
+            hdul.writeto(path, overwrite=True)
+        fits.info(path)
+
+
 def main():
     """Writes the start file, the calls and what comes of them."""
     warnings.simplefilter("ignore")
@@ -184,6 +234,8 @@ def main():
     sealed()
     with open(HERE / "write.txt", "w") as told, contextlib.redirect_stdout(told):
         written()
+    with open(HERE / "update.txt", "w") as told, contextlib.redirect_stdout(told):
+        updated()
     work = HERE / "work.fits"
     lines = []
     for _ in range(60):

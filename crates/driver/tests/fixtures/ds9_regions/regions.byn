@@ -24,12 +24,12 @@ def show(name: str, at: Array[f64, 2], sizes: list[f64]) -> None:
     print(name, numbers([at[0, 0], at[0, 1]]), numbers(sizes))
 
 
-def show_sky(name: str, at: list[SkyCoord], sizes: list[f64]) -> Raises[None, ValueError]:
+def show_sky(name: str, at: SkyCoord[Array[f64, 1]], sizes: list[f64]) -> Raises[None, ValueError]:
     """Prints an aperture on the sky, its sizes in arcseconds."""
     print(name, at[0].frame_name, numbers(degrees(at)), numbers(sizes))
 
 
-def degrees(at: list[SkyCoord]) -> Raises[list[f64], ValueError]:
+def degrees(at: SkyCoord[Array[f64, 1]]) -> Raises[list[f64], ValueError]:
     """The longitude and latitude of each of `at`, in its own frame."""
     values: list[f64] = []
     for place in at:
@@ -60,20 +60,20 @@ def describe(region: Region) -> Raises[None, ValueError]:
             show("CircularAnnulus", ring.positions, [ring.r_in, ring.r_out])
         case EllipticalAperture() as ellipse:
             show("EllipticalAperture", ellipse.positions, [ellipse.a, ellipse.b])
-            turned(ellipse.theta * turn)
+            turned(ellipse.theta.value * turn)
         case EllipticalAnnulus() as oval:
             show("EllipticalAnnulus", oval.positions, [
                 oval.a_in, oval.b_in, oval.a_out, oval.b_out,
             ])
-            turned(oval.theta * turn)
+            turned(oval.theta.value * turn)
         case RectangularAperture() as box:
             show("RectangularAperture", box.positions, [box.w, box.h])
-            turned(box.theta * turn)
+            turned(box.theta.value * turn)
         case RectangularAnnulus() as frame:
             show("RectangularAnnulus", frame.positions, [
                 frame.w_in, frame.h_in, frame.w_out, frame.h_out,
             ])
-            turned(frame.theta * turn)
+            turned(frame.theta.value * turn)
         case PolygonAperture() as polygon:
             corners = polygon.vertices
             print("PolygonAperture", numbers([

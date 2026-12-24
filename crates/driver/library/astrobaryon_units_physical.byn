@@ -241,26 +241,26 @@ def _types() -> tuple[list[str], list[str]]:
     return (units, names)
 
 
-def _in_kelvin(units: str) -> str:
-    """`units` with `deg_C` as `K`, in the table's order: AstroPy names a unit's type with
-    its degrees Celsius read as kelvins, `deg_C` a temperature and `J / deg_C` a heat
-    capacity. A unit that holds kelvins too has the two powers added."""
-    if units.find("deg_C:") < 0:
+def _in_kelvin(units: str, degree: str) -> str:
+    """`units` with `degree`, `deg_C` or `deg_F`, as `K`, in the table's order: AstroPy names a
+    unit's type with its degrees Celsius and Fahrenheit read as kelvins, `deg_C` a temperature
+    and `J / deg_C` a heat capacity. A unit that holds kelvins too has the two powers added."""
+    if units.find(degree + ":") < 0:
         return units.copy()
     words: list[str] = []
     kelvin = ""
-    celsius = ""
+    degrees = ""
     for word in units.split(" "):
-        if word.startswith("deg_C:"):
-            celsius = word[6:]
+        if word.startswith(degree + ":"):
+            degrees = word[6:]
         elif word.startswith("K:"):
             kelvin = word[2:]
         else:
             words.append(word.copy())
-    power = celsius.copy()
+    power = degrees.copy()
     if kelvin != "":
         try:
-            power = f"{int(kelvin) + int(celsius)}"
+            power = f"{int(kelvin) + int(degrees)}"
         except ValueError:
             return units.copy()
     if power == "0":
@@ -281,7 +281,7 @@ def physical_type(units: str) -> str:
     """AstroPy's physical type of a unit whose irreducible units are `units`, or `""`
     where AstroPy has none and calls it `"unknown"`."""
     known, names = _types()
-    wanted = _in_kelvin(units)
+    wanted = _in_kelvin(_in_kelvin(units, "deg_C"), "deg_F")
     for i in range(len(known)):
         if known[i] == wanted:
             return names[i].copy()

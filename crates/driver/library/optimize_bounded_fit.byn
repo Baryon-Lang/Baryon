@@ -1,0 +1,163 @@
+"""The least-squares fit behind `optimize.curve_fit` with `bounds=` (roadmap 3.20.17): SciPy's
+trust-region reflective steps, which `least_squares` takes too, and the covariance from the
+singular values of the Jacobian, as SciPy forms it.
+"""
+
+from linalg import LinAlgError, svd
+from math import inf, isfinite, isnan
+from optimize_least_squares import reason
+from optimize_trf_bounds import difference_step, make_strictly_feasible
+from optimize_trf_bounds import validate_and_prepare_bounds, validate_tolerances, validate_x_scale
+from optimize_trf_steps import TrfState, check_initial_residuals, trf_after_jac, trf_finish
+from optimize_trf_steps import trf_judged, trf_round, trf_start, trf_trial
+
+
+def feasible_start(lower: Array[f64, 1], upper: Array[f64, 1]) -> Array[f64, 1]:
+    """The first guess for parameters between `lower` and `upper`, as SciPy makes it: the middle
+    of two finite bounds, 1 inside a single one, and 1 where there is none. A bound of one
+    element is for every parameter."""
+    n = max(len(lower), len(upper))
+    start = Array.fill(n, 1.0)
+    for i in range(n):
+        low = lower[i] if len(lower) > 1 else lower[0]
+        high = upper[i] if len(upper) > 1 else upper[0]
+        if isfinite(low) and isfinite(high):
+            start[i] = 0.5 * (low + high)
+        elif isfinite(low):
+            start[i] = low + 1.0
+        elif isfinite(high):
+            start[i] = high - 1.0
+    return start
+
+
+def bounded_covariance(
+    jac: Array[f64, 2], cost: f64, absolute_sigma: bool
+) -> Raises[Array[f64, 2], ValueError]:
+    """The covariance of the parameters whose Jacobian at the best fit is `jac`, the inverse of
+    `jacᵀ jac` without the directions the data say nothing about. It is scaled by the reduced
+    chi-square, from half the sum of squares `cost`, unless `absolute_sigma`; and is all
+    infinities where that has no degrees of freedom or a term is not a number."""
+    m, n = jac.shape
+    pcov: Array[f64, 2] = Array.zeros((n, n))
+    if m <= n and not absolute_sigma:
+        return Array.fill((n, n), inf)
+    try:
+        _, s, vt = svd(jac, False)
+        threshold = 2.220446049250313e-16 * f64(max(m, n)) * s[0]
+        for k in range(len(s)):
+            if s[k] > threshold:
+                for i in range(n):
+                    for j in range(n):
+                        pcov[i, j] += vt[k, i] / (s[k] * s[k]) * vt[k, j]
+    except LinAlgError as error:
+        raise ValueError(error.message)
+    if not absolute_sigma:
+        pcov = pcov * (2.0 * cost / f64(m - n))
+    if isnan(pcov).any():
+        return Array.fill((n, n), inf)
+    return pcov
+
+
+class FitData(Struct):
+    """The points a model is fitted to."""
+
+    x: Array[f64, 1]  # where the model is computed
+    y: Array[f64, 1]  # the values it should give
+    weights: Array[f64, 1]  # 1 over the uncertainty of each value
+
+
+class FitOptions(Struct):
+    """How a search goes, as `least_squares` takes it."""
+
+    ftol: f64 | None  # stop when the cost changes by less than this part
+    xtol: f64 | None  # stop when the parameters change by less than this part
+    gtol: f64 | None  # stop when the gradient is smaller than this
+    x_scale: Array[f64, 1] | None  # the size of each parameter, or of all
+    loss: str  # the name of the loss
+    f_scale: f64  # where the loss starts to count a residual less
+    max_nfev: int | None  # the most calls, not counting those for the Jacobian
+
+
+def _residuals(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]], p: Array[f64, 1], data: FitData
+) -> Array[f64, 1]:
+    """How far the model with the parameters `p` is from each value, in its uncertainty."""
+    return data.weights * (f(data.x, p) - data.y)
+
+
+def _jacobian(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    data: FitData,
+    x: Array[f64, 1],
+    f0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1], bool],
+) -> Array[f64, 2]:
+    """The change of each residual with each parameter at `x`, where the residuals are `f0`, by
+    differences that stay inside `bounds`, `(lower, upper, whether any is finite)`."""
+    jac = Array.zeros((len(f0), len(x)))
+    for j in range(len(x)):
+        shifted = x.copy()
+        shifted[j] = x[j] + difference_step(x, j, bounds[0], bounds[1], bounds[2], None)
+        jac[:, j] = (_residuals(f, shifted, data) - f0) / (shifted[j] - x[j])
+    return jac
+
+
+def _accepted(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    data: FitData,
+    state: InOut[TrfState],
+) -> Raises[bool, ValueError]:
+    """Tries points until one is accepted, which `state` then holds, or the search is over."""
+    while True:
+        round = trf_round(state)
+        if round is None:
+            return False
+        while state.status is None and state.nfev < state.max_nfev:
+            trial = trf_trial(state, round)
+            if trial is None:
+                return False
+            if trf_judged(state, round, trial, _residuals(f, trial.x, data)):
+                return True
+
+
+def bounded_fit(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    data: FitData,
+    p0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    absolute_sigma: bool,
+    options: FitOptions,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """The parameters between `bounds` that fit `f(x, p)` to `data`, from `p0`, and their
+    covariance.
+
+    Raises `RuntimeError` with SciPy's message when the calls run out, and `ValueError` when the
+    model at `p0` is not finite."""
+    calls = options.max_nfev
+    if calls is not None:
+        assert calls > 0, "`max_nfev` must be None or positive integer."
+    scale = options.f_scale
+    assert isfinite(scale) and scale > 0.0, "`f_scale` must be positive and finite."
+    limits = validate_and_prepare_bounds(p0, bounds)
+    tolerances = validate_tolerances(options.ftol, options.xtol, options.gtol)
+    start = make_strictly_feasible(p0, limits[0], limits[1], 1e-10) if limits[2] else p0.copy()
+    f0 = _residuals(f, start, data)
+    check_initial_residuals(f0)
+    j0 = _jacobian(f, data, start, f0, limits)
+    state = trf_start(
+        start,
+        f0,
+        j0,
+        (limits[0].copy(), limits[1].copy(), limits[2]),
+        validate_x_scale(len(p0), options.x_scale),
+        tolerances,
+        (options.loss.copy(), scale, calls),
+    )
+    while _accepted(f, data, state):
+        jac = _jacobian(f, data, state.x, state.f_true, limits)
+        trf_after_jac(state, jac)
+    outcome = trf_finish(state)
+    if outcome.status <= 0:
+        raise RuntimeError("Optimal parameters not found: " + reason(outcome.status))
+    pcov = bounded_covariance(outcome.jac, outcome.cost, absolute_sigma)
+    return (outcome.x, pcov)

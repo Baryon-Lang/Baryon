@@ -16,6 +16,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable1DModel, Scaled2DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Parameter
+from astrobaryon_models_text import text_1d, text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 BOX_FACTOR: Final = 5.5  # how many standard deviations `Gaussian2D.bounding_box` reaches
@@ -43,6 +44,10 @@ class Gaussian1D(Struct, Fittable1DModel):
         self.amplitude = Parameter("amplitude", amplitude)
         self.mean = Parameter("mean", mean)
         self.stddev = Parameter("stddev", stddev, min=FLOAT_EPSILON)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Gaussian1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -196,6 +201,10 @@ class Gaussian2D(Struct, Scaled2DModel):
         self.x_stddev = Parameter("x_stddev", x_stddev, min=FLOAT_EPSILON)
         self.y_stddev = Parameter("y_stddev", y_stddev, min=FLOAT_EPSILON)
         self.theta = Parameter("theta", theta)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("Gaussian2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

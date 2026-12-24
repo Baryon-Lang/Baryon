@@ -14,7 +14,7 @@
 //! - **Arrays** (roadmap 1.7.4): copy-type elements, one index per dimension, slices as views,
 //!   the version 0 methods, and whole-array arithmetic on matching ranks and shapes.
 //! - **Generics** (roadmap 1.7.5): type arguments inferred from a call's arguments and checked
-//!   against the bounds `Number`, `Float`, `VectorSpace` and `Copy`, and, inside a generic
+//!   against the bounds `Number`, `Float`, `VectorSpace`, `Copy` and `Hashable`, and, inside a generic
 //!   body, only the operations a type parameter's bound allows.
 //! - **Enums and `match`** (roadmap 1.7.6): each pattern checked against the subject, and the
 //!   cases without a guard covering every value, with an error that names a value they miss.
@@ -149,11 +149,17 @@
 //! };
 //! assert_eq!(ty.display(&database).to_string(), "i64");
 //! assert_eq!(*value, Some(Value::Integer(64)));
+//!
+//! // Only a function has a body, whatever its type parameters stand for.
+//! let item = Item::new(&database, package, file, name);
+//! assert!(checker::body_at(&database, item, &[*ty]).calls.is_empty());
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod astropy_names;
 mod bases;
 mod body;
+mod builtin_functions;
 mod callables;
 mod classes;
 mod conformance;
@@ -169,28 +175,41 @@ mod embed;
 mod enum_values;
 mod field_defaults;
 mod fields;
+mod fixed_parameters;
 mod forms;
 mod frames;
 mod growth;
 mod holding;
 mod initializers;
+mod instances;
 mod literals;
 mod lower;
+mod matplotlib_names;
 mod method_overloads;
+mod named_units;
 mod outline;
 mod packs;
 mod padding;
+mod passing;
+mod photutils_names;
+mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod scipy_names;
+mod shown;
 mod standard_types;
 mod traits;
+mod unit_text;
 mod units;
+mod untyped_returns;
 mod written_bounds;
 
+pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
+pub use shown::{message_of, shown_by};
 
 use database::{File, Package};
 use diagnostics::Diagnostic;
@@ -267,10 +286,31 @@ pub fn body<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> TypedBody<'db> {
         {
             TypedBody::default()
         }
-        Some(entry) if entry.kind == Kind::Function => body::check(db, package, file, entry),
+        Some(entry) if entry.kind == Kind::Function => {
+            body::check(db, package, file, entry, (&[], &[]))
+        }
         Some(_) => TypedBody::default(),
         None => field_defaults::body(db, (package, file), name).unwrap_or_default(),
     }
+}
+
+/// The body of the generic function or method `item` checked as if each of its type parameters,
+/// its class's first, were the type at the same position in `arguments`: the calls and types of
+/// that one instance, as [`body()`] gives them for a function that is not generic (roadmap
+/// 1.7.32). `arguments` may go on past the written type parameters, as an instance's do with one
+/// type per `Callable` parameter; the rest is not read.
+///
+/// A form that depends on the type, such as `==` on two values of a `T`, is judged and compiled
+/// from this; every other body is compiled from [`body()`], once for all its instances.
+///
+/// Cost: one check of the body, each time it is asked for. See the crate example.
+#[must_use]
+pub fn body_at<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    arguments: &[Type<'db>],
+) -> TypedBody<'db> {
+    instances::body_at(db, item, arguments)
 }
 
 /// What the struct or enum `nominal`, a class of `package`, declares, as [`types::layout()`]
@@ -429,11 +469,14 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
                         .clone()
                 }),
         )
+        .chain(builtin_functions::check(db, package, file))
         .chain(classes::check(db, package, file))
         .chain(deprecated::check(db, file))
         .chain(destructors::check(db, package, file))
         .chain(elementwise::check(db, package, file))
         .chain(padding::padding(db, package, file))
+        .chain(shown::check(db, package, file))
         .chain(written_bounds::check(db, package, file))
+        .chain(instances::check(db, package, file))
         .collect()
 }

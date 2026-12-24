@@ -52,16 +52,16 @@ fn literals_are_flagged_and_drops_free_only_owned_bytes() {
     assert_eq!(
         module.finish(),
         "\
-define void @show(ptr noalias readonly align 8 dereferenceable(16) %a1) {
+define void @show(ptr noalias nocapture readonly align 8 dereferenceable(16) %a1) {
 start:
   %_2 = alloca { ptr, i64 }
   br label %bb0
 bb0:
-  store { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, ptr %_2
+  store { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, ptr %_2
   %t0 = load { ptr, i64 }, ptr %a1
   %t1 = extractvalue { ptr, i64 } %t0, 0
   %t2 = extractvalue { ptr, i64 } %t0, 1
-  %t3 = and i64 %t2, 9223372036854775807
+  %t3 = and i64 %t2, 4611686018427387903
   call void @baryon_rt_print_str(i32 1, ptr %t1, i64 %t3)
   call void @baryon_rt_print_str(i32 1, ptr @baryon.str.1, i64 1)
   br label %bb1
@@ -72,7 +72,8 @@ bb1:
   br i1 %t6, label %c0, label %c1
 c0:
   %t7 = load ptr, ptr %_2
-  call void @baryon_rt_deallocate(ptr %t7, i64 %t5, i64 1)
+  %t8 = and i64 %t5, 4611686018427387903
+  call void @baryon_rt_deallocate(ptr %t7, i64 %t8, i64 1)
   br label %c1
 c1:
   ret void
@@ -147,9 +148,118 @@ declare void @baryon_rt_text_str(ptr, ptr, i64, ptr) nounwind
     );
 }
 
+/// `def label(name: str) -> str: return name.copy()`: one call, with no builder.
+#[test]
+fn a_text_alone_is_copied_in_one_call() {
+    let database = Database::default();
+    let str = Type::new(&database, TypeKind::Str);
+    let mut body = Body::new(str, span());
+    let name = body.push_local(str, parameter("name", Mode::Borrow), span());
+    let pieces = vec![Piece::Value(name.into(), FormatSpec::default())];
+    let first = body.push_block(end(TerminatorKind::Return));
+    body.blocks[first.index()].statements = vec![assign(Local::RETURN, Rvalue::Format(pieces))];
+    let written = module(&database, &[("label", body)]);
+    assert!(
+        written.contains("call { ptr, i64 } @baryon_rt_text_copy("),
+        "{written}"
+    );
+    assert!(!written.contains("baryon_rt_text_new"), "{written}");
+}
+
+/// The module [`comparisons_searches_and_lengths_call_the_runtime`] expects.
+const FACTS: &str = "\
+define i1 @facts(ptr noalias nocapture readonly align 8 dereferenceable(16) %a1) {
+start:
+  %_0 = alloca i1
+  %_2 = alloca i64
+  %_3 = alloca i64
+  br label %bb0
+bb0:
+  %t0 = load { ptr, i64 }, ptr %a1
+  %t1 = extractvalue { ptr, i64 } %t0, 0
+  %t2 = extractvalue { ptr, i64 } %t0, 1
+  %t3 = and i64 %t2, 4611686018427387903
+  %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 0
+  %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 1
+  %t6 = and i64 %t5, 4611686018427387903
+  %t7 = icmp ne i64 %t3, 0
+  %t8 = icmp ne i64 %t6, 0
+  %t9 = and i1 %t7, %t8
+  br i1 %t9, label %c0, label %c2
+c0:
+  %t10 = load i8, ptr %t1
+  %t11 = load i8, ptr %t4
+  %t12 = icmp ne i8 %t10, %t11
+  %t13 = or i64 %t3, %t6
+  %t14 = icmp eq i64 %t13, 1
+  %t15 = or i1 %t12, %t14
+  br i1 %t15, label %c1, label %c2
+c1:
+  %t16 = icmp ult i8 %t10, %t11
+  %t17 = zext i1 %t12 to i64
+  %t18 = select i1 %t16, i64 -1, i64 %t17
+  store i64 %t18, ptr %_2
+  br label %bb1
+c2:
+  %t19 = load { ptr, i64 }, ptr %a1
+  %t20 = extractvalue { ptr, i64 } %t19, 0
+  %t21 = extractvalue { ptr, i64 } %t19, 1
+  %t22 = and i64 %t21, 4611686018427387903
+  %t23 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 0
+  %t24 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 1
+  %t25 = and i64 %t24, 4611686018427387903
+  %t26 = call i32 @baryon_rt_str_compare(ptr %t20, i64 %t22, ptr %t23, i64 %t25)
+  %t27 = sext i32 %t26 to i64
+  store i64 %t27, ptr %_2
+  br label %bb1
+bb1:
+  %t28 = load { ptr, i64 }, ptr %a1
+  %t29 = extractvalue { ptr, i64 } %t28, 0
+  %t30 = extractvalue { ptr, i64 } %t28, 1
+  %t31 = and i64 %t30, 4611686018427387903
+  %t32 = and i64 %t30, 4611686018427387904
+  %t33 = icmp ne i64 %t32, 0
+  br i1 %t33, label %c3, label %c4
+c3:
+  store i64 %t31, ptr %_3
+  br label %bb2
+c4:
+  %t34 = load { ptr, i64 }, ptr %a1
+  %t35 = extractvalue { ptr, i64 } %t34, 0
+  %t36 = extractvalue { ptr, i64 } %t34, 1
+  %t37 = and i64 %t36, 4611686018427387903
+  %t38 = call i64 @baryon_rt_str_length(ptr %t35, i64 %t37)
+  store i64 %t38, ptr %_3
+  br label %bb2
+bb2:
+  %t39 = load { ptr, i64 }, ptr %a1
+  %t40 = extractvalue { ptr, i64 } %t39, 0
+  %t41 = extractvalue { ptr, i64 } %t39, 1
+  %t42 = and i64 %t41, 4611686018427387903
+  %t43 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387902 }, 0
+  %t44 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387902 }, 1
+  %t45 = and i64 %t44, 4611686018427387903
+  %t46 = call i1 @baryon_rt_str_contains(ptr %t40, i64 %t42, ptr %t43, i64 %t45)
+  store i1 %t46, ptr %_0
+  br label %bb3
+bb3:
+  %t47 = load i1, ptr %_0
+  ret i1 %t47
+}
+
+@baryon.str.0 = private unnamed_addr constant [4 x i8] c\"heat\"
+@baryon.str.1 = private unnamed_addr constant [2 x i8] c\"ea\"
+
+declare i32 @baryon_rt_str_compare(ptr, i64, ptr, i64) nounwind
+declare zeroext i1 @baryon_rt_str_contains(ptr, i64, ptr, i64) nounwind
+declare i64 @baryon_rt_str_length(ptr, i64) nounwind
+";
+
 /// `def facts(name: str) -> bool`: compares `name` with the literal `"heat"`, counts its
 /// characters and asks whether `"ea"` is in it, each through the runtime with the strings'
-/// byte pointers and lengths, the bit masked off; the comparison's C `int` widens to `i64`.
+/// byte pointers and lengths, the flags masked off; the comparison's C `int` widens to `i64`.
+/// Two first bytes that differ settle the comparison before the call, and a plain text's byte
+/// count is its length.
 #[test]
 fn comparisons_searches_and_lengths_call_the_runtime() {
     let database = Database::default();
@@ -193,59 +303,7 @@ fn comparisons_searches_and_lengths_call_the_runtime() {
         }));
     }
     body.push_block(end(TerminatorKind::Return));
-    assert_eq!(
-        module(&database, &[("facts", body)]),
-        "\
-define i1 @facts(ptr noalias readonly align 8 dereferenceable(16) %a1) {
-start:
-  %_0 = alloca i1
-  %_2 = alloca i64
-  %_3 = alloca i64
-  br label %bb0
-bb0:
-  %t0 = load { ptr, i64 }, ptr %a1
-  %t1 = extractvalue { ptr, i64 } %t0, 0
-  %t2 = extractvalue { ptr, i64 } %t0, 1
-  %t3 = and i64 %t2, 9223372036854775807
-  %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, 0
-  %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, 1
-  %t6 = and i64 %t5, 9223372036854775807
-  %t7 = call i32 @baryon_rt_str_compare(ptr %t1, i64 %t3, ptr %t4, i64 %t6)
-  %t8 = sext i32 %t7 to i64
-  store i64 %t8, ptr %_2
-  br label %bb1
-bb1:
-  %t9 = load { ptr, i64 }, ptr %a1
-  %t10 = extractvalue { ptr, i64 } %t9, 0
-  %t11 = extractvalue { ptr, i64 } %t9, 1
-  %t12 = and i64 %t11, 9223372036854775807
-  %t13 = call i64 @baryon_rt_str_length(ptr %t10, i64 %t12)
-  store i64 %t13, ptr %_3
-  br label %bb2
-bb2:
-  %t14 = load { ptr, i64 }, ptr %a1
-  %t15 = extractvalue { ptr, i64 } %t14, 0
-  %t16 = extractvalue { ptr, i64 } %t14, 1
-  %t17 = and i64 %t16, 9223372036854775807
-  %t18 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775806 }, 0
-  %t19 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775806 }, 1
-  %t20 = and i64 %t19, 9223372036854775807
-  %t21 = call i1 @baryon_rt_str_contains(ptr %t15, i64 %t17, ptr %t18, i64 %t20)
-  store i1 %t21, ptr %_0
-  br label %bb3
-bb3:
-  %t22 = load i1, ptr %_0
-  ret i1 %t22
-}
-
-@baryon.str.0 = private unnamed_addr constant [4 x i8] c\"heat\"
-@baryon.str.1 = private unnamed_addr constant [2 x i8] c\"ea\"
-
-declare i32 @baryon_rt_str_compare(ptr, i64, ptr, i64) nounwind
-declare zeroext i1 @baryon_rt_str_contains(ptr, i64, ptr, i64) nounwind
-declare i64 @baryon_rt_str_length(ptr, i64) nounwind
-"
-    );
+    assert_eq!(module(&database, &[("facts", body)]), FACTS);
 }
 
 /// `def first(name: str) -> str`: the character at byte 0 of `name`. Its width comes from its
@@ -276,7 +334,7 @@ fn a_character_borrows_its_bytes_and_moves_the_cursor() {
     assert_eq!(
         module(&database, &[("first", body)]),
         "\
-define { ptr, i64 } @first(ptr noalias readonly align 8 dereferenceable(16) %a1) {
+define { ptr, i64 } @first(ptr noalias nocapture readonly align 8 dereferenceable(16) %a1) {
 start:
   %_0 = alloca { ptr, i64 }
   %_2 = alloca i64
@@ -286,7 +344,7 @@ bb0:
   %t0 = load { ptr, i64 }, ptr %a1
   %t1 = extractvalue { ptr, i64 } %t0, 0
   %t2 = extractvalue { ptr, i64 } %t0, 1
-  %t3 = and i64 %t2, 9223372036854775807
+  %t3 = and i64 %t2, 4611686018427387903
   %t4 = load i64, ptr %_2
   %t5 = getelementptr inbounds i8, ptr %t1, i64 %t4
   %t6 = load i8, ptr %t5

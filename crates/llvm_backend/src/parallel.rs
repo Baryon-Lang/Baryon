@@ -6,12 +6,15 @@
 //!
 //! - `f` itself, which packs a pointer to each shared place into a context, calls
 //!   `baryon_rt_parallel_for`, then combines the partial results of each reduction;
-//! - `f.body0`, the outlined body, written like any other body, which runs one iteration;
+//! - `f.body0`, the outlined body, written like any other body, which runs a chunk of iterations
+//!   when it takes the chunk's end ([`mir::Body::chunk_end`]), as lowering writes them, and one
+//!   otherwise;
 //! - `f.chunk0`, the chunk function the runtime calls, `(context, chunk, start, end)`, which
-//!   unpacks the context, gives each reduction a private copy at the operator's identity, calls
-//!   `f.body0` for each iteration of the chunk in order, then stores each copy as the chunk's
-//!   partial result. The `parallel_chunk` module writes it, and beside it `f.loop0`, which holds
-//!   the calls of `f.body0`, for a loop that shares an array.
+//!   unpacks the context, gives each reduction a private copy at the operator's identity, runs
+//!   the chunk's iterations in order through `f.body0`, then stores each copy as the chunk's
+//!   partial result. The `parallel_chunk` module writes it, and for a body of one iteration that
+//!   shares an array and has no loop in a loop, `f.loop0` beside it, which holds the calls of
+//!   `f.body0`.
 //!
 //! The runtime's chunks depend only on the iteration count (decision 0021), and the partials
 //! combine in a fixed pairwise tree that depends only on the chunk count, never on the thread
@@ -23,9 +26,10 @@
 
 use crate::Unsupported;
 use crate::accumulate;
+use crate::flow::has_nested_loops;
 use crate::function::{Function, block_label};
 use crate::literal::{float, global};
-use crate::parallel_chunk::{Passed, chunk_function};
+use crate::parallel_chunk::{self, Passed, chunk_function};
 use crate::ty::{Number, Repr};
 use mir::ReductionOperator;
 use mir::{Argument, BinaryOperator, BlockId, Body, Check, LocalKind, Operand, Place, Reduction};
@@ -183,13 +187,27 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|reduction| (reduction.llvm, reduction.identity))
             .collect();
         let headers: Vec<String> = accumulated.into_iter().map(|array| array.header).collect();
-        let loop_symbol = format!("{}.loop{index}", self.name);
-        let symbols = [&chunk_symbol, &loop_symbol, &body_symbol].map(String::as_str);
-        let chunk = chunk_function(symbols, &passed, &reductions, &headers);
         // A `prange` inside a loop that hoisting copied is reached twice; its two chunk functions
-        // are the same text, and a module holds one of them (roadmap 1.9.1398).
-        if !self.helpers.contains(&chunk) {
-            self.helpers.push(chunk);
+        // are the same, and a module holds one of them (roadmap 1.9.1398).
+        let signature = parallel_chunk::signature(&chunk_symbol);
+        if !self.helpers.iter().any(|held| held.contains(&signature)) {
+            let loop_symbol = format!("{}.loop{index}", self.name);
+            let looped = (!has_nested_loops(outlined)).then_some(loop_symbol.as_str());
+            let mut place = |symbol: &str| {
+                let scope = self.constants.subprogram(symbol, self.span)?;
+                let location = self.constants.debug_location(&scope, self.span);
+                Some(parallel_chunk::Debug { scope, location })
+            };
+            let debug = [place(&chunk_symbol), place(&loop_symbol)];
+            self.helpers.push(chunk_function(
+                [&chunk_symbol, &body_symbol],
+                looped,
+                &passed,
+                &reductions,
+                &headers,
+                outlined.chunk_end.is_some(),
+                &debug,
+            ));
         }
         Ok(())
     }
@@ -248,12 +266,13 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Argument::Owned(operand) => {
                 let (value, ty) = self.value(operand)?;
-                if !self.types.by_value(ty) {
+                if !self.types.copied(ty) {
                     return Err(Unsupported::new("a `prange` body that owns a shared value"));
                 }
                 let llvm = self.types.value(ty)?;
+                let from = self.large_address(&value, ty)?;
                 let copy = self.emit(&format!("alloca {llvm}"));
-                self.line(&format!("store {llvm} {value}, ptr {copy}"));
+                self.store_from(&copy, (ty, &llvm), &value, from.as_deref())?;
                 Ok(copy)
             }
         }

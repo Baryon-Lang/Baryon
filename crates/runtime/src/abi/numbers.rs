@@ -32,12 +32,14 @@ pub struct RaisedValueError {
 }
 
 /// Writes `parsed`'s number through `out`, or its message to `error` as a raised `ValueError`,
-/// and returns whether it failed.
+/// and returns whether it failed. It is marked for inlining because a call in between costs a
+/// loop over `int(text)` a tenth of its time (roadmap 2.43).
 ///
 /// # Safety
 ///
 /// `out` points to a writable `T`, and `error` to a writable [`RaisedValueError`].
 #[allow(unsafe_code, reason = "writes results compiled code owns")]
+#[inline]
 pub(super) unsafe fn finish<T>(
     parsed: Result<T, String>,
     out: *mut T,
@@ -146,13 +148,14 @@ pub unsafe extern "C" fn baryon_rt_str_parse_float(
 mod tests {
     use super::{RaisedValueError, baryon_rt_str_parse_float, baryon_rt_str_parse_int};
     use crate::baryon_rt_deallocate;
+    use crate::length_word::byte_count;
     use std::mem::{MaybeUninit, offset_of};
 
     /// The text of the raised error's message, which it frees.
     #[allow(unsafe_code, reason = "reads and frees text the runtime made")]
     fn message(raised: &RaisedValueError) -> String {
         let text = &raised.error.message;
-        let length = usize::try_from(text.length).unwrap();
+        let length = byte_count(text.length);
         // SAFETY: the runtime made `text` with `length` initialized bytes.
         let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) };
         let copy = String::from_utf8(bytes.to_vec()).unwrap();

@@ -1,8 +1,8 @@
-ValueError(message='no tag: dict_with_a_long_name')
-ValueError(message='no index: list_with_a_long_name')
-ValueError(message='no tag: field_with_a_long_name')
-ValueError(message='no tag: other_with_a_long_name')
-ValueError(message='no tag: other_with_a_long_name')
+no tag: dict_with_a_long_name
+no index: list_with_a_long_name
+no tag: field_with_a_long_name
+no tag: other_with_a_long_name
+no tag: other_with_a_long_name
 dict_with_a_long_name! dict_with_a_long_name 0
 list_with_a_long_name 0
 list_with_a_long_name 1

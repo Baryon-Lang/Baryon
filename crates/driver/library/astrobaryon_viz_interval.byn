@@ -17,7 +17,7 @@ clock without one.
 from random import Philox
 from time import time
 
-from stats_select import quantile_of
+from stats_select import unmoved_quantile
 
 from astrobaryon_viz_steps import finite_values, flat, image_scaled, largest, limits_scaled
 from astrobaryon_viz_steps import smallest
@@ -276,6 +276,17 @@ def limits_of(interval: Interval, values: Array[f64, 1]) -> Raises[tuple[f64, f6
             return zscale.get_limits(values)
 
 
+def image_limits(
+    interval: Interval, image: Array[f64, 2],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`interval`'s limits for `image`, which zscale samples where it lies."""
+    match interval:
+        case ZScaleInterval() as zscale:
+            return zscale.get_limits(image)
+        case _:
+            return limits_of(interval, flat(image))
+
+
 def duplicate_interval(interval: Interval) -> Interval:
     """A new interval equal to `interval`, for a combination to own."""
     match interval:
@@ -329,6 +340,5 @@ def percentile_limits(
         finite = sample
     if len(finite) == 0:
         raise ValueError("index -1 is out of bounds for axis 0 with size 0")
-    # Both are selected in the one copy `finite` is.
-    low = quantile_of(finite, lower / 100.0)
-    return (low, quantile_of(finite, upper / 100.0))
+    low = unmoved_quantile(finite, lower / 100.0)
+    return (low, unmoved_quantile(finite, upper / 100.0))

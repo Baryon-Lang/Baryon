@@ -124,7 +124,7 @@ error: `Real` is not a trait
    |
 17 | def odd[T: Real](value: T) -> T:
    |            ^^^^ expected a trait
-   = note: a type parameter is bounded by `Number`, `Float`, `VectorSpace`, `Copy`, or a trait declared as `class Body(Protocol)`
+   = note: a type parameter is bounded by `Number`, `Float`, `VectorSpace`, `Copy`, `Hashable`, or a trait declared as `class Body(Protocol)`
 
 error: `largest` needs `T` to be a `Number`, found `bool`
   --> main.byn:22:5
@@ -136,7 +136,8 @@ error: `b` has type `f64` here, found `i64`
   --> main.byn:23:23
    |
 23 |     return largest(x, n)
-   |                       ^ type `i64`"
+   |                       ^ type `i64`
+   = note: convert it: `f64(n)`"
     );
 }
 
@@ -168,7 +169,7 @@ def main():
 
 /// An argument that cannot fix a type parameter because it has the wrong shape is reported at
 /// the call (roadmap 1.9.27). Before, the unfixed `T` became unknown, matched anything, and the
-/// call reached the backend: "the LLVM backend does not compile values of type `unknown` yet".
+/// call reached the backend: "the compiler cannot handle values of type `unknown` yet".
 /// A `None` for a `T | None` still fits.
 #[test]
 fn an_argument_of_the_wrong_shape_is_reported_at_the_call() {
@@ -192,7 +193,8 @@ error: `values` has type `Array[T, 1]` here, found `list[f64]`
   --> main.byn:11:18
    |
 11 |     return first([1.0])
-   |                  ^^^^^ type `list[f64]`"
+   |                  ^^^^^ type `list[f64]`
+   = note: an array is made from a list: `Array([1.0])`"
     );
 }
 
@@ -246,7 +248,7 @@ error: `self` has type `Bag[i64]`, found `Bag[f64]`
 /// on a type parameter with no trait that has it (`copy` is the one exception, roadmap 1.9.60),
 /// and a generic function whose arguments do
 /// not fix its type parameter. Before, each got an unknown type with no error, and the build
-/// stopped on "lowering does not handle this call yet" or "the LLVM backend does not compile
+/// stopped on "the compiler cannot handle this call yet" or "the compiler cannot handle
 /// values of type `unknown` yet".
 #[test]
 fn calls_the_checker_cannot_type_are_reported() {

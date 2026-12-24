@@ -2,7 +2,8 @@
 4.2.7.1), which move a model's parameters until it matches data in the least-squares sense:
 `LevMarLSQFitter`, MINPACK's Levenberg-Marquardt as SciPy's `leastsq` runs it,
 `TRFLSQFitter`, SciPy's `least_squares` by Trust Region Reflective, `LinearLSQFitter`, one
-solve for a model linear in its parameters (roadmap 4.2.7.3), and `SimplexLSQFitter`, SciPy's
+solve for a model linear in its parameters (roadmap 4.2.7.3), `DogBoxLSQFitter` and `LMLSQFitter`,
+`least_squares` by its other two methods (roadmap 4.2.19.14), and `SimplexLSQFitter`, SciPy's
 Nelder-Mead search; `FittingWithOutlierRemoval` runs any of them, clips the points far from
 the model and fits the rest again (roadmap 4.2.7.8).
 
@@ -23,6 +24,8 @@ from astrobaryon_fitting import DEFAULT_ACC, DEFAULT_EPS, DEFAULT_MAXITER
 from astrobaryon_fitting import LevMarFitInfo as LevMarFitInfo
 from astrobaryon_fitting import NonFiniteValueError as NonFiniteValueError
 from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
+from astrobaryon_fitting_least_squares import DogBoxLSQFitter as DogBoxLSQFitter
+from astrobaryon_fitting_least_squares import LMLSQFitter as LMLSQFitter
 from astrobaryon_fitting_outliers import FittingWithOutlierRemoval as FittingWithOutlierRemoval
 from astrobaryon_fitting_outliers import LinearOutlierRemoval as LinearOutlierRemoval
 from astrobaryon_fitting_outliers import NonlinearFitter as NonlinearFitter
@@ -67,8 +70,10 @@ class LevMarLSQFitter(Struct):
 
     fit_info: LevMarFitInfo | None  # what the last fit did, or None before the first
 
-    def __init__(self):
-        """A fitter that has not fitted yet."""
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. `calc_uncertainties` is taken so that a program written
+        for `AstroPy` builds, and changes nothing: every fit finds `fit_info.param_cov`, as
+        `AstroPy`'s does."""
         self.fit_info = None
 
     def __call__[M: Fittable1DModel](
@@ -234,8 +239,10 @@ class TRFLSQFitter(Struct):
 
     fit_info: TRFFitInfo | None  # what the last fit did, or None before the first
 
-    def __init__(self):
-        """A fitter that has not fitted yet."""
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. `calc_uncertainties` is taken so that a program written
+        for `AstroPy` builds, and changes nothing: every fit finds `fit_info.param_cov`, as
+        `AstroPy`'s does."""
         self.fit_info = None
 
     def __call__[M: Fittable1DModel](
@@ -381,8 +388,9 @@ class LinearLSQFitter(Struct):
     as the polynomials, `Linear1D` and `Planar2D`. A model with a domain is mapped to its window
     first, and a series without a domain is given the range of the points, as in `AstroPy`. The
     solve is not LAPACK's, so a fit agrees with `AstroPy`'s within 1e-11 of each parameter
-    where the problem is well conditioned rather than to the last bit. `AstroPy`'s
-    `calc_uncertainties` is not offered yet. A polynomial fitted to too few points to settle its
+    where the problem is well conditioned rather than to the last bit. With
+    `calc_uncertainties=True` the covariance `AstroPy` keeps in the model's `cov_matrix` is in
+    `fit_info.param_cov`. A polynomial fitted to too few points to settle its
     coefficients warns, as in `AstroPy`, and `fit_info.rank` says how many they settle.
 
     ```
@@ -402,9 +410,14 @@ class LinearLSQFitter(Struct):
 
     fit_info: LinearFitInfo | None  # what the last fit found, or None before the first
 
-    def __init__(self):
-        """A fitter that has not fitted yet."""
+    _uncertainties: bool  # whether a fit finds its parameters' covariance
+
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. With `calc_uncertainties` a fit also finds the
+        covariance of its free parameters, `fit_info.param_cov`: the square roots of its diagonal
+        are their uncertainties."""
         self.fit_info = None
+        self._uncertainties = calc_uncertainties
 
     def __call__[M: Linear1DModel](
         self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
@@ -421,7 +434,7 @@ class LinearLSQFitter(Struct):
         fitter cannot hold, or for weights that make the equations NaN, and `LinAlgError` where
         the solve does not converge, as for NaN data. Raises `ValueError` with `AstroPy`'s
         message when `x`, `y` and `weights` differ in length, and NumPy's for no point."""
-        fitted, info = linear_1d(model, x, y, weights, rcond)
+        fitted, info = linear_1d(model, x, y, weights, rcond, self._uncertainties)
         self.fit_info = info
         return fitted
 
@@ -431,7 +444,7 @@ class LinearLSQFitter(Struct):
     ) -> Raises[M, ValueError | LinAlgError]:
         """A copy of the two-input `model` fitted to the values `z` at the points
         `(x[k], y[k])`, with the options of the one-input form."""
-        fitted, info = linear_2d(model, x, y, z, weights, rcond)
+        fitted, info = linear_2d(model, x, y, z, weights, rcond, self._uncertainties)
         self.fit_info = info
         return fitted
 
@@ -443,6 +456,8 @@ class LinearLSQFitter(Struct):
         `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
         `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
         arrays, plain = grid_raveled(x, y, z, weights)
-        fitted, info = linear_2d(model, arrays[0], arrays[1], arrays[2], plain, rcond)
+        fitted, info = linear_2d(
+            model, arrays[0], arrays[1], arrays[2], plain, rcond, self._uncertainties
+        )
         self.fit_info = info
         return fitted

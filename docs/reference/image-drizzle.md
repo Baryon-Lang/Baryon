@@ -144,7 +144,7 @@ It prints:
 
 ```text
 80 pixels left out
-on the trail: 100.2
+on the trail: 99.9
 ```
 
 Known bad pixels of the camera are set to NaN in every frame in the same way.

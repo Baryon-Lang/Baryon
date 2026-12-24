@@ -1,0 +1,9 @@
+import astrobaryon.units as u
+from integrate import simpson, trapezoid
+
+
+def main() -> None:
+    speed = Array([0.0, 2.0, 5.0]) * u.m / u.s
+    distance: Quantity[u.m] = trapezoid(speed)
+    late = trapezoid(speed, dx=u.s)
+    smooth = simpson(speed)

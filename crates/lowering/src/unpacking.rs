@@ -1,5 +1,5 @@
-//! Unpacking assignment: `a, b = value`, where `value` is a tuple, a rank-1 `Fixed` array or a
-//! list, and nested unpacking, `a, (b, c) = value`, where a part is itself such a value.
+//! Unpacking assignment: `a, b = value`, where `value` is a tuple, a rank-1 array or a list, and
+//! nested unpacking, `a, (b, c) = value`, where a part is itself such a value.
 //!
 //! The value is computed once, into a temporary, before any target is assigned, then each target
 //! takes its part from left to right, as Python does. So `u, out = out, u` swaps two arrays: the
@@ -9,7 +9,8 @@
 //! A list's length is only known at run time, so unpacking one checks it first and panics with
 //! both counts when it differs from the number of targets. Its elements then go into a tuple,
 //! which unpacks as any other. Elements of a copy type are read, and the list stays usable;
-//! elements that own memory move out of the list, which ends empty and is dropped.
+//! elements that own memory move out of the list, which ends empty and is dropped. A rank-1
+//! `Array` of numbers, a slice or a row included, unpacks as such a list does.
 
 use crate::builder::Builder;
 use mir::{
@@ -26,10 +27,10 @@ impl<'db> Builder<'db> {
             return self.swap(places, targets);
         }
         let ty = self.ty(value);
-        if let &TypeKind::List(element) = ty.kind(self.db) {
+        if let Some(element) = self.counted_element(ty) {
             if self.is_copy(element) {
-                let list = self.borrow(value);
-                return self.unpack_place(targets, &list, ty);
+                let held = self.borrow(value);
+                return self.unpack_place(targets, &held, ty);
             }
         } else if self.parts(ty).is_none() {
             return self.unsupported(value, "unpacking a value of this type");
@@ -104,11 +105,11 @@ impl<'db> Builder<'db> {
     /// in turn, so `a, (b, c) = e` takes `b` and `c` from the second part of `e`.
     fn unpack_place(&mut self, targets: NodeId, source: &Place, ty: Type<'db>) {
         let names: Vec<NodeId> = self.tree.children_with(targets, Role::Item).collect();
-        if let &TypeKind::List(element) = ty.kind(self.db) {
+        if let Some(element) = self.counted_element(ty) {
             // The tuple's scope ends with the assignment, so a target that raises drops the
             // elements not yet taken, on every pass of a loop too.
             self.enter();
-            let (taken, ty) = self.list_as_tuple(targets, source, element, names.len());
+            let (taken, ty) = self.elements_as_tuple(targets, source, (ty, element), names.len());
             self.unpack_place(targets, &Place::from(taken), ty);
             return self.leave(targets);
         }
@@ -125,6 +126,7 @@ impl<'db> Builder<'db> {
                 Part::Element(position) => self.element_at(source, position, target),
             };
             self.assign_part(target, part, from);
+            self.drop_unused(target);
         }
     }
 
@@ -141,8 +143,8 @@ impl<'db> Builder<'db> {
         source.clone().project(Projection::Index(vec![index]))
     }
 
-    /// Checks that the list at `source` has as many elements as there are targets, `count` of
-    /// them, for the tuple of targets `targets`.
+    /// Checks that the list or array at `source` has as many elements as there are targets,
+    /// `count` of them, for the tuple of targets `targets`.
     pub(crate) fn check_unpacked_length(
         &mut self,
         targets: NodeId,
@@ -172,18 +174,27 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// The `count` elements of the list at `source`, of type `element`, in a tuple that the
-    /// scope around it drops, and the tuple's type. Elements of a copy type are copied; others
-    /// are popped off the list from the last to the first, which leaves it empty.
-    fn list_as_tuple(
+    /// The element type of a value whose length is known only at run time: a list, or a rank-1
+    /// `Array`. `None` for any other type.
+    pub(crate) fn counted_element(&self, ty: Type<'db>) -> Option<Type<'db>> {
+        match ty.kind(self.db) {
+            &(TypeKind::List(element) | TypeKind::Array { element, rank: 1 }) => Some(element),
+            _ => None,
+        }
+    }
+
+    /// The `count` elements, each of type `element`, of the list or array at `source`, of type
+    /// `held`, in a tuple that the scope around it drops, and the tuple's type. Elements of a
+    /// copy type are copied; others, which only a list gives, are popped off it from the last
+    /// to the first, which leaves it empty.
+    fn elements_as_tuple(
         &mut self,
         targets: NodeId,
         source: &Place,
-        element: Type<'db>,
+        (held, element): (Type<'db>, Type<'db>),
         count: usize,
     ) -> (Local, Type<'db>) {
-        let list = Type::new(self.db, TypeKind::List(element));
-        self.check_unpacked_length(targets, source, list, count);
+        self.check_unpacked_length(targets, source, held, count);
         let ty = Type::new(self.db, TypeKind::Tuple(vec![element; count]));
         let mut elements = Vec::new();
         for position in (0u64..).take(count) {

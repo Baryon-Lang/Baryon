@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `EllipseGeometry` (roadmap 4.7.13), as Photutils 3.1.1's
+"""Photutils-Baryon's `EllipseGeometry` (roadmap 4.7.13), as Photutils 3.2.0's
 `isophote/geometry.py`: an ellipse's centre, semimajor axis, ellipticity and position angle, the
 sectors the area integrators read, and the steps between isophotes. Internal to the standard
 library: `photutils.isophote` re-exports it.
@@ -10,23 +10,22 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import acos, asin, cos, isfinite, isnan, pi, pow, sin, sqrt
+from math import asin, atan2, cos, inf, isfinite, isnan, nan, pi, sin, sqrt
+
+from photutils_isopixels import bilinear
 
 PHI_MIN: Final = 0.05  # the smallest angular width of a sector, radians
 PHI_MAX: Final = 0.2  # the largest angular width of a sector, radians
 LARGEST_SMA: Final = 1.0e5  # the largest semimajor axis sampled on any image, pixels
+_EPSILON: Final = 2.220446049250313e-16  # the spacing of floats at 1
 _FAR: Final = 1.0e15  # past every pixel, and still held exactly by an int and a float
 
 
-def _area(sma: f64, eps: f64, phi: f64, r: f64) -> f64:
-    """The area of the ellipse of semimajor axis `sma` and ellipticity `eps` swept from its
-    major axis to the polar angle `phi` at radius `r`, Photutils' `_area`: the cosine's ratio is
-    held to [-1, 1], and a ratio of 0 gives NaN, as Photutils' `aux / abs(aux)` does."""
-    aux = r * cos(phi) / sma
-    signal = aux / abs(aux)
-    if abs(aux) >= 1.0:
-        aux = signal
-    return abs(pow(sma, 2.0) * (1.0 - eps) / 2.0 * acos(aux))
+def _anomaly(phi: f64, eps: f64) -> f64:
+    """The eccentric anomaly of the point at polar angle `phi` of an ellipse of ellipticity
+    `eps`, within half a turn of `phi`, so that it grows with `phi` through every turn."""
+    anomaly = atan2(sin(phi), (1.0 - eps) * cos(phi))
+    return phi + (anomaly - phi + pi) % (2.0 * pi) - pi
 
 
 class EllipseGeometry(Struct):
@@ -83,7 +82,7 @@ class EllipseGeometry(Struct):
             self.initial_polar_angle = dependent[2]
             self.initial_polar_radius = dependent[3]
 
-    def reset_sma_dependent(self: InOut[Self]) -> None:
+    def _reset_sma_dependent(self: InOut[Self]) -> None:
         """Sets what depends on `sma`, Photutils' `_reset_sma_dependent_attributes`: the area
         factor, and for `sma` above 0 the first sector's width, angle and radius."""
         dependent = _sma_dependent(self.sma, self.eps, self.astep, self.linear_growth)
@@ -94,28 +93,22 @@ class EllipseGeometry(Struct):
             self.initial_polar_radius = dependent[3]
 
     def radius(self, angle: f64) -> f64:
-        """The ellipse's radius at the polar angle `angle` from its major axis, pixels. Squares
-        are powers, as Photutils' Python floats take them; `radii` squares as NumPy's arrays
-        do, by multiplying, which can differ in the last bit."""
+        """The ellipse's radius at the polar angle `angle` from its major axis, pixels."""
         one = 1.0 - self.eps
-        across = one * cos(angle)
-        along = sin(angle)
-        return self.sma * one / sqrt(pow(across, 2.0) + pow(along, 2.0))
+        return self.sma * one / _norm(one, angle)
 
     def radii(self, angles: Array[f64, 2]) -> Array[f64, 2]:
         """`radius` at each of `angles`, as Photutils' `radius` of an array."""
         out: Array[f64, 2] = Array.zeros((angles.shape[0], angles.shape[1]))
         for i in range(angles.shape[0]):
             for j in range(angles.shape[1]):
-                out[i, j] = array_radius(self, angles[i, j])
+                out[i, j] = self.radius(angles[i, j])
         return out
 
     def bounding_ellipses(self) -> tuple[f64, f64]:
         """The semimajor axes of the inner and outer ellipses of the ring about this one, half
-        a step each way."""
-        if self.linear_growth:
-            return (self.sma - self.astep / 2.0, self.sma + self.astep / 2.0)
-        return (self.sma * (1.0 - self.astep / 2.0), self.sma * (1.0 + self.astep / 2.0))
+        a step each way; the inner one is at least 0."""
+        return ring(self.sma, self.astep, self.linear_growth)
 
     def initialize_sector_geometry(self: InOut[Self], phi: f64) -> tuple[list[f64], list[f64]]:
         """The four corners of the sector of the ring about the polar angle `phi`, as x and y
@@ -129,12 +122,12 @@ class EllipseGeometry(Struct):
         self._phi2 = phi + self.sector_angular_width / 2.0
         r3 = sma2 * one / _norm(one, self._phi2)
         r4 = sma1 * one / _norm(one, self._phi2)
-        sa1 = _area(sma1, self.eps, self._phi1, r1)
-        sa2 = _area(sma2, self.eps, self._phi1, r2)
-        sa3 = _area(sma2, self.eps, self._phi2, r3)
-        sa4 = _area(sma1, self.eps, self._phi2, r4)
-        self.sector_area = abs((sa3 - sa2) - (sa4 - sa1))
-        self.sector_angular_width = max(min(self._area_factor / (r3 - r4) / r4, PHI_MAX), PHI_MIN)
+        turned = _anomaly(self._phi2, self.eps) - _anomaly(self._phi1, self.eps)
+        self.sector_area = one * (sma2 * sma2 - sma1 * sma1) / 2.0 * turned
+        self.sector_angular_width = PHI_MAX
+        if r4 != 0.0:
+            width = self._area_factor / (r3 - r4) / r4
+            self.sector_angular_width = max(min(width, PHI_MAX), PHI_MIN)
         c1 = cos(self._phi1 + self.pa)
         c2 = cos(self._phi2 + self.pa)
         s1 = sin(self._phi1 + self.pa)
@@ -150,19 +143,18 @@ class EllipseGeometry(Struct):
     def to_polar(self, x: f64, y: f64) -> tuple[f64, f64]:
         """The radius and polar angle from the major axis, in [0, 2 pi), of the point (`x`,
         `y`), Photutils' scalar `to_polar`: the centre itself is at radius 0, angle 1."""
-        return _polar(x - self.x0, y - self.y0, self.pa, True)
+        return _polar(x - self.x0, y - self.y0, self.pa)
 
     def find_center(
-        self: InOut[Self], image: Array[f64, 2], threshold: f64 = 0.1, verbose: bool = True,
+        self: InOut[Self], image: Array[f64, 2], threshold: f64 = 1.0, verbose: bool = True,
     ) -> Raises[None, ValueError]:
         """Moves the centre to the brightest compact peak near it, Photutils' `find_center`:
-        over the 11 by 11 pixels about the centre (the image's centre when it is off the
-        image), the figure of merit of each pixel is the mean of a disc of 36 pixels about it
-        less the mean of a ring of 44 pixels, over the root of the sum of their variances; the
-        best, when above `threshold`, becomes the centre, at whole pixels. Sets
-        `centerer_threshold`. `verbose` is Photutils' and logs nothing here. `ValueError` with
-        NumPy's message where a window would leave the image, where Photutils raises
-        `MaskError`, and with Python's for a centre of NaN."""
+        for each of the 11 by 11 pixels about the centre that are on the image (about the
+        image's centre when this one is off the image), the figure of merit is the mean of the
+        image round a circle of 4 pixels less its mean round one of 8, over the root of the sum
+        of the two samples' variances; the pixel of the best, when above `threshold`, becomes
+        the centre. Sets `centerer_threshold`. `verbose` is Photutils' and logs nothing here.
+        `ValueError` with Python's message for a centre of NaN."""
         self.centerer_threshold = threshold
         found, x, y = _centre(image, self.x0, self.y0, threshold)
         if found:
@@ -183,17 +175,21 @@ class EllipseGeometry(Struct):
         return (self.sma * aux, aux - 1.0)
 
 
+def ring(sma: f64, astep: f64, linear_growth: bool) -> tuple[f64, f64]:
+    """The semimajor axes of the inner and outer edges of the ring about the ellipse of axis
+    `sma`, half a step `astep` each way; the inner one is at least 0."""
+    if linear_growth:
+        return (max(sma - astep / 2.0, 0.0), sma + astep / 2.0)
+    return (max(sma * (1.0 - astep / 2.0), 0.0), sma * (1.0 + astep / 2.0))
+
+
 def _sma_dependent(
     sma: f64, eps: f64, astep: f64, linear_growth: bool,
 ) -> tuple[f64, f64, f64, f64]:
     """The area factor, and the first sector's angular width, polar angle and radius, of the
     ellipse of semimajor axis `sma` and ellipticity `eps` with step `astep`; the last three
     mean nothing unless `sma` is above 0."""
-    sma1 = sma * (1.0 - astep / 2.0)
-    sma2 = sma * (1.0 + astep / 2.0)
-    if linear_growth:
-        sma1 = sma - astep / 2.0
-        sma2 = sma + astep / 2.0
+    sma1, sma2 = ring(sma, astep, linear_growth)
     inner_sma = min(sma2 - sma1, 3.0)
     width = PHI_MAX
     angle = 0.0
@@ -206,27 +202,21 @@ def _sma_dependent(
     return ((sma2 - sma1) * inner_sma, width, angle, radius)
 
 
-def usable(geometry: EllipseGeometry, area: bool) -> bool:
-    """Whether an ellipse can be sampled: finite, with an ellipticity of at most 1, or below 1
-    where `area` says an area integrator reads it, whose sectors have no width on a line. Past
-    1 the radius is negative and the walk round the ellipse goes backwards without end."""
+def usable(geometry: EllipseGeometry) -> bool:
+    """Whether an ellipse can be sampled: finite, with an ellipticity below 1. An ellipse of
+    ellipticity 1 is a line, and past 1 the radius is negative and the walk round the ellipse
+    would go backwards without end."""
     if not (isfinite(geometry.x0) and isfinite(geometry.y0) and isfinite(geometry.pa)):
         return False
-    if not isfinite(geometry.sma) or not isfinite(geometry.eps):
-        return False
-    return geometry.eps < 1.0 or (geometry.eps == 1.0 and not area)
+    return isfinite(geometry.sma) and isfinite(geometry.eps) and geometry.eps < 1.0
 
 
-def check_usable(geometry: EllipseGeometry, area: bool) -> Raises[None, ValueError]:
-    """`ValueError` for an ellipse that is not `usable`, where Photutils raises
-    `ZeroDivisionError` or a conversion error while sampling, or never returns."""
-    if usable(geometry, area):
+def check_usable(geometry: EllipseGeometry) -> Raises[None, ValueError]:
+    """`ValueError` for an ellipse that is not `usable`, as Photutils raises while sampling."""
+    if usable(geometry):
         return
     if isfinite(geometry.eps) and geometry.eps >= 1.0:
-        most = "at most 1"
-        if area:
-            most = "below 1 with integrmode 'mean' or 'median'"
-        raise ValueError(f"eps must be {most}, got {geometry.eps}")
+        raise ValueError(f"eps must be below 1, got {geometry.eps}")
     raise ValueError("the ellipse's x0, y0, sma, eps and pa must be finite numbers")
 
 
@@ -255,31 +245,13 @@ def _norm(one: f64, phi: f64) -> f64:
     """`sqrt((one cos phi)**2 + (sin phi)**2)`."""
     across = one * cos(phi)
     along = sin(phi)
-    return sqrt(pow(across, 2.0) + pow(along, 2.0))
+    return sqrt(across * across + along * along)
 
 
-def array_radius(geometry: EllipseGeometry, angle: f64) -> f64:
-    """`geometry.radius(angle)` as Photutils computes it for an array of angles, squaring by
-    multiplication as NumPy's arrays do."""
-    one = 1.0 - geometry.eps
-    across = one * cos(angle)
-    along = sin(angle)
-    return geometry.sma * one / sqrt(across * across + along * along)
-
-
-def array_polar(geometry: EllipseGeometry, x: f64, y: f64) -> tuple[f64, f64]:
-    """`geometry.to_polar(x, y)` as Photutils computes it for arrays of points, squaring by
-    multiplication as NumPy's arrays do."""
-    return _polar(x - geometry.x0, y - geometry.y0, geometry.pa, False)
-
-
-def _polar(x1: f64, y1: f64, pa: f64, scalar: bool) -> tuple[f64, f64]:
+def _polar(x1: f64, y1: f64, pa: f64) -> tuple[f64, f64]:
     """The radius and angle of the offset (`x1`, `y1`) from the centre, measured from the
-    position angle `pa`, as Photutils' `to_polar` computes them: squares are powers for a
-    `scalar` point, as Python floats take them, else products, as NumPy's arrays do."""
+    position angle `pa`, as Photutils' `to_polar` computes them."""
     radius = x1 * x1 + y1 * y1
-    if scalar:
-        radius = pow(x1, 2.0) + pow(y1, 2.0)
     angle = 1.0
     if radius > 0.0:
         radius = sqrt(radius)
@@ -332,23 +304,12 @@ def _centre(
     if x0 < 0.0 or x0 >= f64(columns) or y0 < 0.0 or y0 >= f64(rows):
         cx = f64(columns) / 2.0
         cy = f64(rows) / 2.0
-    best = 0.0
+    best = -inf
     best_i = 0
     best_j = 0
-    for i in range(int(cx - 5.0), int(cx + 5.0) + 1):
-        for j in range(int(cy - 5.0), int(cy + 5.0) + 1):
-            i1 = max(0, i - 8)
-            j1 = max(0, j - 8)
-            i2 = min(columns - 1, i + 8)
-            j2 = min(rows - 1, j + 8)
-            size = max(0, j2 - j1) * max(0, i2 - i1)
-            if size != 256:
-                raise ValueError(
-                    f"Mask and data not compatible: data size is {size}, mask size is 256."
-                )
-            inner_mean, inner_std = _window_stats(image, j1, i1, True)
-            outer_mean, outer_std = _window_stats(image, j1, i1, False)
-            merit = (inner_mean - outer_mean) / sqrt(pow(inner_std, 2.0) + pow(outer_std, 2.0))
+    for i in range(max(int(cx - 5.0), 0), min(int(cx + 5.0), columns - 1) + 1):
+        for j in range(max(int(cy - 5.0), 0), min(int(cy + 5.0), rows - 1) + 1):
+            merit = _merit(image, f64(i), f64(j))
             if merit > best:
                 best = merit
                 best_i = i
@@ -358,44 +319,34 @@ def _centre(
     return (False, x0, y0)
 
 
-def _window_stats(
-    image: Array[f64, 2], j1: int, i1: int, inner: bool,
-) -> tuple[f64, f64]:
-    """The mean and standard deviation of the 16 by 16 window from row `j1`, column `i1`,
-    under Photutils' inner disc or outer ring, as NumPy's masked `sum` and `std` take them:
-    the masked pixels as 0 in pairwise sums over all 256."""
-    kept: Array[f64, 1] = Array.zeros(256)
+def _merit(image: Array[f64, 2], x: f64, y: f64) -> f64:
+    """`find_center`'s figure of merit at (`x`, `y`); NaN where a circle is wholly off the image
+    or the two samples have no scatter beyond rounding."""
+    inner_mean, inner_std = _circle(image, x, y, 4.0)
+    outer_mean, outer_std = _circle(image, x, y, 8.0)
+    spread = sqrt(inner_std * inner_std + outer_std * outer_std)
+    if not spread > 8.0 * _EPSILON * max(abs(inner_mean), abs(outer_mean)):
+        return nan
+    return (inner_mean - outer_mean) / spread
+
+
+def _circle(image: Array[f64, 2], x: f64, y: f64, radius: f64) -> tuple[f64, f64]:
+    """The mean and sample standard deviation of the image read bilinearly about every pixel
+    round a circle; NaN for the mean of no reading and 0 for the scatter of one."""
     count = 0
-    for r in range(16):
-        for c in range(16):
-            if _in_window(r, c, inner):
-                kept[r * 16 + c] = image[j1 + r, i1 + c]
-                count += 1
-    mean = kept.sum() / f64(count)
-    deviations: Array[f64, 1] = Array.zeros(256)
-    for k in range(256):
-        if _in_window(k // 16, k % 16, inner):
-            deviation = kept[k] - mean
-            deviations[k] = deviation * deviation
-    return (mean, sqrt(deviations.sum() / f64(count)))
-
-
-def _in_window(r: int, c: int, inner: bool) -> bool:
-    """Whether row `r`, column `c` of the 16 by 16 window is in Photutils' `IN_MASK` disc of
-    36 pixels or, for `inner` False, its `OUT_MASK` ring of 44."""
-    if inner:
-        if r == 4 or r == 11:
-            return c == 7 or c == 8
-        if r == 5 or r == 10:
-            return 6 <= c and c <= 9
-        if 6 <= r and r <= 9:
-            return 5 <= c and c <= 10
-        return False
-    if r == 0 or r == 15:
-        return 4 <= c and c <= 11
-    if 4 <= r and r <= 11:
-        return c == 0 or c == 15
-    edge = 4 - r
-    if r > 11:
-        edge = r - 11
-    return c == edge or c == 15 - edge
+    mean = 0.0
+    squares = 0.0
+    phi = 0.05  # Photutils' first angle, half a sector
+    while phi < 0.05 + 2.0 * pi:
+        value = bilinear(image, None, radius * cos(phi) + x, radius * sin(phi) + y)
+        if not isnan(value):
+            count += 1
+            deviation = value - mean
+            mean += deviation / f64(count)
+            squares += deviation * (value - mean)
+        phi += 1.0 / radius
+    if count == 0:
+        return (nan, nan)
+    if count == 1:
+        return (mean, 0.0)
+    return (mean, sqrt(squares / f64(count - 1)))

@@ -39,7 +39,7 @@ class Built(Struct):
 
 class Wrong(Struct):
     x: float = "fast"
-    y: int = int("3")
+    y: int = int("a")
     z: int = 2
     w: int = z + 1
 "#;
@@ -68,7 +68,7 @@ error: expected `f64`, found `str`
 error: `int` can fail with `ValueError`, which is not handled here
   --> main.byn:15:14
    |
-15 |     y: int = int("3")
+15 |     y: int = int("a")
    |              ^^^^^^^^ can fail with `ValueError`
    = note: a constructor raises nothing, so a field's default cannot fail; compute the value where the struct is built and pass it
 

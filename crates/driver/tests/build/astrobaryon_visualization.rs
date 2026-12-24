@@ -162,3 +162,88 @@ fn a_flat_stretch_has_no_inverse() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Images on both sides of the size from which rows are shared among the cores, each beside its
+/// pixels sent as one line.
+const ROWS: &str = "\
+from astrobaryon.visualization import AsinhStretch, ImageNormalize, LogStretch, MinMaxInterval
+from astrobaryon.visualization import SqrtStretch
+
+
+def main() -> Raises[None, ValueError]:
+    for side in [5, 90]:
+        image: Array[f64, 2] = Array.zeros((side, side + 1))
+        line: Array[f64, 1] = Array.zeros(side * (side + 1))
+        for i in range(len(line)):
+            line[i] = float((i * 7919) % 8209) * 0.001 - 0.5
+            image[i // (side + 1), i % (side + 1)] = line[i]
+        norm = ImageNormalize(vmin=0.25, vmax=6.0, stretch=AsinhStretch())
+        clipped = ImageNormalize(vmin=0.25, vmax=6.0, stretch=LogStretch(), clip=True)
+        flat = ImageNormalize(vmin=2.0, vmax=2.0)
+        both = SqrtStretch() + MinMaxInterval()
+        stretched = AsinhStretch()(image)
+        normed, held, level, scaled = norm(image), clipped(image), flat(image), both(image)
+        one_stretched = AsinhStretch()(line)
+        one_normed, one_held = norm(line), clipped(line)
+        one_level, one_scaled = flat(line), both(line)
+        for i in range(len(line)):
+            row, column = i // (side + 1), i % (side + 1)
+            assert stretched[row, column] == one_stretched[i]
+            assert normed[row, column] == one_normed[i]
+            assert held[row, column] == one_held[i]
+            assert level[row, column] == one_level[i]
+            assert scaled[row, column] == one_scaled[i]
+        print(len(line))
+";
+
+/// An image's rows, stretched and normalized on every core, hold what its pixels give as one line,
+/// with and without clipping, with equal limits, and through an interval and a stretch together
+/// (roadmap 4.2.9.8).
+#[test]
+fn image_rows_stretch_as_one_line_does() -> io::Result<()> {
+    prints("astrobaryon-stretched-rows", ROWS, "30\n8190\n")
+}
+
+/// Images on both sides of the size from which zscale reads one where it lies, whole and with a
+/// value that is not finite, each beside its pixels sent as one line.
+const SAMPLED: &str = "\
+from math import nan
+
+from astrobaryon.visualization import AsinhStretch, ImageNormalize, ZScaleInterval
+
+
+def main() -> Raises[None, ValueError]:
+    for side in [90, 600]:
+        for broken in [False, True]:
+            image: Array[f64, 2] = Array.zeros((side, side + 7))
+            line: Array[f64, 1] = Array.zeros(side * (side + 7))
+            for i in range(len(line)):
+                line[i] = float((i * 7919) % 8209) * 0.001 - 0.5
+            if broken:
+                line[len(line) // 3] = nan
+            for i in range(len(line)):
+                image[i // (side + 7), i % (side + 7)] = line[i]
+            for samples in [1000, 4097]:
+                zscale = ZScaleInterval(n_samples=samples)
+                limits = zscale.get_limits(line)
+                assert zscale.get_limits(image) == limits
+                norm = ImageNormalize(image, interval=zscale, stretch=AsinhStretch())
+                assert norm.vmin == limits[0] and norm.vmax == limits[1]
+                later = ImageNormalize(interval=zscale, stretch=AsinhStretch())
+                scaled = later(image)
+                assert later.vmin == limits[0] and later.vmax == limits[1]
+                assert scaled[side - 1, side + 6] == norm(line)[len(line) - 1]
+            print(len(line), broken)
+";
+
+/// The zscale limits of an image are those of its pixels as one line, whether it is read where it
+/// lies or, with a value that is not finite, copied first, through the interval and through
+/// `ImageNormalize` (roadmap 4.2.14.15).
+#[test]
+fn an_image_has_the_zscale_limits_of_its_pixels() -> io::Result<()> {
+    prints(
+        "astrobaryon-zscale-image",
+        SAMPLED,
+        "8730 False\n8730 True\n364200 False\n364200 True\n",
+    )
+}

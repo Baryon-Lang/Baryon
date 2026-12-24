@@ -9,14 +9,18 @@
 //! fits an integer type at rank 0, a float at 1 and a complex number at 2, and a float literal a
 //! float at 0 and a complex number at 1. A quantity also fits a parameter in another unit of its
 //! kind, at a rank after one in exactly its unit. Of the overloads that fit, the one whose every
-//! argument's rank is no higher than another's wins; when none is, the call is ambiguous. A
+//! argument's rank is no higher than another's wins; when none is, the call is ambiguous. When
+//! nothing fits, a number literal is also taken as the number an optional holds, so `vmin=-1`
+//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A lambda fits a `Callable` of as many values as
+//! it takes, since its types come from there, and what it gives chooses between overloads that
+//! nothing else does (`lambda_overloads`). A
 //! generic overload, whose bound excludes the concrete overloads' types (point 6), is chosen
 //! when no concrete one fits. The chosen overload is then checked as an ordinary call, so
 //! every error the call has is reported against it.
 
 use super::Body;
 use super::calls::Arguments;
-use super::literal_overloads::picked_by_literal;
+use super::literal_overloads::{all_nearest, nearest, picked_by_literal};
 use super::relations::compatible;
 use crate::literals::Value;
 use database::{File, library_module};
@@ -37,6 +41,13 @@ pub(super) struct Given<'db> {
     /// The items of a tuple or list written out that holds a number literal; empty for any other
     /// argument.
     pub(super) parts: Vec<Given<'db>>,
+    /// Whether a number literal also climbs to the number an optional holds, `-1` to an
+    /// `f64 | None`; `false` until no overload fits without it (see [`Given::climbing`]).
+    pub(super) climbs: bool,
+    /// Whether it is a tuple written out in the call, whose quantities convert one by one.
+    pub(super) tuple: bool,
+    /// How many values a lambda takes; `None` for any other argument.
+    pub(super) lambda: Option<usize>,
 }
 
 /// The kind of number literal an argument is.
@@ -117,32 +128,27 @@ impl<'db> Body<'db> {
             .iter()
             .map(|&(overload, _)| !self.required_keywords(file, overload).is_empty())
             .collect();
-        let fitting: Vec<(NodeId, Vec<u8>)> = signatures
-            .iter()
-            .zip(&listed)
-            .zip(&keyed)
-            .filter(|(((_, signature), listed), keyed)| {
-                signature.type_parameters.is_empty() || lists(listed) || **keyed
-            })
-            .map(|(pair, _)| pair)
-            .filter(|((overload, signature), _)| {
-                arguments.positional.len() <= self.positional_parameters(file, *overload, signature)
-            })
-            .filter_map(|((overload, signature), listed)| {
-                self.ranks(signature, listed, &given, arguments)
-                    .map(|ranks| (*overload, ranks))
-            })
-            .collect();
-        let best: Vec<NodeId> = fitting
-            .iter()
-            .filter(|(_, ranks)| {
-                fitting
-                    .iter()
-                    .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
-            })
-            .map(|&(overload, _)| overload)
-            .collect();
-        if let [chosen] = best[..] {
+        let fit = |given: &[(Option<String>, Given<'db>)]| -> Vec<(NodeId, Vec<u8>)> {
+            signatures
+                .iter()
+                .zip(&listed)
+                .zip(&keyed)
+                .filter(|(((_, signature), listed), keyed)| {
+                    signature.type_parameters.is_empty() || lists(listed) || **keyed
+                })
+                .map(|(pair, _)| pair)
+                .filter(|((overload, signature), _)| {
+                    let taken = self.positional_parameters(file, *overload, signature);
+                    arguments.positional.len() <= taken
+                })
+                .filter_map(|((overload, signature), listed)| {
+                    self.ranks((file, signature), listed, given, arguments)
+                        .map(|ranks| (*overload, ranks))
+                })
+                .collect()
+        };
+        let mut fitting = fit(&given);
+        if let Some(chosen) = nearest(&fitting) {
             return Ok(chosen);
         }
         if fitting.is_empty() {
@@ -163,9 +169,26 @@ impl<'db> Body<'db> {
             if let [chosen] = generic[..] {
                 return Ok(chosen);
             }
+            fitting = fit(&Given::climbing(&given));
+            if let Some(chosen) = nearest(&fitting) {
+                return Ok(chosen);
+            }
+            let each = self.of_elements(&given).map(|elements| fit(&elements));
+            if let Some(chosen) = self.nearest_elementwise(file, each.unwrap_or_default()) {
+                return Ok(chosen);
+            }
         }
         if fitting.is_empty() {
             return Err(self.no_overload(node, callee, file, &signatures, &given, arguments));
+        }
+        let best = all_nearest(&fitting);
+        let tied: Vec<&(NodeId, Signature<'db>)> = signatures
+            .iter()
+            .filter(|(overload, _)| best.contains(overload))
+            .collect();
+        let parameters: Vec<_> = tied.iter().map(|(_, tied)| &tied.parameters[..]).collect();
+        if let Some(exact) = self.exact_for_lambdas(&parameters, arguments) {
+            return Ok(tied[exact].0);
         }
         let shown: Vec<String> = fitting
             .iter()
@@ -176,6 +199,40 @@ impl<'db> Body<'db> {
         Err(self
             .lowerer
             .error(node, &message, "ambiguous call", Some(&hint)))
+    }
+
+    /// The nearest of the overloads `fitting`, defined in `file`, that is `@elementwise`; `None`
+    /// when none is, or none is nearest.
+    fn nearest_elementwise(
+        &self,
+        file: File,
+        mut fitting: Vec<(NodeId, Vec<u8>)>,
+    ) -> Option<NodeId> {
+        fitting
+            .retain(|&(overload, _)| crate::elementwise::is_elementwise(self.db, file, overload));
+        nearest(&fitting)
+    }
+
+    /// The arguments `given` with the element in place of each array, by which an `@elementwise`
+    /// overload is chosen, `jv(v: f64, x: f64)` for `jv(0, xs)` (decision 0073); `None` when no
+    /// argument is an array.
+    fn of_elements(
+        &self,
+        given: &[(Option<String>, Given<'db>)],
+    ) -> Option<Vec<(Option<String>, Given<'db>)>> {
+        let arrays = given
+            .iter()
+            .any(|(_, argument)| self.is_any_array(argument.ty));
+        arrays.then(|| {
+            given
+                .iter()
+                .map(|(keyword, argument)| {
+                    let mut argument = argument.clone();
+                    argument.ty = self.element_of(argument.ty);
+                    (keyword.clone(), argument)
+                })
+                .collect()
+        })
     }
 
     /// The definition the function name `node`, read as a value, stands for: `name` itself when
@@ -326,6 +383,13 @@ impl<'db> Body<'db> {
                 },
             ) => rank == their_rank && self.unifies(*element, *theirs),
             (TypeKind::List(element), TypeKind::List(theirs)) => self.unifies(*element, *theirs),
+            (
+                TypeKind::Dict { key, value },
+                TypeKind::Dict {
+                    key: their_key,
+                    value: their_value,
+                },
+            ) => self.unifies(*key, *their_key) && self.unifies(*value, *their_value),
             _ => generic == concrete,
         }
     }
@@ -364,6 +428,13 @@ impl<'db> Body<'db> {
     /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
     /// of a type, which is an error anywhere but at a parameter that takes one.
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
+        if self.tree.kind(node) == SyntaxKind::Lambda {
+            return self.unread_lambda();
+        }
+        // `defaultdict(int)`: the empty value `int` stands for is known already.
+        if let Some(&ty) = self.checked_early.get(&node) {
+            return ty;
+        }
         match self.named_class(node) {
             Some(ty) => ty,
             None => self.expression(node, None),
@@ -378,6 +449,9 @@ impl<'db> Body<'db> {
             literal: self.literal_kind(node),
             value: crate::literals::written(self.tree, self.text, node),
             parts: self.display_parts(node, ty),
+            climbs: false,
+            tuple: self.tree.kind(node) == SyntaxKind::Tuple,
+            lambda: self.lambda_values(node),
         }
     }
 
@@ -401,12 +475,12 @@ impl<'db> Body<'db> {
     }
 
     /// The rank at which each argument, or each item of a display with a number literal in it
-    /// (the `display_overloads` module), fits its parameter of `signature`, in the order given, or
-    /// `None` when one does not fit, a keyword names no parameter, or a parameter without a
-    /// default is left out.
+    /// (the `display_overloads` module), fits its parameter of `signature`, a function of `file`,
+    /// in the order given, or `None` when one does not fit, a keyword names no parameter, or a
+    /// parameter without a default is left out.
     fn ranks(
         &self,
-        signature: &Signature<'db>,
+        (file, signature): (File, &Signature<'db>),
         listed: &[Option<Vec<Value>>],
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
@@ -431,7 +505,9 @@ impl<'db> Body<'db> {
             // A generic overload's other parameters are checked once it is chosen: literals alone
             // choose among generic overloads, which no other argument can tell apart.
             let generic = !signature.type_parameters.is_empty() && listed[index].is_none();
-            if generic {
+            if self.takes_unit_name(file, &parameters[index], argument.ty) {
+                ranks.push(0);
+            } else if generic {
                 ranks.resize(ranks.len() + argument.leaves(), 0);
             } else if let Some(listed) = &listed[index] {
                 let rank = self.rank(parameters[index].ty, Some(listed), argument)?;
@@ -466,9 +542,16 @@ impl<'db> Body<'db> {
                 .is_some_and(|value| listed.contains(value))
                 .then_some(0);
         }
+        if let Some(values) = argument.lambda {
+            return self.takes_lambda(parameter, values).then_some(0);
+        }
         let written = argument.value.is_some() || argument.literal != Literal::No;
         let primitive = match parameter.kind(self.db) {
             TypeKind::Primitive(primitive) => Some(*primitive),
+            TypeKind::Optional(held) if argument.climbs => match held.kind(self.db) {
+                TypeKind::Primitive(primitive) => Some(*primitive),
+                _ => None,
+            },
             _ => None,
         };
         // A literal's place on the ladder integer, float, complex, and the parameter's: the

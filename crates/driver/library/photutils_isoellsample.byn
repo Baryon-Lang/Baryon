@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `EllipseSample` (roadmap 4.7.13), as Photutils 3.1.1's
+"""Photutils-Baryon's `EllipseSample` (roadmap 4.7.13), as Photutils 3.2.0's
 `isophote/sample.py`: an image sampled along one ellipse, with the samples' mean and the
 intensity's gradient. Internal to the standard library: `photutils.isophote` re-exports it.
 
@@ -9,7 +9,6 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import cos, sin
 
 from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
-from photutils_isointegrate import is_area
 from photutils_isosample import Sampling, extract, fresh, sampling, update
 
 
@@ -37,12 +36,12 @@ class EllipseSample(Struct):
         geometry: EllipseGeometry | None = None, mask: Array[bool, 2] | None = None,
     ) -> Raises[None, ValueError]:
         """`image` sampled along the ellipse of semimajor axis `sma`: a copy of `geometry` with
-        that axis when given, else the ellipse about (`x0`, `y0`), the image's centre when
-        either is missing or 0 as in Photutils, of ellipticity `eps` and position angle
+        that axis when given, else the ellipse about (`x0`, `y0`), half the image's columns and
+        half its rows where missing, of ellipticity `eps` and position angle
         `position_angle` radians. `mask` marks pixels to leave out, as a masked array's mask
         does in Photutils. `ValueError` for an unknown `integrmode`, a mask of another shape,
         a `sma` that is not above 0, or an ellipse that cannot be sampled: one whose numbers
-        are not finite, or whose `eps` is above 1, or 1 with an area integrator."""
+        are not finite, or whose `eps` is 1 or more."""
         _check(image, integrmode, mask)
         if not sma > 0.0:
             raise ValueError(f"sma must be above 0, got {sma}")
@@ -55,20 +54,16 @@ class EllipseSample(Struct):
         if geometry is not None:
             copied = duplicate(geometry)
             copied.sma = sma
-            copied.reset_sma_dependent()
+            copied._reset_sma_dependent()
             self.state = sampling(copied, sclip, n_clip, integrmode)
         else:
-            cx = f64(image.shape[1]) / 2.0
-            cy = f64(image.shape[0]) / 2.0
-            if x0 is not None and y0 is not None:
-                if x0 != 0.0 and y0 != 0.0:
-                    cx = x0
-                    cy = y0
+            cx = f64(image.shape[1]) / 2.0 if x0 is None else x0
+            cy = f64(image.shape[0]) / 2.0 if y0 is None else y0
             self.state = fresh(
                 cx, cy, sma, eps, position_angle, astep, linear_growth, sclip, n_clip,
                 integrmode,
             )
-        check_usable(self.state.geometry, is_area(integrmode))
+        check_usable(self.state.geometry)
 
     def extract(self: InOut[Self]) -> Array[f64, 2]:
         """The samples, taken once: three rows, the polar angles from the major axis in
@@ -81,14 +76,12 @@ class EllipseSample(Struct):
 
     def update(self: InOut[Self], fixed_parameters: list[bool] | None = None) -> None:
         """Takes the samples if not yet taken and measures their mean and the gradient;
-        `fixed_parameters` says which of x0, y0, pa and eps a fit holds, none by default."""
-        fixed = [False, False, False, False]
-        if fixed_parameters is not None:
-            fixed = fixed_parameters.copy()
+        `fixed_parameters` says which of x0, y0, pa and eps a fit holds, those of the geometry
+        by default."""
         if self.masked:
-            update(self.state, self.image, self.mask, fixed)
+            update(self.state, self.image, self.mask, fixed_parameters)
         else:
-            update(self.state, self.image, None, fixed)
+            update(self.state, self.image, None, fixed_parameters)
 
     def coordinates(self) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """The image x and y of each sample taken."""

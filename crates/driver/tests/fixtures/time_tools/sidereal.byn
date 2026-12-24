@@ -1,0 +1,70 @@
+"""Sidereal times and Earth rotation angles at places on Earth, and times close to each other,
+printed as `AstroPy` prints them (roadmap 4.2.18.26)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, EarthLocation, Longitude
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def angles() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """Every model at places all round the Earth, for one time in each scale and for many."""
+    lons = [-179.9, -110.7, -0.001, 0.0, 14.40625, 97.3, 180.0]
+    lats = [-88.0, -29.257, 0.0, 14.5, 41.0, 63.2, 89.5]
+    means = ["IAU2006", "IAU2000", "IAU1982"]
+    apparents = ["IAU2006A", "IAU2000A", "IAU2000B", "IAU1994"]
+    for k in range(7):
+        site = EarthLocation.from_geodetic(lons[k] * u.deg, lats[k] * u.deg, 1200.0 * u.m)
+        for scale in ["utc", "ut1", "tai", "tt", "tdb", "tcg", "tcb"]:
+            t = Time(44250.3 + 2417.7183 * k, format="mjd", scale=scale)
+            for model in means:
+                print(t.sidereal_time("mean", site, model).hour)
+            for model in apparents:
+                print(t.sidereal_time("apparent", site, model).hour)
+            print(t.earth_rotation_angle(site).hour, t.earth_rotation_angle("tio").hour)
+        many = Time([43000.25 + 1700.61 * i + 0.137 * k for i in range(10)], format="mjd")
+        for value in many.sidereal_time("apparent", site).hour:
+            print(value)
+        for value in many.sidereal_time("mean", "greenwich").hour:
+            print(value)
+        for value in many.earth_rotation_angle(lons[k] * u.deg).hour:
+            print(value)
+
+
+def places() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """One place given in every way, and what is refused."""
+    t = Time("2025-01-15 08:09:05.123456")
+    print(t.sidereal_time("mean", longitude=-70.7 * u.deg).hour)
+    print(t.sidereal_time("Mean", longitude="-70.7d", model="iau2000").hour)
+    print(t.sidereal_time("mean", longitude="-70.7").hour)
+    print(t.sidereal_time("mean", longitude=Longitude(289.3, "deg")).hour)
+    print(t.sidereal_time("mean", longitude=Angle(-4.7, "hourangle")).hour)
+    print(t.sidereal_time("apparent", "greenwich"))
+    print(t.earth_rotation_angle("289.3d"))
+    for kind, model in [("true", "IAU2006"), ("mean", "IAU2006A")]:
+        try:
+            print(t.sidereal_time(kind, "greenwich", model=model))
+        except ValueError as error:
+            print(error.message)
+    try:
+        print(t.sidereal_time("mean"))
+    except ValueError as error:
+        print(error.message)
+
+
+def close() -> Raises[None, ValueError]:
+    """Which times are close to each other, and how far apart they are."""
+    t = Time("2025-01-15 08:09:05.123456")
+    times = Time([2460690.5, 2460320.25, 2455000.75, 2460320.25], format="jd")
+    print(t.isclose(t), t.isclose(t + 1.0 * u.ns), t.isclose(t + 1.0 * u.s, atol=2.0 * u.s))
+    print(t.isclose(t.tdb), t.isclose(t.tt + 1.0e-11 * u.s))
+    print(t.isclose(t - 3.0e-4 * u.d, 25.0 * u.s))
+    print(times.isclose(times[1]), times.isclose(times + 5.0 * u.s, 5.1 * u.s))
+    print(abs(times - times[1]), abs(times[2] - times[0]), abs(times[0] - times[2]))
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """The angles, the places and the times."""
+    angles()
+    places()
+    close()

@@ -74,7 +74,16 @@ typedef double pair __attribute__((vector_size(16)));
             y[4 + i] = name(c[i]); y[6 + i] = name(d[i]); \\
         } \\
     }
-EIGHT(exp) EIGHT(sin) EIGHT(cos)
+EIGHT(exp) EIGHT(log) EIGHT(log2) EIGHT(log10) EIGHT(sin) EIGHT(cos) EIGHT(asin) EIGHT(atan)
+#define EIGHT_OF_TWO(name) \\
+    void baryon_rt_##name##_f64x8(double *y, pair a, pair b, pair c, pair d, pair e, pair f, \\
+                                  pair g, pair h, int needed) { \\
+        for (int i = 0; i < 2; i++) { \\
+            y[i] = name(a[i], e[i]); y[2 + i] = name(b[i], f[i]); \\
+            y[4 + i] = name(c[i], g[i]); y[6 + i] = name(d[i], h[i]); \\
+        } \\
+    }
+EIGHT_OF_TWO(pow) EIGHT_OF_TWO(atan2) EIGHT_OF_TWO(hypot)
 struct both { double sine, cosine; };
 struct both baryon_rt_sin_and_cos_f64(double x) { return (struct both){sin(x), cos(x)}; }
 void baryon_rt_sin_and_cos_f64x8(struct both *y, pair a, pair b, pair c, pair d, int needed) {

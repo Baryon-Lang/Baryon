@@ -26,10 +26,10 @@ A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), ma
 The promise covers the names this reference describes. A name that starts with an underscore, or a
 library field, function or module that no reference page lists, may change in any release.
 
-Two parts are previews and may change in any release: the image library, and the
-[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
-of its page. The promise and its limits are
-[decision 0105](../decisions/0105-what-1-0-0-promises.md).
+Three parts are previews and may change in any release: the image library, the
+[`gpu` module](gpu.md) with the loops that run on a graphics card, and windows with their controls,
+the [`window`](window.md) and [`gui`](gui.md) modules. Each preview says so at the top of its page.
+The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
@@ -49,14 +49,15 @@ of its page. The promise and its limits are
 | --- | --- |
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
-| [Everyday built-in functions](built-in-functions.md) | `str(x)`, the text of any value; `any` and `all`; generators in `sum`, `any` and `all`; `divmod` and `pow` |
-| [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
+| [Everyday built-in functions](built-in-functions.md) | `str(x)`, the text of any value; `any` and `all`; generators, `", ".join(str(n) for n in ns)`; `divmod` and `pow` |
+| [Tuples, lists, dictionaries, sets and optional values](collection-types.md) | `tuple`, `list`, `dict`, `set` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
 | [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
 | [Indexing, length and loops on classes](class-indexing.md) | `x[i]`, `x[1:3]`, `x[i] = v`, `del x[i]`, `in`, `len` and `for` on a class through `__getitem__` and the rest: overloads by index type, `slice`, and `Borrow[T]`, which hands out the element itself |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
+| [Functions of quantities](quantity-functions.md) | `math`, `min`, `round`, `%` and the array methods on values with a unit, `q.si`, `q.cgs`, `q.decompose()`, and units written as LaTeX and Unicode |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
 | [Overloaded functions and methods](overloads.md) | Library functions, and any struct's methods and `__init__`, that share a name, picked by argument type or by a literal option |
@@ -66,6 +67,9 @@ of its page. The promise and its limits are
 | [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
+| [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
+| [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
+| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `glob` and `fnmatch`, files found by a pattern, and `heapq` and `bisect`, lists kept in order, with Python's names and answers |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
@@ -76,8 +80,10 @@ of its page. The promise and its limits are
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons that give masks, and choosing elements with a mask or positions |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var` and `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `a.tobytes()`, how `print` writes an array, the math functions, exact sums, `Array.interp` and random numbers |
-| [Random numbers](random-numbers.md) | `default_rng(seed)` with NumPy's numbers for a seed: uniform, normal, exponential and Poisson numbers, whole numbers, orders and picks; and `Philox`, one stream for each chunk of a parallel loop |
-| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
+| [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`, with NumPy's results |
+| [NumPy's functions of arrays](numpy-functions.md) | `Array.eye`, `diag`, `zeros_like`, `roll`, `gradient`, `outer`, `kron`, `bincount`, `isclose`, `sign`, `roots` and others |
+| [Random numbers](random-numbers.md) | `default_rng(seed)` with NumPy's numbers for a seed: uniform, normal, exponential and Poisson numbers, whole numbers, orders and picks; `Random(seed)` with Python's own; and `Philox`, one stream for each chunk of a parallel loop |
+| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `Array.logspace`, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
 | [Comparing missing values](missing-comparisons.md) | `bids > 2.0` on an array with missing values: a mask that is `None` where the array is, as pandas compares, combined with `&`, `\|` and `~`, and used to choose rows and elements |
@@ -89,19 +95,27 @@ of its page. The promise and its limits are
 | [DataFrames](dataframes.md) | `DataFrame[S]`: a table whose columns are arrays and whose column names the compiler checks, with pandas's names |
 | [Sorting, grouping and joining DataFrames](dataframe-operations.md) | `sort_values`, `groupby(...).agg(...)`, the inner `merge`, `drop_duplicates` and `concat`, with what each costs and where it differs from pandas |
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |
-| [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: how each type of column reads its cells, empty cells as `None`, the keywords built, the errors, and the differences from pandas |
+| [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: how each type of column reads its cells, empty cells as `None`, the keywords built, the errors, and the differences from pandas; `csv.reader`, `csv.DictReader`, `csv.writer` and `csv.DictWriter` for rows of text |
 | [Star catalogs](catalogs.md) | `Catalog` and `Catalogs` of the `astrobaryon.coordinates` module: describing a catalog file by its columns, looking names up offline in six formats, what a lookup gives, the errors and the cost |
 | [Column maps for the big catalogs](catalog-maps.md) | How to write a `Catalog` map for any catalog file, and the maps and download pages for Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the Yale Bright Star Catalogue and OpenNGC |
 | [Angles and places on Earth](angles-and-locations.md) | `Angle`, `Longitude`, `Latitude` and `EarthLocation` of the `astrobaryon.coordinates` module: angles from text, numbers and quantities, written as AstroPy writes them, wrapping, geodetic and geocentric places on three ellipsoids, and the built-in observatory list with each site's source |
+| [What sky positions, angles and times print](printing-sky-values.md) | The text `print` and f-strings write for a `SkyCoord`, an `Angle`, a `Time`, a `Distance` and an `EarthLocation`, AstroPy's, and the few places it differs |
 | [Positions on the sky](sky-coordinates.md) | `SkyCoord` and the frames `ICRS`, `FK5`, `Galactic` and `BarycentricMeanEcliptic` of the `astrobaryon.coordinates` module: positions from quantities, angles or sexagesimal text, with a distance, proper motion and radial velocity, transformed between frames and into `AltAz` at a place and time with refraction and airmass, separations, position angles and space motion, AstroPy's to the last bit |
-| [More sky frames](sky-frames.md) | `FK4` and `FK4NoETerms` with their E-terms and time of observation, `Supergalactic`, `BarycentricTrueEcliptic`, `HCRS`, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and `Galactocentric` for `SkyCoord`, the path AstroPy takes between frames and the attributes it gives each, AstroPy's to the last bit |
+| [More sky frames](sky-frames.md) | `FK4` and `FK4NoETerms` with their E-terms and time of observation, `Supergalactic`, `BarycentricTrueEcliptic`, `HCRS`, the heliocentric and geocentric ecliptics, `PrecessedGeocentric`, `Galactocentric` and the standards of rest `LSRK`, `LSRD`, `LSR` and `GalacticLSR` for `SkyCoord`, proper motions and radial velocities in the fixed frames, the path AstroPy takes between frames and the attributes it gives each, AstroPy's to the last bit |
+| [Velocities of stars](sky-velocities.md) | Proper motions and radial velocities in every fixed frame and in the Galaxy, `v_x`, `v_y` and `v_z`, and `radial_velocity_correction` for the telescope's motion, one or many, as AstroPy names them |
 | [The Sun, the Moon and the planets](sky-bodies.md) | `get_body` and `get_sun`, where a body is seen from the Earth's centre or a place on it, and `get_body_barycentric` and `get_body_barycentric_posvel`, where it is and how fast it moves |
 | [Many positions on the sky](sky-coordinate-arrays.md) | `SkyCoord` holding an array of positions, `SkyCoord[Array[f64, 1]]`: made from arrays by the same keywords as one position, read as `Longitude` and `Latitude` arrays, and transformed into every frame one position takes, in parallel, each element with one position's bits |
 | [Faster transforms at many times](sky-interpolation.md) | `erfa_astrom=ErfaAstromInterpolator(300 * u.s)` on `SkyCoord.transform_to`: what it saves when every row has its own time, how far it moves stars, the Moon and satellites, and the paths it refuses |
 | [Matching catalogs](sky-matching.md) | `match_to_catalog_sky` and `search_around_sky` of `SkyCoord` arrays and AstroPy's functions of those names: each position's nearest catalog position, or every pair within an angle, on a k-d tree searched in parallel, AstroPy's to the last bit |
 | [Angles and points on the sky](sky-functions.md) | `angular_separation`, `position_angle`, `offset_by`, `get_constellation`, `cartesian_to_spherical`, `spherical_to_cartesian`, `rotation_matrix`, `golden_spiral_grid` and matching in space with `match_to_catalog_3d` and `search_around_3d`, as AstroPy names them and to its last bit |
+| [Hour angles and pointing directions](sky-pointing.md) | `HADec`, the frame an equatorial mount points by, and `SkyCoord` made from azimuth and altitude or hour angle and declination, one or many, as AstroPy names them and to its last bit |
+| [Apparent places and satellites](sky-of-date.md) | `TETE`, the apparent right ascension and declination of almanacs, `TEME`, the frame of satellite orbits, and `SkyCoord` made in any frame of a time from angles or from x, y and z, one or many, as AstroPy names them |
 | [Offsets from a target](sky-offsets.md) | `SkyOffsetFrame`, `skyoffset_frame`, `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`: a frame centered on a target, for finder charts, dithers and slits, as AstroPy names them and to its last bit |
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
+| [Five AstroPy data programs in Baryon](astropy-data-programs.md) | Stacking images, editing headers, fitting a spectral line, a cutout and a periodogram, in both languages, line by line |
+| [The Learn AstroPy tutorials in Baryon](astropy-tutorials.md) | How far each tutorial of learn.astropy.org goes, and four whole programs in both languages: a header, fits, a spectrum from picture to speed, and distance against redshift |
+| [Changing a FITS file in place](fits-updates.md) | `fits.open(name, mode="update")`, `hdul.flush()` and `hdul.close()`: how changes are saved, and what a crash or a full disk leaves |
+| [Comparing FITS files](fits-compare.md) | `fits.FITSDiff`, `HDUDiff`, `HeaderDiff` and `printdiff`: what differs between two FITS files, HDUs or headers, with AstroPy's reports |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
 | [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units, of times and of positions in a `DataFrame`, `Table.read` and `Table.write` of ECSV, FITS, VOTable, IPAC, CDS, MRT and fixed-width files, `Table.info` for a file whose columns are not known, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
@@ -115,6 +129,7 @@ of its page. The promise and its limits are
 
 | Chapter | What it defines |
 | --- | --- |
+| [Banded matrices and vibrations](banded-matrices.md) | `linalg.solve_banded`, `linalg.eigh_tridiagonal` and `linalg.eigh(a, b)`, for equations on a grid and the frequencies of masses and springs, with SciPy's names |
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Cosine transforms, lengths and shifts](fourier-transforms.md) | `dct`, `dst` and their inverses, `norm=` and `n=` of a transform, `fftshift` and `next_fast_len`, with the names of `scipy.fft` |
 | [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and six more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |
@@ -144,10 +159,15 @@ of its page. The promise and its limits are
 | [Times and intervals](astrobaryon-time.md) | AstroBaryon's `Time` and `TimeDelta`: ISO, ISOT, JD and MJD in, UTC, TAI, TT, TDB, TCG and TCB out, arithmetic and comparisons across leap seconds, AstroPy's bits, and what differs from AstroPy |
 | [Time series](astrobaryon-timeseries.md) | `astrobaryon.timeseries`: `TimeSeries.read` of a TESS or Kepler light curve into a `DataFrame` with a column of times, and `fold` and `aggregate_downsample` as functions on times and arrays, AstroPy's bits, and what differs from AstroPy |
 | [AstroPy's constants](astrobaryon-constants.md) | `astrobaryon.constants`: every constant `astropy.constants` gives, `const.G`, `const.c`, `const.M_sun`, as quantities with AstroPy's values, and what is not in it yet |
+| [Three AstroPy table programs](astropy-table-programs.md) | Whole programs with AstroPy and with Baryon, side by side, that print the same text: a VizieR catalog cleaned and matched to Gaia, an observing log grouped by night, and a table with times and positions kept in ECSV, FITS and VOTable |
 | [Moving from AstroPy](astropy-transition.md) | The transition guide: the ten changes every AstroPy user meets, the AstroPy user's table for each subpackage, and the side-by-side programs |
+| [Five AstroPy programs in Baryon](astropy-programs.md) | An observing plan, proper motions, a catalog match, a light curve and image cutouts as AstroPy's users write them, beside the Baryon programs that print the same, with every line that changes and why |
+| [Reducing a night of frames, in Python and in Baryon](ccd-reduction-guide.md) | The two reductions of AstroPy's CCD Data Reduction Guide side by side, from raw files to a finished frame, how to go through a folder of frames, and every line that reads differently |
 | [AstroPy coverage](astropy-coverage.md) | Every public name of the AstroPy 8.0.3 subpackages AstroBaryon has started and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md) | The coverage list's second part: `astropy.stats`, `astropy.time`, `astropy.timeseries`, `astropy.units`, `astropy.utils.iers`, `astropy.visualization` and `astropy.wcs` |
+| [AstroPy coverage: table](astropy-coverage-table.md) | The coverage list's third part: `astropy.table`, whose abilities a `DataFrame` has mostly under pandas's names |
 | [AstroPy's units](astrobaryon-units.md) | `astrobaryon.units`: every unit `astropy.units` names, `u.Mpc`, `u.solMass`, `u.mJy`, with AstroPy's names and conversion factors, and what is not in it yet |
+| [The names of AstroPy's units](astrobaryon-units-names.md) | Every name of `astrobaryon.units`: 113 units, their other names, the prefixes each takes, and what each is in AstroPy's irreducible units |
 | [Sigma clipping and robust statistics](astrobaryon-stats.md) | `astrobaryon.stats`: `sigma_clip`, `SigmaClip`, `sigma_clipped_stats`, `mad_std` and the biweight statistics, with AstroPy's bits, the two ways AstroPy clips, and what differs from AstroPy |
 | [Box least-squares periodograms](astrobaryon-bls.md) | `astrobaryon.timeseries`: `BoxLeastSquares`, the transit search by AstroPy's fast and slow methods, with the transit statistics, and what differs from AstroPy |
 | [Lomb-Scargle periodograms](astrobaryon-lombscargle.md) | `astrobaryon.timeseries`: `LombScargle` with AstroPy's seven methods, every normalization, the best-fit model and the false-alarm probability of a peak, `LombScargleMultiband` for several filters, and what differs from AstroPy |
@@ -156,16 +176,15 @@ of its page. The promise and its limits are
 | [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) | `astrobaryon.stats`: the Akaike and Bayesian information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`, the biweight covariance and correlation, the exposure of folded phases, and `RipleysKEstimator`, and what differs from AstroPy |
 | [Convolution with kernels](astrobaryon-convolution.md) | `astrobaryon.convolution`: `convolve` of lines and images with its boundaries and NaN interpolation, the Gaussian, box, top-hat and custom kernels, with AstroPy's bits, and what differs from AstroPy |
 | [Models](astrobaryon-modeling.md) | `astrobaryon.modeling.models`: over fifty of AstroPy's models, from `Gaussian1D` and `Sersic2D` to polynomials, waves and disks, with named parameters, `fixed` and bounds, called on points, lines and grids, `evaluate` and `fit_deriv` with AstroPy's bits, and what differs from AstroPy |
-| [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter`, `TRFLSQFitter`, `LinearLSQFitter` and `SimplexLSQFitter` with `fixed` and bounds, on lines and grids, fits that drop outliers, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
+| [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter`, `TRFLSQFitter`, `LinearLSQFitter`, `SimplexLSQFitter`, `DogBoxLSQFitter` and `LMLSQFitter` with `fixed` and bounds, on lines and grids, fits that drop outliers, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
 | [Cosmology](astrobaryon-cosmology.md) | `astrobaryon.cosmology`: AstroPy's FLRW models and built-in sets such as `Planck18()`, distances, ages, volumes and densities as quantities, arrays of redshifts, `z_at_value`, AstroPy's bits, and what differs from AstroPy |
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |
-| [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, and what differs from AstroPy |
 | [Image cutouts and containers](astrobaryon-nddata.md) | `astrobaryon.nddata`: AstroPy's `Cutout2D`, `extract_array` and `overlap_slices`, `NDData` and `CCDData`, arithmetic with uncertainties, blocks of pixels, data quality flags, and what differs from AstroPy |
 | [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, colour images with `make_lupton_rgb`, histograms with fitted bins, and what differs from AstroPy |
-| [Image cutouts and containers](astrobaryon-nddata.md) | `astrobaryon.nddata`: AstroPy's `Cutout2D`, `extract_array` and `overlap_slices`, `NDData` and `CCDData`, arithmetic with uncertainties, and what differs from AstroPy |
 | [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, and catalog positions on it, and what differs from AstroPy |
 | [Fundamental astronomy](erfa.md) | `erfa`: ERFA's time scales, calendars, Earth rotation, precession, nutation and astrometry, with `pyerfa`'s names and bits, `ErfaError`, and its limits |
 | [More of ERFA](erfa-further-routines.md) | The `erfa` routines the AstroBaryon prototype does not call: gnomonic projections, horizon coordinates and the parallactic angle, Galactic, FK4, FK5 and Hipparcos frames, long-term precession over ±200,000 years, the IAU 1976 and 1980 precession, nutation and sidereal time, the IAU 2000 and 2006 matrices and the abridged nutation 2000B, the CIO locator, sidereal time and celestial-to-terrestrial matrices of IAU 2000 and 2006, star places in one call, light deflection by several bodies, ecliptic coordinates, sexagesimal angles, rounded calendar dates, approximate planet positions, and the remaining vector and pv-vector helpers, with ERFA's names |
+| [Reducing camera frames](ccdproc.md) | `ccdproc`: overscan, trimming, bias, dark, flat, gain and uncertainty, many frames combined to one, cosmic rays and bad pixels, with ccdproc's names and numbers, and what differs |
 | [Photutils' aperture photometry](photutils-aperture.md) | `photutils.aperture` of Photutils-Baryon: circular, elliptical and rectangular apertures and annuli, their masks and bounding boxes, and `aperture_photometry` with errors and masks, Photutils' pixel conventions, and what differs from Photutils |
 | [Photutils' aperture statistics](photutils-aperture-stats.md) | `ApertureStats` of Photutils-Baryon: the sum, value statistics, centroid, moments and shape of the pixels in each aperture, sigma clipped and with a local background, its quality flags, and what is not built yet |
 | [Photutils' polygon apertures](photutils-polygon-apertures.md) | `PolygonAperture` of Photutils-Baryon: apertures given by their corners, their area and perimeter, and how their pixels are weighed |
@@ -184,7 +203,9 @@ of its page. The promise and its limits are
 | [Photutils' segmentation](photutils-segmentation.md) | `photutils.segmentation`: `detect_threshold`, `detect_sources`, `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`, with Photutils' results and errors, and what differs from Photutils |
 | [Photutils' centroids](photutils-centroids.md) | `photutils.centroids`: `centroid_com`, `centroid_quadratic`, `centroid_1dg`, `centroid_2dg`, `centroid_symmetry` and `centroid_sources`, which to use, with Photutils' results and errors, and what differs from Photutils |
 | [Photutils' peak and star finding](photutils-detection.md) | `photutils.detection` of Photutils-Baryon: `find_peaks` and the `DAOStarFinder`, `IRAFStarFinder` and `StarFinder` star finders, how they find and measure, their cost, and what differs from Photutils |
+| [How Photutils' classes print](photutils-printing.md) | What `print` writes for apertures, segmentation images, catalogs, finders, profiles and PSF models, Photutils' text, and the lines that differ |
 | [Photutils-Baryon coverage](photutils-coverage.md) | Every public name of Photutils 3.1.1 and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
+| [Photutils' user guide, in Baryon](photutils-user-guide.md) | Every code example of Photutils' user guide run in both languages: how close the numbers are, the lines that read differently, and the examples left out and why |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead and L-BFGS-B, `curve_fit` and `least_squares` by TRF and Levenberg-Marquardt |
 | [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients, Newton-CG and, with constraints, SLSQP, `nnls`, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |
 | [Linear programs](optimize-programs.md) | `linprog` and `milp`: the least cost under limits that are sums, with whole numbers where you ask for them, their speed, and what differs from SciPy |
@@ -198,6 +219,7 @@ of its page. The promise and its limits are
 | [Files and processes](files-and-processes.md) | Command-line arguments, the exit status and environment variables: `sys` and `os` |
 | [Command-line tools](command-line-tools.md) | `argparse.parse_args` and options structs: a struct naming `Fields` read from the command line, with Python's help and errors, and the class functions `fields()`, `from_texts()` and `docstring()` |
 | [The `subprocess` module](subprocess.md) | `subprocess.run`: running another program, its input, what it prints and its exit status |
+| [Dates and times](datetime.md) | `date`, `time`, `datetime`, `timedelta` and `timezone`, read and written in any form, and when to use `astrobaryon.time` instead |
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
@@ -217,10 +239,15 @@ of its page. The promise and its limits are
 | [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |
 | [Image resources](image-resources.md) | The `images.resources` module: palettes, gradients, patterns and brushes read from GIMP's files |
 | [Images](images.md) | The `images` module: PNG, JPEG and TIFF files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
+| [Pillow's filters and tools](image-pillow.md) | The `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance`, `images.ImageChops` and `images.ImageStat` modules, under Pillow's names and with its results |
+| [Finding and measuring things in pictures](image-analysis.md) | The `images.analysis` module: scikit-image's thresholds, edges, labels, watershed, peaks, corners, contours, measurements, resizing and noise, under its names, and where each of its import lines went |
 | [Moving pictures](image-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
 | [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |
 | [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
+| [Laying plots out](plot-layout.md) | Axes that share a range, a plot over its residuals, units of one length, steps, bands and lines, and legends with a title and columns |
+| [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh` and arrows with `quiver`, over 1-D axes or a grid, and their colorbars |
+| [Second axes](plot-second-axes.md) | A second x or y axis on a plot with `ax.twiny(top)` and `ax.twinx(right)`, what the two axes share, and how they differ from matplotlib's |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [The files under `byplot`](plotting-internals.md) | For those working on the library: the internal files that draw a plot, and what each function does |
@@ -228,7 +255,7 @@ of its page. The promise and its limits are
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
 | [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
 | [Regular expressions](regular-expressions.md) | The `re` module: finding, replacing and splitting text by patterns, with Python's names, syntax and matches, the few differences from Python, and what a search costs |
-| [Digests](hashlib.md) | The `hashlib` module: `sha1`, `sha256` and `sha512`, with `update`, `digest`, `hexdigest` and `copy`, on byte arrays, with Python's digests |
+| [Digests](hashlib.md) | The `hashlib` module: `md5`, `sha1`, `sha256` and `sha512`, with `update`, `digest`, `hexdigest` and `copy`, on byte arrays, with Python's digests |
 | [XML](xml.md) | The `xml.etree.ElementTree` module: `fromstring`, `parse`, `iterparse` and `tostring`, elements with their attributes, text and children, namespaces, and the limits that protect a program from crafted files |
 
 ### Astronomy
@@ -281,5 +308,5 @@ reference leaves the feature out.
 
 These are planned and will get their sections as the work that needs them starts: column-major
 array layout ([decision 0008](../decisions/0008-row-major-arrays.md) promises an opt-in), the
-`stencil` loop form, `with fastmath:`, closures, generators as values, `set` and its comprehensions,
-and the full method lists of the standard library types.
+`stencil` loop form, `with fastmath:`, closures, generators as values, and the full method lists of the
+standard library types.

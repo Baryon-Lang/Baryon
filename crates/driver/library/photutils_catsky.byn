@@ -11,9 +11,11 @@ north variances there, as Photutils' `_sky_err_from_cov`.
 
 from math import sqrt
 
+from astrobaryon.units import deg as _deg
 from coordinates_frames import ICRS
 from coordinates_sky import SkyCoord
 
+from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 from photutils_catwin import Centred
 from photutils_to_sky import sky_positions
@@ -74,34 +76,31 @@ def copied_sky(sky: CatalogSky | None) -> CatalogSky | None:
     )
 
 
-def sky_part(sky: CatalogSky | None, which: int) -> list[SkyCoord] | None:
-    """One list of positions of `sky`: 0 to 2 the centroid, windowed and quadratic centroids,
+def sky_part(sky: CatalogSky | None, which: int) -> SkyCoord[Array[f64, 1]] | None:
+    """One set of positions of `sky`: 0 to 2 the centroid, windowed and quadratic centroids,
     3 to 6 the corners `ll`, `ul`, `lr` and `ur`; `None` without a system."""
     if sky is None:
         return None
     if which == 0:
-        return sky.centroid.copy()
+        return gathered(sky.centroid)
     if which == 1:
-        return sky.centroid_win.copy()
+        return gathered(sky.centroid_win)
     if which == 2:
-        return sky.centroid_quad.copy()
+        return gathered(sky.centroid_quad)
     if which == 3:
-        return sky.bbox_ll.copy()
+        return gathered(sky.bbox_ll)
     if which == 4:
-        return sky.bbox_ul.copy()
+        return gathered(sky.bbox_ul)
     if which == 5:
-        return sky.bbox_lr.copy()
-    return sky.bbox_ur.copy()
+        return gathered(sky.bbox_lr)
+    return gathered(sky.bbox_ur)
 
 
-def sky_icrs(sky: CatalogSky | None) -> list[SkyCoord] | None:
+def sky_icrs(sky: CatalogSky | None) -> SkyCoord[Array[f64, 1]] | None:
     """The centroids of `sky` in ICRS, or `None`."""
     if sky is None:
         return None
-    out: list[SkyCoord] = []
-    for position in sky.centroid:
-        out.append(position.transform_to(ICRS()))
-    return out
+    return gathered(sky.centroid).transform_to(ICRS())
 
 
 def sky_error_pairs(sky: CatalogSky | None, which: int) -> Array[f64, 2] | None:
@@ -126,11 +125,11 @@ def sky_error_column(sky: CatalogSky | None, which: int, axis: int) -> Array[f64
     return found
 
 
-def sky_angles(sky: CatalogSky | None) -> Array[f64, 1] | None:
+def sky_angles(sky: CatalogSky | None) -> Quantity[Array[f64, 1], _deg] | None:
     """The orientations on the sky of `sky`, or `None`."""
     if sky is None:
         return None
-    return sky.orientation.copy()
+    return sky.orientation.copy() * _deg
 
 
 def _errors(sky: Array[f64, 3]) -> Array[f64, 2]:

@@ -15,10 +15,12 @@ from astrobaryon.units import deg as _deg
 from coordinates_sky import SkyCoord
 from ndimage_measure import ObjectSlice
 
-from astrobaryon_nddata_utils import extracted, overlap_slices
+from astrobaryon_nddata_utils import OverlapErrors, extracted, overlap_slices
 from astrobaryon_wcs_convert import skycoord_to_pixel
+from astrobaryon_wcs_prm import copied
 from astrobaryon_wcs_scales import proj_plane_pixel_scales
-from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_sip import moved_sip
+from astrobaryon_wcs_tables import moved_tables
 from astrobaryon_wcs_solve import NoConvergence
 from astrobaryon_wcs_wcs import WCS
 
@@ -57,14 +59,14 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: tuple[f64, f64], size: f64,
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError]:
+    ) -> Raises[None, OverlapErrors]:
         """The square cutout of `data` with sides of `size` pixels about `position`, `(x, y)`.
         In `"trim"` mode a cutout that leaves the image is cut to it; in `"partial"` mode it
         keeps its shape, with `fill_value` outside the image; in `"strict"` mode it must lie
         wholly inside. `copy` is accepted for AstroPy's sake: the cutout is always a copy.
-        Raises `ValueError` with AstroPy's messages for no overlap, a partial one in
-        `"strict"` mode, another mode or a position that is not finite. Cost: a copy of the
-        cutout's pixels."""
+        Raises `NoOverlapError` for no overlap, `PartialOverlapError` for a partial one in
+        `"strict"` mode, and `ValueError` with AstroPy's message for another mode or a position
+        that is not finite. Cost: a copy of the cutout's pixels."""
         side = pixels(size)
         placed = place(data, position, (side, side), mode)
         self.data = cut(data, placed, mode, fill_value)
@@ -74,7 +76,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: tuple[f64, f64], size: tuple[f64, f64],
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError]:
+    ) -> Raises[None, OverlapErrors]:
         """The cutout of `size` pixels, `(rows, columns)`, rounded half to even."""
         placed = place(data, position, (pixels(size[0]), pixels(size[1])), mode)
         self.data = cut(data, placed, mode, fill_value)
@@ -84,7 +86,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: tuple[f64, f64], size: tuple[int, int],
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError]:
+    ) -> Raises[None, OverlapErrors]:
         """The cutout of `size` pixels, `(rows, columns)`."""
         placed = place(data, position, size, mode)
         self.data = cut(data, placed, mode, fill_value)
@@ -94,7 +96,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: tuple[f64, f64], size: Quantity[_deg],
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError]:
+    ) -> Raises[None, OverlapErrors]:
         """The square cutout with sides of the angle `size`, through `wcs`'s pixel scales.
         Raises AstroPy's `ValueError` without `wcs`."""
         placed = place(data, position, angle_shape(size, size, wcs), mode)
@@ -106,7 +108,7 @@ class Cutout2D(Struct):
         self, data: Array[f64, 2], position: tuple[f64, f64],
         size: tuple[Quantity[_deg], Quantity[_deg]], wcs: WCS | None = None,
         mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError]:
+    ) -> Raises[None, OverlapErrors]:
         """The cutout of the angles `size`, `(rows, columns)`, through `wcs`'s pixel scales."""
         placed = place(data, position, angle_shape(size[0], size[1], wcs), mode)
         self.data = cut(data, placed, mode, fill_value)
@@ -116,7 +118,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: SkyCoord, size: f64, wcs: WCS | None = None,
         mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError | NoConvergence]:
+    ) -> Raises[None, OverlapErrors | NoConvergence]:
         """The square cutout about the sky position `position`, its pixel through `wcs` with
         the distortion. Raises AstroPy's `ValueError` without `wcs`."""
         side = pixels(size)
@@ -128,7 +130,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: SkyCoord, size: tuple[f64, f64],
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError | NoConvergence]:
+    ) -> Raises[None, OverlapErrors | NoConvergence]:
         """The cutout of `size` pixels about the sky position `position`."""
         shape = (pixels(size[0]), pixels(size[1]))
         placed = place(data, sky_pixel(position, wcs), shape, mode)
@@ -139,7 +141,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: SkyCoord, size: tuple[int, int],
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError | NoConvergence]:
+    ) -> Raises[None, OverlapErrors | NoConvergence]:
         """The cutout of `size` pixels about the sky position `position`."""
         placed = place(data, sky_pixel(position, wcs), size, mode)
         self.data = cut(data, placed, mode, fill_value)
@@ -149,7 +151,7 @@ class Cutout2D(Struct):
     def __init__(
         self, data: Array[f64, 2], position: SkyCoord, size: Quantity[_deg],
         wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError | NoConvergence]:
+    ) -> Raises[None, OverlapErrors | NoConvergence]:
         """The square cutout of the angle `size` about the sky position `position`."""
         placed = place(data, sky_pixel(position, wcs), angle_shape(size, size, wcs), mode)
         self.data = cut(data, placed, mode, fill_value)
@@ -160,7 +162,7 @@ class Cutout2D(Struct):
         self, data: Array[f64, 2], position: SkyCoord,
         size: tuple[Quantity[_deg], Quantity[_deg]], wcs: WCS | None = None,
         mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
-    ) -> Raises[None, ValueError | NoConvergence]:
+    ) -> Raises[None, OverlapErrors | NoConvergence]:
         """The cutout of the angles `size` about the sky position `position`."""
         shape = angle_shape(size[0], size[1], wcs)
         placed = place(data, sky_pixel(position, wcs), shape, mode)
@@ -337,7 +339,7 @@ def sky_pixel(
 
 def place(
     data: Array[f64, 2], position: tuple[f64, f64], shape: tuple[int, int], mode: str,
-) -> Raises[Placed, ValueError]:
+) -> Raises[Placed, OverlapErrors]:
     """Where a cutout of `shape` about `position`, `(x, y)`, lies on `data`."""
     yx = (position[1], position[0])
     image = (data.shape[0], data.shape[1])
@@ -356,7 +358,7 @@ def place(
 
 def cut(
     data: Array[f64, 2], placed: Placed, mode: str, fill_value: f64,
-) -> Raises[Array[f64, 2], ValueError]:
+) -> Raises[Array[f64, 2], OverlapErrors]:
     """The cutout's pixels: `extract_array`'s."""
     yx = (placed.input_position_original[1], placed.input_position_original[0])
     out, _ = extracted(data, placed.shape_input, yx, mode, fill_value)
@@ -381,32 +383,12 @@ def moved_wcs(wcs: WCS, x: f64, y: f64) -> Raises[WCS, ValueError]:
     """A copy of `wcs` with its reference pixel, and the distortion's, moved back by `x` and
     `y` pixels, and no `pixel_shape`: `moved_wcs(wcs, 0.0, 0.0)` is a plain copy."""
     out = WCS(naxis=wcs.wcs.naxis)
-    out.wcs.crpix = wcs.wcs.crpix.copy()
+    out.wcs = copied(wcs.wcs)
     out.wcs.crpix[0] = out.wcs.crpix[0] - x
     out.wcs.crpix[1] = out.wcs.crpix[1] - y
-    out.wcs.cdelt = wcs.wcs.cdelt.copy()
-    out.wcs.crval = wcs.wcs.crval.copy()
-    out.wcs.ctype = wcs.wcs.ctype.copy()
-    out.wcs.cunit = wcs.wcs.cunit.copy()
-    out.wcs.pc = wcs.wcs.pc.copy()
-    out.wcs.cd = wcs.wcs.cd.copy()
-    out.wcs.lonpole = wcs.wcs.lonpole
-    out.wcs.latpole = wcs.wcs.latpole
-    out.wcs.radesys = wcs.wcs.radesys.copy()
-    out.wcs.equinox = wcs.wcs.equinox
-    out.wcs.pv = wcs.wcs.pv.copy()
     out.sip = moved_sip(wcs.sip, x, y)
+    out._tables = moved_tables(wcs._tables, x, y)
     return out
-
-
-def moved_sip(sip: Sip | None, x: f64, y: f64) -> Raises[Sip | None, ValueError]:
-    """A copy of `sip` with its reference pixel moved back by `x` and `y`, or None."""
-    if sip is None:
-        return None
-    crpix = sip.crpix.copy()
-    crpix[0] = crpix[0] - x
-    crpix[1] = crpix[1] - y
-    return Sip(sip.a, sip.b, sip.ap, sip.bp, crpix)
 
 
 def centre(slices: ObjectSlice) -> tuple[f64, f64]:

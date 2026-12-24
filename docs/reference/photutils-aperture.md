@@ -44,6 +44,7 @@ all fourteen shapes, on pixels and on the sky. A place past the ends panics, as 
 | --- | --- |
 | `CircularAperture(positions, r)` | Circles of radius `r` pixels about each row `(x, y)` of `positions`, an `N` by 2 `Array[f64, 2]` |
 | `CircularAperture((x, y), r)` | One circle; `(30, 40)` as well as `(30.0, 40.0)` |
+| `CircularAperture(xycen, r)` | One circle about the two numbers of an array, as [`centroid_2dg`](photutils-centroids.md) gives; every aperture here takes one |
 | `CircularAperture([(x1, y1), (x2, y2)], r)` | Circles about a list of positions, as every aperture here takes; write the numbers as floats, `30.0` |
 | `aperture.positions` | The positions, `N` by 2 |
 | `aperture.r` | The radius |
@@ -95,12 +96,14 @@ area only when the ring lies wholly on the image and nothing in it is masked.
 | --- | --- |
 | `EllipticalAperture(positions, a, b, theta=0.0)` | Ellipses of semi-axes `a` (along `x` before turning) and `b`, turned `theta` radians counterclockwise, about each position; `(x, y)` for one |
 | `EllipticalAnnulus(positions, a_in, a_out, b_out, b_in=None, theta=0.0)` | Rings between the ellipse `a_in` by `b_in` and the ellipse `a_out` by `b_out`, turned `theta` radians; without `b_in`, the inner ellipse has the outer's shape, `b_in = b_out * a_in / a_out` |
-| `.a`, `.b`, `.a_in`, `.a_out`, `.b_in`, `.b_out`, `.theta` | The sizes and the angle |
+| `.a`, `.b`, `.a_in`, `.a_out`, `.b_in`, `.b_out`, `.theta` | The sizes, and the angle as a `Quantity` in `rad` |
 | `.area` | `pi * a * b`, or `pi * (a_out * b_out - a_in * b_in)` |
 
 They raise `ValueError` with Photutils' messages for an axis that is not above zero, an outer
 axis not above its inner one, or a bad position. `theta` is a plain number of radians, or an angle
-with a unit, such as `theta=30.0 * u.deg`; the field `.theta` holds radians either way. An annulus
+with a unit, such as `theta=30.0 * u.deg`; the field `.theta` is an angle in
+`rad` either way, which goes as it is into another aperture or a
+[Gaussian PSF](photutils-psf.md). An annulus
 takes an angle with a unit by its name only.
 
 An ellipse's pixel fractions follow Photutils' method: each pixel is mapped into the frame where
@@ -113,7 +116,7 @@ circle is found from where its sides cross it.
 | --- | --- |
 | `RectangularAperture(positions, w, h, theta=0.0)` | Rectangles `w` (along `x` before turning) by `h` pixels, turned `theta` radians counterclockwise about their centres, centred on each position; `(x, y)` for one |
 | `RectangularAnnulus(positions, w_in, w_out, h_out, h_in=None, theta=0.0)` | Frames between the `w_in` by `h_in` rectangle and the `w_out` by `h_out` one; without `h_in`, the inner rectangle has the outer's shape, `h_in = w_in * h_out / w_out` |
-| `.w`, `.h`, `.w_in`, `.w_out`, `.h_in`, `.h_out`, `.theta` | The sizes and the angle |
+| `.w`, `.h`, `.w_in`, `.w_out`, `.h_in`, `.h_out`, `.theta` | The sizes, and the angle as a `Quantity` in `rad` |
 | `.area` | `w * h`, or `w_out * h_out - w_in * h_in` |
 
 They raise `ValueError` with Photutils' messages for a side that is not above zero, an outer side
@@ -223,23 +226,22 @@ pixel counts by the fraction of it the aperture covers, found by `method`:
 source of noise, the sources' own Poisson noise too. `mask` is an `Array[bool, 2]` of `data`'s
 shape; pixels marked `True` are left out of the sums.
 
-It returns a `PhotometryTable`, one entry per position:
+It returns a [data frame](dataframes.md) of `ApertureRow`s, one per position, so
+`table["aperture_sum"]` and `table.aperture_sum` are a column, `print(table)` shows it, and
+`table.assign(flux=...)` adds one:
 
-| Field | Holds |
+| Column | Holds |
 | --- | --- |
-| `id` | `1, 2, 3, ...`, `Array[int, 1]` |
+| `id` | `1, 2, 3, ...` |
 | `x_center`, `y_center` | Each aperture's position |
+| `sky_center` | With `wcs`, whose rows are `SkyApertureRow`s: each centre on the sky, a `SkyCoord`, a sky aperture's own positions or the pixel centres |
 | `aperture_sum` | The sum of `data * fraction` over the aperture's pixels |
-| `aperture_sum_err` | The square root of the sum of `(error * fraction)**2`, or `None` without `error` |
-| `sky_center` | Each centre on the sky, a `list[SkyCoord]`: a sky aperture's own positions, or the pixel centres through `wcs`; `None` with neither |
+| `aperture_sum_err` | The square root of the sum of `(error * fraction)**2`; NaN without `error` |
 
 An aperture with no covered pixel on the image has a NaN sum. A NaN or infinite pixel inside an
 aperture makes its sum NaN or infinite, as in Photutils; mask such pixels to leave them out.
 `aperture_photometry` raises `ValueError` with Photutils' messages for an unknown method,
 `subpixels` below 1 with `"subpixel"`, or an `error` or `mask` whose shape is not `data`'s.
-
-`aperture_sum_err` is optional, so name it and test it before use. Copy any other column you
-still need first, as the example does: taking a field moves the table.
 
 Cost: one pass over each aperture's bounding box, `(2r + 2)**2` pixels or fewer, with `r` the outer
 radius or semi-axis. The positions are shared among the cores, and the sums have the same bits on
@@ -309,7 +311,7 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 | `all_masked` | 256 | Every weighted pixel on the image was left out |
 
 `decode_aperture_flags(flags)` names the bits of one flag value, lowest first, or of each value
-of an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
+of a list or an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
 Photutils' flag table, 512 to 16384, belong to
 [`ApertureStats`](photutils-aperture-stats.md); it names them too.
 
@@ -455,7 +457,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | --- | --- | --- |
 | `from photutils.aperture import CircularAperture, CircularAnnulus, aperture_photometry` | The same | None |
 | `CircularAnnulus((30, 40), r_in=5, r_out=8)` | `CircularAnnulus((30.0, 40.0), 5.0, 8.0)` | None |
-| `EllipticalAperture((30, 40), a=6, b=3, theta=Angle(30, "deg"))` | `EllipticalAperture((30.0, 40.0), 6.0, 3.0, theta=30.0 * u.deg)` | `aperture.theta` is a number of radians, not a `Quantity` |
+| `EllipticalAperture((30, 40), a=6, b=3, theta=Angle(30, "deg"))` | `EllipticalAperture((30.0, 40.0), 6.0, 3.0, theta=30.0 * u.deg)` | `aperture.theta` is in `rad`, also for an angle given in degrees |
 | `EllipticalAnnulus((30, 40), a_in=6, a_out=9, b_out=5)` | `EllipticalAnnulus((30.0, 40.0), 6.0, 9.0, 5.0)` | None |
 | `RectangularAperture((30, 40), w=8, h=4, theta=0.5)` | `RectangularAperture((30.0, 40.0), 8.0, 4.0, theta=0.5)` | None |
 | `RectangularAnnulus((30, 40), w_in=8, w_out=12, h_out=6)` | `RectangularAnnulus((30.0, 40.0), 8.0, 12.0, 6.0)` | None |
@@ -464,11 +466,11 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `aperture.area` | The same | None |
 | `apertures[0]`, `apertures[2:5]`, `apertures[mask]`, `len(apertures)`, `for one in apertures` | The same | `apertures[0]` keeps a list of one position and can be indexed, where Photutils raises `TypeError` |
 | `aperture_photometry(data, aperture, error=error, mask=mask, method="subpixel", subpixels=5)` | The same | None: the same sums and errors, to the bit |
-| `table["aperture_sum"]` | `table.aperture_sum` | A struct of arrays, not a `QTable`; no metadata |
-| `table["aperture_sum_err"]` | `table.aperture_sum_err` | `None` without `error`, where Photutils leaves the column out |
+| `table["aperture_sum"]`, `print(table)` | The same | A `DataFrame`, not a `QTable`: no metadata |
+| `table["aperture_sum_err"]` | The same | NaN without `error`, where Photutils leaves the column out |
 | A list of apertures, `aperture_photometry(data, [a1, a2])` | `AperturePhotometry(data, [a1, a2])`, or one call per aperture | `AperturePhotometry`'s `flux[k, j]` is `aperture_sum_j` of row `k`; columns named when the program runs, `aperture_sum_0`, ..., wait for idea I.89 |
 | `aperture_photometry(data, sky_aperture, wcs=w)`, `AperturePhotometry(data, sky_aperture, wcs=w)` | The same | `wcs` is needed with a sky aperture: leaving it out is a compile error, where Photutils raises `ValueError` |
-| `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
+| `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | The same | A column of `SkyCoord`, there only with `wcs=`, which is a keyword; of `AperturePhotometry` one `SkyCoord` of every aperture, or `None` without `wcs` or a sky aperture |
 | `AperturePhotometry(nddata, aperture)` | The same, for an `NDData` or a `CCDData` | [Plain numbers in its unit](#images-that-carry-their-own-mask-and-errors); `error=`, `mask=` and `wcs=` beside it are a compile error, where Photutils ignores them with a warning |
 | `aperture_photometry(nddata, aperture)` | `AperturePhotometry(nddata, aperture)` | None |
 | `Quantity` data; `phot.flux.unit` | An `NDData` or a `CCDData` with its unit; `phot.unit` | [Plain numbers and the unit's name](#images-that-carry-their-own-mask-and-errors); `phot.flux * u.electron` makes a quantity |
@@ -518,11 +520,8 @@ def main() -> Raises[None, ValueError]:
     error: Array[f64, 2] = Array.zeros((100, 200)) + 5.0
     positions = [(160.0, 70.0), (25.0, 40.0), (150.0, 25.0), (90.0, 60.0)]
     table = aperture_photometry(image, CircularAperture(positions, r=20.0), error=error)
-    sums = table.aperture_sum.copy()
-    errors = table.aperture_sum_err
-    if errors is not None:
-        for k in range(4):
-            print(f"{sums[k]:.3f} +- {errors[k]:.3f}")
+    for row in table.itertuples():
+        print(f"{row.aperture_sum:.3f} +- {row.aperture_sum_err:.3f}")
 ```
 
 Both print `10028.785 +- 175.680`, `5607.155 +- 175.680`, `8482.300 +- 175.680` and

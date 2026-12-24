@@ -1,0 +1,110 @@
+"""Saving the changes of a file opened with `fits.open(name, mode="update")` (roadmap 4.2.19.16),
+after AstroPy 8.0.3's `HDUList.flush` in `astropy/io/fits/hdu/hdulist.py`. A program cannot import
+this file.
+
+`<std>/fits_plan.byn` tells the runtime what the file is to hold, and there it is changed in place or
+written anew, whichever no crash can turn into a loss.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import os
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from fits_card_class import VerifyError
+from fits_checksum import fits_sum
+from fits_header_edit import edit_find
+from fits_make import extend_set, scaling_set, summed_header
+from fits_open import HDU, HDUList
+from fits_opening import fitsopen
+from fits_plan import Plan, file_sum
+from fits_tiles_header import damaged, plain, text, value
+
+
+def flush_refused():
+    """AstroPy's warning for `flush` on a list that no file is saved from."""
+    warnings.warn("Flush for 'readonly' mode is not supported.", AstropyUserWarning)
+
+
+def saved(hdul: InOut[HDUList]) -> Raises[None, OSError | VerifyError]:
+    """Saves `hdul` to its file, then takes the HDUs from there. An empty list saves nothing."""
+    if len(hdul._hdus) == 0:
+        return
+    hdul._checked()
+    # The headers as the file has them now: only the ones that changed are written.
+    there = fitsopen(hdul._path)
+    length = os.path.getsize(hdul._path)
+    plan = Plan()
+    for number, hdu in enumerate(hdul._hdus):
+        # A header that is written says that extensions follow, as in `writeto`.
+        extended = number == 0 and len(hdul._hdus) > 1
+        place = hdu._place.ext
+        if hdu._place.path != hdul._path:
+            _told(plan, hdu, 0, extended)
+            continue
+        if place >= len(there._hdus) or not _same_place(hdu, there._hdus[place]):
+            raise damaged(hdul._path, "the HDUs of the file changed after it was opened")
+        data = hdu._place.start
+        end = min(data + (hdu._place.size + 2879) // 2880 * 2880, length)
+        if hdu.header._cards == there._hdus[place].header._cards:
+            start = 0
+            if place > 0:
+                before = there._hdus[place - 1]._place.copy()
+                start = before.start + (before.size + 2879) // 2880 * 2880
+            plan.copied(hdul._path, start, end - start)
+        else:
+            _told(plan, hdu, end - data, extended)
+    plan.save(hdul._path)
+    hdul._hdus = fitsopen(hdul._path)._hdus
+
+
+def _same_place(hdu: HDU, there: HDU) -> bool:
+    """Whether the data of `hdu` is still where it was when its file was opened."""
+    same = hdu._place.start == there._place.start and hdu._place.size == there._place.size
+    return same and hdu._place.layout == there._place.layout
+
+
+def _told(
+    plan: InOut[Plan], hdu: HDU, whole: int, extended: bool
+) -> Raises[None, OSError | VerifyError]:
+    """Adds to a plan the parts of an HDU whose header is written: the header, the data and what
+    fills its last block. `whole` is the bytes of the data and of what fills it when both are to be
+    copied together, from the file that is saved; `extended` says that extensions follow."""
+    records = hdu._stored()
+    if hdu._place.zero != "":
+        scaling_set(records, "1", hdu._place.zero)
+    if extended:
+        extend_set(records)
+    # The standard fills a text table with spaces.
+    byte = 32 if text(value(records, "XTENSION")) == "TABLE" else 0
+    datasum = 0
+    if edit_find(records, "CHECKSUM") >= 0 or edit_find(records, "DATASUM") >= 0:
+        datasum = _summed(hdu, byte)
+    try:
+        plan.header(summed_header(records, datasum, False))
+    except KeyError as error:
+        raise VerifyError(error.message.copy())
+    except ValueError as error:
+        raise VerifyError(error.message.copy())
+    size = hdu._place.size
+    if hdu._place.path == "":
+        plan.data(hdu._place.held)
+    else:
+        size = max(whole, size)
+        plan.copied(hdu._place.path, hdu._place.start, size)
+    plan.fill((2880 - size % 2880) % 2880, byte)
+
+
+def _summed(hdu: HDU, byte: int) -> Raises[int, OSError | VerifyError]:
+    """The `DATASUM` of the data of `hdu`, filled to a whole block with `byte`."""
+    size = hdu._place.size
+    if hdu._place.path == "":
+        padded: Array[u8, 1] = Array.fill((size + 2879) // 2880 * 2880, u8(byte))
+        padded[:size] = hdu._place.held
+        return fits_sum(padded, 0, len(padded), 0)
+    try:
+        return file_sum(hdu._place.path, hdu._place.start, size, byte)
+    except ValueError as error:
+        raise VerifyError(error.message.copy())

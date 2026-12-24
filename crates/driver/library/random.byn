@@ -11,22 +11,29 @@ The same seed and the same calls in the same order give the numbers of NumPy 2.5
 `numpy.random.default_rng`, as arrays of one to three dimensions or one at a time. The
 reference is `docs/reference/random-numbers.md`.
 
-`Philox`, the other generator of the module, is built into the compiler and gives each chunk of a
+`Random(seed)`, from `random_mersenne.byn`, gives the numbers of Python's own `random.Random`
+(roadmap 1.7.124).
+
+`Philox`, the third generator of the module, is built into the compiler and gives each chunk of a
 `prange` loop a stream of its own.
 """
 
 from random_checks import check_mean, check_not_negative, check_range, integer_ends
 from random_choice import mixed, permuted, picked
 from random_exponential import Exponential, exponential_tables
+from random_mersenne import Random as Random
 from random_normal import Normal, normal_tables
-from random_poisson import poisson
+from random_poisson import Poisson
 from random_seed import fresh, words
 from random_stream import Stream, stream
 
 
-def default_rng(seed: int) -> Raises[Generator, ValueError]:
-    """A generator for `seed`, 0 or more, which draws what NumPy's `default_rng(seed)` draws.
-    Raises `ValueError` for a negative seed."""
+def default_rng(seed: int | None) -> Raises[Generator, ValueError]:
+    """A generator for `seed`, 0 or more, which draws what NumPy's `default_rng(seed)` draws, or,
+    for `None`, one with a seed from the operating system. Raises `ValueError` for a negative
+    seed."""
+    if seed is None:
+        return default_rng()
     return default_rng([seed])
 
 
@@ -286,7 +293,7 @@ class Generator(Struct):
         """The next number of the Poisson distribution of mean `lam`: how many events come where
         `lam` come on average. Raises `ValueError` for a mean below 0, NaN or past 9.2e18."""
         check_mean(lam)
-        return poisson(self._stream, lam)
+        return Poisson(lam).draw(self._stream)
 
     def poisson(self: InOut[Self], lam: f64, size: int) -> Raises[Array[int, 1], ValueError]:
         """`size` of them, as an array."""
@@ -336,7 +343,7 @@ class Generator(Struct):
         for k in range(len(lam)):
             check_mean(lam[k], "contains NaNs")
         for k in range(len(lam)):
-            out[k] = poisson(self._stream, lam[k])
+            out[k] = Poisson(lam[k]).draw(self._stream)
         return out
 
     def poisson(self: InOut[Self], lam: Array[f64, 2]) -> Raises[Array[int, 2], ValueError]:
@@ -348,13 +355,14 @@ class Generator(Struct):
                 check_mean(lam[i, j], "contains NaNs")
         for i in range(lam.shape[0]):
             for j in range(lam.shape[1]):
-                out[i, j] = poisson(self._stream, lam[i, j])
+                out[i, j] = Poisson(lam[i, j]).draw(self._stream)
         return out
 
     def _fill_poisson(self: InOut[Self], row: InOut[Array[int, 1]], lam: f64):
         """Fills `row` with Poisson numbers of mean `lam`."""
+        law = Poisson(lam)
         for k in range(len(row)):
-            row[k] = poisson(self._stream, lam)
+            row[k] = law.draw(self._stream)
 
     def _fill_integers(self: InOut[Self], row: InOut[Array[int, 1]], ends: tuple[int, int]):
         """Fills `row` with whole numbers between `ends`, both included."""

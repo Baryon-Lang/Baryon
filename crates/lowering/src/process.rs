@@ -3,11 +3,13 @@
 //!
 //! - `sys.argv` is a new `list[str]`, built by appending [`Builtin::Argument`] for each of the
 //!   [`Builtin::ArgumentCount`] arguments, so every read gives a list of its own.
-//! - `sys.exit(status)` is a call of [`Builtin::Exit`], which never returns.
+//! - `sys.exit(status)` is a call of [`Builtin::Exit`], which never returns, so the statement ends
+//!   its block as `return` does. `sys.exit(message)` first writes the message to standard error.
 //! - `os.getenv(name)` and `os.environ.get(name)`, with or without a default, are a call of
 //!   [`Builtin::EnvironmentGet`] and a branch on whether the variable is set.
 //! - `time.perf_counter()` and `time.monotonic()` are a call of [`Builtin::MonotonicClock`],
 //!   and `time.time()` one of [`Builtin::WallClock`] (roadmap 1.13.19).
+//! - `time.sleep(seconds)` is a call of [`Builtin::Sleep`] (roadmap 1.7.92).
 //!
 //! [`Builder::standard_call`] also sends the calls of `random` and the `File` methods to their
 //! modules, so the one match over built-ins in `calls` stays short.
@@ -125,11 +127,28 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// `sys.exit()` or `sys.exit(status)` into `place`: a call of [`Builtin::Exit`], the status
-    /// 0 when it is left out. The call never returns; the block after it is unreachable.
+    /// Whether `value`, the whole of a statement, is a call of `sys.exit`, which control never
+    /// comes back from (roadmap 1.7.135).
+    pub(crate) fn ends_program(&self, value: NodeId) -> bool {
+        matches!(
+            self.typed.call(value).map(|call| &call.callee),
+            Some(types::Callee::Builtin(name)) if name == "sys.exit"
+        )
+    }
+
+    /// `sys.exit()`, `sys.exit(status)` or `sys.exit(message)` into `place`: a call of
+    /// [`Builtin::Exit`], the status 0 when it is left out. A `str` is first written to
+    /// standard error as a line, and the status is 1. The call never returns.
     pub(crate) fn exit(&mut self, place: Place, status: Option<NodeId>, node: NodeId) {
         let int = self.int_type();
         let status = match status {
+            Some(message) if matches!(self.ty(message).kind(self.db), TypeKind::Str) => {
+                // Nothing is dropped once the program ends, so a message made here goes first.
+                self.enter();
+                self.exit_message(message, node);
+                self.leave(node);
+                Operand::Constant(Constant::integer(int, 1))
+            }
             Some(status) => self.operand_as(status, int),
             None => Operand::Constant(Constant::integer(int, 0)),
         };
@@ -277,6 +296,14 @@ impl<'db> Builder<'db> {
             }
             (("time", "time"), []) => {
                 self.call_builtin(Builtin::WallClock, Vec::new(), place, node);
+            }
+            (("time", "_local_offset"), [seconds]) => {
+                let seconds = Argument::Owned(self.operand(*seconds));
+                self.call_builtin(Builtin::LocalOffset, vec![seconds], place, node);
+            }
+            (("time", "sleep"), [seconds]) => {
+                let seconds = Argument::Owned(self.operand(*seconds));
+                self.call_builtin(Builtin::Sleep, vec![seconds], place, node);
             }
             (("os", "getenv"), [name, rest @ ..]) if rest.len() <= 1 => {
                 self.getenv(place, *name, rest.first().copied(), node);

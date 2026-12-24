@@ -32,7 +32,9 @@ def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
     return out
 
 
-def _sky(worst: InOut[Worst], positions: list[SkyCoord] | None, want: Array[f64, 1]) -> None:
+def _sky(
+    worst: InOut[Worst], positions: SkyCoord[Array[f64, 1]] | None, want: Array[f64, 1],
+) -> None:
     """Folds positions on the sky into `worst`; `None` counts as far off."""
     if positions is None:
         worst.degrees = 1.0
@@ -67,7 +69,9 @@ def _errors(worst: InOut[Worst], got: Array[f64, 2] | None, want: Array[f64, 1])
                 worst.errors = max(worst.errors, abs(value / wanted - 1.0))
 
 
-def _chosen(got: list[SkyCoord] | None, want: list[SkyCoord] | None) -> Raises[None, ValueError]:
+def _chosen(
+    got: SkyCoord[Array[f64, 1]] | None, want: SkyCoord[Array[f64, 1]] | None,
+) -> Raises[None, ValueError]:
     """Raises `ValueError` unless `got`, one kind of position of the sources chosen last to
     first, is `want` the other way round."""
     if got is None or want is None or len(got) != len(want):
@@ -129,7 +133,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
             worst.angles = 1.0
         else:
             for k in range(orientation.shape[0]):
-                worst.angles = max(worst.angles, abs(orientation[k] - want[k]))
+                worst.angles = max(worst.angles, abs(orientation[k].value - want[k]))
     if worst.degrees > 1e-11:
         print(f"sky positions differ by {worst.degrees} degrees")
     if worst.errors > 1e-8:

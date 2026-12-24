@@ -1,5 +1,9 @@
 """Internal file of `images` (roadmap 4.6.5.1): cuts a rectangle out of samples, and puts samples
 into others, whole or through a mask. A program cannot import this file.
+
+A loop here goes along a row for one channel after another. Its samples then lie at a fixed
+distance from each other, so the processor moves many at a time, which it does not when the
+innermost loop goes over the channels.
 """
 
 
@@ -15,9 +19,11 @@ def cut[T: Number](
     last = min(width, samples.shape[1] - left)
     channels = samples.shape[2]
     for row in prange(max(-top, 0), min(height, samples.shape[0] - top)):
-        for column in range(first, last):
+        if first < last:
             for channel in range(channels):
-                out[row, column, channel] = samples[top + row, left + column, channel]
+                out[row, first:last, channel] = (
+                    samples[top + row, left + first:left + last, channel]
+                )
     return out
 
 
@@ -30,25 +36,54 @@ def put[T: Number](
     last = min(added.shape[1], samples.shape[1] - left)
     channels = added.shape[2]
     for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
-        for column in range(first, last):
+        if first < last:
             for channel in range(channels):
-                samples[row, left + column, channel] = added[row - top, column, channel]
+                samples[row, left + first:left + last, channel] = (
+                    added[row - top, first:last, channel]
+                )
+
+
+def put_channel[T: Number](
+    samples: InOut[Array[T, 3]], plane: Array[T, 3], channel: int
+) -> None:
+    """Writes `plane`, one channel as high and wide as `samples`, over their `channel`."""
+    rows, _, _ = plane.shape
+    for row in prange(rows):
+        samples[row, :, channel] = plane[row, :, 0]
+
+
+def repeated[T: Number](pixel: Array[T, 3], height: int, width: int) -> Array[T, 3]:
+    """`height` by `width` copies of the one `pixel`."""
+    channels = pixel.shape[2]
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    for row in prange(height):
+        for channel in range(channels):
+            sample = pixel[0, 0, channel]
+            for column in range(width):
+                out[row, column, channel] = sample
+    return out
 
 
 def put_through[T: Number](
     samples: InOut[Array[T, 3]], added: Array[T, 3], mask: Array[T, 3], left: int, top: int,
-    whole: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+    whole: f64, load: Callable[[T], f64], store: Callable[[f64], T], is_fill: bool = False,
 ) -> None:
     """`put` through `mask`, as high and wide as `added`: 0 in its last channel keeps the old
-    pixel, `whole` takes the new one, and between them is a mix of both."""
+    pixel, `whole` takes the new one, and between them is a mix of both. With `is_fill`, a pixel
+    that was clear takes the new colour whole, and only the alpha is mixed, as in Pillow."""
     held = mask.shape[2] - 1
     first = max(-left, 0)
     last = min(added.shape[1], samples.shape[1] - left)
+    channels = added.shape[2]
     for row in range(max(-top, 0), min(added.shape[0], samples.shape[0] - top)):
         for column in range(first, last):
             share = load(mask[row, column, held])
-            for channel in range(added.shape[2]):
+            is_clear = is_fill and channels % 2 == 0 and share > 0.0
+            is_clear = is_clear and load(samples[top + row, left + column, channels - 1]) == 0.0
+            for channel in range(channels):
                 old = load(samples[top + row, left + column, channel])
                 new = load(added[row, column, channel])
+                if is_clear and channel < channels - 1:
+                    old = new
                 mixed = (old * (whole - share) + new * share) / whole
                 samples[top + row, left + column, channel] = store(mixed)

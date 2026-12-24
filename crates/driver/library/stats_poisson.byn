@@ -4,7 +4,7 @@ The functions above the class are the standard distribution, with `loc` 0;
 the class shifts them. An internal file: a program imports `poisson` from `stats`.
 """
 
-from math import floor, inf, nan, sqrt
+from math import inf, nan, sqrt
 from random import Generator
 
 from special import pdtr, pdtrc
@@ -49,13 +49,17 @@ def _ppf(q: f64, mu: f64) -> f64:
         return -1.0
     if q == 1.0:
         return inf
+    if mu == inf:
+        return nan
     high = mu + 10.0
     while _cdf(high, mu) < q:
         high *= 2.0
-    high = f64(floor(high))
+    high = high // 1.0
     low = -1.0
     while high - low > 1.0:
         middle = (low + high) // 2.0
+        if middle <= low or middle >= high:
+            break  # past 2**53 no number lies between them
         if _cdf(middle, mu) >= q:
             high = middle
         else:
@@ -72,13 +76,17 @@ def _isf(q: f64, mu: f64) -> f64:
         return -1.0
     if q == 0.0:
         return inf
+    if mu == inf:
+        return nan
     high = mu + 10.0
     while _sf(high, mu) > q:
         high *= 2.0
-    high = f64(floor(high))
+    high = high // 1.0
     low = -1.0
     while high - low > 1.0:
         middle = (low + high) // 2.0
+        if middle <= low or middle >= high:
+            break  # past 2**53 no number lies between them
         if _sf(middle, mu) <= q:
             high = middle
         else:

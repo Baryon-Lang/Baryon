@@ -42,11 +42,22 @@ impl<'db> Builder<'db> {
         (frame, rest): (NodeId, &[NodeId]),
         node: NodeId,
     ) {
-        if self.schema_method(&place, method, frame, node) {
+        if self.schema_method(&place, method, frame, node)
+            || self.frame_whole(&place, method, frame, node)
+        {
             return;
         }
         match (method, rest) {
+            ("info", _) => return self.frame_info(frame, node),
+            ("melt", _) => return self.frame_melt(place, frame, node),
+            ("group_head" | "group_tail", _) => {
+                let last = method == "group_tail";
+                return self.group_edges(place, frame, (rest.first().copied(), last), node);
+            }
             ("dropna", _) => return self.frame_dropna(place, frame, node),
+            ("take" | "round" | "equals" | "to_string", _) => {
+                return self.everyday_method(place, method, (frame, rest), node);
+            }
             ("fillna", &[value]) => return self.frame_fillna(place, frame, value, node),
             ("to_csv", &[path, ..]) => return self.frame_to_csv(place, frame, path, node),
             ("to_parquet", &[path]) => return self.frame_to_parquet(place, frame, path, node),
@@ -203,7 +214,7 @@ impl<'db> Builder<'db> {
     /// the positions the library function `positions.0` gives for the arguments
     /// `positions.1`. The positions are one `Array[i64, 1]`, dropped with the statement's
     /// temporaries, so the cost beyond the copy is 8 bytes for each row chosen.
-    fn taken_rows(
+    pub(crate) fn taken_rows(
         &mut self,
         place: Place,
         value: NodeId,
@@ -242,15 +253,22 @@ impl<'db> Builder<'db> {
         let (ty, Some(columns)) = (self.ty(node), self.frame_columns(value)) else {
             return;
         };
-        let mut chosen = Vec::with_capacity(columns.len());
-        for (position, column) in (0_u32..).zip(columns) {
-            let from = source.clone().project(Projection::Field(position));
-            let Some(result) = self.chosen_column(from, column, (function, by), node) else {
-                return;
-            };
-            chosen.push(result);
+        let choose = |builder: &mut Self| {
+            let mut chosen = Vec::with_capacity(columns.len());
+            for (position, column) in (0_u32..).zip(columns) {
+                let from = source.clone().project(Projection::Field(position));
+                chosen.push(builder.chosen_column(from, column, (function, by), node)?);
+            }
+            Some(chosen)
+        };
+        let chosen = if function == "masked" {
+            self.with_counted(by, node, choose)
+        } else {
+            choose(self)
+        };
+        if let Some(chosen) = chosen {
+            self.assign(place, Rvalue::Aggregate(ty, chosen), node);
         }
-        self.assign(place, Rvalue::Aggregate(ty, chosen), node);
     }
 
     /// A temporary of type `ty` holding `operand`, for an argument a library function

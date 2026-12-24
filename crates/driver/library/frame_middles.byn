@@ -1,0 +1,363 @@
+"""The `median` and the `nunique` of `groupby`, on every core, written in Baryon (decision 0045,
+roadmap 3.13.33).
+
+The compiler calls these functions; a program cannot import this file. Both need the values of a
+group side by side, but not in order. When the rows are grouped by one column of whole numbers that
+lie close together, `_gathered` puts them side by side in two passes over the rows; otherwise they
+are read through the rows sorted by the keys. Every group then works on a copy of its own values,
+in parallel: `_middle` finds a median by moving the smaller values to the front, and
+`_different_floats` and `_different_integers` count the different values with a small table. Values
+are sorted only where these would be slow.
+
+The rows are gathered in parts whose number follows from the rows and the keys, never from the
+number of cores, and neither result depends on the order of the values.
+"""
+
+from frame_groups import SHORT
+from frame_sums import key_parts, key_span
+from math import inf, nan
+
+
+class _Gathered[T: Number](Struct):
+    """The values of each group side by side, or the way to them."""
+
+    held: Array[T, 2]  # each part's values, those of one key side by side, the keys rising
+    ends: Array[i64, 2]  # where the values of each key end in each part of `held`
+    low: i64  # the smallest key
+    dense: bool  # False when the values were not gathered and are read through the sorted rows
+
+
+def _place_rows[T: Number](
+    column: Array[T, 1], key: Array[i64, 1], base: int, begin: int, end: int,
+    held: InOut[Array[T, 1]], ends: InOut[Array[i64, 1]],
+):
+    """Puts the values of rows `begin` to `end`, NaN left out, into `held`, those of one key side by
+    side and the keys in rising order, and into `ends` where the values of each key end. `base` is
+    the smallest key, and `ends` has one element for each key and one more, all 0 before."""
+    for row in range(begin, end):
+        if column[row] == column[row]:
+            ends[key[row] - base + 1] += 1
+    for slot in range(1, len(ends)):
+        ends[slot] += ends[slot - 1]
+    for row in range(begin, end):
+        value = column[row]
+        if value == value:
+            slot = key[row] - base
+            held[ends[slot]] = value
+            ends[slot] += 1
+
+
+def _joined[T: Number](
+    held: Array[T, 2], ends: Array[i64, 2], slot: int, nothing: T
+) -> Array[T, 1]:
+    """A copy of the values of one key, side by side, from each part of the rows."""
+    parts = ends.shape[0]
+    count = 0
+    for part in range(parts):
+        count += ends[part, slot] - (ends[part, slot - 1] if slot > 0 else 0)
+    values = Array.fill((count,), nothing)
+    to = 0
+    for part in range(parts):
+        begin = ends[part, slot - 1] if slot > 0 else 0
+        for at in range(ends[part, slot] - begin):
+            values[to + at] = held[part, begin + at]
+        to += ends[part, slot] - begin
+    return values
+
+
+def _chosen[T: Number](
+    column: Array[T, 1], order: Array[i64, 1], low: int, high: int, nothing: T
+) -> Array[T, 1]:
+    """A copy of the values of one group, rows `low` to `high` of `order`, without NaN."""
+    count = 0
+    for at in range(low, high):
+        count += 1 if column[order[at]] == column[order[at]] else 0
+    values = Array.fill((count,), nothing)
+    to = 0
+    for at in range(low, high):
+        value = column[order[at]]
+        if value == value:
+            values[to] = value
+            to += 1
+    return values
+
+
+def _middle(values: InOut[Array[f64, 1]]) -> f64:
+    """The median of `values`, which hold no NaN: the value in the middle, or the mean of the two
+    there. NaN when there are none. The values are left in another order.
+
+    Each round takes a value from the middle of three, moves the smaller ones before the larger
+    ones, and goes on in the part that holds the middle, so that a few passes over fewer and fewer
+    values find it. Values that would take many rounds are sorted instead."""
+    count = len(values)
+    if count == 0:
+        return nan
+    if count <= 2:
+        return (values[0] + values[count - 1]) / 2.0
+    want = count // 2
+    low = 0
+    high = count - 1
+    rounds = 0
+    while low < high:
+        rounds += 1
+        if rounds > 64:
+            return _sorted_middle(values)
+        first = values[low]
+        last = values[high]
+        pivot = max(min(first, last), min(max(first, last), values[(low + high) // 2]))
+        left = low
+        right = high
+        while left <= right:
+            while values[left] < pivot:
+                left += 1
+            while values[right] > pivot:
+                right -= 1
+            if left <= right:
+                other = values[left]
+                values[left] = values[right]
+                values[right] = other
+                left += 1
+                right -= 1
+        if want <= right:
+            high = right
+        elif want >= left:
+            low = left
+        else:
+            break
+    above = values[want]
+    below = above
+    if count % 2 == 0:
+        below = values[0]
+        for at in range(1, want):
+            below = max(below, values[at])
+    return (below + above) / 2.0
+
+
+def _sorted_middle(values: Array[f64, 1]) -> f64:
+    """`_middle` by a stable sort, which tells a `0.0` in the middle from a `-0.0`: the one that
+    stands there when equal values keep their order. `values` holds at least one."""
+    ordered = sorted([value for value in values])
+    count = len(ordered)
+    return (ordered[(count - 1) // 2] + ordered[count // 2]) / 2.0
+
+
+def _sorted_different(values: Array[f64, 1]) -> int:
+    """How many different values there are, by a sort."""
+    ordered = sorted([value for value in values])
+    different = 1
+    for at in range(1, len(ordered)):
+        different += 1 if ordered[at] != ordered[at - 1] else 0
+    return different
+
+
+def _table_different(values: Array[f64, 1], low: f64, scale: f64, size: int) -> int:
+    """How many different values there are, counted in a table of `size` slots, a power of two;
+    -1 when they fill more than half of it or many of them want the same slot. The slot of a value
+    is the fraction left of its distance from `low`, the smallest, times `scale`: Baryon code
+    cannot read a float's bits, and `0.0` and `-0.0` must share a slot."""
+    table = Array.fill((size,), nan)
+    different = 0
+    steps = 0
+    for at in range(len(values)):
+        value = values[at]
+        place = (value - low) * scale
+        slot = int((place - f64(int(place))) * f64(size))
+        while table[slot] == table[slot] and table[slot] != value:
+            slot = (slot + 1) & (size - 1)
+            steps += 1
+        if table[slot] != table[slot]:
+            table[slot] = value
+            different += 1
+            if 2 * different > size:
+                return -1
+        if steps > 4 * at + 1024:
+            return -1
+    return different
+
+
+def _few_different[T: Number](values: Array[T, 1]) -> int:
+    """How many different values there are, each compared with those before it: the fastest way for
+    8 values or fewer."""
+    different = 0
+    for at in range(len(values)):
+        new = 1
+        for before in range(at):
+            if values[before] == values[at]:
+                new = 0
+        different += new
+    return different
+
+
+def _different_floats(values: Array[f64, 1]) -> int:
+    """How many different values `values` holds, which has no NaN; `0.0` and `-0.0` are one. Cost:
+    two passes over the values and a table of at least twice as many slots, or of 131,072 when that
+    is enough. Values with an infinity, or that lie so close together beside a few far away that
+    they share slots, are sorted."""
+    count = len(values)
+    if count <= 8:
+        return _few_different(values)
+    low = inf
+    high = -inf
+    for value in values:
+        low = min(low, value)
+        high = max(high, value)
+    spread = high - low
+    if spread == 0.0:
+        return 1
+    # About 2**27: the distance times it keeps some 26 bits of fraction, enough for any table here.
+    scale = 134217728.61803 / spread
+    if spread - spread != 0.0 or scale - scale != 0.0:
+        return _sorted_different(values)
+    size = 8
+    while size < 2 * count and size < 131072:
+        size *= 2
+    different = _table_different(values, low, scale, size)
+    if different < 0 and size < 2 * count:
+        while size < 2 * count:
+            size *= 2
+        different = _table_different(values, low, scale, size)
+    return different if different >= 0 else _sorted_different(values)
+
+
+def _different_integers(values: Array[i64, 1]) -> int:
+    """`_different_floats` for whole numbers. Cost: two passes over the values and an array of one
+    `bool` for each whole number of their range, when that is no more than about four for each
+    value. Others are counted as floats when each is one exactly, and otherwise sorted."""
+    count = len(values)
+    if count <= 8:
+        return _few_different(values)
+    low = values[0]
+    high = values[0]
+    for value in values:
+        low = min(low, value)
+        high = max(high, value)
+    if low < -9007199254740992 or high > 9007199254740992:
+        ordered = sorted([value for value in values])
+        changes = 1
+        for at in range(1, count):
+            changes += 1 if ordered[at] != ordered[at - 1] else 0
+        return changes
+    if high - low > 4 * count + 64:
+        return _different_floats(values.astype(f64))
+    seen = Array.fill((high - low + 1,), False)
+    different = 0
+    for value in values:
+        if not seen[value - low]:
+            seen[value - low] = True
+            different += 1
+    return different
+
+
+def _gathered[T: Number](
+    column: Array[T, 1], key: Array[i64, 1], firsts: bool, nothing: T
+) -> _Gathered[T]:
+    """The values of `column`, NaN left out, those of each key side by side, when `firsts` says that
+    the groups were made without a sort and the keys lie as close together as `key_span` of
+    `<std>/frame_sums.byn` asks. Otherwise empty arrays, and `dense` is False. `nothing` fills what
+    no value does. Cost: three passes over the rows, in parallel, an array as long as the column
+    and one element for each key and each part."""
+    rows = len(key) if firsts else 0
+    span = key_span(key if firsts else key[:0])
+    if not span.dense:
+        return _Gathered(
+            Array.fill((0, 0), nothing), Array.zeros((0, 0), i64), 0, False
+        )
+    parts = key_parts(rows, span.width)
+    held = Array.fill((parts, (rows + parts - 1) // parts), nothing)
+    ends = Array.zeros((parts, span.width + 1), i64)
+    for part in prange(parts):
+        _place_rows(
+            column, key, span.low, rows * part // parts, rows * (part + 1) // parts,
+            held[part, :], ends[part, :],
+        )
+    return _Gathered(held, ends, span.low, True)
+
+
+def _group[T: Number](
+    gathered: _Gathered[T], column: Array[T, 1], key: Array[i64, 1], order: Array[i64, 1],
+    low: int, high: int, nothing: T,
+) -> Array[T, 1]:
+    """A copy of the values of the group whose rows are `low` to `high` of `order`, or whose first
+    row is the one at `low` when the values were gathered."""
+    if gathered.dense:
+        return _joined(gathered.held, gathered.ends, key[order[low]] - gathered.low, nothing)
+    return _chosen(column, order, low, high, nothing)
+
+
+def _median(
+    gathered: _Gathered[f64], column: Array[f64, 1], key: Array[i64, 1], order: Array[i64, 1],
+    low: int, high: int,
+) -> f64:
+    """The median of one group, whose values `_group` gives. One of 0 is found again by a sort, for
+    its sign."""
+    values = _group(gathered, column, key, order, low, high, 0.0)
+    median = _middle(values)
+    if median != 0.0:
+        return median
+    return _sorted_middle(_group(gathered, column, key, order, low, high, 0.0))
+
+
+def group_medians(
+    column: Array[f64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    firsts: bool,
+) -> Array[f64, 1]:
+    """The median of each group's values of `column`, NaN left out, as pandas leaves it out, and NaN
+    for a group with none. `order` holds the rows sorted by the keys and `starts` where each group
+    starts in it, and last where it ends; or, when `firsts` is True, they are what `group_firsts`
+    of `<std>/frame_sums.byn` and `run_starts` give for the one key column `key`, which is read
+    only then. The groups of a long frame are reduced in parallel."""
+    groups = len(starts) - 1
+    result = Array.zeros(groups)
+    gathered = _gathered(column, key, firsts, 0.0)
+    if len(column) < SHORT:
+        for group in range(groups):
+            result[group] = _median(
+                gathered, column, key, order, starts[group], starts[group + 1]
+            )
+        return result
+    for group in prange(groups):
+        result[group] = _median(gathered, column, key, order, starts[group], starts[group + 1])
+    return result
+
+
+def different_floats(
+    column: Array[f64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    firsts: bool,
+) -> Array[i64, 1]:
+    """How many different values each group holds in `column`, NaN left out, as pandas's `nunique`
+    leaves it out. The arguments are those of `group_medians`."""
+    groups = len(starts) - 1
+    result = Array.zeros(groups, i64)
+    gathered = _gathered(column, key, firsts, 0.0)
+    if len(column) < SHORT:
+        for group in range(groups):
+            result[group] = _different_floats(
+                _group(gathered, column, key, order, starts[group], starts[group + 1], 0.0)
+            )
+        return result
+    for group in prange(groups):
+        result[group] = _different_floats(
+            _group(gathered, column, key, order, starts[group], starts[group + 1], 0.0)
+        )
+    return result
+
+
+def different_integers(
+    column: Array[i64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    firsts: bool,
+) -> Array[i64, 1]:
+    """`different_floats` for a column of whole numbers."""
+    groups = len(starts) - 1
+    result = Array.zeros(groups, i64)
+    gathered = _gathered(column, key, firsts, 0)
+    if len(column) < SHORT:
+        for group in range(groups):
+            result[group] = _different_integers(
+                _group(gathered, column, key, order, starts[group], starts[group + 1], 0)
+            )
+        return result
+    for group in prange(groups):
+        result[group] = _different_integers(
+            _group(gathered, column, key, order, starts[group], starts[group + 1], 0)
+        )
+    return result

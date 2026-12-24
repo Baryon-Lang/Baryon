@@ -150,9 +150,9 @@ def linprog(
 ) -> LinprogResult:
     """The `x` with the least `c @ x` for which `A_ub @ x <= b_ub`, `A_eq @ x == b_eq` and
     `lb <= x <= ub` with `bounds=(lb, ub)`, as `scipy.optimize.linprog`. Without `bounds` every
-    value is 0 or above. For the greatest `c @ x` give `-c`; for `>=` change the sign of the row. The
-    result has the point as `x`, the cost as `fun`, and what one unit more of each limit is worth in
-    `ineqlin.marginals` and its relatives.
+    value is 0 or above. For the greatest `c @ x` give `-c`; for `>=` change the sign of the row.
+    The result has the point as `x`, the cost as `fun`, and what one unit more of each limit is
+    worth in `ineqlin.marginals` and its relatives.
 
     # Panics
 

@@ -11,6 +11,7 @@ artists to draw a legend.
 """
 
 from cm import Colormap
+from colors import find_color
 from math import inf, isfinite, log10, nan
 
 
@@ -25,6 +26,11 @@ class Kind(Enum):
     CONTOUR = 5  # the lines of one contour level, NaN between them, from `contour`
     FILLED = 6  # the polygons of one band between two levels, from `contourf`
     PATCH = 7  # the edge of a patch: closed loops through the points, NaN between them
+    ACROSS = 8  # a line from `axhline`, whose x are fractions of the axes' width
+    UPRIGHT = 9  # a line from `axvline`, whose y are fractions of the axes' height
+    UNSEEN = 10  # nothing: points the range shown holds, such as the tails of `quiver`'s arrows
+    COLUMN = 11  # a filled band from `axvspan`, whose y are fractions of the axes' height
+    ROW = 12  # a filled band from `axhspan`, whose x are fractions of the axes' width
 
 
 class Artist(Struct):
@@ -48,7 +54,9 @@ class Artist(Struct):
     marker: str  # the marker at each point, as `backend_svg` names them; "" for none
     markersize: f64  # a marker's size across, in points
     label: str  # the legend's text; "" keeps the artist out of the legend
-    alpha: f64  # the opacity a filled area is drawn with, from 0 to 1; 1 for the others
+    alpha: f64  # the opacity it is drawn with, from 0 to 1
+    mapped: int = -1  # the place in the axes' images of the `Image` that colors each marker, or -1
+    turn: int = 0  # when a legend names it: 1, after all the others, for `bar` and `errorbar`
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -71,22 +79,27 @@ class Image(Struct):
     default extent centres cell `(i, j)` on x = `j` and y = `i`.
     """
 
-    data: Array[f64, 2]  # the values, rows by columns
+    data: Array[f64, 2]  # the values, rows by columns; for a scatter, one row, a value a point
     cmap: Colormap  # the colors
     vmin: f64  # the value drawn in the colormap's first color
     vmax: f64  # the value drawn in its last color
-    extent: tuple[f64, f64, f64, f64]  # left, right, bottom and top, in data coordinates
+    extent: tuple[f64, f64, f64, f64]  # left, right, bottom and top, in data coordinates; NaN
+    # for a scatter's values, which only color its markers
     upper: bool  # row 0 at the top edge, matplotlib's default `origin="upper"`; else the bottom
     alpha: f64  # the opacity each color's own is multiplied by, from 0 to 1
+    levels: Array[f64, 1] = Array.zeros(0)  # `contourf`'s levels, whose bands it colors; else none
+    across: Array[f64, 1] = Array.zeros(0)  # `pcolormesh`'s column edges in x; else none
+    up: Array[f64, 1] = Array.zeros(0)  # its row edges in y, one more than `data` has rows
 
 
 class Colorbar(Struct):
-    """The bar beside an axes that shows the colors of its last image, as `byplot`'s
+    """The bar beside an axes that shows the colors of one of its images, as `byplot`'s
     `Axes.colorbar` asks for it."""
 
     label: str  # written beside the ticks; "" for none
     ticks: Array[f64, 1]  # where the ticks are; empty for `ticker`'s choice
     ticklabels: list[str]  # each tick's text; empty for the numbers `ticker` writes
+    image: int  # the place in the axes' images of the one it shows
 
 
 class Ticks(Struct):
@@ -131,6 +144,16 @@ class View(Struct):
     log_x: bool  # whether x is laid out by its logarithm
     log_y: bool  # whether y is laid out by its logarithm
 
+    def points(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Where the points of `artist` fall on the page, in points: across, then down."""
+        if artist.kind == Kind.ACROSS or artist.kind == Kind.ROW:
+            across = self.left + artist.x * (self.right - self.left)
+            return (across, self.to_y(artist.y))
+        if artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN:
+            down = self.bottom - artist.y * (self.bottom - self.top)
+            return (self.to_x(artist.x), down)
+        return (self.to_x(artist.x), self.to_y(artist.y))
+
     def to_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
         """Where the data `x` fall across the page, in points."""
         if self.log_x:
@@ -157,6 +180,77 @@ def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
     return logs
 
 
+def is_line(kind: Kind) -> bool:
+    """Whether `kind` is a line from `plot`, `axhline` or `axvline`."""
+    return kind == Kind.LINE or kind == Kind.ACROSS or kind == Kind.UPRIGHT
+
+
+def takes_label(kind: Kind) -> bool:
+    """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
+    return is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or is_area(kind)
+
+
+def is_area(kind: Kind) -> bool:
+    """Whether `kind` is a filled area from `fill_between`, `axvspan` or `axhspan`."""
+    return kind == Kind.FILL or kind == Kind.COLUMN or kind == Kind.ROW
+
+
+def pixel_or(marker: str, size: f64, edge: f64) -> tuple[str, f64, f64]:
+    """`marker` with its `size` and the width of its `edge`, or for `","`, the pixel, a square one
+    dot of matplotlib's default 100 an inch across with no edge."""
+    if marker == ",":
+        return ("s", 0.72, 0.0)
+    return (marker.copy(), size, edge)
+
+
+def check_alpha(alpha: f64) -> None:
+    """Panics unless `alpha` is an opacity, where matplotlib raises `ValueError`."""
+    assert 0.0 <= alpha and alpha <= 1.0, f"alpha ({alpha}) is outside 0-1 range"
+
+
+def plot_format(fmt: str) -> tuple[str, str, str]:
+    """The line style, marker and color that `fmt`, `Axes.plot`'s short form, names, as
+    matplotlib's `_process_plot_format` reads it: a color name alone, or a line style, a marker
+    and a color letter or `"C0"` in any order. The line style is `"-"` when `fmt` names neither a
+    style nor a marker, and `""`, no line, when it names only a marker; the marker and the color
+    are `""` when it names none. Panics on any other text, where matplotlib raises
+    `ValueError`."""
+    if fmt == "" or find_color(fmt) != "":
+        return ("-", "", fmt.copy())
+    style = ""
+    marker = ""
+    color = ""
+    k = 0
+    while k < len(fmt):
+        found = fmt[k:min(k + 2, len(fmt))]
+        if found != "--" and found != "-.":
+            found = fmt[k:k + 1]
+        is_style = found.startswith("-") or found == ":"
+        if found == "C":
+            while k + len(found) < len(fmt) and fmt[k + len(found)] in "0123456789":
+                found = fmt[k:k + len(found) + 1]
+        is_marker = found in ["o", ".", ",", "s", "^", "v", "D", "+", "x", "_", "|"]
+        is_color = not is_marker and find_color(found) != ""
+        assert is_style or is_marker or is_color, (
+            f"{fmt!r} is not a valid format string (unrecognized character {found!r}): use a "
+            + "color letter, a marker and a line style, such as 'ro', 'b--' or 'o-'"
+        )
+        twice = (is_style and style != "") or (is_marker and marker != "")
+        assert not (twice or (is_color and color != "")), (
+            f"{fmt!r} is not a valid format string (two line styles, markers or colors)"
+        )
+        if is_style:
+            style = found.copy()
+        elif is_marker:
+            marker = found.copy()
+        else:
+            color = found.copy()
+        k += len(found)
+    if style == "" and marker == "":
+        style = "-"
+    return (style, marker, color)
+
+
 def drawn_size(size: f64) -> f64:
     """`size`, a marker's, a cap's or a line's in points, as it is drawn: 0, for nothing, when it
     is negative, NaN or infinite, as matplotlib's PNG leaves such marks out; written to an SVG
@@ -181,14 +275,22 @@ def dashes(style: str, linewidth: f64) -> list[f64]:
     return [length * linewidth for length in pattern]
 
 
+def uneven(call: str, other: str, first: int, second: int) -> str:
+    """What `byplot`'s `call` says when its `x` holds `first` values and `other` holds `second`."""
+    return f"{call} needs x and {other} of the same length: x has {first} and {other} has {second}"
+
+
 def error_bars(
-    x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], across: bool, color: str, capsize: f64
+    x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], across: bool, color: str,
+    capsize: f64, alpha: f64,
 ) -> Artist:
     """`byplot.errorbar`'s bars of `error` about each point `(x[i], y[i])`, across in x when
-    `across` is set and up and down in y otherwise, in `color`, with caps `capsize` points long
-    on each side, as matplotlib's `errorbar` draws them: three points a bar, the low end, the
-    high end and a NaN to lift the pen. Panics when `error` and `x` differ in length."""
-    assert len(error) == len(x), "errorbar needs an error for each point"
+    `across` is set and up and down in y otherwise, in `color` at opacity `alpha`, with caps
+    `capsize` points long on each side, as matplotlib's `errorbar` draws them: three points a bar,
+    the low end, the high end and a NaN to lift the pen. Panics when `error` and `x` differ in
+    length."""
+    count = len(error)
+    assert count == len(x), f"errorbar needs an error for each point: {len(x)}, not {count}"
     ends_x = Array.fill(3 * len(x), nan)
     ends_y = Array.fill(3 * len(x), nan)
     for i in range(len(x)):
@@ -199,7 +301,7 @@ def error_bars(
     cap = "|" if across else "_"
     hue = color.copy()
     size = drawn_size(2.0 * drawn_size(capsize))
-    return Artist(Kind.ERRORS, ends_x, ends_y, Array.zeros(0), hue, 1.5, [], cap, size, "", 1.0)
+    return Artist(Kind.ERRORS, ends_x, ends_y, Array.zeros(0), hue, 1.5, [], cap, size, "", alpha)
 
 
 def filled(

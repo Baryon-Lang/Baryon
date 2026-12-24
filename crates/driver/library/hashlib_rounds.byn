@@ -1,9 +1,11 @@
 """Internal file of `hashlib` (decision 0062): the rounds of SHA-1, SHA-256 and SHA-512, from
-FIPS 180-4, section 6. A program cannot import this file.
+FIPS 180-4, section 6, and of MD5, from RFC 1321, section 3.4. A program cannot import this file.
 
 The sums are modulo 2^32 or 2^64. A sum past an integer's range panics in a debug build, so
-SHA-1 and SHA-256 add in `u64` and keep the low 32 bits, and SHA-512 adds with `_add`.
+MD5, SHA-1 and SHA-256 add in `u64` and keep the low 32 bits, and SHA-512 adds with `_add`.
 """
+
+from math import sin
 
 _LOW: Final[u64] = 0xffffffff  # the low 32 bits
 _REST: Final[u64] = 0x7fffffffffffffff  # every bit but the top one
@@ -78,6 +80,78 @@ def _right_long(value: u64, bits: u64) -> u64:
 def _add(a: u64, b: u64) -> u64:
     """`a + b` modulo 2^64: the top bits are added apart, as their sum alone can overflow."""
     return ((a & _REST) + (b & _REST)) ^ ((a ^ b) & ~_REST)
+
+
+def sine_constants() -> Array[u64, 1]:
+    """The constant each of MD5's 64 rounds adds: the first 32 bits after the point of the size
+    of the sine of the round's number, from 1, in radians."""
+    out = Array.zeros(64, u64)
+    for t in range(64):
+        out[t] = u64(abs(sin(f64(t + 1))) * 4294967296.0)
+    return out
+
+
+def _step(a: u32, b: u32, mixed: u32, added: u64, left: u32) -> u32:
+    """One round of MD5: `a` with `mixed` and `added`, turned left by `left`, and `b` added."""
+    total = _low(u64(a) + u64(mixed) + added)
+    return _low(u64(b) + u64(_right(total, u32(32) - left)))
+
+
+def _little_words(words: InOut[Array[u64, 1]], piece: Array[u8, 1]):
+    """Writes the 32-bit numbers in the 64 bytes of `piece`, their little ends first, to `words`."""
+    for t in range(16):
+        words[t] = (
+            u64(piece[4 * t]) | u64(piece[4 * t + 1]) << u64(8) | u64(piece[4 * t + 2]) << u64(16)
+            | u64(piece[4 * t + 3]) << u64(24)
+        )
+
+
+def rounds_md5(
+    state: InOut[Array[u64, 1]], constants: Array[u64, 1], data: Array[u8, 1], start: int,
+    blocks: int,
+):
+    """Works `blocks` blocks of 64 bytes of `data`, from the byte `start`, into MD5's four words
+    `state`, each round adding one of `constants`."""
+    words = Array.zeros(16, u64)
+    for block in range(blocks):
+        at = start + 64 * block
+        _little_words(words, data[at : at + 64])
+        a = _low(state[0])
+        b = _low(state[1])
+        c = _low(state[2])
+        d = _low(state[3])
+        # Four rounds at a time, after which each of the four words has changed once.
+        for t in range(0, 16, 4):
+            a = _step(a, b, d ^ (b & (c ^ d)), constants[t] + words[t], u32(7))
+            d = _step(d, a, c ^ (a & (b ^ c)), constants[t + 1] + words[t + 1], u32(12))
+            c = _step(c, d, b ^ (d & (a ^ b)), constants[t + 2] + words[t + 2], u32(17))
+            b = _step(b, c, a ^ (c & (d ^ a)), constants[t + 3] + words[t + 3], u32(22))
+        # The two halves of these rounds' choice share no bit, so one can be added apart, which
+        # leaves less to work out from the word that changed last.
+        for t in range(16, 32, 4):
+            at = t + 1 & 15
+            a = _step(a, b, b & d, u64(c & ~d) + constants[t] + words[at], u32(5))
+            at = t + 6 & 15
+            d = _step(d, a, a & c, u64(b & ~c) + constants[t + 1] + words[at], u32(9))
+            at = t + 11 & 15
+            c = _step(c, d, d & b, u64(a & ~b) + constants[t + 2] + words[at], u32(14))
+            b = _step(b, c, c & a, u64(d & ~a) + constants[t + 3] + words[t & 15], u32(20))
+        for t in range(32, 48, 4):
+            at = 3 * t + 5
+            a = _step(a, b, b ^ (c ^ d), constants[t] + words[at & 15], u32(4))
+            d = _step(d, a, a ^ (b ^ c), constants[t + 1] + words[at + 3 & 15], u32(11))
+            c = _step(c, d, d ^ (a ^ b), constants[t + 2] + words[at + 6 & 15], u32(16))
+            b = _step(b, c, c ^ (d ^ a), constants[t + 3] + words[at + 9 & 15], u32(23))
+        for t in range(48, 64, 4):
+            at = 7 * t
+            a = _step(a, b, c ^ (b | ~d), constants[t] + words[at & 15], u32(6))
+            d = _step(d, a, b ^ (a | ~c), constants[t + 1] + words[at + 7 & 15], u32(10))
+            c = _step(c, d, a ^ (d | ~b), constants[t + 2] + words[at + 14 & 15], u32(15))
+            b = _step(b, c, d ^ (c | ~a), constants[t + 3] + words[at + 21 & 15], u32(21))
+        state[0] = (state[0] + u64(a)) & _LOW
+        state[1] = (state[1] + u64(b)) & _LOW
+        state[2] = (state[2] + u64(c)) & _LOW
+        state[3] = (state[3] + u64(d)) & _LOW
 
 
 def rounds_sha1(state: InOut[Array[u64, 1]], data: Array[u8, 1], start: int, blocks: int):

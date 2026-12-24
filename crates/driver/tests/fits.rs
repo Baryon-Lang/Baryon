@@ -64,6 +64,61 @@ def main() -> Raises[None, OSError | KeyError]:
     );
 }
 
+/// `header.pop` is typed by where its value goes and `header.set` by its value, and a read of a
+/// header is one of a card's types, a `Header` or a `list[str]`.
+#[test]
+fn a_popped_value_needs_a_type() {
+    let program = r#"
+import fits
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    header = fits.getheader("in.fits")
+    print(header.pop("EXPTIME"))
+    header.pop("FILTER", [1])
+    header.set("AXES", [1, 2])
+    header.set("GAIN", 1.5, below="EXPTIME")
+    counts: list[int] = header["HISTORY"]
+    exposure: float = header.pop("EXPTIME")
+    notes: list[str] = header["HISTORY"]
+    places: fits.Header = header["CR*"]
+    print(exposure, notes, len(places), counts)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: the type of a header value comes from where it goes
+ --> main.byn:5:11
+  |
+5 |     print(header.pop("EXPTIME"))
+  |           ^^^^^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header.pop("EXPTIME")`; to only take the card out, write `del header["EXPTIME"]`
+
+error: a header value is a `str`, an `int`, a `float` or a `bool`, found `list[i64]`
+ --> main.byn:6:26
+  |
+6 |     header.pop("FILTER", [1])
+  |                          ^^^ not a card's type
+
+error: a header value is a `str`, an `int`, a `float` or a `bool`, found `list[i64]`
+ --> main.byn:7:24
+  |
+7 |     header.set("AXES", [1, 2])
+  |                        ^^^^^^ not a card's type
+
+error: `Header.set` has no parameter `below`
+ --> main.byn:8:29
+  |
+8 |     header.set("GAIN", 1.5, below="EXPTIME")
+  |                             ^^^^^ unknown parameter
+
+error: the type of a header value comes from where it goes
+ --> main.byn:9:25
+  |
+9 |     counts: list[int] = header["HISTORY"]
+  |                         ^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header["EXPTIME"]`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)"#
+    );
+}
+
 /// An image type FITS cannot hold, an untyped header value, a value of a type no card holds,
 /// `AstroPy`'s keywords that are not built, a function that is not built, and an unhandled
 /// `KeyError`.
@@ -79,7 +134,7 @@ def main() -> Raises[None, OSError]:
     print(header["OBJECT"])
     header["AXES"] = [1, 2]
     fits.writeto("out.fits", [1.0, 2.0])
-    fits.append("in.fits")
+    fits.tabledump("in.fits")
 
 def careless(header: fits.Header) -> None:
     name: str = header["OBJECT"]
@@ -98,7 +153,7 @@ error: `fits.getheader` does not take `memmap` yet
   |
 5 |     mapped = fits.getheader("in.fits", memmap=True)
   |                                        ^^^^^^ not built yet
-  = note: decision 0044 builds images and headers; `(data, header)` pairs, memory maps, scaling options and `getheader`'s checksums come later
+  = note: decision 0044 builds images and headers; memory maps, scaling options and `getheader`'s checksums come later
 
 error: the type of a header value comes from where it goes
  --> main.byn:7:11
@@ -120,12 +175,12 @@ error: `fits.writeto` writes an `Array` of integers or floats, found `list[f64]`
   |                              ^^^^^^^^^^ cannot be written as a FITS image
   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
 
-error: the `fits` module has no function `append` yet
+error: the `fits` module has no function `tabledump` yet
   --> main.byn:10:5
    |
-10 |     fits.append("in.fits")
-   |     ^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: `fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read and write files; the rest is roadmap 4.2.5's
+10 |     fits.tabledump("in.fits")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: `fits.open`, `getdata`, `getheader`, `getval`, `setval`, `writeto`, `append` and `update` read and write files; the rest is roadmap 4.2.5's
 
 error: reading a header value can fail with `KeyError`, which is not handled here
   --> main.byn:13:17
@@ -332,194 +387,73 @@ error: `fits.writeto` does not take `checksum` for a table yet
     );
 }
 
-/// An `HDU`'s `data` is a new array on each use, so changing it in place, in any spelling, is an
-/// error, as is assigning it: the file and the list would not change.
+/// A section is of a type an image holds, is indexed by integers and slices, and can fail.
 #[test]
-fn an_hdu_s_data_is_not_changed_in_place() {
-    let program = r#"
+fn sections_of_an_image_are_checked() {
+    assert_eq!(
+        check_one(
+            r#"
 import fits
 
-def double(image: InOut[Array[f64, 2]]):
-    image *= 2.0
 
-def main() -> Raises[None, OSError | KeyError | ValueError]:
-    hdul = fits.open("in.fits")
-    hdul[1].data[0, 0] = 5.0
-    hdul["SCI"].data[0, :] += 5.0
-    double(hdul[1].data)
-    hdul[1].data *= 2.0
-"#;
-    assert_eq!(
-        check_one(program),
-        r#"error: `hdul[1].data` is a property, so a change to what it gives would be lost
- --> main.byn:8:5
+def main() -> Raises[None, OSError]:
+    hdul = fits.open("a.fits")
+    flags: Array[bool, 2] = hdul[0].section[0:2, 0:2]
+    named: Array[f32, 2] = hdul[0].section["x", 0:2]
+    part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
+"#
+        ),
+        r#"error: `section` cannot read a FITS image into an `Array[bool, 2]`
+ --> main.byn:6:29
   |
-8 |     hdul[1].data[0, 0] = 5.0
-  |     ^^^^^^^^^^^^^^^^^^ a new value on every read
-  = note: name the value first, `value = hdul[1].data`, then change `value`
+6 |     flags: Array[bool, 2] = hdul[0].section[0:2, 0:2]
+  |                             ^^^^^^^^^^^^^^^^^^^^^^^^^ not a type a FITS image holds
+  = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
 
-error: `hdul["SCI"].data` is a property, so a change to what it gives would be lost
- --> main.byn:9:5
+error: a section of an image is indexed by integers and slices, found `str`
+ --> main.byn:7:44
   |
-9 |     hdul["SCI"].data[0, :] += 5.0
-  |     ^^^^^^^^^^^^^^^^^^^^^^ a new value on every read
-  = note: name the value first, `value = hdul["SCI"].data`, then change `value`
+7 |     named: Array[f32, 2] = hdul[0].section["x", 0:2]
+  |                                            ^^^ not an integer
+  = note: for example `hdu.section[1000:1100, ::4]` or `hdu.section[0, ...]`
 
-error: `hdul[1].data` is a property, so a change to what it gives would be lost
-  --> main.byn:10:12
-   |
-10 |     double(hdul[1].data)
-   |            ^^^^^^^^^^^^ a new value on every read
-   = note: name the value first, `value = hdul[1].data`, then change `value`
-
-error: a property cannot be assigned
-  --> main.byn:11:5
-   |
-11 |     hdul[1].data *= 2.0
-   |     ^^^^^^^^^^^^ computed on every read
-   = note: an HDU's `data` is read from the file; change a named array and write it with `fits.writeto`"#
+error: reading a section can fail with `IndexError`, which is not handled here
+ --> main.byn:8:27
+  |
+8 |     part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `IndexError`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | IndexError]`"#
     );
 }
 
-/// `hdu.data` in a loop, a `while` loop or a comprehension that reads the same HDU on every pass is
-/// a warning, once, at the innermost loop that repeats it. One whose HDU the loop chooses, and
-/// one that runs once, in a `return` or a loop's iterable, is not.
+/// `header` of `fits.getdata` decides the type of its result, so it is written out, and a table with
+/// its header is read in two calls (roadmap 4.2.5.10).
 #[test]
-fn an_hdu_read_again_on_every_pass_is_a_warning() {
-    let program = r#"
-import fits
-
-def corner(hdul: fits.HDUList) -> Raises[float, OSError | ValueError]:
-    for k in range(3):
-        if k == 2:
-            return hdul[0].data[0, 0]
-    return 0.0
-
-def main() -> Raises[None, OSError | KeyError | ValueError]:
-    hdul = fits.open("in.fits")
-    total = corner(hdul)
-    for k in range(len(hdul)):
-        total += hdul[k].data[0, 0]
-        for x in range(9):
-            total += hdul[k].data[0, x]
-    for hdu in hdul:
-        total += hdu.data[0, 0]
-    for path in ["a.fits", "b.fits"]:
-        with fits.open(path) as each:
-            total += each[0].data.sum()
-    for value in hdul[0].data[0, :]:
-        total += value
-    while total < 1.0:
-        image: Array[f64, 2] = hdul["SCI"].data
-        total += image[0, 0]
-    print([hdul[1].data[0, x] for x in range(3)])
-"#;
-    assert_eq!(
-        check_one(program),
-        r#"warning: `hdul[k].data` reads the file on every pass of the loop
-  --> main.byn:15:22
-   |
-15 |             total += hdul[k].data[0, x]
-   |                      ^^^^^^^^^^^^ read again here
-   = note: name it before the loop, `data = hdul[k].data`, and use `data` in the loop
-
-warning: `hdul["SCI"].data` reads the file on every pass of the loop
-  --> main.byn:24:32
-   |
-24 |         image: Array[f64, 2] = hdul["SCI"].data
-   |                                ^^^^^^^^^^^^^^^^ read again here
-   = note: name it before the loop, `data = hdul["SCI"].data`, and use `data` in the loop
-
-warning: `hdul[1].data` reads the file on every pass of the loop
-  --> main.byn:26:12
-   |
-26 |     print([hdul[1].data[0, x] for x in range(3)])
-   |            ^^^^^^^^^^^^ read again here
-   = note: name it before the loop, `data = hdul[1].data`, and use `data` in the loop"#
-    );
-}
-
-/// The HDUs a program makes take `AstroPy`'s arguments; `ver` is given by keyword, a frame goes to
-/// `BinTableHDU` and an array of numbers to the others, and a table can fail to be made.
-#[test]
-fn made_hdus_are_checked() {
+fn a_header_beside_the_image_is_asked_for_with_true() {
     let program = r#"
 import fits
 
 class Star(Struct):
-    ra: f64
-    phase: complex
+    flux: f64
 
-def main():
-    header = fits.Header()
-    good = fits.HDUList([fits.PrimaryHDU(None, header), fits.ImageHDU(name="SCI", ver=2)])
-    good.append(fits.PrimaryHDU(data=Array.zeros((2, 2)), header=None))
-    stars = DataFrame([Star(1.0, 1j)])
-    fits.ImageHDU(Array.zeros((2, 2)) > 1.0)
-    fits.PrimaryHDU(stars)
-    fits.BinTableHDU(Array.zeros((2, 2)))
-    fits.BinTableHDU()
-    fits.BinTableHDU(None)
-    fits.BinTableHDU(stars)
-    fits.ImageHDU(None, None, "SCI", 2)
-    fits.PrimaryHDU(name="SCI")
+def main(wanted: bool) -> Raises[None, OSError]:
+    pair = fits.getdata("in.fits", header=wanted)
+    both: tuple[DataFrame[Star], fits.Header] = fits.getdata("in.fits", 1, header=True)
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `fits.ImageHDU` takes an `Array` of integers or floats, found `Array[bool, 2]`
-  --> main.byn:12:19
-   |
-12 |     fits.ImageHDU(Array.zeros((2, 2)) > 1.0)
-   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be a FITS image
-   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
+        r#"error: `header` of `fits.getdata` must be written `True` or `False`
+ --> main.byn:7:43
+  |
+7 |     pair = fits.getdata("in.fits", header=wanted)
+  |                                           ^^^^^^ not `True` or `False`
+  = note: it decides the type of the result, which the compiler must know
 
-error: `fits.PrimaryHDU` takes an `Array` of integers or floats, found `DataFrame[Star]`
-  --> main.byn:13:21
-   |
-13 |     fits.PrimaryHDU(stars)
-   |                     ^^^^^ cannot be a FITS image
-   = note: a table is a `fits.BinTableHDU(frame)`
-
-error: `fits.BinTableHDU` takes a `DataFrame`, found `Array[f64, 2]`
-  --> main.byn:14:22
-   |
-14 |     fits.BinTableHDU(Array.zeros((2, 2)))
-   |                      ^^^^^^^^^^^^^^^^^^^ cannot be a FITS table
-   = note: an array is a `fits.ImageHDU(image)`
-
-error: `fits.BinTableHDU` takes `data`, `header`, `name`, `ver`
-  --> main.byn:15:5
-   |
-15 |     fits.BinTableHDU()
-   |     ^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `fits.BinTableHDU(data)`
-
-error: `fits.BinTableHDU` needs a frame: a table without columns is not built yet
-  --> main.byn:16:5
-   |
-16 |     fits.BinTableHDU(None)
-   |     ^^^^^^^^^^^^^^^^^^^^^^ no `data`
-   = note: for example `fits.BinTableHDU(stars, name="STARS")`
-
-error: `fits.BinTableHDU` cannot write the column `phase` of type `complex128` to a table
-  --> main.byn:17:5
-   |
-17 |     fits.BinTableHDU(stars)
-   |     ^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column of floats, of whole numbers, of `bool` or of `str` is written, and one of those that may be `None`
-
-error: `fits.ImageHDU` takes `data`, `header`, `name`, `ver`
-  --> main.byn:18:5
-   |
-18 |     fits.ImageHDU(None, None, "SCI", 2)
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `fits.ImageHDU(data)`
-
-error: `fits.PrimaryHDU` takes `data`, `header`
-  --> main.byn:19:5
-   |
-19 |     fits.PrimaryHDU(name="SCI")
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `fits.PrimaryHDU(data)`"#
+error: `fits.getdata` with `header=True` does not read a table yet
+ --> main.byn:8:49
+  |
+8 |     both: tuple[DataFrame[Star], fits.Header] = fits.getdata("in.fits", 1, header=True)
+  |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: read the two apart: `fits.getdata(path, 1)`, then `fits.getheader(path, 1)`"#
     );
 }

@@ -1,0 +1,137 @@
+"""How `fits.FITSDiff` compares two tables, binary or ASCII (roadmap 4.2.19.9), as AstroPy 8.0.3's
+`TableDataDiff`: columns of one name, in any case, and one format are compared row by row, and the
+rest are listed. A program cannot import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_diff_cells import Cells, Field, Table, alike, cell_shape, cells_of, extent, place_of
+from fits_diff_cells import table_of
+from fits_diff_text import indented, shown_pair
+from fits_diff_values import CLOSE, EXACT, MASKED, REAL, Limits, differ, shown_cells
+from fits_open import HDU
+
+
+def table_report(
+    a: HDU, b: HDU, ignored: list[str], limits: Limits, level: int
+) -> Raises[tuple[bool, str], OSError]:
+    """Whether two tables differ, but for the columns `ignored`, and what a report says of them,
+    `level` steps in."""
+    first = table_of(a)
+    second = table_of(b)
+    out: list[str] = []
+    differs = len(first.fields) != len(second.fields)
+    if differs:
+        out.append(" Tables have different number of columns:\n")
+        out.append(f"  a: {len(first.fields)}\n  b: {len(second.fields)}\n")
+    if "*" in ignored:
+        return (differs, indented("".join(out), level))
+    for index in range(2):
+        one = first.copy() if index == 0 else second.copy()
+        side = "a" if index == 0 else "b"
+        for field in one.fields:
+            found = place_of(second if index == 0 else first, field)
+            if field.name.upper() not in ignored and found < 0:
+                differs = True
+                out.append(f" Extra column {field.name} of format {field.format} in {side}\n")
+    if first.rows != second.rows:
+        out.append(f" Table rows differ:\n  a: {first.rows}\n  b: {second.rows}\n")
+        out.append(" No further data comparison performed.\n")
+        return (True, indented("".join(out), level))
+    if first.rows == 0 or first.stride == 0 and second.stride == 0:  # there is no cell to compare
+        return (differs, indented("".join(out), level))
+    common = _common(first, second, ignored)
+    data: list[str] = []
+    total = 0
+    shown = 0
+    for name, at, place in common:
+        told = _attributes(name, first.fields[at], second.fields[place])
+        differs = differs or told != ""
+        out.append(told)
+        cells = cells_of(first, first.fields[at])
+        others = cells_of(second, second.fields[place])
+        rows, places = _differing(cells, others, first.rows, limits, limits.most - shown)
+        total += rows
+        last = -1
+        for row in places:
+            if row != last:
+                data.append(f" Column {name} data differs in row {row}:\n")
+                data.append(_cell_pair(cells, others, row, limits))
+                shown += 1
+            last = row
+    out.append("".join(data))
+    if shown > 0:
+        if limits.most >= 0 and total > limits.most:
+            out.append(f" ...{total - limits.most} additional difference(s) found.\n ...\n")
+        part = f"{float(total) / float(first.rows * len(first.fields)):.2%}"
+        out.append(f" {total} different table data element(s) found ({part} different).\n")
+    return (differs or total > 0, indented("".join(out), level))
+
+
+def _common(a: Table, b: Table, ignored: list[str]) -> list[tuple[str, int, int]]:
+    """The columns the tables share, by name: the name, and their places in `a` and in `b`. A name
+    in two cases is the one of `a` when that has fewer columns, as Python's sets give it."""
+    places: dict[str, tuple[int, int]] = {}
+    names: list[str] = []
+    kept = 0
+    others = 0
+    for field in b.fields:
+        others += 0 if field.name.upper() in ignored else 1
+    for field in a.fields:
+        kept += 0 if field.name.upper() in ignored else 1
+    for at in range(len(a.fields)):
+        place = place_of(b, a.fields[at])
+        if place < 0 or a.fields[at].name.upper() in ignored:
+            continue
+        name = a.fields[at].name.copy() if kept < others else b.fields[place].name.copy()
+        if name not in places:
+            places[name.copy()] = (at, place)
+            names.append(name)
+    return [(name.copy(), places[name][0], places[name][1]) for name in sorted(names)]
+
+
+def _attributes(name: str, a: Field, b: Field) -> str:
+    """The lines that show which of the columns' other properties differ."""
+    called = ["units", "null values", "bscales", "bzeros", "display formats", "dimensions"]
+    out: list[str] = []
+    for at in range(len(called)):
+        if not alike(a.attributes[at], b.attributes[at]):
+            out.append(f" Column {name.upper()} has different {called[at]}:\n")
+            out.append(shown_pair(a.attributes[at], b.attributes[at], 1))
+    return "".join(out)
+
+
+def _differing(
+    a: Cells, b: Cells, rows: int, limits: Limits, room: int
+) -> tuple[int, list[int]]:
+    """How many rows of two columns differ, and the rows of the first `room` values that do, or of
+    all of them when the report has no limit. A row stands there once for each of its values."""
+    total = 0
+    places: list[int] = []
+    masked = a.values.kind == REAL and b.values.kind == REAL
+    mode = MASKED if masked else EXACT
+    if a.loose:
+        mode = CLOSE
+    for row in range(rows):
+        i, count = extent(a, row)
+        j, other = extent(b, row)
+        differs = count != other
+        if differs and (limits.most < 0 or len(places) < room):
+            places.append(row)
+        for at in range(count if not differs else 0):
+            if differ(a.values, i + at, b.values, j + at, mode, limits):
+                if (not differs or not a.loose) and (limits.most < 0 or len(places) < room):
+                    places.append(row)
+                differs = True
+        total += 1 if differs else 0
+    return (total, places)
+
+
+def _cell_pair(a: Cells, b: Cells, row: int, limits: Limits) -> str:
+    """The lines that show the cells of two columns in the row `row`."""
+    i, count = extent(a, row)
+    j, other = extent(b, row)
+    first = cell_shape(a, count)
+    second = cell_shape(b, other)
+    return shown_cells(a.values, i, first, b.values, j, second, limits, 1)

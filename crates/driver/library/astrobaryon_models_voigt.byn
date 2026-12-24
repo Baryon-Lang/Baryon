@@ -10,12 +10,13 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from special_faddeeva import faddeeva, weideman_coefficients
+from special_faddeeva import wofz
 
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 SQRT_PI: Final = 1.7724538509055159  # `np.sqrt(np.pi)`
@@ -52,6 +53,10 @@ class Voigt1D(Struct, Fittable1DModel):
         self.fwhm_L = Parameter("fwhm_L", fwhm_L)
         self.fwhm_G = Parameter("fwhm_G", fwhm_G)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Voigt1D", self.fit_parameters())
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, in `AstroPy`'s order."""
@@ -64,10 +69,8 @@ class Voigt1D(Struct, Fittable1DModel):
 
     def __call__(self, x: f64) -> f64:
         """The profile at `x`."""
-        coefficients = weideman_coefficients()
         return _voigt(
             x, self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value,
-            coefficients,
         )
 
     def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
@@ -79,12 +82,11 @@ class Voigt1D(Struct, Fittable1DModel):
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid `x`."""
         out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        coefficients = weideman_coefficients()
         for i in range(x.shape[0]):
             for j in range(x.shape[1]):
                 out[i, j] = _voigt(
                     x[i, j], self.x_0.value, self.amplitude_L.value, self.fwhm_L.value,
-                    self.fwhm_G.value, coefficients,
+                    self.fwhm_G.value,
                 )
         return out
 
@@ -94,9 +96,8 @@ class Voigt1D(Struct, Fittable1DModel):
         """The profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
         out: Array[f64, 1] = Array.zeros(x.shape[0])
-        coefficients = weideman_coefficients()
         for k in range(x.shape[0]):
-            out[k] = _voigt(x[k], x_0, amplitude_L, fwhm_L, fwhm_G, coefficients)
+            out[k] = _voigt(x[k], x_0, amplitude_L, fwhm_L, fwhm_G)
         return out
 
     def fit_deriv(
@@ -106,12 +107,11 @@ class Voigt1D(Struct, Fittable1DModel):
         each parameter, one row per parameter in the order of `param_names`, one column per
         point of `x`, as `AstroPy`'s `fit_deriv`."""
         out: Array[f64, 2] = Array.zeros((4, x.shape[0]))
-        coefficients = weideman_coefficients()
         for k in range(x.shape[0]):
             dx = x[k] - x_0
             s = SQRT_LN2 / fwhm_G
             z = complex(2.0 * dx, fwhm_L) * s
-            w = faddeeva(z, coefficients) * s * fwhm_L * amplitude_L * SQRT_PI
+            w = wofz(z) * s * fwhm_L * amplitude_L * SQRT_PI
             dwdz = -2.0 * z * w + complex(0.0, 2.0 * s) * fwhm_L * amplitude_L
             out[0, k] = -dwdz.real * 2.0 * s
             out[1, k] = w.real / amplitude_L
@@ -173,12 +173,9 @@ class Voigt1D(Struct, Fittable1DModel):
 
 
 
-def _voigt(
-    x: f64, x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64, coefficients: Array[f64, 1],
-) -> f64:
+def _voigt(x: f64, x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64) -> f64:
     """`AstroPy`'s `wofz(z).real * sqrt_ln2pi / fwhm_G * fwhm_L * amplitude_L` with
-    `z = (2 (x - x_0) + i fwhm_L) sqrt_ln2 / fwhm_G`, with Weideman's `coefficients` for
-    `faddeeva` made once by the caller."""
+    `z = (2 (x - x_0) + i fwhm_L) sqrt_ln2 / fwhm_G`."""
     z = complex(2.0 * (x - x_0), fwhm_L) * SQRT_LN2 / fwhm_G
-    w = faddeeva(z, coefficients)
+    w = wofz(z)
     return w.real * SQRT_LN2_PI / fwhm_G * fwhm_L * amplitude_L

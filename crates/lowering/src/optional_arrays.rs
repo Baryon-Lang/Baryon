@@ -53,6 +53,9 @@ impl<'db> Builder<'db> {
             let name = format!("text_{function}");
             return self.frame_call(&name, Vec::new(), arguments, returns, node);
         }
+        if let ("masked", [values, mask]) = (function, arguments.as_slice()) {
+            return self.chosen_values(element, values.clone(), mask.clone(), node);
+        }
         self.frame_call(function, vec![element], arguments, returns, node)
     }
 
@@ -92,7 +95,21 @@ impl<'db> Builder<'db> {
         };
         let source = self.borrow(list);
         let stored = erase(self.db, self.ty(node));
-        let parts = if matches!(element.kind(self.db), TypeKind::Str) {
+        if let Some(parts) = self.optional_parts((source, element), stored, node) {
+            let parts = Operand::Move(Place::from(parts));
+            self.assign(place.clone(), Rvalue::Use(parts), node);
+        }
+    }
+
+    /// A new array with missing values, stored as `stored`, of the list at `source`, whose items
+    /// are `element`s or `None`. The caller owns it. `None` after a report.
+    pub(crate) fn optional_parts(
+        &mut self,
+        (source, element): (Place, Type<'db>),
+        stored: Type<'db>,
+        node: NodeId,
+    ) -> Option<Local> {
+        if matches!(element.kind(self.db), TypeKind::Str) {
             // Text needs no filler: the library stores an empty text under each `None`.
             self.frame_call(
                 "text_optional_parts",
@@ -103,15 +120,12 @@ impl<'db> Builder<'db> {
             )
         } else {
             let Some(filler) = self.filler(element) else {
-                return self.unsupported(node, "an array with missing values of this type");
+                self.unsupported(node, "an array with missing values of this type");
+                return None;
             };
             let filler = Place::from(self.held(element, Operand::Constant(filler), node));
             let arguments = vec![source, filler];
             self.frame_call("optional_parts", vec![element], arguments, stored, node)
-        };
-        if let Some(parts) = parts {
-            let parts = Operand::Move(Place::from(parts));
-            self.assign(place.clone(), Rvalue::Use(parts), node);
         }
     }
 
@@ -330,6 +344,12 @@ impl<'db> Builder<'db> {
         missing: bool,
         node: NodeId,
     ) {
+        if let Some(floats) = self.floats_of(array) {
+            if let Some(result) = self.number_mask(&floats, missing, node) {
+                self.assign(place, Rvalue::Use(Operand::Move(Place::from(result))), node);
+            }
+            return;
+        }
         let Some(element) = self.optional_array_element(array) else {
             return self.unsupported(node, "`isna` of this value");
         };

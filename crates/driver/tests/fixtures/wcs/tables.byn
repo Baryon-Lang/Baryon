@@ -1,0 +1,41 @@
+"""`astrobaryon.wcs` reads the lookup tables of the headers `tables.py` wrote, whose kinds the
+headers' `OBJECT` names, and maps pixels through them as AstroPy 8.0.3 does in `tables.txt`:
+on the tables' elements, between them, past their ends and nowhere (roadmap 4.2.18.57)."""
+
+import fits
+import math
+
+from astrobaryon.wcs import WCS, NoConvergence
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | NoConvergence]:
+    hdul = fits.open("tables.fits")
+    for place in range(1, 10):
+        kind: str = hdul["SCI", place].header["OBJECT"]
+        w = WCS(hdul["SCI", place].header, hdul)
+        print(kind, w.has_distortion)
+        mapped(w)
+        # Back, but for the pixels past the image: there the steps grow, as each does in AstroPy.
+        x, y = Array([1.0, 1.5, 9.0, 40.25, 63.0, 64.0]), Array([1.0, 17.0, 33.5, 2.25, 64.0, 31.9])
+        first, second = w.all_pix2world(x, y, 1)
+        back_x, back_y = w.all_world2pix(first, second, 1)
+        for k in range(6):
+            print(f"{back_x[k]:.7f} {back_y[k]:.7f}")
+        one_x, one_y = w.pixel_to_world_values(40.0, 50.5)
+        print(f"{one_x:.11f} {one_y:.11f}")
+        one_x, one_y = w.world_to_pixel_values(one_x, one_y)
+        print(f"{one_x:.7f} {one_y:.7f}")
+    # The tables of the detector move pixels by up to 0.4 and 0.02.
+    for minerr in [0.05, 0.5]:
+        print("at least", minerr)
+        mapped(WCS(hdul["SCI", 5].header, hdul, minerr=minerr))
+
+
+def mapped(w: WCS) -> Raises[None, ValueError]:
+    """Prints where the distortions move each of 11 pixels, and its place on the sky."""
+    x = Array([1.0, 1.5, 9.0, 40.25, 63.0, 64.0, 100.75, 128.0, -30.0, 900.0, math.nan])
+    y = Array([1.0, 17.0, 33.5, 2.25, 64.0, 31.9, 90.125, 128.0, 700.0, -50.5, 3.0])
+    u, v = w.pix2foc(x, y, 1)
+    first, second = w.all_pix2world(x, y, 1)
+    for k in range(11):
+        print(f"{u[k]:.10f} {v[k]:.10f} {first[k]:.11f} {second[k]:.11f}")

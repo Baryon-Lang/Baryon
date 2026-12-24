@@ -2,7 +2,8 @@
 //! `with open(...) as f:` and `for line in f:`, each a call of a [`Builtin::File`] that can fail
 //! with `OSError`.
 //!
-//! - `open(path, mode)` passes the mode as its number: 0 `"r"`, 1 `"w"`, 2 `"a"`, 3 `"x"`.
+//! - `open(path, mode)` passes the mode as its number: 0 `"r"`, 1 `"w"`, 2 `"a"`, 3 `"x"`, and 4
+//!   for `"r"` with `newline=""`, which changes nothing in the others.
 //! - `f.read()`, `f.write(text)` and the other methods borrow the file; `f.close()` moves it in,
 //!   so it is not dropped again.
 //! - `with value as f:` stores the file in `f`, lowers the body, and where the body falls
@@ -16,13 +17,13 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
-use crate::managers::Exit;
+use crate::managers::WithEnd;
 use mir::{
     Argument, ArrayFile, BinaryOperator, Builtin, Callee, Constant, ConstantValue, FileMethod,
     Operand, Place, Rvalue, StatementKind, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Integer, Primitive, StandardType, Type, TypeKind};
+use types::{Declaration, Integer, Item, Primitive, StandardType, Type, TypeKind};
 
 /// The modes `open` takes and the number each passes, as the checker accepts them.
 const MODES: [(&str, i128); 4] = [("r", 0), ("w", 1), ("a", 2), ("x", 3)];
@@ -43,6 +44,11 @@ impl<'db> Builder<'db> {
         let Some(&(_, number)) = MODES.iter().find(|&&(known, _)| Some(known) == written) else {
             return self.unsupported(node, "this mode of `open`");
         };
+        let (_, keywords) = self.call_arguments(node);
+        let as_written = keywords.iter().any(|&(name, value)| {
+            name == "newline" && self.tree.kind(value) == SyntaxKind::StringLiteral
+        });
+        let number = if number == 0 && as_written { 4 } else { number };
         let int = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
@@ -66,6 +72,7 @@ impl<'db> Builder<'db> {
             ("readlines", [_]) => FileMethod::ReadLines,
             ("write", [_, _]) => FileMethod::Write,
             ("flush", [_]) => FileMethod::Flush,
+            ("_share", [_]) => FileMethod::Share,
             ("close", [_]) => FileMethod::Close,
             _ => return self.unsupported(node, &format!("the `File` method `{method}`")),
         };
@@ -86,11 +93,12 @@ impl<'db> Builder<'db> {
         self.file_call(method, passed, place, node);
     }
 
-    /// `with value as name:` and its body, the file closed on every way out of the body: where
+    /// `with value as name:` and what is inside it, the items `rest` after it and the body of
+    /// `statement`, the file closed on every way out of the body: where
     /// it falls through, and before `return`, `break`, `continue` or an error leaves it, as a
     /// context manager's `__exit__` is called (roadmap 1.9.369). A `NetCDF` `Dataset` is bound
     /// and left as it is, since its file is closed after each call.
-    pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId) {
+    pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId, rest: &[NodeId]) {
         let (Some(value), Some(target)) = (
             self.tree.child(item, Role::Value),
             self.tree.child(item, Role::Target),
@@ -109,17 +117,12 @@ impl<'db> Builder<'db> {
         self.store(target, value);
         self.leave(statement);
         if !is_file {
-            return self.block(statement, Role::Body);
+            return self.with_items(statement, rest);
         }
         let file = self.held_part(file, self.ty(value));
-        let exit = Exit::close(file, self.loops.len(), self.handlers.len(), statement);
-        self.exits.push(exit);
-        self.block(statement, Role::Body);
-        if let Some(exit) = self.exits.pop()
-            && !self.is_dead()
-        {
-            self.exit_call(&exit);
-        }
+        self.enter_with(WithEnd::close(file, statement));
+        self.with_items(statement, rest);
+        self.leave_with();
     }
 
     /// `for target in file: body`, or a comprehension's clause over a file. Each pass reads
@@ -245,9 +248,11 @@ impl<'db> Builder<'db> {
         self.raising_callee(Callee::Builtin(builtin), arguments, place, node);
     }
 
-    /// A call of `callee`, a built-in or a function, its result written into `place`, with the
-    /// error edge for the errors the checker recorded at `node`, as [`Self::raising_call`]
-    /// writes one: a library function that lowering calls for the program raises through it.
+    /// A call of `callee`, a built-in or a function, its result written into `place`, with an
+    /// error edge. A built-in raises the errors the checker recorded at `node`, as
+    /// [`Self::raising_call`] says; a library function that lowering calls for the program raises
+    /// those its own signature declares, in that order, and has no edge when it declares none.
+    /// The checker must have recorded each of them at `node`, so that something handles it.
     pub(crate) fn raising_callee(
         &mut self,
         callee: Callee<'db>,
@@ -255,8 +260,24 @@ impl<'db> Builder<'db> {
         place: Place,
         node: NodeId,
     ) {
-        let errors = self.typed.errors(node).to_vec();
-        let edge = self.error_edge(&errors, node);
+        let errors = match &callee {
+            Callee::Function { item, .. } => self.declared_errors(*item),
+            _ => self.typed.errors(node).to_vec(),
+        };
+        self.call_raising(callee, arguments, place, &errors, node);
+    }
+
+    /// A call of `callee` that raises `errors`, its result written into `place`, with an error edge
+    /// unless there are none.
+    pub(crate) fn call_raising(
+        &mut self,
+        callee: Callee<'db>,
+        arguments: Vec<Argument<'db>>,
+        place: Place,
+        errors: &[Type<'db>],
+        node: NodeId,
+    ) {
+        let edge = self.error_edge(errors, node);
         let next = self.new_block();
         self.terminate(
             TerminatorKind::Call {
@@ -269,8 +290,19 @@ impl<'db> Builder<'db> {
             node,
         );
         if let Some(edge) = edge {
-            self.dispatch(&edge, &errors, node);
+            self.dispatch(&edge, errors, node);
         }
         self.start(next);
+    }
+
+    /// The errors that the library function `item` declares, in its order.
+    fn declared_errors(&self, item: Item<'db>) -> Vec<Type<'db>> {
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return Vec::new();
+        };
+        match signature.returns.kind(self.db) {
+            TypeKind::Fallible { errors, .. } => errors.clone(),
+            _ => Vec::new(),
+        }
     }
 }

@@ -33,7 +33,8 @@ def main() -> Raises[None, ValueError | LinAlgError]:
     print(f"spread {x.std():.3f}, 95% sure it is from {low:.3f} to {high:.3f}")
 
     apart = permutation_test((x.copy(), y.copy()), gap)
-    print(f"gap {apart.statistic:.3f}, p = {apart.pvalue:.4f}, of {len(apart.null_distribution)} ways")
+    ways = len(apart.null_distribution)
+    print(f"gap {apart.statistic:.3f}, p = {apart.pvalue:.4f}, of {ways} ways")
 
     even = monte_carlo_test(x, normal, skew, rng=1)
     print(f"skewness {even.statistic:.3f}, p = {even.pvalue:.4f}")

@@ -54,6 +54,7 @@ class RendererAgg(Struct, RendererBase):
         linewidth: f64,
         dashes: list[f64],
         capstyle: str,
+        opacity: f64,
         clip: bool,
     ) -> None:
         """Strokes the line as `RendererSVG.draw_path` describes, with round joins."""
@@ -63,7 +64,7 @@ class RendererAgg(Struct, RendererBase):
         xs, ys = clip_lines(xs, ys, -margin, margin)
         lengths = [length * self.scale for length in dashes]
         outline_x, outline_y = stroke(xs, ys, width, lengths, capstyle == "projecting")
-        self._fill(outline_x, outline_y, color, 1.0, clip, True)
+        self._fill(outline_x, outline_y, color, opacity, clip, True)
 
     def draw_polygon(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fill: str, opacity: f64, clip: bool
@@ -80,11 +81,13 @@ class RendererAgg(Struct, RendererBase):
         size: f64,
         color: str,
         edgewidth: f64,
+        opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
         """Draws the marker at each finite point, as `RendererSVG.draw_markers` describes. The
         marker is drawn once, centred on a pixel's centre, and copied onto the pixel each point
-        falls in, as matplotlib's Agg copies it."""
+        falls in, as matplotlib's Agg copies it, in that point's color."""
         shape_x, shape_y, lines_x, lines_y = _marker(marker, size * self.scale)
         outline_x, outline_y = stroke(lines_x, lines_y, edgewidth * self.scale, [], False)
         for k in range(len(outline_x)):
@@ -104,18 +107,29 @@ class RendererAgg(Struct, RendererBase):
                     down = float(whole_pixel(y[k] * self.scale)) + 0.5
                     moved_x = [across + shape for shape in shape_x]
                     moved_y = [down + shape for shape in shape_y]
-                    self._fill(moved_x, moved_y, color, 1.0, clip, True)
+                    hue = color.copy() if len(colors) == 0 else colors[k].copy()
+                    self._fill(moved_x, moved_y, hue, opacity, clip, True)
             return
         side = 2 * reach + 1
         for k in range(len(shape_x)):
             shape_x[k] += float(reach) + 0.5
             shape_y[k] += float(reach) + 0.5
         cover = union(shape_x, shape_y, 0, 0, side, side)
+        if len(colors) > 0:
+            for k in range(len(x)):
+                if isfinite(x[k]) and isfinite(y[k]):
+                    left = whole_pixel(x[k] * self.scale) - reach
+                    top = whole_pixel(y[k] * self.scale) - reach
+                    own = to_rgb(colors[k])
+                    self._blend(
+                        cover, left, top, side, side, own[0], own[1], own[2], opacity, clip
+                    )
+            return
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
                 left = whole_pixel(x[k] * self.scale) - reach
                 top = whole_pixel(y[k] * self.scale) - reach
-                self._blend(cover, left, top, side, side, red, green, blue, 1.0, clip)
+                self._blend(cover, left, top, side, side, red, green, blue, opacity, clip)
 
     def draw_rectangle(
         self: InOut[Self],

@@ -66,7 +66,7 @@ Mat3 = Fixed[f64, (3, 3)]
 
 
 def arrays(grid: Array[f64, 2], names: Array[list[f64], 1], small: Array[f32, 1]):
-    a = grid[1]
+    a = grid[1, 0, 2]
     b = grid + small
     c = small * 2.0
     d = Vec3(1.0, 2.0)
@@ -82,12 +82,12 @@ def arrays(grid: Array[f64, 2], names: Array[list[f64], 1], small: Array[f32, 1]
   |                                              ^^^^^^^^^ not a copy type
   = note: a copy type is a number, `bool`, a `Fixed` array, an enum, or a struct declared `Copy`; use a `list` for other values
 
-error: `Array[f64, 2]` takes 2 indices, found 1
+error: `Array[f64, 2]` takes 2 indices, found 3
  --> main.byn:7:9
   |
-7 |     a = grid[1]
-  |         ^^^^^^^ one index per dimension
-  = note: take a row or column with a slice: `grid[1, :]`
+7 |     a = grid[1, 0, 2]
+  |         ^^^^^^^^^^^^^ one index per dimension
+  = note: take a row or column with a slice, such as `a[i, :]`
 
 error: `+` cannot mix `f64` and `f32`
  --> main.byn:8:9
@@ -149,7 +149,7 @@ error: `Array[f64, 2]` has no method `median` taking these arguments
   |
 3 |     h = grid.median()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: it is in `stats`: `from stats import median, quantile`, then `median(a)`
 
 error: a shape's lengths are integers, found `f64`
  --> main.byn:4:22
@@ -170,6 +170,7 @@ error: expected `i64`, found `f64`
   |
 6 |     counts.append(1.5)
   |                   ^^^ the list holds `i64`
+  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `list[i64]` has no method `push`
  --> main.byn:7:5
@@ -183,7 +184,7 @@ error: `Array[f64, 2]` has no attribute `length`
   |
 8 |     n = grid.length
   |         ^^^^^^^^^^^ not defined
-  = note: an array has `shape`, `size` and, at rank 2, `T`
+  = note: write `len(a)`, or `a.size` to count every dimension
 
 error: expected `f64`, found `f32`
   --> main.byn:10:14
@@ -297,21 +298,21 @@ error: `+=` gives `Array[f64, 2]`, but the target has type `Array[f64, 1]`
 fn none_adds_an_axis_to_an_array() {
     let clean = r"
 def clean(x: Array[f64, 1]) -> Array[f64, 2]:
-    return x[:, None] - x[None, :]
+    return x[:, None] - x[None]
 ";
     assert_eq!(check_one(clean), "");
     let mistakes = r"
 def mistakes(x: Array[f64, 1], values: list[f64]):
-    a = x[None]
+    a = x[None, 0, 1]
     b = values[None]
 ";
     assert_eq!(
         check_one(mistakes),
-        r"error: `Array[f64, 1]` takes 1 index, found 0
+        r"error: `Array[f64, 1]` takes 1 index, found 2
  --> main.byn:2:9
   |
-2 |     a = x[None]
-  |         ^^^^^^^ one index per dimension
+2 |     a = x[None, 0, 1]
+  |         ^^^^^^^^^^^^^ one index per dimension
   = note: `None` adds a dimension and takes none: write `:` for each of the array's, such as `x[None, :]`
 
 error: `None` cannot index a value of type `list[f64]`
@@ -401,7 +402,7 @@ def mistakes(a: Array[f64, 2], n: Array[i64, 2], z: Array[complex128, 1]):
     b = a.mean(ddof=1)
     c = a.var(0, 1)
     d = n.var()
-    e = z.mean()
+    e = z.std()
     f = a.std(ddof=0.5)
     g = n.mean(axis=0)
     h = a.var(axis=2)
@@ -429,18 +430,19 @@ error: `var` of `Array[i64, 2]` is not built
   |         ^^^^^^^ not floats
   = note: `var` and `std` take an array of floats
 
-error: `mean` of `Array[complex128, 1]` is not built
+error: `std` of `Array[complex128, 1]` is not built
  --> main.byn:5:9
   |
-5 |     e = z.mean()
-  |         ^^^^^^^^ not real numbers
-  = note: `mean` takes an array of integers or floats
+5 |     e = z.std()
+  |         ^^^^^^^ not floats
+  = note: `var` and `std` take an array of floats
 
 error: expected `i64`, found `f64`
  --> main.byn:6:20
   |
 6 |     f = a.std(ddof=0.5)
   |                    ^^^ `ddof` is `i64`
+  = note: say how it becomes whole: `int(0.5)` drops the fraction, `round(0.5)` rounds
 
 error: `mean` along an axis of `Array[i64, 2]` is not built
  --> main.byn:7:9

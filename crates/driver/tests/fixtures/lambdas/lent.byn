@@ -1,0 +1,125 @@
+# What a `lambda` reads is borrowed for the call alone: values with a `__del__`, lists of lists,
+# match names, quantities and loop variables, with lambdas handed on and called in parallel loops.
+
+from astrobaryon import units as u
+
+
+class Noisy(Struct):
+    n: i64
+
+    def __del__(self: InOut[Self]) -> None:
+        print("del", self.n)
+
+
+class Loud(Exception):
+    text: str
+
+
+class Maker(Struct):
+    base: list[i64]
+    total: i64
+
+    def __init__(self, base: Owned[list[i64]]) -> None:
+        self.total = each(base, lambda x: x * 2)[0]
+        self.base = base
+
+    def __call__(self, f: Callable[[i64], i64]) -> i64:
+        return f(self.total) + sum(each(self.base, lambda x: x + self.total))
+
+
+class Caller(Struct):
+    k: i64
+
+    def __call__(self, f: Callable[[i64], i64]) -> i64:
+        return f(self.k)
+
+    def run(self, f: Callable[[i64], i64], g: Callable[[i64, i64], i64]) -> i64:
+        return g(f(self.k), self.k)
+
+
+def each(xs: list[i64], f: Callable[[i64], i64]) -> list[i64]:
+    return [f(x) for x in xs]
+
+
+def across(n: i64, f: Callable[[i64], f64]) -> Array[f64, 1]:
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = f(i)
+    return out
+
+
+def held(f: Callable[[i64], i64]) -> i64:
+    g = f
+    h = g
+    return h(1) + g(2)
+
+
+def passed(f: Callable[[i64], i64]) -> i64:
+    return held(f) + held(lambda x: x)
+
+
+def pick[T: Copy](xs: list[T], i: i64, f: Callable[[T], T]) -> T:
+    return f(xs[i])
+
+
+def pair[T: Copy](x: T) -> T:
+    ys = [x, x]
+    print(pick([0, 1], 1, lambda i: i))
+    return pick(ys, 1, lambda y: ys[0])
+
+
+def loud(f: Callable[[i64], Raises[i64, Loud]]) -> i64:
+    try:
+        return f(2)
+    except Loud as e:
+        print("caught", e.text)
+        return -1
+
+
+def shout(s: str) -> Raises[i64, Loud]:
+    raise Loud(s + "!")
+
+
+def main() -> None:
+    noisy = Noisy(4)
+    print(each([1], lambda x: x + noisy.n))
+    c = Caller(3)
+    print(c(lambda x: x * 10), c.run(lambda x: x + 1, lambda a, b: a * b))
+    weights = [0.5, 1.5]
+    grid = Array.ones((2, 2))
+    print(across(4, lambda i: weights[i % 2] + grid[0, i % 2]))
+    offset = 7
+    print(passed(lambda x: x + offset))
+    print(pair(2.5), pair(3))
+    word = "hey"
+    print(loud(lambda n: shout(word)))
+    print(loud(lambda n: n))
+    d = {"a": [1, 2], "b": [3]}
+    for k, v in d.items():
+        print(k, each([0], lambda i: v[i] + len(k)))
+    value: Noisy | Loud = Noisy(9)
+    match value:
+        case Noisy(n=t):
+            print(each([1], lambda i: i + t))
+        case _:
+            pass
+    dist: Quantity[u.km] = 3.0 * u.km
+    print(across(1, lambda i: dist.to(u.m).value))
+    labels = Array(["x", "yy"])
+    print(each([0, 1], lambda i: len(labels[i])))
+    lists = [[1, 2], [3]]
+    print(sorted([0, 1], key=lambda i: len(lists[i])))
+    for one in lists:
+        print(each([0], lambda i: one[i]))
+    print([each([i], lambda x: x + i + offset) for i in range(2)])
+    offset += 1
+    print(each([0], lambda x: offset), each([0], lambda x: -offset))
+    while offset < 10:
+        offset += each([1], lambda x: x if offset > 0 else 0)[0]
+    print(offset)
+    tt = 1.0
+    print(across(2, lambda i: tt if i == 0 else tt + 1.0))
+    lists.sort(key=lambda xs: -len(xs), reverse=True)
+    print(lists)
+    print(each([1], lambda x: held(lambda y: x + y + offset)))
+    print(f"{each([1], lambda x: x + 1)}")

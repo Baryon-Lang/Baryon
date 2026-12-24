@@ -1,6 +1,6 @@
 //! The smallest and largest element of an array or a list of numbers: `a.min()`, `a.max()`,
 //! `min(a)` and `max(a)` (language reference, "Methods" in the arrays chapter). Along one axis
-//! they are in the `axes` module, which shares [`Builder::keep_extreme`].
+//! they are in the `axis_extremes` module, which shares the scan of a row.
 //!
 //! The scan keeps the best element so far. For floats, one that decides at each element whether
 //! to replace it cannot take several elements at a time: a NaN and the sign of a zero make the
@@ -26,7 +26,7 @@ use mir::{
     Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
-use types::{Primitive, TypeKind};
+use types::{Primitive, Type, TypeKind};
 
 /// How many elements of a row are asked about at once. Measured from 64 to 1,024: an array of a
 /// few hundred elements gains most from short stretches, since fewer of its elements are searched,
@@ -41,7 +41,7 @@ const SHORT: i128 = 8;
 
 /// A scan in progress: the array, the best element so far, the comparison that replaces it with
 /// whether the elements are floats, and the locals [`Builder::keep_extreme`] works in.
-type Scan<'a, 'db> = (
+pub(crate) type Scan<'a, 'db> = (
     &'a Place,
     Local,
     (BinaryOperator, bool),
@@ -68,6 +68,18 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(array);
+        let source = self.borrow(array);
+        self.extreme_in(place, smallest, (source, ty), node);
+    }
+
+    /// [`array_extreme`](Self::array_extreme) of the array or list at `source`, of type `ty`.
+    pub(crate) fn extreme_in(
+        &mut self,
+        place: Place,
+        smallest: bool,
+        (source, ty): (Place, Type<'db>),
+        node: NodeId,
+    ) {
         let (element, rank, list) = match ty.kind(self.db) {
             TypeKind::List(element) => (*element, 1, true),
             _ => (self.element(ty), self.rank(ty), false),
@@ -81,7 +93,6 @@ impl<'db> Builder<'db> {
                 &format!("`{name}` of {sequence} whose elements are not numbers"),
             );
         }
-        let source = self.borrow(array);
         let number = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_) | Primitive::Integer(_))
@@ -110,13 +121,7 @@ impl<'db> Builder<'db> {
             self.temporary(self.boolean_type(), node),
         );
         let scan = (&source, best, (test, float), scratch);
-        let wide = matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
-        );
-        let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
-        // A row whose element type is a type parameter is scanned one by one.
-        let stretches = (self.is_float(element) || wide) && !fixed;
+        let stretches = self.has_stretches(ty, element);
         match lengths.split_last() {
             Some((row, outer)) if stretches => {
                 self.loop_nest(outer, &mut Vec::new(), node, &mut |builder, indices| {
@@ -131,6 +136,18 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);
     }
 
+    /// Whether a row of an array of type `ty`, with elements of type `element`, is scanned a
+    /// stretch at a time: one of floats or 64-bit integers, unless the array is `Fixed`. A row
+    /// whose element type is a type parameter is scanned one by one.
+    pub(crate) fn has_stretches(&self, ty: Type<'db>, element: Type<'db>) -> bool {
+        let wide = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
+        );
+        let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
+        (self.is_float(element) || wide) && !fixed
+    }
+
     /// The `smallest` or largest element of a whole-array expression that has just been computed
     /// into the temporary `source`, with elements of type `element`, into `place`: a call of
     /// [`Builtin::Min`] or [`Builtin::Max`] and a drop of `source` right after it, the shape array
@@ -139,7 +156,7 @@ impl<'db> Builder<'db> {
     fn expression_extreme(
         &mut self,
         place: Place,
-        (source, element, smallest): (&Place, types::Type<'db>, bool),
+        (source, element, smallest): (&Place, Type<'db>, bool),
         node: NodeId,
     ) {
         let best = self.temporary(element, node);
@@ -209,7 +226,7 @@ impl<'db> Builder<'db> {
 
     /// Takes the row of `length` elements at the `outer` indices into the best element of `scan`,
     /// a stretch at a time (the module documentation).
-    fn extreme_of_row(
+    pub(crate) fn extreme_of_row(
         &mut self,
         (source, best, (test, float), scratch): Scan<'_, 'db>,
         outer: &[Local],

@@ -189,10 +189,11 @@ pub fn instantiate<'db>(
         .zip(arguments)
         .filter(|(parameter, _)| matches!(parameter.kind(db), TypeKind::Callable { .. }))
         .map(|(_, &argument)| argument);
-    callable_parameters(db, &mut body, received);
+    callable_parameters(db, generic, &mut body, received);
     callables::copied(db, &mut body);
     callables::shared(db, &mut body);
     callables::displayed(db, &mut body);
+    callables::read_by_lambdas(db, generic, &mut body);
     direct_calls(db, &mut body);
     whole_array_arithmetic(db, &mut body);
     body
@@ -296,23 +297,43 @@ pub fn trait_calls<'db>(
     }
 }
 
+/// The name lowering gives the hidden last parameter of a lambda, a tuple of the variables it
+/// reads. No program can write it.
+const READ_BY_LAMBDA: &str = "captured variables";
+
 /// Gives each `Callable` parameter's local of `body`, in order, the type of the function it
 /// `received`, so a call of it becomes a direct call of that function even when another
-/// `Callable` parameter shares its signature.
+/// `Callable` parameter shares its signature. The `Callable` variables a lambda reads, which
+/// `generic` declares in the tuple of its hidden parameter, take theirs in the same way.
 fn callable_parameters<'db>(
     db: &'db dyn salsa::Database,
+    generic: &Body<'db>,
     body: &mut Body<'db>,
     mut received: impl Iterator<Item = Type<'db>>,
 ) {
-    for local in &mut body.locals {
-        if matches!(local.kind, LocalKind::Parameter { .. })
-            && matches!(
-                local.ty.kind(db),
-                TypeKind::Callable { .. } | TypeKind::Function { .. }
-            )
-            && let Some(function) = received.next()
-        {
-            local.ty = function;
+    for (declared, local) in generic.locals.iter().zip(&mut body.locals) {
+        let LocalKind::Parameter { name, .. } = &local.kind else {
+            continue;
+        };
+        match (declared.ty.kind(db), local.ty.kind(db)) {
+            (TypeKind::Tuple(open), TypeKind::Tuple(items)) if name == READ_BY_LAMBDA => {
+                let mut items = items.clone();
+                for (position, ty) in open.iter().enumerate() {
+                    if matches!(ty.kind(db), TypeKind::Callable { .. })
+                        && let (Some(item), Some(function)) =
+                            (items.get_mut(position), received.next())
+                    {
+                        *item = function;
+                    }
+                }
+                local.ty = Type::new(db, TypeKind::Tuple(items));
+            }
+            (_, TypeKind::Callable { .. } | TypeKind::Function { .. }) => {
+                if let Some(function) = received.next() {
+                    local.ty = function;
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -356,7 +377,8 @@ fn whole_array_arithmetic<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db
 /// parameter holds the function this instance received (decision 0026); in any body, a local
 /// written `f = sq` holds `sq`. Either way the call needs no function value and the backend can
 /// inline it. [`instantiate`] calls this for generic instances; the driver calls it for every
-/// other body, so `f = sq; f(2.0)` builds in `main` too (roadmap 1.9.43).
+/// other body, so `f = sq; f(2.0)` builds in `main` too (roadmap 1.9.43). A lambda that reads
+/// variables is passed its own value, which holds them, as one more borrowed argument.
 pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
     for outlined in &mut body.outlined {
         direct_calls(db, outlined);
@@ -386,6 +408,7 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             item,
             type_arguments,
             callable,
+            captures,
         } = ty.kind(db)
         {
             // A function that takes a `Callable` itself is compiled once per function it is
@@ -393,6 +416,13 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             // arguments come first, then the type of each argument its `Callable` parameters
             // receive, in parameter order.
             let received = callables::received(db, &body.locals, *callable, arguments);
+            // A lambda's function also takes the variables it reads, which its value holds
+            // (the decision 0026 amendment of 2026-12-23).
+            if let (false, Callee::Value(Operand::Copy(place) | Operand::Move(place))) =
+                (captures.is_empty(), &*callee)
+            {
+                arguments.push(mir::Argument::Borrow(place.clone()));
+            }
             *callee = Callee::Function {
                 item: *item,
                 type_arguments: type_arguments.iter().copied().chain(received).collect(),

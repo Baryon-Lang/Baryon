@@ -42,7 +42,8 @@ The compiler is a working prototype: it compiles a package through LLVM into a n
 | --- | --- |
 | The tool | `baryon run` builds and runs a package, `baryon build` keeps the executable, `baryon check` reports errors without building, `baryon test` runs every `@test` function, `baryon watch` rebuilds on every save, and `baryon doc` writes documentation strings as Markdown pages ([The `baryon` command](docs/reference/commands.md)) |
 | The language | Numbers, complex numbers, `str`, lists, dicts, tuples, optionals, structs, enums, unions of structs with `match`, traits, generics, functions as arguments, errors, arrays with slices, broadcasting and `@`, `prange` and `simd` loops, and `with` and `for` on a program's own classes ([What works and what is coming](docs/reference/status.md) lists every feature) |
-| The standard library, written in Baryon | `math` (with the double-double `f64x2` and `fsum`), `random` (NumPy's `default_rng`, and `Philox` for parallel loops), `stats`, `linalg`, `fft`, `special`, `integrate`, `interpolate`, `ndimage`, `spatial` and `optimize`; `DataFrame` with pandas's names; plotting with `byplot` (SVG, PNG and PDF); data files (text tables, `.npy`, CSV, Parquet, FITS, NetCDF and HDF5); compression (`zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`); `re`, `argparse`, `warnings`, `hashlib` and `xml.etree.ElementTree`; files, paths and processes |
+| The standard library, written in Baryon | `math` (with the double-double `f64x2` and `fsum`), `random` (NumPy's `default_rng`, and `Philox` for parallel loops), `stats`, `linalg`, `fft`, `special`, `integrate`, `interpolate`, `ndimage`, `spatial` and `optimize`; `DataFrame` with pandas's names; plotting with `byplot` (SVG, PNG and PDF); data files (text tables, `.npy`, CSV, Parquet, FITS, NetCDF and HDF5); compression (`zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`); `re`, `argparse`, `collections`, `itertools`, `functools`, `statistics`, `datetime`, `time`, `csv`, `string`, `textwrap`, `base64`, `hashlib`, `warnings` and `xml.etree.ElementTree`; files, paths and processes ([Python's modules](docs/reference/python-modules.md)) |
+| Pictures and windows | [`images`](docs/reference/images.md) with Pillow's names, and [windows with buttons and drawings](docs/reference/gui.md), both previews that a later release may change |
 | Astronomy | [AstroBaryon](docs/reference/astropy-transition.md), a prototype with AstroPy's names: units checked by the compiler, times, sky positions and frames, cosmology, world coordinates, models and fits, periodograms, FITS images and tables; and [Photutils-Baryon](docs/reference/photutils-coverage.md), with Photutils' names |
 | Loops on a GPU | [A preview](docs/reference/gpu.md) for Linux with a Vulkan driver, tested on a software driver only so far |
 | Editors | `baryon lsp` is a language server for any editor, and the [VS Code extension](editors/vscode/README.md) runs it for you |
@@ -91,9 +92,10 @@ of reader should start.
 | To | Read |
 | --- | --- |
 | Install `baryon` | [Install Baryon](docs/guide/install.md) |
-| Write a first program | The [beginner's guide](docs/guide/README.md), the first of eleven pages on how to code in Baryon |
+| Learn to program from the beginning | [Baryon Basics](docs/guide/basics/README.md), a book of 21 chapters, compared with Python all the way through |
+| Write a first program | The [beginner's guide](docs/guide/README.md), the first of the pages on how to code in Baryon |
 | Set up an editor | [Coding Baryon in VS Code](docs/guide/vscode.md) |
-| Move from NumPy, pandas or SciPy | [Coming from NumPy](docs/guide/numpy.md), [a worked analysis with DataFrame](docs/guide/dataframes.md), [special functions](docs/guide/special-functions.md) and [integration](docs/guide/integration.md) |
+| Move from Python, NumPy, pandas or SciPy | [Coming from Python](docs/guide/coming-from-python.md), [Coming from NumPy](docs/guide/numpy.md), [a worked analysis with DataFrame](docs/guide/dataframes.md), [special functions](docs/guide/special-functions.md) and [integration](docs/guide/integration.md) |
 | Look something up | The [language reference](docs/reference/README.md) and [The `baryon` command](docs/reference/commands.md) |
 | See what a release holds | [`CHANGELOG.md`](CHANGELOG.md) |
 
@@ -111,14 +113,14 @@ contributing to the compiler, or integrating one of its crates.
 | `xtask/` | Repository automation behind `cargo xtask` |
 | `deny.toml` | Dependency rules: allowed licenses and sources, advisories, duplicate crates |
 | `editors/` | Editor integrations; `editors/vscode/` is the VS Code extension |
-| `bench/` | Baseline physics kernels in C++ and Fortran, and `cargo kernels`, which times them |
+| `bench/` | Baseline physics kernels in C++ and Fortran, `cargo kernels`, which times them, and whole programs timed against their originals in `bench/applications/` |
 | `data/` | Third-party data to download and point Baryon at, each folder under its own license, never in a release; `data/openngc/` is the OpenNGC catalog extract ([decision 0085](docs/decisions/0085-data-folder-outside-the-release.md)) |
 | `docs/README.md` | Map of all documentation |
 | `docs/architecture.md` | Crate kinds and dependency rules |
 | `docs/brand/` | Baryon's logo |
 | `docs/decisions/` | Decision records |
 | `docs/design/` | The language design plan and the AstroBaryon roadmap |
-| `docs/guide/` | How to code in Baryon, from installing it to data and plots, and the VS Code setup guide, all run in CI as written |
+| `docs/guide/` | How to code in Baryon, from installing it to data and plots, the book Baryon Basics, and the VS Code setup guide, all run in CI as written |
 | `docs/examples/` | Example programs written in the language |
 | `docs/reference/` | The language reference: what a program may say and what it means |
 | `.github/` | CI workflow and pull request template |

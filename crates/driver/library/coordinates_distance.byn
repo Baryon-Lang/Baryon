@@ -1,0 +1,1077 @@
+"""AstroPy's `Distance` (roadmap 4.2.18.11): how far a thing is, one or many, from a length, a
+parallax, a distance modulus or a redshift, and read in any unit astronomers use.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import Distance, SkyCoord
+
+    sirius = Distance(parallax=379.21 * u.mas)
+    print(sirius.lyr, sirius.distmod)
+    print(SkyCoord(ra=101.287 * u.deg, dec=-16.716 * u.deg, distance=sirius).distance)
+
+A `Distance` keeps the unit it was made in, as an `Angle` does, and `value` is the number in it.
+Distances add, subtract and compare with one another and with quantities, and are multiplied and
+divided by numbers; `d.quantity` is the distance as a quantity, for anything else.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import CosmologyError, FLRW, Planck18
+from astrobaryon.units import one as _one
+from coordinates_lengths import unit_metres
+from integrate import IntegrationError
+from math import log10, nan, pow
+from shown_numbers import shown_number, shown_numbers, unit_text, units_text
+
+
+def _factor(unit: str, to: str) -> f64:
+    """What a number in `unit`, a unit a `Distance` holds, is multiplied by to be in `to`."""
+    if unit == to:
+        return 1.0
+    ratio: f64 | None = None
+    try:
+        ratio = unit_metres(unit) / unit_metres(to)
+    except ValueError as error:
+        assert False, error.message
+    assert ratio is not None
+    return ratio
+
+
+def _quotient(unit: str, by: str) -> f64:
+    """The plain number that one `unit` over one `by` is, with the last digit AstroPy gives it: it
+    multiplies by the inverse of the second unit, where `_factor` divides."""
+    if unit == by:
+        return 1.0
+    return _factor(unit, "m") * (1.0 / _factor(by, "m"))
+
+
+def _checked(unit: str) -> Raises[str, ValueError]:
+    """`unit`, once it is known to be a length, with AstroPy's `AU` for either of its names."""
+    unit_metres(unit)
+    return "AU" if unit == "au" else unit.copy()
+
+
+def _allowed(least: f64, allow_negative: bool) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for a `least` distance below zero."""
+    if least < 0.0 and not allow_negative:
+        raise ValueError(
+            "distance must be >= 0. Use the argument `allow_negative=True` to allow negative "
+            "values."
+        )
+
+
+def _luminosity_distance(z: f64, cosmology: FLRW | None) -> Raises[f64, ValueError]:
+    """The luminosity distance to the redshift `z` in megaparsecs, in `cosmology` or Planck 2018.
+    Raises `ValueError` when the cosmology's integral does not settle."""
+    try:
+        if cosmology is None:
+            return Planck18().luminosity_distance(z).value
+        return cosmology.luminosity_distance(z).value
+    except IntegrationError as error:
+        raise ValueError(error.message)
+
+
+def _luminosity_distances(
+    z: Array[f64, 1], cosmology: FLRW | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`_luminosity_distance` for many redshifts."""
+    try:
+        if cosmology is None:
+            return Planck18().luminosity_distance(z).value.copy()
+        return cosmology.luminosity_distance(z).value.copy()
+    except IntegrationError as error:
+        raise ValueError(error.message)
+
+
+def _held(
+    value: f64, unit: str, to: str | None, allow_negative: bool,
+) -> Raises[tuple[f64, str], ValueError]:
+    """The number and unit a `Distance` of `value` in `unit` holds, given the unit `to` by the
+    program or none. Raises as `_checked` and `_allowed` do."""
+    kept = _checked(unit.copy() if to is None else to.copy())
+    held = value * _factor(unit, kept)
+    _allowed(held, allow_negative)
+    return (held, kept)
+
+
+def _held_many(
+    values: Array[f64, 1], unit: str, to: str | None, allow_negative: bool,
+) -> Raises[tuple[Array[f64, 1], str], ValueError]:
+    """`_held` for many distances."""
+    kept = _checked(unit.copy() if to is None else to.copy())
+    held = values * _factor(unit, kept)
+    _allowed(_least(held), allow_negative)
+    return (held, kept)
+
+
+def _of_modulus(
+    distmod: f64, to: str | None, allow_negative: bool,
+) -> Raises[tuple[f64, str], ValueError]:
+    """`_held` for the distance modulus `distmod`."""
+    far = _modulus_parsecs(distmod)
+    chosen = _modulus_unit(log10(far)) if to is None else to.copy()
+    return _held(far, "pc", chosen, allow_negative)
+
+
+def _of_moduli(
+    distmod: Array[f64, 1], to: str | None, allow_negative: bool,
+) -> Raises[tuple[Array[f64, 1], str], ValueError]:
+    """`_held_many` for many distance moduli, in the one unit AstroPy picks for them all."""
+    n = distmod.shape[0]
+    far = Array.zeros(n)
+    logs = Array.zeros(n)
+    for i in range(n):
+        far[i] = _modulus_parsecs(distmod[i])
+        logs[i] = log10(far[i])
+    chosen = _modulus_unit(logs.mean()) if to is None else to.copy()
+    return _held_many(far, "pc", chosen, allow_negative)
+
+
+def _modulus_parsecs(distmod: f64) -> f64:
+    """The distance in parsecs of the distance modulus `distmod`."""
+    return pow(10.0, (distmod + 5.0) / 5.0)
+
+
+def _modulus_unit(mean: f64) -> str:
+    """The unit AstroPy shows distances in whose logarithms in parsecs have the mean `mean`."""
+    if mean > 6.0:
+        return "Mpc"
+    if mean > 3.0:
+        return "kpc"
+    return "AU" if mean < -3.0 else "pc"
+
+
+def _modulus(parsecs: f64) -> f64:
+    """The distance modulus of a distance in parsecs, NaN for one below zero."""
+    return nan if parsecs < 0.0 else 5.0 * log10(parsecs) - 5.0
+
+
+def _parallax(parsecs: f64) -> f64:
+    """The parallax in milliarcseconds of a distance in parsecs, NaN for one below zero."""
+    return nan if parsecs < 0.0 else 1.0 / parsecs * 1000.0
+
+
+def _parallax_allowed(least: f64, allow_negative: bool) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for a `least` parallax below zero."""
+    if least < 0.0 and not allow_negative:
+        raise ValueError(
+            "some parallaxes are negative, which are not interpretable as distances. See the "
+            "discussion in this paper: https://arxiv.org/abs/1507.02105 . You can convert "
+            "negative parallaxes to NaN distances by providing the `allow_negative=True` "
+            "argument."
+        )
+
+
+def _least(values: Array[f64, 1]) -> f64:
+    """The smallest of `values` that is not NaN, or zero when none is below it."""
+    least = 0.0
+    for i in range(values.shape[0]):
+        if values[i] < least:
+            least = values[i]
+    return least
+
+
+def _redshift(distance: f64, model: FLRW) -> f64:
+    """The redshift whose luminosity distance in `model` is `distance` in megaparsecs, or NaN for
+    one no redshift from 1e-8 to 1000 has."""
+    try:
+        return model.z_at_value("luminosity_distance", distance * u.Mpc, ztol=1.0e-10)
+    except ValueError:
+        return nan
+    except CosmologyError:
+        return nan
+
+
+class _Kept[V](Struct):
+    """The number and unit of a `Distance` that needs no check: what arithmetic gives, which may be
+    negative, as AstroPy's may."""
+
+    value: V  # the distance in `unit`, one or many
+    unit: str  # a unit a `Distance` holds
+
+
+def _distance(value: f64, unit: str) -> Distance[f64]:
+    """The distance `value` in `unit`, a unit a `Distance` holds, without a check of its sign."""
+    return Distance(_Kept(value, unit.copy()))
+
+
+def _distances(value: Array[f64, 1], unit: str) -> Distance[Array[f64, 1]]:
+    """`_distance` for many."""
+    return Distance(_Kept(value.copy(), unit.copy()))
+
+
+@default_types(f64)
+class Distance[V](Struct):
+    """AstroPy's `Distance`: `Distance(10.0, "kpc")`, `Distance(10.0 * u.kpc)`,
+    `Distance(parallax=21.34 * u.mas)`, `Distance(distmod=24.47)` or `Distance(z=0.23)`, one or an
+    array of them."""
+
+    value: V  # the distance in `unit`, one or many
+    unit: str  # "m", "km", "cm", "AU", "lyr", "pc", "kpc", "Mpc", "Gpc" or "solRad"
+
+    def __init__(self: Distance[f64], kept: _Kept[f64]):
+        """The distance arithmetic gives, unchecked. Internal."""
+        self.value = kept.value
+        self.unit = kept.unit.copy()
+
+    def __init__(self: Distance[Array[f64, 1]], kept: _Kept[Array[f64, 1]]):
+        """The distances arithmetic gives, unchecked. Internal."""
+        self.value = kept.value.copy()
+        self.unit = kept.unit.copy()
+
+    def __init__(
+        self: Distance[f64], value: f64, unit: str, *, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance `value` in `unit`, a name such as `"kpc"`. Raises `ValueError` for a unit
+        that is no length, and with AstroPy's message for a negative distance without
+        `allow_negative`."""
+        held, kept = _held(value, unit, None, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, z: f64, cosmology: FLRW | None = None,
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The luminosity distance of the redshift `z` in `cosmology`, `Planck18()` unless given, in
+        Mpc or in `unit`: `Distance(z=0.23)`. Raises `ValueError` as the first form does."""
+        held, kept = _held(_luminosity_distance(z, cosmology), "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, distmod: f64, unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of the distance modulus `distmod`, `Distance(distmod=24.47)`, in `unit` or
+        in the unit AstroPy picks by its size."""
+        held, kept = _of_modulus(distmod, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: list[f64], unit: str,
+        *, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of a list of numbers in `unit`, `Distance([1.0, 2.0], u.kpc)` (roadmap
+        4.2.18.42). Raises `ValueError` as one distance does."""
+        held, kept = _held_many(Array(value), unit, None, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Array[f64, 1], unit: str,
+        *, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Many distances in `unit`. Raises as one does, for any of them."""
+        held, kept = _held_many(value, unit, None, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, z: Array[f64, 1], cosmology: FLRW | None = None,
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The luminosity distances of many redshifts."""
+        held, kept = _held_many(_luminosity_distances(z, cosmology), "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, distmod: Array[f64, 1], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many distance moduli, all in one unit."""
+        held, kept = _of_moduli(distmod, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.pc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in parsecs, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "pc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.pc],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in parsecs."""
+        held, kept = _held_many(value.value, "pc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.kpc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in kiloparsecs, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "kpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.kpc],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in kiloparsecs."""
+        held, kept = _held_many(value.value, "kpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.Mpc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in megaparsecs, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.Mpc],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in megaparsecs."""
+        held, kept = _held_many(value.value, "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.lyr], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in light years, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "lyr", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.lyr],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in light years."""
+        held, kept = _held_many(value.value, "lyr", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.AU], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in astronomical units, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "AU", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.AU],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in astronomical units."""
+        held, kept = _held_many(value.value, "AU", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.km], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in kilometres, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "km", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.km],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in kilometres."""
+        held, kept = _held_many(value.value, "km", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.m], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in metres, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "m", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.m],
+        unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in metres."""
+        held, kept = _held_many(value.value, "m", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, distmod: Quantity[u.mag], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a distance modulus in magnitudes, `Distance(distmod=24.47 * u.mag)`."""
+        held, kept = _of_modulus(distmod.value, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, distmod: Quantity[Array[f64, 1], u.mag],
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many distance moduli in magnitudes."""
+        held, kept = _of_moduli(distmod.value, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, parallax: Quantity[u.mas], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a `parallax`, an angle, in parsecs or in `unit`. Raises `ValueError` for
+        a negative one, which measures no distance, or with `allow_negative` gives NaN."""
+        _parallax_allowed(parallax.value, allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, parallax: Quantity[Array[f64, 1], u.mas],
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many parallaxes, NaN for a negative one with `allow_negative`."""
+        _parallax_allowed(_least(parallax.value), allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held_many(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, parallax: Quantity[u.arcsec], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a `parallax` in arcseconds."""
+        _parallax_allowed(parallax.value, allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, parallax: Quantity[Array[f64, 1], u.arcsec],
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many parallaxes in arcseconds."""
+        _parallax_allowed(_least(parallax.value), allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held_many(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    @property
+    def pc(self: Distance[f64]) -> f64:
+        """The distance in parsecs."""
+        return self.value * _factor(self.unit, "pc")
+
+    @property
+    def pc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in parsecs."""
+        return self.value * _factor(self.unit, "pc")
+
+    @property
+    def kpc(self: Distance[f64]) -> f64:
+        """The distance in kiloparsecs."""
+        return self.value * _factor(self.unit, "kpc")
+
+    @property
+    def kpc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in kiloparsecs."""
+        return self.value * _factor(self.unit, "kpc")
+
+    @property
+    def Mpc(self: Distance[f64]) -> f64:
+        """The distance in megaparsecs."""
+        return self.value * _factor(self.unit, "Mpc")
+
+    @property
+    def Mpc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in megaparsecs."""
+        return self.value * _factor(self.unit, "Mpc")
+
+    @property
+    def Gpc(self: Distance[f64]) -> f64:
+        """The distance in gigaparsecs."""
+        return self.value * _factor(self.unit, "Gpc")
+
+    @property
+    def Gpc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in gigaparsecs."""
+        return self.value * _factor(self.unit, "Gpc")
+
+    @property
+    def lyr(self: Distance[f64]) -> f64:
+        """The distance in light years."""
+        return self.value * _factor(self.unit, "lyr")
+
+    @property
+    def lyr(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in light years."""
+        return self.value * _factor(self.unit, "lyr")
+
+    @property
+    def AU(self: Distance[f64]) -> f64:
+        """The distance in astronomical units."""
+        return self.value * _factor(self.unit, "AU")
+
+    @property
+    def AU(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in astronomical units."""
+        return self.value * _factor(self.unit, "AU")
+
+    @property
+    def au(self: Distance[f64]) -> f64:
+        """The distance in astronomical units, under the unit's other name."""
+        return self.value * _factor(self.unit, "au")
+
+    @property
+    def au(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in astronomical units, under the unit's other name."""
+        return self.value * _factor(self.unit, "au")
+
+    @property
+    def km(self: Distance[f64]) -> f64:
+        """The distance in kilometres."""
+        return self.value * _factor(self.unit, "km")
+
+    @property
+    def km(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in kilometres."""
+        return self.value * _factor(self.unit, "km")
+
+    @property
+    def m(self: Distance[f64]) -> f64:
+        """The distance in metres."""
+        return self.value * _factor(self.unit, "m")
+
+    @property
+    def m(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in metres."""
+        return self.value * _factor(self.unit, "m")
+
+    @property
+    def distmod(self: Distance[f64]) -> Quantity[u.mag]:
+        """The distance modulus, `5 log10(d / 10 pc)`, NaN for a negative distance."""
+        return _modulus(self.pc) * u.mag
+
+    @property
+    def distmod(self: Distance[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mag]:
+        """The distance moduli."""
+        out = self.pc
+        for i in range(out.shape[0]):
+            out[i] = _modulus(out[i])
+        return out * u.mag
+
+    @property
+    def parallax(self: Distance[f64]) -> Quantity[u.mas]:
+        """The parallax, NaN for a negative distance: `Distance(10.0, "pc").parallax` is 100 mas."""
+        return _parallax(self.pc) * u.mas
+
+    @property
+    def parallax(self: Distance[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas]:
+        """The parallaxes."""
+        out = self.pc
+        for i in range(out.shape[0]):
+            out[i] = _parallax(out[i])
+        return out * u.mas
+
+    @property
+    def quantity(self: Distance[f64]) -> Quantity[u.pc]:
+        """The distance as a quantity, which `distance.to(u.lyr)` converts."""
+        return self.pc * u.pc
+
+    @property
+    def quantity(self: Distance[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.pc]:
+        """The distances as one quantity."""
+        return self.pc * u.pc
+
+    @property
+    def z(self: Distance[f64]) -> f64:
+        """The redshift with this luminosity distance in the Planck 2018 cosmology, or NaN where no
+        redshift from 1e-8 to 1000 has it; `compute_z` takes another cosmology."""
+        return _redshift(self.Mpc, Planck18())
+
+    def compute_z(self: Distance[f64], cosmology: FLRW | None = None) -> f64:
+        """The redshift with this luminosity distance in `cosmology`, or in Planck 2018 when none is
+        given, as `z` gives it."""
+        if cosmology is None:
+            return self.z
+        return _redshift(self.Mpc, cosmology)
+
+    @property
+    def z(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The redshift of each distance, as one distance's `z` (roadmap 4.2.18.45)."""
+        return self.compute_z()
+
+    def compute_z(self: Distance[Array[f64, 1]], cosmology: FLRW | None = None) -> Array[f64, 1]:
+        """The redshift of each distance in `cosmology`, or in Planck 2018 when none is given."""
+        if cosmology is None:
+            model = Planck18()
+            return Array([_redshift(distance, model) for distance in self.Mpc])
+        return Array([_redshift(distance, cosmology) for distance in self.Mpc])
+
+    def __str__(self) -> str:
+        """What `print` writes, AstroPy's text: `10.0 kpc`, or `[1. 2.] kpc` for many."""
+        return f"{self.value} {self.unit}"
+
+    def __repr__(self: Distance[f64]) -> str:
+        """The class, the number and its unit, as AstroPy writes them: `<Distance 10. kpc>`."""
+        return f"<Distance {shown_number(self.value)} {self.unit}>"
+
+    def __repr__(self: Distance[Array[f64, 1]]) -> str:
+        """The class, the numbers and their unit: `<Distance [1., 2.] kpc>`."""
+        return f"<Distance {shown_numbers(self.value, 10)} {self.unit}>"
+
+    def __format__(self: Distance[f64], specification: str) -> str:
+        """What an f-string writes: the number and its unit, as AstroPy's, `f"{a}"` `10.0 kpc` and
+        `f"{a:.2f}"` `10.00 kpc`."""
+        return unit_text(self.value, self.unit, specification)
+
+    def __format__(self: Distance[Array[f64, 1]], specification: str) -> str:
+        """What an f-string writes for many, with no specification: `[1. 2.] kpc`."""
+        return units_text(self.value, self.unit, specification)
+
+    def __len__(self: Distance[Array[f64, 1]]) -> int:
+        """How many distances there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Distance[Array[f64, 1]], index: int) -> Distance[f64]:
+        """The distance at `index`, from the end when negative."""
+        value = self.value[index + len(self) if -len(self) <= index < 0 else index]
+        out: Distance[f64] | None = None
+        try:
+            out = Distance(value, self.unit, allow_negative=True)
+        except ValueError as error:
+            assert False, error.message
+        assert out is not None
+        return out
+
+    def __getitem__(self: Distance[Array[f64, 1]], rows: slice) -> Distance[Array[f64, 1]]:
+        """The distances in a range, `[1:3]`, holding an array of their own."""
+        return _distances(self.value[rows], self.unit)
+
+    def __getitem__(
+        self: Distance[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> Distance[Array[f64, 1]]:
+        """The distances where `mask`, one `bool` for each, is true."""
+        return _distances(self.value[mask], self.unit)
+
+    def __getitem__(
+        self: Distance[Array[f64, 1]], places: Array[i64, 1],
+    ) -> Distance[Array[f64, 1]]:
+        """The distances at `places`, in their order, such as a match's indices."""
+        return _distances(self.value[places], self.unit)
+
+    # Arithmetic and comparisons, as in AstroPy (roadmap 4.2.18.24). A difference may be negative.
+
+    def __add__(self: Distance[f64], other: Distance[f64]) -> Distance[f64]:
+        """The distance and a distance, a `Distance` in the distance's unit."""
+        return _distance(self.value + other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __add__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Distance[Array[f64, 1]]:
+        """Each distance and a distance."""
+        return _distances(self.value + other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __add__(
+        self: Distance[Array[f64, 1]], other: Distance[Array[f64, 1]],
+    ) -> Distance[Array[f64, 1]]:
+        """Each distance and the distance in its place; panics when their numbers differ."""
+        return _distances(self.value + other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __add__(self: Distance[f64], other: Distance[Array[f64, 1]]) -> Distance[Array[f64, 1]]:
+        """The distance and each of the distances."""
+        return _distances(self.value + other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __add__(self: Distance[f64], other: Quantity[u.pc]) -> Distance[f64]:
+        """The distance and a quantity in any unit of length, in the distance's unit."""
+        return _distance(self.value + other.value * _factor("pc", self.unit), self.unit)
+
+    def __add__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Distance[Array[f64, 1]]:
+        """Each distance and a quantity in any unit of length."""
+        return _distances(self.value + other.value * _factor("pc", self.unit), self.unit)
+
+    def __add__(
+        self: Distance[Array[f64, 1]], other: Quantity[Array[f64, 1], u.pc],
+    ) -> Distance[Array[f64, 1]]:
+        """Each distance and the quantity in its place."""
+        return _distances(self.value + other.value * _factor("pc", self.unit), self.unit)
+
+    def __radd__(self: Distance[f64], other: Quantity[u.pc]) -> Distance[f64]:
+        """A quantity in parsecs and the distance, in parsecs."""
+        return _distance(other.value + self.value * _factor(self.unit, "pc"), "pc")
+
+    def __radd__(self: Distance[f64], other: Quantity[u.kpc]) -> Distance[f64]:
+        """A quantity in kiloparsecs and the distance, in kiloparsecs."""
+        return _distance(other.value + self.value * _factor(self.unit, "kpc"), "kpc")
+
+    def __radd__(self: Distance[f64], other: Quantity[u.Mpc]) -> Distance[f64]:
+        """A quantity in megaparsecs and the distance, in megaparsecs."""
+        return _distance(other.value + self.value * _factor(self.unit, "Mpc"), "Mpc")
+
+    def __radd__(self: Distance[f64], other: Quantity[u.lyr]) -> Distance[f64]:
+        """A quantity in light years and the distance, in light years."""
+        return _distance(other.value + self.value * _factor(self.unit, "lyr"), "lyr")
+
+    def __radd__(self: Distance[f64], other: Quantity[u.AU]) -> Distance[f64]:
+        """A quantity in astronomical units and the distance, in astronomical units."""
+        return _distance(other.value + self.value * _factor(self.unit, "AU"), "AU")
+
+    def __radd__(self: Distance[f64], other: Quantity[u.km]) -> Distance[f64]:
+        """A quantity in kilometres and the distance, in kilometres."""
+        return _distance(other.value + self.value * _factor(self.unit, "km"), "km")
+
+    def __radd__(self: Distance[f64], other: Quantity[u.m]) -> Distance[f64]:
+        """A quantity in metres and the distance, in metres."""
+        return _distance(other.value + self.value * _factor(self.unit, "m"), "m")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Distance[Array[f64, 1]]:
+        """A quantity in parsecs and each distance, in parsecs."""
+        return _distances(other.value + self.value * _factor(self.unit, "pc"), "pc")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.kpc]) -> Distance[Array[f64, 1]]:
+        """A quantity in kiloparsecs and each distance, in kiloparsecs."""
+        return _distances(other.value + self.value * _factor(self.unit, "kpc"), "kpc")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.Mpc]) -> Distance[Array[f64, 1]]:
+        """A quantity in megaparsecs and each distance, in megaparsecs."""
+        return _distances(other.value + self.value * _factor(self.unit, "Mpc"), "Mpc")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.lyr]) -> Distance[Array[f64, 1]]:
+        """A quantity in light years and each distance, in light years."""
+        return _distances(other.value + self.value * _factor(self.unit, "lyr"), "lyr")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.AU]) -> Distance[Array[f64, 1]]:
+        """A quantity in astronomical units and each distance, in astronomical units."""
+        return _distances(other.value + self.value * _factor(self.unit, "AU"), "AU")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.km]) -> Distance[Array[f64, 1]]:
+        """A quantity in kilometres and each distance, in kilometres."""
+        return _distances(other.value + self.value * _factor(self.unit, "km"), "km")
+
+    def __radd__(self: Distance[Array[f64, 1]], other: Quantity[u.m]) -> Distance[Array[f64, 1]]:
+        """A quantity in metres and each distance, in metres."""
+        return _distances(other.value + self.value * _factor(self.unit, "m"), "m")
+
+    def __sub__(self: Distance[f64], other: Distance[f64]) -> Distance[f64]:
+        """The distance less a distance, a `Distance` in the distance's unit."""
+        return _distance(self.value - other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __sub__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Distance[Array[f64, 1]]:
+        """Each distance less a distance."""
+        return _distances(self.value - other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __sub__(
+        self: Distance[Array[f64, 1]], other: Distance[Array[f64, 1]],
+    ) -> Distance[Array[f64, 1]]:
+        """Each distance less the distance in its place; panics when their numbers differ."""
+        return _distances(self.value - other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __sub__(self: Distance[f64], other: Distance[Array[f64, 1]]) -> Distance[Array[f64, 1]]:
+        """The distance less each of the distances."""
+        return _distances(self.value - other.value * _factor(other.unit, self.unit), self.unit)
+
+    def __sub__(self: Distance[f64], other: Quantity[u.pc]) -> Distance[f64]:
+        """The distance less a quantity in any unit of length, in the distance's unit."""
+        return _distance(self.value - other.value * _factor("pc", self.unit), self.unit)
+
+    def __sub__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Distance[Array[f64, 1]]:
+        """Each distance less a quantity in any unit of length."""
+        return _distances(self.value - other.value * _factor("pc", self.unit), self.unit)
+
+    def __sub__(
+        self: Distance[Array[f64, 1]], other: Quantity[Array[f64, 1], u.pc],
+    ) -> Distance[Array[f64, 1]]:
+        """Each distance less the quantity in its place."""
+        return _distances(self.value - other.value * _factor("pc", self.unit), self.unit)
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.pc]) -> Distance[f64]:
+        """A quantity in parsecs less the distance, in parsecs."""
+        return _distance(other.value - self.value * _factor(self.unit, "pc"), "pc")
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.kpc]) -> Distance[f64]:
+        """A quantity in kiloparsecs less the distance, in kiloparsecs."""
+        return _distance(other.value - self.value * _factor(self.unit, "kpc"), "kpc")
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.Mpc]) -> Distance[f64]:
+        """A quantity in megaparsecs less the distance, in megaparsecs."""
+        return _distance(other.value - self.value * _factor(self.unit, "Mpc"), "Mpc")
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.lyr]) -> Distance[f64]:
+        """A quantity in light years less the distance, in light years."""
+        return _distance(other.value - self.value * _factor(self.unit, "lyr"), "lyr")
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.AU]) -> Distance[f64]:
+        """A quantity in astronomical units less the distance, in astronomical units."""
+        return _distance(other.value - self.value * _factor(self.unit, "AU"), "AU")
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.km]) -> Distance[f64]:
+        """A quantity in kilometres less the distance, in kilometres."""
+        return _distance(other.value - self.value * _factor(self.unit, "km"), "km")
+
+    def __rsub__(self: Distance[f64], other: Quantity[u.m]) -> Distance[f64]:
+        """A quantity in metres less the distance, in metres."""
+        return _distance(other.value - self.value * _factor(self.unit, "m"), "m")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Distance[Array[f64, 1]]:
+        """A quantity in parsecs less each distance, in parsecs."""
+        return _distances(other.value - self.value * _factor(self.unit, "pc"), "pc")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.kpc]) -> Distance[Array[f64, 1]]:
+        """A quantity in kiloparsecs less each distance, in kiloparsecs."""
+        return _distances(other.value - self.value * _factor(self.unit, "kpc"), "kpc")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.Mpc]) -> Distance[Array[f64, 1]]:
+        """A quantity in megaparsecs less each distance, in megaparsecs."""
+        return _distances(other.value - self.value * _factor(self.unit, "Mpc"), "Mpc")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.lyr]) -> Distance[Array[f64, 1]]:
+        """A quantity in light years less each distance, in light years."""
+        return _distances(other.value - self.value * _factor(self.unit, "lyr"), "lyr")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.AU]) -> Distance[Array[f64, 1]]:
+        """A quantity in astronomical units less each distance, in astronomical units."""
+        return _distances(other.value - self.value * _factor(self.unit, "AU"), "AU")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.km]) -> Distance[Array[f64, 1]]:
+        """A quantity in kilometres less each distance, in kilometres."""
+        return _distances(other.value - self.value * _factor(self.unit, "km"), "km")
+
+    def __rsub__(self: Distance[Array[f64, 1]], other: Quantity[u.m]) -> Distance[Array[f64, 1]]:
+        """A quantity in metres less each distance, in metres."""
+        return _distances(other.value - self.value * _factor(self.unit, "m"), "m")
+
+    def __mul__(self: Distance[f64], other: f64) -> Distance[f64]:
+        """The distance times a number."""
+        return _distance(self.value * other, self.unit)
+
+    def __rmul__(self: Distance[f64], other: f64) -> Distance[f64]:
+        """A number times the distance."""
+        return self * other
+
+    def __truediv__(self: Distance[f64], other: f64) -> Distance[f64]:
+        """The distance divided by a number."""
+        return _distance(self.value / other, self.unit)
+
+    def __neg__(self: Distance[f64]) -> Distance[f64]:
+        """The distance with the other sign."""
+        return _distance(-self.value, self.unit)
+
+    def __abs__(self: Distance[f64]) -> Distance[f64]:
+        """The distance without its sign."""
+        return _distance(abs(self.value), self.unit)
+
+    def __truediv__(self: Distance[f64], other: Distance[f64]) -> Quantity[_one]:
+        """How many times a `Distance` goes into the distance, a plain number."""
+        return (self.value / other.value * _quotient(self.unit, other.unit)) * _one
+
+    def __truediv__(self: Distance[f64], other: Quantity[u.pc]) -> Quantity[_one]:
+        """How many times a quantity in any unit of length goes into the distance."""
+        return (self.value / other.value * _quotient(self.unit, "pc")) * _one
+
+    def __mul__(self: Distance[Array[f64, 1]], other: f64) -> Distance[Array[f64, 1]]:
+        """Each distance times a number."""
+        return _distances(self.value * other, self.unit)
+
+    def __rmul__(self: Distance[Array[f64, 1]], other: f64) -> Distance[Array[f64, 1]]:
+        """A number times each distance."""
+        return self * other
+
+    def __truediv__(self: Distance[Array[f64, 1]], other: f64) -> Distance[Array[f64, 1]]:
+        """Each distance divided by a number."""
+        return _distances(self.value / other, self.unit)
+
+    def __neg__(self: Distance[Array[f64, 1]]) -> Distance[Array[f64, 1]]:
+        """Each distance with the other sign."""
+        return _distances(-self.value, self.unit)
+
+    def __abs__(self: Distance[Array[f64, 1]]) -> Distance[Array[f64, 1]]:
+        """Each distance without its sign."""
+        return _distances(abs(self.value), self.unit)
+
+    def __truediv__(
+        self: Distance[Array[f64, 1]], other: Distance[f64],
+    ) -> Quantity[Array[f64, 1], _one]:
+        """How many times a `Distance` goes into each distance, a plain number."""
+        return (self.value / other.value * _quotient(self.unit, other.unit)) * _one
+
+    def __truediv__(
+        self: Distance[Array[f64, 1]], other: Quantity[u.pc],
+    ) -> Quantity[Array[f64, 1], _one]:
+        """How many times a quantity in any unit of length goes into each distance."""
+        return (self.value / other.value * _quotient(self.unit, "pc")) * _one
+
+    def __lt__(self: Distance[f64], other: Distance[f64]) -> bool:
+        """Whether the distance is less than another."""
+        return self.value < other.value * _factor(other.unit, self.unit)
+
+    def __lt__(self: Distance[f64], other: Quantity[u.pc]) -> bool:
+        """Whether the distance is less than a quantity in any unit of length."""
+        return self.value < other.value * _factor("pc", self.unit)
+
+    def __lt__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Array[bool, 1]:
+        """Whether each distance is less than another: a mask."""
+        return self.value < other.value * _factor(other.unit, self.unit)
+
+    def __lt__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Array[bool, 1]:
+        """Whether each distance is less than a quantity in any unit of length: a mask."""
+        return self.value < other.value * _factor("pc", self.unit)
+
+    def __le__(self: Distance[f64], other: Distance[f64]) -> bool:
+        """Whether the distance is at most another."""
+        return self.value <= other.value * _factor(other.unit, self.unit)
+
+    def __le__(self: Distance[f64], other: Quantity[u.pc]) -> bool:
+        """Whether the distance is at most a quantity in any unit of length."""
+        return self.value <= other.value * _factor("pc", self.unit)
+
+    def __le__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Array[bool, 1]:
+        """Whether each distance is at most another: a mask."""
+        return self.value <= other.value * _factor(other.unit, self.unit)
+
+    def __le__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Array[bool, 1]:
+        """Whether each distance is at most a quantity in any unit of length: a mask."""
+        return self.value <= other.value * _factor("pc", self.unit)
+
+    def __gt__(self: Distance[f64], other: Distance[f64]) -> bool:
+        """Whether the distance is more than another."""
+        return self.value > other.value * _factor(other.unit, self.unit)
+
+    def __gt__(self: Distance[f64], other: Quantity[u.pc]) -> bool:
+        """Whether the distance is more than a quantity in any unit of length."""
+        return self.value > other.value * _factor("pc", self.unit)
+
+    def __gt__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Array[bool, 1]:
+        """Whether each distance is more than another: a mask."""
+        return self.value > other.value * _factor(other.unit, self.unit)
+
+    def __gt__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Array[bool, 1]:
+        """Whether each distance is more than a quantity in any unit of length: a mask."""
+        return self.value > other.value * _factor("pc", self.unit)
+
+    def __ge__(self: Distance[f64], other: Distance[f64]) -> bool:
+        """Whether the distance is at least another."""
+        return self.value >= other.value * _factor(other.unit, self.unit)
+
+    def __ge__(self: Distance[f64], other: Quantity[u.pc]) -> bool:
+        """Whether the distance is at least a quantity in any unit of length."""
+        return self.value >= other.value * _factor("pc", self.unit)
+
+    def __ge__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Array[bool, 1]:
+        """Whether each distance is at least another: a mask."""
+        return self.value >= other.value * _factor(other.unit, self.unit)
+
+    def __ge__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Array[bool, 1]:
+        """Whether each distance is at least a quantity in any unit of length: a mask."""
+        return self.value >= other.value * _factor("pc", self.unit)
+
+    def __eq__(self: Distance[f64], other: Distance[f64]) -> bool:
+        """Whether the distance is equal to another."""
+        return self.value == other.value * _factor(other.unit, self.unit)
+
+    def __eq__(self: Distance[f64], other: Quantity[u.pc]) -> bool:
+        """Whether the distance is equal to a quantity in any unit of length."""
+        return self.value == other.value * _factor("pc", self.unit)
+
+    def __eq__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Array[bool, 1]:
+        """Whether each distance is equal to another: a mask."""
+        return self.value == other.value * _factor(other.unit, self.unit)
+
+    def __eq__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Array[bool, 1]:
+        """Whether each distance is equal to a quantity in any unit of length: a mask."""
+        return self.value == other.value * _factor("pc", self.unit)
+
+    def __ne__(self: Distance[f64], other: Distance[f64]) -> bool:
+        """Whether the distance is other than another."""
+        return self.value != other.value * _factor(other.unit, self.unit)
+
+    def __ne__(self: Distance[f64], other: Quantity[u.pc]) -> bool:
+        """Whether the distance is other than a quantity in any unit of length."""
+        return self.value != other.value * _factor("pc", self.unit)
+
+    def __ne__(self: Distance[Array[f64, 1]], other: Distance[f64]) -> Array[bool, 1]:
+        """Whether each distance is other than another: a mask."""
+        return self.value != other.value * _factor(other.unit, self.unit)
+
+    def __ne__(self: Distance[Array[f64, 1]], other: Quantity[u.pc]) -> Array[bool, 1]:
+        """Whether each distance is other than a quantity in any unit of length: a mask."""
+        return self.value != other.value * _factor("pc", self.unit)
+
+    # The shape, as an array's (roadmap 4.2.18.45).
+
+    @property
+    def isscalar(self: Distance[f64]) -> bool:
+        """`True`: this is one distance, not many."""
+        return True
+
+    @property
+    def size(self: Distance[f64]) -> int:
+        """How many distances there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: Distance[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: Distance[Array[f64, 1]]) -> bool:
+        """`False`: this holds many distances, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: Distance[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
+
+    @property
+    def size(self: Distance[Array[f64, 1]]) -> int:
+        """How many distances there are, as `len`."""
+        return len(self)
+
+    @property
+    def shape(self: Distance[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the distances, `(3,)` for three."""
+        return (len(self),)

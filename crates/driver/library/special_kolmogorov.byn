@@ -77,6 +77,7 @@ def _kolmogorov_density(y: f64) -> f64:
     return 8.0 * y * total
 
 
+@elementwise
 def kolmogorov(y: f64) -> f64:
     """The complementary distribution function of the Kolmogorov distribution, as
     `scipy.special.kolmogorov`: the limit, as the sample grows, of the probability that the
@@ -98,6 +99,7 @@ def kolmogorov(y: f64) -> f64:
     return upper
 
 
+@elementwise
 def kolmogi(p: f64) -> f64:
     """The inverse of `kolmogorov`, as `scipy.special.kolmogi`: the `y` with
     `kolmogorov(y)` = `p`.
@@ -124,6 +126,8 @@ def kolmogi(p: f64) -> f64:
         y = sqrt(-0.5 * log(0.5 * p))
     else:
         y = pi / sqrt(-8.0 * log(complement * 0.4))
+        for _ in range(2):
+            y = pi / sqrt(-8.0 * log(complement * y / SQRT_TWO_PI))
     for _ in range(100):
         lower, upper = _kolmogorov_parts(y)
         if p <= 0.5:
@@ -148,6 +152,9 @@ def kolmogi(p: f64) -> f64:
             step = log(value / target) / (sign * density / value)
             if y - step > low and y - step < high:
                 following = y - step
+                if abs(step) <= 3.0e-9 * y:
+                    # Newton's method squares the error: the next step would be below an ULP.
+                    return following
         if abs(following - y) <= 4.0e-16 * y:
             return following
         y = following
@@ -194,6 +201,7 @@ def _owen_small(h: f64, a: f64) -> f64:
     return total * half * exp(-0.5 * hi) * (1.0 - 0.5 * lo) / (2.0 * pi)
 
 
+@elementwise
 def owens_t(h: f64, a: f64) -> f64:
     """Owen's T function, as `scipy.special.owens_t`:
     T(h, a) = (1/2π) ∫₀ᵃ exp(−h²(1 + x²)/2) / (1 + x²) dx, the probability that a pair of
@@ -244,6 +252,7 @@ def _log1pmx_any(t: f64) -> f64:
     return log1p(t) - t
 
 
+@elementwise
 def smirnov(n: f64, d: f64) -> f64:
     """The complementary distribution function of the one-sided Kolmogorov-Smirnov statistic
     Dₙ⁺ for a sample of `n`, as `scipy.special.smirnov`: the probability that the largest gap
@@ -393,6 +402,7 @@ def _gregory(n: f64, d: f64, whole: f64, start: f64, end: f64) -> f64:
     return total
 
 
+@elementwise
 def smirnovi(n: f64, p: f64) -> f64:
     """The inverse of `smirnov` in `d`, as `scipy.special.smirnovi`: the `d` with
     `smirnov(n, d)` = `p`.

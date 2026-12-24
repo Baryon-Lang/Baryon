@@ -6,8 +6,10 @@ generator is PCG64, O'Neill's XSL-RR 128/64: a 128-bit linear congruential gener
 is folded and turned into 64 bits. Both are ported from NumPy 2.5.5, whose licenses are in
 THIRD-PARTY-NOTICES.md.
 
-A sum or a product past an integer's range panics in a debug build. So 128-bit numbers are held in
-two `u64`s, products are taken in halves of 32 bits, and `_add` adds modulo 2^64.
+A 128-bit number is held in two `u64`s. A sum or a product past an integer's range panics in a
+debug build, so both go through `_carrying_product(a, b, carry)`: the high and the low 64 bits of
+`a * b + carry`, which always fits. The compiler gives it to the library's files alone, and it is
+one multiplication and one addition of the processor.
 """
 
 _LOW: Final[u64] = 0xffffffff  # the low 32 bits
@@ -23,35 +25,16 @@ _TIMES_B: Final[u64] = 0x58f38ded
 _MIX_LEFT: Final[u64] = 0xca01f9dd
 _MIX_RIGHT: Final[u64] = 0x4973f715
 
-# PCG64's 128-bit multiplier: its high 64 bits, and the two halves of its low 64.
+# PCG64's 128-bit multiplier: its high 64 bits and its low 64.
 _TIMES_HIGH: Final[u64] = 2549297995355413924
 _TIMES_LOW: Final[u64] = 4865540595714422341
-_TIMES_LOW_TOP: Final[u64] = 0x4385df64
-_TIMES_LOW_REST: Final[u64] = 0x9fccf645
 
 _UNIT: Final = 1.1102230246251565e-16  # 2^-53, the step between two uniform draws
 
 
 def _add(a: u64, b: u64) -> u64:
-    """`a + b` modulo 2^64: the top bits are added apart, as their sum alone can overflow."""
-    return ((a & _REST) + (b & _REST)) ^ ((a ^ b) & ~_REST)
-
-
-def _times(a: u64, b: u64) -> u64:
-    """`a * b` modulo 2^64."""
-    low = (a & _LOW) * (b & _LOW)
-    top = (low >> u64(32)) + ((a >> u64(32)) * (b & _LOW) & _LOW) + (
-        (a & _LOW) * (b >> u64(32)) & _LOW
-    )
-    return top << u64(32) | low & _LOW
-
-
-def _high(a: u64, b: u64) -> u64:
-    """The high 64 bits of the 128-bit product of `a` and `b`."""
-    low = (a & _LOW) * (b & _LOW)
-    first = (a >> u64(32)) * (b & _LOW) + (low >> u64(32))
-    second = (a & _LOW) * (b >> u64(32)) + (first & _LOW)
-    return (a >> u64(32)) * (b >> u64(32)) + (first >> u64(32)) + (second >> u64(32))
+    """`a + b` modulo 2^64."""
+    return _carrying_product(a, u64(1), b)[1]
 
 
 class _Hash(Struct):
@@ -101,13 +84,11 @@ class Stream(Struct):
 
     def advance(self: InOut[Self]):
         """One step: the state times the multiplier, plus the step, modulo 2^128."""
-        low = _times(self.low, _TIMES_LOW)
-        high = _add(
-            _high(self.low, _TIMES_LOW),
-            _add(_times(self.high, _TIMES_LOW), _times(self.low, _TIMES_HIGH)),
-        )
-        self.low = _add(low, self.step_low)
-        self.high = _add(_add(high, self.step_high), u64(1) if self.low < low else u64(0))
+        carry, low = _carrying_product(self.low, _TIMES_LOW, self.step_low)
+        _, first = _carrying_product(self.high, _TIMES_LOW, carry)
+        _, second = _carrying_product(self.low, _TIMES_HIGH, first)
+        self.high = _add(second, self.step_high)
+        self.low = low
 
     def bits(self: InOut[Self]) -> u64:
         """The next 64 random bits."""
@@ -149,12 +130,12 @@ class Stream(Struct):
         if largest == ~u64(0):
             return self.bits()
         count = largest + u64(1)
-        drawn = self.bits()
-        if _times(drawn, count) < count:
+        picked, rest = _carrying_product(self.bits(), count, u64(0))
+        if rest < count:
             limit = ~largest % count
-            while _times(drawn, count) < limit:
-                drawn = self.bits()
-        return _high(drawn, count)
+            while rest < limit:
+                picked, rest = _carrying_product(self.bits(), count, u64(0))
+        return picked
 
     def masked(self: InOut[Self], largest: u64) -> u64:
         """A whole number from 0 to `largest`, each as likely: draws cut to the bits of
@@ -205,8 +186,7 @@ def stream(entropy: list[u64]) -> Stream:
         False, u64(0),
     )
     made.advance()
-    low = _add(made.low, seed_low)
-    made.high = _add(_add(made.high, seed_high), u64(1) if low < seed_low else u64(0))
-    made.low = low
+    carry, made.low = _carrying_product(made.low, u64(1), seed_low)
+    made.high = _add(_add(made.high, seed_high), carry)
     made.advance()
     return made

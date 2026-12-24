@@ -1,0 +1,86 @@
+"""The `cosmology_shown` library file: what `print` writes for a model of
+`astrobaryon.cosmology`, AstroPy's text (roadmap 4.2.19.33).
+
+    shown(model, "Planck18", False)   # FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), ...
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cosmology_flrw import DarkEnergy
+from cosmology_flrw import FLRW as Model
+
+
+def _number(value: f64, inside: bool) -> str:
+    """`value` with its shortest digits, or as NumPy prints an array's with `inside`: `70.`."""
+    text = f"{value}"
+    return text[:-1].copy() if inside and text.endswith(".0") else text
+
+
+def _quantity(value: f64, unit: str, inside: bool) -> str:
+    """`value` in `unit`: `2.7 K`, or `<Quantity 2.7 K>` with `inside`."""
+    text = f"{_number(value, inside)} {unit}"
+    return f"<Quantity {text}>" if inside else text
+
+
+def _masses(m_nu: list[f64], inside: bool) -> str:
+    """The neutrinos' masses, `[0.   0.   0.06] eV`, or None without neutrinos. With `inside`,
+    commas stand between them and `<Quantity ...>` around."""
+    if len(m_nu) == 0:
+        return "None"
+    text = f"{Array(m_nu)}"
+    if not inside:
+        return f"{text} eV"
+    # NumPy pads the masses to one width, with a space or a comma and a space between two.
+    width = (len(text) - 1) // len(m_nu)
+    parts: list[str] = []
+    for k in range(len(m_nu)):
+        parts.append(text[1 + k * width:(k + 1) * width].copy())
+    return f"<Quantity [{', '.join(parts)}] eV>"
+
+
+def _kind(model: Model) -> str:
+    """AstroPy's class of the model."""
+    match model.shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            name = "LambdaCDM"
+        case DarkEnergy.CONSTANT:
+            name = "wCDM"
+        case DarkEnergy.W0WA:
+            name = "w0waCDM"
+        case DarkEnergy.WPWA:
+            name = "wpwaCDM"
+        case DarkEnergy.W0WZ:
+            name = "w0wzCDM"
+    return f"Flat{name}" if model.shape.flat else name
+
+
+def shown(model: Model, name: str, inside: bool) -> str:
+    """AstroPy's text of `model` with `name`: its class, the parameters that class takes and their
+    values, as `str` of it gives them, or as `repr` does with `inside`."""
+    shape = model.shape
+    text = f"{_kind(model)}("
+    if name != "":
+        text += f"name='{name}', " if inside else f"name=\"{name}\", "
+    elif inside:
+        text += "name=None, "
+    text += f"H0={_quantity(model.H0, 'km / (Mpc s)', inside)}, Om0={shape.Om0}"
+    if not shape.flat:
+        text += f", Ode0={shape.Ode0}"
+    text += f", Tcmb0={_quantity(model.Tcmb0, 'K', inside)}, Neff={model.Neff}"
+    text += f", m_nu={_masses(model.m_nu, inside)}, Ob0={model.Ob0}"
+    match shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            pass
+        case DarkEnergy.CONSTANT:
+            text += f", w0={shape.w0}"
+        case DarkEnergy.W0WA:
+            text += f", w0={shape.w0}, wa={shape.wa}"
+        case DarkEnergy.WPWA:
+            pivot = _quantity(model.zp, "redshift", inside)
+            text += f", wp={shape.wp}, wa={shape.wa}, zp={pivot}"
+        case DarkEnergy.W0WZ:
+            text += f", w0={shape.w0}, wz={shape.wz}"
+    return text + ")"

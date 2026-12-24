@@ -9,6 +9,7 @@ Internal to the standard library: `photutils.aperture` re-exports it. Photutils 
 
 from coordinates_sky import SkyCoord
 
+from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 
 from photutils_anyaperture import AnyPixelAperture, AnySkyAperture, every_mixed_placed
@@ -18,6 +19,7 @@ from photutils_apmeasure import measured_each, measured_one
 from photutils_nddata import AnyImage, image_parts
 from photutils_placing import PixelAperture, SkyAperture
 from photutils_segmimage import SegmentationImage
+from photutils_shown import brief_text, long_text
 
 
 class PhotometryRow(Struct):
@@ -388,10 +390,10 @@ class AperturePhotometry[V, F](Struct):
         return _column(self.positions, 1)
 
     @property
-    def sky_center(self) -> list[SkyCoord] | None:
+    def sky_center(self) -> SkyCoord[Array[f64, 1]] | None:
         """Each aperture's position on the sky: a sky aperture's own positions, or the pixel
         positions through `wcs`; `None` with neither."""
-        return _copied(self.sky)
+        return _together(self.sky)
 
     @property
     def flux(self) -> V:
@@ -452,6 +454,29 @@ class AperturePhotometry[V, F](Struct):
                 flags=self._flags[k],
             ))
         return DataFrame(rows)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("method", f"{self.method!r}"),
+            ("subpixels", f"{self.subpixels}"),
+            ("mask_method", f"{self.mask_method!r}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.aperture.photometry.AperturePhotometry", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("AperturePhotometry", self._words())
+
+
+def _together(sky: list[SkyCoord] | None) -> SkyCoord[Array[f64, 1]] | None:
+    """The positions as one `SkyCoord`, or `None`."""
+    if sky is None:
+        return None
+    return gathered(sky)
 
 
 def _copied(sky: list[SkyCoord] | None) -> list[SkyCoord] | None:

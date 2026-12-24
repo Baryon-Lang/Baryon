@@ -1,0 +1,392 @@
+"""Reading dates and times written in any form, for the `strptime` functions of the `datetime`
+module: the letters after `%` that Python reads, matched as its regular expressions match them, so
+`%m%d` reads `111` as November 1.
+
+The compiler reads this file for `<std>/datetime.byn`; a program cannot import it.
+"""
+
+from datetime_calendar import (
+    Fields, SECOND, check_date, days_before_month, days_before_year, from_iso_calendar,
+    from_ordinal, is_leap, to_ordinal,
+)
+from datetime_writing import month_names, weekday_names
+
+_UNREAD: Final[int] = -1  # the value of a part that the text did not give
+
+
+class _Read(Struct):
+    """What the letters of a format read so far, `_UNREAD` for a part none of them named."""
+
+    year: int
+    month: int
+    day: int
+    hour: int
+    hour12: int
+    afternoon: int  # 0 or 1
+    minute: int
+    second: int
+    microsecond: int
+    weekday: int  # 0 for Monday
+    of_year: int
+    week: int  # the week of the year, counted from the first Sunday or Monday
+    iso_year: int
+    iso_week: int
+    offset: int  # microseconds ahead of UTC
+    week_monday: bool  # whether `week` counts from a Monday
+    aware: bool  # whether an offset was read
+
+
+def _pieces(format: str) -> Raises[list[str], ValueError]:
+    """`format` cut into its parts: `%d` for a letter to read, a space for spaces of any number,
+    or one character. Raises `ValueError` with Python's message for a letter it does not read."""
+    letters = list(format)
+    count = len(letters)
+    pieces: list[str] = []
+    at = 0
+    while at < count:
+        if letters[at].isspace():
+            if len(pieces) == 0 or pieces[-1] != " ":
+                pieces.append(" ")
+            at += 1
+            continue
+        if letters[at] != "%":
+            pieces.append(letters[at].copy())
+            at += 1
+            continue
+        at += 1
+        while at < count and letters[at] in "-_0^#":
+            at += 1
+        while at < count and letters[at] in "0123456789":
+            at += 1
+        if at >= count or letters[at].isspace():
+            raise ValueError(f"stray % in format '{format}'")
+        letter = letters[at].copy()
+        at += 1
+        match letter:
+            case "T" | "X":
+                pieces.extend(_pieces("%H:%M:%S"))
+            case "R":
+                pieces.extend(_pieces("%H:%M"))
+            case "r":
+                pieces.extend(_pieces("%I:%M:%S %p"))
+            case "x":
+                pieces.extend(_pieces("%m/%d/%y"))
+            case "c":
+                pieces.extend(_pieces("%a %b %d %H:%M:%S %Y"))
+            case "%":
+                pieces.append("%")
+            case _:
+                if letter not in "aAbBdefGHIjklmMpPSuUVwWyYzZ":
+                    raise ValueError(f"'{letter}' is a bad directive in format '{format}'")
+                pieces.append("%" + letter)
+    return pieces
+
+
+def _digits(text: list[str], start: int, count: int) -> int:
+    """The number `count` digits from `start` on write, or `_UNREAD` when they are not digits."""
+    if start + count > len(text):
+        return _UNREAD
+    number = 0
+    for i in range(start, start + count):
+        digit = "0123456789".find(text[i])
+        if digit < 0:
+            return _UNREAD
+        number = number * 10 + digit
+    return number
+
+
+def _bounds(letter: str) -> tuple[int, int, int, int]:
+    """The least and the greatest number a letter reads, and its most and fewest digits."""
+    match letter:
+        case "d" | "e":
+            return (1, 31, 2, 1)
+        case "m" | "I" | "l":
+            return (1, 12, 2, 1)
+        case "H" | "k":
+            return (0, 23, 2, 1)
+        case "M":
+            return (0, 59, 2, 1)
+        case "S":
+            return (0, 61, 2, 1)
+        case "j":
+            return (1, 366, 3, 1)
+        case "U" | "W" | "V":
+            return (0, 53, 2, 1)
+        case "w":
+            return (0, 6, 1, 1)
+        case "u":
+            return (1, 7, 1, 1)
+        case "y":
+            return (0, 99, 2, 2)
+        case _:
+            return (0, 9999, 4, 4)
+
+
+def _store(read: InOut[_Read], letter: str, number: int):
+    """Puts the number a letter read where it belongs. What follows a letter is stored before it, so
+    a part already there came later in the text, and stays, as in Python."""
+    match letter:
+        case "Y" if read.year < 0:
+            read.year = number
+        case "y" if read.year < 0:
+            read.year = number + (2000 if number <= 68 else 1900)
+        case "m" if read.month < 0:
+            read.month = number
+        case "d" | "e":
+            read.day = number
+        case "H" | "k" if read.hour12 < 0:
+            read.hour = number
+        case "I" | "l" if read.hour < 0:
+            read.hour12 = number
+        case "M":
+            read.minute = number
+        case "S":
+            read.second = number
+        case "j":
+            read.of_year = number
+        case "w" if read.weekday < 0:
+            read.weekday = (number + 6) % 7
+        case "u" if read.weekday < 0:
+            read.weekday = number - 1
+        case "U" | "W" if read.week < 0:
+            read.week = number
+            read.week_monday = letter == "W"
+        case "G":
+            read.iso_year = number
+        case "V":
+            read.iso_week = number
+        case _:
+            pass
+
+
+def _starts(text: list[str], at: int, name: str) -> bool:
+    """Whether `name` stands at `at`, in capitals or small letters."""
+    letters = list(name)
+    if at + len(letters) > len(text):
+        return False
+    for i in range(len(letters)):
+        if text[at + i].lower() != letters[i].lower():
+            return False
+    return True
+
+
+def _match_name(
+    pieces: list[str], piece: int, text: list[str], at: int, read: InOut[_Read]
+) -> Raises[int, ValueError]:
+    """Matches a weekday, a month, a half of the day or a zone, and all that follows it."""
+    letter = pieces[piece][1:]
+    names = ["AM", "PM"]
+    if letter in "aA":
+        names = weekday_names()
+    elif letter in "bB":
+        names = month_names()
+    elif letter == "Z":
+        names = ["UTC", "GMT"]
+    short = letter in "ab"
+    for i in range(len(names)):
+        name = names[i][:3].copy() if short else names[i].copy()
+        if not _starts(text, at, name):
+            continue
+        end = _match(pieces, piece + 1, text, at + len(name), read)
+        if end < 0:
+            continue
+        if letter in "aA" and read.weekday < 0:
+            read.weekday = i
+        elif letter in "bB" and read.month < 0:
+            read.month = i + 1
+        elif letter in "pP":
+            read.afternoon = i
+        return end
+    return _UNREAD
+
+
+def _match_fraction(
+    pieces: list[str], piece: int, text: list[str], at: int, read: InOut[_Read]
+) -> Raises[int, ValueError]:
+    """Matches one to six digits of a second's fraction, and all that follows them."""
+    for width in range(6, 0, -1):
+        number = _digits(text, at, width)
+        if number < 0:
+            continue
+        end = _match(pieces, piece + 1, text, at + width, read)
+        if end >= 0:
+            read.microsecond = number * 10 ** (6 - width)
+            return end
+    return _UNREAD
+
+
+def _zone_ends(text: list[str], at: int) -> list[int]:
+    """Where a distance from UTC that starts at `at` can end, the longest first."""
+    ends: list[int] = []
+    if at < len(text) and text[at] == "Z":
+        ends.append(at + 1)
+    if at >= len(text) or text[at] not in "+-" or _digits(text, at + 1, 2) < 0:
+        return ends
+    minutes = at + 3
+    if minutes < len(text) and text[minutes] == ":":
+        minutes += 1
+    if not 0 <= _digits(text, minutes, 2) <= 59:
+        return ends
+    seconds = minutes + 2
+    if seconds < len(text) and text[seconds] == ":":
+        seconds += 1
+    if 0 <= _digits(text, seconds, 2) <= 59:
+        if seconds + 2 < len(text) and text[seconds + 2] == ".":
+            for width in range(6, 0, -1):
+                if _digits(text, seconds + 3, width) >= 0:
+                    ends.append(seconds + 3 + width)
+        ends.append(seconds + 2)
+    ends.append(minutes + 2)
+    return ends
+
+
+def _offset(text: list[str]) -> Raises[int, ValueError]:
+    """The microseconds of a distance from UTC, `+0530`, `-08:00` or `Z`."""
+    if text[0] == "Z":
+        return 0
+    colons = 1 if text[3] == ":" else 0
+    longer = len(text) > 5 + colons
+    if longer and (text[5 + colons] == ":") != (colons == 1):
+        raise ValueError(f"Inconsistent use of : in {"".join(text)}")
+    seconds = _digits(text, 1, 2) * 3600 + _digits(text, 3 + colons, 2) * 60
+    fraction = 0
+    if longer:
+        seconds += _digits(text, 5 + 2 * colons, 2)
+        width = len(text) - (8 + 2 * colons)
+        if width > 0:
+            fraction = _digits(text, 8 + 2 * colons, width) * 10 ** (6 - width)
+    offset = seconds * SECOND + fraction
+    return -offset if text[0] == "-" else offset
+
+
+def _match(
+    pieces: list[str], piece: int, text: list[str], at: int, read: InOut[_Read]
+) -> Raises[int, ValueError]:
+    """Matches the parts of a format from `piece` on with the text from `at` on, and returns where
+    the text read ends, or `_UNREAD` when they do not match. Each letter takes the longest text
+    first and gives some back when what follows cannot be matched."""
+    if piece == len(pieces):
+        return at
+    wanted = pieces[piece].copy()
+    if wanted == " ":
+        last = at
+        while last < len(text) and text[last].isspace():
+            last += 1
+        while last > at:
+            end = _match(pieces, piece + 1, text, last, read)
+            if end >= 0:
+                return end
+            last -= 1
+        return _UNREAD
+    if len(wanted) == 1:
+        if _starts(text, at, wanted):
+            return _match(pieces, piece + 1, text, at + 1, read)
+        return _UNREAD
+    letter = wanted[1:].copy()
+    if letter in "aAbBpPZ":
+        return _match_name(pieces, piece, text, at, read)
+    if letter == "f":
+        return _match_fraction(pieces, piece, text, at, read)
+    if letter == "z":
+        for stop in _zone_ends(text, at):
+            end = _match(pieces, piece + 1, text, stop, read)
+            if end >= 0:
+                read.offset = _offset(text[at:stop])
+                read.aware = True
+                return end
+        return _UNREAD
+    least, greatest, most, fewest = _bounds(letter)
+    for width in range(most, fewest - 1, -1):
+        number = _digits(text, at, width)
+        if not least <= number <= greatest:
+            continue
+        end = _match(pieces, piece + 1, text, at + width, read)
+        if end >= 0:
+            _store(read, letter, number)
+            return end
+    # A number of two digits may be written with a space for its first.
+    if letter in "deHkIl" and at < len(text) and text[at] == " ":
+        number = _digits(text, at + 1, 1)
+        if number >= least:
+            end = _match(pieces, piece + 1, text, at + 2, read)
+            if end >= 0:
+                _store(read, letter, number)
+                return end
+    return _UNREAD
+
+
+def _day(read: _Read) -> Raises[tuple[int, int, int], ValueError]:
+    """The year, month and day of what was read, January 1, 1900 for what was not. A day of the year
+    says the date, and so do a week and a weekday together."""
+    if read.iso_year >= 0:
+        if read.of_year >= 0:
+            raise ValueError(
+                "Day of the year directive '%j' is not compatible with ISO year directive '%G'. "
+                + "Use '%Y' instead."
+            )
+        if read.iso_week < 0 or read.weekday < 0:
+            raise ValueError(
+                "ISO year directive '%G' must be used with the ISO week directive '%V' and a "
+                + "weekday directive ('%A', '%a', '%w', or '%u')."
+            )
+    elif read.iso_week >= 0:
+        if read.year < 0 or read.weekday < 0:
+            raise ValueError(
+                "ISO week directive '%V' must be used with the ISO year directive '%G' and a "
+                + "weekday directive ('%A', '%a', '%w', or '%u')."
+            )
+        raise ValueError(
+            "ISO week directive '%V' is incompatible with the year directive '%Y'. Use the ISO "
+            + "year '%G' instead."
+        )
+    year = read.year if read.year >= 0 else 1900
+    month = max(read.month, 1)
+    day = max(read.day, 1)
+    of_year = read.of_year
+    if of_year < 0 and read.weekday >= 0:
+        if read.week >= 0:
+            # The first day of the year and the day read, counted from the day weeks start on.
+            shift = 0 if read.week_monday else 1
+            first = (to_ordinal(year, 1, 1) + 6 + shift) % 7
+            weekday = (read.weekday + shift) % 7
+            start = 0 if read.week == 0 else (7 - first) % 7 + 7 * (read.week - 1) + first
+            of_year = 1 + weekday - first + start
+            if of_year <= 0:
+                year -= 1
+                of_year += 366 if is_leap(year) else 365
+        elif read.iso_year >= 0:
+            return from_ordinal(from_iso_calendar(read.iso_year, read.iso_week, read.weekday + 1))
+    if of_year < 0:
+        check_date(year, month, day)
+        return (year, month, day)
+    check_date(year, 1, 1)
+    ordinal = days_before_year(year) + of_year
+    if ordinal > days_before_year(10000):
+        raise ValueError("year must be in 1..9999, not 10000")
+    return from_ordinal(ordinal)
+
+
+def strptime(text: str, format: str) -> Raises[Fields, ValueError]:
+    """The date and time that `text` writes in the form `format`. Raises `ValueError` with Python's
+    message when it is in another form, has more after it, or names no real day."""
+    pieces = _pieces(format)
+    letters = list(text)
+    none = _UNREAD
+    read = _Read(
+        none, none, none, none, none, 0, 0, 0, 0, none, none, none, none, none, 0, False, False
+    )
+    end = _match(pieces, 0, letters, 0, read)
+    if end < 0:
+        raise ValueError(f"time data {text!r} does not match format {format!r}")
+    if end < len(letters):
+        raise ValueError(f"unconverted data remains: {"".join(letters[end:])}")
+    hour = max(read.hour, 0)
+    if read.hour12 >= 0:
+        hour = read.hour12 % 12 + 12 * read.afternoon
+    year, month, day = _day(read)
+    if read.second > 59:
+        raise ValueError(f"second must be in 0..59, not {read.second}")
+    return Fields(
+        year, month, day, hour, read.minute, read.second, read.microsecond, read.offset,
+        read.aware,
+    )

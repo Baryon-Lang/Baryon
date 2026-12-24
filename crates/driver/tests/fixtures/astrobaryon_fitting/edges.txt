@@ -1,0 +1,25 @@
+dogbox plain 2.999996446 0.300000537 0.800002073 1 6 6 [0 0 0]
+dogbox allfixed `bounds` must contain 2 elements.
+dogbox none index 0 is out of bounds for axis 0 with size 0
+dogbox max0 `max_nfev` must be None or positive integer.
+dogbox max1 2.000000000 0.000000000 1.000000000 0 1 1 [0 0 0]
+dogbox acc0 2.999996446 0.300000537 0.800002073 1 6 6 [0 0 0]
+dogbox bounds 2.908437014 0.100000000 0.825379111 2 6 6 [0 1 0]
+dogbox badb Each lower bound must be strictly less than each upper bound.
+dogbox out Initial guess is outside of provided bounds
+dogbox eps0 2.999996446 0.300000537 0.800002073 1 6 6 [0 0 0]
+dogbox epsnan Objective function has encountered a non-finite valu
+dogbox epsbig 2.999994648 0.300000520 0.800003032 1 7 7 [0 0 0]
+lm plain 2.999996446 0.300000537 0.800002073 2 6 5 [0 0 0]
+lm allfixed The return value of `jac` has wrong shape: expected (20, 0), actual (1, 0).
+lm none Method 'lm' doesn't work when the number of residuals is less than the number of variables.
+lm max0 `max_nfev` must be None or positive integer.
+lm max1 2.775476370 0.471764362 0.803134042 0 2 1 [0 0 0]
+lm acc0 All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'.
+lm bounds 2.949641886 0.577408252 0.796961333 3 25 4 [0 0 0]
+lm eps0 2.999996446 0.300000537 0.800002073 2 6 None [0 0 0]
+lm epsnan Objective function has encountered a non-finite valu
+lm epsbig 2.999994648 0.300000520 0.800003032 1 7 None [0 0 0]
+2.999961159 0.499979989 True 1
+2.999961159 0.499979989 True 1
+2.000000000 3.000000000

@@ -176,7 +176,7 @@ plain one its bands are each stretched to white, since each has its own limits.
 | `make_rgb(image_r, image_g, image_b, interval=None, stretch=None, filename=None)` | The colour image of bands scaled on their own, from 0 to each one's largest value unless `interval` says otherwise |
 | `LuptonAsinhStretch(stretch=5.0, Q=8.0)` | The curve `make_lupton_rgb` uses, `asinh(x * Q / stretch) * 0.1 / asinh(0.1 * Q)`, called on a number, a list of values or an image in its own units. It does not clip unless told, and is not one of the stretches `ImageNormalize`, `make_rgb` and `+` take |
 | `LuptonAsinhZscaleStretch(image, Q=8.0, pedestal=None)` | That curve with the width of `image`'s zscale limits as `stretch`; `image` may be a stack of three, whose mean is used |
-| `LinearMapping(minimum, maximum, image)`, `AsinhMapping(minimum, stretch, Q=8.0)`, `AsinhZScaleMapping(image1, image2, image3, Q=8.0, pedestal=None)` | AstroPy's older way, which it keeps in `astropy.visualization.lupton_rgb`: a mapping whose `make_rgb_image(image_r, image_g, image_b)` makes the colour image |
+| `LinearMapping(minimum, maximum, image)`, `AsinhMapping(minimum, stretch, Q=8.0)`, `AsinhZScaleMapping(image1, image2, image3, Q=8.0, pedestal=None)` | AstroPy's older way, which it keeps in `astropy.visualization.lupton_rgb`: a mapping whose `make_rgb_image(image_r, image_g, image_b)` makes the colour image. `intensity(image_r, image_g, image_b)` is their mean, and `map_intensity_to_uint8(I)` what each pixel of that intensity is multiplied by to reach 0 to 255, 0 where `I` is not above 0 |
 
 `interval` is one interval for every band, or a list of three `ManualInterval`s; another kind gives
 its limits by `get_limits`. `make_lupton_rgb` uses only its lower limit, as black. `filename` also
@@ -192,12 +192,16 @@ array of edges, or a rule that fits them to the data: `"blocks"`, `"knuth"`, `"s
 
 ## Cost
 
-A stretch or interval makes one new array the size of its input and visits each value once;
-the percentile intervals copy the finite values once and select both limits in that copy; zscale
-sorts its values, `O(n log n)`, and fits at most `max_iterations` lines through at most
-`n_samples` values. `HistEqStretch` sorts its data once and finds each value by bisection. For
-a 2048 by 2048 image the percentile limits take 0.06 s, as AstroPy's do, and `HistEqStretch`
-0.25 s, where AstroPy takes 0.08 s.
+A stretch or interval makes one new array the size of its input and visits each value once; the
+stretches and `ImageNormalize` take an image's rows on every core, so a million pixels through
+`AsinhStretch` take 31 ms on one core and 8 on four. The percentile intervals copy the finite values
+once and find each limit in two passes; zscale sorts at most `n_samples` values, taken at even
+steps, and fits at most `max_iterations` lines through them. From 262,144 pixels on, it takes them
+from an image where it lies, unless a value is not finite: its limits and an `AsinhStretch` of a
+2048 by 2048 image take 0.11 s on one core and 0.03 on four, where AstroPy takes 0.04. One core is
+slower than AstroPy because NumPy computes several `asinh` at a time and Baryon one, whose last
+digits differ. `HistEqStretch` sorts its data once and finds each value by bisection: 0.25 s for a
+2048 by 2048 image, where AstroPy takes 0.08 s.
 
 ## For AstroPy users
 

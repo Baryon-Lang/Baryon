@@ -101,14 +101,15 @@ def _message(arguments: list[Argument], message: str) -> str:
     return message.copy()
 
 
-def parse_args[S: Fields](options: type[S]) -> S:
+def parse_args[S: Fields](options: type[S], args: list[str] | None = None) -> S:
     """The options struct `S` filled from the program's command line, as the module's
-    docstring describes: `argparse.parse_args(Options)`. Prints the help and exits for
-    `--help`; prints Python's usage and error and exits with status 2 for a mistake."""
+    docstring describes: `argparse.parse_args(Options)`. `args` gives the arguments instead of
+    `sys.argv[1:]`, as in Python: those after a command's name, or a test's. Prints the help and
+    exits for `--help`; prints Python's usage and error and exits with status 2 for a mistake."""
     arguments: list[Argument] = [help_argument()]
     for field in S.fields():
         arguments.append(_argument(field))
-    values = command_line(S.docstring(), arguments)
+    values = command_line(S.docstring(), arguments, args)
     # `fail` exits the program, so the loop runs once: it only tells the checker that no path
     # leaves without a value.
     while True:

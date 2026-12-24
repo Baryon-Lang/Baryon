@@ -22,8 +22,7 @@ from coordinates_dated_paths import Held, held_radians, held_vector
 from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import held_parsecs, sides, vincenty
 from erfa import Vec3, pm, pmp, s2c, s2p
-from math import inf, isnan, nan, sin
-from spatial_ranges import ball, tracker_of
+from math import inf, isnan, nan
 from spatial_search import nearest
 from spatial_tree import LEAF, Tree, built
 
@@ -32,12 +31,6 @@ from spatial_tree import LEAF, Tree, built
 # nearest catalog position, the angle to it in degrees, and the distance to it in parsecs, NaN
 # where the position or the catalog has no distance.
 Matched = tuple[Array[int, 1], Array[f64, 1], Array[f64, 1]]
-
-# What searching two sets of positions for close pairs finds, one element per pair, in rising
-# order of the first set's index and then the second's: the index in the first set, the index
-# in the second, the angle between them in degrees, and their distance in parsecs, NaN without
-# distances.
-Pairs = tuple[Array[int, 1], Array[int, 1], Array[f64, 1], Array[f64, 1]]
 
 
 def one_held(h: Held[f64]) -> HeldMany:
@@ -272,7 +265,7 @@ def nearest_one(tree: Tree, x0: f64, x1: f64, x2: f64) -> int:
     return best
 
 
-def _query_order(points: Array[f64, 2]) -> Array[int, 1]:
+def query_order(points: Array[f64, 2]) -> Array[int, 1]:
     """An order to search the tree for `points`, unit vectors, in which neighbours come
     together: by a cell of a 256-cell grid along each axis, cells in row order. Each search is
     independent, so the order changes no answer, only how often the tree's nodes are still in
@@ -306,7 +299,7 @@ def point_parsecs(h: Held[f64]) -> Vec3:
     return s2p(angles[0], angles[1], held_parsecs(h, h.distance))
 
 
-def _parsecs(here: Held[f64], there: Held[f64]) -> f64:
+def parsecs_between(here: Held[f64], there: Held[f64]) -> f64:
     """The distance in parsecs between `here` and `there`, already in one frame, as AstroPy's
     `here.separation_3d(there)` measures it: each as a point in parsecs, then the length of
     their difference with ERFA's `pm`. NaN when either has no distance, asked of each pair,
@@ -354,7 +347,7 @@ def matched(
         raise ValueError("zero-size array to reduction operation maximum which has no identity")
     n = points.shape[0]
     indices: Array[int, 1] = Array.zeros(n, dtype=int)
-    order = _query_order(points)
+    order = query_order(points)
     in_order: Array[int, 1] = Array.zeros(n, dtype=int)
     for r in prange(n):
         i = order[r]
@@ -377,85 +370,5 @@ def matched(
         degrees[i] = held_apart(held_at(catalog, indices[i]), held_at(seen, i))
     parsecs = Array.zeros(n)
     for i in prange(n):
-        parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
+        parsecs[i] = parsecs_between(held_at(catalog, indices[i]), held_at(spaced, i))
     return (indices, degrees, parsecs)
-
-
-def chord(degrees: f64) -> f64:
-    """The straight-line distance between two unit vectors `degrees` apart, as AstroPy's
-    `search_around_sky` turns its angle into the tree's radius, `2 sin(angle / 2)`."""
-    return 2.0 * sin(0.5 * degrees * DEG_TO_RAD)
-
-
-def _within(tree: Tree, x: Array[f64, 1], radius: f64) -> list[int]:
-    """The indices of the points of `tree` within `radius` of `x`, in rising order, as SciPy's
-    `query_ball_tree` gives them."""
-    found: list[int] = []
-    try:
-        tracker = tracker_of(x, x, tree.mins, tree.maxes, 2.0, 0.0, radius)
-        ball(tree, tracker, 0, x, found)
-    except ValueError as error:
-        assert False, error.message
-    values: Array[int, 1] = Array.zeros(len(found), dtype=int)
-    for i in range(len(found)):
-        values[i] = found[i]
-    order = values.argsort()
-    result: list[int] = []
-    for i in range(len(found)):
-        result.append(values[order[i]])
-    return result
-
-
-def pairs_within(
-    first: HeldMany, second: HeldMany, back: HeldMany, radii: Array[f64, 1],
-) -> Raises[Pairs, ValueError]:
-    """Every pair of a position of `first` and one of `second`, `first` already put in
-    `second`'s frame, at most `radii[i]` degrees apart for position `i` of `first`, as
-    AstroPy's `search_around_sky` finds them. Its angles and distances are measured, as
-    AstroPy measures them, from `first` to `back`, `second` put into `first`'s frame once more,
-    which a step from FK5 to FK5 at one equinox can move by the last bits. Each position's
-    finds come in rising order, as SciPy's `query_ball_tree` gives them for one limit; for a
-    limit each AstroPy asks `query_ball_point`, which leaves them in the order its search meets
-    them, an order that comes from the C++ library's partition and is not copied here (the
-    chief designer, 2026-12-14, for the `spatial` module). Raises `ValueError`
-    with AstroPy's message for a NaN position in either set."""
-    points = unit_points(first)
-    if has_nan(points):
-        raise ValueError("Catalog coordinates cannot contain NaN entries.")
-    tree = sky_tree(second)
-    return pairs_near(points, tree, first, back, [chord(radius) for radius in radii])
-
-
-def pairs_near(
-    points: Array[f64, 2], tree: Tree, first: HeldMany, back: HeldMany, radii: list[f64],
-) -> Pairs:
-    """Every pair of a row of `points`, those of the positions `first`, and a point of `tree` at
-    most `radii[i]` away in a straight line, with the angle and the distance between the two
-    positions measured from `first` to `back`, those of the tree in `first`'s frame."""
-    n = first.lon.shape[0]
-    found: list[list[int]] = []
-    for i in range(n):
-        found.append([])
-    counts: Array[int, 1] = Array.zeros(n, dtype=int)
-    for i in prange(n):
-        within = _within(tree, point_row(points, i), radii[i])
-        counts[i] = len(within)
-        found[i] = within
-    total = 0
-    for i in range(n):
-        total += counts[i]
-    ones: Array[int, 1] = Array.zeros(total, dtype=int)
-    twos: Array[int, 1] = Array.zeros(total, dtype=int)
-    at = 0
-    for i in range(n):
-        for j in found[i]:
-            ones[at] = i
-            twos[at] = j
-            at += 1
-    degrees = Array.zeros(total)
-    for k in prange(total):
-        degrees[k] = held_apart(held_at(first, ones[k]), held_at(back, twos[k]))
-    parsecs = Array.zeros(total)
-    for k in prange(total):
-        parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))
-    return (ones, twos, degrees, parsecs)

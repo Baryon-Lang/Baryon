@@ -17,8 +17,8 @@ tga: L= LA= RGB= RGBA=
 qoi: RGB= RGBA=
 ff: I;16->RGBA;16 LA;16->RGBA;16 RGB;16->RGBA;16 RGBA;16=
 ico: L->RGBA LA->RGBA RGB->RGBA RGBA=
-xpm: L->RGB LA(ValueError(message='an XPM file has no pixels that are partly clear')) RGB= RGBA(ValueError(message='an XPM file has no pixels that are partly clear'))
-xbm: L(ValueError(message='an XBM file holds black and white only'))
+xpm: L->RGB LA(an XPM file has no pixels that are partly clear) RGB= RGBA(an XPM file has no pixels that are partly clear)
+xbm: L(an XBM file holds black and white only)
 sgi: L= LA= RGB= RGBA= I;16= LA;16= RGB;16= RGBA;16=
 rgb: L= LA= RGB= RGBA= I;16= LA;16= RGB;16= RGBA;16=
 rgba: L= LA= RGB= RGBA= I;16= LA;16= RGB;16= RGBA;16=
@@ -34,5 +34,5 @@ it has 1 page, counted from 0, and page 1 was asked for
 cannot identify image file
 OSError cannot write mode L as QOI
 OSError cannot write mode L as Radiance HDR
-ValueError ValueError(message='an icon is 1 to 256 pixels wide and high, not 300 by 2')
-ValueError ValueError(message='cannot write empty image')
+ValueError an icon is 1 to 256 pixels wide and high, not 300 by 2
+ValueError cannot write empty image

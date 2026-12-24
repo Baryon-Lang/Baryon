@@ -41,18 +41,35 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy calls `"builtin"`, unless the
   settings file names a JPL file, or `ephemeris=` names one for the call
   ([JPL ephemeris files](jpl-ephemeris.md)); a file also has `"pluto"`.
-- `get_body` finds where the light seen at `time` left the body, repeating until the light
-  travel time changes by less than 10 ns, then adds light deflection and aberration for the
-  observer. With `location` the GCRS frame carries the place's GCRS position and velocity,
-  AstroPy's `obsgeoloc` and `obsgeovel`, so the Moon is up to a degree from where the Earth's
-  centre sees it, and a later `transform_to(GCRS(obstime=t))` keeps that observer, as AstroPy's
-  attribute merging does. The form with `location` reads the default Earth orientation table,
-  or the one passed after it.
+- `get_body` finds where the light seen at `time` left the body, repeating until the light travel
+  time changes by less than 10 ns, then adds light deflection and aberration for the observer. With
+  `location` the GCRS frame carries the place's GCRS position and velocity, AstroPy's `obsgeoloc`
+  and `obsgeovel`, so the Moon is up to a degree from where the Earth's centre sees it, and a later
+  `transform_to(GCRS(obstime=t))` or `precessedgeocentric` keeps that observer, as AstroPy's
+  attribute merging does. The form with `location` reads the default Earth orientation table, or the
+  one passed after it.
 - `get_sun` turns the Earth's heliocentric position around and adds the aberration of the
   Earth's velocity, with no light travel time or deflection: from 2000 to 2026 it is up to
   0.013″ from `get_body("sun", time)`.
 - A body's distance is held in au, as AstroPy holds it, so every transform keeps AstroPy's
   bits; `distance` gives it in parsecs, and `.to(u.au)` or `.to(u.km)` back.
+
+## At many times
+
+`get_body("moon", times, site)` and `get_sun(times)` with a `Time` of many give one `SkyCoord` with
+a position for each time, in the GCRS at that time, each with the bits one time gives. It goes into
+the frame of the same times, as a night's plan needs:
+
+```python
+times = Time("2026-03-14 01:00:00") + Array.linspace(-6.0, 6.0, 25) * u.hour
+frame = AltAz(obstime=times, location=site)
+moon = get_body("moon", times, site).transform_to(frame)
+dark = get_sun(times).transform_to(frame).alt < -18.0 * u.deg
+```
+
+The orientation table is read once and the times run in parallel. Positions seen from a place go
+into `AltAz` and the frames of the same times, and to ICRS; into the GCRS at other times they stop
+the program with a message, as the frame would need the place's motion at each time.
 
 ## Where a body is, from the barycentre
 

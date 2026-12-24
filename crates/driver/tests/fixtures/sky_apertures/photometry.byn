@@ -44,7 +44,9 @@ def _lon_lat(c: SkyCoord) -> tuple[f64, f64]:
     return (c.ra.degree, c.dec.degree)
 
 
-def _sky(worst: InOut[Worst], positions: list[SkyCoord] | None, want: Array[f64, 1]) -> None:
+def _sky(
+    worst: InOut[Worst], positions: SkyCoord[Array[f64, 1]] | None, want: Array[f64, 1],
+) -> None:
     """Folds positions on the sky into `worst`."""
     if positions is None:
         worst.degrees = 1.0
@@ -120,7 +122,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         orientation = stats.sky_orientation
         if orientation is not None:
             for k in range(3):
-                worst.angles = max(worst.angles, abs(orientation[k] - want[k]))
+                worst.angles = max(worst.angles, abs(orientation[k].value - want[k]))
         pixels: Array[f64, 2] = Array.zeros((3, 2))
         for k in range(3):
             px, py = w.world_to_pixel(places[k])

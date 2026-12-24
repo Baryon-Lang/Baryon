@@ -1,0 +1,31 @@
+0 the image has no pixels
+1 levels must be from 1 to 65536, not 0
+2 levels must be from 1 to 65536, not 65537
+3 The maximum grayscale value in the image should be smaller than the number of levels.
+4 Negative-valued images are not supported.
+5 distances must be at most a billion pixels, not nan
+6 angles must be finite, not inf
+7 the pairs of 65536 levels in 1 steps would take more than 8 GB; ask for fewer or shrink the picture
+8 num_level and num_level2 must be equal.
+9 num_dist must be positive.
+10 num_angle must be positive.
+11 size is an invalid property
+12 P must be from 1 to 52, not 0
+13 P must be from 1 to 52, not 53
+14 R must be a number up to a billion, not nan
+15 method must be default, ror, uniform, nri_uniform or var, not round
+16 orientations, pixels_per_cell and cells_per_block must be 1 or more
+17 orientations, pixels_per_cell and cells_per_block must be 1 or more
+18 Selected block normalization method is invalid.
+19 The input image is too small given the values of pixels_per_cell and cells_per_block: it needs 3 by 3 cells of 8 by 8 pixels
+20 pixels must be at most 1e150, not 9e+200
+21 transform_sqrt needs pixels of 0 or more, not -1.0
+22 the votes for 9000000000000000000 directions would take more than 8 GB; ask for fewer or shrink the picture
+0
+[[0.]]
+[[1.]]
+True
+(0, 3)
+0.0
+True
+90.0

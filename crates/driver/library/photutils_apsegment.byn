@@ -1,7 +1,7 @@
 """Photutils-Baryon's segmentation masking of aperture photometry (roadmap 4.7.9): what each
 `mask_method` does to one pixel of an aperture, as Photutils 3.1.1's `_classify_seg_pixel` in
 `aperture/_batch_overlap.pxd`. Internal to `photutils.aperture`; the photometry driver,
-`photutils_photometry.byn`, calls it for every unmasked pixel with a positive fraction.
+`photutils_sums.byn`, calls it for every unmasked pixel with a positive fraction.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.

@@ -4,16 +4,13 @@ false-alarm statistics from `_statistics.py`, which need whole periodograms. Int
 `astrobaryon.timeseries`.
 
 `lombscargle` checks its arguments in AstroPy's order, picks AstroPy's method for `"auto"`,
-and calls it. The `bootstrap` draws come from Baryon's `Philox` generator, as `seed` sets
-it, since Baryon has no PCG64: the resampled observations are those of
-`floor(n * u)` for Philox's uniform draws `u`, so they differ from AstroPy's, and so do the
-estimates, by the spread of the bootstrap itself.
+and calls it. The `bootstrap` draws come from NumPy's `default_rng(seed)`, as AstroPy's do, so a
+seed resamples the same observations.
 """
 
 from linalg import LinAlgError
 from math import floor, isnan
-from random import Philox
-from time import time
+from random import default_rng
 
 from astrobaryon_ls_direct import lombscargle_cython, lombscargle_scipy, lombscargle_slow
 from astrobaryon_ls_fast import lombscargle_fast, lombscargle_fastchi2
@@ -178,7 +175,7 @@ def bootstrap_maxima(
     if count < 1:
         raise ValueError(f"n_bootstraps must be at least 1, not {count}")
     n = len(y)
-    draws = Philox(int(time() * 1.0e9)) if seed is None else Philox(seed)
+    rng = default_rng(seed)
     settings = TrigSettings(use_fft=True, algorithm="lra", oversampling=5, mfft=4, eps=5.0e-13)
     low, df, nf = frequency_limits(t, 5.0, 5.0, None, fmax)
     frequency = grid(low, df, nf)
@@ -186,11 +183,11 @@ def bootstrap_maxima(
     for b in range(count):
         picked_y = Array.zeros(n)
         picked_dy = Array.zeros(n)
+        picked = rng.integers(0, n, n)
         for j in range(n):
-            s = int(floor(f64(n) * draws.uniform()))
-            picked_y[j] = y[s]
+            picked_y[j] = y[picked[j]]
             if dy is not None:
-                picked_dy[j] = dy[s]
+                picked_dy[j] = dy[picked[j]]
         errors: Array[f64, 1] | None = None
         if dy is not None:
             errors = picked_dy

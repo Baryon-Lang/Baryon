@@ -16,11 +16,114 @@ _LOG_TWO_PI: Final = 1.8378770664093456  # log 2π, rounded to f64
 _LOG_TWO_PI_LOW: Final = -7.756588316134483e-17  # log 2π minus `_LOG_TWO_PI`
 
 
+def _zeta_right(x: f64) -> f64:
+    """ζ(x) for `x` from 0.01 up other than 1, from four fitted polynomials (roadmap 3.18.37).
+
+    ζ(x) − 1/(x − 1) has no pole anywhere, so below 12 it is a polynomial, and the pole's own term
+    is added to it: x − 1 is exact from ½ to 2, where that term is the larger. From 12 up,
+    (ζ(x) − 1)^¼ is a polynomial, close to 2^(−x/4), whose fourth power is added to 1; from 54 up,
+    2⁻ˣ is below half a ULP of 1. Each polynomial is within 2e-17 of its function in what it adds
+    to ζ. The Euler–Maclaurin sum of `hurwitz_zeta`, which this replaces, took a power for each of
+    its terms, up to 22 of them.
+
+    Each polynomial is summed as two chains, of the even and of the odd powers, which the
+    processor works on at once. `crates/driver/tests/fixtures/special/README.md` holds the script
+    that fitted them.
+    """
+    if x < 5.0:
+        d = x - 2.5
+        square = d * d
+        even = -4.45064828955336e-18
+        even = even * square + 1.8867467155139507e-16
+        even = even * square + 1.92489334620794e-13
+        even = even * square - 7.05588062649138e-12
+        even = even * square - 4.6369800066587095e-09
+        even = even * square + 2.8364080038513805e-07
+        even = even * square + 4.5571195327003996e-05
+        even = even * square - 0.005311832775262194
+        even = even * square + 0.6748205905842505
+        odd = 2.384535989235467e-19
+        odd = odd * square + 3.662119121401539e-17
+        odd = odd * square - 1.1621766690039692e-14
+        odd = odd * square - 1.4667561141994725e-12
+        odd = odd * square + 3.552084396796272e-10
+        odd = odd * square + 2.1185710521479787e-08
+        odd = odd * square - 6.165046364201172e-06
+        odd = odd * square + 8.290870447326087e-05
+        odd = odd * square + 0.057102494118234474
+        return 1.0 / (x - 1.0) + (even + d * odd)
+    if x < 12.0:
+        d = x - 8.5
+        square = d * d
+        even = 3.340464606749606e-20
+        even = even * square - 9.327460937513306e-18
+        even = even * square - 3.9080926830620964e-15
+        even = even * square + 2.097172232943968e-13
+        even = even * square + 2.618471923538617e-10
+        even = even * square + 1.5382093888069283e-08
+        even = even * square - 8.562167583600402e-06
+        even = even * square - 0.001644318286138971
+        even = even * square + 0.8695259175490823
+        odd = -2.5153125099652004e-21
+        odd = odd * square + 2.007310990222037e-20
+        odd = odd * square + 2.472622642556184e-16
+        odd = odd * square + 3.25472939533131e-14
+        odd = odd * square - 1.3169705379466656e-11
+        odd = odd * square - 3.1095325734555997e-09
+        odd = odd * square + 2.667815991736691e-07
+        odd = odd * square + 0.00013873670685241637
+        odd = odd * square + 0.01575347868335554
+        return 1.0 / (x - 1.0) + (even + d * odd)
+    if x < 24.0:
+        d = x - 18.0
+        square = d * d
+        even = 6.449636082815196e-22
+        even = even * square + 1.0306482216236032e-19
+        even = even * square + 4.0353595922948146e-17
+        even = even * square + 1.182536512725746e-14
+        even = even * square + 3.5553639332768247e-12
+        even = even * square + 2.0763761034519056e-09
+        even = even * square + 1.6963203501269943e-06
+        even = even * square + 0.0006648056474755856
+        even = even * square + 0.04420169072347036
+        odd = -3.6157302496596387e-23
+        odd = odd * square - 5.692086483494918e-21
+        odd = odd * square - 2.258520834352015e-18
+        odd = odd * square - 6.929575892836874e-16
+        odd = odd * square - 1.9952446314992356e-13
+        odd = odd * square - 7.641963139430467e-11
+        odd = odd * square - 6.175761750900009e-08
+        odd = odd * square - 3.857344668131119e-05
+        odd = odd * square - 0.007662628916049913
+    elif x < 54.0:
+        d = x - 39.0
+        square = d * d
+        even = 1.0033342822665633e-24
+        even = even * square + 1.699049596547176e-21
+        even = even * square + 7.895332324362967e-18
+        even = even * square + 2.3427444114058852e-14
+        even = even * square + 4.3675709418079715e-11
+        even = even * square + 4.363248791915256e-08
+        even = even * square + 1.743647337115518e-05
+        even = even * square + 0.00116133511263106
+        odd = -4.5634104570698976e-23
+        odd = odd * square - 1.189327916751394e-19
+        odd = odd * square - 4.529068566734004e-16
+        odd = odd * square - 1.0812022166315627e-12
+        odd = odd * square - 1.5122074736897431e-09
+        odd = odd * square - 1.0071709680029403e-06
+        odd = odd * square - 0.00020124405644030512
+    else:
+        return 1.0
+    root = even + d * odd
+    root *= root
+    return 1.0 + root * root
+
+
 def _riemann_zeta(x: f64) -> f64:
     """The Riemann zeta function ζ(x) for `x` other than 1.
 
-    From 0 up it is `hurwitz_zeta` at q = 1, the Euler–Maclaurin sum, which holds on both
-    sides of the pole. Below 0, where that sum cancels, it is the reflection
+    From 0 up it is `_zeta_right`, on both sides of the pole. Below 0 it is the reflection
     ζ(x) = (2π)ˣ/π sin(πx/2) Γ(1 − x) ζ(1 − x), exactly 0 at the negative even numbers.
 
     (2π)ˣ is exp(x log 2π) with x log 2π carried as a rounded product and its exact remainder,
@@ -33,8 +136,8 @@ def _riemann_zeta(x: f64) -> f64:
     """
     if fabs(x) < 0.01:
         # ζ's Taylor series at 0, −½ − x log(2π)/2 − …, to x⁸; the first term left out is below
-        # 1e-18. Near 1 − x = 1 the reflection meets the pole, and the Euler–Maclaurin sum lost
-        # up to 35 ULP above 0, as `zeta(7.8e-9)` (roadmap 1.9.385).
+        # 1e-18. Near 1 − x = 1 the reflection meets the pole, and just above 0
+        # `_zeta_right` would subtract two numbers near 1 and 1.5 (roadmap 1.9.385).
         value = -1.000000005764676
         value = value * x - 0.9999998313841736
         value = value * x - 1.000001301146014
@@ -45,7 +148,7 @@ def _riemann_zeta(x: f64) -> f64:
         value = value * x - HALF_LOG_TWO_PI
         return value * x - 0.5
     if x >= 0.0:
-        return hurwitz_zeta(x, 1.0)
+        return _zeta_right(x)
     sine = sinpi(0.5 * x)
     if sine == 0.0:
         return 0.0
@@ -63,7 +166,7 @@ def _riemann_zeta(x: f64) -> f64:
         regular = regular * x - 0.07281584548367673
         reflected = -1.0 / x + EULER + regular * x
     else:
-        reflected = hurwitz_zeta(mirror, 1.0)
+        reflected = _zeta_right(mirror)
     product = x * _LOG_TWO_PI
     if x < -250.0:
         # |ζ(x)| passes the largest f64 from about x = −260 (less where the sine is small);
@@ -84,6 +187,52 @@ def _riemann_zeta(x: f64) -> f64:
     for i in range(steps):
         value *= shifted + i
     return value
+
+
+def _zetac_near(x: f64) -> f64:
+    """ζ(x) − 1 for `x` from 2 to 12: ((ζ(x) − 1)(x − 1))^¼ is one of two fitted polynomials, whose
+    fourth power is divided by x − 1 (roadmap 3.18.47). It is close to a power of 2, so its relative
+    error is even over the range, where ζ(x) falls by a factor of 2,600."""
+    if x < 5.0:
+        d = x - 3.5
+        square = d * d
+        even = -8.483480773874859e-16
+        even = even * square + 9.640517207689787e-13
+        even = even * square + 3.814127139129491e-10
+        even = even * square + 1.7549107580377944e-09
+        even = even * square - 2.2845903616758705e-05
+        even = even * square + 0.00351443758976951
+        even = even * square + 0.7502537487008956
+        odd = -2.4723048868625046e-14
+        odd = odd * square - 2.2210101487476202e-11
+        odd = odd * square - 4.23385236331752e-09
+        odd = odd * square + 1.0906039870011375e-06
+        odd = odd * square + 0.0001404957432164488
+        odd = odd * square - 0.09238859829481925
+        root = even + d * odd
+    else:
+        d = x - 8.5
+        square = d * d
+        even = -5.786248466828346e-23
+        even = even * square + 1.8900544173965865e-19
+        even = even * square + 1.814981594269416e-16
+        even = even * square + 1.040532492866997e-13
+        even = even * square + 4.915121238566422e-12
+        even = even * square - 2.1764648117575793e-08
+        even = even * square - 3.004194706410412e-06
+        even = even * square + 0.003415378487192091
+        even = even * square + 0.38267349406917234
+        odd = -4.05362060529296e-21
+        odd = odd * square - 6.082830880012678e-18
+        odd = odd * square - 4.8119855438498096e-15
+        odd = odd * square - 1.5602840401724958e-12
+        odd = odd * square + 5.883356454406128e-10
+        odd = odd * square + 4.178614235176844e-07
+        odd = odd * square - 8.704258314842416e-05
+        odd = odd * square - 0.05497573460801928
+        root = even + d * odd
+    root *= root
+    return root * root / (x - 1.0)
 
 
 def zeta(x: f64, q: f64 | None = None) -> f64:
@@ -123,9 +272,11 @@ def zeta(x: f64, q: f64 | None = None) -> f64:
     return hurwitz_zeta(x, shift)
 
 
+@elementwise
 def zetac(x: f64) -> f64:
-    """ζ(x) − 1, as `scipy.special.zetac`, with its own precision where ζ is near 1: for large
-    `x` it is the Hurwitz sum from 2, Σ (k + 2)⁻ˣ, never 1 subtracted from a number near 1.
+    """ζ(x) − 1, as `scipy.special.zetac`, with its own precision where ζ is near 1: from 2
+    to 12 it is a fitted formula of its own, and beyond the Hurwitz sum from 2, Σ (k + 2)⁻ˣ, never 1
+    subtracted from a number near 1.
 
     ```python
     from special import zetac
@@ -141,9 +292,11 @@ def zetac(x: f64) -> f64:
         if x > 0.0:
             return 0.0
         return nan
-    if x >= 2.0:
-        return hurwitz_zeta(x, 2.0)
-    return _riemann_zeta(x) - 1.0
+    if x < 2.0:
+        return _riemann_zeta(x) - 1.0
+    if x < 12.0:
+        return _zetac_near(x)
+    return hurwitz_zeta(x, 2.0)
 
 
 def _dilogarithm_small(y: f64) -> f64:
@@ -166,6 +319,7 @@ def _dilogarithm_small(y: f64) -> f64:
     return u - 0.25 * w + u * w * s
 
 
+@elementwise
 def spence(x: f64) -> f64:
     """Spence's function ∫₁ˣ log t / (1 − t) dt = Li₂(1 − x) for `x` from 0 up, as
     `scipy.special.spence` for a real argument: NaN below 0 and, as SciPy gives, at ∞.

@@ -72,11 +72,15 @@ def program(
         around[writer.first_loop + i] = writer.loops[i]
     instructions = Array(writer.code)
     leading = _leading(instructions, tables)
+    beginning, whole = _beginning(instructions)
     rows = len(writer.inside)
     inside = Array(writer.inside)
     remembers = writer.remembers
     sets = writer.sets
-    return Program(instructions, sets, tables, slots, rows, inside, around, remembers, leading)
+    return Program(
+        instructions, sets, tables, slots, rows, inside, around, leading, beginning, remembers,
+        whole,
+    )
 
 
 def _write(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
@@ -303,6 +307,31 @@ def _write_optional(
         writer.write([JUMP, again])
     for exit in exits:
         writer.code[exit] = len(writer.code)
+
+
+def _beginning(code: Array[i64, 1]) -> tuple[Array[i32, 1], bool]:
+    """The characters that every match starts with, and whether they are the whole pattern. They
+    are those of the instructions from the first to the one that takes another character or has a
+    choice. What takes no character, such as `^` or a look ahead, is left to the matcher."""
+    characters: list[i32] = []
+    whole = True
+    at = 0
+    while True:
+        op = code[at]
+        if op == ONE:
+            characters.append(i32(code[at + 1]))
+            at += 2
+        elif op == KEEP or op == STAND:
+            whole = False
+            at += 2
+        elif op == LOOK_AROUND:
+            whole = False
+            at = code[at + 3]
+        else:
+            break
+    if op == RUN and code[at + 2] == ONE and code[at + 4] > 0:
+        characters.append(i32(code[at + 3]))
+    return (Array(characters), whole and op == DONE and len(characters) > 0)
 
 
 def _leading(code: Array[i64, 1], tables: Array[bool, 1]) -> Array[bool, 1]:

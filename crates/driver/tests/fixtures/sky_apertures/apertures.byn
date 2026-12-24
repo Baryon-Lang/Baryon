@@ -48,7 +48,7 @@ class Worst(Struct):
 
 
 def _sky(
-    worst: InOut[Worst], positions: list[SkyCoord], sizes: list[f64], theta: f64,
+    worst: InOut[Worst], positions: SkyCoord[Array[f64, 1]], sizes: list[f64], theta: f64,
     want: Array[f64, 1],
 ) -> None:
     """Folds one `to_sky` result into `worst`; `theta` below 0 means none."""
@@ -135,16 +135,16 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         pca = SkyCircularAnnulus(places, t[1] * arc, t[2] * arc).to_pixel(w)
         _pixel(worst, pca.positions, [pca.r_in, pca.r_out], -20.0, _floats(lines[first + 11]))
         pe = SkyEllipticalAperture(places, t[4] * arc, t[6] * arc, angle).to_pixel(w)
-        _pixel(worst, pe.positions, [pe.a, pe.b], pe.theta, _floats(lines[first + 12]))
+        _pixel(worst, pe.positions, [pe.a, pe.b], pe.theta.value, _floats(lines[first + 12]))
         pea = SkyEllipticalAnnulus(places, t[3] * arc, t[4] * arc, t[6] * arc, t[5] * arc,
                                    angle).to_pixel(w)
-        _pixel(worst, pea.positions, [pea.a_in, pea.a_out, pea.b_in, pea.b_out], pea.theta,
+        _pixel(worst, pea.positions, [pea.a_in, pea.a_out, pea.b_in, pea.b_out], pea.theta.value,
                _floats(lines[first + 13]))
         pr = SkyRectangularAperture(places, t[9] * arc, t[11] * arc, angle).to_pixel(w)
-        _pixel(worst, pr.positions, [pr.w, pr.h], pr.theta, _floats(lines[first + 14]))
+        _pixel(worst, pr.positions, [pr.w, pr.h], pr.theta.value, _floats(lines[first + 14]))
         pra = SkyRectangularAnnulus(places, t[8] * arc, t[9] * arc, t[11] * arc, t[10] * arc,
                                     angle).to_pixel(w)
-        _pixel(worst, pra.positions, [pra.w_in, pra.w_out, pra.h_in, pra.h_out], pra.theta,
+        _pixel(worst, pra.positions, [pra.w_in, pra.w_out, pra.h_in, pra.h_out], pra.theta.value,
                _floats(lines[first + 15]))
     if worst.degrees > 1e-11:
         print(f"positions on the sky differ by {worst.degrees} degrees")

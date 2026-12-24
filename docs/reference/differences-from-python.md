@@ -35,6 +35,7 @@ library modules that keep a Python module's name.
 | `(-8.0) ** (1 / 3)` is a complex number, and `math.sqrt(-1.0)` and `math.log(0.0)` raise `ValueError` | Float `**` and the `math` functions give IEEE 754 results, as NumPy does: `(-8.0) ** (1 / 3)` and `sqrt(-1.0)` are NaN, `log(0.0)` is `-inf` | The same rule as float division by zero: numeric code expects IEEE results, and a float never turns into a complex number. [Math functions](array-functions.md#math-functions) |
 | `divmod(1.0, 0.0)`, `pow(2, 3, 0)`, `pow(2, -1, 4)` and `isclose(1.0, 1.0, rel_tol=-1.0)` raise, and `pow(2, -1)` is `0.5` | The first gives `(inf, nan)` and the others panic | They are the operators written as calls, with the operators' rules, and a wrong modulus or tolerance is a bug in the program. [`divmod` and `pow`](built-in-functions.md#divmod) |
 | `z / 0j` and `0j ** -1` raise `ZeroDivisionError` | They give IEEE 754 results, as NumPy does: `(1+1j) / 0` is `inf+infj`, `0j ** -1` is `nan+nanj` | The same rule as float division by zero. [Complex numbers](types.md#complex-numbers) |
+| In NumPy `z.real` of a complex array is a view, so `z.real[0] = 1.0` changes `z` | `z.real` and `z.imag` of an array are new arrays, and changing one is a compile error | They join the expression they are in with no array built. [Parts of a complex array](array-functions.md#parts-of-a-complex-array) |
 | `True + 1` is `2` | `bool` is not a number; that is an error | [bool](types.md#bool) |
 | Any value can be a condition: `if items:` | Conditions must be `bool`: `if len(items) > 0:` | A condition should not depend on a rule the reader has to remember. [bool](types.md#bool) |
 | A variable can change type: `x = 1` then `x = "one"` | A variable keeps the type of its first value | One name meaning two things is a common bug in long code. [Type inference](types.md#type-inference) |
@@ -59,13 +60,14 @@ library modules that keep a Python module's name.
 | `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
 | `xs.remove(x)` and `xs.index(x)` raise `ValueError` when `x` is missing | The program stops: `'flux' is not in the list` | A missing `dict` key does the same. Ask `if x in xs:` first when it may be missing. [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
+| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others take any collections | A `set` keeps the order its elements were added in, and `pop` takes the newest; `union`, `issubset` and others take one set, `a.union(set(xs))` | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
 
 ### Errors
 
 | Python | Here | Why |
 | --- | --- | --- |
 | Exceptions unwind, and any function may raise | A function that can fail says so with `Raises[T, E]`; errors are return values | Failure is visible in signatures and costs one branch. [Errors](errors.md) |
-| Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught | A caught bug is an ignored bug. [Panics](errors.md#panics) |
+| Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught and run no `finally` | A caught bug is an ignored bug. [Panics](errors.md#panics) |
 | `re.compile` raises `re.PatternError` for a bad pattern | It stops the program; `re.try_compile` raises | A pattern written in the program should need no `try`. [Regular expressions](regular-expressions.md#differences-from-python) |
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
@@ -89,8 +91,8 @@ library modules that keep a Python module's name.
 | `x[i]` on a class gives whatever object `__getitem__` returns, so changing it may change `x`; a class with `__getitem__` alone is looped over until `IndexError`; `in` falls back on a loop | `-> Borrow[T]` marks a `__getitem__` that hands out the element itself, and any other gives a new value, which cannot be changed in place; a loop needs `__len__` too, or `__iter__`; `in` needs `__contains__` | The signature alone tells a caller, and the compiler, whether a change reaches `x`. [Indexing on classes](class-indexing.md), [decision 0101](../decisions/0101-indexing-on-user-classes.md) |
 | A `slice` past the end is cut short | A bound outside what it indexes panics, as in a written range | A range that is quietly shorter hides an error in its bounds. [Slices](class-indexing.md#slices) |
 | `@property` may have a setter and a deleter, and may cache what it computes | A property is read-only and computed on every read; `@x.setter` is an error; it takes `self` read-only and declares its return type | The card that decided it asked for read-only computed attributes first; a read then never changes the struct. [Properties](properties.md) |
-| `a.values[0] = 5.0`, where the property `values` makes a new list on each read, changes that list and drops it without a word | An error that says to name the value first; so is a method or an `InOut` argument that would change it | The change could never be seen, so the line is always a mistake. [Properties](properties.md) |
-| `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
+| `a.values[0] = 5.0`, where the property `values` makes a new list on each read, changes that list and drops it without a word | An error that says to name the value first, or to change the field the property copies; so is a method or an `InOut` argument that would change it | The change could never be seen, so the line is always a mistake. [Properties](properties.md) |
+| `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, unless its class defines [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__), which cannot raise, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
 
 ### Functions and modules
 
@@ -100,6 +102,7 @@ library modules that keep a Python module's name.
 | Top-level code runs on import; modules have global variables | Only definitions at the top level; the program starts at `main` | Shared mutable state would race in parallel loops. [Source files](syntax.md#source-files) |
 | A second `def f` at the top level silently replaces the first | Each top-level name is defined once per module | A replaced definition is almost always a mistake. [Source files](syntax.md#source-files) |
 | `from . import x` imports relative to the current package | Imports always name modules from the package root | An import reads the same wherever the file sits. [Source files](syntax.md#source-files) |
+| `_` is an ordinary variable, and `print(_)` shows the last value given to it | `_` holds nothing: it takes a value of any type and drops it, and reading it is an error | A loop and an unpacking may both write `_` for values of different types. [The name `_`](syntax.md#the-name-_) |
 | A leading `_` marks a name private by convention only | A leading `_` makes a name private to its module; importing it is an error | A module's private helpers stay free to change. [Source files](syntax.md#source-files) |
 
 ### The operating system: `sys`, `os`, `subprocess` and `time`
@@ -121,7 +124,7 @@ library modules that keep a Python module's name.
 | `chr(i)` raises `ValueError` for a number that is no code point and gives a surrogate for 0xd800 to 0xdfff; `ord(c)` of any text but one character, and a `fill` of `ljust`, `rjust` or `center` of another length, raise `TypeError` | Each of them panics | These are mistakes in the program, not in its data, and a surrogate is half a character, which UTF-8 text cannot hold. [Strings](types.md#indexing-slicing-and-methods) |
 | `data.decode()` raises `UnicodeDecodeError` for bytes that are not UTF-8, and `encode` and `decode` take any encoding and `errors=` | It raises `ValueError` with the same message; only `encoding="utf-8"` is accepted, another is a compile error, and there is no `errors=` | Baryon has no error subclasses, and its text is UTF-8 ([decision 0064](../decisions/0064-utf-8-text-from-bytes.md)). [Strings](types.md#indexing-slicing-and-methods) |
 | `zlib.compress` and `zlib.decompress` take and give `bytes`, and raise `zlib.error` for a corrupt stream or a bad level | They take and give `Array[u8, 1]`, and raise `OSError` with the kind `INVALID_DATA` and Python's message; `compress`'s streams decode to the same data but are not always zlib's bytes | Baryon has no `bytes` type yet, and one error type covers every file and stream it cannot read. [Compression](compression.md#errors) |
-| `gzip.decompress` raises `gzip.BadGzipFile`, `EOFError` or `zlib.error` for a bad file, and `gzip.compress(data)` records the current time | `gzip.decompress` raises `OSError` with the kind `INVALID_DATA` and Python's message; `gzip.compress(data)` records the time 0, "none", unless `mtime` is given | One error type covers every file Baryon cannot read, and Baryon has no clock yet. [Compression](compression.md#gzipcompress) |
+| `gzip.decompress` raises `gzip.BadGzipFile`, `EOFError` or `zlib.error` for a bad file, and `gzip.compress(data)` records the current time | `gzip.decompress` raises `OSError` with the kind `INVALID_DATA` and Python's message; `gzip.compress(data)` records the time 0, "none", unless `mtime` is given | One error type covers every file Baryon cannot read, and a file with no time in it is the same each time it is made; pass `mtime=int(time.time())` for Python's. [Compression](compression.md#gzipcompress) |
 | `gzip.open(path, "wb")` writes one member as data arrives | It writes a member for every 4 MiB, held in memory until `close()` | Baryon cannot yet add bytes to the end of a file. [Compression](compression.md#gzipopen) |
 | `gzip.open` and `lzma.open` take a text mode such as `"rt"` from any expression, any `encoding`, and `errors=` and `newline=`, and give an `io.TextIOWrapper` | A text mode must be a string literal, a text mode in a variable raising `ValueError`; the encoding is UTF-8, another raising `ValueError`; `errors=` and `newline=` are not built; the file is a `gzip.GzipTextFile` or `lzma.LZMATextFile` | The compiler picks the class a call gives from the mode, and Baryon's text is UTF-8 ([decision 0064](../decisions/0064-utf-8-text-from-bytes.md)). [Compression](compression.md#text-modes) |
 | `compression.zstd.decompress` raises `ZstdError` for a bad frame | It raises `OSError` with the kind `INVALID_DATA` and Python's message; a frame damaged in more than one way can name a different check | One error type covers every file Baryon cannot read. [Compression](compression.md#compressionzstddecompress) |
@@ -135,20 +138,21 @@ library modules that keep a Python module's name.
 
 | Python | Here | Why |
 | --- | --- | --- |
-| `numpy.loadtxt` gives a rank-1 array for a file of one row or column and a table otherwise | `Array.loadtxt` gives a table, `Array[f64, 2]`, unless the context asks for `Array[f64, 1]`; a rank-1 result from a table raises `ValueError` | The rank is part of an array's type, so it is known before the file is read. [Text tables](data-files.md#text-tables) |
+| `df.price.std()` and `df.price.var()` divide by one less than the count in pandas and by the count in AstroPy's tables | A column's `std` and `var` need `ddof=1` or `ddof=0`: leaving it out is a compile error | A column is an array, whose default is NumPy's `ddof=0`, so a program moved from pandas would give another number with nothing to show it. [Columns](dataframes.md#columns) |
+| `numpy.loadtxt` gives a rank-1 array for a file of one row or column and a table otherwise | `Array.loadtxt` gives a table, `Array[f64, 2]`, unless the context asks for `Array[f64, 1]` or `usecols` names one column; a rank-1 result from a table raises `ValueError` | The rank is part of an array's type, so it is known before the file is read. [Text tables](data-files.md#text-tables) |
 | In h5py, `g = f.create_group("run1")` gives the group, and `g.create_dataset("t", data=t)` or `g.attrs["units"] = "K"` writes through it | `h5by` writes go through the `File`: `f.create_group("run1")`, `f["run1"].create_dataset("t", data=t)`, `f["run1/t"].attrs["units"] = "K"`; `create_group` and `create_dataset` give nothing, and a write through a `Group` or a `Dataset` kept in a variable is a compile error that shows the `f[...]` form | A kept `Group` or `Dataset` is a copy of what the file held when it was read, which a write through it would leave stale; writing through the one `File` keeps one owner of the open file. [Writing an HDF5 file](hdf5-files.md#writing-an-hdf5-file), [decision 0052](../decisions/0052-hdf5-files.md) |
 | `plt.plot(x, y)` then `plt.savefig("out.png")` draws on a hidden current figure | `byplot` has no current figure, and `plt.plot`, `plt.savefig` and the other state-machine functions do not exist: write `ax = plt.axes()`, `ax.plot(x, y)`, `ax.savefig("out.png")` | The current figure is a module-level variable, which Baryon has none of, since a parallel loop would race on it; a script that uses one fails to compile rather than drawing in the wrong place. [Coming from matplotlib](plotting.md#coming-from-matplotlib), [decision 0046](../decisions/0046-plotting.md) |
 | `fig, ax = plt.subplots()` gives a figure and its axes, and `fig, axs = plt.subplots(2, 2)` a grid | `ax = plt.axes()` gives one axes, saved with `ax.savefig`; `fig = plt.subplots(2, 2)` gives a figure that owns its axes, reached as `fig.axes[i]` row by row | A value has one owner, so `fig` and `ax` cannot share a figure: drawing on `ax` would not change what `fig.savefig` writes. [Coming from matplotlib](plotting.md#coming-from-matplotlib), [decision 0046](../decisions/0046-plotting.md) |
 
 ## What Python has that version 0 does not
 
-`lambda` and nested functions, generators and `yield`, `async`, `global` and `nonlocal`, `del`
-other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions but in
-[`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
-`finally` or `else`, `raise ... from`, `with` other than `with unsafe:`, files and
-[context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
-`@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
+Nested functions, a `lambda` kept in a variable rather than [given to a
+call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
+other than `del d[k]`, `del xs[i]` and `del xs[i:j]`, `*args` in a definition, `*` on anything but
+a tuple in a call, `**kwargs`, star assignment, `:=`, generator expressions but in [the calls that
+go over one once](built-in-functions.md#generators), `raise ... from`, `with` other than
+`with unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other
+than `@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
 [`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
 none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what is
 accepted. Class inheritance will not come: it is left out by design (see the table above).
@@ -158,9 +162,12 @@ accepted. Class inheritance will not come: it is left out by design (see the tab
 `math`, `random`, `sys`, `os` and `subprocess` are this language's standard library modules, not
 CPython's. They follow Python's names where Python has the function, so `from math import sqrt`
 reads as expected, but `random` provides NumPy's `default_rng` and the counter-based `Philox`, which
-Python's module does not. Running a program under CPython therefore needs a small shim library; roadmap
-idea I.11 proposes one, to use CPython as a reference for checking the compiler's output.
+Python's module does not, and Python's `Random` without the functions on a hidden generator. Running
+a program under CPython therefore needs a small shim library; roadmap idea I.11 proposes one, to use
+CPython as a reference for checking the compiler's output.
 
 A Python name Baryon does without is an error that names its replacement: `import numpy` says that
 arrays are built in, `import pandas` that `DataFrame` is, and `FileNotFoundError`, `isinstance`,
-`repr`, `random.random()` and `plt.xlabel()` each say what to write.
+`format`, `random.random()` and `plt.xlabel()` each say what to write. So do the names of NumPy and
+pandas that are written another way here: `Array.square(a)` says to write `a ** 2`, `df.iloc[1:3]`
+to write `df[1:3]`, and `df * 2.0` to work on one column.

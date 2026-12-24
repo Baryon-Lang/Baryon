@@ -34,7 +34,8 @@ A type argument is never written at the call; the compiler infers it from the ar
 - **A generic struct is built the same way:** `Pair(1.5, 2.5)` is a `Pair[f64]`.
 - **A struct's type arguments may also be written**, as on a class function, and the arguments
   are then checked against them: `Box[f64]([])` is a `Box` with an empty `list[f64]`, and
-  `Pair[f64](1, 2)` makes its literals `f64`
+  `Pair[f64](1, 2)` makes its literals `f64`. A call with no arguments takes them from where the
+  struct goes, as `[]` does: `counts: Counter[str] = Counter()`
   ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). The class
   with its arguments is not yet a value: `mk = Box[f64]` is an error; call it where the value is
   made, or name the type at module level, `FBox = Box[f64]`, and call `FBox(...)`.
@@ -151,7 +152,7 @@ AstroBaryon's `SkyCoord`, `Time`, `TimeDelta`, `Angle`, `Longitude` and `Latitud
 one value, so `c: SkyCoord` and `SkyCoord.from_name("M31")` read as in AstroPy.
 
 Inside a generic function, a type parameter is its own type: a `T` matches only `T`, and only the
-operations its bound allows apply to it.
+operations its bound allows apply to it. [What a bound allows](#what-a-bound-allows) lists them.
 
 - **Converting to `T`.** Under `Number` or `Float`, `T` converts one real number, an integer or
   a float of any width, as the number type it stands for would: `T(len(xs))` is `f32(len(xs))`
@@ -198,8 +199,9 @@ integer type, so `x * 0.5` needs `[T: Float]`. An integer literal of type `T` is
 not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scales a vector.
 
 Under `Float`, a value works as an `f32` or `f64` does: `/`, `//`, `%`, `**` and their in-place
-forms, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the `math` functions,
-and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`, an `Array[T, 1]`.
+forms, `divmod(x, y)`, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the
+`math` functions, and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`,
+an `Array[T, 1]`. `@` multiplies an `Array[T, 2]` by another or by an `Array[T, 1]`.
 Each gives the bits the same code gives when it is written for `f32` or `f64`.
 A start given to `sum` is a `T` too, `sum(xs, T(0))`.
 
@@ -213,14 +215,90 @@ def main():
     print(spread([0.25, -3.5, 2.0], 0.5))  # 5.5
 ```
 
-Under `Number`, `/`, `//`, `%`, `**`, `abs`, `min` and `max` wait for checking per instance
-(roadmap item 1.7.32): an integer instance checks its divisor and a float one does not, `/` gives
-an `f64` for integers, and a complex number has no order.
+### What a bound allows
 
-Two more forms build for most instances and stop the build, with an error naming roadmap item
-1.7.32, for an instance Python refuses with `TypeError`: `T(y)` where `y`'s type parameter is
-given `complex` and `T` a real type, and fill, alignment or width, `f"{x:>6}"`, on an unbounded
-`T` given a list, tuple, dict, struct, array, optional or enum.
+The bound says what the body may do with a `T`, and the compiler checks the body once against it,
+called or not:
+
+| On values of a `T` | No bound, or `Copy` | `Number` | `Float` |
+| --- | --- | --- | --- |
+| `==`, `!=`, `in`, `not in`, `xs.index(x)`, `xs.count(x)` | yes, judged at the call | yes | yes |
+| `+`, `-`, `*`, `**`, `-x`, `sum(xs)` | no | yes | yes |
+| `<`, `<=`, `>`, `>=`, `min`, `max`, `sorted`, `list.sort`, `//`, `%`, `divmod`, `abs` | no | yes, but not for complex numbers | yes |
+| `/`, `round`, the `math` functions | no | no | yes |
+
+A "no" is an error in the function, which names the bound to write. `/` needs `Float` because the
+quotient of two whole numbers is an `f64`, not a `T`. For complex numbers, which `Float` leaves out,
+name the type, `def ratio(a: complex, b: complex) -> complex:`, or multiply by the inverse under
+`Number`, `a * b ** -1`, whose last digits can differ from those of `a / b`.
+
+```text
+error: `min` needs an order, which `T` does not promise
+ --> main.byn:2:16
+  |
+2 |     return min(a, b)
+  |                ^ not allowed by the bound
+  = note: bound the type parameter by `Number` or `Float`: `[T: Number]`
+```
+
+A few types lack a form that their bound allows: a struct with no `__eq__` cannot be compared, and
+complex numbers have no order. The error is then at the call that makes `T` that type, with the
+form beside it, and through any generic functions in between:
+
+```text
+error: `largest` cannot take `complex128` as its `T`: `max` is not defined on complex numbers
+ --> main.byn:6:11
+  |
+6 |     print(largest([1j, 2j]))
+  |           ^^^^^^^^^^^^^^^^^ called here
+  ::: main.byn:2:16
+  |
+2 |     return max(xs)
+  |                -- complex numbers
+  = note: complex numbers have no order; compare their moduli with `abs(z)`
+```
+
+So are `T(y)` where `y` is complex and `T` a real type, and a width, `f"{x:>6}"`, on a list or
+another value that takes none.
+
+Each form does what it does on the type a call gives: `//` on an `i64` panics for a zero divisor,
+where on an `f64` it raises none, and `==` on two `str`s compares their text.
+
+```python
+def clamp[T: Number](x: T, low: T, high: T) -> T:
+    return max(low, min(x, high))
+
+
+def distinct[T](xs: list[T]) -> list[T]:
+    kept: list[T] = []
+    for x in xs:
+        if x not in kept:
+            kept.append(x.copy())
+    return kept
+
+
+def main():
+    print(clamp(5, 0, 3), clamp(-1.5, 0.0, 1.0))  # 3 0.0
+    print(distinct(["a", "b", "a"]), distinct([1, 1]))  # ['a', 'b'] [1]
+```
+
+Whole-array operations on an `Array[T, 1]`, such as `a + a` and `a.max()`, are allowed under any
+bound and judged at the call. Under `Number` and `Float` the sum, difference and product of two
+arrays of `T`, and `-a`, are arrays of `T` too, and so is `/` under `Float`. They can be given to
+another generic function, which then knows its own type parameter:
+
+```python
+def largest[T: Float](a: Array[T, 1]) -> T:
+    return a.max()
+
+
+def widest[T: Float](low: Array[T, 1], high: Array[T, 1]) -> T:
+    return largest(high - low)
+
+
+def main():
+    print(widest(Array([1.0, 2.0]), Array([4.0, 9.0])))  # 7.0
+```
 
 A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
 element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and
@@ -262,15 +340,16 @@ error: `Node` holds itself with a larger type argument, which would make a new t
 
 ### Traits
 
-A trait names a set of operations a type supports. The standard library has four, and user code
+A trait names a set of operations a type supports. The language has five, and user code
 declares its own ([decision 0031](../decisions/0031-traits-are-protocols.md)).
 
 | Trait | A type satisfies it if it supports | Satisfied by |
 | --- | --- | --- |
-| `Number` | `+ - * /`, comparison, and literals | Every number type |
-| `Float` | `Number`, plus the `math` functions and `**`, which is `math.pow` | `f32`, `f64` |
+| `Number` | `+ - *`, comparison, and literals | Every number type |
+| `Float` | `Number`, plus `/`, the `math` functions and `**`, which is `math.pow` | `f32`, `f64` |
 | `VectorSpace` | `+` and `-` with itself, `*` by an `f64` on either side, and reading by position: `len(y)` and `y[i]`, an `f64` | `f64`, `Fixed[f64, ...]`, `Array[f64, ...]` |
 | `Copy` | Copying on assignment | See [copy types](values-and-references.md#copy-types) |
+| `Hashable` | Being the key of a `dict`, `dict[K, int]`, and `.copy()` | Integers, `bool`, `str`, enums and tuples of them: [the keys a `dict` takes](collection-types.md#dictionaries) |
 
 ### Declaring a trait
 
@@ -322,7 +401,9 @@ class Particle(Struct, Copy, Body):
 ```
 
 A missing method, or one with another signature, is an error at the base that names the trait,
-showing both signatures. A struct that has the methods but does not name the trait does not have
+showing both signatures, and so is one that takes a parameter
+[only by name or only by position](function-types.md#parameters-passed-only-by-position-or-only-by-name)
+where the trait's does not. A struct that has the methods but does not name the trait does not have
 it, unlike Python's `Protocol`. Naming a class that is not a trait is the inheritance error of
 [decision 0015](../decisions/0015-no-class-inheritance.md). An enum cannot implement a trait in
 version 0, since enums have no methods yet.

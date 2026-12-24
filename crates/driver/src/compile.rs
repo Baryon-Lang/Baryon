@@ -11,6 +11,7 @@
 //! An instance's symbol is its function's with the type arguments after it: `main.square[f64]`.
 //! A function lowering or the backend cannot handle yet is reported once, at its name.
 
+mod cores;
 pub(crate) mod functions;
 mod growing;
 mod helpers;
@@ -18,8 +19,10 @@ mod instances;
 mod kernels;
 mod members;
 mod queries;
+mod sorts;
 
 use crate::{Database, Profile, Session};
+use cores::on_every_core;
 use diagnostics::{Diagnostic, Severity};
 use functions::{Function, Test, is_generic};
 use instances::{Instance, Instances};
@@ -32,16 +35,28 @@ enum Split {
     /// At most this many modules of about equal size, one per core
     /// ([`llvm_backend::Module::finish_parts`]).
     Parts(usize),
+    /// At most this many modules that `clang` can optimize without a slower program
+    /// ([`llvm_backend::Module::finish_optimized_parts`]).
+    OptimizedParts(usize),
     /// Modules an edit changes only where it reaches
     /// ([`llvm_backend::Module::finish_chunks`]).
     Chunks,
 }
 
 impl Split {
+    /// At most `parts` modules, for a program built for `profile`.
+    fn parts(profile: Profile, parts: usize) -> Self {
+        match profile {
+            Profile::Debug => Self::Parts(parts),
+            Profile::Release => Self::OptimizedParts(parts),
+        }
+    }
+
     /// The text of `module`'s modules, split this way.
     fn finish(self, module: llvm_backend::Module<'_, '_>) -> Vec<String> {
         match self {
             Self::Parts(parts) => module.finish_parts(parts),
+            Self::OptimizedParts(parts) => module.finish_optimized_parts(parts),
             Self::Chunks => module.finish_chunks(),
         }
     }
@@ -94,9 +109,11 @@ impl Session {
     }
 
     /// The package as [`compile`](Self::compile) writes it, split into at most `parts` LLVM
-    /// modules that `clang` can compile at once, one per core, and link together (roadmap 2.6,
-    /// [`llvm_backend::Module::finish_parts`]). A small package comes back as one module.
-    /// `baryon` splits only debug builds: `clang` never inlines a call into another module.
+    /// modules that `clang` can compile at once and link together. A small package comes back as
+    /// one module. In a debug build each module holds about 200 KB or more (roadmap 2.6,
+    /// [`llvm_backend::Module::finish_parts`]); in a release build 4 MB or more, with copies of the
+    /// small functions it calls in the others, which `clang` inlines (roadmap 2.32,
+    /// [`llvm_backend::Module::finish_optimized_parts`]).
     ///
     /// ```
     /// use driver::{Profile, Session};
@@ -117,7 +134,7 @@ impl Session {
         profile: Profile,
         parts: usize,
     ) -> Result<Vec<String>, Vec<Diagnostic>> {
-        self.program(root, profile, Program::Main, Split::Parts(parts))
+        self.program(root, profile, Program::Main, Split::parts(profile, parts))
             .map(|(modules, _)| modules)
     }
 
@@ -210,7 +227,7 @@ impl Session {
         profile: Profile,
         parts: usize,
     ) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>> {
-        self.program(root, profile, Program::Tests, Split::Parts(parts))
+        self.program(root, profile, Program::Tests, Split::parts(profile, parts))
     }
 
     /// The error for a `main` function outside the package's `main.byn`.
@@ -251,11 +268,14 @@ impl Session {
         let destructor = queries::destructors(database, package);
         let mut module = llvm_backend::Module::new(database, self, &declared, &names, &symbol);
         module.destructors(&destructor);
+        let shown_by = queries::shown_by(database, package);
+        module.shown_by(&shown_by);
         if let Some(root) = root {
             module.debug_info(root);
         }
         if profile == Profile::Release {
             module.wrap_on_overflow();
+            module.keep_private();
         }
         let mut errors = Vec::new();
         let mut entries = Vec::new();
@@ -314,8 +334,16 @@ impl Session {
             root.map(str::to_owned),
             profile == Profile::Release,
         );
-        prepare(&self.database, settings, &roots);
-        errors.extend(define(database, &mut module, settings, roots));
+        let reported: Vec<types::Type<'_>> = entries
+            .iter()
+            .flat_map(|(_, returns)| self.reported(*returns))
+            .collect();
+        errors.extend(define(
+            &self.database,
+            &mut module,
+            settings,
+            (roots, &reported),
+        ));
         let tests = self.start(&mut module, program, &entries, &mut errors);
         if errors.is_empty() {
             Ok((split.finish(module), tests))
@@ -390,17 +418,22 @@ impl Session {
 }
 
 /// Adds to `module` each instance a program needs: `roots`, then each instance of a generic
-/// function, and each default's function, that a defined body calls. A call in the arm of a union's
-/// `match` for a struct that no defined body makes does not count ([`members`]), so bodies are
-/// written once every one is found. Each instance's body and text are the database's queries
-/// ([`queries::written`]), so a database kept between builds writes again only what an edit
-/// reached. Returns one error per function lowering or the backend cannot handle yet.
+/// function, and each default's function, that a defined body calls, and each method that writes a
+/// value as text, of an error among `reported`, those that can end the program, too. A call in the
+/// arm of a union's `match` for a struct that no defined body makes does not count ([`members`]),
+/// so bodies are written once every one is found. Each instance's body and text are the
+/// database's queries ([`queries::written`]), so a database kept between builds writes again only
+/// what an edit reached. Every core takes part in both: the functions found by one round of calls
+/// are made ready at once, and in the end all are written at once. Their order in the module is the
+/// order they are found in, so it does not depend on the cores. Returns one error per function
+/// lowering or the backend cannot handle yet.
 fn define<'db>(
-    db: &'db dyn TypeDb,
+    database: &'db Database,
     module: &mut llvm_backend::Module<'_, 'db>,
     settings: queries::Settings<'db>,
-    roots: Vec<Instance<'db>>,
+    (roots, reported): (Vec<Instance<'db>>, &[types::Type<'db>]),
 ) -> Vec<Diagnostic> {
+    let db: &dyn TypeDb = database;
     let mut errors = Vec::new();
     let package = *settings.package(db);
     let declared = queries::declared(db, package);
@@ -410,27 +443,44 @@ fn define<'db>(
         let (item, arguments) = checker::copier(db, package, nominal)?;
         Some(Instance { item, arguments })
     };
+    let shown_by = |nominal: &Nominal<'db>, inside| checker::shown_by(db, package, nominal, inside);
     let mut instances = Instances::new(roots);
+    instances.follow_shown(db, reported.to_vec(), &declared, &shown_by);
     let mut made = Made::new(db, &declared);
     // Each function's lowering errors once, however many instances of it there are.
     let mut reported = std::collections::HashSet::new();
     let mut bodies: Vec<(queries::Wanted<'db>, &'db mir::Body<'db>, Reach<'db>)> = Vec::new();
     loop {
-        while let Some(instance) = instances.next() {
-            let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
-            match queries::ready_body(db, settings, wanted) {
-                queries::Ready::Body(body) => {
-                    let reach = made.reach(body);
-                    made.add(body, &reach);
-                    instances.follow(db, body, &reach.blocks, &mut errors);
-                    instances.follow_drops(db, body, &declared, &destructor);
-                    instances.follow_copies(db, body, &declared, &copier);
-                    bodies.push((wanted, body, reach));
+        while !instances.is_done() {
+            let wave: Vec<_> = instances
+                .wave()
+                .into_iter()
+                // The runtime holds a built-in's code, and the modules that call it declare it.
+                .filter(|Instance { item, .. }| {
+                    !checker::is_builtin(db, item.file(db), item.name(db))
+                })
+                .map(|instance| queries::Wanted::new(db, instance.item, instance.arguments))
+                .collect();
+            on_every_core(database, &wave, |db, &wanted| {
+                queries::ready_body(db, settings, wanted);
+            });
+            for wanted in wave {
+                match queries::ready_body(db, settings, wanted) {
+                    queries::Ready::Body(body) => {
+                        let reach = made.reach(body);
+                        made.add(body, &reach);
+                        instances.follow(db, body, &reach.blocks, &mut errors);
+                        instances.follow_drops(db, body, &declared, &destructor);
+                        instances.follow_copies(db, body, &declared, &copier);
+                        let shown = instances::shown_types(body);
+                        instances.follow_shown(db, shown, &declared, &shown_by);
+                        bodies.push((wanted, body, reach));
+                    }
+                    queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {
+                        errors.extend(problems.iter().cloned());
+                    }
+                    queries::Ready::Errors(_) => {}
                 }
-                queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {
-                    errors.extend(problems.iter().cloned());
-                }
-                queries::Ready::Errors(_) => {}
             }
         }
         // A struct made since a body was read may open an arm that was closed.
@@ -447,8 +497,14 @@ fn define<'db>(
             break;
         }
     }
-    for (wanted, _, reach) in bodies {
-        let unmade = queries::Unmade::new(db, reach.unmade);
+    let bodies: Vec<_> = bodies
+        .into_iter()
+        .map(|(wanted, _, reach)| (wanted, queries::Unmade::new(db, reach.unmade)))
+        .collect();
+    on_every_core(database, &bodies, |db, &(wanted, unmade)| {
+        queries::written(db, settings, wanted, unmade);
+    });
+    for (wanted, unmade) in bodies {
         match queries::written(db, settings, wanted, unmade) {
             Some(Ok(written)) => module.absorb(written),
             Some(Err(error)) => errors.push(error.clone()),
@@ -456,35 +512,4 @@ fn define<'db>(
         }
     }
     errors
-}
-
-/// Runs the queries of each of `roots` on every core at once, so [`define`] finds their bodies
-/// and text ready. Each thread works on its own handle to the database; `salsa` shares the
-/// results between them (roadmap 2.2.2).
-fn prepare<'db>(
-    database: &'db Database,
-    settings: queries::Settings<'db>,
-    roots: &[Instance<'db>],
-) {
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    if threads < 2 || roots.len() < 2 {
-        return;
-    }
-    let size = roots.len().div_ceil(threads);
-    std::thread::scope(|scope| {
-        for chunk in roots.chunks(size) {
-            let handle = database.clone();
-            let items: Vec<(Item<'db>, Vec<types::Type<'db>>)> = chunk
-                .iter()
-                .map(|instance| (instance.item, instance.arguments.clone()))
-                .collect();
-            scope.spawn(move || {
-                let db: &dyn TypeDb = &handle;
-                for (item, arguments) in items {
-                    let wanted = queries::Wanted::new(db, item, arguments);
-                    queries::written(db, settings, wanted, queries::Unmade::new(db, Vec::new()));
-                }
-            });
-        }
-    });
 }

@@ -68,7 +68,7 @@ impl<'db> Body<'db> {
                 types::Primitive::Integer(types::Integer::I64)
             }
             _ if name != "sum" => return Some(self.extreme_of(name, (sequence, ty), element)),
-            _ if self.trait_of(element) == Some(Trait::Float) => {
+            _ if self.trait_of(element).is_some_and(Trait::is_numeric) => {
                 return Some(self.parameter_sum(arguments, types, element));
             }
             _ => return Some(self.not_numbers(sequence, ty)),
@@ -85,13 +85,21 @@ impl<'db> Body<'db> {
             }
             return Some(element);
         }
+        if self.complex(element).is_some() && !matches!(ty.kind(self.db), TypeKind::List(_)) {
+            let message = "`sum` of an array of complex numbers is not built yet";
+            let hint = "add them in a loop: `total += z`";
+            return Some(
+                self.lowerer
+                    .error(sequence, message, "complex numbers", Some(hint)),
+            );
+        }
         let element = Type::new(self.db, TypeKind::Primitive(primitive));
         Some(self.sum_start(node, (arguments, types), primitive, element))
     }
 
-    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the `Float` type
-    /// parameter `element`: that type. The start has it too, since the number type that holds
-    /// both would depend on the instance (roadmap 1.7.32).
+    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the type
+    /// parameter `element`, a number: that type. The start has it too, since the number type that
+    /// holds both would depend on the instance (roadmap 1.7.32).
     fn parameter_sum(
         &mut self,
         arguments: &Arguments,
@@ -248,6 +256,10 @@ impl<'db> Body<'db> {
     /// numbers.
     fn not_numbers(&mut self, sequence: NodeId, ty: Type<'db>) -> Type<'db> {
         let message = match (self.tree.kind(sequence), ty.kind(self.db)) {
+            // What the elements are made of is reported already.
+            (_, &TypeKind::List(element)) if relations::is_unknown(self.db, element) => {
+                return self.lowerer.unknown();
+            }
             (SyntaxKind::Generator, &TypeKind::List(element)) => {
                 format!("`sum` of values of type `{}`", self.show(element))
             }
@@ -279,11 +291,12 @@ impl<'db> Body<'db> {
     /// `mask.any()` or `mask.all()`, the method `name` called at `node` with `arguments` on
     /// the array `base` of `element`s: a `bool`, whether any element is `True` or whether
     /// every one is, over the whole array whatever its rank, as in `NumPy`. So `any()` of an
-    /// empty array is `False` and `all()` of one is `True`.
+    /// empty array is `False` and `all()` of one is `True`. With `axis=`, one axis or a tuple
+    /// of them, and `keepdims=`, it is an array of `bool`s, one for each line, as for `sum`
+    /// (the `axes` module, roadmap 1.14.37).
     ///
     /// The elements must be `bool`s. `NumPy` also takes numbers and reads a nonzero one as
-    /// true; here that is written as the comparison it means, `(a != 0).any()`. `axis=` is
-    /// not built.
+    /// true; here that is written as the comparison it means, `(a != 0).any()`.
     fn truth_test(
         &mut self,
         node: NodeId,
@@ -306,14 +319,9 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(node, &message, "not `bool`s", Some(&hint));
         }
-        if !arguments.positional.is_empty() || !arguments.keywords.is_empty() {
-            self.untyped(arguments);
-            let message = format!("`{name}` takes no arguments yet");
-            let hint = format!("`mask.{name}()` tests the whole array; `axis=` is not built");
-            return self
-                .lowerer
-                .error(node, &message, "an argument", Some(&hint));
+        if arguments.positional.is_empty() && arguments.keywords.is_empty() {
+            return element;
         }
-        element
+        self.axis_or_whole(node, (base, element), name, arguments)
     }
 }

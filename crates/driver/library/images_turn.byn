@@ -3,7 +3,7 @@ them by any angle and moves them around, with Pillow's names and numbers. A prog
 this file.
 
 A rotation looks up, for the centre of each new pixel, the place in the old picture that lands
-there, and reads the samples around it. A place outside the old picture gives 0.
+there, and reads the samples around it. A place outside the old picture gives a colour of its own.
 """
 
 from math import ceil, cos, floor, radians, sin
@@ -60,14 +60,21 @@ def turned[T: Number](samples: Array[T, 3], method: Transpose) -> Array[T, 3]:
     height = rows if kept else columns
     width = columns if kept else rows
     out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    if kept:
+        # A channel at a time, so that the processor takes many samples at once.
+        for row in prange(height):
+            old = rows - 1 - row if up else row
+            for channel in range(channels):
+                if back:
+                    for column in range(width):
+                        out[row, column, channel] = samples[old, columns - 1 - column, channel]
+                else:
+                    out[row, :, channel] = samples[old, :, channel]
+        return out
     for row in prange(height):
+        place = columns - 1 - row if back else row
         for column in range(width):
-            old = row if kept else column
-            place = column if kept else row
-            if up:
-                old = rows - 1 - old
-            if back:
-                place = columns - 1 - place
+            old = rows - 1 - column if up else column
             for channel in range(channels):
                 out[row, column, channel] = samples[old, place, channel]
     return out
@@ -92,30 +99,38 @@ def moved[T: Number](samples: Array[T, 3], right: int, down: int) -> Array[T, 3]
 
 
 def rotated(
-    samples: Array[u8, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot
+    samples: Array[u8, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
+    outside: Array[u8, 3],
 ) -> Array[u8, 3]:
     """8-bit `samples` turned `angle` degrees counterclockwise about `pivot`, read by `filter`, one
     of `NEAREST`, `BILINEAR` and `BICUBIC`. With `expand` the result is large enough for every
-    corner; else it keeps its size. A mean is rounded down, as Pillow does."""
+    corner; else it keeps its size. A mean is rounded down, as Pillow does. New pixels that no old
+    one lands on get the one pixel of `outside`."""
     return _rotated(
-        samples, angle, filter, expand, pivot, 255.0, from_byte, nearest_byte, _lower_byte
+        samples, angle, filter, expand, pivot, outside, 255.0, from_byte, nearest_byte,
+        _lower_byte,
     )
 
 
 def rotated(
-    samples: Array[u16, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot
+    samples: Array[u16, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
+    outside: Array[u16, 3],
 ) -> Array[u16, 3]:
     """The same for 16-bit `samples`, to the nearest."""
     return _rotated(
-        samples, angle, filter, expand, pivot, 65535.0, from_word, nearest_word, nearest_word
+        samples, angle, filter, expand, pivot, outside, 65535.0, from_word, nearest_word,
+        nearest_word,
     )
 
 
 def rotated(
-    samples: Array[f32, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot
+    samples: Array[f32, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
+    outside: Array[f32, 3],
 ) -> Array[f32, 3]:
     """The same for float `samples`, which are neither rounded nor clipped."""
-    return _rotated(samples, angle, filter, expand, pivot, 1.0, from_float, to_float, to_float)
+    return _rotated(
+        samples, angle, filter, expand, pivot, outside, 1.0, from_float, to_float, to_float
+    )
 
 
 def _lower_byte(number: f64) -> u8:
@@ -125,21 +140,22 @@ def _lower_byte(number: f64) -> u8:
 
 def _rotated[T: Number](
     samples: Array[T, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
-    white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+    outside: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
     store_mean: Callable[[f64], T],
 ) -> Array[T, 3]:
     """`rotated` for any number type, whose full scale is `white`; `store_mean` rounds what is read
     between samples. Colours count by their alpha, as in `resized`."""
     if filter == Resampling.NEAREST or samples.shape[2] % 2 == 1:
-        return _looked_up(samples, angle, filter, expand, pivot, load, store_mean)
+        return _looked_up(samples, angle, filter, expand, pivot, outside, load, store_mean)
     premultiplied = multiplied(samples, white, load, store)
-    out = _looked_up(premultiplied, angle, filter, expand, pivot, load, store_mean)
+    ink = multiplied(outside, white, load, store)
+    out = _looked_up(premultiplied, angle, filter, expand, pivot, ink, load, store_mean)
     return divided(out, white, load, store)
 
 
 def _looked_up[T: Number](
     samples: Array[T, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
-    load: Callable[[T], f64], store: Callable[[f64], T],
+    outside: Array[T, 3], load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
     """The rotation itself, each channel by itself."""
     rows, columns, channels = samples.shape
@@ -182,6 +198,8 @@ def _looked_up[T: Number](
             x = along * right + across * down + left
             y = -across * right + along * down + top
             if x < 0.0 or x >= f64(columns) or y < 0.0 or y >= f64(rows):
+                for channel in range(channels):
+                    out[row, column, channel] = outside[0, 0, channel]
                 continue
             for channel in range(channels):
                 if filter == Resampling.NEAREST:
@@ -213,14 +231,19 @@ def _bilinear[T: Number](
     row = int(floor(y - 0.5))
     right = x - 0.5 - f64(column)
     down = y - 0.5 - f64(row)
-    total = 0.0
-    for i in range(2):
-        old = min(max(row + i, 0), samples.shape[0] - 1)
-        first = load(samples[old, max(column, 0), channel])
-        second = load(samples[old, min(column + 1, samples.shape[1] - 1), channel])
-        line = first * (1.0 - right) + second * right
-        total += line * (down if i == 1 else 1.0 - down)
-    return total
+    upper = _between(samples, row, column, right, channel, load)
+    return upper + (_between(samples, row + 1, column, right, channel, load) - upper) * down
+
+
+def _between[T: Number](
+    samples: Array[T, 3], row: int, column: int, right: f64, channel: int, load: Callable[[T], f64]
+) -> f64:
+    """The value `right` of the way from `column` to the next, in `row`. The sum is written as in
+    Pillow, since another order now and then rounds down to the byte below."""
+    old = min(max(row, 0), samples.shape[0] - 1)
+    first = load(samples[old, max(column, 0), channel])
+    second = load(samples[old, min(column + 1, samples.shape[1] - 1), channel])
+    return first + (second - first) * right
 
 
 def _bicubic[T: Number](

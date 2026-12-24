@@ -36,8 +36,8 @@ def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
                 v.append(float(field))
             ra = v[0] * DEG_TO_RAD
             dec = v[1] * DEG_TO_RAD
-            xp, yp = table.pm_xy(v[2], v[3])
-            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp)
+            x, y = table.pm_xy(v[2], v[3])
+            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]).value, x.value, y.value)
             astrom = gcrs_astrom(when.tt1, when.tt2, when.tdb1, when.tdb2)
             lon, lat = icrs_to_apparent(ra, dec, astrom)
             wrong += check("GCRS", lon, lat, v[4], v[5])

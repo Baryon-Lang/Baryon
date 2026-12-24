@@ -265,3 +265,196 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, "[ 3.  7. 12. 18.]\n");
 }
+
+/// An index that adds or takes away values the loop does not change (roadmap 2.15) reads what it
+/// reads with its checks, and one out of range panics at the same pass, after the same prints.
+#[test]
+fn a_shifted_index_computes_and_panics_as_written() {
+    let program = "\
+from sys import argv
+
+
+def shifted(row: Array[f64, 1], count: int, u: int, v: int) -> f64:
+    total = 0.0
+    for c in range(count):
+        total += row[c + u - v] * row[1 + (u + c)]
+        if count > 4:
+            print(total)
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    print(shifted(row, 3, 2, 1), shifted(row, 4, 1, 1), shifted(row, 0, 99, -99))
+    print(shifted(row, 5, int(argv[1]), int(argv[2])))
+";
+    let directory = package("hoisting-shifted", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let before = "47.0 50.0 0.0\n";
+    let cases = [
+        (["0", "0"], "2.0\n8.0\n20.0\n40.0\n70.0\n70.0\n", ""),
+        // Past the end on the fourth pass.
+        (["2", "2"], "4.0\n14.0\n32.0\n", "index 6 is"),
+        // Before the start on the first pass.
+        (["0", "1"], "", "index -1 is"),
+    ];
+    for (arguments, printed, problem) in cases {
+        let run = Command::new(&executable).args(arguments).output().unwrap();
+        let stdout = String::from_utf8_lossy(&run.stdout).into_owned();
+        assert_eq!(stdout, format!("{before}{printed}"), "{arguments:?}");
+        let report = panic_report(&run);
+        assert_eq!(report.is_empty(), problem.is_empty(), "{report}");
+        assert!(report.contains(problem), "{report}");
+    }
+}
+
+/// An index that moves by a fixed step (roadmap 2.17), up, down or by a row of a flat grid, reads
+/// what it reads with its checks, and one out of range panics at the same pass.
+#[test]
+fn a_strided_index_computes_and_panics_as_written() {
+    let program = "\
+from sys import argv
+
+
+def strided(row: Array[f64, 1], start: int, stop: int, step: int, first: int) -> f64:
+    total = 0.0
+    for c in range(start, stop):
+        total += row[first + c * step]
+        if first > 0:
+            print(total)
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    print(strided(row, 0, 3, 2, 0), strided(row, 5, 5, 99, 0))
+    total = 0.0
+    n = len(row)
+    for c in range(n):
+        total += row[n - 1 - c] * float(c)
+    for i in range(2):
+        for j in range(3):
+            total += 100.0 * row[i * 3 + j]
+    print(total)
+    print(strided(row, int(argv[1]), int(argv[2]), int(argv[3]), int(argv[4])))
+";
+    let directory = package("hoisting-strided", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let before = "9.0 0.0\n2135.0\n";
+    let cases = [
+        (["0", "3", "-2", "5"], "6.0\n10.0\n12.0\n12.0\n", ""),
+        // Past the end on the third pass, and before the start on the second.
+        (["0", "4", "2", "2"], "3.0\n8.0\n", "index 6 is"),
+        (["0", "4", "-3", "2"], "3.0\n", "index -1 is"),
+        // The product wraps round to 0 unless it is checked.
+        (
+            ["4294967296", "4294967297", "4294967296", "1"],
+            "",
+            "integer overflow in `*`",
+        ),
+    ];
+    for (arguments, printed, problem) in cases {
+        let run = Command::new(&executable).args(arguments).output().unwrap();
+        let stdout = String::from_utf8_lossy(&run.stdout).into_owned();
+        assert_eq!(stdout, format!("{before}{printed}"), "{arguments:?}");
+        let report = panic_report(&run);
+        assert_eq!(report.is_empty(), problem.is_empty(), "{report}");
+        assert!(report.contains(problem), "{report}");
+    }
+}
+
+/// A shift near the ends of `i64`: the sums made before the loop would wrap round and seem to
+/// pass, so such a loop runs as written, and stops at the step that overflows.
+#[test]
+fn a_huge_shift_keeps_the_overflow_check_of_the_index() {
+    let program = "\
+from sys import argv
+
+
+def first(row: Array[f64, 1], start: int, u: int, v: int) -> f64:
+    total = 0.0
+    for c in range(start, start + 2):
+        half = c + u
+        total += row[half + v]
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([1.0, 2.0, 3.0])
+    print(first(row, 1, 4611686018427387904, -4611686018427387904))
+    print(first(row, 1, int(argv[1]), int(argv[2])))
+";
+    let directory = package("hoisting-huge-shift", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let cases = [
+        (
+            ["9223372036854775807", "-9223372036854775807"],
+            "panic: integer overflow in `+`\n  --> main.byn:7:16\n",
+        ),
+        (
+            ["-9223372036854775808", "-9223372036854775808"],
+            "panic: integer overflow in `+`\n  --> main.byn:8:22\n",
+        ),
+    ];
+    for (arguments, expected) in cases {
+        let run = Command::new(&executable).args(arguments).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&run.stdout), "5.0\n");
+        assert_eq!(panic_report(&run), expected, "{arguments:?}");
+    }
+}
+
+/// Indices made of the counters of two loops, with checks behind tests that go the same way on
+/// every pass (roadmap 2.22): a loop over the pixels and colors of an image reads what it reads
+/// with its checks, whether or not the image has a fourth channel, and an index out of range
+/// panics at the same pass.
+#[test]
+fn nested_loops_compute_and_panic_as_written() {
+    let program = "\
+def flatten(image: Array[f64, 3], colors: int, first: int, out: InOut[Array[f64, 1]]):
+    rows, columns, channels = image.shape
+    width = columns * colors
+    for row in range(rows):
+        for column in range(columns):
+            alpha = 1.0
+            if colors < channels:
+                alpha = image[row, column, colors]
+            place = row * width + column * colors + first
+            for color in range(colors):
+                out[place + color] = image[row, column, color] * alpha
+        print(row, out.sum())
+
+
+def main():
+    image = Array.zeros((3, 4, 4))
+    for row in range(3):
+        for column in range(4):
+            for channel in range(4):
+                image[row, column, channel] = f64(1 + (row + 2 * column + 3 * channel) % 5)
+    out = Array.zeros((36,))
+    flatten(image, 3, 0, out)
+    print(out[30:36])
+    flatten(image[:, :, 0:3], 3, 0, out)
+    print(out[30:36])
+    flatten(image, 3, -12, out)
+";
+    let (code, stdout, report) = run("hoisting-nested", program).unwrap();
+    assert_eq!(code, Some(101));
+    assert_eq!(
+        stdout,
+        "0 97.0\n\
+         1 191.0\n\
+         2 286.0\n\
+         [ 2.  5.  3. 12.  6. 15.]\n\
+         0 223.0\n\
+         1 165.0\n\
+         2 108.0\n\
+         [2. 5. 3. 4. 2. 5.]\n"
+    );
+    assert_eq!(
+        report,
+        "panic: index -12 is out of range for dimension 0 of length 36\n  --> main.byn:11:21\n"
+    );
+}

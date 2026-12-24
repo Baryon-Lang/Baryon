@@ -250,12 +250,12 @@ fn constructs_not_lowered_yet_are_errors() {
     assert_eq!(
         lower(program, "power"),
         "\
-error: lowering does not handle `max` of a list whose elements are not numbers yet
+error: the compiler cannot handle `max` of a list whose elements are not numbers yet
  --> main.byn:2:11
   |
 2 |     ys = [max(values)]
-  |           ^^^^^^^^^^^ not lowered yet
-  = note: a type parameter's value reaches this form, which waits for checking per instance (roadmap item 1.7.32); give the value a concrete type for now"
+  |           ^^^^^^^^^^^ not built yet
+  = note: a type parameter's value reaches this form, which is not built for every type a call gives it; give the value a concrete type for now"
     );
 }
 

@@ -12,7 +12,7 @@
 use crate::builder::Builder;
 use crate::frames::erase;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, Signature, Type, TypeKind};
+use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The type parameters a call of `item` gives `type_arguments` for, in the same order: the
@@ -24,17 +24,7 @@ impl<'db> Builder<'db> {
         item: Item<'db>,
         signature: &Signature<'db>,
     ) -> Vec<Type<'db>> {
-        let file = item.file(self.db);
-        let tree = self.db.parse(file).tree();
-        let class = crate::definition(tree, item.name(self.db)).and_then(|(_, class)| class);
-        class
-            .and_then(|class| tree.child(class, Role::TypeParameters))
-            .into_iter()
-            .flat_map(|parameters| tree.children_with(parameters, Role::Item))
-            .filter_map(|parameter| tree.child(parameter, Role::Name))
-            .map(|name| Type::new(self.db, TypeKind::Parameter { file, name }))
-            .chain(signature.type_parameters.iter().copied())
-            .collect()
+        parameters_in_scope(self.db, item, signature)
     }
 
     /// The type arguments of the class that declares `item`, for the call `node` with
@@ -157,6 +147,22 @@ impl<'db> Builder<'db> {
     /// `class Slot[T]` with the field `a: T | None` converts the `1.0` into the `f64 | None` it
     /// is stored as (roadmap 1.9.47).
     pub(crate) fn field_types(&self, item: Item<'db>, built: Type<'db>) -> Vec<Type<'db>> {
+        self.types_of_fields(item, built, false)
+    }
+
+    /// The types [`Builder::field_types`] gives, each quantity with its unit, which the text of a
+    /// struct writes (roadmap 3.35.4).
+    pub(crate) fn field_types_with_units(
+        &self,
+        item: Item<'db>,
+        built: Type<'db>,
+    ) -> Vec<Type<'db>> {
+        self.types_of_fields(item, built, true)
+    }
+
+    /// The types of the fields of the struct `item`, as [`Builder::field_types`] says, with the
+    /// units of quantities when `units` is set.
+    fn types_of_fields(&self, item: Item<'db>, built: Type<'db>, units: bool) -> Vec<Type<'db>> {
         let Declaration::Struct { fields, .. } = &self.db.declaration(item).declaration else {
             return Vec::new();
         };
@@ -180,7 +186,7 @@ impl<'db> Builder<'db> {
             .collect();
         fields
             .iter()
-            .map(|field| self.instantiate(field.ty, &parameters, &arguments))
+            .map(|field| substituted(self.db, field.ty, (&parameters, &arguments), units))
             .collect()
     }
 
@@ -198,78 +204,122 @@ impl<'db> Builder<'db> {
         parameters: &[Type<'db>],
         arguments: &[Type<'db>],
     ) -> Type<'db> {
-        if let Some(position) = parameters.iter().position(|&parameter| parameter == ty) {
-            return arguments.get(position).copied().unwrap_or(ty);
-        }
-        let map = |ty: Type<'db>| self.instantiate(ty, parameters, arguments);
-        let list = |types: &[Type<'db>]| types.iter().map(|&ty| map(ty)).collect::<Vec<_>>();
-        let kind = match ty.kind(self.db) {
-            TypeKind::Primitive(_)
-            | TypeKind::Str
-            | TypeKind::TextArray
-            | TypeKind::OptionalArray(_)
-            | TypeKind::None
-            | TypeKind::Parameter { .. }
-            | TypeKind::Union(_)
-            | TypeKind::Function { .. }
-            | TypeKind::Standard(_)
-            | TypeKind::Unknown => return ty,
-            // A declared type, such as a field's, still names its unit; lowering stores the
-            // number (decision 0078).
-            TypeKind::Unit(_) | TypeKind::Quantity { .. } => return erase(self.db, ty),
-            // A bound `*Ts` becomes its types in place (the 0026 amendment).
-            TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(self.db, list(items))),
-            TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),
-            TypeKind::List(item) => TypeKind::List(map(*item)),
-            TypeKind::Dict { key, value } => TypeKind::Dict {
-                key: map(*key),
-                value: map(*value),
-            },
-            // `T | None` with a `T` that admits `None` is `T`: a union's repeats do not matter.
-            TypeKind::Optional(value) => return types::optional(self.db, map(*value)),
-            TypeKind::Array { element, rank } => TypeKind::Array {
-                element: map(*element),
-                rank: *rank,
-            },
-            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
-                element: map(*element),
-                rank: *rank,
-            },
-            TypeKind::Fixed { element, shape } => TypeKind::Fixed {
-                element: map(*element),
-                shape: shape.clone(),
-            },
-            // A schema struct can be generic, so its columns and row type are mapped too.
-            TypeKind::DataFrame { columns, row } => TypeKind::DataFrame {
-                columns: columns.iter().map(|column| column.map(map)).collect(),
-                row: row.map(map),
-            },
-            TypeKind::Struct(nominal) => TypeKind::Struct(types::Nominal {
-                arguments: list(&nominal.arguments),
-                ..nominal.clone()
-            }),
-            TypeKind::Enum(nominal) => TypeKind::Enum(types::Nominal {
-                arguments: list(&nominal.arguments),
-                ..nominal.clone()
-            }),
-            TypeKind::Callable {
-                parameters: callable,
-                modes,
-                returns,
-            } => {
-                let (parameters, modes) =
-                    types::spliced_callable(self.db, list(callable), modes.clone());
-                TypeKind::Callable {
-                    parameters,
-                    modes,
-                    returns: map(*returns),
-                }
-            }
-            TypeKind::Fallible { value, errors } => TypeKind::Fallible {
-                value: map(*value),
-                errors: list(errors),
-            },
-        };
-        Type::new(self.db, kind)
+        replaced(self.db, ty, parameters, arguments)
     }
+}
+
+/// The type parameters in scope in `item`, a function or method whose signature is `signature`,
+/// as types: its class's first, then its own.
+pub(crate) fn parameters_in_scope<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    signature: &Signature<'db>,
+) -> Vec<Type<'db>> {
+    let file = item.file(db);
+    let tree = db.parse(file).tree();
+    let class = crate::definition(tree, item.name(db)).and_then(|(_, class)| class);
+    class
+        .and_then(|class| tree.child(class, Role::TypeParameters))
+        .into_iter()
+        .flat_map(|parameters| tree.children_with(parameters, Role::Item))
+        .filter_map(|parameter| tree.child(parameter, Role::Name))
+        .map(|name| Type::new(db, TypeKind::Parameter { file, name }))
+        .chain(signature.type_parameters.iter().copied())
+        .collect()
+}
+
+/// `ty` with each of `parameters` replaced, as [`Builder::instantiate`] says.
+pub(crate) fn replaced<'db>(
+    db: &'db dyn TypeDb,
+    ty: Type<'db>,
+    parameters: &[Type<'db>],
+    arguments: &[Type<'db>],
+) -> Type<'db> {
+    substituted(db, ty, (parameters, arguments), false)
+}
+
+/// `ty` with each of `parameters` replaced by its one of `arguments`. A quantity keeps its unit
+/// when `units` is set, as the text of a struct needs, and otherwise is its number.
+fn substituted<'db>(
+    db: &'db dyn TypeDb,
+    ty: Type<'db>,
+    (parameters, arguments): (&[Type<'db>], &[Type<'db>]),
+    units: bool,
+) -> Type<'db> {
+    if let Some(position) = parameters.iter().position(|&parameter| parameter == ty) {
+        return arguments.get(position).copied().unwrap_or(ty);
+    }
+    let map = |ty: Type<'db>| substituted(db, ty, (parameters, arguments), units);
+    let list = |types: &[Type<'db>]| types.iter().map(|&ty| map(ty)).collect::<Vec<_>>();
+    let kind = match ty.kind(db) {
+        TypeKind::Primitive(_)
+        | TypeKind::Str
+        | TypeKind::TextArray
+        | TypeKind::OptionalArray(_)
+        | TypeKind::None
+        | TypeKind::Parameter { .. }
+        | TypeKind::Union(_)
+        | TypeKind::Function { .. }
+        | TypeKind::Standard(_)
+        | TypeKind::Unknown => return ty,
+        TypeKind::Quantity { value, unit } if units => TypeKind::Quantity {
+            value: map(*value),
+            unit: unit.clone(),
+        },
+        // A declared type, such as a field's, still names its unit; lowering stores the
+        // number (decision 0078).
+        TypeKind::Unit(_) | TypeKind::Quantity { .. } => return erase(db, ty),
+        // A bound `*Ts` becomes its types in place (the 0026 amendment).
+        TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(db, list(items))),
+        TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),
+        TypeKind::List(item) => TypeKind::List(map(*item)),
+        TypeKind::Dict { key, value } => TypeKind::Dict {
+            key: map(*key),
+            value: map(*value),
+        },
+        // `T | None` with a `T` that admits `None` is `T`: a union's repeats do not matter.
+        TypeKind::Optional(value) => return types::optional(db, map(*value)),
+        TypeKind::Array { element, rank } => TypeKind::Array {
+            element: map(*element),
+            rank: *rank,
+        },
+        TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
+            element: map(*element),
+            rank: *rank,
+        },
+        TypeKind::Fixed { element, shape } => TypeKind::Fixed {
+            element: map(*element),
+            shape: shape.clone(),
+        },
+        // A schema struct can be generic, so its columns and row type are mapped too.
+        TypeKind::DataFrame { columns, row } => TypeKind::DataFrame {
+            columns: columns.iter().map(|column| column.map(map)).collect(),
+            row: row.map(map),
+        },
+        TypeKind::Struct(nominal) => TypeKind::Struct(types::Nominal {
+            arguments: list(&nominal.arguments),
+            ..nominal.clone()
+        }),
+        TypeKind::Enum(nominal) => TypeKind::Enum(types::Nominal {
+            arguments: list(&nominal.arguments),
+            ..nominal.clone()
+        }),
+        TypeKind::Callable {
+            parameters: callable,
+            modes,
+            returns,
+        } => {
+            let (parameters, modes) = types::spliced_callable(db, list(callable), modes.clone());
+            TypeKind::Callable {
+                parameters,
+                modes,
+                returns: map(*returns),
+            }
+        }
+        TypeKind::Fallible { value, errors } => TypeKind::Fallible {
+            value: map(*value),
+            errors: list(errors),
+        },
+    };
+    Type::new(db, kind)
 }

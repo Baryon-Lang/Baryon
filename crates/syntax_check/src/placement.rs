@@ -58,6 +58,12 @@ impl Checker<'_> {
                     );
                 }
             }
+            SyntaxKind::ExpressionStatement if self.calls_main(id) => self.error(
+                "only definitions may be at the top level of a module",
+                span,
+                "`main` runs without a call",
+                &["the program starts at its `main` function; remove this line"],
+            ),
             _ => self.error(
                 "only definitions may be at the top level of a module",
                 span,
@@ -69,6 +75,17 @@ impl Checker<'_> {
                 ],
             ),
         }
+    }
+
+    /// Whether the statement `id` is only `main()`, which ends many Python programs.
+    fn calls_main(&self, id: NodeId) -> bool {
+        self.tree.child(id, Role::Value).is_some_and(|call| {
+            self.tree.kind(call) == SyntaxKind::Call
+                && self
+                    .tree
+                    .child(call, Role::Function)
+                    .is_some_and(|function| self.text(function) == "main")
+        })
     }
 
     /// Checks a statement directly in a class body, which may only declare fields, enum
@@ -183,7 +200,8 @@ impl Checker<'_> {
         ) && previous.is_none();
         let accepted = kind == SyntaxKind::Call
             || (kind == SyntaxKind::StringLiteral && is_block_start)
-            || (kind == SyntaxKind::Ellipsis && self.is_trait_method(parent))
+            || (kind == SyntaxKind::Ellipsis
+                && (self.is_trait_method(parent) || self.is_builtin_function(parent)))
             || Self::is_rejected_expression(kind)
             || kind == SyntaxKind::Missing;
         if accepted {
@@ -212,6 +230,15 @@ impl Checker<'_> {
             "computed, then thrown away",
             &[hint],
         );
+    }
+
+    /// Whether `function` is decorated `@builtin`, so its body is `...` (decision 0072). The type
+    /// checker checks that it is in the standard library and that the body is nothing else.
+    fn is_builtin_function(&self, function: NodeId) -> bool {
+        self.tree
+            .children_with(function, Role::Decorator)
+            .filter_map(|decorator| self.tree.child(decorator, Role::Value))
+            .any(|value| self.tree.kind(value) == SyntaxKind::Name && self.text(value) == "builtin")
     }
 
     /// Whether `function` is a method of a trait, a class with the base `Protocol`, whose body

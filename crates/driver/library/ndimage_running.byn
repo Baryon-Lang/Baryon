@@ -1,0 +1,143 @@
+"""The value of one rank in a wide window that slides along a line (roadmap 3.22.6), for
+`ndimage_order.byn`'s rank, median and percentile filters, in a few steps for each value however
+wide the window is.
+
+The method is that of J. Suomela, "Median Filtering is Equivalent to Sorting" (2014,
+arXiv:1406.1717). The line is cut into blocks as long as the window, and
+each block is sorted once. A window then covers the end of one block and the start of the next.
+Each block keeps the values the window covers as a list in sorted order, linked both ways. To
+take a value out of a linked list is two writes, and so is to put it back where it was, as long
+as values come back in the opposite order to the one they left in. So the older block loses its
+values from first to last, while the newer one, emptied from last to first before the window
+reaches it, gets them back from first to last. Nothing is searched for.
+
+Each block marks one value of its list. The values below the two marks are together the `rank`
+lowest of the window, so the lower of the two marked values is the answer, and a step of the
+window moves a mark by one place at most.
+
+A NaN counts as higher than every number, as `argsort` places it.
+"""
+
+from math import isnan
+
+
+def above(a: f64, b: f64) -> bool:
+    """Whether `a` sorts after `b`, a NaN after every number."""
+    return a > b or (isnan(a) and not isnan(b))
+
+
+class _Block(Struct):
+    """One block of the line, and the sorted list of its values that the window covers.
+
+    The list links the values' numbers in the block, 0 to `end` - 1. `end` itself is a place of
+    no value that closes the list into a ring: it comes after the highest and before the
+    lowest."""
+
+    values: Array[f64, 1]
+    before: Array[int, 1]  # the number of the next lower value in the list
+    after: Array[int, 1]  # the number of the next higher one
+    place: Array[int, 1]  # where each value stands in the whole block, sorted
+    end: int
+    mark: int  # the number of the marked value, or `end` when every value is below the mark
+    below: int  # how many values of the list are below the mark
+
+    def raise_mark(self: InOut[Self]) -> None:
+        """Moves the mark to the next higher value."""
+        self.mark = self.after[self.mark]
+        self.below += 1
+
+    def unlink(self: InOut[Self], i: int) -> None:
+        """Takes value `i` out of the list, which keeps its links for `relink`."""
+        lower = self.before[i]
+        higher = self.after[i]
+        self.after[lower] = higher
+        self.before[higher] = lower
+
+    def remove(self: InOut[Self], i: int) -> None:
+        """Takes value `i` out of the list, with one value fewer below the mark, unless there
+        was none."""
+        self.unlink(i)
+        if self.place[i] < self.place[self.mark]:
+            self.below -= 1
+            return
+        if self.mark == i:
+            self.mark = self.after[i]
+        if self.below > 0:
+            self.mark = self.before[self.mark]
+            self.below -= 1
+
+    def restore(self: InOut[Self], i: int) -> None:
+        """Puts value `i` back, the last one taken out of those still out, with as many values
+        below the mark as before."""
+        self.after[self.before[i]] = i
+        self.before[self.after[i]] = i
+        if self.place[i] < self.place[self.mark]:
+            self.mark = self.before[self.mark]
+
+    def empty(self: InOut[Self], count: int) -> None:
+        """Takes out all `count` values, from last to first."""
+        for i in range(count - 1, -1, -1):
+            self.unlink(i)
+        self.mark = self.end
+        self.below = 0
+
+
+def _block(values: Array[f64, 1], size: int, rank: int) -> _Block:
+    """The block of `values`, `size` or fewer, with all of them in its list and the one of `rank`
+    marked, if it has that many."""
+    count = len(values)
+    order = values.argsort()
+    held = Array.zeros(size + 1)
+    held[:count] = values
+    before = Array.zeros(size + 1, int)
+    after = Array.zeros(size + 1, int)
+    place = Array.zeros(size + 1, int)
+    lower = size
+    for k in range(count):
+        i = order[k]
+        place[i] = k
+        after[lower] = i
+        before[i] = lower
+        lower = i
+    after[lower] = size
+    before[size] = lower
+    place[size] = size
+    mark = order[rank] if rank < count else size
+    return _Block(held, before, after, place, size, mark, min(rank, count))
+
+
+def _older_is_lower(older: _Block, newer: _Block) -> bool:
+    """Whether the lower of the two marked values is the one of `older`. At least one block has a
+    marked value, since the window holds more than `rank` values."""
+    if newer.mark == newer.end:
+        return True
+    if older.mark == older.end:
+        return False
+    return not above(older.values[older.mark], newer.values[newer.mark])
+
+
+def ranked_run(buffer: Array[f64, 1], size: int, rank: int) -> Array[f64, 1]:
+    """The value of `rank`, 0 the lowest, in each window of `size` values of `buffer`, which
+    holds one window or more. Cost: a sort of each `size` values, and then about ten reads and
+    writes for each value. Holds eight blocks of `size` numbers besides the result."""
+    result = Array.zeros(len(buffer) - size + 1)
+    older = _block(buffer[:size], size, rank)
+    result[0] = older.values[older.mark]
+    for start in range(size, len(buffer), size):
+        count = min(size, len(buffer) - start)
+        newer = _block(buffer[start:start + count], size, rank)
+        newer.empty(count)
+        for i in range(count):
+            older.remove(i)
+            newer.restore(i)
+            from_older = _older_is_lower(older, newer)
+            if older.below + newer.below < rank:
+                if from_older:
+                    older.raise_mark()
+                else:
+                    newer.raise_mark()
+                from_older = _older_is_lower(older, newer)
+            lowest = older.values[older.mark] if from_older else newer.values[newer.mark]
+            result[start - size + 1 + i] = lowest
+        older = newer
+    return result

@@ -92,7 +92,7 @@ fn the_smallest_and_largest_elements_are_pythons() -> io::Result<()> {
     prints_cleanly(
         "extremes",
         PROGRAM,
-        r#"Zoo pear fig banana banana
+        r"Zoo pear fig banana banana
 2.0 1.0
 (1, 1) (3, 2) (2, 1) (1, 7)
 -5 False nan
@@ -102,16 +102,16 @@ top 2.5
 0.0
 True
 100
-ValueError(message="invalid literal for int() with base 10: 'x'")
+invalid literal for int() with base 10: 'x'
 ca
-ValueError(message='too short')
+too short
 nan nan
 1.0 9.0
 banana ['pear', 'fig', 'banana', 'kiwi', 'Zoo', 'bananas']
 Zoo
 abc abc
 (1.0, 5)
-"#,
+",
     )
 }
 

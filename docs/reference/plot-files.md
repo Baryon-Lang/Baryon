@@ -33,11 +33,18 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("growth.png")
 ```
 
-The image is 640 by 480 pixels, the 6.4 by 4.8 inch figure at matplotlib's 100 dots an inch,
-with white behind it and every pixel fully opaque. It is drawn with anti-aliasing: each edge pixel
-takes the color by the share of it the shape covers, worked out exactly. Lines and rectangles
-whose sides all run straight across or down, such as the axes' frame, ticks and grid lines, are
-moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay sharp.
+The image is 640 by 480 pixels, the 6.4 by 4.8 inch figure at matplotlib's 100 dots an inch.
+`savefig("growth.png", dpi=300)` draws it with 300 dots an inch, 1920 by 1440 pixels, for print:
+the same plot, with every line and letter three times as many pixels across. The time and memory
+a file takes grow with the square of `dpi`. An SVG or PDF file is drawn in points, not pixels, so
+`dpi` changes nothing there. A `dpi` that is not positive panics, where matplotlib raises
+`ValueError`.
+
+A PNG has white behind it and every pixel fully opaque. It is drawn with anti-aliasing: each edge
+pixel takes the color by the share of it the shape covers, worked out exactly. Lines and
+rectangles whose sides all run straight across or down, such as the axes' frame, ticks and grid
+lines, are moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay
+sharp.
 
 A line is cut to a margin around the image before it is drawn, as matplotlib cuts a path, so a
 point at 1e20 or a bar of NaN height costs no more than one on the image. A dash pattern shorter
@@ -46,10 +53,21 @@ than the image is filled where each point puts it.
 
 Text is drawn from the outlines of DejaVu Sans, compiled into Baryon, so a PNG looks the same on
 every machine whether or not the font is installed. Its widths and kerning are the font's own,
-so text is placed more exactly than in an SVG file, whose viewer draws the text. The font has
-the printable ASCII characters, the Greek letters, `×`, `−`, `°`, `±`, `µ` and `·`; any other
-character is drawn as the font's empty box. Text is not hinted, so small text looks a little
-softer than matplotlib's.
+so text is placed more exactly than in an SVG file, whose viewer draws the text. Text is not
+hinted, so small text looks a little softer than matplotlib's.
+
+A PNG or PDF file has these characters, and draws any other as the font's empty box:
+
+| Characters | For |
+| --- | --- |
+| Printable ASCII, and the Greek letters with `ϕ`, `ϵ` and `ϑ` | Words, numbers and names of quantities |
+| `⁰` to `⁹`, `⁺`, `⁻`, `ⁿ`, `₀` to `₉`, `ʰ`, `ᵐ`, `ˢ` | Powers and indices: `"B (W m⁻²)"`, `"x₀"` |
+| `× · ± − √ ½ ∞ ∂ ∇ ∫ ∑ ∏ ≈ ≠ ≤ ≥ ≪ ≫ ∝ ∼ ≡ ∈ ⟨ ⟩ ⊥ ∥` | Formulas |
+| `° ′ ″ µ ħ ℏ ℓ ☉ †` | Units and symbols |
+| `→ ← ↔ ↑ ↓ – — …` | Arrows and dashes |
+| `Å å Ä ä Ö ö Ü ü ß É é è ç Ø ø ñ` | Names and units: `"λ (Å)"`, `"Schrödinger"` |
+
+matplotlib's `$...$` formulas are not laid out: write `"m⁻²"` for `r"m$^{-2}$"`.
 
 The pixels are compressed with `zlib`, so a typical plot makes a file of about 50 kB. Drawing
 costs about one step a pixel of the box around each piece of a line or shape, and a marker is
@@ -70,6 +88,6 @@ reader stretches them, blending neighbouring pixels only where matplotlib would.
 Text is written as text in DejaVu Sans, embedded in the file as a Type 3 font built from the
 same outlines the PNG renderer draws, as matplotlib embeds fonts by default. A reader shows it
 the same without the font installed, and can search and copy it, Greek letters and the minus
-sign included. The font holds the characters the [PNG files](#png-files) section lists, and its
-widths and kerning are the font's own. The page and the font are compressed with `zlib`, so a
-typical plot makes a file of about 50 kB.
+sign included. The file holds the outlines of the characters it uses, of those the
+[PNG files](#png-files) section lists, and their widths and kerning are the font's own. The page and
+the font are compressed with `zlib`, so a small plot makes a file of about 5 kB.

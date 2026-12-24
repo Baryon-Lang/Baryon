@@ -17,11 +17,13 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::literal_overloads::all_nearest;
 use super::operator_methods::Method;
 use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
+use database::library_module;
 use syntax::NodeId;
 use types::{Declaration, Item, Parameter, Type, TypeKind};
 
@@ -49,28 +51,56 @@ impl<'db> Body<'db> {
         if failed || unknown {
             return Err(self.lowerer.unknown());
         }
-        let fitting: Vec<(usize, Vec<u8>)> = candidates
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (item, signature))| {
-                let parameters = signature.parameters.get(skip..).unwrap_or_default();
-                self.method_ranks((*item, skip), parameters, &given, arguments)
-                    .map(|ranks| (index, ranks))
-            })
-            .collect();
-        let best: Vec<usize> = fitting
-            .iter()
-            .filter(|(_, ranks)| {
-                fitting
-                    .iter()
-                    .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
-            })
-            .map(|&(index, _)| index)
-            .collect();
+        let fit = |given: &[(Option<String>, Given<'db>)]| -> Vec<(usize, Vec<u8>)> {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (item, signature))| {
+                    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+                    self.method_ranks((*item, skip), parameters, given, arguments)
+                        .map(|ranks| (index, ranks))
+                })
+                .collect()
+        };
+        let mut fitting = fit(&given);
+        if fitting.is_empty() {
+            fitting = fit(&Given::climbing(&given));
+        }
+        let best = all_nearest(&fitting);
         if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
         }
+        // A library class whose overloads all have defaults, as `timedelta` has one for whole
+        // numbers and one for fractions, is built from nothing by the first.
+        if let (&[first, _, ..], true) = (&best[..], given.is_empty())
+            && library_module(candidates[first].0.file(self.db).source(self.db).name()).is_some()
+        {
+            return Ok(candidates[first].clone());
+        }
+        let tied: Vec<_> = best
+            .iter()
+            .map(|&index| {
+                candidates[index]
+                    .1
+                    .parameters
+                    .get(skip..)
+                    .unwrap_or_default()
+            })
+            .collect();
+        if let Some(exact) = self.exact_for_lambdas(&tied, arguments) {
+            return Ok(candidates[best[exact]].clone());
+        }
         if fitting.is_empty() {
+            let overloads: Vec<&[Parameter<'db>]> = candidates
+                .iter()
+                .map(|(_, signature)| signature.parameters.as_slice())
+                .collect();
+            let file = candidates.first().map(|(item, _)| item.file(self.db));
+            if let Some(refused) = file.and_then(|file| {
+                self.refused_library_parameters(file, callee, &overloads, arguments)
+            }) {
+                return Err(refused);
+            }
             let shown: Vec<Candidate<'db>> = candidates
                 .iter()
                 .map(|(item, signature)| {
@@ -136,6 +166,10 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
+            if self.takes_unit_name(item.file(self.db), &parameters[index], argument.ty) {
+                ranks.push(0);
+                continue;
+            }
             ranks.extend(self.parameter_ranks(
                 item,
                 skip + index,
@@ -204,13 +238,18 @@ impl<'db> Body<'db> {
     /// The ranks at which `argument` fits `parameter`, as `display_ranks` gives them, or 2 for a
     /// quantity in another unit of the parameter's kind, which fits after one in exactly its unit
     /// and is converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for
-    /// methods and 4.2.18.2 for library functions).
+    /// methods and 4.2.18.2 for library functions), and so for each quantity of a tuple written out
+    /// in the call.
     pub(super) fn converting_ranks(
         &self,
         parameter: Type<'db>,
         argument: &Given<'db>,
     ) -> Option<Vec<u8>> {
-        let converts = || self.converts_to(parameter, argument.ty).then(|| vec![2]);
+        let converts = || {
+            let fits = self.converts_to(parameter, argument.ty)
+                || self.tuple_converts(parameter, argument);
+            fits.then(|| vec![2; argument.leaves()])
+        };
         self.display_ranks(parameter, argument).or_else(converts)
     }
 
@@ -230,6 +269,22 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Whether `argument` is a tuple written out in the call that a place of the tuple type
+    /// `parameter` takes by converting some of its quantities ([`Self::converts_to`]). A tuple
+    /// held in a variable keeps its units, since its items have no place of their own in the call.
+    fn tuple_converts(&self, parameter: Type<'db>, argument: &Given<'db>) -> bool {
+        match (parameter.kind(self.db), argument.ty.kind(self.db)) {
+            (TypeKind::Tuple(places), TypeKind::Tuple(items)) if argument.tuple => {
+                places.len() == items.len()
+                    && places
+                        .iter()
+                        .zip(items)
+                        .all(|(place, item)| place == item || self.converts_to(*place, *item))
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `argument` can be given for the parameter type `parameter`, which names a type
     /// parameter: a type parameter takes what satisfies its bound, an array or a list one of
     /// such elements, and any other shape is left to the call's own check.
@@ -238,7 +293,8 @@ impl<'db> Body<'db> {
             TypeKind::Parameter { .. }
             | TypeKind::Array { .. }
             | TypeKind::DeviceArray { .. }
-            | TypeKind::List(_) => self.unifies(parameter, argument),
+            | TypeKind::List(_)
+            | TypeKind::Dict { .. } => self.unifies(parameter, argument),
             _ => true,
         }
     }

@@ -1,0 +1,213 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.57): the lookup-table distortions of the
+FITS distortion paper (Calabretta and others, a draft, never published), which images of the Hubble
+Space Telescope's ACS and WFC3 cameras carry. Internal to `astrobaryon.wcs`.
+
+A table holds, for a grid of pixels, how far each is moved along one axis, and a pixel between
+them is moved by what the four around it give, in proportion. A file has two pairs: `D2IMDISi`, the
+detector's own unevenness, and `CPDISi`, what the camera's optics leave after the SIP polynomial.
+Each names an image extension of the same file, `D2IMARR` or `WCSDVARR`, by its `EXTVER`. The
+detector's correction comes first; SIP and `CPDISi` are then both worked out at the pixel it gives,
+and added.
+
+What is read, and how a table is looked up, follow AstroPy 8.0.3's `astropy/wcs/wcs.py` and
+`astropy/wcs/src/distortion.c`, copyright (c) 2011-2026, The Astropy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import fits
+from fits_tiles_header import text
+from math import floor, nan
+
+from astrobaryon_wcs_sip import Sip, distorted
+
+
+class Lookup(Struct):
+    """A table of shifts along one axis, in pixels."""
+
+    shifts: Array[f32, 2]  # each row those of one row of pixels
+    crpix: tuple[f64, f64]  # the table's reference element, 1-based, along columns and rows
+    crval: tuple[f64, f64]  # the image pixel, 1-based, that element stands for
+    cdelt: tuple[f64, f64]  # the pixels from one element to the next
+
+
+class Tables(Struct):
+    """The lookup tables of an image, each None without one."""
+
+    detector_x: Lookup | None  # `D2IMDIS1`, AstroPy's `det2im1`
+    detector_y: Lookup | None  # `D2IMDIS2`
+    optics_x: Lookup | None  # `CPDIS1`, AstroPy's `cpdis1`
+    optics_y: Lookup | None  # `CPDIS2`
+
+
+def _place(pixel: f64, crpix: f64, crval: f64, cdelt: f64, size: int) -> f64:
+    """Where the image's `pixel` is in a table along one axis, counted from 0; past an end, that
+    end."""
+    place = (pixel - crval) / cdelt + crpix - 1.0
+    return max(0.0, min(float(size - 1), place))
+
+
+def _shift(table: Lookup | None, x: f64, y: f64) -> f64:
+    """How far `table` moves the 1-based pixel `(x, y)`, 0 without one."""
+    if table is None:
+        return 0.0
+    if x != x or y != y:
+        return nan
+    rows, columns = table.shifts.shape
+    across = _place(x, table.crpix[0], table.crval[0], table.cdelt[0], columns)
+    up = _place(y, table.crpix[1], table.crval[1], table.cdelt[1], rows)
+    column = int(floor(across))
+    row = int(floor(up))
+    right = across - floor(across)
+    above = up - floor(up)
+    next_column = min(column + 1, columns - 1)
+    next_row = min(row + 1, rows - 1)
+    return (
+        float(table.shifts[row, column]) * (1.0 - right) * (1.0 - above)
+        + float(table.shifts[next_row, column]) * (1.0 - right) * above
+        + float(table.shifts[row, next_column]) * right * (1.0 - above)
+        + float(table.shifts[next_row, next_column]) * right * above
+    )
+
+
+def moved(sip: Sip | None, tables: Tables | None, x: f64, y: f64) -> tuple[f64, f64]:
+    """The focal-plane position, 1-based, of the 1-based pixel `(x, y)` after every distortion."""
+    if tables is None:
+        return (x, y) if sip is None else distorted(sip, x, y)
+    u = x + _shift(tables.detector_x, x, y)
+    v = y + _shift(tables.detector_y, x, y)
+    focal_x = u
+    focal_y = v
+    if sip is not None:
+        focal_x, focal_y = distorted(sip, u, v)
+    return (focal_x + _shift(tables.optics_x, u, v), focal_y + _shift(tables.optics_y, u, v))
+
+
+def moved_tables(tables: Tables | None, x: f64, y: f64) -> Tables | None:
+    """A copy of `tables` for an image cut out `x` columns and `y` rows into the first, or None."""
+    if tables is None:
+        return None
+    return Tables(
+        detector_x=_cut(tables.detector_x, x, y), detector_y=_cut(tables.detector_y, x, y),
+        optics_x=_cut(tables.optics_x, x, y), optics_y=_cut(tables.optics_y, x, y),
+    )
+
+
+def _cut(table: Lookup | None, x: f64, y: f64) -> Lookup | None:
+    """A copy of `table` whose elements stand for pixels `x` columns and `y` rows earlier."""
+    if table is None:
+        return None
+    made = table.copy()
+    made.crval = (table.crval[0] - x, table.crval[1] - y)
+    return made
+
+
+def refuse_tables(header: fits.Header) -> Raises[None, KeyError | ValueError]:
+    """Raises `ValueError` for a header that names a `CPDISi` table, which only the file holds, as
+    AstroPy does. As there, `D2IMDISi` tables are left out without an error."""
+    for i in range(1, 3):
+        if f"CPDIS{i}" in header:
+            largest: f64 = header.get(f"CPERR{i}", nan)
+            what = f"shifts of up to {largest:.3f} pixels" if largest == largest else "their shifts"
+            raise ValueError(
+                f"the lookup table CPDIS{i} names is in the file: give WCS the file's HDUs too, "
+                f"WCS(header, hdul), or delete the CPDIS cards to leave out {what}"
+            )
+
+
+def header_tables(
+    header: fits.Header, hdul: fits.HDUList, naxis: int, minerr: f64,
+) -> Raises[Tables | None, KeyError | OSError | ValueError]:
+    """The lookup tables that `header`, of a system of `naxis` axes, names, read from `hdul`, or
+    None when it names none. One whose largest shift, `D2IMERRi` or `CPERRi`, is below `minerr` is
+    left out. Raises `KeyError` for a table or a card that is missing and `ValueError` for a
+    distortion that is no table and for more axes than two."""
+    if "AXISCORR" in header:
+        detector_x, detector_y = _older_detector(header, hdul)
+    else:
+        detector_x = _named(header, hdul, ("D2IMDIS1", "D2IMERR1", "D2IM1", "D2IMARR"), 1, minerr)
+        detector_y = _named(header, hdul, ("D2IMDIS2", "D2IMERR2", "D2IM2", "D2IMARR"), 2, minerr)
+    optics_x = _named(header, hdul, ("CPDIS1", "CPERR1", "DP1", "WCSDVARR"), 1, minerr)
+    optics_y = _named(header, hdul, ("CPDIS2", "CPERR2", "DP2", "WCSDVARR"), 2, minerr)
+    if detector_x is None and detector_y is None and optics_x is None and optics_y is None:
+        return None
+    if naxis != 2:
+        message = "a lookup-table distortion is of two axes, and the header has"
+        raise ValueError(f"{message} {naxis}: take the image's with `naxis=2`")
+    return Tables(
+        detector_x=detector_x, detector_y=detector_y, optics_x=optics_x, optics_y=optics_y,
+    )
+
+
+def _named(
+    header: fits.Header, hdul: fits.HDUList, names: tuple[str, str, str, str], axis: int,
+    minerr: f64,
+) -> Raises[Lookup | None, KeyError | OSError | ValueError]:
+    """The table of one `axis`, 1 or 2, or None. `names` are the cards of its kind, of its largest
+    shift and of its records, and its extension's name."""
+    largest: f64 = header.get(names[1], 0.0)
+    if largest < minerr or names[0] not in header:
+        return None
+    kind: str = header[names[0]]
+    if kind.strip().lower() != "lookup":
+        raise ValueError(f"{names[0]}: the distortion '{kind.strip()}' is not built, only 'Lookup'")
+    version = _record(header, names[2], "EXTVER")
+    along = _record(header, names[2], f"AXIS.{axis}")
+    if along is None:
+        raise KeyError(f"Keyword '{names[2]}.AXIS.{axis}' not found.")
+    place = 1 if version is None else version
+    table = _read(hdul, names[3], place)
+    if along != axis:
+        # The table's columns run along the other axis.
+        table.shifts = table.shifts.T.copy()
+    return table
+
+
+def _older_detector(
+    header: fits.Header, hdul: fits.HDUList,
+) -> Raises[tuple[Lookup | None, Lookup | None], KeyError | OSError | ValueError]:
+    """The detector's table as files before 2012 give it: `AXISCORR` says the axis, and the first
+    `D2IMARR` holds one row, for the image's columns."""
+    axis: int = header["AXISCORR"]
+    if ("D2IMARR", 1) not in hdul or axis < 1 or axis > 2:
+        return (None, None)
+    if axis == 1:
+        return (_read(hdul, "D2IMARR", 1), None)
+    return (None, _read(hdul, "D2IMARR", 1))
+
+
+def _read(
+    hdul: fits.HDUList, name: str, version: int,
+) -> Raises[Lookup, KeyError | OSError | ValueError]:
+    """The table in the extension `name` with the `EXTVER` `version`: an image, or one row."""
+    index = hdul.index_of((name.copy(), version))
+    cards = hdul[index].header.copy()
+    axes: int = cards.get("NAXIS", 0)
+    if axes == 1:
+        row: Array[f32, 1] = hdul[index].data
+        shifts = row.reshape(1, row.shape[0]).copy()
+    elif axes == 2:
+        shifts: Array[f32, 2] = hdul[index].data
+    else:
+        raise ValueError(f"the lookup table {name},{version} has {axes} axes, not 2")
+    if shifts.size == 0:
+        raise ValueError(f"the lookup table {name},{version} has no shifts")
+    return Lookup(
+        shifts=shifts,
+        crpix=(cards.get("CRPIX1", 0.0), cards.get("CRPIX2", 0.0)),
+        crval=(cards.get("CRVAL1", 0.0), cards.get("CRVAL2", 0.0)),
+        cdelt=(cards.get("CDELT1", 1.0), cards.get("CDELT2", 1.0)),
+    )
+
+
+def _record(header: fits.Header, name: str, field: str) -> Raises[int | None, ValueError]:
+    """The whole number of a record card, `DP1 = 'EXTVER: 2'` for `name` `"DP1"` and `field`
+    `"EXTVER"`, or None without one. Raises `ValueError` for text that is no such number."""
+    for card in header._cards:
+        if card.startswith(name) and card[:8].rstrip() == name:
+            parts = text(card[10:]).split(":")
+            if len(parts) == 2 and parts[0].strip() == field:
+                number = float(parts[1].strip())
+                if not abs(number) < 1.0e9:
+                    raise ValueError(f"the record {name}.{field} is {number}, not a small number")
+                return int(number)
+    return None

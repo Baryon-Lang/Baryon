@@ -131,9 +131,10 @@ impl<'db> Body<'db> {
         self.typed.calls.insert(Key(node), call);
     }
 
-    /// `module.member(arguments)` for the `sys`, `os` or `time` module: `sys.exit(status)` with
-    /// an optional `int` status, `os.getenv(name)` and `os.getenv(name, default)` with `str`s,
-    /// or one of the clocks of `time` (the `clock` module).
+    /// `module.member(arguments)` for the `sys`, `os`, `os.path` or `time` module:
+    /// `sys.exit(status)` with an optional `int` status, `os.getenv(name)` and
+    /// `os.getenv(name, default)` with `str`s, `os.path.getsize(path)`, or `sleep` or one of the
+    /// clocks of `time` (the `clock` module).
     pub(super) fn process_call(
         &mut self,
         node: NodeId,
@@ -147,6 +148,9 @@ impl<'db> Body<'db> {
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
             }
+            ("time", "_local_offset") if self.in_library() => self.local_offset_call(arguments),
+            ("time", "sleep") => self.sleep_call(node, arguments),
+            ("os.path", member) => self.os_path_call(node, member, arguments),
             ("time", _) => self.missing_member(node, (module, member), arguments),
             ("os", "putenv" | "unsetenv") => {
                 self.untyped(arguments);
@@ -208,18 +212,37 @@ impl<'db> Body<'db> {
     /// The error for `module.member` of `sys`, `os` or `subprocess` that is not built.
     pub(super) fn not_built(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
         let message = format!("`{module}.{member}` is not in Baryon yet");
-        let built = if module == "subprocess" {
-            "`subprocess` has `run` and `CompletedProcess` (decision 0036)"
-        } else {
-            "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
-             `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, \
-             `path.getsize` and `ErrorKind` (decision 0036)"
+        let built = match module {
+            "subprocess" => {
+                "`subprocess` has `run`, `check_output`, `check_call`, `CompletedProcess` and \
+                 `CalledProcessError` (decision 0036)"
+            }
+            "os.path" => {
+                "`os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, \
+                 `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` \
+                 (decision 0036)"
+            }
+            _ => {
+                "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
+                 `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, \
+                 `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"
+            }
         };
         self.lowerer.error(node, &message, "not built", Some(built))
     }
 
-    /// `sys.exit()` or `sys.exit(status)`: the status, an `int`, defaults to 0. The call ends
-    /// the program, so its type is `None`.
+    /// Whether `value`, the whole of a statement, is a call of `sys.exit`: the program ends
+    /// there, so control never reaches the next statement, as after `return` (roadmap 1.7.135).
+    pub(super) fn ends_program(&self, value: NodeId) -> bool {
+        matches!(
+            self.typed.calls.get(&Key(value)),
+            Some(Call { callee: Callee::Builtin(name), .. }) if name == "sys.exit"
+        )
+    }
+
+    /// `sys.exit()`, `sys.exit(status)` or `sys.exit(message)`: the status, an `int`, defaults
+    /// to 0, and a `str` is written to standard error before the program ends with status 1, as
+    /// in Python. The call ends the program, so its type is `None`.
     fn exit(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         self.exit_in_loop(node);
         let int = Type::new(
@@ -232,12 +255,17 @@ impl<'db> Body<'db> {
                 node,
                 "`sys.exit` takes one status",
                 "wrong arguments",
-                Some("for example `sys.exit(2)`, an `int` from 0 to 255"),
+                Some(
+                    "for example `sys.exit(2)`, an `int` from 0 to 255, or \
+                     `sys.exit(\"no such file\")`",
+                ),
             );
         }
         for &status in &arguments.positional {
             let found = self.expression(status, Some(int));
-            self.expect(status, int, found, "an exit status is");
+            if !matches!(found.kind(self.db), TypeKind::Str) {
+                self.expect(status, int, found, "an exit status is");
+            }
         }
         Type::new(self.db, TypeKind::None)
     }

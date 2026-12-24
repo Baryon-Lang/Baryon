@@ -150,7 +150,7 @@ and integrals have SciPy's bits.
 
 | Method | Gives |
 | --- | --- |
-| `rbs(x, y, dx=0, dy=0, grid=True)` | Value or `(dx, dy)` partial derivative at scalar `(x, y)` |
+| `rbs(x, y, dx=0, dy=0, grid=True)` | Value or `(dx, dy)` partial derivative at `(x, y)`; on two arrays that never go down, at every `(x[i], y[j])`, an `Array[f64, 2]` |
 | `rbs.ev(xi, yi, dx=0, dy=0)` | Overloaded evaluation on scalar `(f64, f64)`, 1-D arrays, or 2-D arrays with NumPy broadcasting |
 | `get_knots()` | Full knot vectors `(tx, ty)` including `k + 1` boundary knots at each end |
 | `get_coeffs()` | Flattened row-major B-spline coefficients `c` of length `len(x) * len(y)` |
@@ -214,12 +214,10 @@ SciPy raises `ValueError` or `TypeError`
 
 ## Differences from SciPy
 
-- A call takes one `f64` and gives one `f64`, as for
+- A call takes one `f64` or an `Array[f64, 1]`, as for
   [every interpolator](interpolation.md#differences-from-scipy).
-- For `RectBivariateSpline`, array `__call__` is not available yet: direct struct calls resolve
-  to scalar `rbs(x, y, dx=0, dy=0, grid=True) -> f64`. Use overloaded `rbs.ev(xi, yi, dx=0, dy=0)`
-  for 1-D or 2-D coordinate arrays (including `(M, 1)` by `(1, N)` outer grid broadcasting) or
-  loop over grid axes.
+- `RectBivariateSpline` called on two arrays gives the grid of their points. With `grid=False`,
+  where SciPy gives an array of another rank, it panics: use `rbs.ev(x, y, dx=0, dy=0)`.
 - `RectBivariateSpline` builds interpolating splines (`s = 0.0`) only and panics with
   `"smoothing s > 0 is not built yet"` when `s > 0.0`; `bbox` takes `list[f64]` (`[]` or four
   floats) without per-element `None`, and `partial_derivative` is deferred (`ROADMAP.md` idea

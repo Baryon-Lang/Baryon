@@ -102,16 +102,43 @@ pub(crate) fn read<'a>(
         Some(bytes) => memory.copy_from_slice(&bytes[..memory.len()]),
         None => fill(&mut file, offset, memory).map_err(failed)?,
     }
-    // Only an element with `bool`s needs a pass over the bytes; skipping it otherwise keeps a
-    // read of plain numbers to the copy from the file.
-    if !element.bools.is_empty() {
-        for item in memory.chunks_exact_mut(element.size) {
-            for &at in element.bools {
-                item[at] = u8::from(item[at] != 0);
-            }
+    make_bools(memory, element);
+    Ok(elements)
+}
+
+/// [`read`] of a file whose bytes are in memory, for a member of a `.npz` archive: `count`
+/// elements, or every element when it is negative, from the start of `bytes`. The error is the
+/// message of the `INVALID_DATA` failure.
+///
+/// # Errors
+///
+/// Fails when the bytes are not a whole number of elements or are fewer than `count` elements.
+pub(crate) fn read_bytes<'a>(
+    bytes: &[u8],
+    element: Element<'_>,
+    count: i64,
+    allocate: impl FnOnce(usize) -> &'a mut [u8],
+) -> Result<usize, String> {
+    let size = element.size.max(1);
+    let elements = elements(bytes.len() as u64, size, usize::try_from(count).ok())?;
+    let memory = allocate(elements);
+    memory.copy_from_slice(&bytes[..memory.len()]);
+    make_bools(memory, element);
+    Ok(elements)
+}
+
+/// Makes every `bool` of the elements in `memory` 1 unless it is 0. Only an element with `bool`s
+/// needs a pass over the bytes; skipping it otherwise keeps a read of plain numbers to the copy
+/// from the file.
+fn make_bools(memory: &mut [u8], element: Element<'_>) {
+    if element.bools.is_empty() {
+        return;
+    }
+    for item in memory.chunks_exact_mut(element.size) {
+        for &at in element.bools {
+            item[at] = u8::from(item[at] != 0);
         }
     }
-    Ok(elements)
 }
 
 /// Fills `memory` from the bytes of `file`, a regular file, from `offset` on, which is where it

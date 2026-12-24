@@ -1,0 +1,285 @@
+"""`SkyCoord` made from plain numbers and from text that carry no unit, with `unit=` to say what
+they are (roadmap 4.2.18.10), as most AstroPy programs begin.
+
+    from astrobaryon.coordinates import SkyCoord
+
+    andromeda = SkyCoord(ra=10.684, dec=41.269, unit="deg")
+    same = SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")
+    print(andromeda.separation(same).degree)
+
+`unit` is text, `"deg"` for both angles or `"hourangle,deg"` for one each, or the units themselves,
+`unit=(u.hourangle, u.deg)`. AstroPy also takes a third unit, for a distance, which here is a
+quantity.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from coordinates_angle import Angle
+from coordinates_angle_many import angles_to
+from coordinates_angle_text import latitude_text, longitude_text
+from coordinates_angles import angle_unit
+from coordinates_frames import frame_code, is_galactic
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import times_filled
+from coordinates_sky_parts import equatorial_frames
+from math import nan
+
+def units_named(unit: str) -> Raises[tuple[str, str], ValueError]:
+    """The units of the longitude and the latitude that `unit` names, one for both or two with a
+    comma between; none for none. Raises `ValueError` for a name that is not an angle unit and
+    for more than two."""
+    if unit == "":
+        return ("", "")
+    names = unit.split(",")
+    if len(names) > 2:
+        raise ValueError(f"unit takes one or two angle units, got {len(names)} in '{unit}'")
+    first = angle_unit(names[0].strip())
+    if len(names) == 1:
+        return (first.copy(), first)
+    return (first, angle_unit(names[1].strip()))
+
+
+def _by_galactic_names(given: list[bool], frame: str) -> Raises[bool, ValueError]:
+    """Whether a position was given as `l` and `b`, not in order or as `ra` and `dec`: `given` says
+    which of the four there are. Raises `ValueError` for anything but one whole pair, and for `l`
+    and `b` in a frame that is not the galactic one."""
+    named = given[2] or given[3]
+    if named and not is_galactic(frame_code(frame)):
+        raise ValueError("Unrecognized keyword argument(s) 'l', 'b'")
+    if given[0] != given[1] or given[2] != given[3] or given[0] == given[2]:
+        raise ValueError("a position takes one longitude and one latitude")
+    return named
+
+
+def given_numbers(
+    ra: f64 | None, dec: f64 | None, l: f64 | None, b: f64 | None, frame: str,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The longitude and the latitude given, as `ra` and `dec` or in order, or as `l` and `b` in the
+    galactic `frame`. Raises `ValueError` for anything else."""
+    named = _by_galactic_names(
+        [ra is not None, dec is not None, l is not None, b is not None], frame,
+    )
+    lon = l if named else ra
+    lat = b if named else dec
+    return (nan if lon is None else lon, nan if lat is None else lat)
+
+
+def given_lists(
+    ra: list[f64] | None, dec: list[f64] | None, l: list[f64] | None, b: list[f64] | None,
+    frame: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The longitudes and the latitudes given as lists, as `given_numbers` finds them. Raises
+    `ValueError` as that does."""
+    named = _by_galactic_names(
+        [ra is not None, dec is not None, l is not None, b is not None], frame,
+    )
+    if named and l is not None and b is not None:
+        return (Array(l), Array(b))
+    if ra is not None and dec is not None:
+        return (Array(ra), Array(dec))
+    raise ValueError("a position takes one longitude and one latitude")
+
+
+def given_arrays(
+    ra: Array[f64, 1] | None, dec: Array[f64, 1] | None, l: Array[f64, 1] | None,
+    b: Array[f64, 1] | None, frame: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """Copies of the longitudes and the latitudes given as arrays, as `given_numbers` finds them.
+    Raises `ValueError` as that does."""
+    named = _by_galactic_names(
+        [ra is not None, dec is not None, l is not None, b is not None], frame,
+    )
+    if named and l is not None and b is not None:
+        return (l.copy(), b.copy())
+    if ra is not None and dec is not None:
+        return (ra.copy(), dec.copy())
+    raise ValueError("a position takes one longitude and one latitude")
+
+
+def given_columns(table: Array[f64, 2]) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The two columns of `table`, the longitudes and the latitudes. Raises `ValueError` for another
+    number of columns: with three AstroPy reads the last as distances."""
+    if table.shape[1] != 2:
+        raise ValueError(
+            f"a table of positions has 2 columns, the two angles, found {table.shape[1]}"
+        )
+    return (table[:, 0].copy(), table[:, 1].copy())
+
+
+def numbers_made(
+    lon: f64, lat: f64, units: tuple[str, str], frame: str, distance: Quantity[u.pc] | None,
+    equinox: str | None, obstime: Time[f64] | None,
+) -> Raises[SkyCoord[f64], ValueError]:
+    """The position at `lon` and `lat`, numbers in `units`. Raises `ValueError` as `SkyCoord` made
+    from two angles does."""
+    return SkyCoord(
+        Angle(lon, units[0]), Angle(lat, units[1]), frame=frame, distance=distance,
+        equinox=equinox, obstime=obstime,
+    )
+
+
+def texts_made(
+    lon: str, lat: str, units: tuple[str, str], frame: str, distance: Quantity[u.pc] | None,
+    equinox: str | None, obstime: Time[f64] | None,
+) -> Raises[SkyCoord[f64], ValueError]:
+    """The position the texts `lon` and `lat` write, in `units` where a text has none of its own.
+    Raises `ValueError` for text `Longitude` or `Latitude` refuses."""
+    longitude_text(lon)
+    latitude_text(lat)
+    return SkyCoord(
+        Angle(lon, units[0]), Angle(lat, units[1]), frame=frame, distance=distance,
+        equinox=equinox, obstime=obstime,
+    )
+
+
+def _digits(text: str) -> int:
+    """How many digits `text` starts with."""
+    count = 0
+    while count < len(text) and text[count] >= "0" and text[count] <= "9":
+        count += 1
+    return count
+
+
+def _named_position(text: str) -> tuple[str, str] | None:
+    """The angles a name such as `J103203.5+411609.7` writes, the right ascension as hours, or
+    degrees when it has seven digits, minutes and seconds, or none when `text` is not one."""
+    if not text.startswith("J"):
+        return None
+    plus = text.find("+")
+    at = plus if plus >= 0 else text.find("-")
+    if at < 0:
+        return None
+    ra = text[1:at]
+    dec = text[at + 1:]
+    whole = _digits(ra)
+    if whole < 6 or whole > 7 or _digits(dec) != 6:
+        return None
+    for tail in [ra[whole:], dec[6:]]:
+        if tail == "":
+            continue
+        if not tail.startswith(".") or len(tail) > 3 or _digits(tail[1:]) != len(tail) - 1:
+            return None
+    head = whole - 4
+    return (
+        f"{ra[:head]} {ra[head:head + 2]} {ra[head + 2:]}",
+        f"{text[at:at + 3]} {dec[2:4]} {dec[4:]}",
+    )
+
+
+def _parted(text: str, equatorial: bool) -> tuple[str, str]:
+    """The longitude's text and the latitude's in `text`, as AstroPy's `_parse_one_coord_str` parts
+    them: two or six words, and for right ascension and declination, when `equatorial`, the
+    declination's sign or a name that gives the position. What cannot be parted comes back as a
+    longitude and no latitude."""
+    words = text.split()
+    if len(words) == 6:
+        return (" ".join(words[:3]), " ".join(words[3:]))
+    if len(words) == 2:
+        return (words[0].copy(), words[1].copy())
+    if not equatorial:
+        return (text.copy(), "")
+    if len(words) == 1:
+        named = _named_position(words[0])
+        if named is not None:
+            return named
+    for i in range(len(text)):
+        if text[i] == "+" or text[i] == "-":
+            return (text[:i].strip(), text[i:].strip())
+    return (text.copy(), "")
+
+
+def angle_texts(
+    text: str, units: tuple[str, str], equatorial: bool,
+) -> Raises[tuple[str, str], ValueError]:
+    """The longitude's text and the latitude's in `text`, `"00 42 44.3 +41 16 09"` or `"0h42m44.3s
+    +41d16m09s"`, whose numbers are in `units` where they have none of their own. Raises
+    `ValueError` with AstroPy's message for text that holds no position, or no unit."""
+    lon, lat = _parted(text, equatorial)
+    if lat == "":
+        raise ValueError(f"Cannot parse first argument data \"{text}\": it needs two angles")
+    try:
+        Angle(lon, units[0])
+    except ValueError as error:
+        name = "ra" if equatorial else "the longitude"
+        raise ValueError(
+            f"Cannot parse first argument data \"{lon}\" for attribute {name}: {error.message}"
+        )
+    return (lon, lat)
+
+
+def text_made(
+    text: str, units: tuple[str, str], frame: str, distance: Quantity[u.pc] | None,
+    equinox: str | None, obstime: Time[f64] | None,
+) -> Raises[SkyCoord[f64], ValueError]:
+    """The position one text writes, in `units` where it has none of its own. Raises `ValueError` as
+    `angle_texts` does."""
+    lon, lat = angle_texts(text, units, frame_code(frame) in equatorial_frames())
+    return texts_made(lon, lat, units, frame, distance, equinox, obstime)
+
+
+def observed_once(
+    lon: Quantity[Array[f64, 1], u.deg], lat: Quantity[Array[f64, 1], u.deg],
+    distance: Quantity[Array[f64, 1], u.pc] | None, frame: str, equinox: str | None,
+    obstime: Time[f64] | None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions at `lon` and `lat`, all observed at `obstime` when there is one. Raises
+    `ValueError` as `SkyCoord` made from two quantities does."""
+    if obstime is None:
+        return SkyCoord(lon, lat, distance=distance, frame=frame, equinox=equinox)
+    return SkyCoord(
+        lon, lat, distance=distance, frame=frame, equinox=equinox,
+        obstime=times_filled(obstime, lon.shape[0]),
+    )
+
+
+def arrays_made(
+    lon: Array[f64, 1], lat: Array[f64, 1], units: tuple[str, str], frame: str,
+    distance: Quantity[Array[f64, 1], u.pc] | None, equinox: str | None,
+    obstime: Time[f64] | None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions at `lon` and `lat`, numbers in `units`, all observed at `obstime` when there is
+    one. Raises `ValueError` as `SkyCoord` made from two quantities does."""
+    return observed_once(
+        angles_to(lon, units[0], "deg") * u.deg, angles_to(lat, units[1], "deg") * u.deg,
+        distance, frame, equinox, obstime,
+    )
+
+
+def text_lists_made(
+    lon: list[str], lat: list[str], units: tuple[str, str], frame: str,
+    distance: Quantity[Array[f64, 1], u.pc] | None, equinox: str | None,
+    obstime: Time[f64] | None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions the texts `lon` and `lat` write, one from each pair, in `units` where a text
+    has none of its own. Raises `ValueError` for text `Longitude` or `Latitude` refuses, and for
+    lists of different lengths."""
+    if len(lon) != len(lat):
+        raise ValueError(f"{len(lon)} longitudes cannot be paired with {len(lat)} latitudes")
+    lons = Array.zeros(len(lon))
+    lats = Array.zeros(len(lat))
+    for i in range(len(lon)):
+        longitude_text(lon[i])
+        latitude_text(lat[i])
+        lons[i] = Angle(lon[i], units[0]).degree
+        lats[i] = Angle(lat[i], units[1]).degree
+    return observed_once(lons * u.deg, lats * u.deg, distance, frame, equinox, obstime)
+
+
+def whole_texts_made(
+    texts: list[str], units: tuple[str, str], frame: str,
+    distance: Quantity[Array[f64, 1], u.pc] | None, equinox: str | None,
+    obstime: Time[f64] | None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions `texts` write, each read as `text_made` reads one. Raises `ValueError` as that
+    does."""
+    equatorial = frame_code(frame) in equatorial_frames()
+    lons: list[str] = []
+    lats: list[str] = []
+    for text in texts:
+        lon, lat = angle_texts(text, units, equatorial)
+        lons.append(lon)
+        lats.append(lat)
+    return text_lists_made(lons, lats, units, frame, distance, equinox, obstime)

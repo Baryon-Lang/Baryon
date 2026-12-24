@@ -244,15 +244,16 @@ for line, call in [
         expected.append(
             'Coordinate frame name "fk4x" is not a known coordinate frame '
             + "(['barycentricmeanecliptic', 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', "
-            + "'fk5', 'galactic', 'galactocentric', 'geocentricmeanecliptic', "
-            + "'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', "
+            + "'fk5', 'galactic', 'galacticlsr', 'galactocentric', 'geocentricmeanecliptic', "
+            + "'geocentrictrueecliptic', 'hcrs', 'heliocentriceclipticiau76', "
+            + "'heliocentricmeanecliptic', "
             + "'heliocentrictrueecliptic', 'icrs', "
-            + "'precessedgeocentric', 'supergalactic'])"
+            + "'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])"
         )
     else:
         expected.append(
-            "This object has no associated `obstime`. apply_space_motion() must receive an "
-            + "obstime"
+            "This object has no associated `obstime`. apply_space_motion() must receive a "
+            + "time difference, `dt`, and not a new obstime."
         )
 
 with open("main.byn", "w", encoding="utf-8") as out:

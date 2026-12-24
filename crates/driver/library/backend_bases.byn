@@ -31,10 +31,12 @@ class RendererBase(Protocol):
         linewidth: f64,
         dashes: list[f64],
         capstyle: str,
+        opacity: f64,
         clip: bool,
     ) -> None:
         """Strokes straight lines through the points, broken at any point that is not
-        finite, with round joins and the cap `capstyle`, `"projecting"` or `"butt"`."""
+        finite, with round joins and the cap `capstyle`, `"projecting"` or `"butt"`, at
+        `opacity` from 0 to 1."""
         ...
 
     def draw_polygon(
@@ -52,9 +54,12 @@ class RendererBase(Protocol):
         size: f64,
         color: str,
         edgewidth: f64,
+        opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
-        """Draws the marker `marker`, `size` points across, centred on each finite point."""
+        """Draws the marker `marker`, `size` points across, centred on each finite point, at
+        `opacity`: in `color`, or each in its own of `colors` when that is not empty."""
         ...
 
     def draw_rectangle(

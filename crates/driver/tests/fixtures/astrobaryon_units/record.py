@@ -5,7 +5,7 @@ Usage, with AstroPy 8.0.3 installed, from this directory:
 
     python3 record.py
 
-It writes four files:
+It writes six files:
 
 - `crates/driver/library/astrobaryon.units.byn`, the module `astrobaryon.units`: every unit
   that `astropy.units` names, as a `def_unit` line whose scale is AstroPy's own decomposition
@@ -16,7 +16,10 @@ It writes four files:
 - `crates/driver/library/astrobaryon_units_names.byn`, every name AstroPy's unit registry reads
   in a unit's text, grouped under the name AstroPy writes the unit by, for units held as text
   (roadmap 4.2.15.1, card 204), and what each unit is in AstroPy's irreducible units (roadmap
-  1.9.2054).
+  1.9.2054);
+- `crates/driver/library/astrobaryon.units.imperial.byn`, `astropy.units.imperial`'s units
+  (roadmap 3.35.3), with the program that checks it and what that prints in AstroPy,
+  `imperial.byn` and `imperial.expected`.
 
 Units Baryon's compile-time units cannot hold yet are left out and listed in the module's
 docstring. The dimensionless ones are held (roadmap 4.2.3.3): `dimensionless_unscaled` as a
@@ -34,6 +37,7 @@ from fractions import Fraction
 
 import astropy
 import astropy.units as u
+from astropy.units import imperial
 from astropy.units.core import CompositeUnit, IrreducibleUnit, PrefixUnit, UnitBase
 from astropy.units.core import binary_prefixes, si_prefixes
 from astropy.units.format.fits import FITS
@@ -41,6 +45,7 @@ from astropy.units.function.core import FunctionUnitBase
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIBRARY = HERE.parents[2] / "library" / "astrobaryon.units.byn"
+IMPERIAL = HERE.parents[2] / "library" / "astrobaryon.units.imperial.byn"
 NAMES = HERE.parents[2] / "library" / "astrobaryon_units_names.byn"
 
 
@@ -143,6 +148,7 @@ def main():
     write_library(bases, defined, alias_lines, left_out)
     write_check(primary, order, aliases, base_names)
     write_names()
+    write_imperial(base_names)
 
 
 def write_library(bases, defined, alias_lines, left_out):
@@ -180,6 +186,10 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+# Whether quantities agree within a tolerance (roadmap 4.2.18.13).
+from astrobaryon_units_close import allclose as allclose
+from astrobaryon_units_close import isclose as isclose
+
 # AstroPy's unit equivalencies (roadmap 4.2.3.4, record 0094), for
 # `q.to(unit, equivalencies=u.spectral())`.
 from astrobaryon_units_equivalencies import Equivalencies as Equivalencies
@@ -195,6 +205,17 @@ from astrobaryon_units_equivalency_names import doppler_optical as doppler_optic
 from astrobaryon_units_equivalency_names import doppler_radio as doppler_radio
 from astrobaryon_units_equivalency_names import doppler_relativistic as doppler_relativistic
 from astrobaryon_units_equivalency_names import spectral_density as spectral_density
+from astrobaryon_units_equivalency_scales import beam_angular_area as beam_angular_area
+from astrobaryon_units_equivalency_scales import doppler_redshift as doppler_redshift
+from astrobaryon_units_equivalency_scales import logarithmic as logarithmic
+from astrobaryon_units_equivalency_scales import magnetic_flux_field as magnetic_flux_field
+from astrobaryon_units_equivalency_scales import molar_mass_amu as molar_mass_amu
+from astrobaryon_units_equivalency_scales import pixel_scale as pixel_scale
+from astrobaryon_units_equivalency_scales import plate_scale as plate_scale
+from astrobaryon_units_equivalency_scales import (
+    thermodynamic_temperature as thermodynamic_temperature,
+)
+from astrobaryon_units_equivalency_scales import zero_point_flux as zero_point_flux
 
 # AstroPy's irreducible units: every other unit is a number times a product of their powers.
 '''
@@ -241,6 +262,70 @@ def main():
     pair_program += "\n".join(pair_lines) + "\n"
     (HERE / "table.byn").write_text(program + "\n".join(lines) + "\n" + pair_program)
     (HERE / "table.expected").write_text("\n".join(expected) + "\n")
+
+
+def write_imperial(base_names):
+    """Writes `astrobaryon.units.imperial.byn` from `astropy.units.imperial`, each unit by its
+    decomposition as `write_library` writes one, and `imperial.byn` with `imperial.expected`, which
+    check it as `write_check` checks the main table."""
+    names = [(name, unit) for name, unit in vars(imperial).items() if isinstance(unit, UnitBase)]
+    primary = {}
+    defined = []
+    aliases = []
+    lines = []
+    expected = []
+    used = set()
+    for name, unit in names:
+        if id(unit) in primary:
+            aliases.append(f"{name}: Final = {primary[id(unit)]}")
+        elif isinstance(unit, IrreducibleUnit):
+            primary[id(unit)] = name
+            defined.append(f'{name}: Final = def_unit("{unit.to_string()}")')
+        else:
+            primary[id(unit)] = name
+            over, under, scale = expression(unit, base_names)
+            used.update(base_names[base.to_string()] for base in unit.decompose().bases)
+            body = " * ".join([repr(scale)] + over) + "".join(f" / {part}" for part in under)
+            defined.append(f'{name}: Final = def_unit("{unit.to_string()}", {body})')
+        if isinstance(unit, IrreducibleUnit):
+            target = f"u.imperial.{primary[id(unit)]}"
+        else:
+            target = joined(*expression(unit, base_names, "u.")[:2])
+        shown = f"1.5 * u.imperial.{name}"
+        lines.append(f"    print({shown}, ({shown}).to_value({target}))")
+        decomposed = unit.decompose()
+        irreducible = u.Unit(decomposed / decomposed.scale)
+        expected.append(f"{1.5 * unit} {float((1.5 * unit).to_value(irreducible))}")
+    imports = "\n".join(f"from astrobaryon.units import {name} as {name}" for name in sorted(used))
+    IMPERIAL.write_text(f'''"""The `astrobaryon.units.imperial` module: AstroPy's imperial and US customary units, with
+AstroPy's names (roadmap 3.35.3).
+
+`from astrobaryon.units import imperial` gives `imperial.mile`, `imperial.lb`, `imperial.gallon` and
+the others, and `u.imperial.mile` names one through `from astrobaryon import units as u`. AstroPy
+keeps them out of `astropy.units` too, since names such as `st` and `cup` are easily mistaken.
+
+GENERATED FILE: do not edit it by hand. `crates/driver/tests/fixtures/astrobaryon_units/record.py`
+writes it from AstroPy {astropy.__version__}; change that script and run it again.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+{imports}
+
+# Every unit, by its decomposition into AstroPy's irreducible units.
+''' + "\n".join(defined) + "\n\n# AstroPy's other names for the units above.\n" + "\n".join(aliases) + "\n")
+    (HERE / "imperial.byn").write_text('''"""Every unit of `astrobaryon.units.imperial` against AstroPy (roadmap 3.35.3): `1.5` of the unit,
+as printed, and the same quantity in AstroPy's irreducible units. Written by `record.py`; what
+AstroPy prints is in `imperial.expected`.
+"""
+
+from astrobaryon import units as u
+
+
+def main():
+''' + "\n".join(lines) + "\n")
+    (HERE / "imperial.expected").write_text("\n".join(expected) + "\n")
 
 
 def wrapped(entries):

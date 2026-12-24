@@ -26,12 +26,24 @@ AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
 
 import warnings
 
+from astrobaryon import units as u
 from astrobaryon_config import config_section, config_text, iers_section, read_config
 from math import floor
-from iers_finals import finals, finals_date
+from iers_finals import (
+    finals, finals_date, finals_first, finals_pm_flags, finals_ut1_flags,
+)
 
 # The modified Julian date's zero, as a Julian date: MJD = JD - 2400000.5.
-MJD_ZERO: Final[f64] = 2400000.5
+_MJD_ZERO: Final[f64] = 2400000.5
+
+# What `return_status=True` says of a value, numbered as AstroPy numbers it (roadmap 4.2.18.6).
+FROM_IERS_B: Final = 0  # Bulletin B's final value
+FROM_IERS_A: Final = 1  # Bulletin A's measured value
+FROM_IERS_A_PREDICTION: Final = 2  # Bulletin A's prediction
+TIME_BEFORE_IERS_RANGE: Final = -1  # the time is before the table, the value its first day's
+TIME_BEYOND_IERS_RANGE: Final = -2  # the time is after the table, the value its last day's
+
+_LINE: Final = 25  # the bytes of a line of `finals()`, its line break included
 
 
 class IERSRangeError(Exception):
@@ -58,29 +70,26 @@ class IERS_A(Struct):
     """
 
     mjd: list[f64]  # each day's modified Julian date (UTC), consecutive and rising
-    ut1_utc_values: list[f64]  # UT1-UTC of each day, in seconds
-    pm_x: list[f64]  # the pole's x of each day, in arcseconds
-    pm_y: list[f64]  # the pole's y of each day, in arcseconds
+    _ut1_utc_values: list[f64]  # UT1-UTC of each day, in seconds
+    _pm_x: list[f64]  # the pole's x of each day, in arcseconds
+    _pm_y: list[f64]  # the pole's y of each day, in arcseconds
     ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I`, `P`, or a space for none
     pm_flags: str  # one letter a day, where polar motion came from: `B`, `I` or `P`
     data_path: str  # the file the table was read from, or `"bundled"` for the release's
     iers_degraded_accuracy: str  # past the table: `"error"` (default) raises, `"warn"`, `"ignore"`
 
     def open() -> IERS_A:
-        """The table the release carries. Costs a few milliseconds to read its 20,000 days."""
-        table = IERS_A([], [], [], [], "", "", "bundled", "error")
-        flags = _Flags([], [])
-        for line in finals().split("\n"):
-            parts = line.split()
-            if len(parts) != 6:
-                continue
-            try:
-                _add(table, flags, float(parts[0]), parts[1], float(parts[2]), parts[3],
-                     float(parts[4]), float(parts[5]))
-            except ValueError:
-                assert False, f"the release's Earth orientation table has a bad line: {line}"
-        _flags_set(table, flags)
-        return table
+        """The table the release carries. Costs about 0.4 ms to read its 20,000 days."""
+        text = finals().encode()
+        first = finals_first()
+        count = len(text) // _LINE
+        return IERS_A(
+            [float(first + i) for i in range(count)],
+            [_decimal(text, _LINE * i, 8, 10_000_000) for i in range(count)],
+            [_decimal(text, _LINE * i + 9, 7, 1_000_000) for i in range(count)],
+            [_decimal(text, _LINE * i + 17, 7, 1_000_000) for i in range(count)],
+            finals_ut1_flags(), finals_pm_flags(), "bundled", "error",
+        )
 
     def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
         """The table in the `finals2000A` file at `file`, as USNO publishes it. Raises
@@ -96,22 +105,42 @@ class IERS_A(Struct):
             raise ValueError(f"{file} holds no Earth orientation data")
         return table
 
-    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
-        """UT1-UTC in seconds at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
+    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[Quantity[u.s], IERSRangeError]:
+        """UT1-UTC at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
         between days. A leap second between two days is taken out first, so the value never
         jumps by a second in between. Outside the table, raises `IERSRangeError`, or gives the
         value of the first or last day when `iers_degraded_accuracy` is `"ignore"`, or `"warn"`,
         with an `IERSDegradedAccuracyWarning`."""
         _warn_outside(self, jd1, jd2)
-        return _interpolate(self, jd1, jd2, self.ut1_utc_values, True)
+        return _interpolate(self, jd1, jd2, self._ut1_utc_values, True) * u.s
 
-    def pm_xy(self, jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], IERSRangeError]:
-        """The pole's x and y in arcseconds at the UTC time `jd1 + jd2`, interpolated between
+    def ut1_utc(
+        self, jd1: f64, jd2: f64, *, return_status: Literal[True],
+    ) -> tuple[Quantity[u.s], int]:
+        """UT1-UTC and where it came from: `FROM_IERS_B`, `FROM_IERS_A` or
+        `FROM_IERS_A_PREDICTION` for the day after the time, or `TIME_BEFORE_IERS_RANGE` or
+        `TIME_BEYOND_IERS_RANGE` with the first or last day's value, without an error or a
+        warning whatever `iers_degraded_accuracy` is."""
+        value = _between(self, jd1, jd2, self._ut1_utc_values, True)
+        return (value * u.s, _status(self, jd1, jd2, self.ut1_flags))
+
+    def pm_xy(
+        self, jd1: f64, jd2: f64,
+    ) -> Raises[tuple[Quantity[u.arcsec], Quantity[u.arcsec]], IERSRangeError]:
+        """The pole's x and y at the UTC time `jd1 + jd2`, interpolated between
         days. Outside the table, as `ut1_utc`."""
         _warn_outside(self, jd1, jd2)
-        x = _interpolate(self, jd1, jd2, self.pm_x, False)
-        y = _interpolate(self, jd1, jd2, self.pm_y, False)
-        return (x, y)
+        x = _interpolate(self, jd1, jd2, self._pm_x, False)
+        y = _interpolate(self, jd1, jd2, self._pm_y, False)
+        return (x * u.arcsec, y * u.arcsec)
+
+    def pm_xy(
+        self, jd1: f64, jd2: f64, *, return_status: Literal[True],
+    ) -> tuple[Quantity[u.arcsec], Quantity[u.arcsec], int]:
+        """The pole's x and y and where they came from, as `ut1_utc` says it."""
+        x = _between(self, jd1, jd2, self._pm_x, False)
+        y = _between(self, jd1, jd2, self._pm_y, False)
+        return (x * u.arcsec, y * u.arcsec, _status(self, jd1, jd2, self.pm_flags))
 
     def mjd_utc(self, jd1: f64, jd2: f64) -> tuple[f64, f64]:
         """The whole modified Julian date of the UTC time `jd1 + jd2` and the fraction of its
@@ -165,6 +194,16 @@ def bundled_date() -> str:
     return finals_date()
 
 
+def _decimal(text: Array[u8, 1], start: int, digits: int, scale: int) -> f64:
+    """The number that `digits` digits of `text` from `start` on write in units of `1 / scale`, plus
+    `scale` of them, as `iers_finals` describes. Both numbers of the division are exact, so it is
+    the `f64` that reading the decimal gives."""
+    value = 0
+    for i in range(start, start + digits):
+        value = 10 * value + int(text[i]) - 48  # 48 is the byte of the digit 0
+    return float(value - scale) / float(scale)
+
+
 class _Flags(Struct):
     """The days' source letters while a table is read, one text each, joined into the table's
     two strings at the end: adding a letter to a string copies it, which for 20,000 days
@@ -181,10 +220,10 @@ def _add(
     """Append one day to `table`, its source letters to `flags`."""
     table.mjd.append(mjd)
     flags.ut1.append(ut1_flag.copy())
-    table.ut1_utc_values.append(ut1_utc)
+    table._ut1_utc_values.append(ut1_utc)
     flags.pm.append(pm_flag.copy())
-    table.pm_x.append(x)
-    table.pm_y.append(y)
+    table._pm_x.append(x)
+    table._pm_y.append(y)
 
 
 def _flags_set(table: InOut[IERS_A], flags: _Flags):
@@ -249,8 +288,8 @@ def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[
 def _mjd_utc(jd1: f64, jd2: f64) -> tuple[f64, f64]:
     """The whole MJD of `jd1 + jd2` and the fraction of its day, in AstroPy's order of
     operations, so the two agree to the last bit."""
-    mjd = _floor(jd1 - MJD_ZERO + jd2)
-    utc = jd1 - (MJD_ZERO + mjd) + jd2
+    mjd = _floor(jd1 - _MJD_ZERO + jd2)
+    utc = jd1 - (_MJD_ZERO + mjd) + jd2
     return (mjd, utc)
 
 
@@ -295,17 +334,42 @@ def _warn_outside(table: IERS_A, jd1: f64, jd2: f64) -> None:
 def _interpolate(
     table: IERS_A, jd1: f64, jd2: f64, values: list[f64], leap: bool
 ) -> Raises[f64, IERSRangeError]:
-    """`values` at the UTC time `jd1 + jd2`, on the straight line between the days around it,
-    as AstroPy's `IERS._interpolate`; `leap` takes a whole second out of the step between the
-    two days first, as for UT1-UTC across a leap second. Outside the table, the first or last
-    day's value when `iers_degraded_accuracy` is `"ignore"` or `"warn"`, else
+    """`values` at the UTC time `jd1 + jd2`, as `_between` gives them. Outside the table, the
+    first or last day's value when `iers_degraded_accuracy` is `"ignore"` or `"warn"`, else
     `IERSRangeError`."""
+    if table.iers_degraded_accuracy != "ignore" and table.iers_degraded_accuracy != "warn":
+        mjd, utc = _mjd_utc(jd1, jd2)
+        i = _after(table.mjd, mjd)
+        if i == 0 or i == len(table.mjd):
+            raise IERSRangeError(_range_message(table, mjd + utc))
+    return _between(table, jd1, jd2, values, leap)
+
+
+def _status(table: IERS_A, jd1: f64, jd2: f64, letters: str) -> int:
+    """Where the value at the UTC time `jd1 + jd2` came from, by the source letter of the day
+    after it, as AstroPy's `ut1_utc_source` and `pm_source` read it."""
+    mjd, _ = _mjd_utc(jd1, jd2)
+    i = _after(table.mjd, mjd)
+    if i == 0:
+        return TIME_BEFORE_IERS_RANGE
+    if i == len(table.mjd):
+        return TIME_BEYOND_IERS_RANGE
+    if letters[i] == "I":
+        return FROM_IERS_A
+    if letters[i] == "P":
+        return FROM_IERS_A_PREDICTION
+    return FROM_IERS_B
+
+
+def _between(table: IERS_A, jd1: f64, jd2: f64, values: list[f64], leap: bool) -> f64:
+    """`values` at the UTC time `jd1 + jd2`, on the straight line between the days around it,
+    as AstroPy's `IERS._interpolate`, or the first or last day's outside the table; `leap` takes
+    a whole second out of the step between the two days first, as for UT1-UTC across a leap
+    second."""
     count = len(table.mjd)
     mjd, utc = _mjd_utc(jd1, jd2)
     i = _after(table.mjd, mjd)
     if i == 0 or i == count:
-        if table.iers_degraded_accuracy != "ignore" and table.iers_degraded_accuracy != "warn":
-            raise IERSRangeError(_range_message(table, mjd + utc))
         if i == 0:
             return values[0]
         return values[count - 1]

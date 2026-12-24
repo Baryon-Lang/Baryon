@@ -88,6 +88,33 @@ fn a_program_compiles_to_the_same_text_every_time() {
     assert_eq!(build(), build());
 }
 
+/// A release build is one module whose functions are private, so LLVM can fit each to its calls
+/// (roadmap 2.25). The C runtime calls `main`, and a function that calls itself keeps the
+/// linkage that stops `clang` 15 to 17 from judging its body.
+#[test]
+fn a_release_build_keeps_its_functions_private() {
+    let program = "def twice(n: int) -> int:\n    return 2 * n\n\n\n\
+                   def down(n: int) -> int:\n    return 0 if n < 1 else down(n - 1)\n\n\n\
+                   def main():\n    print(twice(3), down(3))\n";
+    let mut session = Session::new();
+    session.add_file("main.byn", program).unwrap();
+    let module = session.compile(None, Profile::Release).unwrap();
+    let definitions: Vec<&str> = module
+        .lines()
+        .filter(|line| line.starts_with("define "))
+        .map(|line| line.split('(').next().unwrap())
+        .collect();
+    assert_eq!(
+        definitions,
+        [
+            "define internal i64 @main.twice",
+            "define weak_odr hidden i64 @main.down",
+            "define internal void @main.main",
+            "define i32 @main",
+        ]
+    );
+}
+
 #[test]
 fn diagnostics_render_from_the_database() {
     let mut session = Session::new();
@@ -309,4 +336,33 @@ fn typed_bodies_record_what_lowering_reads() {
         .find(|(key, _)| node(key) == "z")
         .map(|(_, &ty)| show(ty));
     assert_eq!(z.as_deref(), Some("f64"));
+}
+
+/// Most functions of a small program are the library's, found by following its calls. Every core
+/// takes part in making them, and which one finishes first may not show.
+#[test]
+fn library_functions_have_the_same_text_every_time() {
+    let compiled = || {
+        let mut session = Session::new();
+        let program = "\
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    m31 = SkyCoord(10.684 * u.deg, 41.269 * u.deg)
+    print(m31.galactic.l)
+";
+        session.add_file("main.byn", program).unwrap();
+        let modules = session.compile_parts(Some("/sim"), Profile::Debug, 4);
+        modules.unwrap()
+    };
+    let first = compiled();
+    let functions: usize = (first.iter())
+        .map(|module| module.matches("\ndefine ").count())
+        .sum();
+    assert!(functions > 100, "{functions}");
+    for _ in 0..3 {
+        assert_eq!(compiled(), first);
+    }
 }

@@ -1,0 +1,71 @@
+from collections import Counter, defaultdict
+
+
+def sizes(a: list[int], b: list[int], c: list[int]) -> list[int]:
+    return [len(a), len(b), len(c)]
+
+
+def many():
+    """New keys while others are read in the same statement, which grows the table."""
+    d: defaultdict[int, list[int]] = defaultdict(list)
+    for i in range(8):
+        print(sizes(d[3 * i], d[3 * i + 1], d[3 * i + 2]))
+        d[3 * i].append(len(d))
+        x = len(d[1000 + i] if i % 2 == 0 else d[2000 + i])
+        print(x, len(d), d[3 * i] + d[5000 + i])
+        d[3 * i][0] += 5
+    print(sum(len(v) for v in d.values()))
+    e: defaultdict[str, defaultdict[str, int]] = defaultdict(lambda: defaultdict(int))
+    e["a"]["b"] += 1
+    e["a"]["c"] += 2
+    e["b"]["c"] += 2
+    for k, v in e.items():
+        print(k, dict(v))
+
+
+def written():
+    places = defaultdict[str, list[tuple[int, int]]](list)
+    places["a"].append((1, 2))
+    places["a"].append((3, 4))
+    count = defaultdict[int, int](int)
+    count[7] += 2
+    firsts: defaultdict[str, set[str]] = defaultdict(set)
+    for w in ["apple", "avocado", "apple"]:
+        firsts[w[0]].add(w.copy())
+    sevens = defaultdict[str, int](lambda: 7)
+    sets = defaultdict[int, set[int]](set)
+    sets[1].add(2)
+    b = len(firsts["b"])
+    print(dict(places), dict(count), len(firsts["a"]), b, sevens["x"], dict(sets))
+
+
+def main():
+    words = ["apple", "avocado", "bean", "beet", "carrot"]
+    groups: defaultdict[str, list[str]] = defaultdict(list)
+    for w in words:
+        groups[w[0]].append(w.copy())
+    for letter, found in groups.items():
+        print(letter, found)
+    print(dict(groups), len(groups), "z" in groups, groups["a"], groups["q"], len(groups))
+    counts: defaultdict[str, int] = defaultdict(int)
+    for w in words:
+        counts[w[0]] += 1
+        counts["all"] += len(w)
+    print(dict(counts), sorted(counts.items(), key=lambda p: -p[1]), counts["a"] + counts["zz"])
+    total: defaultdict[int, float] = defaultdict(float)
+    total[3] += 1.5
+    total[3] += 1.5
+    five: defaultdict[int, int] = defaultdict(lambda: 5)
+    five[1] += 1
+    print(dict(total), dict(five), five[2], sum(five.values()), max(five.keys()))
+    nested: defaultdict[str, dict[str, int]] = defaultdict(dict)
+    nested["x"]["y"] = 3
+    nested["x"]["z"] = 4
+    del groups["a"]
+    print(dict(nested), [k for k in groups], groups.get("b"), groups.get("nope"))
+    c = Counter(words)
+    for word, n in c.items():
+        print(word, n)
+    print(max(c.values()), dict(c))
+    many()
+    written()

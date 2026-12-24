@@ -205,38 +205,38 @@ const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(CubicSpline(Array([0.0, 2.0, 1.0]), Array([1.0, 2.0, 3.0]))(0.5))",
         "panic: assertion failed: `x` must be strictly increasing sequence.\n  \
-         --> <std>/interpolate_cubic.byn:87:9\n",
+         --> <std>/interpolate_cubic.byn:93:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0]), Array([1.0]))(0.5))",
         "panic: assertion failed: `x` must contain at least 2 elements.\n  \
-         --> <std>/interpolate_cubic.byn:80:5\n",
+         --> <std>/interpolate_cubic.byn:86:5\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0, 3.0]))(0.5))",
         "panic: assertion failed: The length of `y` along `axis`=0 doesn't match the \
          length of `x`\n  \
-         --> <std>/interpolate_cubic.byn:81:5\n",
+         --> <std>/interpolate_cubic.byn:87:5\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, nan]))(0.5))",
         "panic: assertion failed: `y` must contain only finite values.\n  \
-         --> <std>/interpolate_cubic.byn:85:9\n",
+         --> <std>/interpolate_cubic.byn:91:9\n",
     ),
     (
         "print(PPoly(Array.zeros((4, 3)), Array([0.0, 1.0, 2.0]))(0.5))",
         "panic: assertion failed: number of coefficients != len(x)-1\n  \
-         --> <std>/interpolate_ppoly.byn:47:9\n",
+         --> <std>/interpolate_ppoly.byn:48:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0]))(0.5, -1))",
         "panic: assertion failed: Order of derivative cannot be negative\n  \
-         --> <std>/interpolate_ppoly.byn:63:9\n",
+         --> <std>/interpolate_ppoly.byn:64:9\n",
     ),
     (
         "print(Akima1DInterpolator(Array([0.0, 1.0]), Array([1.0, 2.0]), method=\"cubic\")(0.5))",
         "panic: assertion failed: `method`=cubic is unsupported.\n  \
-         --> <std>/interpolate_hermite.byn:82:9\n",
+         --> <std>/interpolate_hermite.byn:88:9\n",
     ),
     // Finite points whose slopes overflow, which gave NaN (roadmap 1.9.1393, issue #2036).
     (
@@ -260,7 +260,7 @@ const BAD_INPUT: [(&str, &str); 13] = [
 
 /// The panic of an interpolator one of whose slopes is not finite, with `SciPy`'s message.
 const NOT_FINITE: &str = "panic: assertion failed: `dydx` must contain \
-     only finite values.\n  --> <std>/interpolate_cubic.byn:282:5\n";
+     only finite values.\n  --> <std>/interpolate_cubic.byn:288:5\n";
 
 /// Each line of [`BAD_INPUT`] stops its program with status 101 and its report.
 #[test]

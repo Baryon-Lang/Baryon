@@ -7,13 +7,12 @@
 //! panics, since a drop cannot raise:
 //!
 //! ```text
-//! error: OSError(kind=ErrorKind.PERMISSION, errno=13, ...)
+//! error: OSError: [Errno 13] Permission denied: 'log.gz'
 //! panic: `GzipFile.__del__` raised the error above when its value was dropped
 //! ```
 
 use crate::function::Function;
 use crate::panic::Failure;
-use crate::print::STDERR;
 use crate::ty::Repr;
 use crate::{Module, Unsupported};
 use types::{Nominal, Type, TypeKind};
@@ -136,9 +135,7 @@ impl<'db> Function<'_, '_, 'db> {
             let value = self
                 .load(&payload, error_type)?
                 .ok_or_else(|| Unsupported::new("printing an error with no value"))?;
-            self.print_text(STDERR, b"error: ");
-            self.print_value(STDERR, &value, error_type, crate::print::Form::Repr)?;
-            self.print_text(STDERR, b"\n");
+            self.print_report(&value, error_type)?;
             self.line(&format!("br label %{failure}"));
         }
         self.line_label(&done);

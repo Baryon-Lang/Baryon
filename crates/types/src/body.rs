@@ -88,6 +88,11 @@ pub struct TypedBody<'db> {
     /// is moved or left alone by what the whole expression is used for; lowering lends the branch
     /// that runs in place, so its owner frees it, once (roadmap 1.7.53).
     pub lent_conditionals: BTreeSet<Key>,
+    /// Each list, tuple or dict display that is a row of cells for one of the library's `csv`
+    /// writers, `writer.writerow([name, 1.5])`. Its type is `list[str]` or `dict[str, str]`
+    /// while its items keep their own types: each is only read, and lowering puts its text in the
+    /// row, with `None` as an empty cell (roadmap 1.7.110).
+    pub cell_rows: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
     /// Whether the function takes its caller's place in the source as a hidden argument after
@@ -153,6 +158,12 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn lends_in_place(&self, node: NodeId) -> bool {
         self.lent_conditionals.contains(&Key(node))
+    }
+
+    /// Whether the display `node` is a row of cells (see [`cell_rows`](Self::cell_rows)).
+    #[must_use]
+    pub fn is_cell_row(&self, node: NodeId) -> bool {
+        self.cell_rows.contains(&Key(node))
     }
 }
 

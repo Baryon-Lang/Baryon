@@ -63,6 +63,33 @@ fn distributions_match_scipy() -> io::Result<()> {
     )
 }
 
+/// `ppf` and `isf` of the two discrete distributions end past 2**53, where whole numbers are more
+/// than 1 apart, and give NaN for an infinite mean. `SciPy` gives NaN for the first line's first
+/// two numbers and the second line's; Baryon finds them.
+#[test]
+fn discrete_inverses_end_for_huge_parameters() -> io::Result<()> {
+    matches_scipy(
+        "huge-discrete",
+        r"
+from math import inf
+
+from stats import binom, poisson
+
+
+def main():
+    print(poisson.ppf(0.5, 1.0e17), poisson.isf(0.5, 1.0e17), poisson.ppf(0.999, 1.0e19))
+    print(binom.ppf(0.5, 10 ** 18, 0.5), binom.isf(0.5, 10 ** 18, 0.5))
+    print(poisson.ppf(0.5, inf), poisson.isf(0.5, inf), poisson.ppf(0.0, inf))
+    print(poisson.ppf(1.0, inf), poisson.isf(0.999, 1.0e12), binom.ppf(0.25, 2 ** 60, 0.5))
+",
+        "1e+17 1e+17 1.0000000009772171e+19\n\
+         5e+17 5e+17\n\
+         nan nan -1.0\n\
+         inf 999996909769.0 5.764607519413095e+17\n",
+        1e-12,
+    )
+}
+
 /// Tests of one, two and paired samples, correlations, lines, tables of counts and the shape of a
 /// sample, with ties and equal values among them.
 #[test]
@@ -250,6 +277,19 @@ fn gradient_methods_match_scipy() -> io::Result<()> {
         include_str!("../fixtures/scipy/gradients.byn"),
         include_str!("../fixtures/scipy/gradients.txt"),
         1e-11,
+    )
+}
+
+/// `stats.histogram` with a number of bins or their edges, `range=`, `density=` and `weights=`, and
+/// `integrate.trapezoid` along each axis of a matrix. Weights over edges differ from `NumPy`'s in
+/// the last digits, since it takes them from a running sum.
+#[test]
+fn histograms_and_matrix_integrals_match_numpy() -> io::Result<()> {
+    matches_scipy(
+        "histograms",
+        include_str!("../fixtures/scipy/histograms.byn"),
+        include_str!("../fixtures/scipy/histograms.txt"),
+        1e-13,
     )
 }
 
@@ -508,5 +548,17 @@ fn more_functions_match_scipy() -> io::Result<()> {
         include_str!("../fixtures/scipy/more_functions.byn"),
         include_str!("../fixtures/scipy/more_functions.txt"),
         1e-11,
+    )
+}
+
+/// Functions of `special` given arrays, numbers and arrays mixed, matrices and complex arrays,
+/// those with a real and a complex form among them.
+#[test]
+fn special_functions_take_arrays() -> io::Result<()> {
+    matches_scipy(
+        "special-arrays",
+        include_str!("../fixtures/scipy/special_arrays.byn"),
+        include_str!("../fixtures/scipy/special_arrays.txt"),
+        1e-7,
     )
 }

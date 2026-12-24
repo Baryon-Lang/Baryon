@@ -1,0 +1,80 @@
+7.3 arcmin <Angle 7.3 arcmin> 0.12166666666666666 0.00811111111111111 0.0021234839232597675 7.3 438.0
+0d07m18s 7.3 arcmin 7.300 arcmin
+7.3 +7.3 arcmin 438 arcsec
+67.3 arcmin 7.25 arcmin 14.6 arcmin -7.3 arcmin 7.30 arcmin
+90 arcmin -7.5 arcmin [60 arcmin 120 arcmin]
+21592.7 arcmin -1.25 arcmin [21592.7 arcmin 9 arcmin]
+[1.5 arcmin 2.5 arcmin] <Angle [1.5, 2.5] arcmin> 29.2 7.0
+7.3 arcmin True True
+7.3 arcsec <Angle 7.3 arcsec> 0.0020277777777777777 0.0001351851851851852 3.539139872099613e-05 0.12166666666666666 7.3
+0d00m07.3s 7.3 arcsec 7.300 arcsec
+7.3 +7.3 arcsec 7.3 arcsec
+3607.3 arcsec 4.3 arcsec 14.6 arcsec -7.3 arcsec 7.30 arcsec
+5400 arcsec -7.5 arcsec [3600 arcsec 7200 arcsec]
+1.29599e+06 arcsec -1.25 arcsec [1.29599e+06 arcsec 9 arcsec]
+[1.5 arcsec 2.5 arcsec] <Angle [1.5, 2.5] arcsec> 0.48666666666666675 0.0
+7.3 arcsec True True
+7.3 mas <Angle 7.3 mas> 2.027777777777778e-06 1.351851851851852e-07 3.539139872099613e-08 0.00012166666666666667 0.0073
+0d00m00.0073s 7.3 mas 7.300 mas
+7.3 +7.3 mas 0.0073 arcsec
+3.60001e+06 mas -2992.7 mas 14.6 mas -7.3 mas 7.30 mas
+5.4e+06 mas -7.5 mas [3.6e+06 mas 7.2e+06 mas]
+1.296e+09 mas -1.25 mas [1.296e+09 mas 9 mas]
+[1.5 mas 2.5 mas] <Angle [1.5, 2.5] mas> 0.0004866666666666668 0.0
+7.3 mas True True
+7.3 uas <Angle 7.3 uas> 2.0277777777777775e-09 1.351851851851852e-10 3.539139872099613e-11 1.2166666666666666e-07 7.2999999999999996e-06
+0d00m00.0000073s 7.3 uas 7.300 uas
+7.3 +7.3 uas 7.3e-06 arcsec
+3.6e+09 uas -2.99999e+06 uas 14.6 uas -7.3 uas 7.30 uas
+5.4e+09 uas -7.5 uas [3.6e+09 uas 7.2e+09 uas]
+1.296e+12 uas -1.25 uas [1.296e+12 uas 9 uas]
+[1.5 uas 2.5 uas] <Angle [1.5, 2.5] uas> 4.866666666666667e-07 0.0
+7.3 uas True True
+7.3 arcmin <Angle 7.3 arcmin> 0.12166666666666666 0.00811111111111111 0.0021234839232597675 7.3 438.0
+0d07m18s 7.3 arcmin 7.300 arcmin
+7.3 +7.3 arcmin 438 arcsec
+67.3 arcmin 7.25 arcmin 14.6 arcmin -7.3 arcmin 7.30 arcmin
+90 arcmin -7.5 arcmin [60 arcmin 120 arcmin]
+21592.7 arcmin -1.25 arcmin [21592.7 arcmin 9 arcmin]
+[1.5 arcmin 2.5 arcmin] <Angle [1.5, 2.5] arcmin> 29.2 7.0
+7.3 arcmin True True
+7.3 arcsec <Angle 7.3 arcsec> 0.0020277777777777777 0.0001351851851851852 3.539139872099613e-05 0.12166666666666666 7.3
+0d00m07.3s 7.3 arcsec 7.300 arcsec
+7.3 +7.3 arcsec 7.3 arcsec
+3607.3 arcsec 4.3 arcsec 14.6 arcsec -7.3 arcsec 7.30 arcsec
+5400 arcsec -7.5 arcsec [3600 arcsec 7200 arcsec]
+1.29599e+06 arcsec -1.25 arcsec [1.29599e+06 arcsec 9 arcsec]
+[1.5 arcsec 2.5 arcsec] <Angle [1.5, 2.5] arcsec> 0.48666666666666675 0.0
+7.3 arcsec True True
+7.3 rad <Angle 7.3 rad> 418.25919044550096 27.883946029700066 7.3 25095.551426730057 1505733.0856038034
+418d15m33.0856038s 7.3 rad 7.300 rad
+7.3 +7.3 rad 1.50573e+06 arcsec
+7.31745 rad 7.29999 rad 14.6 rad -7.3 rad 7.30 rad
+0.0261799 rad -7.5 rad [0.0174533 rad 0.0349066 rad]
+5.26637 rad -1.25 rad [5.26637 rad 2.71681 rad]
+[1.5 rad 2.5 rad] <Angle [1.5, 2.5] rad> 2.205706920238697 15.0
+-5.26637 rad False True
+7h18m00s <Angle 7.3 hourangle> 109.49999999999999 7.3 1.9111355309337907 6570.0 394199.99999999994
+109d30m00s 7:18:00 7h18m00.000s
+7.3 +7h18m00s 394200 arcsec
+7h22m00s 7h17m59.8s 14h36m00s -7h18m00s 7.30 hourangle
+0h06m00s -7h30m00s [0h04m00s 0h08m00s]
+16h42m00s -1h15m00s [16h42m00s 9h00m00s]
+[1h30m00s 2h30m00s] <Angle [1.5, 2.5] hourangle> 59.99999999999936 29.0
+-16h42m00s False True
+5 arcmin <Angle 5. arcmin>
+5 arcsec <Angle 5. arcsec>
+30 arcmin <Angle 30. arcmin>
+2.5 arcsec <Angle 2.5 arcsec>
+7 mas <Angle 7. mas>
+3 uas <Angle 3. uas>
+-5 arcmin <Angle -5. arcmin>
+1d30m00s <Angle 1.5 deg>
+30 arcmin 30 arcsec 30 mas 3 uas
+[30 arcmin 1 arcmin] [30 mas 1 mas]
+30 arcmin 21570 arcmin 5.28319 rad
+[1.29597e+06 arcsec 5 arcsec]
+1d30m00s 90 arcmin
+10.0 20.0
+149.99999999999997 2.0
+20.0

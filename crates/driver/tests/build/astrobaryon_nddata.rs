@@ -27,7 +27,7 @@ fn cutouts_match_astropy() -> io::Result<()> {
 
 /// A sky position or an angle without a world coordinate system, an unknown mode, a position
 /// that is not finite, no overlap and a partial one in `"strict"` mode raise `AstroPy`'s
-/// messages.
+/// errors with its messages, from each function that places one array on another.
 #[test]
 fn bad_cutouts_raise_astropy_s_errors() -> io::Result<()> {
     prints(
@@ -37,9 +37,12 @@ fn bad_cutouts_raise_astropy_s_errors() -> io::Result<()> {
          wcs must be input if any element of size has angular units\n\
          Valid modes are 'partial', 'trim', and 'strict'.\n\
          Input position contains invalid values (NaNs or infs).\n\
-         Arrays do not overlap.\n\
-         Arrays overlap only partially.\n\
-         Mode can be only \"partial\", \"trim\", or \"strict\".\n",
+         NoOverlapError: Arrays do not overlap.\n\
+         PartialOverlapError: Arrays overlap only partially.\n\
+         Mode can be only \"partial\", \"trim\", or \"strict\".\n\
+         NoOverlapError: Arrays do not overlap.\n\
+         PartialOverlapError: Arrays overlap only partially.\n\
+         NoOverlapError: Arrays do not overlap.\n",
     )
 }
 
@@ -64,6 +67,28 @@ fn the_nddata_page_s_container_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(2).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     let directory = package("astrobaryon-nddata-containers", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), shown);
+    Ok(())
+}
+
+/// The reference page's example of `header` and `to_hdu` runs and prints the output the page
+/// shows. It writes `night.fits`, so it runs in its own package.
+#[test]
+fn the_nddata_page_s_hdu_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
+    let section = page.split("### The header and the HDUs").nth(1);
+    let block = section.unwrap_or_default().split("```python\n").nth(1);
+    let (program, after) = block
+        .unwrap_or_default()
+        .split_once("```")
+        .unwrap_or_default();
+    let shown = after.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    let directory = package("astrobaryon-nddata-hdus", &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -162,6 +187,27 @@ fn ccd_files_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// `CCDData.to_hdu` gives the HDUs `AstroPy` 8.0.3 gives, each file the same to the byte, with the
+/// parts left out or named otherwise, the uncertainty's kind in another card and the image as an
+/// extension; and `header`, `size`, `ndim`, `write` and `read` with those names, and `read` of an
+/// HDU by its name, give what `AstroPy`'s do (roadmap 4.2.19.30).
+#[test]
+fn ccd_hdus_match_astropy() -> io::Result<()> {
+    let files = [
+        "written_1.fits",
+        "written_2.fits",
+        "written_3.fits",
+        "read_1.fits",
+        "read_3.fits",
+        "read_6.fits",
+        "read_7.fits",
+        "read_9.fits",
+    ];
+    let (printed, _) = run_with("ccd_hdus.byn", &files)?;
+    assert_eq!(printed, include_str!("../fixtures/nddata/ccd_hdus.txt"));
+    Ok(())
+}
+
 /// `CCDData.add`, `subtract`, `multiply` and `divide` give `AstroPy`'s unit, mask, pixels and
 /// uncertainty to the bit in 400 random cases: the three kinds of uncertainty, one or none of
 /// them, correlations, plain arrays and numbers, repeated rows and columns, and the pairs of
@@ -224,7 +270,7 @@ fn the_nddata_page_s_arithmetic_example_runs() -> io::Result<()> {
 
 /// Sizes and positions `AstroPy` refuses or cuts to nothing.
 const EDGES: &str = "\
-from astrobaryon.nddata import Cutout2D
+from astrobaryon.nddata import Cutout2D, NoOverlapError, PartialOverlapError
 from math import inf, nan
 
 
@@ -234,6 +280,10 @@ def shown(position: tuple[f64, f64], size: tuple[f64, f64], mode: str) -> None:
         cutout = Cutout2D(image, position, size, mode=mode)
         print(cutout.shape, cutout.bbox_original, cutout.input_position_cutout)
     except ValueError as error:
+        print(error.message)
+    except NoOverlapError as error:
+        print(error.message)
+    except PartialOverlapError as error:
         print(error.message)
 
 
@@ -265,11 +315,15 @@ fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
 }
 
 /// `CCDData.read` still reads the image when its world coordinate system is not built yet: `wcs`
-/// is None, and the cards stay in `meta`.
+/// is None, and the cards stay in `meta`. A TPV system with both its scales is built.
 #[test]
 fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
     let (printed, _) = run_with("unbuilt_wcs.byn", &[])?;
-    assert_eq!(printed, "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n");
+    assert_eq!(
+        printed,
+        "RA---TPV 0.01 6.0 True\nFalse False False\n\
+         RA---TAN 0.01 6.0 True\nFalse False False\n"
+    );
     Ok(())
 }
 

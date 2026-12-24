@@ -1,7 +1,7 @@
 //! Values `SciPy` refuses are refused here too, issue #2905: a NaN or an infinity in the numbers of
-//! `linprog`, `milp` and `nnls`, and negative
-//! limits and rates of the wrong length given to `odeint`. A comparison with NaN is
-//! never true, so a program that took one passed over that limit and reported success.
+//! `linprog`, `milp` and `nnls`, and negative limits and rates of the wrong length given to
+//! `odeint`. A comparison with NaN is never true, so a program that took one passed over that limit
+//! and reported success.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;

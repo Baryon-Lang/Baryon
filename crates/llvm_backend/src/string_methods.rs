@@ -1,7 +1,7 @@
 //! `str`'s methods, [`Builtin::Text`](mir::Builtin::Text) (roadmap 1.13.12): each a call of the
 //! runtime function that does the work, `baryon_rt_str_take`, `baryon_rt_str_split` and so on.
 //!
-//! A `str` argument passes as its byte pointer and byte count, the flag of decision 0022 masked
+//! A `str` argument passes as its byte pointer and byte count, the flags of decision 0022 masked
 //! off; a position passes as an `i64`; a `list[str]` passes as its element pointer and length.
 //! A new `str` comes back as `{ ptr, i64 }` with the flag clear, so the destination owns it. A
 //! new `list[str]` is written by the runtime straight into the destination's header, which has
@@ -59,6 +59,7 @@ impl<'db> Function<'_, '_, 'db> {
         let (symbol, returns, values) = match method {
             TextMethod::Take => {
                 shape(4)?;
+                self.take_plain(arguments, destination, target)?;
                 let mut values = vec![self.text_value(&arguments[0])?];
                 for argument in &arguments[1..] {
                     let Argument::Owned(operand) = argument else {
@@ -134,7 +135,8 @@ impl<'db> Function<'_, '_, 'db> {
                 };
                 (symbol, returns, self.text_values(arguments)?)
             }
-            TextMethod::ParseInt
+            TextMethod::Append
+            | TextMethod::ParseInt
             | TextMethod::ParseFloat
             | TextMethod::Decode
             | TextMethod::Index

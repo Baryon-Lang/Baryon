@@ -47,6 +47,11 @@ sequence, so reading the arguments never fails.
 open, and everything written to a [file](#text-files) still open, then ends the program at once. Other statuses already have a meaning: 1 is an error that
 reached the end of `main`, and 101 is a [panic](errors.md#panics).
 
+- `sys.exit(message)`, with a `str`, writes the message to standard error as a line and ends with
+  status 1, as in Python: `sys.exit(f"no such file: {path}")`.
+- It ends its path as `return` does. After `if value is None: sys.exit(1)` the value is not `None`,
+  after `except OSError: sys.exit("cannot read it")` the names the `try` body gave are there, and a
+  function whose last statement it is needs no `return` after it.
 - A status outside 0 to 255 panics: `` `sys.exit` status 256 is outside 0 to 255 ``.
 - `sys.exit` cannot run inside a `prange` loop, where other iterations may be writing the files
   it would write out. Written in the body it is a compile error; reached through a call it
@@ -131,8 +136,8 @@ def settings(error: OSError) -> str:
 Both classes are written in Baryon, in source files the compiler carries
 ([decision 0038](../decisions/0038-standard-library-in-baryon.md)), so they behave exactly like a
 program's own classes: `OSError(...)` builds one, `raise` and `except` work as for any exception,
-and one that leaves `main` is printed in Python's form, such as
-`error: OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='heat.toml')`.
+and one that leaves `main` is printed in Python's form,
+`error: OSError: [Errno 2] No such file or directory: 'heat.toml'`.
 
 ## Text files
 
@@ -202,7 +207,9 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
 - **Text is UTF-8.** `encoding="utf-8"` may be written and changes nothing; any other encoding is
   an error. Reading text that is not UTF-8 raises `OSError` with the kind `INVALID_DATA`.
 - **Line ends are universal.** Reading turns `"\r\n"` and `"\r"` into `"\n"`, as Python does.
-  Writing writes text as it is.
+  Writing writes text as it is. `open(path, newline="")` reads line ends as they are, and changes
+  nothing in writing: Python programs open a file so for the
+  [`csv` module](csv-files.md#rows-as-text-the-csv-module). No other `newline=` is built.
 - **Writes are buffered.** A file holds what is written, 64 KiB at a time, and writes it out when
   it fills, at `flush()`, at `close()`, and when the program calls `sys.exit`.
 - **A file has one owner.** Reading or writing changes the file, as `append` changes a list, so a
@@ -212,9 +219,12 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
   where the body ends. A failure to write it out then is an `OSError` raised by the `with`
   statement. A body left by `return`, `break`, `continue` or an error closes it before leaving,
   as a context manager's `__exit__` runs, so the file reads back whole after a `break` or a
-  caught error (roadmap 1.9.369). A file in `with` takes one `as` name. The block holds the
-  file: the body cannot close it, move it or assign the name, and the name cannot be used after
-  the block, since the file is closed there. Python
+  caught error (roadmap 1.9.369). A file in `with` takes one `as` name, and
+  one `with` opens several files, `with open(a) as old, open(b, "w") as new:`: they close in
+  the opposite order, those already open also when a later one cannot be opened. A later one may be
+  found from an earlier one, `with open(p) as a, open(a.readline().strip()) as b:`. The block holds
+  the file: the body cannot close it, move it or assign the name, and the name cannot be used
+  after the block, since the file is closed there. Python
   allows `f.close()` inside the block and reading `f` after it, such as `f.closed`; Baryon
   refuses both at compile time. A class of the program's own can work in `with` too: see
   [context managers](syntax.md#with-and-context-managers).
@@ -222,6 +232,10 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
   `close()` or `with` is closed then. A drop cannot raise, so a failure to write the file out
   there panics: `` could not write out `out.txt` when it was dropped: No space left on device ``.
   Use `with` or `close()` where that failure must be handled.
+
+A `File` has methods and no attributes. For Python's `f.name`, keep the path in a variable; `f.closed`
+has nothing to say, since using a closed file is a compile error. `f.read(n)` is not built: loop over
+the lines to hold less than the whole file.
 
 The modes Python has and Baryon does not are errors that say what to write instead. A `"b"` mode
 points to `Array.fromfile` and `a.tofile`, since binary data is whole arrays
@@ -295,12 +309,11 @@ removing it would change what a path through a symbolic link names. Each part gi
 CPython 3.13 gives for the same text.
 
 ```python
-import os
 from pathlib import Path
 
 
 def save(root: Path, step: int, energy: float) -> Raises[None, OSError]:
-    os.makedirs(root, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     out = root / f"step_{step}.csv"
     out.write_text(f"{energy}\n")
     print(out, out.name, out.stem, out.suffix, out.parent)
@@ -321,13 +334,46 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `path / other` | the two joined; `other` is a `Path` or a `str`, and one that starts with `/` replaces `path` |
 | `path.name`, `path.stem`, `path.suffix` | a `str` |
 | `path.parent` | a `Path` |
+| `path.with_suffix(".png")` | a `Path` with another suffix, `raw/m31.png` for `raw/m31.fits`; `""` removes it |
+| `path.with_name("m42.fits")`, `path.with_stem("m42")` | a `Path` with another name, or another name before the same suffix |
+| `path.joinpath(other)`, `path.is_absolute()` | `path / other`; whether the path starts with `/` |
+| `path.relative_to(folder)` | the `Path` from `folder` to this one, `night1/m31.fits` for `raw/night1/m31.fits` and `raw`; a `ValueError` when it does not start with `folder` |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
+| `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
+| `path.rglob(pattern)` | `path.glob("**/" + pattern)`: what matches in the directory and every one below it |
+| `path.rename(target)`, `path.replace(target)` | gives the file or directory another name, replacing a file of that name, and gives the new `Path` |
+| `path.unlink()`, `path.unlink(missing_ok=True)` | removes the file; `missing_ok` accepts one that is not there |
+| `path.touch()`, `path.touch(exist_ok=False)` | makes an empty file; `exist_ok=False` refuses one that is there |
+| `path.mkdir()`, `path.mkdir(parents=True, exist_ok=True)` | makes the directory; `parents` also makes every missing one above it, and `exist_ok` accepts a directory that is there |
 | `path.read_text()` | the file's text, a `str` |
 | `path.write_text(text)` | the number of characters written; the file is made or emptied first |
+| `path.read_bytes()`, `path.write_bytes(data)` | the whole file as an `Array[u8, 1]`, which stands where Python has `bytes`; the number of bytes written |
 | `str(path)`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
+
+`with_name`, `with_stem` and `with_suffix` make a new path from text alone: the file keeps its name
+until `path.rename` moves it. They raise a `ValueError`, with Python's message, when the result
+would not be a name: a suffix without its `.` (`with_suffix("png")`), a name that is empty or
+holds a `/`, or a path without a name, such as `/`. The function that calls them catches it or
+declares it:
+
+```python
+from pathlib import Path
+
+
+def main() -> Raises[None, ValueError]:
+    source = Path("raw/m31.fits")
+    print(source.with_suffix(".png"))
+    print(source.with_stem("m31_flat"))
+```
+
+prints `raw/m31.png` and `raw/m31_flat.fits`.
+
+`sorted(paths)` and `paths.sort()` order a list of paths part by part, as Python does, so `a/b`
+comes before `a-b`. A slice of such a list, `paths[:10]`, copies the paths it takes, as a slice of
+a list of `str`s does.
 
 The directory functions of `os` take a path as a `str` or a `Path`, as everything that takes a
 path does, `open` included:
@@ -337,13 +383,43 @@ path does, `open` included:
 | `os.listdir(path)`, `os.listdir()` | the names in the directory, `.` when left out, as a `list[str]` in the order the system gives |
 | `os.mkdir(path)` | makes one directory |
 | `os.makedirs(path)`, `os.makedirs(path, exist_ok=True)` | makes the directory and every missing one above it |
-| `os.remove(path)` | removes a file |
-| `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
+| `os.remove(path)`, `os.unlink(path)` | removes a file |
+| `os.rmdir(path)` | removes an empty directory; [`shutil.rmtree`](python-modules.md#shutil) one with files in it |
+| `os.rename(source, destination)`, `os.replace(source, destination)` | moves `source`, replacing a file at `destination`, on the same disk; [`shutil.move`](python-modules.md#shutil) goes to any |
+| `os.walk(top)`, `os.walk(top, topdown=False)` | [every folder below `top`](#walking-through-folders) |
 | `os.getcwd()` | the directory the program runs in, a `str` |
-| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names |
 
-`os.path.getsize` is the only function of `os.path` so far: a `Path` answers what the others
-do, as `path.exists()`, `path.name` and `path.parent`.
+### `os.path`
+
+`import os` brings `os.path`, whose functions answer what a `Path` does, for programs written with
+them. Each takes a `str` or a `Path`, and a part of a path is a new `str`:
+
+```python
+import os
+
+folder = "runs"
+file = os.path.join(folder, "night-3.csv")      # runs/night-3.csv
+if os.path.exists(file):
+    print(os.path.getsize(file))
+name, extension = os.path.splitext(os.path.basename(file))
+print(name, extension)                          # night-3 .csv
+```
+
+| Python | What it gives |
+| --- | --- |
+| `os.path.join(path, name)`, up to four parts | the parts with `/` between them; a part that starts with `/` replaces what came before |
+| `os.path.split(path)` | `(dirname, basename)` |
+| `os.path.basename(path)`, `os.path.dirname(path)` | what comes after the last `/`, and before it |
+| `os.path.splitext(path)` | the path without its extension, and the extension with its dot |
+| `os.path.normpath(path)` | the path with `.`, a doubled `/` and `name/..` taken out |
+| `os.path.abspath(path)` | the path from the root, starting at the directory the program runs in; it can fail with `OSError` |
+| `os.path.isabs(path)` | whether the path starts with `/` |
+| `os.path.expanduser(path)` | the path with a `~` at its start replaced by `HOME` |
+| `os.path.exists(path)`, `os.path.isfile(path)`, `os.path.isdir(path)` | a `bool`, following symbolic links |
+| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names; it can fail with `OSError` |
+
+`~ada`, another user's home directory, is left as it is, and so is `~` when `HOME` is not set.
+Another function of `os.path`, such as `realpath` or `getmtime`, is a compile error that names it.
 
 Everything that reads or changes the file system but `exists`, `is_file` and `is_dir` can fail,
 with an `OSError` that carries Python's `errno`, text and file name:
@@ -351,11 +427,75 @@ with an `OSError` that carries Python's `errno`, text and file name:
 `File exists`, `runs`. A directory entry whose name is not UTF-8 is an `OSError` of the kind
 `INVALID_DATA` naming the directory, since a program could not open that name again.
 
-Three things differ from Python. `iterdir()` gives a list rather than an iterator, so `len` works
+Four things differ from Python. `touch()` leaves a file that is there as it is, where Python sets its
+time to now. `iterdir()` gives a list rather than an iterator, so `len` works
 on it. A `Path` inside a list, a tuple, a `dict` or a struct cannot be printed yet, where Python
 shows `PosixPath('runs')`: print each path on its own, or keep `str(path)`. Paths compare with
-`==` and `!=` only; Python orders them part by part, which is not built. A part cannot be
-assigned, `path.name = "x"`, as in Python: make a new path, `path.parent / "x"`.
+`==` and `!=` only; `<` between two, which Python has, is not built, though a list of them sorts. A
+part cannot be assigned, `path.name = "x"`, as in Python: make a new path, `path.parent / "x"`.
+
+### Walking through folders
+
+`os.walk(top)` gives every folder from `top` down, each as its path, the names of the folders in it
+and the names of its files:
+
+```python
+import os
+
+
+def main() -> Raises[None, OSError]:
+    total = 0
+    for folder, folders, files in os.walk("raw"):
+        print(folder, len(files))
+        for name in files:
+            total += os.path.getsize(os.path.join(folder, name))
+    print(total)
+```
+
+A folder comes before those in it, or after them with `topdown=False`. A link to a folder is listed
+and not followed. A folder that cannot be read counts as empty, as in Python, and a name that is not
+UTF-8 is an `OSError`. Names and folders come in alphabetical order, where Python gives them as the
+file system does. The whole tree is read before the loop starts, so taking a name out of `folders`,
+which in Python keeps the walk out of that folder, is a compile error: skip the folder in the loop.
+
+### Finding files by a pattern
+
+`path.glob(pattern)` gives every file and directory below `path` whose path from there matches.
+Most programs that work through a folder of images start with it:
+
+```python
+from pathlib import Path
+
+
+def main() -> Raises[None, OSError]:
+    out = Path("calibrated")
+    out.mkdir(parents=True, exist_ok=True)
+    for path in Path("raw").glob("*.fits"):
+        print(path, "goes to", out / path.name)
+```
+
+| In a pattern | What it matches |
+| --- | --- |
+| `*` | any characters of one name, none included, and a `.` at its start too |
+| `?` | any one character |
+| `[abc]`, `[a-z]`, `[!0-9]` | one character of those, of that range, or of any other |
+| `**` as a whole part, `**/*.fits` | any number of directories, none included; symbolic links to directories are not followed |
+| `/` at the end, `*/` | only directories |
+
+What matches is what Python 3.13 matches, with two differences:
+
+- **The paths are sorted**, part by part as `sorted(paths)` sorts them, and each is given once.
+  Python gives them in the order the system lists files in, which differs from one machine to the
+  next, and gives a path twice when a pattern such as `**/a/**/b` reaches it two ways. Sorted, a
+  program that stacks images gives the same result on every machine. A program that writes
+  `sorted(path.glob("*.fits"))`, as it should in Python, does the same in both.
+- **It is a list** rather than an iterator, as from `iterdir()`, so `len(path.glob("*.fits"))` works
+  where the error is caught or passed on.
+
+A directory that is missing or cannot be read holds nothing, as in Python, so a misspelt folder
+gives an empty list, not an error. `glob` raises an `OSError` only when a path that matches is not
+UTF-8. An empty pattern, or one that starts with `/`, stops the program. The search reads each
+directory it reaches, and `**` reaches every one below.
 
 ## Running a program
 
@@ -441,13 +581,14 @@ elements, so a file cut short is never taken for a whole grid. In Python,
   the array is made, since it has no length to ask for.
 
 NumPy's text mode, `sep=`, is not in Baryon: an array file is binary, and text is read with
-[`open`](#text-files) and the `str` methods. `tofile` does not write to an open `File`, and the
-`.npy` format, which records the shape and the type, is not built yet (roadmap idea I.39).
+[`open`](#text-files) and the `str` methods. `tofile` does not write to an open `File`. The
+`.npy` format, which records the shape and the type, is [`Array.save` and
+`Array.load`](data-files.md#npy-files).
 
 ## What is not built yet
 
 Every part of decision 0036 now builds. A name the decision leaves for later is reported by
 name: `` `sys.path` is not in Baryon yet ``. Idea I.39 lists what comes later,
 `subprocess.run(check=True)` and a keyword of `subprocess.run` given a value that may be `None`
-among them. The rest of `os` and `pathlib`, such as `os.chdir`, `Path.unlink` and `Path.glob`,
+among them. The rest of `os` and `pathlib`, such as `os.chdir` and `Path.stat`,
 is not part of decision 0036 and is reported the same way.

@@ -1,0 +1,324 @@
+"""Internal file of the image library (roadmap 4.8.15.2 and 4.8.60): text set in a font, and
+the pixels it covers on a picture. `images.fonts` makes paths of the first, and `Image.text` draws
+the second. A program cannot import this file.
+
+`Image.text` puts text where Pillow does. Pillow's font library makes the space above and below the
+baseline whole pixels, rounded up, and so does this, so that the same place gives the same baseline.
+"""
+
+from math import ceil, floor, inf, isfinite, nan
+
+from images_fonts_default import default_font
+from images_fonts_file import FontFile
+from images_fonts_fill import filled, widen
+from images_fonts_lines import Placed, is_invisible, laid_out, lines_of
+from images_fonts_postscript import PostScript, postscript_curves
+from images_fonts_truetype import truetype_curves
+from images_paths_areas import inside
+from images_paths_curves import FARTHEST, Curve, Node, bounds_of, flattened
+from images_paths_strokes import Cap, Join, Pen, outlines
+
+_AWAY: Final = 0.01  # how far the lines that stand for a curve may stray from it, in pixels
+
+
+class Face(Struct):
+    """A font as it was read, at no size."""
+
+    file: FontFile
+    outlines: PostScript  # where they are in a font with PostScript ones, else all 0
+    few: bool  # whether it is the default font, where a character that it lacks is an error
+
+
+class Setting(Struct):
+    """How `Image.text` sets text, with the names of Pillow's arguments."""
+
+    anchor: str
+    spacing: f64
+    align: str
+    stroke: f64  # `stroke_width`
+
+
+class Block(Struct):
+    """Text as it lies on a picture."""
+
+    curves: list[Curve]
+    left: int  # the box around it, as `Image.crop` takes one
+    top: int
+    right: int
+    bottom: int
+
+
+class Covered(Struct):
+    """How much of each pixel text covers, for a part of a picture."""
+
+    left: int  # where the part begins
+    top: int
+    letters: Array[f32, 3]  # rows by columns by 1, from 0 to 1
+    rim: Array[f32, 3]  # the same of the letters and the stroke around them, or empty
+
+
+class TextFont(Protocol):
+    """What `Image.text` takes as a font: `images.fonts.Font`, which this file and `images` cannot
+    import, since paths need `images`."""
+
+    def cover(
+        self, text: str, at: tuple[f64, f64], size: tuple[int, int], setting: Setting
+    ) -> Raises[Covered, OSError | ValueError]:
+        """The pixels that `text` covers on a picture of `size`, width first, with its anchor at
+        `at`."""
+        ...
+
+
+class DefaultFont(Struct, TextFont):
+    """The font of text for which a program names none."""
+
+    size: f64
+
+    def cover(
+        self, text: str, at: tuple[f64, f64], size: tuple[int, int], setting: Setting
+    ) -> Raises[Covered, OSError | ValueError]:
+        """As `TextFont.cover` says."""
+        return covered(default_face(), self.size, text, at, size, setting)
+
+
+def default_face() -> Face:
+    """The font that is part of Baryon."""
+    return Face(default_font(), PostScript(0, 0, 0, 0, 0), True)
+
+
+def covered(
+    face: Face, points: f64, text: str, at: tuple[f64, f64], size: tuple[int, int],
+    setting: Setting,
+) -> Raises[Covered, OSError | ValueError]:
+    """`TextFont.cover` for text in `face`, `points` pixels large."""
+    block = block_of(face, points, text, at, setting)
+    left, top = max(block.left, 0), max(block.top, 0)
+    width = max(min(block.right, size[0]) - left, 0)
+    height = max(min(block.bottom, size[1]) - top, 0)
+    part = (height, width)
+    x: list[f64] = []
+    y: list[f64] = []
+    rim_x: list[f64] = []
+    rim_y: list[f64] = []
+    pen = Pen(2.0 * setting.stroke, Cap.ROUND, Join.ROUND, 10.0, [], 0.0)
+    for curve in block.curves:
+        line = flattened(curve, _AWAY)
+        for k in range(len(line.x)):
+            line.x[k] -= float(left)
+            line.y[k] -= float(top)
+            x.append(line.x[k])
+            y.append(line.y[k])
+        x.append(nan)
+        y.append(nan)
+        if setting.stroke > 0.0:
+            shape = outlines(line, pen, _AWAY)
+            for k in range(len(shape.x)):
+                rim_x.append(shape.x[k])
+                rim_y.append(shape.y[k])
+    letters = inside(part, x, y, False)
+    if setting.stroke == 0.0:
+        return Covered(left, top, _with_channel(letters), Array.zeros((0, 0, 0), f32))
+    rim = inside(part, rim_x, rim_y, False)
+    for row in range(height):
+        for column in range(width):
+            rim[row, column] = max(rim[row, column], letters[row, column])
+    return Covered(left, top, _with_channel(letters), _with_channel(rim))
+
+
+def _with_channel(mask: Array[f32, 2]) -> Array[f32, 3]:
+    """`mask` as the samples of a grey picture."""
+    out: Array[f32, 3] = Array.zeros((mask.shape[0], mask.shape[1], 1), f32)
+    out[:, :, 0] = mask
+    return out
+
+
+def block_of(
+    face: Face, size: f64, text: str, at: tuple[f64, f64], setting: Setting
+) -> Raises[Block, OSError | ValueError]:
+    """`text` in `face`, `size` pixels large, with its anchor at `at`, and the box around it: from
+    where the pen starts to where it stops, and as high as the letters are."""
+    check_size(size)
+    _check_setting(at, setting)
+    count = len(lines_of(text))
+    if setting.anchor[1] in "tb" and count > 1:
+        raise ValueError("anchor not supported for multiline text")
+    lines, longest = set_lines(face, size, text, None, setting.align)
+    scale = size / face.file.units
+    width = float(floor(longest * scale + 0.5))
+    above, below = _whole(face.file.ascent * scale), _whole(face.file.descent * scale)
+    step = above + 2.0 * setting.stroke + setting.spacing
+    curves: list[Curve] = []
+    left, top, right, bottom = 0.0, inf, width, -inf
+    for i, line in enumerate(lines):
+        for letter in line:
+            pen = (letter.x * scale, float(i) * step - letter.y * scale)
+            for curve in outline_of(face, letter.glyph):
+                placed = set_down(curve, scale, pen, (1.0, 0.0))
+                box = bounds_of(placed)
+                left, top = min(left, box[0]), min(top, box[1])
+                right, bottom = max(right, box[2]), max(bottom, box[3])
+                curves.append(placed)
+    if top > bottom:
+        top, bottom = 0.0, 0.0
+    x, y = at
+    stroke = setting.stroke
+    if len(text) == 0:
+        return Block(
+            [], floor(x - stroke), floor(y - stroke), ceil(x + stroke), ceil(y + stroke)
+        )
+    if setting.anchor[0] == "m":
+        x -= float(floor(longest * scale / 2.0 + 0.5))
+    elif setting.anchor[0] == "r":
+        x -= width
+    rest = float(count - 1) * step
+    y += _baseline(setting.anchor, (above, below), (top, bottom), rest)
+    moved: list[Curve] = []
+    for curve in curves:
+        moved.append(_shifted(curve, x, y))
+    return Block(
+        moved, floor(x + left - stroke), floor(y + top - stroke), ceil(x + right + stroke),
+        ceil(y + bottom + stroke),
+    )
+
+
+def _shifted(curve: Curve, x: f64, y: f64) -> Curve:
+    """`curve` moved `x` pixels to the right and `y` down."""
+    nodes: list[Node] = []
+    for node in curve.nodes:
+        nodes.append(Node(
+            (node.point[0] + x, node.point[1] + y),
+            (node.before[0] + x, node.before[1] + y),
+            (node.after[0] + x, node.after[1] + y),
+        ))
+    return Curve(nodes, curve.closed)
+
+
+def _baseline(
+    anchor: str, reach: tuple[f64, f64], ink: tuple[f64, f64], rest: f64
+) -> f64:
+    """How far the first baseline lies below the place that `anchor` names. A line has `reach`
+    above and below its baseline and its letters lie from `ink[0]` to `ink[1]`; `rest` is from the
+    first baseline to the last."""
+    if anchor[1] == "a":
+        return reach[0]
+    if anchor[1] == "m":
+        return float(floor((reach[0] - reach[1]) / 2.0 + 0.5)) - rest / 2.0
+    if anchor[1] == "d":
+        return -reach[1] - rest
+    if anchor[1] == "t":
+        return float(floor(0.5 - ink[0]))
+    if anchor[1] == "b":
+        return -float(floor(ink[1] + 0.5))
+    return 0.0
+
+
+def _whole(reach: f64) -> f64:
+    """`reach` rounded up to whole pixels, after 64ths of one, in which font libraries count."""
+    return float(ceil(float(floor(reach * 64.0 + 0.5)) / 64.0))
+
+
+def _check_setting(at: tuple[f64, f64], setting: Setting) -> Raises[None, ValueError]:
+    """`ValueError` for a place, an anchor or a number that `Image.text` cannot use."""
+    if not (abs(at[0]) <= FARTHEST and abs(at[1]) <= FARTHEST):
+        raise ValueError("text must stay within 1e9 pixels of the corner")
+    if len(setting.anchor) != 2:
+        raise ValueError("anchor must be a 2 character string")
+    if setting.anchor[0] not in "lmr" or setting.anchor[1] not in "asmdtb":
+        raise ValueError(f"bad anchor specified: {setting.anchor}")
+    if setting.align == "justify":
+        raise ValueError("align must be left, center or right, not justify")
+    if not (abs(setting.spacing) <= FARTHEST):
+        raise ValueError("spacing must be finite")
+    if not (setting.stroke >= 0.0 and setting.stroke <= FARTHEST):
+        raise ValueError(f"stroke_width must be 0 or more, not {setting.stroke}")
+
+
+def set_lines(
+    face: Face, size: f64, text: str, width: f64 | None, align: str
+) -> Raises[tuple[list[list[Placed]], f64], OSError | ValueError]:
+    """The glyphs of each line of `text`, broken and aligned as `Font.path` says, and the length of
+    the longest line, in the units of the font."""
+    if align not in ["left", "center", "right", "justify"]:
+        raise ValueError(f"align must be left, center, right or justify, not {align}")
+    whole = 0.0  # the room for a line, or 0 when there is no limit
+    if width is not None:
+        if not isfinite(width) or width <= 0.0:
+            raise ValueError(f"width must be above 0, not {width}")
+        whole = width * face.file.units / size
+    elif align == "justify":
+        raise ValueError("justify needs a width")
+    check_letters(face, text)
+    lines: list[list[Placed]] = []
+    lengths: list[f64] = []
+    for part in lines_of(text):
+        rows = [part.copy()]
+        if whole > 0.0:
+            rows = filled(face.file, part, whole)
+        for k, row in enumerate(rows):
+            placed, length = laid_out(face.file, row)
+            if align == "justify" and k + 1 < len(rows) and length < whole:
+                widen(face.file, placed, whole - length)
+            lines.append(placed)
+            lengths.append(length)
+    longest = 0.0
+    for length in lengths:
+        longest = max(longest, length)
+    if width is None:
+        whole = longest
+    if align == "center" or align == "right":
+        for k in range(len(lines)):
+            # A word too long for the width starts at its left, so it is never cut there.
+            room = max(whole - lengths[k], 0.0)
+            for j in range(len(lines[k])):
+                lines[k][j].x += room if align == "right" else 0.5 * room
+    return (lines, longest)
+
+
+def outline_of(face: Face, glyph: int) -> Raises[list[Curve], OSError]:
+    """The outline of `glyph`, in the units of the font."""
+    if face.outlines.outlines != 0:
+        return postscript_curves(face.file, face.outlines, glyph)
+    return truetype_curves(face.file, glyph)
+
+
+def check_letters(face: Face, text: str) -> Raises[None, OSError | ValueError]:
+    """`ValueError` for a character of `text` that the default font lacks."""
+    if not face.few:
+        return
+    for letter in text:
+        for line in lines_of(letter):
+            for code in line:
+                if not is_invisible(code) and face.file.glyph_of(code) == 0:
+                    raise ValueError(
+                        f"the default font has no '{letter}', U+{code:04X}: name a font file with "
+                        + "Font.truetype"
+                    )
+
+
+def check_size(size: f64) -> Raises[None, ValueError]:
+    """`ValueError` when `size` is no size of a font."""
+    if not isfinite(size) or size <= 0.0:
+        raise ValueError(f"size must be above 0, not {size}")
+
+
+def set_down(
+    curve: Curve, scale: f64, pen: tuple[f64, f64], turn: tuple[f64, f64]
+) -> Curve:
+    """`curve`, in a font's units with y upwards, on a picture with the pen at `pen` and the
+    baseline in the direction `turn`, of length 1."""
+    nodes: list[Node] = []
+    for node in curve.nodes:
+        nodes.append(Node(
+            _put(node.point, scale, pen, turn),
+            _put(node.before, scale, pen, turn),
+            _put(node.after, scale, pen, turn),
+        ))
+    return Curve(nodes, curve.closed)
+
+
+def _put(
+    place: tuple[f64, f64], scale: f64, pen: tuple[f64, f64], turn: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """One place of a letter, as `set_down` moves all of them."""
+    right, up = scale * place[0], scale * place[1]
+    return (pen[0] + right * turn[0] + up * turn[1], pen[1] + right * turn[1] - up * turn[0])

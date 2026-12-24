@@ -16,6 +16,9 @@ array types, chosen by one question: is the shape known when the code is written
 `Fixed[f64, (3, 3)]` a 3 × 3 matrix. The rank (number of dimensions) of an `Array` is part of its
 type; the lengths of its dimensions are not.
 
+A `Fixed` array may have thousands of elements, but it stays on the stack, of which a program has
+8 MB on most machines, and every copy of it copies them all. Keep large data in an `Array`.
+
 ## NumBaryon
 
 NumBaryon is the name of Baryon's array and numerics layer: what NumPy is to Python. It is a name
@@ -35,7 +38,8 @@ compares the two.
 
 An array's elements are all of one copy type: a number, `bool`, a `Fixed` array, or a struct
 declared `Copy`. `Array[Vec3, 1]` with `Vec3 = Fixed[f64, (3,)]` stores N positions as 3N
-consecutive `f64`s, with no pointers between them.
+consecutive `f64`s, with no pointers between them. An operator on the whole of such an array,
+`positions * 2.0`, is not built yet: write a loop, `positions[i] *= 2.0`.
 
 Elements are copy types so that reading an element is always a copy and never a borrow, which keeps
 array code free of ownership questions. Arrays of non-copy values (an array of lists) are not in
@@ -60,6 +64,19 @@ for i in range(nx):
             total += a[i, j, k]  # walks memory in order
 ```
 
+On Linux an array of 4 MiB or more asks for memory pages of 2 MiB, which are filled and found
+faster than those of 4 KiB: adding up the columns of a 4000 by 4000 array takes 38 ms with them and
+139 without. An array of more than 32 MiB whose size in bytes a large power of two divides, 1 MiB,
+keeps small pages, as one of 4096 by 4096 does: walking down its columns takes steps of a power of two, which fill the
+same few places of the processor's cache over and over, and large pages make that worse. A side a
+little longer than a power of two, 4104 for 4096, walks fastest.
+
+New pages take long to fill the first time, so on Linux the memory of a freed array of 32 MiB or
+more whose size 1 MiB divides is kept for the next array of exactly that size, 256 MiB in all at
+most. A loop that copies a 4096 by 4096 array of `f64` on each pass takes 19 ms a pass with it and
+38 without. `Array.zeros` always asks the system for new memory, which it clears only where the
+program writes.
+
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.
 
@@ -70,13 +87,14 @@ view can skip elements or pick a column without copying.
 | `Array.zeros(shape)` | Every element zero |
 | `Array.ones(shape)` | Every element one |
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
-| `Array(values)` | A rank-1 array with the elements of the list `values` |
+| `Array(values)` | A rank-1 array with the elements of the list `values`, or of a tuple written out, `Array((2, 3, 4))` |
 | `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
 | `a.copy()` | A new contiguous array with `a`'s elements; one move of memory, or one a row for a part cut out, unless `a` skips elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
 | `Array.linspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` points spaced evenly from `start` to `stop`; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
+| `Array.logspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` numbers from `10 ** start` to `10 ** stop`, evenly spaced in the logarithm; `base=` raises another number |
 | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Arrays joined along an axis they have, or stacked along a new one, `axis=` choosing it; see [Joining arrays](array-ranges.md#joining-arrays) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
@@ -152,6 +170,16 @@ The element type follows the rules of a rank-1 `Array(values)`: the type the lis
 type the context needs. The lists are never built: the array is allocated at its shape and each
 element is written into place, one allocation in all.
 
+A tuple written out is read as a list, at any level, so rows may be written `(1.5, 2, 3)`. Arrays
+written out are stacked as the rows of a new array, `Array((a, b))`, the same as
+[`Array.stack([a, b])`](array-ranges.md#joining-arrays) (roadmap 1.14.32):
+
+```python
+grid = Array([(1.5, 2, 3), (4, 5, 6)])  # Array[f64, 2], shape (2, 3)
+first = Array((1.0, 2.0))
+both = Array((first, first * 2.0))  # shape (2, 2); `first` is only read
+```
+
 Every list at one depth must have the same length. NumPy raises `ValueError` for a ragged list
 when the program runs; Baryon checks the shape when it compiles:
 
@@ -196,12 +224,18 @@ identity = Mat3((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 The type may also be written out: `Fixed[f64, (3,)].zeros()`.
 
-A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
+A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`. So does a rank-1
+`Array` of numbers, a row, a column or another slice included, `x, y = centroid_com(data)` or
+`x, y = positions[0, :]`: its elements are read and the array stays usable. Its length is checked
+when the line runs, and another length panics with both counts, `too many values to unpack
+(expected 2, got 3)`, where NumPy raises `ValueError`. An array of rank 2 does not unpack into
+its rows, since a name cannot hold a view: write `first = grid[0].copy()`.
 
 ## Shape
 
 `a.shape` is a tuple of the dimension lengths, `len(a)` is the length of the first dimension, and
-`a.size` is the total number of elements, as in NumPy. For a `Fixed` array, all three are
+`a.size` is the total number of elements, as in NumPy. `a.ndim` is the number of dimensions, the
+rank, which the compiler knows for every array. For a `Fixed` array, all four are
 compile-time values.
 `a.shape[k]` takes a constant `k`, a literal or a `Final`; a negative one counts from the end, so
 `a.shape[-1]` is the length of the last dimension.
@@ -211,6 +245,32 @@ compile-time values.
 `a[i, j, k]` takes one integer index per dimension and gives the element, by copy. Assigning to it,
 `a[i, j, k] = 1.0`, changes the element, which requires that `a` can be changed: a local variable or
 an `InOut` parameter.
+
+**Dimensions left out at the end are read whole**, as in NumPy: `m[0]` is `m[0, :]`, the first row
+of a matrix, `c[0]` the first image of a stack, and `m[1:3]` the rows 1 and 2. What they give is a
+view, as a [slice](#slicing) is, so nothing is copied, writing to it changes the array, and keeping
+it under a name needs `.copy()`:
+
+```python
+def main():
+    m = Array.arange(6.0).reshape(2, 3)
+    print(m[0], m[1].sum(), len(m[0]))
+    m[0] = 7.0
+    m[1] += m[0]
+    m[1][2] = -1.0
+    first = m[0].copy()
+    print(m, first)
+```
+
+```text
+[0. 1. 2.] 12.0 3
+[[ 7.  7.  7.]
+ [10. 11. -1.]] [7. 7. 7.]
+```
+
+`m[i][j]` is the element `m[i, j]`, compiled to the same code, so neither is faster. A
+[`DeviceArray`](gpu.md) on a GPU needs every index written. A loop over the rows, `for row in m`,
+is not built yet: write `for i in range(len(m))` and read `m[i]`.
 
 Indices count from 0. A negative literal counts from the end, as in Python: `a[-1]` is the last
 element, and `a[:-1]` all but the last; `-0` is 0, the first. So does any negative constant, a
@@ -223,13 +283,23 @@ silently read the far edge of the grid instead of stopping.
 ### Bounds checks
 
 Every index is checked against its dimension in every build mode, and an index out of range panics
-with the index, the dimension and its length
-([decision 0010](../decisions/0010-bounds-checks.md)). Inside `for i in range(start, stop)`, the
-compiler makes a check once, before the loop, when the index is `i`, a value the loop does not
-change, or a constant, plus or minus a constant, and the array's shape does not change in the loop:
-`a[i]`, `u[i - 1]` and `b[row, i + 1]` all qualify. If those checks pass for the first and last
-pass, the loop runs without them; if one fails, the loop runs with every check and panics at the
-same element, with the same message, as it would otherwise. So most loops pay nothing.
+with the index, the dimension and its length ([decision 0010](../decisions/0010-bounds-checks.md)).
+Inside `for i in range(start, stop)`, the compiler makes a check once, before the loop, when the
+index moves by the same step on every pass and the array's shape does not change in the loop. The
+index may add or take away a constant and up to four values. Each is `i` or a value the loop does
+not change, alone or multiplied by a constant or by another value the loop does not change: `a[i]`,
+`u[i - 1]`, `b[row, i + 1]`, `row[i + shift]`, `row[i * step]`, `grid[row * width + i]` and
+`a[n - 1 - i]` all qualify. If those checks pass for the first and last pass, the loop runs without
+them; if one fails, the loop runs with every check and panics at the same element, with the same
+message, as it would otherwise. So most loops pay nothing.
+
+A nest of loops makes such checks once for all its loops. In `for row in range(rows):` around
+`for column in range(columns):`, `a[row, column]` is checked before the outer loop, since the inner
+one goes through the same columns for every row. An inner loop that stops elsewhere on each pass,
+such as `for column in range(row)`, makes its checks each time it starts. A check behind a test of
+two integers that never change, such as `if colors < channels:`, is made once too, and only counts
+when the test holds.
+
 Indices into `Fixed` arrays are checked when compiling wherever the index is a compile-time value,
 a literal or a `Final` constant: one past its dimension's length, counting from the end when
 negative, is a compile error, such as `index 5 is out of range for dimension 0 of length 3`
@@ -265,7 +335,8 @@ is treated as the bug it usually is. Negative literals and constants count from 
 indices.
 
 `None` among the indices adds a dimension of length 1 to the view, for
-[broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
+[broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column, and
+`x[None]` as a row.
 
 A view, a frame's column `df["a"]`, the elements an array chooses, `a[a < 0.0]`, or an element
 of an array with missing values is not yet a target of unpacking or of a `for` loop, as in
@@ -275,12 +346,15 @@ refuses, such as an element of a text array or a property, is refused the same w
 
 ### Transpose and reshape
 
-`a.T` is the transpose of a rank-2 array, and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
+`a.T` is the transpose of an array of two or more dimensions, all its axes the other way round,
+and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
 the elements of an array in a new shape of 1 to 4 dimensions, in row-major order. Both are views,
 as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
 [Values and references](values-and-references.md#slices): pass one to a function, use it in an
-array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name. An array
+made in the same expression [needs no copy](#keeping-a-new-array-in-another-shape).
+`a.transpose()` is `a.T` by NumPy's other name.
 
 ```python
 def main():
@@ -293,16 +367,82 @@ def main():
     rows = flat.reshape(2, 3).copy()
 ```
 
+The shape may also be a tuple that a variable, a call or another array gives, as in
+`noise.reshape(data.shape)`; the result has one dimension for each of its items. A list cannot
+say how many dimensions the result has, so it is a compile error.
+
 The lengths of `reshape` must hold as many elements as `a` has, and none may be negative; other
 lengths panic when the line runs, with both counts, where NumPy raises `ValueError`. Lengths that
 are negative, or whose product does not fit in an `int`, panic saying so, in a release build as
 well: their product is never allowed to wrap round to the array's size.
 
-Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
-rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
-not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
-`a[1:].copy().reshape(2, 3)`; a length
-written as `-1`, which NumPy works out from the others; and `order=`.
+One length may be written `-1`, and is then worked out from the others, as in NumPy:
+`a.reshape(3, -1)` is three rows of as many columns as it takes, and `a.reshape(-1)` is `a` as one
+row (roadmap 1.14.34). Lengths that do not divide the elements evenly panic:
+`Array.arange(15).reshape(4, -1)` says that an array of size 15 does not fit a shape of 12 elements,
+the 4 by 3 that comes nearest. So does a length of 0 beside the `-1`, since any length would do.
+Only a `-1` written in the call is worked out: a length that the program computes as -1 panics, as
+any negative length does, and two in one call are a compile error.
+
+#### Keeping a new array in another shape
+
+`reshape` of an array made in the same expression, by a call or an operation, gives that array
+itself in its new shape (roadmap 1.14.35). Nothing else holds the array, so it can be kept, returned
+or stored with no `.copy()`, and no element is copied:
+
+```python
+def main():
+    a = Array.arange(15).reshape(3, 5)
+    b = (a * 2).reshape(5, 3)     # a * 2 is a new array
+    b[0, 0] = 99                  # a does not change
+    print(a.shape, b.shape)       # (3, 5) (5, 3)
+    c = a.reshape(5, 3).copy()    # a still holds its array, so c needs a copy
+```
+
+`c = a.reshape(5, 3)` is a compile error: NumPy would let `a` and `c` show the same elements, and a
+Baryon name owns its array alone. The transpose of a new array, `Array.arange(6).reshape(2, 3).T`,
+still needs a copy to be kept, and so does the reshape of a quantity array: reshape first and
+multiply by the unit last, `x = Array.arange(6.0).reshape(2, 3) * u.m`.
+
+#### An order of axes
+
+`c.transpose(1, 2, 0)`, or `c.transpose((1, 2, 0))`, puts the axes of an array in the order you
+write (roadmap 1.14.40): axis 0 of the view is axis 1 of `c`, axis 1 is axis 2, and axis 2 is
+axis 0. It is a view under the same rules as `c.T`. Name every axis once, each as a constant, a
+literal or a `Final`; a negative one counts from the last. A colour picture is the usual reason:
+files hold it as rows, columns and channels, and many calculations want the channels first.
+
+```python
+def main():
+    picture = Array.zeros((480, 640, 3))              # rows, columns, channels
+    planes = picture.transpose(2, 0, 1).copy()        # channels, rows, columns
+    print(planes.shape, picture.T.shape)              # (3, 480, 640) (3, 640, 480)
+    picture.transpose(2, 0, 1)[0, :, :] = 1.0         # writes picture[:, :, 0]
+    print(picture[0, 0, :])                           # [1. 0. 0.]
+```
+
+An array lies in memory with its last axis next to each other, and a view does not move it, so a
+long calculation over a transpose may run faster on a copy.
+
+Current limits, each a compile error that says it is not built yet: `reshape` of a slice, a
+parameter or a field, or of a `case` capture of one, which may not lie in memory in the order the
+new shape reads (NumPy copies then), so copy it first, `a[1:].copy().reshape(2, 3)`; and `order=`.
+The transpose of an array of one dimension, which NumPy gives as the array itself, is a compile
+error that says so.
+
+`a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
+row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
+changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(-1)`.
+
+```python
+def main():
+    a = Array([[1, 2, 3], [4, 5, 6]])
+    print(a.ndim, a.flatten())    # 2 [1 2 3 4 5 6]
+    print(a.T.flatten())          # [1 4 2 5 3 6], column by column
+    a.reshape(-1)[0] = 9          # writes a[0, 0]
+```
+
+Flattening costs one allocation and one pass over the elements.
 
 ## More on arrays
 
@@ -312,5 +452,7 @@ This chapter continues on these pages:
 | --- | --- |
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons and masks, choosing elements |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var`, `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
+| [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique` |
+| [NumPy's functions of arrays](numpy-functions.md) | `Array.eye`, `diag`, `zeros_like`, `roll`, `gradient`, `outer`, `kron`, `bincount`, `isclose`, `sign`, `roots` and others |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange`, `Array.linspace`, `a.astype(dtype)`, `Array.concatenate` and `Array.stack` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `tobytes`, `print(a)`, math functions, exact sums, `Array.interp` and random numbers |

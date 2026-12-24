@@ -17,9 +17,11 @@ from astrobaryon_viz_apply import Stretch, duplicate, inverse_of, stretch_all
 from astrobaryon_viz_curves import AsinhStretch, LogStretch, SinhStretch
 from astrobaryon_viz_interval import AsymmetricPercentileInterval, Interval, ManualInterval
 from astrobaryon_viz_interval import MinMaxInterval, PercentileInterval, duplicate_interval
-from astrobaryon_viz_interval import limits_of
+from astrobaryon_viz_interval import image_limits, limits_of
 from astrobaryon_viz_steps import finite_values, flat, largest, scale_all, smallest
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch
+
+_MANY: Final = 4096  # pixels; below it, starting the threads costs more than they save
 
 
 class ImageNormalize(Struct):
@@ -59,7 +61,7 @@ class ImageNormalize(Struct):
         low = vmin
         high = vmax
         if data is not None:
-            limits = _filled(vmin, vmax, interval, flat(data))
+            limits = _filled(vmin, vmax, interval, data)
             low = limits[0]
             high = limits[1]
         self.vmin = low
@@ -75,15 +77,29 @@ class ImageNormalize(Struct):
         self.vmin = limits[0]
         self.vmax = limits[1]
 
+    def _set_limits(self: InOut[Self], values: Array[f64, 2]) -> Raises[None, ValueError]:
+        """Sets a missing limit from the image `values`, as AstroPy's `_set_limits`."""
+        limits = _filled(self.vmin, self.vmax, self.interval, values)
+        self.vmin = limits[0]
+        self.vmax = limits[1]
+
     def __call__(
         self: InOut[Self], values: Array[f64, 2], clip: bool | None = None,
         invalid: f64 | None = None,
     ) -> Raises[Array[f64, 2], ValueError]:
-        """The normalized image."""
+        """The normalized image, its rows on every core."""
         if self.vmin is None or self.vmax is None:
-            self._set_limits(flat(values))
-        out = values.copy()
-        self._normalize(out.reshape(out.shape[0] * out.shape[1]), clip, invalid)
+            self._set_limits(values)
+        steps = self._steps(clip, invalid)
+        size = values.shape[0] * values.shape[1]
+        if size < _MANY:
+            few = values.copy()
+            _normalize(self.stretch, steps, few.reshape(size))
+            return few
+        out: Array[f64, 2] = Array.zeros((values.shape[0], values.shape[1]))
+        for row in prange(out.shape[0]):
+            out[row, :] = values[row, :]
+            _normalize(self.stretch, steps, out[row, :])
         return out
 
     def __call__(
@@ -95,26 +111,24 @@ class ImageNormalize(Struct):
         default) for a stretch's NaN from a negative value. A missing limit is set from
         `values` first, as AstroPy does. Raises `ValueError` when `vmin` is above `vmax`."""
         self._set_limits(values)
+        steps = self._steps(clip, invalid)
         out = values.copy()
-        self._normalize(out, clip, invalid)
+        _normalize(self.stretch, steps, out)
         return out
 
-    def _normalize(
-        self, out: InOut[Array[f64, 1]], clip: bool | None, invalid: f64 | None,
-    ) -> Raises[None, ValueError]:
-        """Normalizes the values `out` in place, once both limits are set."""
-        clipping = self.clip if clip is None else clip
-        replacement = self.invalid if invalid is None else invalid
+    def _steps(self, clip: bool | None, invalid: f64 | None) -> Raises[_Steps, ValueError]:
+        """How to normalize, once both limits are set. Raises `ValueError` when `vmin` is above
+        `vmax`."""
         low = _limit(self.vmin)
         high = _limit(self.vmax)
-        if low == high:
-            for k in range(len(out)):
-                out[k] = out[k] * 0.0
-            return
         if low > high:
             raise ValueError("vmin must be less than or equal to vmax")
-        scale_all(out, low, high, clipping)
-        stretch_all(self.stretch, out, False, replacement)
+        return _Steps(
+            low=low,
+            high=high,
+            clip=self.clip if clip is None else clip,
+            invalid=self.invalid if invalid is None else invalid,
+        )
 
     def __call__(
         self: InOut[Self], value: f64, clip: bool | None = None, invalid: f64 | None = None,
@@ -341,6 +355,37 @@ def _filled(
         return (low, high)
     limits = limits_of(interval, values)
     return (limits[0] if vmin is None else vmin, limits[1] if vmax is None else vmax)
+
+
+def _filled(
+    vmin: f64 | None, vmax: f64 | None, interval: Interval | None, image: Array[f64, 2],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The same for an image."""
+    if vmin is not None and vmax is not None:
+        return (vmin, vmax)
+    if interval is None:
+        return _filled(vmin, vmax, interval, flat(image))
+    limits = image_limits(interval, image)
+    return (limits[0] if vmin is None else vmin, limits[1] if vmax is None else vmax)
+
+
+class _Steps(Struct):
+    """What a normalization does to every value before its stretch."""
+
+    low: f64  # the value that maps to 0
+    high: f64  # the value that maps to 1
+    clip: bool  # whether scaled values are clipped into 0 to 1 before the stretch
+    invalid: f64 | None  # what replaces a stretch's NaN from a negative value, or None
+
+
+def _normalize(stretch: Stretch, steps: _Steps, out: InOut[Array[f64, 1]]):
+    """Normalizes the values `out` in place."""
+    if steps.low == steps.high:
+        for k in range(len(out)):
+            out[k] = out[k] * 0.0
+        return
+    scale_all(out, steps.low, steps.high, steps.clip)
+    stretch_all(stretch, out, False, steps.invalid)
 
 
 def _limit(value: f64 | None) -> f64:

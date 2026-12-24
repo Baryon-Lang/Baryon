@@ -84,7 +84,7 @@ def main() -> Raises[None, IERSRangeError | OSError | ValueError]:
             jd1 = float(fields[0])
             jd2 = float(fields[1])
             x, y = table.pm_xy(jd1, jd2)
-            print(table.ut1_utc(jd1, jd2), x, y)
+            print(table.ut1_utc(jd1, jd2).value, x.value, y.value)
 "##;
     let cases = fs::read_to_string(fixtures("astropy").join("iers.txt")).unwrap();
     let printed = run("iers-bundled", program, &[("cases.txt", cases.clone())]).unwrap();
@@ -111,7 +111,7 @@ fn a_finals_file_reads_as_astropy_reads_it() {
 def show(table: IERS_A, jd1: f64, jd2: f64):
     try:
         x, y = table.pm_xy(jd1, jd2)
-        print(table.ut1_utc(jd1, jd2), x, y)
+        print(table.ut1_utc(jd1, jd2).value, x.value, y.value)
     except IERSRangeError as error:
         print(error.message)
 
@@ -163,6 +163,29 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(lines.len(), 8);
 }
 
+/// `return_status=True` gives `AstroPy`'s values and status codes every six hours of a file and
+/// past both its ends, where nothing is raised, and Bulletin B's code for a day long past.
+#[test]
+fn a_value_s_status_is_astropy_s() {
+    let program = r#"from astrobaryon.utils.iers import FROM_IERS_B, IERS_A
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    table = IERS_A.read("finals2000A-slice.all")
+    for quarter in range(-2, 172):
+        mjd = 61359.75 + quarter * 0.25
+        ut1, status = table.ut1_utc(2400000.5, mjd, return_status=True)
+        x, y, pole = table.pm_xy(2400000.5, mjd, return_status=True)
+        print(mjd, ut1.value, status, x.value, y.value, pole)
+    _, status = IERS_A.open().ut1_utc(2400000.5, 45000.25, return_status=True)
+    print(status == FROM_IERS_B)
+"#;
+    let read = |file: &str| fs::read_to_string(fixtures("iers").join(file)).unwrap();
+    let slice = [("finals2000A-slice.all", read("finals2000A-slice.all"))];
+    let printed = run("iers-status", program, &slice).unwrap();
+    assert_eq!(printed, read("statuses.txt") + "True\n");
+}
+
 /// A file whose days skip one raises `ValueError` naming the gap, and a file that does not exist
 /// raises `OSError`.
 #[test]
@@ -204,9 +227,9 @@ def main() -> Raises[None, IERSRangeError]:
     # 2017-01-01 06:00 UTC as a two-part Julian date, six hours after a leap second.
     jd1 = 2457755.0
     jd2 = -0.25
-    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f} s")
+    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f}")
     x, y = table.pm_xy(jd1, jd2)
-    print(f"pole: x = {x:.6f} arcsec, y = {y:.6f} arcsec")
+    print(f"pole: x = {x:.6f}, y = {y:.6f}")
 "#;
     let printed = run("iers-reference-example", program, &[]).unwrap();
     assert_eq!(

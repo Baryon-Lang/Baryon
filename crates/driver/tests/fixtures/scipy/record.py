@@ -181,6 +181,22 @@ def take_the_lower_triangle():
     linalg.cholesky = np.linalg.cholesky
 
 
+def take_the_model_with_an_array():
+    """Lets `curve_fit` call its model with the parameters as one array (decision 0071), and take
+    bounds of one element."""
+    from scipy import optimize
+
+    fit = optimize.curve_fit
+
+    def fitted(f, x, y, p0=None, *given, bounds, **options):
+        n = max(len(bound) for bound in bounds) if p0 is None else len(p0)
+        whole = tuple(np.broadcast_to(bound, n) for bound in bounds)
+        start = optimize._minpack_py._initialize_feasible(*whole) if p0 is None else p0
+        return fit(lambda x, *p: f(x, np.array(p)), x, y, start, *given, bounds=whole, **options)
+
+    optimize.curve_fit = fitted
+
+
 def take_arrays_in_math():
     """Lets `math`'s functions take an array, as Baryon's do."""
 
@@ -191,7 +207,15 @@ def take_arrays_in_math():
         setattr(math, name, either(getattr(math, name), getattr(np, name)))
 
 
+def take_numpys_histogram():
+    """Gives `stats` the `histogram` of NumPy, which Baryon keeps there (decision 0042)."""
+    from scipy import stats
+
+    stats.histogram = np.histogram
+
+
 PREPARE = {
+    "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,
     "more_functions": draw_by_inverse,
     "constraints": take_options_as_keywords,
@@ -204,6 +228,7 @@ PREPARE = {
     "guide_linalg": take_the_lower_triangle,
     "guide_optimize": take_all_of_optimize,
     "guide_stats": seed_the_samplers,
+    "bounded_fits": take_the_model_with_an_array,
 }
 """What to change in SciPy before a program runs, by the program's name."""
 

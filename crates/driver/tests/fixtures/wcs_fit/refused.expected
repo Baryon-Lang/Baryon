@@ -1,0 +1,17 @@
+Residuals are not finite in the initial point.
+Must specify valid projection code from list of supported types: AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH
+the TSC projection is not built yet
+3 x and 1 y pixels cannot be paired with 3 positions
+Could not determine WCS corresponding to the specified coordinate frame.
+WCS should contain celestial component
+WCS is celestial, use celestial_pixel_scales instead
+WCS is rotated, cannot determine consistent pixel scales
+WCS should contain celestial component
+cannot convert float NaN to integer
+cannot convert float infinity to integer
+the pixel 1e+300 is too far from the image to fit
+Initial guess is outside of provided bounds
+Initial guess is outside of provided bounds
+Initial guess is outside of provided bounds
+Ill-conditioned coordinate transformation parameters
+a fit needs at least one point

@@ -32,34 +32,18 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
-from astrobaryon_frames import wrap_longitude
 from astrobaryon_ephemeris import KM_TO_AU
 from astrobaryon_ephemeris_earth import configured_ephemeris, named_ephemeris
 from astrobaryon_frames_bodies import body_place_velocity, body_seen, observer_posvel
-from astrobaryon_frames_bodies import planet_number
 from astrobaryon_frames_dated import Instant, Site, site_at
+from coordinates_bodies_many import bodies_seen, body_name, sun_place, suns_seen
 from coordinates_dated import DatedFrame, gcrs_frame, instant_of, seen_from
 from coordinates_dated_paths import OBSGEO, OBSTIME, Attributes, Held, held
 from coordinates_earth import EarthLocation
 from coordinates_frames import GCRS_FRAME
 from coordinates_lengths import LENGTH_AU, LENGTH_KM
 from coordinates_sky import SkyCoord
-from erfa import PV, ErfaError, Vec3, ab, epv00, p2s
-from math import sqrt
-
-AU_PER_DAY_LIGHT: Final = 173.14463267424034  # the speed of light in au a day, AstroPy's value
-
-
-def _body_name(body: str) -> Raises[str, ValueError]:
-    """`body` in lower case, as AstroPy reads it, once it is one the built-in ephemeris has."""
-    name = body.lower()
-    if name == "sun" or name == "moon" or name == "earth" or planet_number(name) > 0:
-        return name
-    raise ValueError(
-        f"{body} is not a body the built-in ephemeris has: sun, moon, earth, mercury, venus, "
-        + "earth-moon-barycenter, mars, jupiter, saturn, uranus or neptune"
-    )
-
+from erfa import PV, ErfaError, Vec3
 
 def _gcrs_coordinate(
     lon: f64, lat: f64, distance: f64, length_unit: int, frame: DatedFrame, given: int,
@@ -68,10 +52,10 @@ def _gcrs_coordinate(
     """A `SkyCoord` in the GCRS `frame` at `lon` and `lat` in radians and `distance` in
     `length_unit`'s unit, with the attributes `given` set and the observer `observer`."""
     out = SkyCoord(ra=0.0 * u.deg, dec=0.0 * u.deg)
-    out.frame_code = GCRS_FRAME
-    out.position = held(lon, lat, 2, distance, length_unit, False, Vec3.zeros())
+    out._frame_code = GCRS_FRAME
+    out._position = held(lon, lat, 2, distance, length_unit, False, Vec3.zeros())
     out.obstime = frame.obstime
-    out.attributes = Attributes(frame, None, given, observer, False, None)
+    out._attributes = Attributes(frame, None, given, observer, False, None)
     return out
 
 
@@ -84,7 +68,7 @@ def _seen(
     name = body.lower()
     length_unit = LENGTH_KM
     if source is None:
-        name = _body_name(body)
+        name = body_name(body)
         length_unit = LENGTH_AU
     observer = PV.zeros()
     if place is not None:
@@ -150,6 +134,41 @@ def get_body(
         raise ValueError(error.message)
 
 
+def get_body(
+    body: str, time: Time[Array[f64, 1]], ephemeris: str | None = None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """Where `body` is seen from the Earth's centre at each of `time`'s times, each position in
+    the GCRS at its own time with the bits `get_body` gives that time alone; the times run in
+    parallel. Raises as one time's does, and `ValueError` for no times."""
+    try:
+        return bodies_seen(body, time, None, None, ephemeris)
+    except IERSRangeError as error:
+        raise ValueError(error.message)
+
+
+def get_body(
+    body: str, time: Time[Array[f64, 1]], location: EarthLocation, ephemeris: str | None = None,
+) -> Raises[SkyCoord[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+    """Where `body` is seen from `location` at each of `time`'s times: `get_body("moon", times,
+    site).transform_to(AltAz(obstime=times, location=site))` follows the Moon through a night.
+    Reads the default Earth orientation table once. Raises as one time's does, and `ValueError`
+    for no times."""
+    return get_body(body, time, location, earth_orientation_table(), ephemeris=ephemeris)
+
+
+def get_body(
+    body: str, time: Time[Array[f64, 1]], location: EarthLocation, table: IERS_A,
+    ephemeris: str | None = None,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError | IERSRangeError]:
+    """`get_body(body, times, location, ephemeris=ephemeris)` with UT1 − UTC and polar motion
+    from `table`."""
+    try:
+        place = site_at(location.x.value, location.y.value, location.z.value)
+    except ErfaError as error:
+        raise ValueError(error.message)
+    return bodies_seen(body, time, place, table, ephemeris)
+
+
 def get_sun(time: Time[f64]) -> Raises[SkyCoord[f64], ValueError]:
     """Where the Sun is seen from the Earth's centre at `time`, AstroPy's `get_sun`: the
     Earth's heliocentric position from ERFA's `epv00`, turned around and shifted by the
@@ -159,20 +178,17 @@ def get_sun(time: Time[f64]) -> Raises[SkyCoord[f64], ValueError]:
     always from `epv00`, as in AstroPy, but the GCRS frame takes the Earth's place from the
     configured ephemeris, so this raises `ValueError` as `GCRS` does."""
     tdb = time.tdb
-    heliocentric, barycentric = epv00(tdb.jd1, tdb.jd2)
-    p = Vec3(heliocentric[0, 0], heliocentric[0, 1], heliocentric[0, 2])
-    v = Vec3(barycentric[1, 0] / AU_PER_DAY_LIGHT, barycentric[1, 1] / AU_PER_DAY_LIGHT,
-             barycentric[1, 2] / AU_PER_DAY_LIGHT)
-    distance = sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
-    lorentz = sqrt(1.0 - (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]))
-    proper = ab(Vec3(p[0] / distance, p[1] / distance, p[2] / distance),
-                Vec3(-v[0], -v[1], -v[2]), distance, lorentz)
-    sun = Vec3(-distance * proper[0], -distance * proper[1], -distance * proper[2])
-    lon, lat, length = p2s(sun)
-    frame = gcrs_frame(time)
+    lon, lat, length = sun_place(tdb.jd1, tdb.jd2)
     return _gcrs_coordinate(
-        wrap_longitude(lon), lat, length, LENGTH_AU, frame, OBSTIME, PV.zeros(),
+        lon, lat, length, LENGTH_AU, gcrs_frame(time), OBSTIME, PV.zeros(),
     )
+
+
+def get_sun(time: Time[Array[f64, 1]]) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """Where the Sun is seen from the Earth's centre at each of `time`'s times, each position in
+    the GCRS at its own time with the bits `get_sun` gives that time alone. Raises `ValueError`
+    for no times too."""
+    return suns_seen(time)
 
 
 def _barycentric(
@@ -188,7 +204,7 @@ def _barycentric(
         except ErfaError as error:
             raise ValueError(error.message)
         return found * KM_TO_AU
-    name = _body_name(body)
+    name = body_name(body)
     try:
         return body_place_velocity(name, tdb.jd1, tdb.jd2, None)
     except ErfaError as error:

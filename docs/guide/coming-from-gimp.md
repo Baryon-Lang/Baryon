@@ -48,7 +48,7 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 
 - **You always get a new picture.** `levels(photo)` leaves `photo` as it was. That takes the place
   of undo, and of filters that can be edited later: change a number and run the program again. Only
-  drawing and `paste` change the picture they are called on, as in Pillow.
+  drawing, `paste`, `thumbnail` and `putalpha` change the picture they are called on, as in Pillow.
 - **A layer is laid on at once.** `with_layer` gives the picture with another on top. For a stack to
   come back to, keep a list of `Layer` and call `merge_layers` on it.
 - **Settings are shares of 1, not steps of 255.** A level of 128 is written 0.5, at any precision.

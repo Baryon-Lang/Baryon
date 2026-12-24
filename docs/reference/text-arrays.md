@@ -60,6 +60,9 @@ print(names[0] == "alpha", names[0] < names[2])
 
 This prints `alpha gamma delta`, then `11 ['gamma', 'delta']`, then `True True`.
 
+`len(names)` is the number of elements, and `names.shape`, `names.size` and `names.ndim` give what
+they give for [any array](arrays.md#shape): `(3,)`, 3 and 1 here.
+
 The element is **borrowed** from the array, as an element of a `list[str]` is borrowed from its
 list. Reading it copies nothing and allocates nothing: the `str` points at the array's own
 bytes. It can be printed, compared, measured, sliced and passed to a function. To keep it after
@@ -97,7 +100,60 @@ This prints `alpha`, then `delta`.
   a position outside, stops the program.
 - **A mask may hold `None`**, as [a comparison](missing-comparisons.md) of an array with
   missing values does: it chooses where it is `True`, as pandas does.
-- **Cost:** one copy of each element chosen, and for a slice 8 bytes for each as well.
+- **Cost:** two passes over the elements chosen, one to add up their lengths and one to copy their
+  bytes, and for a mask or a slice 8 bytes for each as well. A million short texts take 4 to
+  20 ms, the longest for positions in no order.
+
+## Setting elements
+
+One element is set by its position, and those a mask, positions or a slice choose are set together.
+Each of them takes the one text given, or its own from an array or a list with as many texts as
+there are elements chosen, as in NumPy:
+
+```python
+def main():
+    names = Array(["vega", "?", "rigel", "?"])
+    names[names == "?"] = "unknown"
+    print(names)
+    full = Array(["Vega (A0)", "", "Rigel (B8)", ""])
+    known = names != "unknown"
+    names[known] = full[known]
+    names[-1:] = "end"
+    print(names)
+```
+
+This prints `['vega' 'unknown' 'rigel' 'unknown']`, then
+`['Vega (A0)' 'unknown' 'Rigel (B8)' 'end']`.
+
+- **No text is cut.** A NumPy array of text cuts what is longer than its longest element, `'unkno'`
+  above; here an array holds text of any length.
+- **The text is copied**, so a variable given stays usable.
+- **An array that may hold `None`** takes `None` as well: `names[names == "?"] = None`. It takes one
+  value for all the elements chosen, not an array.
+- **One element** is set as in a list: `names[0] = "Vega"`, or `names[0] = names[0] + "!"`. `+=` on
+  an element, several targets in one statement and an element passed as `InOut` are errors.
+- **A column of a frame** is set the same way: `stars.name[stars.name == "?"] = "unknown"`.
+- **A mask of another length, a position outside the array, or another number of texts** stops the
+  program before anything changes.
+- **Cost:** for the elements a mask, positions or a slice choose, the whole array is written once
+  more, whether they are one or all: about 8 ms for a million short texts.
+- **Cost of one element:** the new text alone when it has as many bytes as the old one. The texts
+  lie end to end, so a text of another length moves all the others: about 1.5 ms in an array of a
+  million.
+
+**Do not set every element of a large array one at a time.** Each of `n` steps then moves up to `n`
+texts: a loop over 10,000 takes 0.07 s and over 100,000 it takes 8 s, and over a million it would
+take a quarter of an hour. Choose the elements with a mask, or fill a list and build the array from
+it, which takes one pass:
+
+```python
+def main():
+    names = Array(["vega", "rigel", "deneb"])
+    names = Array([name.upper() for name in names])
+    print(names)
+```
+
+This prints `['VEGA' 'RIGEL' 'DENEB']`.
 
 ## Comparisons and `in`
 
@@ -216,6 +272,61 @@ This prints `[2 1 0]`, then `Zed delta`.
 - **Cost:** `argsort` is a sort, about `n log n` comparisons of text; `min` and `max` are
   one pass.
 
+## Work on every element
+
+`names.str` stands before a method that does the same work on every element, with pandas's names.
+Each gives a new array, and none changes `names`:
+
+```python
+def main():
+    names = Array(["Braund, Mr. Owen", "Cumings, Mrs. John"])
+    print(names.str.lower())
+    print(names.str.contains("Mrs"))
+    print(names.str.split(",").str.get(0))
+```
+
+```text
+['braund, mr. owen' 'cumings, mrs. john']
+[False  True]
+['Braund' 'Cumings']
+```
+
+| Method | Each element of the result |
+| --- | --- |
+| `lower()`, `upper()`, `title()`, `capitalize()` | The text in that case |
+| `strip()`, `lstrip()`, `rstrip()` | The text without the spaces at its ends, or with a `str` given, without those characters |
+| `replace(pat, repl)` | The text with every `pat` replaced by `repl` |
+| `contains(pat)`, `startswith(pat)`, `endswith(pat)` | Whether `pat` is in it, or at that end: a mask, `df[df["name"].str.contains("Mrs")]` |
+| `len()` | How many characters it has |
+| `count(pat)`, `find(sub)` | How many times it holds `pat`; where the first `sub` is, or -1 |
+| `get(i)` | Character `i`, or `None` when there is none |
+| `split(pat).str.get(i)`, `split().str.get(i)` | Piece `i` of the text split at `pat`, or at spaces, or `None` when there is none |
+
+- **A missing element stays missing.** On an [array that may hold `None`](missing-values.md), every
+  method gives one too, as [comparisons](missing-comparisons.md) do: `contains`, `startswith` and
+  `endswith` an `Array[bool | None, 1]`. pandas gives False there, for these three alone. Both
+  choose the same rows with `cabin.str.contains("C")`, but not with its opposite:
+  `cabin[~cabin.str.contains("C")]` keeps the missing elements in pandas and leaves them out here.
+  For pandas's rows, fill the mask first: `~cabin.str.contains("C").fillna(False)`.
+- **`names.str` alone is no value**, and `split` is followed by `.str.get(i)`, since the lists it
+  gives are no array's elements. For `names.str[:3]` and any other work, go through the elements:
+  `Array([name[:3] for name in names])`.
+- **A text is not a pattern.** pandas reads the text of `contains` and `count`, and a separator of
+  `split` longer than one character, as a regular expression unless `regex=False` is given, so
+  `contains("Mr.")` finds `Mrs` too. Here every text is looked for as it is written. Where the two could differ, for a text with one of
+  `. ^ $ * + ? { } [ ] \ | ( )` in it or one worked out by the program, the compiler asks for
+  `regex=False`, which means the same in both. For a pattern, use [`re`](regular-expressions.md) on
+  each element.
+- **Cost:** one pass over the text and the new array; where the result is text, one `str` for each
+  element on the way.
+
+### Replacing whole elements
+
+`names.replace(old, new)` gives a new array with `new` where an element is the whole of `old`, and
+`names.replace({"male": "M", "female": "F"})` does it for each key of a dict. The first form works on
+arrays of numbers too, where NaN equals NaN: `depth.replace(-999.0, nan)`. An element that is not
+named stays, and a `None` stays `None`; [`fillna`](missing-values.md) replaces those.
+
 ## In a DataFrame
 
 A field of type `str` in a frame's schema is a text column: `df.symbol` is an `Array[str, 1]`.
@@ -302,12 +413,11 @@ IBM
 
 Each of these is a compile error, and roadmap idea I.60 unless it says otherwise:
 
-- **Assigning an element**, `names[0] = "beta"` or `names[0] += "!"`, or passing one as `InOut`.
-  The elements lie end to end, so one cannot change length in place. Build a new array from a
-  list.
+- **Changing an element in place**, `names[0] += "!"`, or passing one as `InOut`. Give it its whole
+  text, `names[0] = names[0] + "!"` ([Setting elements](#setting-elements)).
 - **Arithmetic operators**: `names + other`.
-- **Methods and attributes** other than `copy`, `unique`, `nunique`, `argsort`, `min` and
-  `max`: `shape`, `size` and the rest.
+- **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `replace`, `argsort`,
+  `min`, `max` and those of [`names.str`](#work-on-every-element): `shape`, `size` and the rest.
 - **Built-in functions** other than `len`, `enumerate`, `zip` and `reversed`: `sorted`, `min`,
   `max`, `list`.
 - **Showing a list or tuple that holds a text array.** `print(names)`, `str(names)` and

@@ -6,9 +6,8 @@ the label image itself as `imshow` and `imshow_map` draw it (roadmap 4.7.19), fr
 
 A patch holds every ring of a label, NaN between rings. A hole's ring runs the other way round
 from its piece's, so a filled patch leaves the hole empty by the nonzero rule, as Photutils'
-`PathPatch` does. The colours of `make_cmap` come from `make_random_cmap`, whose draws are
-Baryon's Philox generator rather than NumPy's PCG64, so a seed gives other colours than
-Photutils'.
+`PathPatch` does. The colours of `make_cmap` come from `make_random_cmap`, so a seed gives
+Photutils' colours.
 
 Internal to the standard library: `photutils_segmimage` uses it. Photutils is copyright (c)
 2011-2026 Photutils Developers, under the BSD 3-clause license; the full notice is in
@@ -112,7 +111,7 @@ def draw_labels(
     each end."""
     high = float(top) + 0.5
     ax.images.append(make_image(data * 1.0, colors, -0.5, high, "lower", None, alpha))
-    ax.aspect_equal = True
+    ax.set_aspect("equal")
 
 
 def shown_values(data: Array[int, 2], labels: Array[int, 1]) -> Array[int, 1]:

@@ -37,14 +37,14 @@ so it is raised, caught and read like one of the program's own.
 
 | Type | Fields | Raised by |
 | --- | --- | --- |
-| `ValueError` | `message: str` | `int(text)` and `float(text)` of text that is not a number ([decision 0037](../decisions/0037-reading-numbers-from-text.md)), a subscript of a NetCDF variable or an HDF5 dataset with a step of zero, or a negative step for HDF5, with the package's message ([Data files](hdf5-files.md)), and any program that raises it |
+| `ValueError` | `message: str = ""` | `int(text)` and `float(text)` of text that is not a number ([decision 0037](../decisions/0037-reading-numbers-from-text.md)), a subscript of a NetCDF variable or an HDF5 dataset with a step of zero, or a negative step for HDF5, with the package's message ([Data files](hdf5-files.md)), and any program that raises it |
 | `OSError` | `kind`, `errno`, `strerror`, `filename` | Files, the environment and processes ([Files and processes](files-and-processes.md)) |
 | `EOFError` | none | `input()` at the end of standard input ([Standard streams](files-and-processes.md#standard-streams)) |
-| `KeyError` | `message: str` | Reading a FITS header's card that is missing or of another type ([Data files](data-files.md#headers), [decision 0044](../decisions/0044-fits-images-and-headers.md)), or a NetCDF file's variable or dimension that is missing ([decision 0047](../decisions/0047-netcdf-classic-files.md)), or an HDF5 file's object or attribute that is missing, with h5py's message ([decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A `dict`'s missing key panics instead |
-| `IndexError` | `message: str` | A subscript of a NetCDF variable or an HDF5 dataset with an index out of bounds, with `netCDF4`'s or h5py's message ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md), [decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A list's or an array's index out of bounds panics instead |
+| `KeyError` | `message: str = ""` | Reading a FITS header's card that is missing or of another type ([Data files](data-files.md#headers), [decision 0044](../decisions/0044-fits-images-and-headers.md)), or a NetCDF file's variable or dimension that is missing ([decision 0047](../decisions/0047-netcdf-classic-files.md)), or an HDF5 file's object or attribute that is missing, with h5py's message ([decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A `dict`'s missing key panics instead |
+| `IndexError` | `message: str = ""` | A subscript of a NetCDF variable or an HDF5 dataset with an index out of bounds, with `netCDF4`'s or h5py's message ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md), [decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A list's or an array's index out of bounds panics instead |
 | `StopIteration` | none | A class's `__next__`, to end the `for` loop over it ([Iterators](syntax.md#iterators), [decision 0053](../decisions/0053-with-and-for-on-user-classes.md)) |
-| `AttributeError` | `message: str` | Reading an attribute of a NetCDF file or variable that is missing, with `netCDF4`'s message, or of another type ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md)), and any program that raises it |
-| `RuntimeError` | `message: str` | A root finder of `optimize` that runs out of iterations, with SciPy's message ([Root finding](optimize.md#failures), [decision 0071](../decisions/0071-optimize-api.md)), and any program that raises it |
+| `AttributeError` | `message: str = ""` | Reading an attribute of a NetCDF file or variable that is missing, with `netCDF4`'s message, or of another type ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md)), and any program that raises it |
+| `RuntimeError` | `message: str = ""` | A root finder of `optimize` that runs out of iterations, with SciPy's message ([Root finding](optimize.md#failures), [decision 0071](../decisions/0071-optimize-api.md)), and any program that raises it |
 
 ```python
 def positive(mass: f64) -> Raises[f64, ValueError]:
@@ -55,6 +55,30 @@ def positive(mass: f64) -> Raises[f64, ValueError]:
 
 A module that declares its own class of the same name uses its own, since the library never
 hides a program's names.
+
+### What an error prints
+
+`print(error)`, `str(error)` and `f"{error}"` write what they write in Python: the error's message.
+
+```python
+def main() -> None:
+    try:
+        mass = float("heavy")
+    except ValueError as error:
+        print(error)          # could not convert string to float: 'heavy'
+        print(f"{error!r}")   # ValueError("could not convert string to float: 'heavy'")
+```
+
+| Error | Written as | `{error!r}` |
+| --- | --- | --- |
+| `ValueError`, `IndexError`, `AttributeError`, `RuntimeError` | Its message | `ValueError('no such mass')` |
+| `KeyError` | Its message in quotes, `'MASS'`, as Python writes the key | `KeyError('MASS')` |
+| `OSError` | `[Errno 2] No such file or directory: 'heat.toml'`, without the number or the path when there is none, and with the path once when the message starts with it | `OSError(2, 'No such file or directory')` |
+| `EOFError`, `StopIteration` | Nothing | `EOFError()` |
+| A class of a program or a library | What its [`__str__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns; without one, its `message`, when it has a field `message: str`; without that, its fields, `ConfigError(line=3, path='heat.toml')` | What its `__repr__` returns, or its fields |
+
+An error with a `message` and other fields prints the message alone. To show the others, define
+`__str__`, or print them: `print(error, error.iterations)`.
 
 ## Functions that can fail
 
@@ -76,6 +100,9 @@ def solve(
   travels back as a return value, and every local value is destroyed on the way out, as on any
   return.
 - `raise` is allowed only in a function whose `Raises` lists that error type.
+- `raise StopIteration`, the class alone, is `raise StopIteration()`, as in Python: the error is
+  built with no arguments, so each of its fields needs a default. `raise ValueError` has the empty
+  text as its message.
 
 ### A constructor that raises
 
@@ -155,16 +182,107 @@ the same rules as a call.
 The editor marks every call that can fail, because the source alone does not show which calls may
 return early.
 
+## Code for when nothing failed
+
+An `else` block after the `except` clauses runs when the `try` body finished with no error:
+
+```python
+def doubled(text: str) -> str:
+    try:
+        number = int(text)
+    except ValueError:
+        return f"{text!r} is not a number"
+    else:
+        return f"twice {text} is {number * 2}"
+
+
+def main():
+    print(doubled("21"))     # twice 21 is 42
+    print(doubled("one"))    # 'one' is not a number
+```
+
+It keeps the `try` body to the one call that may fail. As in Python, the `except` clauses do not
+catch an error raised in `else`: it goes to a `try` further out or to the caller. A `return`,
+`break` or `continue` in the body skips `else`, and `finally` runs after it. What the body assigned
+is known in it. It compiles to what the same lines at the end of the body do.
+
+## Cleaning up with `finally`
+
+A `finally` block runs when its `try` ends, however it ends:
+
+```python
+class Refused(Exception):
+    reason: str
+
+
+def measure(volts: f64) -> Raises[f64, Refused]:
+    print("shutter open")
+    try:
+        if volts > 5.0:
+            raise Refused("too bright")
+        return volts * 2.0
+    finally:
+        print("shutter closed")
+
+
+def main():
+    for volts in [1.5, 9.0]:
+        try:
+            print(measure(volts))
+        except Refused as error:
+            print(error.reason)
+```
+
+This prints `shutter open`, `shutter closed`, `3.0`, then `shutter open`, `shutter closed`,
+`too bright`: the block runs after `return` has computed its value and before the caller sees it.
+Memory and files opened by `with` need no `finally`, since every value is freed when its owner goes
+out of scope. Use it for a step that is not tied to one value; when it is, a
+[context manager](syntax.md#with-and-context-managers) keeps the step in one place.
+
+- **It runs on every way out:** falling through, an error no `except` of this `try` catches, one
+  raised in an `except` block, `return`, and `break` or `continue` of a loop around it. Nested
+  blocks run from the inside out, `with` blocks among them. `except` clauses are optional.
+- **An error it raises replaces the one on its way out,** as in Python, and the function must allow
+  it or handle it further out.
+- **`return`, `break` and `continue` cannot leave it.** They would hide the error on its way out;
+  Python 3.14 warns about them for that reason. A loop inside the block may use its own.
+- **A bare `raise` cannot be in it.** The error on its way out goes on by itself.
+- **It sees what every way in agrees on.** A variable is assigned in the block only when no error
+  can come before the assignment, and one that any way moved cannot be read. `return words` moves
+  `words`, so a block that reads it needs `return words.copy()`; Python shares the list instead.
+- **A panic does not run it.** A panic is a bug and stops the program where it is
+  ([Panics](#panics)); Python runs `finally` for an `AssertionError` or an `IndexError`.
+
+The block is built once however many calls in the `try` can fail, so it adds one stored number and
+one branch to each way out. A program without `finally` is unchanged.
+
 ## `main`
 
 `main` may fail: `def main() -> Raises[None, ConfigError]`. An error that reaches the end of `main`
-prints to standard error as [`print`](syntax.md#what-print-writes-for-each-value) writes a struct,
-its type and each field by name, a `str` quoted as Python's `repr` writes it, and ends the program
-with exit status 1:
+prints its class and [its text](#what-an-error-prints) to standard error, as the last line of Python's
+report does, and ends the program with exit status 1:
+
+```text
+error: ValueError: could not convert string to float: 'heavy'
+```
+
+An error whose text would leave out a field, one with more than a `message` and no `__str__`, is
+printed with all its fields instead:
 
 ```text
 error: ConfigError(line=3, strict=True, path='heat.toml')
 ```
+
+Under a file that is not there, a second line says where it was looked for, which is the folder the
+program was started in and not the one its source is in:
+
+```text
+error: OSError: [Errno 2] No such file or directory: 'm31.fits'
+  = note: there is no such file in /home/ada/night, where the program was started
+```
+
+When the folder itself is missing, as for a plot saved to `plots/m31.png`, the line names the folder;
+`os.makedirs("plots", exist_ok=True)` makes it.
 
 ## Panics
 
@@ -173,7 +291,7 @@ These panic:
 | Failure | Message names |
 | --- | --- |
 | Index out of range | The index, the dimension and its length |
-| A list unpacked into another number of names, `a, b = [1, 2, 3]`, where Python raises `ValueError` | Both counts: `too many values to unpack (expected 2, got 3)` |
+| A list or an array unpacked into another number of names, `a, b = [1, 2, 3]`, where Python raises `ValueError` | Both counts: `too many values to unpack (expected 2, got 3)` |
 | Slice out of range | Its start and stop, the dimension and its length |
 | A slice step of zero | Nothing more: `slice step cannot be zero`, as Python says |
 | Array shapes that do not match in whole-array arithmetic | Both shapes |
@@ -240,6 +358,14 @@ backtrace, most recent call last:
 Debug and release builds both include the debug information a backtrace needs
 ([`baryon build`](commands.md#debug-and-release-builds)), so every panic prints one. A program without that information
 prints the message and location only.
+
+In a release build the optimizer can join calls of one function from two lines, such as those of an
+`if` and its `else`, into one call that belongs to neither line. The check that failed always keeps
+its line; a caller whose line was lost this way is listed as `main.main at an unknown line`, and
+one joined from two calls on the same line has no column. A debug build has them all.
+
+The body of a `prange` loop is a function of its own in the list, `main.fill.body0` for the first
+such loop of `main.fill`. It comes without its callers when another thread than theirs ran it.
 
 Panics cannot be caught, by `try` or anything else. A bug that could be caught would be a bug that
 could be ignored, and a simulation that ignores an index error produces wrong numbers that look

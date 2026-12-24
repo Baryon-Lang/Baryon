@@ -14,6 +14,7 @@ use super::Body;
 use super::calls::Arguments;
 use crate::embed;
 use crate::forms::is_copy;
+use crate::traits::{self, Trait};
 use syntax::NodeId;
 use types::{Call, Callee, Float, Integer, Key, Primitive, Type, TypeKind};
 
@@ -124,8 +125,8 @@ impl<'db> Body<'db> {
 
     /// Whether every pattern of bytes is a value of `ty`, so a file can be read into it: a
     /// number, a `bool` (the runtime makes each byte 0 or 1), a `Fixed` array of such a type, or
-    /// a `Copy` struct whose fields all are. An enum and a union are not, and a type parameter
-    /// is not, since the type it stands for may not be.
+    /// a `Copy` struct whose fields all are. An enum and a union are not, and a type parameter is
+    /// one only under `Number` or `Float`, since any other may stand for a type that is not.
     pub(super) fn is_plain_data(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_) => true,
@@ -135,6 +136,11 @@ impl<'db> Body<'db> {
                     && embed::fields(self.db, self.lowerer.package, nominal)
                         .into_iter()
                         .all(|(_, field)| self.is_plain_data(field))
+            }
+            // A type parameter under `Number` or `Float` stands for a number type.
+            TypeKind::Parameter { file, name } => {
+                traits::bound(self.db, self.lowerer.package, *file, *name)
+                    .is_some_and(|bound| matches!(bound, Trait::Number | Trait::Float))
             }
             _ => false,
         }

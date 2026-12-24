@@ -110,10 +110,13 @@ module gains the same call (roadmap 1.14.31).
   follow NumPy is a new decision.
 - **It is written in Baryon**, in `random.byn` and the `random_` files beside it. The reasons above
   for building `Philox` into the compiler have gone: a library file sits beside a built-in module
-  (decision 0038), and a 128-bit product can be made of 32-bit ones. That costs time: a normal
-  number takes 20 ns on one core where NumPy's takes 14, and a uniform one 8 where NumPy's takes 4.
-  A 128-bit product in the language would close most of the gap and change no number. No program
-  that uses only `Philox` pays for any of it.
+  (decision 0038). No program that uses only `Philox` pays for any of it.
+- **One step of it is the compiler's** (roadmap 1.14.33): `_carrying_product(a, b, carry)` gives the
+  high and the low 64 bits of `a * b + carry`, three `u64`s. A generator with 128 bits of state is
+  made of that step, and it is one multiplication and one addition of the processor. Made of 32-bit
+  halves instead, the same numbers took up to 2.2 times NumPy's time. Only the standard library's
+  own files can name it, as with `Literal` (decision 0067): 128-bit integers for programs would be a
+  decision of their own.
 - **`Philox` stays**, for `prange`. PCG64 draws one number after another, so chunks of a parallel
   loop cannot share one generator and stay reproducible.
 - **An argument NumPy takes and Baryon does not match exactly is refused**: `dtype=`, arrays for
@@ -124,3 +127,17 @@ module gains the same call (roadmap 1.14.31).
   does, so about one number in a million may differ in its last digit between two systems. A
   correctly rounded logarithm would give one number everywhere and differ from NumPy's on the
   same machine at that rate.
+
+## Amendment, 2026-12-24: Python's `Random`, as a class
+
+Programs from Python's tutorials draw with `random.randint`, `random.choice` and `random.shuffle`.
+The module gains the class behind them, `random.Random(seed)`, with the numbers of CPython 3.13 for
+whole-number seeds (roadmap 1.7.124).
+
+- **The same bits.** The generator is the Mersenne Twister, seeded as Python seeds it, and each
+  method uses them as `random.py` does. A distribution can differ in the last digit where the
+  system's `log`, `sin` or `cos` does not round correctly and Baryon's does.
+- **Only the class.** Functions on a generator that every call shares, `random.randint(1, 6)`, would
+  need a variable the whole program can change, which the language does without. The error for each
+  shows the class.
+- It is written in Baryon, and a program that does not name it does not pay for it.

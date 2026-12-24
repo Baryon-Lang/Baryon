@@ -9,6 +9,8 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import log, nan, pi, sqrt
 
+from astrobaryon.units import deg as _deg
+
 from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
@@ -203,12 +205,12 @@ class ApertureResults(Struct):
         return column(self.centroid, 1)
 
     @property
-    def sky_centroid(self) -> list[SkyCoord] | None:
+    def sky_centroid(self) -> SkyCoord[Array[f64, 1]] | None:
         """The centroid's position on the sky, in the frame of `wcs`; `None` without it."""
         return sky_centroid(self.sky)
 
     @property
-    def sky_centroid_icrs(self) -> list[SkyCoord] | None:
+    def sky_centroid_icrs(self) -> SkyCoord[Array[f64, 1]] | None:
         """The centroid's position on the sky in ICRS; `None` without `wcs`."""
         return sky_centroid_icrs(self.sky)
 
@@ -267,13 +269,14 @@ class ApertureResults(Struct):
         return a
 
     @property
-    def orientation(self) -> Array[f64, 1]:
-        """The angle of the major axis from the `x` axis, counterclockwise, degrees in
-        (-90, 90]."""
-        return self.measured.shapes.orientation.copy()
+    def orientation(self) -> Quantity[Array[f64, 1], _deg]:
+        """The angle of the major axis from the `x` axis, counterclockwise, in (-90, 90] degrees.
+        An aperture takes it as it is: `EllipticalAperture(place, a, b, theta=stats.orientation[0])`.
+        """
+        return self.measured.shapes.orientation.copy() * _deg
 
     @property
-    def sky_orientation(self) -> Array[f64, 1] | None:
+    def sky_orientation(self) -> Quantity[Array[f64, 1], _deg] | None:
         """The position angle of the major axis on the sky, degrees from north toward east,
         -90 to 90, from the covariance carried by `wcs`'s Jacobian at the centroid; `None`
         without `wcs`."""
@@ -344,8 +347,8 @@ class ApertureResults(Struct):
             self.x_centroid, self.y_centroid, self.sum, self.sum_err, self.sum_aper_area,
             self.center_aper_area, self.min, self.max, self.mean, self.median, self.mode,
             self.std, self.mad_std, self.var, self.biweight_location, self.biweight_midvariance,
-            self.fwhm, self.semimajor_axis, self.semiminor_axis, self.orientation,
-            self.eccentricity,
+            self.fwhm, self.semimajor_axis, self.semiminor_axis,
+            self.measured.shapes.orientation.copy(), self.eccentricity,
         ]
         return DataFrame(stats_rows(self.ids, values, self.measured.flags))
 

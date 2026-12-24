@@ -91,11 +91,11 @@ def main() -> Raises[None, ValueError]:
     counts()
 "#;
 
-/// What [`PROGRAM`] prints. An isophote with an ellipticity of -1e100 has no sample on the image,
-/// so the first fit gives `Photutils`' `IndexError`.
+/// What [`PROGRAM`] prints. An ellipticity of -1e100 is fitted as one of 0.95, the most a fit may
+/// reach, a quarter turn on.
 const PRINTED: &str = "\
-the first sma must not be negative, got -5.0
-list index out of range
+the first sma must be finite and above 0, got -5.0
+17
 17
 the fast methods cannot place t = 1e+308 on their grid, counted from 0.0
 the fast methods cannot place t = 1e+308 on their grid, counted from 0.0

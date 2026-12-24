@@ -1,0 +1,107 @@
+"""AstroPy's `concatenate` (roadmap 4.2.18.12): the positions of several `SkyCoord`s in one, as a
+night's fields joined into one catalog.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord, concatenate
+
+    first = SkyCoord(ra=Array([10.0, 11.0]) * u.deg, dec=Array([41.0, 41.5]) * u.deg)
+    second = SkyCoord(ra=Array([83.0]) * u.deg, dec=Array([-5.0]) * u.deg)
+    print(len(concatenate([first, second])))   # 3
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from coordinates_angles import angle_factor
+from coordinates_dated_paths import OBSTIME, Attributes, Held, frame_attributes
+from coordinates_lengths import length_factor
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import times_filled
+from coordinates_sky_offset import same_frames
+from coordinates_sky_parts import unit_name
+from math import isnan
+
+
+def _checked(first: SkyCoord[f64], other: SkyCoord[f64]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless positions like `first` and like `other` go in one `SkyCoord`: in
+    equivalent frames, both with a distance or both without, and both moving or both not."""
+    if not same_frames(first, other):
+        raise ValueError(
+            "All inputs must have equivalent frames: " + first.frame_name + " != "
+            + other.frame_name + ", or one frame with other attributes"
+        )
+    if first.has_distance != other.has_distance:
+        raise ValueError("Input representations must all have the same type.")
+    moving = not (isnan(first._pm_lon_coslat) and isnan(first._radial_velocity_km_s))
+    if moving != (not (isnan(other._pm_lon_coslat) and isnan(other._radial_velocity_km_s))):
+        raise ValueError(
+            "Input representations must either all contain differentials, or not contain "
+            "differentials."
+        )
+
+
+def _own_attributes(first: SkyCoord[f64]) -> Attributes:
+    """The attributes of `first` that its frame has, which the joined positions keep."""
+    out = first._attributes
+    if out.dated is None:
+        out.carried = None
+        out.given = out.given & frame_attributes(first._frame_code)
+    return out
+
+
+def concatenate(
+    coords: list[SkyCoord[Array[f64, 1]]],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions of each of `coords`, in order, in one `SkyCoord`: their angles, distances and
+    motions, in their frame. Raises `ValueError` for no coordinates, for frames that differ, or
+    whose attributes do, for a distance or a motion in some and not in others, and for positions
+    in a frame at many times."""
+    n = 0
+    first: SkyCoord[f64] | None = None
+    for c in coords:
+        if c._rows is not None:
+            raise ValueError("positions in a frame at many times cannot be concatenated")
+        if len(c) > 0:
+            one = c.at(0)
+            if first is None:
+                first = one
+            else:
+                _checked(first, one)
+        n += len(c)
+    if first is None:
+        if len(coords) == 0:
+            raise ValueError("concatenate needs at least one coordinate")
+        return coords[0][0:0]
+    out = SkyCoord(first, n)
+    out._attributes = _own_attributes(first)
+    out.obstime = None
+    moment = first.obstime
+    if frame_attributes(first._frame_code) & OBSTIME != 0 and moment is not None:
+        out.obstime = times_filled(moment, n)
+    at = 0
+    for c in coords:
+        turn = angle_factor(unit_name(c._position.unit_code), unit_name(out._position.unit_code))
+        scale = length_factor(c._position.length_unit, out._position.length_unit)
+        out._position.is_vector = out._position.is_vector and c._position.is_vector
+        for i in range(len(c)):
+            out._position.lon[at] = c._position.lon[i] * turn
+            out._position.lat[at] = c._position.lat[i] * turn
+            out._position.distance[at] = c._position.distance[i] * scale
+            stretch = 1.0 if isnan(c._position.distance[i]) else scale
+            out._position.x[at] = c._position.x[i] * stretch
+            out._position.y[at] = c._position.y[i] * stretch
+            out._position.z[at] = c._position.z[i] * stretch
+            out._pm_lon_coslat[at] = c._pm_lon_coslat[i]
+            out._pm_lat[at] = c._pm_lat[i]
+            out._radial_velocity_km_s[at] = c._radial_velocity_km_s[i]
+            at += 1
+    return out
+
+
+def concatenate(coords: list[SkyCoord[f64]]) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """Single positions, `concatenate([m31, m33])`, in one `SkyCoord`. Raises as the form for many
+    positions does."""
+    each: list[SkyCoord[Array[f64, 1]]] = []
+    for c in coords:
+        each.append(SkyCoord(c, 1))
+    return concatenate(each)
