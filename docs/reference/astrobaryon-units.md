@@ -273,6 +273,7 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | --- | --- |
 | `import astropy.units as u` | `from astrobaryon import units as u` |
 | `5.0 * u.km / u.s`, `q.to(u.pc / u.Myr)`, `q.value`, `q.unit` | The same |
+| `q.value[0] = 9.0`, which changes `q` | `q[0] = 9.0 * u.m`: `q.value` is a copy, so changing it leaves `q` as it was ([Changing an element](units.md#changing-an-element)) |
 | `u.Quantity[u.km]` in an annotation | The same, or `Quantity[u.km]` |
 | `u.def_unit("furlong", 201.168 * u.m)` | The same, at module level or [in a function](units.md#defining-units) |
 | `u.Quantity(5.0, u.km)`, `u.Quantity(q, u.m)` | The same ([Making one with `Quantity`](units.md#making-one-with-quantity)) |

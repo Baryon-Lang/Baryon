@@ -78,6 +78,7 @@ impl<'db> Builder<'db> {
         let written_format = self.written_specification(format)?;
         let alone = matches!(self.kind_of(value), Some(TypeKind::Unit(_)));
         if let Some(text) = written(&unit, &written_format, "").filter(|_| alone) {
+            self.unit_calls(value);
             return Some(Piece::Text(text));
         }
         if !alone && matches!(written_format.as_str(), "latex" | "latex_inline") {

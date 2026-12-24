@@ -427,6 +427,7 @@ impl<'db> Builder<'db> {
     /// elements.
     pub(crate) fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
         if let Some(name) = self.unit_name(argument, ty) {
+            self.unit_calls(argument);
             return self.borrowed_unit_name(name, ty, argument);
         }
         if let Some(list) =

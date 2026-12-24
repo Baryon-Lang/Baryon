@@ -246,6 +246,7 @@ impl<'db> Builder<'db> {
                 self.unsupported(value, "a format specification with a value on a unit");
                 return None;
             }
+            self.unit_calls(value);
             pieces.push(Piece::Text(name));
             return Some(());
         }

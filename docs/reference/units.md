@@ -136,14 +136,38 @@ the same unit spelled another way, such as `u.N * u.m` for `u.J`, needs no conve
 | `q.to(unit)` | The quantity in another unit of the same kind |
 | `q.to_value(unit)` | Its number in that unit, without a unit |
 | `q.to(unit, equivalencies=e)`, `q.to_value(unit, equivalencies=e)` | The quantity, or its number, in a unit of any kind, through AstroPy's equivalencies, checked when the program runs ([decision 0094](../decisions/0094-unit-equivalencies.md), [Equivalencies](astrobaryon-units.md#equivalencies)) |
-| `q.value` | Its number in its own unit. For an array, a copy of the numbers |
-| `q.unit` | Its unit, which prints as its name: `km / s` |
+| `q.value` | Its number in its own unit. For an array, a copy of the numbers: `q.value[0] = 9.0` changes the copy, never `q` ([Changing an element](#changing-an-element)) |
+| `q.unit` | Its unit, which prints as its name: `km / s`. A call in `q` still runs: `items.pop().unit` takes the last item |
 
 A quantity that stores an array also has the array's indexing and slices, `len`, a `for` loop
 over its elements, `shape`, `size`, and the methods whose result is in the array's unit: `sum`,
 `mean`, `min`, `max`, `std`, `cumsum`, `copy`, `reshape`, `transpose`, `flatten`, `round`, `clip`,
 `unique` and `fill`. `argmin`, `argmax`, `argsort` and `nunique` give plain integers. `value` and
 `unit` cannot be assigned.
+
+### Changing an element
+
+An element or a slice of an array quantity is changed through the quantity itself, with a value
+that has a unit:
+
+```python
+import astrobaryon.units as u
+
+
+def main():
+    q = Array([1.0, 2.0]) * u.m
+    q[0] = 9.0 * u.m
+    q[1] = 3.0 * u.km
+    print(q)
+```
+
+```text
+[   9. 3000.] m
+```
+
+`q.value[0] = 9.0` does not do this. In AstroPy `q.value` of an array shares its numbers with `q`,
+so that line changes `q`. In Baryon `q.value` is a new array of numbers, so the line changes the
+copy, which is dropped, and `q` stays as it was, without an error.
 
 What `math`, `min`, `round`, `%`, `var` and `dot` give, `q.si`, `q.cgs` and `q.decompose()`, and a
 unit as LaTeX are in [Functions of quantities](quantity-functions.md).
