@@ -340,10 +340,38 @@ path does, `open` included:
 | `os.remove(path)` | removes a file |
 | `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
 | `os.getcwd()` | the directory the program runs in, a `str` |
-| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names |
 
-`os.path.getsize` is the only function of `os.path` so far: a `Path` answers what the others
-do, as `path.exists()`, `path.name` and `path.parent`.
+### `os.path`
+
+`import os` brings `os.path`, whose functions answer what a `Path` does, for programs written with
+them. Each takes a `str` or a `Path`, and a part of a path is a new `str`:
+
+```python
+import os
+
+folder = "runs"
+file = os.path.join(folder, "night-3.csv")      # runs/night-3.csv
+if os.path.exists(file):
+    print(os.path.getsize(file))
+name, extension = os.path.splitext(os.path.basename(file))
+print(name, extension)                          # night-3 .csv
+```
+
+| Python | What it gives |
+| --- | --- |
+| `os.path.join(path, name)`, up to four parts | the parts with `/` between them; a part that starts with `/` replaces what came before |
+| `os.path.split(path)` | `(dirname, basename)` |
+| `os.path.basename(path)`, `os.path.dirname(path)` | what comes after the last `/`, and before it |
+| `os.path.splitext(path)` | the path without its extension, and the extension with its dot |
+| `os.path.normpath(path)` | the path with `.`, a doubled `/` and `name/..` taken out |
+| `os.path.abspath(path)` | the path from the root, starting at the directory the program runs in; it can fail with `OSError` |
+| `os.path.isabs(path)` | whether the path starts with `/` |
+| `os.path.expanduser(path)` | the path with a `~` at its start replaced by `HOME` |
+| `os.path.exists(path)`, `os.path.isfile(path)`, `os.path.isdir(path)` | a `bool`, following symbolic links |
+| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names; it can fail with `OSError` |
+
+`~ada`, another user's home directory, is left as it is, and so is `~` when `HOME` is not set.
+Another function of `os.path`, such as `realpath` or `getmtime`, is a compile error that names it.
 
 Everything that reads or changes the file system but `exists`, `is_file` and `is_dir` can fail,
 with an `OSError` that carries Python's `errno`, text and file name:
