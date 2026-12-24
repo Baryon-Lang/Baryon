@@ -78,8 +78,8 @@ the spelling to use instead.
 | Tuple assignment `a, b = e` | yes | Evaluates the whole right side before assigning; see [moves](values-and-references.md#tuple-assignment) |
 | Star targets `a, *rest = e` | no | |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
-| `while` | yes | No `else` clause |
-| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). No `else` clause |
+| `while` | yes | With [`else`](#else-on-a-loop) or without |
+| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |
 | `break`, `continue`, `pass`, `return` | yes | `break` and `return` are not allowed in a `prange` body |
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
@@ -87,7 +87,7 @@ the spelling to use instead.
 | `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
-| `match` | yes | Literal, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
+| `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
@@ -228,14 +228,51 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   *iterable*: the loop calls `__iter__` once, in the mode it declares, and loops over the
   iterator it returns. A container can hand out a new iterator each time and keep its data.
 - A comprehension over an iterator, `[x for x in Samples(...)]`, is not built yet; write the
-  loop. `for` has no `else`, here as everywhere.
+  loop.
+
+### `else` on a loop
+
+The `else` of a `for` or a `while` runs when the loop ends without `break`: when the `for` has
+gone over everything, or the condition of the `while` is false. It is the usual way to say what
+happens when a search finds nothing:
+
+```python
+def smallest_factor(n: i64) -> i64:
+    for d in range(2, n):
+        if n % d == 0:
+            break
+    else:
+        return n
+    return d
+```
+
+Rules:
+
+- A loop that runs zero times runs its `else`. `continue` does not skip it; `break`, `return` and
+  an error that leaves the loop do.
+- A `break` or `continue` inside the `else` belongs to the loop around this one, as the `else` runs
+  after the loop. With no loop around it, it is an error.
+- A variable has a value after the loop when the `else` and every `break` give it one, so
+  `result` needs no first value above the loop:
+
+  ```python
+  while tries < 5:
+      tries += 1
+      if good(tries):
+          result = "found"
+          break
+  else:
+      result = "gave up"
+  ```
+
+- A `prange` or `simd` loop has no `else`: no `break` can end it, so the lines go after the loop.
 
 ## Expressions
 
 | Expression | Accepted | Notes |
 | --- | --- | --- |
 | Number, string, `True`, `False`, `None` literals | yes | `1_000_000`, `0x1F`, `1e-10`, `2j`; see [number literals](types.md#number-literals) |
-| f-strings with format specifications | yes | `f"{energy:10.4f}"` |
+| f-strings with format specifications | yes | `f"{energy:10.4f}"`, `f"{energy:{width}.4f}"`, `f"{energy=}"` and `f"{name!r}"`; see [`str`](types.md#indexing-slicing-and-methods) |
 | Arithmetic `+ - * / // % **` and unary `-` `+` | yes | See [number mixing](types.md#number-mixing) |
 | Matrix product `@` | yes | On rank-2 arrays and `Fixed` matrices |
 | Bitwise `& \| ^ ~ << >>` | yes | Integers only |
@@ -250,7 +287,8 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
-| Set displays, set comprehensions, generator expressions | no | Not in version 0 |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any` or `all`. See [Generators in `sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all) |
+| Set displays, set comprehensions | no | Not in version 0 |
 | Assignment expressions `x := e` | no | |
 | `lambda` | no | |
 
@@ -285,9 +323,11 @@ in scope, with no import.
 | `Dyn` | Reserved for a value of any type with a trait, `Dyn[Body]`; an error until roadmap 3.5 | [Types](generics.md#declaring-a-trait) |
 
 Python's own built-in names that the language keeps, with their Python meaning where it applies:
-`print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `enumerate`, `zip`, `sorted`,
-`reversed`, `int`, `float`, `complex`, `bool`, `str`, `list`, `tuple`, `True`, `False`, `None`,
-`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`, which [Files and processes](files-and-processes.md) describes.
+`print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `any`, `all`, `chr`, `ord`,
+`enumerate`, `zip`, `sorted`, `reversed`, `int`, `float`, `complex`, `bool`, `str`, `list`, `tuple`, `True`, `False`, `None`,
+`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`,
+which [Files and processes](files-and-processes.md) describes.
+[Everyday built-in functions](built-in-functions.md) shows those that have no chapter of their own.
 
 `print(a, b, ...)` writes its arguments to standard output as Python does: separated by one space,
 followed by a line end. A float prints as Python's `repr` writes it, with the fewest digits that

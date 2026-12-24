@@ -1,0 +1,26 @@
+73 pictures agree
+empty: DDS file: the first bytes are not a DDS file's
+not-dds: DDS file: the first bytes are not a DDS file's
+cut-header: DDS file: it ends inside the header
+header-size: DDS file: its header is damaged
+layout-size: DDS file: its header is damaged
+cut-second: DDS file: it ends inside the header
+no-width: DDS file: its width or height is 0
+no-height: DDS file: its width or height is 0
+past-limit: DDS file: it is 2000 by 2000, more than the limit of 1000000 pixels
+huge: DDS file: it is 4294967295 by 4294967295, more than the limit of 1000000 pixels
+cut-pixels: DDS file: its image data is cut short
+cut-blocks: DDS file: its image data is cut short
+cut-floats: DDS file: its image data is cut short
+no-layout: DDS file: the layout of its pixels is not supported
+odd-bits: DDS file: pixels of 12 bits are not supported
+no-bits: DDS file: pixels of 0 bits are not supported
+wide-mask: DDS file: its colour masks are damaged
+shared-mask: DDS file: its colour masks are damaged
+gap-mask: DDS file: its colour masks are damaged
+no-mask: DDS file: its colour masks are damaged
+long-mask: DDS file: whole numbers of more than 16 bits are not supported
+strange-letters: DDS file: pixels of the kind 'UYVY' are not supported
+strange-code: DDS file: pixels of the kind 63 are not supported
+strange-number: DDS file: pixels of the kind DXGI 67 are not supported
+9 cut files and 53067 changed ones give a picture

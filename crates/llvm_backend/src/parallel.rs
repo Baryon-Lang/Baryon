@@ -10,7 +10,8 @@
 //! - `f.chunk0`, the chunk function the runtime calls, `(context, chunk, start, end)`, which
 //!   unpacks the context, gives each reduction a private copy at the operator's identity, calls
 //!   `f.body0` for each iteration of the chunk in order, then stores each copy as the chunk's
-//!   partial result. The `parallel_chunk` module writes it.
+//!   partial result. The `parallel_chunk` module writes it, and beside it `f.loop0`, which holds
+//!   the calls of `f.body0`, for a loop that shares an array.
 //!
 //! The runtime's chunks depend only on the iteration count (decision 0021), and the partials
 //! combine in a fixed pairwise tree that depends only on the chunk count, never on the thread
@@ -185,19 +186,21 @@ impl<'db> Function<'_, '_, 'db> {
         // A `prange` inside a loop that hoisting copied is reached twice; its two chunk functions
         // are the same, and a module holds one of them (roadmap 1.9.1398).
         let signature = parallel_chunk::signature(&chunk_symbol);
-        if !self.helpers.iter().any(|held| held.starts_with(&signature)) {
-            let scope = self.constants.subprogram(&chunk_symbol, self.span);
-            let debug = scope.map(|scope| parallel_chunk::Debug {
-                location: self.constants.debug_location(&scope, self.span),
-                scope,
-            });
+        if !self.helpers.iter().any(|held| held.contains(&signature)) {
+            let loop_symbol = format!("{}.loop{index}", self.name);
+            let symbols = [&chunk_symbol, &loop_symbol, &body_symbol].map(String::as_str);
+            let mut place = |symbol: &str| {
+                let scope = self.constants.subprogram(symbol, self.span)?;
+                let location = self.constants.debug_location(&scope, self.span);
+                Some(parallel_chunk::Debug { scope, location })
+            };
+            let debug = [place(&chunk_symbol), place(&loop_symbol)];
             self.helpers.push(chunk_function(
-                &chunk_symbol,
-                &body_symbol,
+                symbols,
                 &passed,
                 &reductions,
                 &headers,
-                debug.as_ref(),
+                &debug,
             ));
         }
         Ok(())
@@ -216,9 +219,12 @@ impl<'db> Function<'_, '_, 'db> {
                 passed.push(Passed::Nothing);
                 continue;
             }
+            let pointee = self.types.pointee(local.ty);
             passed.push(match mode {
-                Mode::InOut => Passed::Pointer,
-                Mode::Borrow if !self.types.by_value(local.ty) => Passed::Pointer,
+                Mode::InOut => Passed::Pointer(format!("noalias{pointee}")),
+                Mode::Borrow if !self.types.by_value(local.ty) => {
+                    Passed::Pointer(format!("noalias readonly{pointee}"))
+                }
                 Mode::Borrow | Mode::Owned => Passed::Value(self.types.value(local.ty)?),
             });
         }

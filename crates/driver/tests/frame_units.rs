@@ -212,7 +212,7 @@ error: `Table.read` does not take `hdu`
    |
 17 |     c: DataFrame[Star] = Table.read("a.ecsv", hdu=1)
    |                                               ^^^ not a keyword it has
-   = note: it takes the path, `format=` and `columns=`
+   = note: it takes the path, `format=`, `columns=` and `readme=`
 
 error: `DataFrame[Star]` has no column `colour`
   --> main.byn:18:56
@@ -284,14 +284,14 @@ error: `Table.write` can fail with `OSError`, which is not handled here
    |
 32 |     Table.write(stars, "a.ecsv")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
 
 error: `Table.write` can fail with `ValueError`, which is not handled here
   --> main.byn:32:5
    |
 32 |     Table.write(stars, "a.ecsv")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#;
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
 
 /// Each mistake is named: no type from the context, missing arguments, keywords and names that do
 /// not exist, a column's type, and errors that are not handled.
@@ -355,14 +355,14 @@ error: `TimeSeries.read` can fail with `OSError`, which is not handled here
    |
 17 |     curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
 
 error: `TimeSeries.read` can fail with `ValueError`, which is not handled here
   --> main.byn:17:31
    |
 17 |     curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#;
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
 
 /// `TimeSeries.read` is checked as `Table.read` is, and needs its `format=` too (roadmap
 /// 4.2.6.10).

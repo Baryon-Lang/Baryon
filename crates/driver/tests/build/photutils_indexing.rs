@@ -1,5 +1,5 @@
-//! Indexing Photutils-Baryon's lists of sources and apertures (roadmap 4.7.20 and 4.7.36), against what
-//! Photutils 3.1.1 printed in `tests/fixtures/source_indexing/`.
+//! Indexing Photutils-Baryon's lists of sources and apertures (roadmap 4.7.20 and 4.7.36), against
+//! what Photutils 3.1.1 printed in `tests/fixtures/source_indexing/`.
 
 use super::examples::prints;
 use std::io;
@@ -27,8 +27,8 @@ fn indexing_apertures_matches_photutils() -> io::Result<()> {
     )
 }
 
-/// A source taken from a catalog in a loop, which keeps the image around it alone, measures and cuts
-/// out what the catalog does, to the bit and under each aperture mask method, and refuses an
+/// A source taken from a catalog in a loop, which keeps the image around it alone, measures and
+/// cuts out what the catalog does, to the bit and under each aperture mask method, and refuses an
 /// aperture that reaches past what it keeps.
 #[test]
 fn a_source_in_a_loop_measures_as_its_catalog_does() -> io::Result<()> {

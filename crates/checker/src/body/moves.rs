@@ -76,6 +76,9 @@ impl<'db> Body<'db> {
     /// Moves the value of the expression `node`, of type `ty`, when it is not a copy type:
     /// records its variable as moved, or reports a value that cannot be moved.
     pub(super) fn consume(&mut self, node: NodeId, ty: Type<'db>) {
+        if self.swapped.is_some_and(|places| places.contains(&node)) {
+            return;
+        }
         if !self.moves(ty) || self.initializer_field_moved(node) || self.reads_new_value(node, ty) {
             return;
         }
@@ -97,7 +100,8 @@ impl<'db> Body<'db> {
             }
             SyntaxKind::Name | SyntaxKind::Attribute
                 if self.borrowed_by_loop(node, "moved")
-                    || self.borrowed_by_capture(node, "moved") => {}
+                    || self.borrowed_by_capture(node, "moved")
+                    || self.lent_to_capture(node, "moved") => {}
             SyntaxKind::Name | SyntaxKind::Attribute
                 if !self.inside_element(node) && self.held_by_with(node, "moved") => {}
             SyntaxKind::Name => self.move_variable(node, node),

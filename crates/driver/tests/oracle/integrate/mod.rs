@@ -9,6 +9,8 @@ mod fixed;
 mod ivp;
 mod ivp_check;
 mod ivp_events;
+mod multi;
+mod multi_panics;
 mod quad;
 mod quad_weights;
 

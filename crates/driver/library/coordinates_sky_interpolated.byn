@@ -15,6 +15,7 @@ from coordinates_dated_rows import Rows
 from coordinates_frames import ICRS_FRAME
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import rows_copy, times_copy
+from coordinates_sky_offset import many_out_of_offset, out_of_offset
 from coordinates_sky_steps import many_dated_to, many_holding, many_icrs_at, many_placed_rows
 from coordinates_sky_steps import many_rows_to, sky_dated_to, sky_holding
 
@@ -25,6 +26,8 @@ def sky_start(
     """`c` where its transform into the frame numbered `target` starts: in ICRS, through the
     interpolated frame, when it is in one of the interpolator's frames, else as it is. Raises
     `ValueError` for a path `check_path` refuses."""
+    if c.attributes.offset is not None:
+        return sky_start(out_of_offset(c), target, by)
     check_path(c.frame_code, target)
     here = c.attributes.dated
     if here is None or not is_interpolated(here.code):
@@ -53,6 +56,9 @@ def many_start(
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """The positions `c` where their transform into the frame numbered `target` starts, as
     `sky_start` says for one."""
+    offset = c.attributes.offset
+    if offset is not None:
+        return many_start(many_out_of_offset(c, offset), target, by)
     check_path(c.frame_code, target)
     here = c.attributes.dated
     if here is None or not is_interpolated(here.code):

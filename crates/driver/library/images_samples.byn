@@ -11,19 +11,28 @@ class Samples(Struct):
     bytes: Array[u8, 3]
     words: Array[u16, 3]
     floats: Array[f32, 3]
+    palette: Array[u8, 2]  # colours by 3 or 4 channels when `bytes` are indexes into it, or empty
     depth: int  # bits a sample, 8, 16 or 32, which says which array holds them
 
 
 def of_bytes(samples: Owned[Array[u8, 3]]) -> Samples:
     """The 8-bit `samples`."""
-    return Samples(samples, Array.zeros((0, 0, 0), u16), Array.zeros((0, 0, 0), f32), 8)
+    return of_indexes(samples, Array.zeros((0, 0), u8))
+
+
+def of_indexes(indexes: Owned[Array[u8, 3]], palette: Owned[Array[u8, 2]]) -> Samples:
+    """The picture whose pixels name colours of `palette`."""
+    words: Array[u16, 3] = Array.zeros((0, 0, 0), u16)
+    return Samples(indexes, words, Array.zeros((0, 0, 0), f32), palette, 8)
 
 
 def of_words(samples: Owned[Array[u16, 3]]) -> Samples:
     """The 16-bit `samples`."""
-    return Samples(Array.zeros((0, 0, 0), u8), samples, Array.zeros((0, 0, 0), f32), 16)
+    none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Samples(none, samples, Array.zeros((0, 0, 0), f32), Array.zeros((0, 0), u8), 16)
 
 
 def of_floats(samples: Owned[Array[f32, 3]]) -> Samples:
     """The float `samples`."""
-    return Samples(Array.zeros((0, 0, 0), u8), Array.zeros((0, 0, 0), u16), samples, 32)
+    none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Samples(none, Array.zeros((0, 0, 0), u16), samples, Array.zeros((0, 0), u8), 32)

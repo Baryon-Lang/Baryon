@@ -224,7 +224,8 @@ error: `+` cannot combine `f64` and `str`
  --> main.byn:6:20
   |
 6 |     print(loggamma(1.0 + \"a\"))
-  |                    ^^^^^^^^^ no such operation"
+  |                    ^^^^^^^^^ no such operation
+  = note: write the number inside an f-string: `f\"n = {n}\"`"
     );
 }
 

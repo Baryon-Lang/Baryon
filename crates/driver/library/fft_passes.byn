@@ -1,0 +1,276 @@
+"""The passes of the Fourier transforms that take many lines at once (decision 0040): lines are the
+columns of two arrays, the real and imaginary parts, entry `k` of line `m` at `[k, m]`. Every step
+does the same arithmetic to a whole row, which the processor does two or four numbers at a time.
+Each line gets the operations `fft_engine.transform` gives it alone, in the same order, so its bits
+are the same.
+
+`fft_lines.byn`, for the lines of a matrix, and `fft_long.byn`, for one long vector, import them
+(decision 0062).
+"""
+
+from math import cos, pi, sin
+
+from fft_engine import smallest_prime_factor
+
+
+def circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
+    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, each from `cos` and `sin`
+    and never by repeated multiplication, so errors do not grow."""
+    points = Array.zeros(count, complex128)
+    for k in range(count):
+        angle = 2.0 * pi * k / n
+        points[k] = complex(cos(angle), sign * sin(angle))
+    return points
+
+
+def mixed_radix(
+    real: Owned[Array[f64, 2]], imag: Owned[Array[f64, 2]], twiddles: Array[complex128, 1],
+    sign: f64,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """Transforms lines whose length n has only small prime factors, by Stockham's passes, as
+    `fft_engine._mixed_radix` does: one pass per factor of n, each reading one pair of buffers
+    and writing the other. In a pass, point `t` of block `block` lies in rows
+    `stride * (block + t * span)` on, and output `u` goes to rows `stride * (radix * block + u)`
+    on, `stride` rows each. `twiddles` holds the n points `exp(sign * 2πi k / n)`.
+    """
+    n = real.shape[0]
+    sr = real
+    si = imag
+    tr = Array.zeros((n, sr.shape[1]))
+    ti = Array.zeros((n, sr.shape[1]))
+    length = n
+    stride = 1
+    while length > 1:
+        radix = 4 if length % 4 == 0 else smallest_prime_factor(length)
+        span = length // radix
+        if radix == 4:
+            _radix_four(sr, si, tr, ti, twiddles, sign, span, stride)
+        elif radix == 2:
+            _radix_two(sr, si, tr, ti, twiddles, span, stride)
+        elif radix == 3:
+            _radix_three(sr, si, tr, ti, twiddles, span, stride)
+        else:
+            _radix_odd(sr, si, tr, ti, twiddles, span, stride, radix)
+        swap_r = sr
+        sr = tr
+        tr = swap_r
+        swap_i = si
+        si = ti
+        ti = swap_i
+        length = span
+        stride *= radix
+    return sr, si
+
+
+def _radix_two(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    twiddles: Array[complex128, 1], span: int, stride: int,
+):
+    """A radix-2 pass: sum and difference of two points, the difference turned by
+    its twiddle factor."""
+    for block in range(span):
+        fr = twiddles[block * stride].real
+        fi = twiddles[block * stride].imag
+        for offset in range(stride):
+            a = offset + stride * block
+            b = a + stride * span
+            first = offset + stride * 2 * block
+            second = first + stride
+            for m in range(sr.shape[1]):
+                r = sr[a, m] - sr[b, m]
+                i = si[a, m] - si[b, m]
+                tr[first, m] = sr[a, m] + sr[b, m]
+                ti[first, m] = si[a, m] + si[b, m]
+                tr[second, m] = r * fr - i * fi
+                ti[second, m] = r * fi + i * fr
+
+
+def _radix_four(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    twiddles: Array[complex128, 1], sign: f64, span: int, stride: int,
+):
+    """A radix-4 pass: a four-point transform, whose roots are 1, ±i and -1 so it
+    needs no multiplication, then each output but the first turned by its twiddle factor."""
+    for block in range(span):
+        r1 = twiddles[block * stride].real
+        i1 = twiddles[block * stride].imag
+        r2 = twiddles[2 * block * stride].real
+        i2 = twiddles[2 * block * stride].imag
+        r3 = twiddles[3 * block * stride].real
+        i3 = twiddles[3 * block * stride].imag
+        for offset in range(stride):
+            a = offset + stride * block
+            b = a + stride * span
+            c = b + stride * span
+            d = c + stride * span
+            first = offset + stride * 4 * block
+            second = first + stride
+            third = second + stride
+            fourth = third + stride
+            for m in range(sr.shape[1]):
+                sum_ac_r = sr[a, m] + sr[c, m]
+                sum_ac_i = si[a, m] + si[c, m]
+                less_ac_r = sr[a, m] - sr[c, m]
+                less_ac_i = si[a, m] - si[c, m]
+                sum_bd_r = sr[b, m] + sr[d, m]
+                sum_bd_i = si[b, m] + si[d, m]
+                turned_r = -sign * (si[b, m] - si[d, m])
+                turned_i = sign * (sr[b, m] - sr[d, m])
+                tr[first, m] = sum_ac_r + sum_bd_r
+                ti[first, m] = sum_ac_i + sum_bd_i
+                r = less_ac_r + turned_r
+                i = less_ac_i + turned_i
+                tr[second, m] = r * r1 - i * i1
+                ti[second, m] = r * i1 + i * r1
+                r = sum_ac_r - sum_bd_r
+                i = sum_ac_i - sum_bd_i
+                tr[third, m] = r * r2 - i * i2
+                ti[third, m] = r * i2 + i * r2
+                r = less_ac_r - turned_r
+                i = less_ac_i - turned_i
+                tr[fourth, m] = r * r3 - i * i3
+                ti[fourth, m] = r * i3 + i * r3
+
+
+def _radix_three(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    twiddles: Array[complex128, 1], span: int, stride: int,
+):
+    """A radix-3 pass, with the operations of `_radix_odd`, each output in one loop: the sum and
+    its turn by the twiddle factor are never stored between."""
+    leap = stride * span
+    apart = sr.shape[0] // 3  # `twiddles[k * apart]` is the k-th of 3 points on the circle
+    for block in range(span):
+        for offset in range(stride):
+            first = offset + stride * block
+            a = first + leap
+            b = a + leap
+            for u in range(3):
+                out = offset + stride * (3 * block + u)
+                ar = twiddles[u * apart].real
+                ai = twiddles[u * apart].imag
+                br = twiddles[2 * u % 3 * apart].real
+                bi = twiddles[2 * u % 3 * apart].imag
+                fr = twiddles[block * u * stride].real
+                fi = twiddles[block * u * stride].imag
+                for m in range(sr.shape[1]):
+                    r = sr[first, m] + (sr[a, m] * ar - si[a, m] * ai)
+                    i = si[first, m] + (sr[a, m] * ai + si[a, m] * ar)
+                    r = r + (sr[b, m] * br - si[b, m] * bi)
+                    i = i + (sr[b, m] * bi + si[b, m] * br)
+                    tr[out, m] = r * fr - i * fi
+                    ti[out, m] = r * fi + i * fr
+
+
+def _radix_odd(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    twiddles: Array[complex128, 1], span: int, stride: int, radix: int,
+):
+    """A pass of an odd prime `radix`: each output is the sum of the points times
+    their roots, from the first point on, then turned by its twiddle factor. The sums grow in
+    `tr` and `ti` by two points at a time, one after the other, and the last two take the turn
+    along. The radix is 5 or more; `_radix_three` does 3."""
+    leap = stride * span
+    apart = sr.shape[0] // radix  # `twiddles[k * apart]` is the k-th of `radix` points
+    root_r = Array.zeros((radix, radix))
+    root_i = Array.zeros((radix, radix))
+    for u in range(radix):
+        for t in range(radix):
+            root_r[u, t] = twiddles[(t * u) % radix * apart].real
+            root_i[u, t] = twiddles[(t * u) % radix * apart].imag
+    for block in range(span):
+        for offset in range(stride):
+            first = offset + stride * block
+            for u in range(radix):
+                out = offset + stride * (radix * block + u)
+                ar = root_r[u, 1]
+                ai = root_i[u, 1]
+                br = root_r[u, 2]
+                bi = root_i[u, 2]
+                a = first + leap
+                b = a + leap
+                for m in range(sr.shape[1]):
+                    r = sr[first, m] + (sr[a, m] * ar - si[a, m] * ai)
+                    i = si[first, m] + (sr[a, m] * ai + si[a, m] * ar)
+                    tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
+                    ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
+                for t in range(3, radix - 2, 2):
+                    a = first + t * leap
+                    b = a + leap
+                    ar = root_r[u, t]
+                    ai = root_i[u, t]
+                    br = root_r[u, t + 1]
+                    bi = root_i[u, t + 1]
+                    for m in range(sr.shape[1]):
+                        r = tr[out, m] + (sr[a, m] * ar - si[a, m] * ai)
+                        i = ti[out, m] + (sr[a, m] * ai + si[a, m] * ar)
+                        tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
+                        ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
+                b = first + (radix - 1) * leap
+                a = b - leap
+                ar = root_r[u, radix - 2]
+                ai = root_i[u, radix - 2]
+                br = root_r[u, radix - 1]
+                bi = root_i[u, radix - 1]
+                fr = twiddles[block * u * stride].real
+                fi = twiddles[block * u * stride].imag
+                for m in range(sr.shape[1]):
+                    r = tr[out, m] + (sr[a, m] * ar - si[a, m] * ai)
+                    i = ti[out, m] + (sr[a, m] * ai + si[a, m] * ar)
+                    r = r + (sr[b, m] * br - si[b, m] * bi)
+                    i = i + (sr[b, m] * bi + si[b, m] * br)
+                    tr[out, m] = r * fr - i * fi
+                    ti[out, m] = r * fi + i * fr
+
+
+def power_of_two(
+    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], twiddles: Array[complex128, 1],
+    conjugated: bool,
+):
+    """Transforms lines whose length n is a power of two, in place, as
+    `fft_engine._power_of_two` does: bit-reversal order, then log2(n) passes of butterflies, each
+    twiddle factor read from the n / 2 in `twiddles`, or its conjugate when `conjugated`, which
+    transforms the other way.
+    """
+    n = real.shape[0]
+    reverse_rows(real, imag)
+    size = 2
+    while size <= n:
+        half = size // 2
+        for start in range(0, n, size):
+            for k in range(half):
+                fr = twiddles[k * (n // size)].real
+                fi = twiddles[k * (n // size)].imag
+                if conjugated:
+                    fi = -fi
+                top = start + k
+                bottom = top + half
+                for m in range(real.shape[1]):
+                    r = real[bottom, m] * fr - imag[bottom, m] * fi
+                    c = real[bottom, m] * fi + imag[bottom, m] * fr
+                    real[bottom, m] = real[top, m] - r
+                    imag[bottom, m] = imag[top, m] - c
+                    real[top, m] += r
+                    imag[top, m] += c
+        size *= 2
+
+
+def reverse_rows(real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]]):
+    """Puts the rows, a power of two of them, in bit-reversed order: row `i` goes to the row whose
+    number has the bits of `i` in the opposite order."""
+    n = real.shape[0]
+    j = 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit != 0:
+            j ^= bit
+            bit >>= 1
+        j |= bit
+        if i < j:
+            for m in range(real.shape[1]):
+                swap = real[i, m]
+                real[i, m] = real[j, m]
+                real[j, m] = swap
+                swap = imag[i, m]
+                imag[i, m] = imag[j, m]
+                imag[j, m] = swap

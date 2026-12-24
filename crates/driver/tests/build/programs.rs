@@ -202,3 +202,47 @@ def main():
         "panic: assertion failed: 1 > 2\n  --> main.byn:3:5\n"
     );
 }
+
+/// What follows `--` after `baryon run` reaches the program as `sys.argv[1:]`, a later `--` and
+/// `baryon`'s own option names included, and options before it are still `baryon`'s. Without the
+/// `--` the words are wrong usage, as they are after `--` in a command that runs nothing (roadmap
+/// 1.7.86).
+#[test]
+fn run_hands_the_program_what_follows_the_dashes() {
+    let program = "\
+import sys
+
+
+def main():
+    print(sys.argv[1:])
+";
+    let directory = package("run-arguments", &[("main.byn", program)]).unwrap();
+    build_runtime();
+    let baryon = |before: &[&str], after: &[&str]| {
+        Command::new(BARYON)
+            .args(before)
+            .arg(directory.join("package"))
+            .args(after)
+            .output()
+            .unwrap()
+    };
+    for (before, after, printed) in [
+        (&["run"][..], &["--"][..], "[]\n"),
+        (
+            &["run", "--timings"],
+            &["--", "1", "two words", "", "--release", "-W", "--", "-k"],
+            "['1', 'two words', '', '--release', '-W', '--', '-k']\n",
+        ),
+    ] {
+        let ran = baryon(before, after);
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), printed);
+        assert_eq!(ran.status.code(), Some(0));
+        let timed = String::from_utf8_lossy(&ran.stderr).contains("load");
+        assert_eq!(timed, before.contains(&"--timings"));
+    }
+    for (command, after) in [("run", &["1", "2"][..]), ("check", &["--", "1"])] {
+        let refused = baryon(&[command], after);
+        assert_eq!(refused.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&refused.stderr).starts_with("baryon: usage: "));
+    }
+}

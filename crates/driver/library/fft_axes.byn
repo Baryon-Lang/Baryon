@@ -5,7 +5,7 @@ Each transforms along the last axis first, then each axis before it, as NumPy's 
 line of the array along an axis is copied into a contiguous vector, transformed, and copied back.
 """
 
-from fft_engine import transform
+from fft_long import scaled, transform
 from fft_lines import transform_2d
 
 
@@ -42,11 +42,7 @@ def fftn(x: Array[complex128, 4]) -> Array[complex128, 4]:
 
 def ifftn(x: Array[complex128, 1]) -> Array[complex128, 1]:
     """The inverse of `fftn` of a vector, `ifft(x)`, as `numpy.fft.ifftn(x)`: divided by n."""
-    result = transform(x, 1.0)
-    scale = 1.0 / len(x)
-    for k in range(len(result)):
-        result[k] = result[k] * scale
-    return result
+    return scaled(transform(x, 1.0), 1.0 / len(x))
 
 
 def ifftn(x: Array[complex128, 2]) -> Array[complex128, 2]:

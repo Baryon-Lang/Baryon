@@ -164,3 +164,54 @@ const NUMPY: &str = "\
 [9. 2. 3. 0. 0. 0.] [[18.  4.  6.]
  [ 0.  0.  0.]]
 ";
+
+/// `x.copy()` in two and three dimensions, of arrays whose elements lie next to each other and
+/// of views whose elements do not, in a field, a parameter and a generic function, and into a
+/// view (roadmap 2.29); every array line is what `NumPy` 2.5 prints for the same program.
+#[test]
+fn a_copy_holds_what_its_view_shows() -> io::Result<()> {
+    let program = "\
+class Photo(Struct):
+    samples: Array[u8, 3]
+
+    def taken(self) -> Array[u8, 3]:
+        return self.samples.copy()
+
+
+def twin[T: Number](a: Array[T, 2]) -> Array[T, 2]:
+    return a.copy()
+
+
+def main() -> None:
+    table = Array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+    print(twin(table)[2, :], twin(table[::2, 1:3]), twin(table.T)[3, :])
+    print(table[::-1, :].copy()[0, :], table[1:2, :].copy(), table[:, 2:3].copy()[:, 0])
+    print(table[2:1, :].copy(), table[2:1, :].copy().shape)
+    samples = Array.zeros((2, 3, 2), u8)
+    for row in range(2):
+        for column in range(3):
+            samples[row, column, 1] = u8(10 * row + column)
+    photo = Photo(samples)
+    kept = photo.taken()
+    photo.samples[1, 2, 1] = u8(99)
+    print(kept[:, :, 1], photo.samples[1:2, 1:3, :].copy())
+    table[0:2, 0:2] = table[1:3, 2:4].copy()
+    print(table)
+";
+    let expected = "\
+[ 9 10 11 12] [[ 2  3]
+ [10 11]] [ 4  8 12]
+[ 9 10 11 12] [[5 6 7 8]] [ 3  7 11]
+[] (0, 4)
+[[ 0  1  2]
+ [10 11 12]] [[[ 0 11]
+  [ 0 99]]]
+[[ 7  8  3  4]
+ [11 12  7  8]
+ [ 9 10 11 12]]
+";
+    let (code, output, report) = run("copied_views", program)?;
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(output, expected);
+    Ok(())
+}
