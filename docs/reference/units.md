@@ -126,8 +126,9 @@ over its elements, `shape`, `size`, and the methods whose result is in the array
 integers. `value` and `unit` cannot be assigned.
 
 `print` and an f-string write a quantity as its number, a space and its unit, and a format
-specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`. A `Quantity[u.pc] | None`
-prints the same way when it holds a quantity, `1.5 pc`, and `None` when it holds none.
+specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`. A specification a float does
+not take, such as `f"{v:x}"`, is a compile error, and so is any specification on a quantity that
+stores an array, as on an array, or on a unit. A `Quantity[u.pc] | None` prints the same way when it holds a quantity, `1.5 pc`, and `None` when it holds none.
 
 ## Defining units
 
@@ -195,7 +196,8 @@ generic struct whose type is the struct's type parameter.
 
 A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
 in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an
-instance of its own, as each number type does.
+instance of its own, as each number type does. A unit alone, `u.km`, given to such a function is a
+compile error.
 
 A table's column whose unit is known only when the program runs is converted to the unit its field
 names, by [`Table.read`](astrobaryon-table.md). Other values read from files are roadmap 4.2.3.
