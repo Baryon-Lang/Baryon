@@ -1,0 +1,38 @@
+"""Internal file of `random` (decision 0062): the arguments no distribution has, refused with
+NumPy's messages. A program cannot import this file."""
+
+from math import copysign, inf, isnan
+from random_poisson import LARGEST_MEAN
+
+
+def check_not_negative(value: f64, name: str) -> Raises[None, ValueError]:
+    """`ValueError` in NumPy's words for a `value` below 0, or -0.0; NaN passes, as in NumPy."""
+    if not isnan(value) and copysign(1.0, value) < 0.0:
+        raise ValueError(f"{name} < 0")
+
+
+def check_range(low: f64, high: f64) -> Raises[None, ValueError]:
+    """`ValueError` where no number lies from `low` up to `high`, or the distance is not finite,
+    which NumPy calls an `OverflowError`."""
+    if not abs(high - low) < inf:
+        raise ValueError("high - low range exceeds valid bounds")
+    check_not_negative(high - low, "high - low")
+
+
+def check_mean(lam: f64, missing: str = "is NaN") -> Raises[None, ValueError]:
+    """`ValueError` in NumPy's words for a mean no Poisson distribution has."""
+    if not lam >= 0.0:
+        raise ValueError(f"lam < 0 or lam {missing}")
+    if lam > LARGEST_MEAN:
+        raise ValueError("lam value too large")
+
+
+def integer_ends(
+    low: int, high: int | None, endpoint: bool
+) -> Raises[tuple[int, int], ValueError]:
+    """The smallest and the largest number that `integers` may draw."""
+    first = 0 if high is None else low
+    past = low if high is None else high
+    if first > past or (first == past and not endpoint):
+        raise ValueError("low > high" if endpoint else "low >= high")
+    return (first, past if endpoint else past - 1)
