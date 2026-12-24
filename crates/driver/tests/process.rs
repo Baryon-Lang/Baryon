@@ -219,11 +219,11 @@ fn missing_members_of_standard_modules_are_reported() {
     let program = r"
 import math
 import special
-from linalg import norm
+from linalg import cond
 
 
 def use_them(x: f64) -> f64:
-    return math.nothing(x) + norm(x) + special.nothing(x)
+    return math.nothing(x) + cond(x) + special.nothing(x)
 ";
     assert_eq!(
         check_one(program),
@@ -231,15 +231,15 @@ def use_them(x: f64) -> f64:
 error: `math.nothing` is not in Baryon yet
  --> main.byn:7:12
   |
-7 |     return math.nothing(x) + norm(x) + special.nothing(x)
+7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |            ^^^^^^^^^^^^^^^ not built
   = note: the language reference lists what `math` has; the roadmap's Ideas table is the place \
 to ask for more
 
-error: `linalg.norm` is not in Baryon yet
+error: `linalg.cond` is not in Baryon yet
  --> main.byn:7:30
   |
-7 |     return math.nothing(x) + norm(x) + special.nothing(x)
+7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |                              ^^^^^^^ not built
   = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the place \
 to ask for more
@@ -247,7 +247,7 @@ to ask for more
 error: `special.nothing` is not in Baryon yet
  --> main.byn:7:40
   |
-7 |     return math.nothing(x) + norm(x) + special.nothing(x)
+7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |                                        ^^^^^^^^^^^^^^^^^^ not built
   = note: the language reference lists what `special` has; the roadmap's Ideas table is the \
 place to ask for more"
@@ -272,7 +272,7 @@ def draw(g: InOut[Philox], h: InOut[random.Philox]) -> f64:
 
 
 def misuse(x: zlib.Thing, m: random) -> f64:
-    f = math.sqrt
+    f = math.fsum
     try:
         return zlib.nothing
     except zlib.error:
@@ -294,13 +294,13 @@ error: `random` is a module, not a type
 11 | def misuse(x: zlib.Thing, m: random) -> f64:
    |                              ^^^^^^ expected a type
 
-error: `math.sqrt` is not a value in Baryon
+error: `math.fsum` is not a value in Baryon
   --> main.byn:12:14
    |
-12 |     f = math.sqrt
+12 |     f = math.fsum
    |              ^^^^ not a constant
-   = note: only a module's constants are read without a call, such as `math.pi`; the language \
-reference lists what `math` has
+   = note: only a module's constants, such as `math.pi`, and most functions of `math` are read \
+without a call; the language reference lists what `math` has
 
 error: `zlib.error` is not a type in Baryon
   --> main.byn:15:12
@@ -314,8 +314,8 @@ error: `zlib.nothing` is not a value in Baryon
    |
 14 |         return zlib.nothing
    |                     ^^^^^^^ not a constant
-   = note: only a module's constants are read without a call, such as `math.pi`; the language \
-reference lists what `zlib` has"
+   = note: only a module's constants, such as `math.pi`, and most functions of `math` are read \
+without a call; the language reference lists what `zlib` has"
     );
 }
 

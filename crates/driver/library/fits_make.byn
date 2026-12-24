@@ -1,0 +1,301 @@
+"""The headers of the HDUs a program makes (roadmap 4.2.19.4), as AstroPy 8.0.3's
+`astropy/io/fits/hdu/image.py` and `table.py` build them, and an HDU's bytes in a file.
+`<std>/fits_open.byn` has the HDUs themselves; a program cannot import this file.
+
+A header starts with the cards that say how its data is laid out, `SIMPLE` or `XTENSION` to the
+last `NAXISn`, `PCOUNT`, `GCOUNT` or `TFIELDS`. They come from the data, and the program's cards
+follow without their own, so a header read from one HDU serves another.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_card_parse import card_commentary
+from fits_checksum import fits_checksummed, fits_sum
+from fits_files import card_change, card_set, sums_set
+from fits_header_edit import edit_append, edit_find, edit_image, edit_insert
+from fits_header_edit import edit_keywords, edit_remove_card, edit_starts
+from fits_header_ops import entry_bool, entry_int, entry_str, op_text
+from fits_tiles_header import plain
+from fits_tiles_header import value as field_of
+
+
+def stored(raw: Array[u8, 1], kind: str) -> Array[u8, 1]:
+    """The bytes `raw` of numbers of the type `kind`, in this machine's order, as a FITS file
+    stores them: turned to big-endian, and a type FITS lacks, `i8` or an unsigned one, with its
+    top bit flipped, which is the shift `BZERO` stands for. Cost: one or two copies."""
+    if kind == "u8":
+        return raw.copy()
+    if kind == "i8":
+        flipped = raw.copy()
+        for at in range(len(flipped)):
+            flipped[at] = flipped[at] ^ u8(128)
+        return flipped
+    size = -bitpix_of(kind) // 8 if kind.startswith("f") else bitpix_of(kind) // 8
+    out: Array[u8, 1] = Array.zeros(0, u8)
+    if size == 2:
+        out = Array.frombuffer(raw, u16, byteorder=">").tobytes()
+    elif size == 4:
+        out = Array.frombuffer(raw, u32, byteorder=">").tobytes()
+    else:
+        out = Array.frombuffer(raw, u64, byteorder=">").tobytes()
+    if kind.startswith("u"):
+        for at in range(0, len(out), size):
+            out[at] = out[at] ^ u8(128)
+    return out
+
+
+def bitpix_of(kind: str) -> int:
+    """The `BITPIX` that numbers of the type `kind` are stored with."""
+    bits = {
+        "u8": 8, "i8": 8, "i16": 16, "u16": 16, "i32": 32, "u32": 32, "i64": 64, "u64": 64,
+        "f32": -32, "f64": -64,
+    }
+    return bits[kind]
+
+
+def zero_of(kind: str) -> str:
+    """The `BZERO` that turns the stored numbers back into the type `kind`; `""` for a type FITS
+    has."""
+    zeros = {
+        "i8": "-128", "u16": "32768", "u32": "2147483648", "u64": "9223372036854775808",
+    }
+    return zeros[kind].copy() if kind in zeros else ""
+
+
+def image_header(
+    shape: list[int], bitpix: int, zero: str, primary: bool, given: list[str] | None,
+    named: tuple[str, list[int]],
+) -> list[str]:
+    """The header AstroPy's `PrimaryHDU(data, header)`, or for an extension
+    `ImageHDU(data, header, name, ver=ver)`, makes for an image of `shape` stored as `bitpix`,
+    `zero` being its `BZERO` or `""`. `given` holds the program's cards, `named` the extension's
+    name and version, a list of one or none."""
+    records: list[str] = []
+    if primary:
+        _set(records, "SIMPLE", entry_bool(True), "conforms to FITS standard", "")
+    else:
+        _set(records, "XTENSION", entry_str("IMAGE"), "Image extension", "")
+    _set(records, "BITPIX", entry_int(bitpix), "array data type", "")
+    _set(records, "NAXIS", entry_int(len(shape)), "number of array dimensions", "")
+    if not primary:
+        _set(records, "PCOUNT", entry_int(0), "number of parameters", "")
+        _set(records, "GCOUNT", entry_int(1), "number of groups", "")
+    if given is not None:
+        _extend(records, given)
+    _name(records, named)
+    after = "NAXIS"
+    for axis in range(len(shape)):
+        _set(records, f"NAXIS{axis + 1}", entry_int(shape[len(shape) - 1 - axis]), "", after)
+        after = f"NAXIS{axis + 1}"
+    if zero != "":
+        scaling_set(records, "1", zero)
+    if primary and given is None:
+        _set(records, "EXTEND", entry_bool(True), "", after)
+    return records
+
+
+def table_header(
+    made: list[str], given: list[str] | None, named: tuple[str, list[int]]
+) -> list[str]:
+    """The header AstroPy's `BinTableHDU(data, header, name, ver=ver)` makes: `made`, the cards of
+    the table and its columns, then the program's `given`, then the name and
+    version, a list of one or none."""
+    records = [card.copy() for card in made]
+    if given is not None:
+        _extend(records, given)
+    _name(records, named)
+    return records
+
+
+def scaling_set(records: InOut[list[str]], scale: str, zero: str):
+    """Sets `BSCALE` and `BZERO`, as written, where AstroPy puts them: after the `GCOUNT` of an
+    extension, and among the cards of a primary header."""
+    after = "GCOUNT" if edit_find(records, "GCOUNT") >= 0 else ""
+    _set(records, "BSCALE", _number(scale), None, after)
+    _set(records, "BZERO", _number(zero), None, "BSCALE")
+
+
+def image_reset(records: InOut[list[str]], layout: list[str], zero: str):
+    """Makes the image header `records` say that its data is laid out as `layout` says, with the
+    `BZERO` `zero`, `""` for none, as AstroPy's `update_header` does after `hdu.data = image`: the
+    cards that are there keep their places and comments."""
+    _set(records, "BITPIX", _number(plain(field_of(layout, "BITPIX")).strip()), None, "")
+    axes = int_of(plain(field_of(layout, "NAXIS")))
+    before = int_of(plain(field_of(records, "NAXIS")))
+    _set(records, "NAXIS", entry_int(axes), None, "")
+    after = "NAXIS"
+    for axis in range(1, axes + 1):
+        length = _number(plain(field_of(layout, f"NAXIS{axis}")).strip())
+        _set(records, f"NAXIS{axis}", length, None, after)
+        after = f"NAXIS{axis}"
+    for axis in range(axes + 1, before + 1):
+        edit_remove_card(records, edit_find(records, f"NAXIS{axis}"))
+    for keyword in ["BSCALE", "BZERO"]:
+        if edit_find(records, keyword) >= 0:
+            edit_remove_card(records, edit_find(records, keyword))
+    if zero != "":
+        scaling_set(records, "1", zero)
+
+
+def int_of(written: str) -> int:
+    """The whole number a card of a layout holds; 0 for what is none."""
+    try:
+        return int(written)
+    except ValueError:
+        return 0
+
+
+def _number(written: str) -> tuple[str, str, str]:
+    """A number, as a card already writes it, as a new value."""
+    kind = "int" if written.lstrip("+-0123456789") == "" else "float"
+    return (kind, written.copy(), f"{written:>20}")
+
+
+def extend_set(records: InOut[list[str]]):
+    """Says in the primary header `records` that extensions follow: `EXTEND = T` after the last
+    `NAXISn`."""
+    if plain(field_of(records, "EXTEND")) == "T":
+        return
+    axes = plain(field_of(records, "NAXIS")).strip()
+    after = "NAXIS" if axes == "0" else f"NAXIS{axes}"
+    _set(records, "EXTEND", entry_bool(True), None, after)
+
+
+def layout_of(records: list[str]) -> list[str]:
+    """The cards of `records` that say how the data is laid out, in order, the first of each."""
+    found: dict[str, int] = {}
+    layout: list[str] = []
+    for record in records:
+        keyword = record[:8].rstrip()
+        if keyword not in found and _in_layout(keyword):
+            found[keyword] = 1
+            layout.append(record.copy())
+    return layout
+
+
+def laid_out(records: list[str], layout: list[str]) -> list[str]:
+    """The header `records` with the cards `layout` first, whatever the program did to them; a
+    header that still starts with them, but for their comments, is given as it is."""
+    kept = len(records) >= len(layout)
+    for card in range(len(layout)):
+        kept = kept and _says(records[card]) == _says(layout[card])
+    if kept:
+        return [record.copy() for record in records]
+    out = [card.copy() for card in layout]
+    keywords = edit_keywords(records)
+    starts = edit_starts(records)
+    for card in range(len(keywords)):
+        if not _in_layout(keywords[card]) and keywords[card] != "EXTEND":
+            edit_append(out, edit_image(records, starts, card), keywords[card], (True, False, True))
+    if plain(field_of(records, "EXTEND")) == "T" and out[0].startswith("SIMPLE"):
+        extend_set(out)
+    return out
+
+
+def hdu_bytes(
+    records: Owned[list[str]], data: Array[u8, 1], checksum: bool
+) -> Raises[Array[u8, 1], KeyError | ValueError]:
+    """One HDU as a file holds it: the header `records` and `data`, each filled to whole blocks.
+    With `checksum`, or where the header has checksum cards that no longer fit, the cards are
+    written as AstroPy writes them."""
+    size = (len(data) + 2879) // 2880 * 2880
+    summed = edit_find(records, "CHECKSUM") >= 0
+    datasum = 0
+    padded: Array[u8, 1] = Array.zeros(size, u8)
+    padded[: len(data)] = data
+    if edit_find(records, "XTENSION") >= 0 and field_of(records, "XTENSION").find("'TABLE") >= 0:
+        # The standard fills a text table with spaces.
+        padded[len(data) :] = u8(32)
+    if checksum or summed or edit_find(records, "DATASUM") >= 0:
+        datasum = fits_sum(padded, 0, size, 0)
+    if not checksum and (summed or edit_find(records, "DATASUM") >= 0):
+        text = op_text(records, "", True, True).encode()
+        fits = plain(field_of(records, "DATASUM")).replace("'", "").strip() == f"{datasum}"
+        if fits and (not summed or fits_sum(text, 0, len(text), datasum) == 0xFFFFFFFF):
+            return _joined(text, padded)
+        sums_set(records, datasum, summed)
+    elif checksum:
+        sums_set(records, datasum, True)
+    head = op_text(records, "", True, True)
+    if checksum or summed:
+        head = fits_checksummed(head, datasum)
+    return _joined(head.encode(), padded)
+
+
+def _joined(head: Array[u8, 1], data: Array[u8, 1]) -> Array[u8, 1]:
+    """The bytes `head`, then `data`."""
+    out: Array[u8, 1] = Array.zeros(len(head) + len(data), u8)
+    out[: len(head)] = head
+    out[len(head) :] = data
+    return out
+
+
+def _says(card: str) -> str:
+    """The keyword and the value of a card."""
+    return f"{card[:8]}={plain(field_of([card.copy()], card[:8].rstrip())).strip()}"
+
+
+def _in_layout(keyword: str) -> bool:
+    """Whether a card's keyword is one of the layout's."""
+    fixed = ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "PCOUNT", "GCOUNT", "TFIELDS"]
+    return keyword in fixed or _numbered(keyword, "NAXIS")
+
+
+def _numbered(keyword: str, stem: str) -> bool:
+    """Whether `keyword` is `stem` and a number."""
+    return keyword != stem and keyword.rstrip("0123456789") == stem
+
+
+def _left_out(keyword: str) -> bool:
+    """Whether AstroPy leaves a card of the program's header out for new data."""
+    if _in_layout(keyword) or keyword in ["EXTEND", "GROUPS", "BSCALE", "BZERO", "THEAP"]:
+        return True
+    for stem in [
+        "TFORM", "TSCAL", "TZERO", "TNULL", "TTYPE", "TUNIT", "TDISP", "TDIM", "TBCOL",
+    ]:
+        if _numbered(keyword, stem):
+            return True
+    return False
+
+
+def _extend(records: InOut[list[str]], given: list[str]):
+    """Adds the cards `given` that no new data replaces, as AstroPy's `Header.extend` does."""
+    keywords = edit_keywords(given)
+    starts = edit_starts(given)
+    for card in range(len(keywords)):
+        if not _left_out(keywords[card]):
+            image = edit_image(given, starts, card)
+            edit_append(records, image, keywords[card], (True, False, True))
+
+
+def _name(records: InOut[list[str]], named: tuple[str, list[int]]):
+    """Sets the cards `EXTNAME`, in capitals, and `EXTVER`, as AstroPy's `hdu.name` and
+    `hdu.ver` do: a card that is there keeps its comment."""
+    if named[0] != "":
+        _set(records, "EXTNAME", entry_str(named[0].upper()), _new(records, "EXTNAME", "name"), "")
+    for ver in named[1]:
+        _set(records, "EXTVER", entry_int(ver), _new(records, "EXTVER", "value"), "")
+
+
+def _new(records: list[str], keyword: str, what: str) -> str | None:
+    """The comment of the card `keyword` when `records` has none yet."""
+    if edit_find(records, keyword) >= 0:
+        return None
+    return f"extension {what}"
+
+
+def _set(
+    records: InOut[list[str]], keyword: str, entry: tuple[str, str, str], comment: str | None,
+    after: str,
+):
+    """`header.set(keyword, value, comment, after=after)`, or without a place when `after` is
+    `""`. A card there that cannot be read is written new."""
+    place: str | None = after.copy() if after != "" else None
+    try:
+        card_set(records, keyword, entry, card_change(comment, None, place, False))
+    except KeyError:
+        pass
+    except ValueError:
+        edit_remove_card(records, edit_find(records, keyword))
+        _set(records, keyword, entry, comment, after)

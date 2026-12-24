@@ -1,22 +1,30 @@
 //! The methods of `str` (roadmap 1.13.12): `split`, `strip`, `lstrip`, `rstrip`, `join`,
-//! `startswith`, `endswith`, `find`, `replace`, `lower`, `upper`, `copy` and `encode`
-//! (decision 0064), each checked against its signature like any other call and recorded as the
-//! built-in `str.<name>`.
+//! `startswith`, `endswith`, `find`, `count`, `replace`, `lower`, `upper`, `title`, `isdigit`,
+//! `splitlines`, `ljust`, `rjust`, `center` (roadmap 1.7.74), `rsplit`, `partition`,
+//! `rpartition`, `removeprefix`, `removesuffix`, `rfind`, `index`, `rindex`, `capitalize`,
+//! `swapcase`, `zfill` and the tests from `isalpha` to `isupper` (roadmap 1.7.91), `copy` and
+//! `encode` (decision 0064), each checked against its signature like any other call and recorded as the built-in
+//! `str.<name>`.
 //!
-//! Each method reads its text and returns a new value, so the receiver is borrowed. `split` and
-//! the three strips take their one argument or none, as in Python, where leaving it out means
-//! "whitespace"; the call records the form it was written in, so no default is passed.
+//! Each method reads its text and returns a new value, so the receiver is borrowed. An argument
+//! Python lets a call leave out, such as the separator of `split` or the fill of `ljust`, may be
+//! left out here too; the call records the form it was written in, so no default is passed.
 
 use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::methods::copy_signature;
-use syntax::NodeId;
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Integer, Mode, Parameter, Primitive, Signature, Type, TypeKind};
 
 /// The methods of `str` a program can call, for the hint of an unknown one.
-const METHODS: &str = "`split`, `strip`, `lstrip`, `rstrip`, `join`, `startswith`, `endswith`, \
-                       `find`, `replace`, `lower`, `upper`, `encode` and `copy`";
+const METHODS: &str = "`split`, `rsplit`, `splitlines`, `partition`, `rpartition`, `strip`, \
+                       `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, `join`, \
+                       `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, \
+                       `replace`, `lower`, `upper`, `title`, `capitalize`, `swapcase`, \
+                       `ljust`, `rjust`, `center`, `zfill`, `isalpha`, `isalnum`, `isdigit`, \
+                       `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `encode` \
+                       and `copy`";
 
 impl<'db> Body<'db> {
     /// The call `text.name(arguments)` on a `str`, `function` being `text.name` and `receiver`
@@ -37,6 +45,11 @@ impl<'db> Body<'db> {
         );
         let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         let words = Type::new(self.db, TypeKind::List(text));
+        let counted = [("sub", text), ("start", int), ("end", int)];
+        let separator = self.separator_type(text, arguments);
+        let cut = [("sep", separator), ("maxsplit", int)];
+        let replaced = [("old", text), ("new", text), ("count", int)];
+        let (lines, padded) = ([("keepends", bool)], [("width", int), ("fillchar", text)]);
         let (parameters, returns): (&[(&str, Type<'db>)], Type<'db>) = match name {
             "copy" => {
                 let signature = copy_signature(text);
@@ -44,16 +57,38 @@ impl<'db> Body<'db> {
                 return self.check_call(node, name, &signature, Some(receiver), builtin, arguments);
             }
             "encode" => return self.encode(node, receiver, arguments),
-            "split" if given == 0 => (&[], words),
-            "split" => (&[("sep", text)], words),
+            "split" | "rsplit" if self.only_limited(arguments) => (&cut[1..], words),
+            "split" | "rsplit" => (optional(&cut, 0, given), words),
+            "partition" | "rpartition" => {
+                let parts = Type::new(self.db, TypeKind::Tuple(vec![text; 3]));
+                (&[("sep", text)], parts)
+            }
             "strip" | "lstrip" | "rstrip" if given == 0 => (&[], text),
             "strip" | "lstrip" | "rstrip" => (&[("chars", text)], text),
             "join" => (&[("iterable", words)], text),
-            "startswith" => (&[("prefix", text)], bool),
-            "endswith" => (&[("suffix", text)], bool),
-            "find" => (&[("sub", text)], int),
-            "replace" => (&[("old", text), ("new", text)], text),
-            "lower" | "upper" => (&[], text),
+            "startswith" | "endswith" => {
+                let affix = self.affix_type(text, arguments);
+                let name = if name == "startswith" {
+                    "prefix"
+                } else {
+                    "suffix"
+                };
+                (&[(name, affix)], bool)
+            }
+            "removeprefix" => (&[("prefix", text)], text),
+            "removesuffix" => (&[("suffix", text)], text),
+            "find" | "rfind" | "count" => (optional(&counted, 1, given), int),
+            "index" | "rindex" => {
+                let found = self.raises_library_error(node, int, "ValueError");
+                (optional(&counted, 1, given), found)
+            }
+            "replace" => (optional(&replaced, 2, given), text),
+            "lower" | "upper" | "title" | "capitalize" | "swapcase" => (&[], text),
+            "isdigit" | "isdecimal" | "isnumeric" | "isalpha" | "isalnum" | "isspace"
+            | "islower" | "isupper" => (&[], bool),
+            "zfill" => (&padded[..1], text),
+            "splitlines" => (optional(&lines, 0, given), words),
+            "ljust" | "rjust" | "center" => (optional(&padded, 1, given), text),
             _ => {
                 self.untyped(arguments);
                 let message = format!("`str` has no method `{name}`");
@@ -79,6 +114,55 @@ impl<'db> Body<'db> {
         };
         let builtin = Callee::Builtin(format!("str.{name}"));
         self.check_call(node, name, &signature, Some(receiver), builtin, arguments)
+    }
+
+    /// Whether `split` or `rsplit` is given `maxsplit` alone, by its name: the limit of a split
+    /// at whitespace.
+    fn only_limited(&self, arguments: &Arguments) -> bool {
+        arguments.positional.is_empty()
+            && matches!(arguments.keywords.as_slice(), [(name, _)]
+                if self.tree.text(*name, self.text) == "maxsplit")
+    }
+
+    /// The type of the `sep` that `split` or `rsplit` is given: `text`, a `str`, or `None` when
+    /// it is written as `None`, which splits at whitespace as leaving it out does.
+    fn separator_type(&self, text: Type<'db>, arguments: &Arguments) -> Type<'db> {
+        let named = |&&(name, _): &&(NodeId, NodeId)| self.tree.text(name, self.text) == "sep";
+        let given = arguments.positional.first().or_else(|| {
+            arguments
+                .keywords
+                .iter()
+                .find(named)
+                .map(|(_, value)| value)
+        });
+        match given {
+            Some(&value) if self.tree.kind(value) == SyntaxKind::None => {
+                Type::new(self.db, TypeKind::None)
+            }
+            _ => text,
+        }
+    }
+
+    /// The type of what `startswith` or `endswith` is given to look for: `text`, a `str`, or a
+    /// tuple of them, any of which will do, written out or in a variable.
+    fn affix_type(&mut self, text: Type<'db>, arguments: &Arguments) -> Type<'db> {
+        let &[affix] = arguments.positional.as_slice() else {
+            return text;
+        };
+        match self.tree.kind(affix) {
+            SyntaxKind::Tuple => {
+                let count = self.tree.children_with(affix, Role::Item).count();
+                Type::new(self.db, TypeKind::Tuple(vec![text; count]))
+            }
+            SyntaxKind::Name => {
+                let found = self.expression(affix, None);
+                match found.kind(self.db) {
+                    TypeKind::Tuple(items) if items.iter().all(|&item| item == text) => found,
+                    _ => text,
+                }
+            }
+            _ => text,
+        }
     }
 
     /// `text.encode()` (decision 0064): an `Array[u8, 1]` of the text's UTF-8 bytes. The one
@@ -193,4 +277,14 @@ impl<'db> Body<'db> {
         let text = Type::new(self.db, TypeKind::Str);
         self.raises_library_error(node, text, "ValueError")
     }
+}
+
+/// The first `given` of `parameters`, at least `needed` of them: the form of a method that lets
+/// the rest be left out which a call of `given` arguments is checked against.
+fn optional<'p, 'db>(
+    parameters: &'p [(&'p str, Type<'db>)],
+    needed: usize,
+    given: usize,
+) -> &'p [(&'p str, Type<'db>)] {
+    &parameters[..given.clamp(needed, parameters.len())]
 }

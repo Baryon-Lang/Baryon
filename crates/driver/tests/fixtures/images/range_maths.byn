@@ -1,0 +1,62 @@
+"""Prints what `images_range`, `images_stress` and `images_dither` make of a picture of random light
+(roadmap 4.8.6). `images_range.rs` holds the same numbers, worked out in NumPy from the papers with
+the same random draws."""
+
+from math import exp
+from random import Philox
+
+from images_dither import bayer_matrix, blue_noise, diffused, ordered
+from images_range import adapted, without_shade
+from images_stress import greyed, stressed
+
+
+def show(name: str, colors: Array[f64, 3]) -> None:
+    """Prints two pixels of `colors` and the sum of all."""
+    one, other = colors[3, 4, :].copy(), colors[17, 23, :].copy()
+    print(name, f"{one[0]:.7f} {one[1]:.7f} {one[2]:.7f}")
+    print(f"    {other[0]:.7f} {other[1]:.7f} {other[2]:.7f} {colors.sum():.6f}")
+
+
+def main() -> None:
+    draws = Philox(5)
+    light = Array.zeros((20, 30, 3), f64)
+    for row in range(20):
+        for column in range(30):
+            for channel in range(3):
+                light[row, column, channel] = exp(8.0 * draws.uniform() - 4.0)
+    light[0, 0, 0], light[0, 0, 1], light[0, 0, 2] = 0.0, 0.0, 0.0
+    show("adapted", adapted(light, 0.0, -1.0, 0.0, 1.0))
+    show("adapted otherwise", adapted(light, 1.5, 0.6, 0.3, 0.8))
+    small = light / light.max()
+    show("stressed", stressed(small, 30.0, 5, 10, 3))
+    show("greyed", greyed(small, 30.0, 5, 10, 3))
+    show("diffused", diffused(small, (2, 4, 16)))
+    show("ordered", ordered(small, (2, 4, 16), bayer_matrix()))
+
+    # Blue noise holds each limit once. Any two of its first 300 dots are far apart: 300 points
+    # at random have some that touch.
+    limits = blue_noise(1)
+    print("limits", limits.min() * 8192.0, limits.max() * 8192.0, limits.sum())
+    nearest = 9999
+    for one in range(64 * 64):
+        for other in range(one):
+            if limits[one // 64, one % 64] * 4096.0 < 300.0:
+                if limits[other // 64, other % 64] * 4096.0 < 300.0:
+                    down, across = abs(one // 64 - other // 64), abs(one % 64 - other % 64)
+                    down, across = min(down, 64 - down), min(across, 64 - across)
+                    nearest = min(nearest, down * down + across * across)
+    print("nearest dots", nearest)
+
+    # A wall in two colours, whose light falls to a tenth from left to right, comes out even.
+    wall = Array.zeros((60, 80, 3), f64)
+    for row in range(60):
+        for column in range(80):
+            shade = 1.0 - 0.9 * float(column) / 79.0
+            bright = 0.9 if (row // 4 + column // 4) % 2 == 0 else 0.45
+            wall[row, column, 0] = shade * bright
+            wall[row, column, 1] = 0.6 * shade * bright
+            wall[row, column, 2] = 0.3 * shade * bright
+    even = without_shade(wall, [6.0], 0.01)
+    for column in [12, 40, 68]:
+        low, high = even[33, column + 1, 0], even[29, column + 1, 0]
+        print(f"{low:.2f} {high:.2f} {even[29, column + 1, 1] / high:.6f}")

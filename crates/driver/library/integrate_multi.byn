@@ -1,0 +1,324 @@
+"""`fixed_quad` and `dblquad` for `integrate` (roadmap 3.19.6), matching `scipy.integrate`
+1.18.1's names and argument orders.
+
+`fixed_quad` integrates a scalar `f64` function over a finite interval using `roots_legendre(n)`
+from `special_quadrature`, returning a plain `f64` (issue #2161). `dblquad` integrates
+`func(y, x, *args)` over `x` from `a` to `b` and `y` from `gfun(x)` to `hfun(x)` using QUADPACK's
+QAGS/QAGI driven by [`integrate_multi_pack.QagsState`], with SciPy's exact bit-for-bit operation
+order and error tracking (`max` of inner and outer error estimates).
+
+Because Baryon's overload rules allow one variadic generic overload beside concrete overloads
+(decision 0067), the all-callable overload of `dblquad` accepts `args=` with extra arguments of
+any types, while the three overloads with constant `f64` bounds take a two-argument integrand
+with `args=()`. The compiler reads this file for `<std>/integrate.byn`; a program cannot import
+it.
+"""
+
+from math import isfinite
+from integrate_multi_pack import QagsState, Values15, Values21, check_bounds, check_tolerances
+from integrate_multi_pack import dummy1, kronrod15i_reduce, kronrod21_reduce, qags_init_done
+from integrate_multi_pack import qags_state, qags_step, rule15_nodes, rule21_nodes, transform_for
+from integrate_quad import IntegrationError, failure
+from special_quadrature import roots_legendre
+
+
+def fixed_quad[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    n: int = 5,
+) -> f64:
+    """The definite integral of `func(x, *args)` from `a` to `b` by `n`-point Gauss-Legendre
+    quadrature, as `scipy.integrate.fixed_quad`, returning a plain `f64` rather than SciPy's
+    `(value, None)` (issue #2161).
+
+    Reuses `special.roots_legendre(n)`, maps `y = (b - a) * (x + 1) / 2 + a`, and sums
+    `weights * func(y, *args)` in NumPy's pairwise order via `Array.sum`, matching SciPy 1.18.1
+    within a few ULP (because `special.roots_legendre` agrees with SciPy's nodes and weights
+    within a few ULP). Panics when `n <= 0` (`"n must be a positive integer."`) or
+    when `a` or `b` is not finite (`"Gaussian quadrature is only available for finite limits."`).
+
+    ```python
+    from integrate import fixed_quad
+
+
+    def eighth(x: f64) -> f64:
+        return x ** 8
+
+
+    def main():
+        print(fixed_quad(eighth, 0.0, 1.0, n=5))  # 0.11111111111111108
+    ```
+    """
+    nodes, weights = roots_legendre(n)
+    assert isfinite(a) and isfinite(b), "Gaussian quadrature is only available for finite limits."
+    half = (b - a) / 2.0
+    terms = Array.zeros(n)
+    for i in range(n):
+        y = (b - a) * (nodes[i] + 1.0) / 2.0 + a
+        terms[i] = weights[i] * func(y, *args)
+    return half * terms.sum()
+
+
+def dblquad[*Ts](
+    func: Callable[[f64, f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """The double integral of `func(y, x, *args)` for `x` from `a` to `b` and `y` from
+    `gfun(x)` to `hfun(x)`, and its error estimate, as `scipy.integrate.dblquad`.
+
+    Supports finite, reversed, zero-width and infinite (`±inf`) limits via QUADPACK's QAGS/QAGI,
+    propagating `IntegrationError` from either level. Panics on `NaN` limits or invalid
+    tolerances (`epsabs <= 0` with `epsrel < max(50 ε, 5e-29)`).
+
+    ```python
+    from integrate import IntegrationError, dblquad
+
+
+    def area_fn(y: f64, x: f64) -> f64:
+        return x * y * y
+
+
+    def zero(x: f64) -> f64:
+        return 0.0
+
+
+    def one(x: f64) -> f64:
+        return 1.0
+
+
+    def main() -> Raises[None, IntegrationError]:
+        print(dblquad(area_fn, 0.0, 2.0, zero, one))  # (0.6666666666666667, 7.401486830834377e-15)
+    ```
+    """
+    return _dblquad_core(func, a, b, gfun, hfun, (0.0, 0.0, False, False), args, epsabs, epsrel)
+
+
+def dblquad(
+    func: Callable[[f64, f64], f64],
+    a: f64,
+    b: f64,
+    gfun: f64,
+    hfun: f64,
+    *,
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`dblquad` with constant `y` bounds `gfun` and `hfun`, and no extra `args`. `epsabs` and
+    `epsrel` are keyword-only so `args=` can occupy the sixth position in a later 1.x release."""
+    return _dblquad_core(func, a, b, dummy1, dummy1, (gfun, hfun, True, True), (), epsabs, epsrel)
+
+
+def dblquad(
+    func: Callable[[f64, f64], f64],
+    a: f64,
+    b: f64,
+    gfun: Callable[[f64], f64],
+    hfun: f64,
+    *,
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`dblquad` with callable lower `y` bound `gfun`, constant upper bound `hfun`, and no extra
+    `args`. `epsabs` and `epsrel` are keyword-only."""
+    return _dblquad_core(func, a, b, gfun, dummy1, (0.0, hfun, False, True), (), epsabs, epsrel)
+
+
+def dblquad(
+    func: Callable[[f64, f64], f64],
+    a: f64,
+    b: f64,
+    gfun: f64,
+    hfun: Callable[[f64], f64],
+    *,
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`dblquad` with constant lower `y` bound `gfun`, callable upper bound `hfun`, and no extra
+    `args`. `epsabs` and `epsrel` are keyword-only."""
+    return _dblquad_core(func, a, b, dummy1, hfun, (gfun, 0.0, True, False), (), epsabs, epsrel)
+
+
+def _dblquad_core[*Ts](
+    func: Callable[[f64, f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    fixed: tuple[f64, f64, bool, bool],
+    args: tuple[*Ts],
+    epsabs: f64,
+    epsrel: f64,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """Shared outer QAGS/QAGI driver for all four `dblquad` overloads; `limit` is fixed at
+    SciPy's default 50. `fixed` holds the constant lower and upper `y` bounds, and whether each
+    is used in place of its function."""
+    check_bounds(a, b)
+    check_tolerances(epsabs, epsrel)
+    if a == b:
+        return (0.0, 0.0)
+    flip = b < a
+    low = min(a, b)
+    high = max(a, b)
+    tr = transform_for(low, high)
+    map_a = 0.0 if tr[0] != 0 else low
+    map_b = 1.0 if tr[0] != 0 else high
+    tol = (epsabs, epsrel)
+    st = qags_state(map_a, map_b, epsabs, epsrel, 50)
+    ev0 = _rule_outer2(func, gfun, hfun, fixed, args, tol, tr, map_a, map_b, st)
+    done, a1, b1, a2, b2, val, err, ier = qags_init_done(st, ev0)
+    while not done:
+        l_ev = _rule_outer2(func, gfun, hfun, fixed, args, tol, tr, a1, b1, st)
+        r_ev = _rule_outer2(func, gfun, hfun, fixed, args, tol, tr, a2, b2, st)
+        done, a1, b1, a2, b2, val, err, ier = qags_step(st, (a1, b1, b2), l_ev, r_ev)
+    if ier != 0:
+        raise IntegrationError(failure(ier, 50))
+    abserr = max(st.abserr, err)
+    if flip:
+        val = -val
+    return (val, abserr)
+
+
+def _eval_y_2d[*Ts](
+    func: Callable[[f64, f64, *Ts], f64],
+    x: f64,
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    fixed: tuple[f64, f64, bool, bool],
+    args: tuple[*Ts],
+    tol: tuple[f64, f64],
+    outer: InOut[QagsState],
+) -> Raises[f64, IntegrationError]:
+    """Integrates `y -> func(y, x, *args)` between the lower and upper `y` bounds at `x`,
+    updating `outer.abserr`."""
+    g_const, h_const, g_is_const, h_is_const = fixed
+    ga = g_const if g_is_const else gfun(x)
+    hb = h_const if h_is_const else hfun(x)
+    check_bounds(ga, hb)
+    if ga == hb:
+        return 0.0
+    flip = hb < ga
+    low = min(ga, hb)
+    high = max(ga, hb)
+    tr = transform_for(low, high)
+    map_a = 0.0 if tr[0] != 0 else low
+    map_b = 1.0 if tr[0] != 0 else high
+    epsabs, epsrel = tol
+    st = qags_state(map_a, map_b, epsabs, epsrel, 50)
+    ev0 = _rule_inner2(func, x, args, tr, map_a, map_b)
+    done, a1, b1, a2, b2, val, err, ier = qags_init_done(st, ev0)
+    while not done:
+        l_ev = _rule_inner2(func, x, args, tr, a1, b1)
+        r_ev = _rule_inner2(func, x, args, tr, a2, b2)
+        done, a1, b1, a2, b2, val, err, ier = qags_step(st, (a1, b1, b2), l_ev, r_ev)
+    if ier != 0:
+        raise IntegrationError(failure(ier, 50))
+    outer.abserr = max(outer.abserr, err)
+    return -val if flip else val
+
+
+def _rule_inner2[*Ts](
+    func: Callable[[f64, f64, *Ts], f64],
+    x: f64,
+    args: tuple[*Ts],
+    tr: tuple[int, f64],
+    a: f64,
+    b: f64,
+) -> tuple[f64, f64, f64, f64]:
+    """Applies the 21-point finite or 15-point infinite Gauss-Kronrod rule to
+    `y -> func(y, x, *args)` over `[a, b]`."""
+    code, bound = tr
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    if code == 0:
+        nodes = rule21_nodes()
+        left = Values21.zeros()
+        right = Values21.zeros()
+        mid = func(centre, x, *args)
+        for j in range(10):
+            step = half * nodes[j]
+            left[j] = func(centre - step, x, *args)
+            right[j] = func(centre + step, x, *args)
+        return kronrod21_reduce(mid, left, right, half)
+    nodes15 = rule15_nodes()
+    left15 = Values15.zeros()
+    right15 = Values15.zeros()
+    direction = f64(min(1, code))
+    xc = bound + direction * (1.0 - centre) / centre
+    vc = func(xc, x, *args)
+    if code == 2:
+        vc = vc + func(-xc, x, *args)
+    mid15 = (vc / centre) / centre
+    for j in range(7):
+        step = half * nodes15[j]
+        t1 = centre - step
+        t2 = centre + step
+        x1 = bound + direction * (1.0 - t1) / t1
+        x2 = bound + direction * (1.0 - t2) / t2
+        lo = func(x1, x, *args)
+        hi = func(x2, x, *args)
+        if code == 2:
+            lo = lo + func(-x1, x, *args)
+            hi = hi + func(-x2, x, *args)
+        left15[j] = (lo / t1) / t1
+        right15[j] = (hi / t2) / t2
+    return kronrod15i_reduce(mid15, left15, right15, half)
+
+
+def _rule_outer2[*Ts](
+    func: Callable[[f64, f64, *Ts], f64],
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    fixed: tuple[f64, f64, bool, bool],
+    args: tuple[*Ts],
+    tol: tuple[f64, f64],
+    tr: tuple[int, f64],
+    a: f64,
+    b: f64,
+    outer: InOut[QagsState],
+) -> Raises[tuple[f64, f64, f64, f64], IntegrationError]:
+    """Applies the 21-point finite or 15-point infinite Gauss-Kronrod rule to the outer `x`
+    variable of `dblquad`, calling `_eval_y_2d` at each node."""
+    code, bound = tr
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    if code == 0:
+        nodes = rule21_nodes()
+        left = Values21.zeros()
+        right = Values21.zeros()
+        mid = _eval_y_2d(func, centre, gfun, hfun, fixed, args, tol, outer)
+        for j in range(10):
+            step = half * nodes[j]
+            left[j] = _eval_y_2d(func, centre - step, gfun, hfun, fixed, args, tol, outer)
+            right[j] = _eval_y_2d(func, centre + step, gfun, hfun, fixed, args, tol, outer)
+        return kronrod21_reduce(mid, left, right, half)
+    nodes15 = rule15_nodes()
+    left15 = Values15.zeros()
+    right15 = Values15.zeros()
+    direction = f64(min(1, code))
+    xc = bound + direction * (1.0 - centre) / centre
+    vc = _eval_y_2d(func, xc, gfun, hfun, fixed, args, tol, outer)
+    if code == 2:
+        vc = vc + _eval_y_2d(func, -xc, gfun, hfun, fixed, args, tol, outer)
+    mid15 = (vc / centre) / centre
+    for j in range(7):
+        step = half * nodes15[j]
+        t1 = centre - step
+        t2 = centre + step
+        x1 = bound + direction * (1.0 - t1) / t1
+        x2 = bound + direction * (1.0 - t2) / t2
+        lo = _eval_y_2d(func, x1, gfun, hfun, fixed, args, tol, outer)
+        hi = _eval_y_2d(func, x2, gfun, hfun, fixed, args, tol, outer)
+        if code == 2:
+            lo = lo + _eval_y_2d(func, -x1, gfun, hfun, fixed, args, tol, outer)
+            hi = hi + _eval_y_2d(func, -x2, gfun, hfun, fixed, args, tol, outer)
+        left15[j] = (lo / t1) / t1
+        right15[j] = (hi / t2) / t2
+    return kronrod15i_reduce(mid15, left15, right15, half)

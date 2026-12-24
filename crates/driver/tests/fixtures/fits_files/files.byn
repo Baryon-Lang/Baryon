@@ -1,0 +1,55 @@
+"""Lists a file, reads its values and shows the errors of `fits.getval`, `setval`, `delval` and
+`info` (roadmap 4.2.5.8)."""
+
+import fits
+
+
+def attempt(keyword: str, ext: int, before: str | None = None):
+    """Prints what comes of setting a card of `work.fits`."""
+    try:
+        fits.setval("work.fits", keyword, ext, value=1, before=before)
+        print("set")
+    except OSError as error:
+        print(f"{error}")
+    except KeyError as error:
+        print(error.message)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    """Reads `start.fits` and changes a copy of it."""
+    fits.info("start.fits")
+    exposure: float = fits.getval("start.fits", "EXPTIME")
+    name: str = fits.getval("start.fits", keyword="EXTNAME", ext=1)
+    gain: int = fits.getval("start.fits", "gain", 3)
+    flag: bool = fits.getval(filename="start.fits", keyword="FLAG")
+    last: int = fits.getval("start.fits", "NAXIS1", -1)
+    print(exposure, name, gain, flag, last)
+    try:
+        exposure = fits.getval("start.fits", "NOPE")
+    except KeyError as error:
+        print(error.message)
+    Array.fromfile("start.fits", u8).tofile("work.fits")
+    attempt("GAIN", 40)
+    attempt("NEW", 0, before="NOPE")
+    attempt("NEW", 0, before="BITPIX")
+    attempt("NEW", 3, before="TFIELDS")
+    attempt("NAXIS1", 0)
+    attempt("GAIN", 0, before="OBJECT")
+    try:
+        fits.delval("work.fits", "NAXIS2", 1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        fits.delval("work.fits", "NOPE")
+    except KeyError as error:
+        print(error.message)
+    fits.delval("work.fits", "OBJECT")
+    image: Array[f32, 2] = fits.getdata("work.fits")
+    print(fits.getheader("work.fits").index("GAIN"), image[2, 3])
+    Array.zeros(100, u8).tofile("noise.fits")
+    try:
+        fits.info("noise.fits")
+    except OSError as error:
+        print(f"{error}")

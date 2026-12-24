@@ -193,7 +193,7 @@ def op_where(records: list[str], keyword: str) -> Raises[int, KeyError]:
     none."""
     found = edit_find(records, keyword)
     if found < 0:
-        raise KeyError(f"Keyword '{keyword}' not found.")
+        raise KeyError(f"Keyword '{card_lookup(keyword)}' not found.")
     return found
 
 
@@ -257,6 +257,24 @@ def op_commentary(records: InOut[list[str]], keyword: str, text: str):
     (card 207)."""
     _sound_text(text)
     edit_commentary(records, keyword, text)
+
+
+def op_update(records: InOut[list[str]], other: list[str]) -> Raises[None, ValueError]:
+    """`header.update(other)` for a header whose cards are `other`, in their order: a card there
+    already gets the value and the comment, an empty one too; a commentary card goes after the
+    last of its kind; any other is appended as it is written. A card of either that cannot be
+    parsed raises `ValueError`."""
+    starts = edit_starts(other)
+    for card in range(len(starts) - 1):
+        parts = edit_parts(other, starts, card)
+        if card_commentary(parts.keyword):
+            edit_commentary(records, parts.keyword, parts.value)
+            continue
+        text = edit_value_text(parts)[0].copy()
+        entry = (parts.kind.copy(), parts.value.copy(), text)
+        if not edit_set(records, parts.keyword, entry, parts.comment, True):
+            image = edit_image(other, starts, card)
+            edit_append(records, image, parts.keyword, (True, False, False))
 
 
 def op_remove(

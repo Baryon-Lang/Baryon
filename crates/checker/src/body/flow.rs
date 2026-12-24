@@ -22,7 +22,8 @@
 //!
 //! The same walk tracks which variables are assigned on every path (the `assignment` module):
 //! after an `if`, those every branch that falls through assigns; after a loop, only those
-//! assigned before it, as the body may run zero times. For each variable some path skips, it
+//! assigned before it, as the body may run zero times, or, after `while True:`, those assigned
+//! at every `break` (the `loop_exits` module). For each variable some path skips, it
 //! remembers where that path starts, so the error can point at it.
 
 use super::Body;
@@ -378,30 +379,17 @@ impl<'db> Body<'db> {
             if falls {
                 body.fetch_raises();
             }
-            // `else` starts where the condition is checked, but what the body moved stays
+            // The loop runs out where the condition is checked, but what the body moved stays
             // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
             let end = std::mem::replace(&mut body.state, entry);
-            body.block(statement, Role::Else);
+            if let Some(jumps) = body.jumps.last_mut() {
+                jumps.assigned = end.assigned;
+            }
             for (binding, site) in end.moved {
                 body.state.moved.entry(binding).or_insert(site);
             }
             falls
-        });
-        let forever =
-            condition.is_some_and(|condition| self.tree.kind(condition) == SyntaxKind::True);
-        !forever || self.breaks(statement)
-    }
-
-    /// Whether a `break` inside `node` ends the loop `node`, not a loop nested in it.
-    fn breaks(&self, node: NodeId) -> bool {
-        self.tree
-            .children(node)
-            .any(|child| match self.tree.kind(child) {
-                SyntaxKind::Break => true,
-                SyntaxKind::For | SyntaxKind::While => false,
-                kind if kind.is_expression() => false,
-                _ => self.breaks(child),
-            })
+        })
     }
 
     /// Checks a loop, whose body may run any number of times, including none, with `check`.
@@ -410,19 +398,22 @@ impl<'db> Body<'db> {
     /// starts at `header`. `check` returns whether the body can fall through to its end; when
     /// it cannot, as `eat(s); break` cannot, what it moved reaches the next pass and the code
     /// after the loop only through its `continue`s and `break`s (roadmap 1.9.127), and through
-    /// what `header` moved, which every way out passes.
+    /// what `header` moved, which every way out passes. Returns whether the code after the loop
+    /// is reached (`after_loop`).
     pub(super) fn repeated(
         &mut self,
         statement: NodeId,
         header: NodeId,
         mut check: impl FnMut(&mut Self) -> bool,
-    ) {
+    ) -> bool {
         self.forget_assigned(statement);
         let entry = self.state.clone();
         self.jumps.push(self.loop_jumps(statement));
+        let before = self.hdu_reads.len();
         let falls = check(self);
+        self.hdu_reads_repeated(statement, before);
         let jumps = self.jumps.pop().unwrap_or_default();
-        let mut inside = std::mem::replace(&mut self.state, entry);
+        let mut inside = std::mem::replace(&mut self.state, entry.clone());
         let mut header_moves = Vec::new();
         if !falls {
             // The end of the body is never reached. Only what holds for every way out of the
@@ -449,24 +440,17 @@ impl<'db> Body<'db> {
         }
         self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
         self.later_passes(statement, &inside, &jumps.continues, &mut check);
-        // After the loop, a move on any path out of it counts: the end of the body, a
-        // `continue` before the loop ends, or a `break`.
+        // Where the loop runs out, a move at the end of the body or at a `continue` counts.
+        // One at a `break` counts after the loop, past its `else` (`after_loop`).
         for (&binding, &site) in inside
             .moved
             .iter()
             .chain(&jumps.continues)
-            .chain(&jumps.breaks)
             .chain(header_moves.iter().map(|(binding, site)| (binding, site)))
         {
             self.state.moved.entry(binding).or_insert(site);
         }
-        for binding in inside.assigned.difference(&self.state.assigned) {
-            let label = "not assigned if the loop runs zero times";
-            self.state.skipped.entry(*binding).or_insert(Skip {
-                node: header,
-                label,
-            });
-        }
+        self.after_loop((statement, header), entry, &inside, jumps)
     }
 
     /// Reports `ty`, the type of `node`, when it is a `T | None` used where only a `T` will do,

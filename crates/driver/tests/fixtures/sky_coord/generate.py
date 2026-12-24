@@ -247,7 +247,7 @@ for line, call in [
             + "'fk5', 'galactic', 'galactocentric', 'geocentricmeanecliptic', "
             + "'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', "
             + "'heliocentrictrueecliptic', 'icrs', "
-            + "'precessedgeocentric', 'supergalactic'])"
+            + "'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])"
         )
     else:
         expected.append(

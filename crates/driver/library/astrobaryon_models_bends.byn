@@ -1,0 +1,340 @@
+"""AstroBaryon's smoothly bent power laws (roadmap 4.2.7.8): `SmoothlyBrokenPowerLaw1D` and
+`Schechter1D` of `AstroPy` 8.0's `astropy.modeling.models`, evaluated and differentiated in the same
+order of operations, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded
+functions, as Baryon does.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, log, pow
+
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+FAR: Final = 30.0  # how far from the break, in units of `delta`, `AstroPy` takes one power alone
+LOG_2: Final = 0.6931471805599453  # the natural logarithm of 2
+LOG_10: Final = 2.302585092994046  # the natural logarithm of 10
+
+
+class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
+    """A power law whose index turns smoothly from `alpha_1` to `alpha_2`, `amplitude * (x /
+    x_break)**(-alpha_1) * ((1 + (x / x_break)**(1 / delta)) / 2)**((alpha_1 - alpha_2) * delta)`,
+    as `AstroPy`'s `SmoothlyBrokenPowerLaw1D`: a galaxy's or a burst's spectrum. A fitter keeps
+    `amplitude` at least 0 and `delta` at least 0.001, as `AstroPy` does. A point where `x /
+    x_break` is negative gives 0.
+
+    ```
+    from astrobaryon.modeling.models import SmoothlyBrokenPowerLaw1D
+
+    law = SmoothlyBrokenPowerLaw1D(amplitude=1.0, x_break=20.0, alpha_1=-2.0, alpha_2=2.0)
+    print(law(20.0), law(2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value at the break
+    x_break: Parameter  # the position of the break
+    alpha_1: Parameter  # the index before the break
+    alpha_2: Parameter  # the index after the break
+    delta: Parameter  # the width of the bend, in the log of `x`
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_break: f64 = 1.0, alpha_1: f64 = -2.0, alpha_2: f64 = 2.0,
+        delta: f64 = 1.0,
+    ):
+        """A power law with `AstroPy`'s defaults: 1 at a break at 1, index -2 before it and 2 after,
+        `delta` 1. Stops the program with `AstroPy`'s message for an `amplitude` that is not above 0
+        or a `delta` under 0.001."""
+        assert not amplitude <= 0.0, "amplitude parameter must be > 0"
+        assert not delta < 0.001, "delta parameter must be >= 0.001"
+        self.amplitude = Parameter("amplitude", amplitude, min=0.0)
+        self.x_break = Parameter("x_break", x_break)
+        self.alpha_1 = Parameter("alpha_1", alpha_1)
+        self.alpha_2 = Parameter("alpha_2", alpha_2)
+        self.delta = Parameter("delta", delta, min=0.001)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_break", "alpha_1", "alpha_2", "delta"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_break.value, self.alpha_1.value, self.alpha_2.value,
+            self.delta.value,
+        ])
+
+    def __call__(self, x: f64) -> f64:
+        """The power law at `x`."""
+        return _smoothly_broken(
+            x, self.amplitude.value, self.x_break.value, self.alpha_1.value, self.alpha_2.value,
+            self.delta.value,
+        )
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The power law at each point of `x`."""
+        return self.evaluate(
+            x, self.amplitude.value, self.x_break.value, self.alpha_1.value, self.alpha_2.value,
+            self.delta.value,
+        )
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The power law at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _smoothly_broken(
+                    x[i, j], self.amplitude.value, self.x_break.value, self.alpha_1.value,
+                    self.alpha_2.value, self.delta.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64,
+        delta: f64,
+    ) -> Array[f64, 1]:
+        """The power law of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _smoothly_broken(x[k], amplitude, x_break, alpha_1, alpha_2, delta)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64,
+        delta: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the power law of the parameters given with respect to each parameter,
+        one row per parameter in the order of `param_names`, one column per point of `x`, as
+        `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((5, x.shape[0]))
+        for k in range(x.shape[0]):
+            ratio = x[k] / x_break
+            bend = log(ratio) / delta
+            if not abs(bend) <= FAR and not bend > FAR and not bend < -FAR:
+                continue
+            value = _smoothly_broken(x[k], amplitude, x_break, alpha_1, alpha_2, delta)
+            difference = alpha_1 - alpha_2
+            out[0, k] = value / amplitude
+            if bend > FAR:
+                out[1, k] = value * alpha_2 / x_break
+                out[2, k] = value * (-delta * LOG_2)
+                out[3, k] = value * (-log(ratio) + delta * LOG_2)
+                out[4, k] = value * (-difference * LOG_2)
+            elif bend < -FAR:
+                out[1, k] = value * alpha_1 / x_break
+                out[2, k] = value * (-log(ratio) - delta * LOG_2)
+                out[3, k] = value * delta * LOG_2
+                out[4, k] = value * (-difference * LOG_2)
+            else:
+                t = exp(bend)
+                r = (1.0 + t) / 2.0
+                out[1, k] = value * (alpha_1 - difference * t / 2.0 / r) / x_break
+                out[2, k] = value * (-log(ratio) + delta * log(r))
+                out[3, k] = value * (-delta * log(r))
+                out[4, k] = value * difference * (log(r) - t / (1.0 + t) / delta * log(ratio))
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_break), copied(self.alpha_1),
+            copied(self.alpha_2), copied(self.delta),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> SmoothlyBrokenPowerLaw1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = SmoothlyBrokenPowerLaw1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_break = holding(self.x_break, values[1])
+        model.alpha_1 = holding(self.alpha_1, values[2])
+        model.alpha_2 = holding(self.alpha_2, values[3])
+        model.delta = holding(self.delta, values[4])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2], values[3], values[4])
+
+
+class Schechter1D(Struct, Fittable1DModel):
+    """A Schechter luminosity function of magnitude, `0.4 ln(10) phi_star f**(alpha + 1) exp(-f)`
+    with `f = 10**(-0.4 (x - m_star))`, as `AstroPy`'s `Schechter1D`: how many galaxies there are of
+    each absolute magnitude `x`.
+
+    ```
+    from astrobaryon.modeling.models import Schechter1D
+
+    galaxies = Schechter1D(phi_star=0.004, m_star=-20.5, alpha=-1.1)
+    print(galaxies(-20.5), galaxies(-18.0))
+    ```
+    """
+
+    phi_star: Parameter  # the number density that scales the function
+    m_star: Parameter  # the magnitude of the bend
+    alpha: Parameter  # the slope at the faint end
+
+    def __init__(self, phi_star: f64 = 1.0, m_star: f64 = -20.0, alpha: f64 = -1.0):
+        """A luminosity function with `AstroPy`'s defaults: density 1, bend at magnitude -20, slope
+        -1."""
+        self.phi_star = Parameter("phi_star", phi_star)
+        self.m_star = Parameter("m_star", m_star)
+        self.alpha = Parameter("alpha", alpha)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["phi_star", "m_star", "alpha"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.phi_star.value, self.m_star.value, self.alpha.value])
+
+    def __call__(self, x: f64) -> f64:
+        """The luminosity function at `x`."""
+        return _schechter1d(x, self.phi_star.value, self.m_star.value, self.alpha.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The luminosity function at each point of `x`."""
+        return self.evaluate(x, self.phi_star.value, self.m_star.value, self.alpha.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The luminosity function at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _schechter1d(
+                    x[i, j], self.phi_star.value, self.m_star.value, self.alpha.value,
+                )
+        return out
+
+    def evaluate(self, x: Array[f64, 1], phi_star: f64, m_star: f64, alpha: f64) -> Array[f64, 1]:
+        """The luminosity function of the parameters given, not the model's, at each point of `x`,
+        as `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _schechter1d(x[k], phi_star, m_star, alpha)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], phi_star: f64, m_star: f64, alpha: f64) -> Array[f64, 2]:
+        """The derivatives of the luminosity function of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point of `x`,
+        as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            factor = pow(10.0, -0.4 * (x[k] - m_star))
+            density = 0.4 * LOG_10 * pow(factor, alpha + 1.0) * exp(-factor)
+            value = phi_star * density
+            out[0, k] = density
+            out[1, k] = (alpha + 1.0) * 0.4 * LOG_10 * value - 0.4 * LOG_10 * value * factor
+            out[2, k] = value * log(factor)
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.phi_star), copied(self.m_star), copied(self.alpha)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Schechter1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Schechter1D()
+        model.phi_star = holding(self.phi_star, values[0])
+        model.m_star = holding(self.m_star, values[1])
+        model.alpha = holding(self.alpha, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+def _smoothly_broken(
+    x: f64, amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64, delta: f64,
+) -> f64:
+    """`AstroPy`'s smoothly broken power law, in its three parts: far above the break and far below
+    it, where the bend's power would overflow, and between. 0 where `x / x_break` is negative or
+    NaN, as `AstroPy` leaves it."""
+    ratio = x / x_break
+    bend = log(ratio) / delta
+    power = (alpha_1 - alpha_2) * delta
+    if bend > FAR:
+        return amplitude * pow(ratio, -alpha_2) / pow(2.0, power)
+    if bend < -FAR:
+        return amplitude * pow(ratio, -alpha_1) / pow(2.0, power)
+    if abs(bend) <= FAR:
+        return amplitude * pow(ratio, -alpha_1) * pow((1.0 + exp(bend)) / 2.0, power)
+    return 0.0
+
+
+def _schechter1d(x: f64, phi_star: f64, m_star: f64, alpha: f64) -> f64:
+    """`AstroPy`'s `0.4 * log(10) * phi_star * factor**(alpha + 1) * exp(-factor)`."""
+    factor = pow(10.0, -0.4 * (x - m_star))
+    return 0.4 * LOG_10 * phi_star * pow(factor, alpha + 1.0) * exp(-factor)

@@ -6,13 +6,14 @@
 //! Every spelling is the same work, which [`Builder::frame_agg`] builds: this module reads
 //! from the syntax where the grouping is and which column each column of the result
 //! reduces, and how. A method reduces each column into one of its own name, so there the
-//! columns are read from the type the checker gave the result.
+//! columns are read from the type the checker gave the result. The helpers at the end read the
+//! arguments of any such call.
 
 use crate::builder::Builder;
-use crate::frame_groups::REDUCTIONS;
+use crate::frame_groups::{Groups, REDUCTIONS};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Column;
+use types::{Column, Primitive, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `frame.groupby(...)` inside the call `node`, a reduction of a grouping:
@@ -59,7 +60,6 @@ impl<'db> Builder<'db> {
             return Some((firsts, None));
         }
         let int = self.int_type();
-        let boolean = self.boolean_type();
         let positions = self.positions_type();
         let count = self.temporary(int, node);
         let length = Rvalue::Length(Place::from(firsts), 0);
@@ -67,11 +67,7 @@ impl<'db> Builder<'db> {
         let start = vec![Place::from(count)];
         let start = self.frame_call("row_positions", Vec::new(), start, positions, node)?;
         self.drop_later(start);
-        let rising = Operand::Constant(Constant {
-            ty: boolean,
-            value: ConstantValue::Bool(true),
-        });
-        let rising = self.held(boolean, rising, node);
+        let rising = self.held_flag(true, node);
         let arguments = vec![Place::from(firsts), Place::from(start), Place::from(rising)];
         let turn = self.frame_call("ordered", vec![int], arguments, positions, node)?;
         self.drop_later(turn);
@@ -139,5 +135,116 @@ impl<'db> Builder<'db> {
             reductions.push((argument, self.written_text(read).to_owned(), how));
         }
         Some(reductions)
+    }
+
+    /// Whether none of `reductions` needs the rows of a group next to each other: each is a
+    /// `size`, or a sum, a mean, a spread, a least, greatest, first or last value or a count of a
+    /// column of numbers or `bool`s, or a count of a column of text, of `columns`, the frame's. A column
+    /// that may hold `None` leaves rows out of the sorted groups, so it needs them.
+    pub(crate) fn needs_no_sort(
+        &self,
+        columns: &[Column<'db>],
+        reductions: &[(NodeId, String, i128)],
+    ) -> bool {
+        reductions.iter().all(|(_, read, how)| {
+            let read = columns.iter().find(|column| column.name == *read);
+            match read.map(|read| read.element.kind(self.db)) {
+                _ if *how == 10 => true,
+                Some(TypeKind::Primitive(_)) => *how <= 8,
+                Some(TypeKind::Str) => *how == 5,
+                _ => false,
+            }
+        })
+    }
+
+    /// The place of the key column `key` as whole numbers, when it is one of `i64`, `bool` or
+    /// `str` that may not hold `None`: a `bool` as 0 or 1, a text as the number `text_codes`
+    /// gives it. `None` for any other column.
+    pub(crate) fn whole_key(
+        &mut self,
+        (key, column): &(Place, &Column<'db>),
+        node: NodeId,
+    ) -> Option<Place> {
+        let int = self.int_type();
+        match column.element.kind(self.db) {
+            TypeKind::Str => self.text_codes(key.clone(), node),
+            TypeKind::Primitive(Primitive::Bool) => {
+                Some(self.converted(key.clone(), column.element, int, node))
+            }
+            _ => (column.element == int).then(|| key.clone()),
+        }
+    }
+
+    /// The groups of the `count` rows of a frame by the whole numbers `key`, for reductions
+    /// that need no sort: the library's `group_firsts` finds the first row of each without
+    /// sorting the rows.
+    pub(crate) fn first_groups(
+        &mut self,
+        count: Local,
+        key: Place,
+        node: NodeId,
+    ) -> Option<Groups> {
+        let positions = self.positions_type();
+        let read = vec![key.clone()];
+        let order = self.frame_call("group_firsts", Vec::new(), read, positions, node)?;
+        self.drop_later(order);
+        let read = vec![key.clone(), Place::from(order)];
+        let starts = self.frame_call("run_starts", Vec::new(), read, positions, node)?;
+        self.drop_later(starts);
+        Some(Groups {
+            order,
+            starts,
+            count,
+            gaps: false,
+            key: Some(key),
+            firsts: true,
+        })
+    }
+
+    /// A local that holds `flag`, for a library function that takes it borrowed.
+    pub(crate) fn held_flag(&mut self, flag: bool, node: NodeId) -> Local {
+        let boolean = self.boolean_type();
+        let flag = Operand::Constant(Constant {
+            ty: boolean,
+            value: ConstantValue::Bool(flag),
+        });
+        self.held(boolean, flag, node)
+    }
+
+    /// The arguments written in the call `call`, in order, keywords included.
+    pub(crate) fn written(&self, call: NodeId) -> Vec<NodeId> {
+        self.tree
+            .child(call, Role::Arguments)
+            .into_iter()
+            .flat_map(|list| self.tree.children_with(list, Role::Item))
+            .collect()
+    }
+
+    /// The value of the argument `argument`: what follows `name=` for a keyword, and the
+    /// argument itself otherwise.
+    pub(crate) fn keyword_value(&self, argument: NodeId) -> NodeId {
+        (self.tree.kind(argument) == SyntaxKind::Keyword)
+            .then(|| self.tree.child(argument, Role::Value))
+            .flatten()
+            .unwrap_or(argument)
+    }
+
+    /// The text the string literal `node` writes, without its quotes.
+    pub(crate) fn written_text(&self, node: NodeId) -> &'db str {
+        let text = self.text_of(node);
+        text.get(1..text.len().saturating_sub(1)).unwrap_or(text)
+    }
+
+    /// The column of `columns` that the string literal `node` names, with its position in
+    /// the tuple that stores the frame.
+    pub(crate) fn named_column(
+        &self,
+        columns: &'db [Column<'db>],
+        node: NodeId,
+    ) -> Option<(u32, &'db Column<'db>)> {
+        let name = self.written_text(node);
+        (0_u32..)
+            .zip(columns)
+            .find(|(_, column)| column.name == name)
     }
 }

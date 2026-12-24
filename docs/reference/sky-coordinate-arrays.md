@@ -79,6 +79,26 @@ For 1,000,000 positions at 2,000 distinct times on 4 cores, making
 `AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa)` takes 0.04 s and
 the transform 0.24 s, against about 59 s for AstroPy given the same arrays.
 
+## Joining positions
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord, concatenate
+
+
+def main() -> Raises[None, ValueError]:
+    first = SkyCoord(ra=Array([10.0, 11.0]) * u.deg, dec=Array([41.0, 41.5]) * u.deg)
+    second = SkyCoord(ra=Array([83.0]) * u.deg, dec=Array([-5.0]) * u.deg)
+    print(len(concatenate([first, second])))   # 3
+```
+
+**`concatenate(coords)`** puts the positions of a list of `SkyCoord`s in one, in order, with their
+distances and motions. The list holds coordinates of many positions, as here, or of one each, but
+not both. As in AstroPy, all are in one frame with the same equinox, time and place, all have a
+distance or none has, and all move or none does; anything else is a `ValueError`. An `obstime` the
+frame does not use is dropped. Positions in a frame at many times are not joined yet. AstroPy
+plans to retire this function in favor of `numpy.concatenate`, which does not take a `SkyCoord` here.
+
 ## Comparing many positions
 
 `separation` and `position_angle` take many positions on either side, or on both, and give an

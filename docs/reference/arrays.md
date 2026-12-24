@@ -60,6 +60,13 @@ for i in range(nx):
             total += a[i, j, k]  # walks memory in order
 ```
 
+On Linux an array of 4 MiB or more asks for memory pages of 2 MiB, which are filled and found
+faster than those of 4 KiB: adding up the columns of a 4000 by 4000 array takes 38 ms with them and
+139 without. An array whose size in bytes a large power of two divides, 1 MiB, keeps small pages, as
+one of 4096 by 4096 does: walking down its columns takes steps of a power of two, which fill the
+same few places of the processor's cache over and over, and large pages make that worse. A side a
+little longer than a power of two, 4104 for 4096, walks fastest.
+
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.
 
@@ -72,7 +79,7 @@ view can skip elements or pick a column without copying.
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
 | `Array(values)` | A rank-1 array with the elements of the list `values` |
 | `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
-| `a.copy()` | A new contiguous array with `a`'s elements |
+| `a.copy()` | A new contiguous array with `a`'s elements; one move of memory, or one a row for a part cut out, unless `a` skips elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
@@ -119,6 +126,11 @@ Under `Copy` the parameter may also stand for a tuple or an optional, which an a
 hold: a call that makes such an array, as `filled((1, 2.5), 3)` for
 `def filled[T: Copy](x: T, n: i64) -> Array[T, 1]`, is reported as not built yet (issue #975).
 For an array with missing values write `Array[f64 | None, 1]` itself.
+
+`Array.zeros` of numbers or `bool`s costs no pass over a large array: the operating system hands out
+memory that already holds zeros, and each part takes real memory only when the program first touches
+it. So start from `zeros`, not `ones` or `fill`, when a loop is about to write every element, above
+all a [`prange`](parallel-loops.md) loop, whose cores then share that first touch too.
 
 A [union](structs.md#unions-of-structs) has no zero or one either, so `Array.zeros` and
 `Array.ones` of a union are errors: no member is picked to stand for the union. Name the members
@@ -218,13 +230,23 @@ silently read the far edge of the grid instead of stopping.
 ### Bounds checks
 
 Every index is checked against its dimension in every build mode, and an index out of range panics
-with the index, the dimension and its length
-([decision 0010](../decisions/0010-bounds-checks.md)). Inside `for i in range(start, stop)`, the
-compiler makes a check once, before the loop, when the index is `i`, a value the loop does not
-change, or a constant, plus or minus a constant, and the array's shape does not change in the loop:
-`a[i]`, `u[i - 1]` and `b[row, i + 1]` all qualify. If those checks pass for the first and last
-pass, the loop runs without them; if one fails, the loop runs with every check and panics at the
-same element, with the same message, as it would otherwise. So most loops pay nothing.
+with the index, the dimension and its length ([decision 0010](../decisions/0010-bounds-checks.md)).
+Inside `for i in range(start, stop)`, the compiler makes a check once, before the loop, when the
+index moves by the same step on every pass and the array's shape does not change in the loop. The
+index may add or take away a constant and up to four values. Each is `i` or a value the loop does
+not change, alone or multiplied by a constant or by another value the loop does not change: `a[i]`,
+`u[i - 1]`, `b[row, i + 1]`, `row[i + shift]`, `row[i * step]`, `grid[row * width + i]` and
+`a[n - 1 - i]` all qualify. If those checks pass for the first and last pass, the loop runs without
+them; if one fails, the loop runs with every check and panics at the same element, with the same
+message, as it would otherwise. So most loops pay nothing.
+
+A nest of loops makes such checks once for all its loops. In `for row in range(rows):` around
+`for column in range(columns):`, `a[row, column]` is checked before the outer loop, since the inner
+one goes through the same columns for every row. An inner loop that stops elsewhere on each pass,
+such as `for column in range(row)`, makes its checks each time it starts. A check behind a test of
+two integers that never change, such as `if colors < channels:`, is made once too, and only counts
+when the test holds.
+
 Indices into `Fixed` arrays are checked when compiling wherever the index is a compile-time value,
 a literal or a `Final` constant: one past its dimension's length, counting from the end when
 negative, is a compile error, such as `index 5 is out of range for dimension 0 of length 3`

@@ -76,25 +76,18 @@ impl<'db> Body<'db> {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
         }
-        let (Some(value), Some(attribute)) = (
-            self.tree.child(node, Role::Value),
-            self.tree.child(node, Role::Attribute),
-        ) else {
+        let Some((ty, wanted)) = self.attribute_read(node) else {
             return false;
         };
-        let Some(ty) = self.type_before(value) else {
-            return false;
-        };
-        let wanted = self.tree.text(attribute, self.text);
-        // An enum member's name is chosen by its value on every read (roadmap 1.7.52).
-        if wanted == "name" && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
+        // An enum member's name and value are chosen by the member on every read (roadmap 1.7.52).
+        if matches!(wanted, "name" | "value") && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
             return true;
         }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
         // A `Card`'s value is read by a call the context picks (decision 0044), as a property.
-        if wanted == "value" && self.is_card(ty) {
+        if wanted == "value" && self.is_card(ty) || wanted == "data" && self.is_hdu(ty) {
             return true;
         }
         matches!(
@@ -103,15 +96,44 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// The type of `value`: the one the checker recorded, or, before it has typed the value,
-    /// the type of the variable it names, so an assignment can be checked before its target
-    /// is.
-    fn type_before(&self, value: NodeId) -> Option<Type<'db>> {
+    /// The type and the name an attribute `node` reads, `Time` and `jd` of `t.jd`, when the type
+    /// is known: the one the checker recorded for the value, or, before it has typed the value,
+    /// the type of the variable it names, so an assignment can be checked before its target is.
+    fn attribute_read(&self, node: NodeId) -> Option<(Type<'db>, &str)> {
+        let value = self.tree.child(node, Role::Value)?;
+        let attribute = self.tree.child(node, Role::Attribute)?;
         let recorded = self.typed.expressions.get(&Key(value)).copied();
-        recorded.or_else(|| match self.lowerer.definition(value) {
+        let local = || match self.lowerer.definition(value) {
             Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
             _ => None,
-        })
+        };
+        let ty = recorded.or_else(local)?;
+        Some((ty, self.tree.text(attribute, self.text)))
+    }
+
+    /// Reports the place `node`, changed by an assignment to part of it, by a method or by a call
+    /// that takes it as `InOut`, when it is what a property gives or part of that, as in
+    /// `t.values[0] = 2.0`, `t.values.append(2.0)` or `grow(t.values)`, and returns whether it
+    /// did. A property gives a new value on every read, so the change would be lost with it. An
+    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s.
+    pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
+        let mut place = node;
+        while !self.is_property_read(place) {
+            let steps = matches!(
+                self.tree.kind(place),
+                SyntaxKind::Attribute | SyntaxKind::Subscript
+            );
+            match self.tree.child(place, Role::Value) {
+                Some(value) if steps => place = value,
+                _ => return false,
+            }
+        }
+        let read = self.tree.text(place, self.text);
+        let message = format!("`{read}` is a property, so a change to what it gives would be lost");
+        let hint = format!("name the value first, `value = {read}`, then change `value`");
+        self.lowerer
+            .error(node, &message, "a new value on every read", Some(&hint));
+        true
     }
 
     /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
@@ -119,14 +141,13 @@ impl<'db> Body<'db> {
     pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
         let property = self.is_property_read(node);
         if property {
-            // An enum has no other property, and a struct's type is a struct.
-            let of_enum = self
-                .tree
-                .child(node, Role::Value)
-                .and_then(|value| self.type_before(value))
-                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Enum(_)));
-            let hint = if of_enum {
-                "assign another member to the variable; a member's name is written in its class"
+            let read = self.attribute_read(node);
+            let hint = if read.is_some_and(|(ty, _)| matches!(ty.kind(self.db), TypeKind::Enum(_)))
+            {
+                // An enum has no other property, and a struct's type is a struct.
+                "assign another member to the variable; a member's name and value are written in its class"
+            } else if read.is_some_and(|(ty, name)| name == "data" && self.is_hdu(ty)) {
+                "an HDU's `data` is read on each use; change a named array, then set `hdu.data` to it"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

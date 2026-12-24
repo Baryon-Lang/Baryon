@@ -189,7 +189,7 @@ source drives through it, and the power it draws.
 | `z == w`, `z != w` | A `bool`: both parts equal, or either part different |
 | `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128` |
 | `z.conjugate()` | The same number with its imaginary part negated |
-| `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float |
+| `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float; of [an array](array-functions.md#on-arrays), the modulus of each element |
 | `complex(re, im)`, `complex64(re, im)` | A complex number of that type from two real numbers, each converted to the parts' type; Python's keywords work too, `complex(real=re, imag=im)` in either order, the parts computed in the order written (roadmap 1.9.1156) |
 | `complex(x)` | `x` as a complex number with imaginary part `0.0`, as for any [conversion](#conversions) |
 
@@ -242,7 +242,7 @@ on a rule the reader has to remember.
 ## Strings
 
 `str` is immutable UTF-8 text. Version 0 supports string literals, f-strings, `+` to concatenate,
-`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does,
+`*` to repeat, as in `"-" * 40`, which stops the program when memory cannot hold the result, `==` and `!=`, `in`, `len`, which counts characters as Python does,
 and `print`. `<`, `<=`, `>` and `>=` order strings as Python does, character by character by code
 point, with a string before any longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing,
 `in` and `len` each read the string, so they take time in proportion to its length.
@@ -270,24 +270,76 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | --- | --- |
 | `text.split(sep)` | A `list[str]` of the pieces between each `sep`; two `sep`s together give an empty piece. An empty `sep` panics |
 | `text.split()` | A `list[str]` of the words that runs of whitespace separate, with no empty word |
+| `text.split(sep, maxsplit)`, `text.rsplit(sep, maxsplit)` | At most `maxsplit` splits, from the start or from the end; the rest of the text is one piece. `text.split(maxsplit=n)` and `text.split(None, n)` split at whitespace, and `rsplit` takes every form `split` does |
+| `text.partition(sep)`, `text.rpartition(sep)` | A tuple of the text before the first `sep`, or the last, the `sep` itself, and the text after it. Without a `sep` in it, `partition` gives the whole text and two empty ones, and `rpartition` the whole text last. An empty `sep` panics |
 | `text.strip()`, `lstrip()`, `rstrip()` | The text without whitespace at both ends, the start or the end |
 | `text.strip(chars)`, `lstrip(chars)`, `rstrip(chars)` | The same, removing any of the characters of `chars` |
 | `sep.join(pieces)` | The `str`s of the `list[str]` `pieces` with `sep` between each two |
-| `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool` |
+| `text.removeprefix(prefix)`, `text.removesuffix(suffix)` | The text without `prefix` at its start or `suffix` at its end, if it is there |
+| `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool`. Either takes a tuple too, `name.endswith((".png", ".jpg"))`, and says whether one of its texts matches |
 | `text.find(sub)` | The position of the first `sub`, in characters, or -1 |
+| `text.rfind(sub)` | The position of the last `sub`, or -1 |
+| `text.index(sub)`, `text.rindex(sub)` | As `find` and `rfind`, but raises `ValueError` when there is no `sub`, so the call is in a `try`, or in a function that declares the error |
+| `text.find(sub, start, end)`, and `rfind`, `index` and `rindex` | The same between two positions, which follow the rules of `count`'s |
+| `text.count(sub)`, `text.count(sub, start, end)` | How many times `sub` occurs without overlapping, in the whole text or between two positions, which follow the rules of a Python slice: a negative one counts from the end, and one outside the text stops at its end |
 | `text.replace(old, new)` | The text with every `old` replaced by `new` |
+| `text.replace(old, new, count)` | The text with the first `count` of them replaced; a negative `count` is every one |
 | `text.lower()`, `text.upper()` | The text in lower or upper case, by Unicode's full case mapping, so `"ß".upper()` is `"SS"` |
+| `text.title()` | The text with a capital at the start of each word and small letters after it. A word starts after anything that is not a letter, so `"they're"` becomes `"They'Re"`, as in Python |
+| `text.capitalize()` | The text with a capital as its first character and small letters after it |
+| `text.swapcase()` | The text with large letters small and small ones large |
+| `text.isalpha()`, `text.isalnum()` | A `bool`: whether the text has a character and every one is a letter of any script, or a letter or a number |
+| `text.isdigit()` | A `bool`: whether the text has a character and every one is a digit of any script, so `"42"` and `"²"` are and `"-1"`, `"1.5"` and `""` are not |
+| `text.isdecimal()`, `text.isnumeric()` | The same with fewer characters, only the digits that write numbers in base ten, or with more, `"½"` and `"五"` among them |
+| `text.isspace()` | A `bool`: whether the text has a character and every one is whitespace |
+| `text.islower()`, `text.isupper()` | A `bool`: whether the text has a letter in that case and none in another, so `"ab 1".islower()` is `True` |
+| `text.splitlines()`, `text.splitlines(keepends)` | A `list[str]` of the lines, with their line ends when `keepends` is `True`. `"\r\n"` is one line end, and text that ends with one has no empty last line |
+| `text.ljust(width)`, `rjust(width)`, `center(width)` | The text padded with spaces to `width` characters, after it, before it or on both sides; longer text is unchanged |
+| `text.ljust(width, fill)`, `rjust(width, fill)`, `center(width, fill)` | The same, padded with the character `fill`; one that is not a single character panics |
+| `text.zfill(width)` | The text with zeros before it to make it `width` characters long, after a `+` or `-` that starts it, so `"-42".zfill(5)` is `"-0042"` |
 | `text.copy()` | A new `str` with the same text |
 
 Whitespace is what Python's `str.isspace` accepts: spaces, tabs, line ends and the other Unicode
 spaces. Every result is new text the value owns, never a view into the original, so it outlives
 the string it came from; making it costs one pass over the text.
 
+The tests from `isalpha` to `isdigit` answer as Python 3.13 does, from Unicode 15.1. Changing case,
+`islower` and `isupper` know the few dozen letters Unicode has added since, too.
+
+```python
+def setting(line: str) -> tuple[str, str]:
+    """`"exposure = 30.0  # seconds"` gives `("exposure", "30.0")`."""
+    code, _, _ = line.partition("#")
+    name, _, value = code.partition("=")
+    return name.strip(), value.strip()
+
+
+def pictures(names: list[str]) -> list[str]:
+    """`["m31.fits", "m31.png"]` gives `["m31"]`."""
+    return [name.removesuffix(".png") for name in names if name.endswith(".png")]
+```
+
 ```python
 def symbols(line: str) -> list[str]:
     """`" ar, he ,NE"` gives `['AR', 'HE', 'NE']`."""
     return [entry.strip().upper() for entry in line.split(",")]
 ```
+
+```python
+def table(names: list[str], masses: list[f64]) -> str:
+    """`(["ar", "neon"], [39.95, 20.18])` gives two lines, `Ar......  39.95` and
+    `Neon....  20.18`."""
+    lines = [
+        name.title().ljust(8, ".") + f"{mass}".rjust(7) for name, mass in zip(names, masses)
+    ]
+    return "\n".join(lines)
+```
+
+`ord(c)` is the code point of the one-character text `c`, the number Unicode gives it, and
+`chr(i)` is the character of the code point `i`: `ord("A")` is 65 and `chr(8364)` is `"€"`. Text
+of any other length panics in `ord`, where Python raises `TypeError`, and so does a number
+outside 0 to 0x10ffff in `chr`, where Python raises `ValueError`. Python's `chr` also gives the
+surrogates, 0xd800 to 0xdfff, halves of a character that UTF-8 text cannot hold; here they panic.
 
 `int(text)` and `float(text)` read a number from text as Python's do: whitespace around it (but
 not the separators `"\x1c"` to `"\x1f"`, which count as whitespace only in `strip` and `split`), a
@@ -339,22 +391,29 @@ def report(step: i64, name: str, energy: f64) -> str:
   `f"{xs}"` of a list is `[1, 2, 3]` and `f"{p}"` of a struct is `Point(x=1.5, y=2.0)`.
 - **Checked when compiling:** each specification is checked against its value's type, so
   `{name:+}` on a `str` is a compile error rather than a run-time one.
+- **Made from other values:** `f"{x:{width}.{digits}f}"` takes the width and the digits from
+  variables, and `f"{name:{fill}^{width}}"` any part of the specification. When the values are
+  whole numbers, the compiler checks the specification as it does one written out, and a width or
+  precision from a variable costs no more time than one written out. A specification whose text
+  only the running program knows panics when it does not fit the value, with the message the
+  compiler gives; Python raises `ValueError`.
+- **`{x=}`** writes the expression as you typed it, `=`, and the value as `repr` writes it, which
+  is quick for looking at a variable: `f"{name=} {2 * n = }"` is `name='argon' 2 * n = 14`. With a
+  specification, `{energy=:.2f}`, the value is written as that says.
+- **`!r`** writes the value as Python's `repr` does, so a `str` has its quotes, and **`!s`** as
+  `print` does. A specification after either is one for text: `f"{xs!r:>12}"`.
+- **What `repr` writes** is what `print` writes inside a list. So an array is `[1. 2.]` where Python
+  writes `array([1., 2.])`, an enum member is `Color.RED` where Python writes `<Color.RED: 1>`, and
+  a quantity is `3.0 km`.
 - **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
-  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!a`; `\N{name}` escapes; and a
-  specification built from other values, such as `{x:{width}}`.
+  `{xs:>10}`, for which you write `{xs!s:>10}`; the `z` flag; the `n` and `c` type letters; `!a`;
+  and `\N{name}` escapes.
 
-Two forms help when a program is being debugged, both as in Python:
-
-- **`{name!r}`** writes a value as Python's `repr` does, which for text adds the quotes and shows a
-  line end as `\n`: `f"no column {name!r}"` is `no column 'flux'`.
-- **`{x=}`** writes the source of the value before it: `f"{count + 1=}"` is `count + 1=4`. Spaces
-  around the `=` are kept. The value is written as `!r` writes it, or by its specification when it
-  has one: `f"{x = :.2f}"` is `x = 2.50`.
-
-`!r`, and `{x=}` with no specification, take text, numbers, `bool`, `None`, and tuples, lists,
-dicts and optionals of those. Python's `repr` of an array or a struct from the library is not what
-`print` shows, so they are compile errors for any other type; `{x=!s}` writes such a value as
-`print` does.
+```python
+def table(names: list[str], masses: list[f64], width: i64):
+    for name, mass in zip(names, masses):
+        print(f"{name:<{width}}{mass:{width}.2f}")
+```
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`
@@ -416,8 +475,24 @@ def classify(energy: f64) -> str:
 
 After a `try` statement, a variable assigned in the `try` body is assigned only if every `except`
 branch also assigns it or leaves the function. A loop body may run zero times, so a variable first
-assigned inside a loop is not assigned after it. A `match` that handles every value counts like an
-`if` with an `else`.
+assigned inside a loop is not assigned after it. `while True:` is the exception, because it ends
+only through a `break`: after it, a variable is assigned when every `break` is reached with it
+assigned. A `match` that handles every value counts like an `if` with an `else`.
+
+```python
+def first_square_above(limit: int) -> int:
+    n = 0
+    while True:
+        n += 1
+        square = n * n
+        if square > limit:
+            break
+    return square  # assigned before the only `break`
+
+
+def main():
+    print(first_square_above(50))  # 64
+```
 
 A function that returns a value must not reach its end: every path ends in `return` or `raise`.
 `while True:` with no `break` counts as never ending, so a search loop that returns from inside
@@ -434,9 +509,25 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, arithmetic and the `math` functions. Its type is the
-literal's default (`int`, `float`) unless written as `Final[T]`. Constants can be used where the
-compiler needs a compile-time value, such as the shape of a `Fixed` array.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
+`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
+array.
+
+```python
+from math import pi, sqrt
+
+G: Final = 4.0 * pi * pi  # the gravitational constant in au, years and solar masses
+HALF_WIDTH: Final = sqrt(2.0) / 2.0
+
+
+def period(axis: float, mass: float) -> float:
+    return 2.0 * pi * sqrt(axis**3 / (G * mass))
+
+
+def main():
+    print(period(5.2, 1.0))  # 11.857824421031035
+```
 
 A constant of text or of a truth value is one literal: `"median"`, `True` or `False`. It is read as
 that literal would be, so a function that changes its text changes a copy. An argument that must be

@@ -42,7 +42,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
    ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
 5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
-   u.deg)`, not `unit="deg"`; `Time(2460690.5, format="jd")`, as a bare number raises
+   u.deg)` or `SkyCoord(ra=10.68, dec=41.27, unit="deg")`, the unit as text rather than
+   `unit=u.deg`; `Time(2460690.5, format="jd")`, as a bare number raises
    ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
 6. **Many values are taken out with `at`, not with brackets.** `Time([...])`,
@@ -83,11 +84,20 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: angles and places | `astrobaryon.coordinates` | [Angles and places on Earth](angles-and-locations.md#for-astropy-users) |
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
 | `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
+| `astropy.coordinates`: functions of angles and points, `get_constellation`, `match_coordinates_3d` | The same | [Angles and points on the sky](sky-functions.md#for-astropy-users) |
+| `astropy.coordinates`: `LSRK`, `LSRD`, `LSR`, and velocities in another frame | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
+| `astropy.coordinates`: `SkyOffsetFrame`, `spherical_offsets_to`, `directional_offset_by` | The same | [Offsets from a target](sky-offsets.md#for-astropy-users) |
+| `astropy.coordinates`: `HADec`, `SkyCoord(az=..., alt=..., frame=AltAz(...))` | The same | [Hour angles and pointing directions](sky-pointing.md#for-astropy-users) |
+| `astropy.coordinates`: `TETE`, `TEME`, `earth_location`, `SkyCoord(x=..., y=..., z=..., frame=TEME(...))` | The same | [Apparent places and satellites](sky-of-date.md#for-astropy-users) |
+| `astropy.coordinates`: `Distance`, `concatenate` | The same | [Distances](angles-and-locations.md#distances), [Joining positions](sky-coordinate-arrays.md#joining-positions) |
 | `astropy.coordinates.erfa_astrom` | `astrobaryon.coordinates.erfa_astrom`, given to `transform_to` and not set for a block | [Faster transforms at many times](sky-interpolation.md#for-astropy-users) |
 | `astropy.coordinates`: `solar_system_ephemeris` | The settings file, and `get_body`'s `ephemeris=` | [JPL ephemeris files](jpl-ephemeris.md#for-astropy-users) |
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
+| `astropy.io.fits`: `open`, `HDUList` | `fits`; one type `fits.HDU` for every kind of HDU | [Opening a file](data-files.md#opening-a-file) |
+| `astropy.io.fits`: `PrimaryHDU`, `ImageHDU`, `BinTableHDU`, `hdul.append`, `hdul.writeto` | `fits`, a table made of a `DataFrame` | [Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus) |
+| `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |
 | `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users), [model choice, exposure and clustering](astrobaryon-stats-models.md#what-differs-from-astropy) |

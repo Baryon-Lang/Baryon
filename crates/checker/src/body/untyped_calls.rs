@@ -11,8 +11,8 @@
 //! - a built-in constructor with its type arguments written, `Array[f64, 1]([1.0])` or
 //!   `DataFrame[Trade]({...})`, which only a user struct takes (decision 0066; the
 //!   `written_constructors` module);
-//! - a member a standard module does not have, `math.nothing(1.0)`, or `norm(r)` after
-//!   `from linalg import norm` (roadmap 1.9.52), and such a member read as a value with no
+//! - a member a standard module does not have, `math.nothing(1.0)`, or `cond(a)` after
+//!   `from linalg import cond` (roadmap 1.9.52), and such a member read as a value with no
 //!   call, `zlib.nothing` or `math.sqrt` (roadmap 1.9.56).
 //!
 //! ```text
@@ -155,7 +155,7 @@ impl<'db> Body<'db> {
 
     /// The error for the call `node` of `module.member`, a member the standard module `module`
     /// does not have: neither its library source (decision 0038) nor the compiler defines it,
-    /// as for `norm` after `from linalg import norm`.
+    /// as for `cond` after `from linalg import cond`.
     pub(super) fn missing_member(
         &mut self,
         node: NodeId,
@@ -163,22 +163,43 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         self.untyped(arguments);
+        if (module, member) == ("enum", "auto") {
+            return self.lowerer.error(
+                node,
+                "`auto()` is the value of an enum member",
+                "not a member's value",
+                Some("write it in the class, such as `GAS = auto()`"),
+            );
+        }
         let message = format!("`{module}.{member}` is not in Baryon yet");
-        let hint = format!(
-            "the language reference lists what `{module}` has; the roadmap's Ideas table is the \
-             place to ask for more"
-        );
+        let hint = python_member_note(module, member).unwrap_or_else(|| {
+            format!(
+                "the language reference lists what `{module}` has; the roadmap's Ideas table is \
+                 the place to ask for more"
+            )
+        });
         self.lowerer.error(node, &message, "not built", Some(&hint))
     }
 
-    /// The error for `module.member` read as a value at `node`, where `member` is no constant
-    /// the compiler builds in: `zlib.nothing`, or `math.sqrt` without its call. Only a call of
-    /// a built-in function has a type (roadmap 1.9.56).
-    pub(super) fn standard_value(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
+    /// The type of `module.member` read as a value at `node`, where `member` is no constant the
+    /// compiler builds in and `expected` is the type wanted there. A function of `math` is one
+    /// ([`math_value`](Self::math_value)). Anything else, such as `zlib.nothing`, is an error,
+    /// as only a call of another built-in function has a type (roadmap 1.9.56).
+    pub(super) fn standard_value(
+        &mut self,
+        node: NodeId,
+        (module, member): (&str, &str),
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        if module == "math"
+            && let Some(ty) = self.math_value(member, expected)
+        {
+            return ty;
+        }
         let message = format!("`{module}.{member}` is not a value in Baryon");
         let hint = format!(
-            "only a module's constants are read without a call, such as `math.pi`; the language \
-             reference lists what `{module}` has"
+            "only a module's constants, such as `math.pi`, and most functions of `math` are read \
+             without a call; the language reference lists what `{module}` has"
         );
         self.lowerer
             .error(node, &message, "not a constant", Some(&hint))
@@ -203,5 +224,37 @@ impl<'db> Body<'db> {
             }
             _ => self.untyped(arguments),
         }
+    }
+}
+
+/// What to write instead of `module.member`, a function Python programmers reach for first and
+/// Baryon does another way: `random`'s functions on a generator nobody named, and pyplot's
+/// functions on the current axes. `None` for any other member.
+fn python_member_note(module: &str, member: &str) -> Option<String> {
+    match (module, member) {
+        (
+            "random",
+            "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
+            | "shuffle" | "sample" | "default_rng" | "rand" | "randn" | "normal" | "integers",
+        ) => Some(
+            "every random number comes from a generator you make with its seed: \
+             `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next \
+             number from 0 up to 1"
+                .to_owned(),
+        ),
+        ("byplot", "xlabel" | "ylabel" | "title" | "xlim" | "ylim" | "xscale" | "yscale") => Some(
+            format!("write it on the axes: `ax = plt.axes()`, then `ax.set_{member}(...)`"),
+        ),
+        ("byplot", "plot" | "scatter" | "hist" | "imshow" | "errorbar" | "legend" | "grid") => {
+            Some(format!(
+                "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
+            ))
+        }
+        ("byplot", "savefig" | "show") => Some(
+            "write it on the axes, and look at the file: `ax = plt.axes()`, then \
+             `ax.savefig(\"plot.png\")`"
+                .to_owned(),
+        ),
+        _ => None,
     }
 }

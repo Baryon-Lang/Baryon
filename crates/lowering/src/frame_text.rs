@@ -288,11 +288,14 @@ impl<'db> Builder<'db> {
         self.frame_call(function, types, vec![from, rows], array, node)
     }
 
-    /// Calls the function `name` of `<std>/frames.byn`, `<std>/frame_csv.byn`,
+    /// Calls the function `name` of `<std>/frames.byn`, `<std>/frame_choice.byn`,
+    /// `<std>/frame_csv.byn`,
     /// `<std>/frame_csv_types.byn`, `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`,
-    /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
-    /// `<std>/frame_order.byn` or `<std>/frame_distinct.byn` with `type_arguments`, borrowing
-    /// each of `arguments`, and gives the temporary of type `returns` that holds its result.
+    /// `<std>/frame_lookup.byn`, `<std>/frame_missing.byn`, `<std>/frame_outer.byn`,
+    /// `<std>/frame_masks.byn`, `<std>/frame_order.byn`, `<std>/frame_distinct.byn` or
+    /// `<std>/frame_sums.byn` with
+    /// `type_arguments`, borrowing each of `arguments`, and gives the temporary of type
+    /// `returns` that holds its result.
     /// The sort `ordered` of a column of integers or of floats is called as `ordered_integers`
     /// or `ordered_floats`, which sort `i64` and `f64` in about `n` steps (roadmap 3.13.12), with
     /// the column converted first when it is of a shorter type ([`Builder::sorted_as`]).
@@ -320,6 +323,9 @@ impl<'db> Builder<'db> {
             }
         }
         let (name, type_arguments, arguments) = call;
+        if name == "taken" {
+            return self.taken(type_arguments, arguments, returns, node);
+        }
         let Some(item) = self.frame_function(name) else {
             self.unsupported(node, "a `DataFrame` as text without the standard library");
             return None;
@@ -336,6 +342,25 @@ impl<'db> Builder<'db> {
             error: None,
         });
         Some(result)
+    }
+
+    /// The elements of a column at the positions an array holds, `arguments`, as a new array of
+    /// the type `returns`: the library's `taken` fills an array that is allocated and not filled
+    /// first, since writing ten million elements twice costs a third more than writing them once.
+    fn taken(
+        &mut self,
+        types: Vec<Type<'db>>,
+        arguments: Vec<Place>,
+        returns: Type<'db>,
+        node: NodeId,
+    ) -> Option<Local> {
+        let length = self.length(arguments.last()?, returns, 0, node);
+        let chosen = self.temporary(returns, node);
+        let new = Rvalue::NewArray(returns, vec![length]);
+        self.assign(Place::from(chosen), new, node);
+        let changed = vec![Place::from(chosen)];
+        self.frame_update("taken", types, (changed, arguments), node);
+        Some(chosen)
     }
 
     /// Calls the procedure `name` of the same files with `type_arguments`, which changes
@@ -372,13 +397,13 @@ impl<'db> Builder<'db> {
     /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/astrobaryon_table_ecsv_times.byn`,
     /// `<std>/astrobaryon_table_ecsv_positions.byn`,
     /// `<std>/astrobaryon_table_fits.byn`, `<std>/astrobaryon_table_fits_times.byn`,
-    /// `<std>/astrobaryon_table_fits_positions.byn`,
+    /// `<std>/astrobaryon_table_fits_positions.byn`, `<std>/frame_choice.byn`,
     /// `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
-    /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
-    /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
-    /// `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`, the files of the Parquet reader
-    /// and writer,
-    /// `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
+    /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_lookup.byn`,
+    /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
+    /// `<std>/frame_order.byn`, `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`,
+    /// `<std>/frame_groups.byn`, `<std>/frame_sums.byn`, the files of the Parquet reader and
+    /// writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
     /// `<std>/sort_keys.byn`, `<std>/text_repeats.byn` and, last,
@@ -397,16 +422,20 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_fits_times",
             "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
+            "frame_choice",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",
             "frame_joins",
+            "frame_lookup",
             "frame_missing",
             "frame_outer",
             "frame_masks",
             "frame_order",
             "frame_distinct",
             "frame_holders",
+            "fits_made",
+            "fits_update",
             "frame_fits",
             "frame_fits_columns",
             "frame_fits_put",
@@ -420,6 +449,8 @@ impl<'db> Builder<'db> {
             "frame_parquet_write",
             "sort_keys",
             "text_repeats",
+            "frame_groups",
+            "frame_sums",
             "arrays",
         ]
         .into_iter()

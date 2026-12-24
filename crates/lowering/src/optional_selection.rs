@@ -4,7 +4,8 @@
 //! Each gives a new array with missing values that holds a copy of the elements chosen, a
 //! `None` staying a `None`. The values are chosen by the library function that chooses
 //! those of a plain array, `masked` or `taken`, or `text_masked` or `text_taken` for text,
-//! and the validity bitmap by `masked_bits` or `taken_bits`, so the two stay in step. A
+//! and the validity bitmap by `masked_bits` or `taken_bits`, so the two stay in step. A long
+//! mask chooses both on every core instead ([`Builder::chosen_values`]). A
 //! slice is the positions it names, taken: a copy and not a view, as a slice of a text array
 //! is, since a bitmap cannot be viewed from the middle of a byte.
 //!
@@ -81,13 +82,20 @@ impl Builder<'_> {
         };
         let values = source.clone().project(Projection::Field(VALUES));
         let bits = source.project(Projection::Field(VALIDITY));
-        let Some(values) = self.values_call(function, element, vec![values, by.clone()], node)
-        else {
-            return;
+        let choose = |builder: &mut Self| {
+            let arguments = vec![values, by.clone()];
+            let values = builder.values_call(function, element, arguments, node)?;
+            Some((
+                values,
+                builder.chosen_bitmap(function, bits, by.clone(), node)?,
+            ))
         };
-        let name = format!("{function}_bits");
-        let bitmap = self.bitmap_type();
-        let Some(bits) = self.frame_call(&name, Vec::new(), vec![bits, by], bitmap, node) else {
+        let parts = if function == "masked" {
+            self.with_counted(&by, node, choose)
+        } else {
+            choose(self)
+        };
+        let Some((values, bits)) = parts else {
             return;
         };
         let whole = self.with_bits(element, values, bits, node);

@@ -37,6 +37,13 @@ GEO_MEAN_FRAME: Final = 15  # the geocentric mean ecliptic of an equinox, at a t
 GEO_TRUE_FRAME: Final = 16  # the geocentric true ecliptic of an equinox, at a time
 PRECESSED_FRAME: Final = 17  # GCRS precessed to the mean equator of an equinox, at a time
 GALACTOCENTRIC_FRAME: Final = 18  # x, y and z from the Galactic centre, `coordinates_dated_more`
+OFFSET_FRAME: Final = 19  # another frame turned about a position, `coordinates_offset`
+HADEC_FRAME: Final = 20  # hour angle and declination at a place and time, `coordinates_hadec`
+TETE_FRAME: Final = 21  # the true equator and equinox of a time, `coordinates_apparent`
+TEME_FRAME: Final = 22  # the true equator and mean equinox of a time, x, y and z, for satellites
+LSRK_FRAME: Final = 23  # ICRS at rest among the stars near the Sun, `coordinates_frames_lsr`
+LSRD_FRAME: Final = 24  # the same by the velocity of 1965
+LSR_FRAME: Final = 25  # the same by the velocity of 2010
 
 
 def frame_names() -> list[str]:
@@ -46,7 +53,7 @@ def frame_names() -> list[str]:
         "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
         "galactic", "galactocentric", "geocentricmeanecliptic", "geocentrictrueecliptic",
         "hcrs", "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
-        "precessedgeocentric", "supergalactic",
+        "lsr", "lsrd", "lsrk", "precessedgeocentric", "supergalactic",
     ]
 
 
@@ -55,7 +62,8 @@ def _named_codes() -> list[int]:
     return [
         ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
         GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME,
-        HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME,
+        HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS_FRAME, LSR_FRAME, LSRD_FRAME, LSRK_FRAME,
+        PRECESSED_FRAME, SUPERGALACTIC_FRAME,
     ]
 
 
@@ -79,12 +87,19 @@ def frame_code(name: str) -> Raises[int, ValueError]:
 
 
 def frame_name(code: int) -> str:
-    """AstroPy's name of the frame numbered `code`. `"altaz"`, `"gcrs"`, `"cirs"` and `"itrs"`
-    are not among `frame_names`, which a frame given by text is matched against: those dated
-    frames need their time, and `AltAz` its place. The frames of `coordinates_dated_more` are,
-    as their time defaults to J2000, and so is Galactocentric, at AstroPy's defaults."""
+    """AstroPy's name of the frame numbered `code`. `"altaz"`, `"hadec"`, `"gcrs"`, `"cirs"`,
+    `"tete"`, `"teme"` and `"itrs"` are not among `frame_names`, which a frame given by text is
+    matched against: those dated frames need their time, and `AltAz` and `HADec` their place.
+    The frames of `coordinates_dated_more` are, as their time defaults to J2000, and so is
+    Galactocentric, at AstroPy's defaults."""
     if code == ALTAZ_FRAME:
         return "altaz"
+    if code == HADEC_FRAME:
+        return "hadec"
+    if code == TETE_FRAME:
+        return "tete"
+    if code == TEME_FRAME:
+        return "teme"
     if code == GCRS_FRAME:
         return "gcrs"
     if code == CIRS_FRAME:
@@ -105,6 +120,18 @@ def frame_has_equinox(code: int) -> bool:
     return code in [FK5_FRAME, ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
 
 
+def is_observed(code: int) -> bool:
+    """Whether the frame numbered `code` is `AltAz` or `HADec`, the sky as a place on the Earth
+    sees it, through the air when its pressure is given."""
+    return code == ALTAZ_FRAME or code == HADEC_FRAME
+
+
+def is_cartesian(code: int) -> bool:
+    """Whether AstroPy holds a position in the frame numbered `code` as x, y and z rather than as
+    angles: `ITRS`, `TEME` and `Galactocentric`."""
+    return code == ITRS_FRAME or code == TEME_FRAME or code == GALACTOCENTRIC_FRAME
+
+
 def is_heliocentric(code: int) -> bool:
     """Whether the frame numbered `code` is HCRS or a heliocentric ecliptic, which AstroPy
     reaches from ICRS by moving the origin to the Sun's centre."""
@@ -115,6 +142,11 @@ def is_geocentric(code: int) -> bool:
     """Whether the frame numbered `code` is a geocentric ecliptic or `PrecessedGeocentric`,
     which AstroPy reaches by turning the GCRS at the frame's time."""
     return code == GEO_MEAN_FRAME or code == GEO_TRUE_FRAME or code == PRECESSED_FRAME
+
+
+def is_rest(code: int) -> bool:
+    """Whether the frame numbered `code` is a local standard of rest, `LSRK`, `LSRD` or `LSR`."""
+    return code == LSRK_FRAME or code == LSRD_FRAME or code == LSR_FRAME
 
 
 def is_fk4(code: int) -> bool:

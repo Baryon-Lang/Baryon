@@ -64,7 +64,7 @@ impl Body<'_> {
             SyntaxKind::AugmentedAssign => self.augmented(statement),
             SyntaxKind::If => return self.if_statement(statement),
             SyntaxKind::While => return self.while_statement(statement),
-            SyntaxKind::For => self.for_statement(statement),
+            SyntaxKind::For => return self.for_statement(statement),
             SyntaxKind::With => return self.with_statement(statement),
             SyntaxKind::Delete => self.delete(statement),
             SyntaxKind::Match => return self.match_statement(statement),

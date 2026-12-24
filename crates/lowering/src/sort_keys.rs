@@ -17,13 +17,13 @@ use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The keys of a list's elements: a place in the key function's result, and the list that
 /// holds what each call gave there.
-struct Keys<'db> {
+pub(crate) struct Keys<'db> {
     /// The item of a tuple, as projections of the result; none for a result that is one value.
     path: Vec<Projection>,
     /// The type of the keys.
-    ty: Type<'db>,
+    pub(crate) ty: Type<'db>,
     /// The list of the keys, in the order of the elements.
-    list: Local,
+    pub(crate) list: Place,
 }
 
 impl<'db> Builder<'db> {
@@ -32,7 +32,13 @@ impl<'db> Builder<'db> {
     /// copy types and `str`s; a list of others is sorted in place, `xs.sort(key=key)`.
     ///
     /// Cost: one call of `key` for each element, O(n log n) comparisons and one copy of the list.
-    pub(crate) fn sorted_by_key(&mut self, place: &Place, list: NodeId, key: NodeId, node: NodeId) {
+    pub(crate) fn sorted_by_key(
+        &mut self,
+        place: &Place,
+        list: NodeId,
+        key: Option<NodeId>,
+        node: NodeId,
+    ) {
         let ty = self.ty(list);
         if !self.copyable_elements(ty, "sorted", node) {
             return;
@@ -57,7 +63,7 @@ impl<'db> Builder<'db> {
         &mut self,
         place: &Place,
         (list, ty): (&Place, Type<'db>),
-        key: NodeId,
+        key: Option<NodeId>,
         node: NodeId,
     ) {
         let Some(element) = self.list_element(ty, node) else {
@@ -108,54 +114,92 @@ impl<'db> Builder<'db> {
     fn key_order(
         &mut self,
         (list, ty): (&Place, Type<'db>),
-        key: NodeId,
+        key: Option<NodeId>,
         node: NodeId,
     ) -> Option<Local> {
         let boolean = self.boolean_type();
         let flag = self.reversed_flag(node);
         let reverse = self.held(boolean, flag, node);
-        let key_type = self.key_type(key)?;
-        let mut columns = Vec::new();
-        self.key_lists((key_type, &mut Vec::new()), &mut columns, node);
-        let length = self.length(list, ty, 0, node);
-        let count = self.held(self.int_type(), length, node);
-        let callee = self.called_function(key);
-        let counted = Operand::Copy(Place::from(count));
-        self.loop_nest(&[counted], &mut Vec::new(), node, &mut |builder, at| {
-            let element = list.clone().project(Projection::Index(at.to_vec()));
-            let given = Place::from(builder.temporary(key_type, node));
-            builder.key_call(callee.clone(), element, given.clone(), node);
-            for keys in &columns {
-                let mut item = given.clone();
-                item.projections.extend(keys.path.iter().cloned());
-                let item = builder.take(item, keys.ty);
-                let nothing = Type::new(builder.db, TypeKind::None);
-                let done = Place::from(builder.temporary(nothing, node));
-                let target = Argument::InOut(Place::from(keys.list));
-                let arguments = vec![target, Argument::Owned(item)];
-                builder.builtin_call(Builtin::Append, arguments, done, node);
-            }
-        });
+        let (columns, mut order) = self.key_columns((list, ty), key, node)?;
         let positions = self.positions_type();
-        let arguments = vec![Place::from(count)];
-        let mut order = self.frame_call("sort_start", Vec::new(), arguments, positions, node)?;
-        self.drop_later(order);
         // The last item first: each sort keeps the order of the one before among equal keys.
         for keys in columns.iter().rev() {
             let Some((function, type_arguments)) = self.key_sort(keys.ty) else {
-                self.unsupported(key, "a `key=` that gives a value of this type");
+                self.unsupported(node, "sorting by a value of this type");
                 return None;
             };
-            let arguments = [keys.list, order, reverse].map(Place::from).to_vec();
+            let arguments = vec![keys.list.clone(), Place::from(order), Place::from(reverse)];
             order = self.frame_call(function, type_arguments, arguments, positions, node)?;
             self.drop_later(order);
         }
         Some(order)
     }
 
+    /// The keys of the elements of the list at `list`, of type `ty`, and the positions of the
+    /// elements in rising order, dropped when the statement ends. The keys are what `key` gives
+    /// for each element, or the elements themselves without one; a tuple gives a list of keys
+    /// for each of its items. `None` after a report.
+    pub(crate) fn key_columns(
+        &mut self,
+        (list, ty): (&Place, Type<'db>),
+        key: Option<NodeId>,
+        node: NodeId,
+    ) -> Option<(Vec<Keys<'db>>, Local)> {
+        let element = self.list_element(ty, node)?;
+        let mut columns = Vec::new();
+        let length = self.length(list, ty, 0, node);
+        let count = self.held(self.int_type(), length, node);
+        if key.is_none() && !matches!(element.kind(self.db), TypeKind::Tuple(_)) {
+            columns.push(Keys {
+                path: Vec::new(),
+                ty: element,
+                list: list.clone(),
+            });
+        } else {
+            let key_type = match key {
+                Some(key) => self.key_type(key)?,
+                None => element,
+            };
+            self.key_lists((key_type, &mut Vec::new()), &mut columns, node);
+            let callee = key.map(|key| self.called_function(key));
+            let counted = Operand::Copy(Place::from(count));
+            self.loop_nest(&[counted], &mut Vec::new(), node, &mut |builder, at| {
+                let element = list.clone().project(Projection::Index(at.to_vec()));
+                let Some(callee) = &callee else {
+                    return builder.append_keys(&columns, &element, false, node);
+                };
+                let given = Place::from(builder.temporary(key_type, node));
+                builder.key_call(callee.clone(), element, given.clone(), node);
+                builder.append_keys(&columns, &given, true, node);
+            });
+        }
+        let (positions, arguments) = (self.positions_type(), vec![Place::from(count)]);
+        let order = self.frame_call("sort_start", Vec::new(), arguments, positions, node)?;
+        self.drop_later(order);
+        Some((columns, order))
+    }
+
+    /// Adds one element's keys, the parts of the value at `from`, to the lists of `columns`:
+    /// moved out of it when it is `owned`, else copied.
+    fn append_keys(&mut self, columns: &[Keys<'db>], from: &Place, owned: bool, node: NodeId) {
+        for keys in columns {
+            let mut item = from.clone();
+            item.projections.extend(keys.path.iter().cloned());
+            let item = if owned {
+                self.take(item, keys.ty)
+            } else {
+                self.element_copy(item, keys.ty, node)
+            };
+            let nothing = Type::new(self.db, TypeKind::None);
+            let done = Place::from(self.temporary(nothing, node));
+            let arguments = vec![Argument::InOut(keys.list.clone()), Argument::Owned(item)];
+            self.builtin_call(Builtin::Append, arguments, done, node);
+        }
+    }
+
     /// What the key function `key` gives, without the errors it can fail with. `None` after
     /// reporting a value that is not a function.
-    fn key_type(&mut self, key: NodeId) -> Option<Type<'db>> {
+    pub(crate) fn key_type(&mut self, key: NodeId) -> Option<Type<'db>> {
         let callable = match self.ty(key).kind(self.db) {
             TypeKind::Function { callable, .. } => *callable,
             _ => self.ty(key),
@@ -193,13 +237,19 @@ impl<'db> Builder<'db> {
         columns.push(Keys {
             path: path.clone(),
             ty,
-            list,
+            list: Place::from(list),
         });
     }
 
     /// Calls the key function `callee` with the borrowed `element`, its result written into
     /// `given`. An error it fails with goes where one of the call `node` goes.
-    fn key_call(&mut self, callee: Operand<'db>, element: Place, given: Place, node: NodeId) {
+    pub(crate) fn key_call(
+        &mut self,
+        callee: Operand<'db>,
+        element: Place,
+        given: Place,
+        node: NodeId,
+    ) {
         let errors = self.typed.errors(node).to_vec();
         let edge = self.error_edge(&errors, node);
         let next = self.new_block();

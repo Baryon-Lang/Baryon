@@ -142,7 +142,7 @@ for real numbers, with Python's names:
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
-| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)` |
+| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
 `log(1 + x)` lose every digit. `fma(x, y, z)` is `x * y + z` rounded once. `fmod(x, y)` keeps the
@@ -184,7 +184,7 @@ def cell(x: f64, width: f64) -> int:
 Each function of one number also takes an `Array` or a `Fixed` array of numbers, of any rank,
 and gives an array of the same shape with the function applied to each element, as NumPy's
 `np.sin` does ([decision 0073](../decisions/0073-elementwise-functions.md)). The built-in `abs`
-does the same for arrays of floats. Each function of two numbers, `pow`, `atan2`, `hypot`,
+does the same for arrays of numbers. Each function of two numbers, `pow`, `atan2`, `hypot`,
 `copysign`, `fmod` and `log(x, base)`, takes numbers and arrays in any mix, and broadcasts its
 array arguments as `a + b` does ([Broadcasting](array-arithmetic.md#broadcasting)):
 
@@ -222,8 +222,13 @@ value, such as `-128` for `i8`, does not fit the type: it panics with
 negative value back. A `--release` build leaves the check out, as for every integer `-`, and
 then gives NumPy's result (roadmap 1.14.17).
 
-`fma` does not take arrays yet, nor does `abs` of complex numbers, nor do `floor`, `ceil` and
-`trunc` of integers other than `int`: each is a compile error that says so.
+`abs` of an array of complex numbers is an array of their sizes, `hypot(z.real, z.imag)` for each:
+`f64`s for `complex128` and `f32`s for `complex64`, as NumPy's is. So the strengths in a spectrum
+are `abs(rfft(samples))`, and its power is `abs(spectrum) ** 2`
+([example](linear-algebra.md#fft)). Four million take 45 ms on one core, where NumPy takes 14 ms.
+
+`fma` does not take arrays yet, nor do `floor`, `ceil` and `trunc` of integers other than `int`: each
+is a compile error that says so.
 
 The standard library marks other functions of numbers the same way, with `@elementwise` before the
 `def`, so they take arrays by the same rules: the [special-function
@@ -339,6 +344,31 @@ the mathematics matters, move it to a loop of its own that writes to an array, a
 in the loop that ends early. The same holds for a check that an index is in bounds or a divisor is
 not zero: `for i in range(...)` makes its index checks once, before the loop, and a `while` loop
 makes them each time round, so write such a loop with `for`.
+
+### Nearly equal numbers
+
+`isclose(a, b)` says whether two numbers are nearly equal, as Python's `math.isclose` does. Rounding
+makes `0.1 + 0.2 == 0.3` false, so results of a calculation are compared this way:
+
+```python
+from math import isclose
+
+
+def main():
+    print(0.1 + 0.2 == 0.3, isclose(0.1 + 0.2, 0.3))    # False True
+    print(isclose(9.79, 9.81, rel_tol=0.01))            # True
+    print(isclose(1e-12, 0.0))                          # False
+    print(isclose(1e-12, 0.0, abs_tol=1e-9))            # True
+```
+
+The two are close when they differ by at most `rel_tol` times the larger of their sizes, or by at
+most `abs_tol`. `rel_tol` is `1e-09` unless given, about nine digits, and `abs_tol` is `0.0`.
+Nothing but zero is close to zero by `rel_tol` alone, so give an `abs_tol` for a comparison with
+zero. Both are given by keyword.
+
+`a` and `b` are integers or floats of any width, compared as `f64`s. An infinity is close only to
+itself, and NaN to nothing. A negative tolerance panics, where Python raises `ValueError`. `isclose`
+takes no arrays: compare their elements in a loop.
 
 ### Exact sums
 
@@ -461,6 +491,60 @@ Differences from NumPy:
 
 Cost: a bisection of `xp` for each element of `x`, so `O(len(x) * log(len(xp)))`, and one new
 array as long as `x`. With `period=`, `xp` is also sorted into a copy.
+
+## Fitting a polynomial
+
+```python
+def polyfit(x: Array[f64, 1], y: Array[f64, 1], deg: int, rcond: f64 | None = None, w: Array[f64, 1] | None = None) -> Raises[Array[f64, 1], LinAlgError]: ...
+def polyval(p: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]: ...
+def polyval(p: Array[f64, 1], x: f64) -> f64: ...
+```
+
+`Array.polyfit(x, y, deg)` is NumPy's `polyfit`: the coefficients, highest power first, of the
+polynomial of degree `deg` nearest to the points `(x[i], y[i])` by least squares. With degree 1 it
+fits a line and gives its slope and its value at 0. `Array.polyval(p, x)` gives the values of the
+polynomial with the coefficients `p`, at each element of an array or at one number.
+
+```python
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, LinAlgError]:
+    seconds = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    metres = Array([1.0, 3.5, 5.5, 8.5, 10.0])
+    line = Array.polyfit(seconds, metres, 1)
+    print(line)
+    print(round(Array.polyval(line, 5.0), 6))
+    print(metres - Array.polyval(line, seconds))
+```
+
+prints
+
+```text
+[2.3 1.1]
+12.6
+[-0.1  0.1 -0.2  0.5 -0.3]
+```
+
+- `w` gives each point a weight that multiplies its miss: `w=1.0 / sigma` where `sigma` holds the
+  standard error of each measurement.
+- `rcond` says how small a singular value, against the largest, counts as 0; without it, the number
+  of points times 2⁻⁵². Points that do not settle every coefficient, such as three points for degree
+  5, give the coefficients of least size and the
+  [warning](warnings.md) `RuntimeWarning: Polyfit may be poorly conditioned`.
+- Raises `LinAlgError("SVD did not converge in Linear Least Squares")` when `x` or `w` holds an
+  infinity or a NaN, or a power of `x` passes the largest `f64`. A NaN in `y` gives NaN coefficients.
+- `x` and `y` of different lengths, no points, or a degree below 0 panic with NumPy's message where
+  NumPy raises an exception.
+- Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
+
+Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no
+`full` or `cov`; [`curve_fit`](optimize.md) gives the covariance of what it fits. The warning is a
+`RuntimeWarning`, the parent of NumPy's `RankWarning`. The coefficients agree with NumPy's to the
+accuracy of the problem, not to the bit; `polyval` has NumPy's bits.
+
+Cost: about `2 * len(x) * (deg + 2)**2` multiply-adds: a cubic through a million points takes 0.06 s
+on one core, where NumPy takes 0.17 s.
 
 ## Random numbers
 

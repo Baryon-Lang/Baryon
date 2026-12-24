@@ -6,8 +6,9 @@ use super::library_warnings::prints_and_warns;
 
 /// A line as long as a piece, one longer, of three pieces and far shorter than its kernel, and an
 /// image, convolved with kernels of one weight, of a few and of more than a piece, for each
-/// boundary, without NaN, with a few and, in the image, with many: every value equals the sum of its products in the kernel's
-/// order. In the program, `total` is the kernel's sum, or NaN when the data holds a NaN.
+/// boundary, without NaN, with a few and, in the image, with many: every value
+/// equals the sum of its products in the kernel's order. In the program, `total` is
+/// the kernel's sum, or NaN when the data holds a NaN.
 #[test]
 fn convolutions_are_the_plain_sums_to_the_bit() {
     let program = r#"from astrobaryon.convolution import KernelSizeError, convolve

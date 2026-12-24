@@ -1,0 +1,483 @@
+"""Shared Gauss-Kronrod tables, bound checks and step-by-step QAGS state machine for
+`fixed_quad`, `dblquad` and `tplquad` (roadmap 3.19.6).
+
+Because Baryon version 0 cannot store `Callable` values in tuples or structs, nested adaptive
+integrators drive QUADPACK's `dqagse` / `dqagie` algorithm through [`QagsState`]: each level
+evaluates its own monomorphized integrand over the interval returned by `QagsState`, reduces
+the samples with [`kronrod21_reduce`] or [`kronrod15i_reduce`], and advances the state machine.
+Every sum and comparison follows `integrate_quad.byn` and `integrate_quadpack.byn` in the exact
+same order, so results and error estimates match SciPy 1.18.1 bit for bit.
+
+The compiler reads this file for `integrate_multi`, `integrate_tplquad_core` and
+`integrate_tplquad`; a program cannot import it.
+"""
+
+from math import inf, isnan, pow
+from integrate_quadpack import EPSILON, HUGE, TINY, Extrapolation, Intervals, conclude
+from integrate_quadpack import intervals, sort_errors, total_area
+
+
+Rule21 = Fixed[f64, (11,)]  # 21-point Gauss-Kronrod nodes or weights, middle out
+Gauss10 = Fixed[f64, (5,)]  # embedded 10-point Gauss weights
+Values21 = Fixed[f64, (10,)]  # integrand values on one side of the midpoint
+Rule15 = Fixed[f64, (8,)]  # 15-point Gauss-Kronrod nodes or weights, ends in
+Values15 = Fixed[f64, (7,)]  # transformed integrand values on one side of the midpoint
+
+
+def dummy1(x: f64) -> f64:
+    """Placeholder `Callable[[f64], f64]` passed when a `y` bound is a constant `f64`."""
+    return 0.0 * x
+
+
+def dummy2(x: f64, y: f64) -> f64:
+    """Placeholder `Callable[[f64, f64], f64]` passed when a `z` bound is a constant `f64`."""
+    return 0.0 * (x + y)
+
+
+def check_tolerances(epsabs: f64, epsrel: f64):
+    """Panics with SciPy's message when `epsabs` and `epsrel` fail QUADPACK's check."""
+    tight = epsabs <= 0.0 and epsrel < max(50.0 * EPSILON, 5e-29)
+    assert not tight, (
+        "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon)."
+    )
+
+
+def check_bounds(a: f64, b: f64):
+    """Panics when either integration limit is NaN."""
+    assert not isnan(a) and not isnan(b), "Integration limits must not be NaN."
+
+
+def transform_for(low: f64, high: f64) -> tuple[int, f64]:
+    """The QUADPACK change-of-variable descriptor `(inf_code, bound)` for `[low, high]`,
+    assuming `low < high`: `(0, 0.0)` for finite limits, `(1, low)` for `[low, inf)`,
+    `(-1, high)` for `(-inf, high]`, and `(2, 0.0)` for `(-inf, inf)`."""
+    if low == -inf:
+        return (2, 0.0) if high == inf else (-1, high)
+    if high == inf:
+        return (1, low)
+    return (0, 0.0)
+
+
+def gauss10_weights() -> Gauss10:
+    """The embedded 10-point Gauss weights matching `integrate_quadpack.kronrod21`."""
+    return Gauss10(
+        0.066671344308688137593568809893332,
+        0.149451349150580593145776339657697,
+        0.219086362515982043995534934228163,
+        0.269266719309996355091226921569469,
+        0.295524224714752870173892994651338,
+    )
+
+
+def rule21_nodes() -> Rule21:
+    """The 21-point Gauss-Kronrod nodes matching `integrate_quadpack.kronrod21`."""
+    return Rule21(
+        0.995657163025808080735527280689003,
+        0.973906528517171720077964012084452,
+        0.930157491355708226001207180059508,
+        0.865063366688984510732096688423493,
+        0.780817726586416897063717578345042,
+        0.679409568299024406234327365114874,
+        0.562757134668604683339000099272694,
+        0.433395394129247190799265943165784,
+        0.294392862701460198131126603103866,
+        0.148874338981631210884826001129720,
+        0.0,
+    )
+
+
+def rule21_weights() -> Rule21:
+    """The 21-point Gauss-Kronrod weights matching `integrate_quadpack.kronrod21`."""
+    return Rule21(
+        0.011694638867371874278064396062192,
+        0.032558162307964727478818972459390,
+        0.054755896574351996031381300244580,
+        0.075039674810919952767043140916190,
+        0.093125454583697605535065465083366,
+        0.109387158802297641899210590325805,
+        0.123491976262065851077958109831074,
+        0.134709217311473325928054001771707,
+        0.142775938577060080797094273138717,
+        0.147739104901338491374841515972068,
+        0.149445554002916905664936468389821,
+    )
+
+
+def gauss15_weights() -> Rule15:
+    """The embedded 7-point Gauss weights matching `integrate_quadpack.kronrod15i`."""
+    return Rule15(
+        0.0,
+        0.129484966168869693270611432679082,
+        0.0,
+        0.279705391489276667901467771423780,
+        0.0,
+        0.381830050505118944950369775488975,
+        0.0,
+        0.417959183673469387755102040816327,
+    )
+
+
+def rule15_nodes() -> Rule15:
+    """The 15-point Gauss-Kronrod nodes matching `integrate_quadpack.kronrod15i`."""
+    return Rule15(
+        0.991455371120812639206854697526329,
+        0.949107912342758524526189684047851,
+        0.864864423359769072789712788640926,
+        0.741531185599394439863864773280788,
+        0.586087235467691130294144838258730,
+        0.405845151377397166906606412076961,
+        0.207784955007898467600689403773245,
+        0.0,
+    )
+
+
+def rule15_weights() -> Rule15:
+    """The 15-point Gauss-Kronrod weights matching `integrate_quadpack.kronrod15i`."""
+    return Rule15(
+        0.022935322010529224963732008058970,
+        0.063092092629978553290700663189204,
+        0.104790010322250183839876322541518,
+        0.140653259715525918745189590510238,
+        0.169004726639267902826583426598550,
+        0.190350578064785409913256402421014,
+        0.204432940075298892414161999234649,
+        0.209482141084727828012999174891714,
+    )
+
+
+def kronrod21_reduce(
+    middle: f64, left: Values21, right: Values21, half: f64
+) -> tuple[f64, f64, f64, f64]:
+    """Reduces 21 samples on `[a, b]` with half-length `half` in `dqk21`'s exact operation
+    order, returning `(result, error, absolute, deviation)`."""
+    gauss = gauss10_weights()
+    weights = rule21_weights()
+    gauss_sum = 0.0
+    kronrod = weights[10] * middle
+    absolute = abs(kronrod)
+    for j in range(5):
+        k = 2 * j + 1
+        pair = left[k] + right[k]
+        gauss_sum = gauss_sum + gauss[j] * pair
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(left[k]) + abs(right[k]))
+    for j in range(5):
+        k = 2 * j
+        pair = left[k] + right[k]
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(left[k]) + abs(right[k]))
+    mean = kronrod * 0.5
+    deviation = weights[10] * abs(middle - mean)
+    for j in range(10):
+        deviation = deviation + weights[j] * (abs(left[j] - mean) + abs(right[j] - mean))
+    result = kronrod * half
+    absolute = absolute * abs(half)
+    deviation = deviation * abs(half)
+    error = abs((kronrod - gauss_sum) * half)
+    if deviation != 0.0 and error != 0.0:
+        error = deviation * min(1.0, pow(200.0 * error / deviation, 1.5))
+    if absolute > TINY / (50.0 * EPSILON):
+        error = max((EPSILON * 50.0) * absolute, error)
+    return (result, error, absolute, deviation)
+
+
+def kronrod15i_reduce(
+    middle: f64, left: Values15, right: Values15, half: f64
+) -> tuple[f64, f64, f64, f64]:
+    """Reduces 15 transformed samples on `[a, b]` within `(0, 1]` with half-length `half` in
+    `dqk15i`'s exact operation order, returning `(result, error, absolute, deviation)`."""
+    gauss = gauss15_weights()
+    weights = rule15_weights()
+    gauss_sum = gauss[7] * middle
+    kronrod = weights[7] * middle
+    absolute = abs(kronrod)
+    for j in range(7):
+        pair = left[j] + right[j]
+        gauss_sum = gauss_sum + gauss[j] * pair
+        kronrod = kronrod + weights[j] * pair
+        absolute = absolute + weights[j] * (abs(left[j]) + abs(right[j]))
+    mean = kronrod * 0.5
+    deviation = weights[7] * abs(middle - mean)
+    for j in range(7):
+        deviation = deviation + weights[j] * (abs(left[j] - mean) + abs(right[j] - mean))
+    result = kronrod * half
+    deviation = deviation * half
+    absolute = absolute * half
+    error = abs((kronrod - gauss_sum) * half)
+    if deviation != 0.0 and error != 0.0:
+        error = deviation * min(1.0, pow(200.0 * error / deviation, 1.5))
+    if absolute > TINY / (50.0 * EPSILON):
+        error = max((EPSILON * 50.0) * absolute, error)
+    return (result, error, absolute, deviation)
+
+
+class QagsState(Struct):
+    """Mutable state of one QUADPACK `dqagse` / `dqagie` integration, advanced by the caller
+    after each Gauss-Kronrod evaluation so nested integrators never duplicate the subdivision,
+    roundoff or Wynn epsilon logic from `integrate_quad.byn`.
+
+    All fields match the locals of `integrate_quad.qags`; `abserr` carries the running maximum
+    of inner-level error estimates, matching `scipy.integrate._NQuad.abserr`."""
+
+    a: f64
+    b: f64
+    epsabs: f64
+    epsrel: f64
+    limit: int
+    r: Intervals
+    table: Extrapolation
+    errmax: f64
+    maxerr: int
+    area: f64
+    errsum: f64
+    result: f64
+    error: f64
+    whole: f64
+    nrmax: int
+    ktmin: int
+    iroff1: int
+    iroff2: int
+    iroff3: int
+    ier: int
+    ierro: int
+    small: f64
+    erlarg: f64
+    ertest: f64
+    correc: f64
+    last: int
+    abserr: f64
+    extrap: bool
+    noext: bool
+    steady: bool
+
+
+def qags_state(a: f64, b: f64, epsabs: f64, epsrel: f64, limit: int) -> QagsState:
+    """Creates a fresh [`QagsState`] over mapped interval `[a, b]` with at most `limit`
+    subintervals."""
+    r = intervals(limit)
+    r.lower[0] = a
+    r.upper[0] = b
+    return QagsState(
+        a,
+        b,
+        epsabs,
+        epsrel,
+        limit,
+        r,
+        Extrapolation(Array.zeros(52), 2, Array.zeros(3), 0),
+        0.0,
+        1,
+        0.0,
+        0.0,
+        0.0,
+        HUGE,
+        0.0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2,
+        0.0,
+        False,
+        False,
+        False,
+    )
+
+
+def qags_init_done(
+    st: InOut[QagsState], eval0: tuple[f64, f64, f64, f64]
+) -> tuple[bool, f64, f64, f64, f64, f64, f64, int]:
+    """Processes the initial rule evaluation `eval0` = `(result, error, whole, deviation)` and
+    returns `(done, next_a1, next_b1, next_a2, next_b2, final_val, final_err, final_ier)`."""
+    result, error, whole, deviation = eval0
+    dres = abs(result)
+    errbnd = max(st.epsabs, st.epsrel * dres)
+    st.r.area[0] = result
+    st.r.error[0] = error
+    st.r.order[0] = 1
+    ier = 0
+    if error <= 100.0 * EPSILON * whole and error > errbnd:
+        ier = 2
+    if st.limit == 1:
+        ier = 1
+    if ier != 0 or (error <= errbnd and error != deviation) or error == 0.0:
+        return (True, 0.0, 0.0, 0.0, 0.0, result, error, ier)
+    st.table.table[0] = result
+    st.errmax = error
+    st.maxerr = 1
+    st.area = result
+    st.errsum = error
+    st.result = result
+    st.error = HUGE
+    st.whole = whole
+    st.ier = ier
+    st.steady = dres >= (1.0 - 50.0 * EPSILON) * whole
+    st.last = 2
+    a1 = st.r.lower[0]
+    b2 = st.r.upper[0]
+    b1 = 0.5 * (a1 + b2)
+    return (False, a1, b1, b1, b2, 0.0, 0.0, 0)
+
+
+def qags_step(
+    st: InOut[QagsState],
+    ends: tuple[f64, f64, f64],
+    left_eval: tuple[f64, f64, f64, f64],
+    right_eval: tuple[f64, f64, f64, f64],
+) -> tuple[bool, f64, f64, f64, f64, f64, f64, int]:
+    """Commits the two halves `[a1, b1]` and `[b1, b2]` (`ends` = `(a1, b1, b2)`), runs
+    `sort_errors`, roundoff checks and Wynn's epsilon step, and returns
+    `(done, next_a1, next_b1, next_a2, next_b2, val, err, ier)`."""
+    a1, b1, b2 = ends
+    area1, error1, _, whole1 = left_eval
+    area2, error2, _, whole2 = right_eval
+    maxerr = st.maxerr
+    last = st.last
+    level = st.r.level[maxerr - 1] + 1
+    previous = st.r.area[maxerr - 1]
+    st.r.level[maxerr - 1] = level
+    st.r.level[last - 1] = level
+    st.r.area[maxerr - 1] = area1
+    st.r.area[last - 1] = area2
+    if error2 > error1:
+        st.r.lower[maxerr - 1] = b1
+        st.r.lower[last - 1] = a1
+        st.r.upper[last - 1] = b1
+        st.r.area[maxerr - 1] = area2
+        st.r.area[last - 1] = area1
+        st.r.error[maxerr - 1] = error2
+        st.r.error[last - 1] = error1
+    else:
+        st.r.lower[last - 1] = b1
+        st.r.upper[maxerr - 1] = b1
+        st.r.upper[last - 1] = b2
+        st.r.error[maxerr - 1] = error1
+        st.r.error[last - 1] = error2
+    counted = not (whole1 == error1 or whole2 == error2)
+    area12 = area1 + area2
+    erro12 = error1 + error2
+    erlast = st.errmax
+    st.errsum = st.errsum + erro12 - erlast
+    st.area = st.area + area12 - previous
+    if counted:
+        if not (abs(previous - area12) > 1.0e-5 * abs(area12) or erro12 < 0.99 * erlast):
+            if st.extrap:
+                st.iroff2 += 1
+            else:
+                st.iroff1 += 1
+        if last > 10 and erro12 > erlast:
+            st.iroff3 += 1
+    errbnd = max(st.epsabs, st.epsrel * abs(st.area))
+    if st.iroff1 + st.iroff2 >= 10 or st.iroff3 >= 20:
+        st.ier = 2
+    if st.iroff2 >= 5:
+        st.ierro = 3
+    if last == st.limit:
+        st.ier = 1
+    if max(abs(a1), abs(b2)) <= (1.0 + 100.0 * EPSILON) * (abs(b1) + 1000.0 * TINY):
+        st.ier = 4
+    next_maxerr, next_errmax, next_nrmax = sort_errors(st.r, last, maxerr, st.nrmax)
+    st.maxerr = next_maxerr
+    st.errmax = next_errmax
+    st.nrmax = next_nrmax
+    if st.errsum <= errbnd:
+        code = st.ier - 1 if st.ier > 2 else st.ier
+        return (True, 0.0, 0.0, 0.0, 0.0, total_area(st.r, last), st.errsum, code)
+    if st.ier != 0:
+        val, err, code = conclude(
+            st.r,
+            last,
+            (st.result, st.error, st.area, st.errsum, st.correc),
+            (st.ier, st.ierro, st.steady),
+            st.whole,
+        )
+        return (True, 0.0, 0.0, 0.0, 0.0, val, err, code)
+    if last == 2:
+        st.small = abs(st.b - st.a) * 0.375
+        st.erlarg = st.errsum
+        st.ertest = errbnd
+        st.table.table[1] = st.area
+        st.last = last + 1
+        return _next_split(st)
+    if st.noext:
+        st.last = last + 1
+        return _next_split(st)
+    st.erlarg = st.erlarg - erlast
+    if abs(b1 - a1) > st.small:
+        st.erlarg = st.erlarg + erro12
+    if not st.extrap:
+        if abs(st.r.upper[st.maxerr - 1] - st.r.lower[st.maxerr - 1]) > st.small:
+            st.last = last + 1
+            return _next_split(st)
+        st.extrap = True
+        st.nrmax = 2
+    large = False
+    if not (st.ierro == 3 or st.erlarg <= st.ertest):
+        top = last
+        if last > 2 + st.limit // 2:
+            top = st.limit + 3 - last
+        for _step in range(st.nrmax, top + 1):
+            st.maxerr = st.r.order[st.nrmax - 1]
+            st.errmax = st.r.error[st.maxerr - 1]
+            if abs(st.r.upper[st.maxerr - 1] - st.r.lower[st.maxerr - 1]) > st.small:
+                large = True
+                break
+            st.nrmax += 1
+    if large:
+        st.last = last + 1
+        return _next_split(st)
+    st.table.push(st.area)
+    reseps, abseps = st.table.extrapolate()
+    st.ktmin += 1
+    if st.ktmin > 5 and st.error < 1.0e-3 * st.errsum:
+        st.ier = 5
+    if abseps < st.error:
+        st.ktmin = 0
+        st.error = abseps
+        st.result = reseps
+        st.correc = st.erlarg
+        st.ertest = max(st.epsabs, st.epsrel * abs(reseps))
+        if st.error <= st.ertest:
+            val, err, code = conclude(
+                st.r,
+                last,
+                (st.result, st.error, st.area, st.errsum, st.correc),
+                (st.ier, st.ierro, st.steady),
+                st.whole,
+            )
+            return (True, 0.0, 0.0, 0.0, 0.0, val, err, code)
+    if st.table.n == 1:
+        st.noext = True
+    if st.ier == 5:
+        val, err, code = conclude(
+            st.r,
+            last,
+            (st.result, st.error, st.area, st.errsum, st.correc),
+            (st.ier, st.ierro, st.steady),
+            st.whole,
+        )
+        return (True, 0.0, 0.0, 0.0, 0.0, val, err, code)
+    st.maxerr = st.r.order[0]
+    st.errmax = st.r.error[st.maxerr - 1]
+    st.nrmax = 1
+    st.extrap = False
+    st.small = st.small * 0.5
+    st.erlarg = st.errsum
+    st.last = last + 1
+    return _next_split(st)
+
+
+def _next_split(st: QagsState) -> tuple[bool, f64, f64, f64, f64, f64, f64, int]:
+    """The two halves `[a1, b1]` and `[b1, b2]` of the current interval `st.maxerr`."""
+    idx = st.maxerr - 1
+    a1 = st.r.lower[idx]
+    b2 = st.r.upper[idx]
+    b1 = 0.5 * (a1 + b2)
+    return (False, a1, b1, b1, b2, 0.0, 0.0, 0)

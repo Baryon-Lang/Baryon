@@ -77,7 +77,7 @@ impl<'db> Builder<'db> {
         let written = columns.iter().map(|column| name(&column.name)).collect();
         let written = Rvalue::Aggregate(list(text), written);
         self.assign(Place::from(names), written, node);
-        let found = vec![self.bitmap_type(), list(int)];
+        let found = vec![self.bitmap_type(), self.csv_bounds_type()];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
         let path = self.borrow(path);
         let sep = self.csv_separator(node);
@@ -113,6 +113,13 @@ impl<'db> Builder<'db> {
         }
         self.forget();
         self.assign(place, Rvalue::Aggregate(ty, built), node);
+    }
+
+    /// The type of the bounds of a file's cells, `Array[i64, 2]`, as
+    /// `<std>/frame_csv_parts.byn` lays them out.
+    pub(crate) fn csv_bounds_type(&self) -> Type<'db> {
+        let element = self.int_type();
+        Type::new(self.db, TypeKind::Array { element, rank: 2 })
     }
 
     /// One column of the file whose cells `cells` holds, as the frame stores it: the column

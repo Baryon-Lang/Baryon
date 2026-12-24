@@ -1,0 +1,62 @@
+"""`Font.path_along` (roadmap 4.8.15.5) with the font that `font.py` draws, 100 pixels large."""
+
+from math import inf, nan
+
+from images.fonts import Font
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    font = Font.truetype("baryon-test.ttf", 100.0)
+
+    # Along a straight line the letters stand as in a line of text, and down one they are turned.
+    # An accent that is a character of its own stays on its letter.
+    for text in ["Viol", "AVA", "A\u030al"]:
+        plain = font.path(text, (20.0, 200.0))
+        flat = font.path_along(text, Path.polygon([(20.0, 200.0), (900.0, 200.0)], closed=False))
+        down = font.path_along(text, Path.polygon([(50.0, 20.0), (50.0, 900.0)], closed=False))
+        apart, turned = 0.0, 0.0
+        for k in range(len(plain.curves)):
+            for j in range(len(plain.curves[k].nodes)):
+                x, y = plain.curves[k].nodes[j].point
+                right, below = flat.curves[k].nodes[j].point
+                apart = max(apart, abs(right - x), abs(below - y))
+                right, below = down.curves[k].nodes[j].point
+                turned = max(turned, abs(right - (250.0 - y)), abs(below - x))
+        print(len(plain.curves), len(flat.curves), len(down.curves), apart < 1e-9, turned < 1e-9)
+
+    wave = Path.from_svg("M 40 300 C 200 50 300 550 560 200")
+    corner = Path.from_svg("M 40 40 L 200 40 L 200 400")
+    ring = Path.ellipse((100.0, 100.0, 500.0, 500.0))
+    print(f"wave {wave.length():.3f}, ring {ring.length():.3f}, Viol {font.getlength('Viol'):g}")
+    for start in [0.0, 300.0, 500.0, -90.0, 700.0, -500.0]:
+        print("wave", start, box(font.path_along("Viol", wave, start)))
+    print("corner", box(font.path_along("Viol", corner, 80.0)))
+    for start in [0.0, 942.0, 1200.0, 1200.0 + ring.length(), -100.0]:
+        print(f"ring {start:.1f}", box(font.path_along("Viol", ring, start)))
+    long = "ViolViolViolViolViolViolViolViolViolViol"
+    print("too long", box(font.path_along(long, ring)), box(font.path_along(long, wave)))
+    print("nothing", box(font.path_along("", ring)))
+
+    for text, svg, start in [
+        ("A", "M 5 5 L 5 5", 0.0), ("A", "M 0 0 H 9 M 0 5 H 9", 0.0), ("A", "", 0.0),
+        ("A\nV", "M 0 0 H 9", 0.0), ("A", "M 0 0 H 9", nan), ("A", "M 0 0 H 9", inf),
+        ("שלום", "M 0 0 H 9", 0.0),
+    ]:
+        try:
+            print(box(font.path_along(text, Path.from_svg(svg), start)))
+        except ValueError as error:
+            print(error.message)
+    ring.curves[0].nodes[1].before = (nan, 0.0)
+    try:
+        print(box(font.path_along("A", ring)))
+    except ValueError as error:
+        print(error.message)
+
+
+def box(path: Path) -> Raises[str, ValueError]:
+    """How many curves `path` has, and the box around them."""
+    if len(path.curves) == 0:
+        return "nothing"
+    left, top, right, bottom = path.bounds()
+    return f"{len(path.curves)}: {left:.2f} {top:.2f} {right:.2f} {bottom:.2f}"
