@@ -422,7 +422,7 @@ Each of these is a compile error that names what an array with missing values ha
 - the shifts `<<` and `>>`, and an in-place operator on an array held in a list or a
   tuple, `held[0] += 1.0`;
 - methods other than `isna`, `notna`, `dropna`, `fillna`, `copy`, `argsort`, `unique`,
-  `nunique`, `count`, `sum`, `mean`, `min`, `max`, `var` and `std`;
+  `nunique`, `isin`, `count`, `sum`, `mean`, `min`, `max`, `var` and `std`;
 - assigning an element of text;
 - one as a struct field;
 - more than one dimension: `Array[f64 | None, 2]`.
