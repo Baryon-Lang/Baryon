@@ -250,7 +250,9 @@ Raises[f64, ValueError]]`
   --> main.byn:25:17
    |
 25 |     print(apply(fails))
-   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
+   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`
+   = note: it can raise `ValueError`, which this `Callable` cannot: pass a function that makes \
+the call under `try:` and returns a value under `except ValueError:`"
     );
 }
 
@@ -285,11 +287,13 @@ error: `build` has type `Callable[[i64], i64]` here, found `Callable[[i64], Rais
    |
 14 |     print(made(count))
    |                ^^^^^ type `Callable[[i64], Raises[i64, Failed]]`
+   = note: it can raise `Failed`, which this `Callable` cannot: pass a function that makes the call under `try:` and returns a value under `except Failed:`
 
 error: `build` has type `Callable[[i64], i64]` here, found `Callable[[i64], Raises[i64, Failed]]`
   --> main.byn:15:16
    |
 15 |     print(made(lambda i: count(i)))
-   |                ^^^^^^^^^^^^^^^^^^ type `Callable[[i64], Raises[i64, Failed]]`"
+   |                ^^^^^^^^^^^^^^^^^^ type `Callable[[i64], Raises[i64, Failed]]`
+   = note: it can raise `Failed`, which this `Callable` cannot: pass a function that makes the call under `try:` and returns a value under `except Failed:`"
     );
 }
