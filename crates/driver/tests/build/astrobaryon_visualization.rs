@@ -203,3 +203,47 @@ def main() -> Raises[None, ValueError]:
 fn image_rows_stretch_as_one_line_does() -> io::Result<()> {
     prints("astrobaryon-stretched-rows", ROWS, "30\n8190\n")
 }
+
+/// Images on both sides of the size from which zscale reads one where it lies, whole and with a
+/// value that is not finite, each beside its pixels sent as one line.
+const SAMPLED: &str = "\
+from math import nan
+
+from astrobaryon.visualization import AsinhStretch, ImageNormalize, ZScaleInterval
+
+
+def main() -> Raises[None, ValueError]:
+    for side in [90, 600]:
+        for broken in [False, True]:
+            image: Array[f64, 2] = Array.zeros((side, side + 7))
+            line: Array[f64, 1] = Array.zeros(side * (side + 7))
+            for i in range(len(line)):
+                line[i] = float((i * 7919) % 8209) * 0.001 - 0.5
+            if broken:
+                line[len(line) // 3] = nan
+            for i in range(len(line)):
+                image[i // (side + 7), i % (side + 7)] = line[i]
+            for samples in [1000, 4097]:
+                zscale = ZScaleInterval(n_samples=samples)
+                limits = zscale.get_limits(line)
+                assert zscale.get_limits(image) == limits
+                norm = ImageNormalize(image, interval=zscale, stretch=AsinhStretch())
+                assert norm.vmin == limits[0] and norm.vmax == limits[1]
+                later = ImageNormalize(interval=zscale, stretch=AsinhStretch())
+                scaled = later(image)
+                assert later.vmin == limits[0] and later.vmax == limits[1]
+                assert scaled[side - 1, side + 6] == norm(line)[len(line) - 1]
+            print(len(line), broken)
+";
+
+/// The zscale limits of an image are those of its pixels as one line, whether it is read where it
+/// lies or, with a value that is not finite, copied first, through the interval and through
+/// `ImageNormalize` (roadmap 4.2.14.15).
+#[test]
+fn an_image_has_the_zscale_limits_of_its_pixels() -> io::Result<()> {
+    prints(
+        "astrobaryon-zscale-image",
+        SAMPLED,
+        "8730 False\n8730 True\n364200 False\n364200 True\n",
+    )
+}
