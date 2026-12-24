@@ -60,7 +60,14 @@ Ubuntu, `sudo dnf install openblas-devel` on Fedora.
 Every command except `lsp` takes the directory of a package. A package is every `.byn` file under
 that directory, at any depth, and each file is a module named by its path:
 `physics/nbody.byn` is the module `physics.nbody`, imported as `from physics.nbody import step`
-([Syntax](syntax.md#source-files)). There is no manifest file yet.
+([Syntax](syntax.md#source-files)). There is no manifest file yet. A link to a folder counts as a
+folder, but for one that leads back to a folder it lies in. Folders that link to each other so often
+that they are reached over 10,000 times again are an error, as is a `.byn` file that is a pipe or a
+device, such as a link to `/dev/zero`.
+
+Messages may quote a file you did not write. A character in it that would steer the terminal rather
+than show, such as an escape, is printed as a sign for it (`␛`), and one that turns the direction of
+the text around it as `�`.
 
 A program starts at the function `main` in the file `main.byn` at the package's root; `build` and
 `run` need it, and `check`, `test` and `doc` do not.

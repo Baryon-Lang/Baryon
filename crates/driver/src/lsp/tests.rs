@@ -2,6 +2,7 @@
 //! through the wire format, compared in full.
 
 use super::*;
+use std::fs;
 
 /// Frames each message as an editor would send it.
 fn wire(messages: &[Value]) -> Vec<u8> {
