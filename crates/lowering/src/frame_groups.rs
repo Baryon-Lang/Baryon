@@ -12,12 +12,11 @@
 //! numbers takes shorter ways, with the same results (roadmap 3.13.21): the library's
 //! `run_starts` finds where each group starts without reading every row, and its
 //! `keyed_sums` sums floats in one pass over the rows as they are stored, on every core. When
-//! no reduction is a `median` or `nunique`, the rows are not sorted either
-//! (roadmap 3.13.28 and 3.13.31).
-//! A key of `str`
-//! is grouped by the
-//! integers the library's `text_codes` gives for its text, and copied with `text_taken`; a
-//! column of `str` reduced by `agg` is read as those integers too. A row whose key is `None`
+//! no reduction needs the rows of a group in order, they are not sorted either
+//! ([`Builder::needs_no_sort`], roadmap 3.13.28, 3.13.31 and 3.13.33). A key of `str` is
+//! grouped by the integers the library's `text_codes` gives for its text, and copied with
+//! `text_taken`; a column of `str` reduced by `agg` is read as those integers too. A row whose
+//! key is `None`
 //! is in no group, and a column that may hold `None` is reduced by the values that are there
 //! ([`Builder::group_optional`]).
 
@@ -276,7 +275,9 @@ impl<'db> Builder<'db> {
         let code = self.held(int, code, node);
         let (order, starts) = (Place::from(groups.order), Place::from(groups.starts));
         let taken = groups.key.clone().filter(|_| groups.firsts);
-        let (function, arguments) = if let Some(key) = keyed {
+        let (function, arguments) = if how == 9 {
+            ("group_medians", self.side_by_side(groups, values, node))
+        } else if let Some(key) = keyed {
             let firsts = Place::from(self.held_flag(groups.firsts, node));
             let read = vec![values, key, order, starts, firsts, Place::from(code)];
             ("keyed_sums", read)

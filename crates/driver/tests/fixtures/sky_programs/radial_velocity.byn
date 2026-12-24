@@ -1,0 +1,47 @@
+"""The corrections of many stars at once, the errors and the warnings of
+`SkyCoord.radial_velocity_correction`, for `tests/build/sky_programs.rs`."""
+
+import warnings
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import EarthLocation, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def refused(
+    kind: str, obstime: Time | None, location: EarthLocation | None,
+) -> Raises[None, OSError | IERSRangeError]:
+    """Prints why there is no correction."""
+    try:
+        SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg).radial_velocity_correction(
+            kind, obstime, location)
+        print("a correction")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Compares the many with the one, bit for bit, and prints the errors."""
+    site = EarthLocation.from_geodetic(-155.47 * u.deg, 19.83 * u.deg, 4160.0 * u.m)
+    when = Time("2025-08-15 06:30:00")
+    stars = SkyCoord(ra=Array([10.0, 200.0, 330.0]) * u.deg, dec=Array([5.0, -60.0, 80.0]) * u.deg,
+                     obstime=when + Array([0.0, 10.0, 200.0]) * u.day)
+    for kind in ["barycentric", "heliocentric"]:
+        together = stars.radial_velocity_correction(kind, when, site)
+        own = stars.radial_velocity_correction(kind, location=site)
+        for i, star in enumerate(stars):
+            assert together.value[i] == star.radial_velocity_correction(kind, when, site).value
+            assert own.value[i] == star.radial_velocity_correction(kind, location=site).value
+        assert own.value[0] == together.value[0]
+        assert own.value[1] != together.value[1]
+    refused("geocentric", when, site)
+    refused("barycentric", when, None)
+    refused("barycentric", None, site)
+    moving = SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg, pm_ra_cosdec=100.0 * u.mas / u.yr,
+                      pm_dec=0.0 * u.mas / u.yr)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        moving.radial_velocity_correction(obstime=when, location=site)
+        for warning in caught:
+            print(warning.message)

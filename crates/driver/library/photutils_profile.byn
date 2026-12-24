@@ -113,6 +113,70 @@ def measured(
     return Measured(fluxes=fluxes, errors=errors, areas=areas)
 
 
+class Curve(Struct):
+    """What every curve of growth holds but its sizes, and what it does whatever its shape: each
+    class embeds one."""
+
+    data: Array[f64, 2]  # the image
+    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
+    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    normalization_value: f64  # what the curve is divided by; 1 until `normalize`
+    area: Array[f64, 1]  # each aperture's unmasked area, square pixels
+    _fluxes: Array[f64, 1]  # each aperture's flux
+    _errors: Array[f64, 1]  # its error, or empty without an error image
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], shapes: list[Shape], setup: Setup,
+        error: Array[f64, 2] | None, method: str, subpixels: int,
+    ) -> Raises[None, ValueError]:
+        """The curve of the apertures `shapes` about `xycen`, with inputs `checked_setup` has
+        checked. Raises `ValueError` for a centre that is not finite. Cost: the pixels of every
+        aperture's bounding box."""
+        found = measured(data, error, setup, xycen, shapes, 0)
+        self.area = found.areas.copy()
+        self._fluxes = found.fluxes.copy()
+        self._errors = found.errors.copy()
+        self.data = data.copy()
+        self.xycen = xycen
+        self.error = copied_image(error)
+        self.mask = setup.mask.copy()
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
+
+    @property
+    def profile(self) -> Array[f64, 1]:
+        """The flux inside each aperture, over `normalization_value`."""
+        return self._fluxes / self.normalization_value
+
+    @property
+    def profile_error(self) -> Array[f64, 1]:
+        """The error of `profile`; empty without an error image."""
+        return self._errors / self.normalization_value
+
+    def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
+        """Divides the curve by its largest value (`"max"`) or its sum (`"sum"`), NaN values
+        ignored. Leaves it as it is, with an `AstropyUserWarning`, when that is not finite and
+        above 0. Raises `ValueError` with Photutils' message for another method."""
+        self.normalization_value = normalization(
+            self._fluxes, method, self.normalization_value,
+        )
+
+    def unnormalize(self: InOut[Self]) -> None:
+        """Undoes `normalize`."""
+        self.normalization_value = 1.0
+
+
+def copied_image(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `image`, or None."""
+    if image is None:
+        return None
+    return image.copy()
+
+
 def normalization(raw: Array[f64, 1], method: str, current: f64) -> Raises[f64, ValueError]:
     """The value Photutils' `normalize` divides the profile by: the largest of `raw`
     (`"max"`) or its sum (`"sum"`), NaN values ignored, summed pairwise as NumPy does. Keeps

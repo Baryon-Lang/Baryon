@@ -102,7 +102,7 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         self.record_fits(node, callee, given);
-        self.raises_library_errors(node, hdu, &["OSError", "ValueError"])
+        self.raises_library_error(node, hdu, "ValueError")
     }
 
     /// Types the arguments `given` of an HDU, its data, header, name and version, in the order

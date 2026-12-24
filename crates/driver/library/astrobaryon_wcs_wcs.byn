@@ -16,7 +16,7 @@ from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_m
 from astrobaryon_wcs_prm import to_offsets, to_world
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
-from astrobaryon_wcs_sky import sky_position
+from astrobaryon_wcs_sky import sky_position, sky_positions
 from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
 from astrobaryon_wcs_write import wcs_header
 
@@ -217,19 +217,22 @@ class WCS(Struct):
         lon, lat = axis_order(ready, first, second)
         return sky_position(frame, lon, lat)
 
+    def pixel_to_world(self, x: int, y: int) -> Raises[SkyCoord, ValueError]:
+        """The position of the pixel in column `x` and row `y`, whole numbers, such as an image's
+        brightest."""
+        return self.pixel_to_world(float(x), float(y))
+
     def pixel_to_world(
         self, x: Array[f64, 1], y: Array[f64, 1],
-    ) -> Raises[list[SkyCoord], ValueError]:
-        """The positions of the 0-based pixels `(x, y)`, one `SkyCoord` each, where AstroPy
-        gives one `SkyCoord` holding them all."""
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions of the 0-based pixels `(x, y)` in one `SkyCoord`, as one pixel's: NaN
+        for a pixel outside the projection's domain, as in AstroPy."""
         frame = celestial_frame(self.wcs)
         ready = setup(self.wcs)
         first, second = self.pixel_to_world_values(x, y)
-        positions: list[SkyCoord] = []
-        for k in range(first.shape[0]):
-            lon, lat = axis_order(ready, first[k], second[k])
-            positions.append(sky_position(frame, lon, lat))
-        return positions
+        if ready.lng == 1:
+            return sky_positions(frame, second, first)
+        return sky_positions(frame, first, second)
 
     def world_to_pixel(self, coordinate: SkyCoord) -> Raises[tuple[f64, f64], ValueError]:
         """The 0-based pixel of `coordinate`, transformed first to the system's frame, as

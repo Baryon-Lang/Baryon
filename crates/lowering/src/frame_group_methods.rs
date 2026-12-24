@@ -138,9 +138,9 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether none of `reductions` needs the rows of a group next to each other: each is a
-    /// `size`, or a sum, a mean, a spread, a least, greatest, first or last value or a count of a
-    /// column of numbers or `bool`s, or a count of a column of text, of `columns`, the frame's. A column
-    /// that may hold `None` leaves rows out of the sorted groups, so it needs them.
+    /// `size`, or any reduction of a column of numbers or `bool`s, or a count or `nunique` of a
+    /// column of text, of `columns`, the frame's. A column that may hold `None` leaves rows out
+    /// of the sorted groups, so it needs them.
     pub(crate) fn needs_no_sort(
         &self,
         columns: &[Column<'db>],
@@ -150,8 +150,8 @@ impl<'db> Builder<'db> {
             let read = columns.iter().find(|column| column.name == *read);
             match read.map(|read| read.element.kind(self.db)) {
                 _ if *how == 10 => true,
-                Some(TypeKind::Primitive(_)) => *how <= 8,
-                Some(TypeKind::Str) => *how == 5,
+                Some(TypeKind::Primitive(_)) => true,
+                Some(TypeKind::Str) => matches!(*how, 5 | 11),
                 _ => false,
             }
         })

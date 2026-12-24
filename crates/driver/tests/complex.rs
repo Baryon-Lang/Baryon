@@ -175,3 +175,99 @@ error: `len(...)` has no parameter `obj`
    = note: pass its arguments by position"
     );
 }
+
+/// `real` and `imag` of an array of complex numbers are new arrays, so every way to change one is
+/// an error, where `NumPy` changes the complex array (roadmap 3.10.14); so are arguments
+/// `conjugate`, `sum` and `mean` do not take yet, and `mean` of a `Fixed` array.
+#[test]
+fn changes_of_the_parts_of_a_complex_array_are_reported() {
+    let program = r"
+def bump(x: InOut[Array[f64, 1]]) -> None:
+    x[0] = 1.0
+
+
+def main() -> None:
+    z = Array([1.0 + 2.0j, 3.0])
+    z.real = Array([1.0, 2.0])
+    z.imag += 1.0
+    z.real[0] = 1.0
+    z.imag[:] = 0.0
+    z.real.fill(2.0)
+    bump(z.imag)
+    a = z.real()
+    b = z.conjugate(1)
+    m = Array.zeros((2, 2), dtype=complex128)
+    c = m.sum(axis=0)
+    d = Fixed[complex64, (2,)].zeros().mean()
+";
+    let expected = "\
+error: a property cannot be assigned
+ --> main.byn:7:5
+  |
+7 |     z.real = Array([1.0, 2.0])
+  |     ^^^^^^ computed on every read
+  = note: each read gives a new array; build a complex one: `z = x + 1j * z.imag`
+
+error: a property cannot be assigned
+ --> main.byn:8:5
+  |
+8 |     z.imag += 1.0
+  |     ^^^^^^ computed on every read
+  = note: each read gives a new array; build a complex one: `z = x + 1j * z.imag`
+
+error: `z.real` is a property, so a change to what it gives would be lost
+ --> main.byn:9:5
+  |
+9 |     z.real[0] = 1.0
+  |     ^^^^^^^^^ a new value on every read
+  = note: name the value first, `value = z.real`, then change `value`
+
+error: `z.imag` is a property, so a change to what it gives would be lost
+  --> main.byn:10:5
+   |
+10 |     z.imag[:] = 0.0
+   |     ^^^^^^^^^ a new value on every read
+   = note: name the value first, `value = z.imag`, then change `value`
+
+error: `z.real` is a property, so a change to what it gives would be lost
+  --> main.byn:11:5
+   |
+11 |     z.real.fill(2.0)
+   |     ^^^^^^ a new value on every read
+   = note: name the value first, `value = z.real`, then change `value`
+
+error: `z.imag` is a property, so a change to what it gives would be lost
+  --> main.byn:12:10
+   |
+12 |     bump(z.imag)
+   |          ^^^^^^ a new value on every read
+   = note: name the value first, `value = z.imag`, then change `value`
+
+error: `real` is a property, read without parentheses
+  --> main.byn:13:9
+   |
+13 |     a = z.real()
+   |         ^^^^^^^^ called as a method
+   = note: write `.real`, not `.real()`
+
+error: `conjugate` takes no arguments
+  --> main.byn:14:9
+   |
+14 |     b = z.conjugate(1)
+   |         ^^^^^^^^^^^^^^ arguments given
+
+error: `sum` with arguments is not built yet for `Array[complex128, 2]`
+  --> main.byn:16:9
+   |
+16 |     c = m.sum(axis=0)
+   |         ^^^^^^^^^^^^^ complex numbers
+   = note: take it of each part: `z.real.sum(axis=0)` and `z.imag.sum(axis=0)`
+
+error: `mean` of `Fixed[complex64, (2,)]` is not built yet
+  --> main.byn:17:9
+   |
+17 |     d = Fixed[complex64, (2,)].zeros().mean()
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ complex numbers
+   = note: it is built for an `Array` of rank 1 or 2";
+    assert_eq!(check_one(program), expected);
+}

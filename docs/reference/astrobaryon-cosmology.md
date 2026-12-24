@@ -81,6 +81,7 @@ At a redshift `z`:
 | `Om(z)`, `Ob(z)`, `Odm(z)`, `Ok(z)`, `Ode(z)`, `Ogamma(z)`, `Onu(z)`, `Otot(z)` | Numbers |
 | `efunc(z)`, `inv_efunc(z)`, `w(z)`, `de_density_scale(z)`, `nu_relative_density(z)` | Numbers |
 | `scale_factor(z)` | `1 / (1 + z)` |
+| `scale_factor0` | The scale factor today, 1, a property |
 
 The distances, times and volumes are integrals of `1 / E(z)`, computed as AstroPy computes them:
 SciPy's `quad` over AstroPy's compiled integrand for the model's class, or AstroPy's closed form
@@ -90,6 +91,13 @@ of the same integral there ([Accuracy](#accuracy)). Where `quad` misses its tole
 method raises `integrate`'s `IntegrationError`, where SciPy would warn and return its estimate
 ([decision 0065](../decisions/0065-integrate-api.md)), so those methods are written
 `Raises[..., IntegrationError]`.
+
+## Comparing two cosmologies
+
+`cosmology_equal(a, b)` is whether two cosmologies are equal, as AstroPy's: made by one constructor
+with equal parameters, and with one name, `Planck18` or none. With `allow_equivalent=True` the names
+may differ, and `FlatLambdaCDM(70.0, 0.3)` equals `LambdaCDM(70.0, 0.3, 0.7)`, which is flat too.
+AstroPy's `format=` is for cosmologies in other forms, such as tables, which are not here.
 
 ## Many redshifts at once
 

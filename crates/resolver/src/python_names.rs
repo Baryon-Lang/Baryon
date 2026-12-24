@@ -150,6 +150,17 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
             "bytes are an `Array[u8, 1]`: `text.encode()` makes one, and `data.decode()` reads \
              text from one"
         }
+        "np" | "numpy" => {
+            "arrays are built in, with no prefix: `Array.zeros(3)` for `np.zeros(3)`, and `sin` \
+             and the like come from `math` (guide, \"Coming from NumPy\")"
+        }
+        "pd" | "pandas" => {
+            "`DataFrame` is built in, with no prefix: `DataFrame.read_csv(path)` for \
+             `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
+        }
+        "plt" => "import it first: `import byplot as plt`",
+        "Series" => "a column is an array: `Array([1.0, 2.0])`",
+        "read_csv" => "write `DataFrame.read_csv(path)`",
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };

@@ -291,6 +291,11 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(Float::F64))
             )
         };
+        if left == right
+            && let Some(refused) = self.whole_division(node, operator, left)
+        {
+            return Some(refused);
+        }
         let result = match (left_bound, right_bound) {
             (Some(bound), _) if left == right && bound.is_numeric() && arithmetic => Some(left),
             (Some(Trait::VectorSpace), _)

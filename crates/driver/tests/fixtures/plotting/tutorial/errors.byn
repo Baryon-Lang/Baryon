@@ -1,0 +1,12 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.arange(0.5, 4.5, 0.5)
+    y = 1.0 / x
+    ax = plt.axes()
+    ax.errorbar(x, y, xerr=0.2, yerr=0.4, fmt="o", color="darkgreen", ecolor="lightgray", capsize=3)
+    ax.errorbar(x, y + 1.0, yerr=0.25, fmt="rs--", label="both")
+    ax.legend()
+    ax.set_xlim(0, 5)
+    ax.savefig("errors.svg")
