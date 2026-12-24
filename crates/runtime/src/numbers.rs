@@ -33,6 +33,43 @@ fn without_underscores(text: &str) -> Option<Cow<'_, str>> {
     Some(Cow::Owned(text.replace('_', "")))
 }
 
+/// `text` without the whitespace around it. Text that starts and ends with a visible ASCII
+/// character, which is nearly all text, has none and is given back at once: `trim` alone takes a
+/// sixth of the time of reading a short number (roadmap 2.43).
+#[inline]
+fn trimmed(text: &str) -> &str {
+    let bytes = text.as_bytes();
+    match (bytes.first(), bytes.last()) {
+        (Some(first), Some(last)) if first.is_ascii_graphic() && last.is_ascii_graphic() => text,
+        _ => text.trim(),
+    }
+}
+
+/// The integer of up to 18 ASCII digits with an optional sign and nothing else, or `None` for
+/// any other text, which [`parse_integer`] reads step by step.
+///
+/// Nearly every number is written so, and 18 digits always fit `i64`, so one pass checks the
+/// digits and adds them up (roadmap 2.43).
+#[inline]
+fn short_integer(bytes: &[u8]) -> Option<i64> {
+    let (negative, digits) = match bytes {
+        [b'-', digits @ ..] => (true, digits),
+        [b'+', digits @ ..] | digits => (false, digits),
+    };
+    if digits.is_empty() || digits.len() > 18 {
+        return None;
+    }
+    let mut magnitude = 0;
+    for &byte in digits {
+        let digit = byte.wrapping_sub(b'0');
+        if digit > 9 {
+            return None;
+        }
+        magnitude = magnitude * 10 + i64::from(digit);
+    }
+    Some(if negative { -magnitude } else { magnitude })
+}
+
 /// The integer `text` writes, as Python's `int(text)` reads it: whitespace around it
 /// ([`char::is_whitespace`], without the separators `\x1c` to `\x1f` that `str.strip` drops), an
 /// optional `+` or `-`, then decimal digits with single underscores between them.
@@ -44,8 +81,11 @@ fn without_underscores(text: &str) -> Option<Cow<'_, str>> {
 /// Python's unbounded `int` would hold, `int() result out of range: '…'` (decision 0037). Only
 /// the ASCII digits `0` to `9` count, where Python also reads other scripts' digits.
 pub(crate) fn parse_integer(text: &str) -> Result<i64, String> {
+    if let Some(value) = short_integer(text.as_bytes()) {
+        return Ok(value);
+    }
     let invalid = || format!("invalid literal for int() with base 10: {}", quoted(text));
-    let trimmed = text.trim();
+    let trimmed = trimmed(text);
     let (negative, digits) = match trimmed.as_bytes().first() {
         Some(b'-') => (true, &trimmed[1..]),
         Some(b'+') => (false, &trimmed[1..]),
@@ -82,7 +122,7 @@ pub(crate) fn parse_integer(text: &str) -> Result<i64, String> {
 /// `could not convert string to float: '12a'`.
 pub(crate) fn parse_float(text: &str) -> Result<f64, String> {
     let invalid = || format!("could not convert string to float: {}", quoted(text));
-    let trimmed = text.trim();
+    let trimmed = trimmed(text);
     // Nearly every number is digits, a point, a sign and an exponent, and nothing else. One
     // pass sees that, and then the text is a number exactly when Rust reads it as one: of
     // these bytes Rust accepts only what Python does. The slower steps below are for the
@@ -131,6 +171,10 @@ mod tests {
             ("-9223372036854775808", i64::MIN),
             ("9223372036854775807", i64::MAX),
             ("\u{85}4\u{3000}\x0b", 4),
+            ("-0", 0),
+            // 18 digits are read in one pass, 19 step by step.
+            ("-999999999999999999", -999_999_999_999_999_999),
+            ("+1000000000000000000", 1_000_000_000_000_000_000),
         ] {
             assert_eq!(parse_integer(text), Ok(value), "{text}");
         }
