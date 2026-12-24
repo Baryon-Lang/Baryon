@@ -364,7 +364,7 @@ v**q`, and the same for `B`, with `-SIP` after the projection in `CTYPEi`; it ma
 inverse polynomials `AP` and `BP`. `WCS(header)` reads them into `w.sip`, a `Sip` with AstroPy's
 fields `a`, `b`, `ap`, `bp` and `crpix`, and `Sip(a, b, ap, bp, crpix)` makes one by hand.
 `a_order`, `b_order`, `ap_order` and `bp_order` are the orders of the four polynomials, 0 for one
-it does not have.
+it does not have. A header with an order above 99 raises `ValueError`.
 
 | Method | Does |
 | --- | --- |
@@ -547,6 +547,8 @@ def main() -> Raises[None, KeyError | ValueError]:
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
   FK5 after, an equinox of 1950 for FK4 and 2000 for FK5. ICRS has no equinox, so none is
   written with it.
+- **A number that is not finite raises `ValueError`**, as does text that is not printable ASCII: no
+  card can hold them, and a header with damaged bytes can give both. AstroPy writes `INF.0` as text.
 - **`relax=True`** adds the SIP cards, `A_ORDER` and each `A_p_q` that is not 0, then `B`, `AP`
   and `BP`, and writes `-SIP` after each celestial `CTYPEi`; without it, a header has neither,
   as in AstroPy.
