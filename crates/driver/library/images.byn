@@ -301,6 +301,19 @@ class Image(Struct):
         check_channels(obj.shape[2])
         return _of_floats(obj.copy())
 
+    def _of(samples: Owned[Array[u8, 3]]) -> Image:
+        """The picture that holds `samples` themselves, for the files of the library that have just
+        made them: `fromarray` would copy them. They have 1 to 4 channels."""
+        return _of_bytes(samples)
+
+    def _of(samples: Owned[Array[u16, 3]]) -> Image:
+        """The same with 16-bit samples."""
+        return _of_words(samples)
+
+    def _of(samples: Owned[Array[f32, 3]]) -> Image:
+        """The same with float samples."""
+        return _of_floats(samples)
+
     def from_indexes(indexes: Array[u8, 2], palette: Array[u8, 2]) -> Raises[Image, ValueError]:
         """The picture in mode `"P"` whose pixels, height by width, are each the number of a row of
         `palette`: 1 to 256 colours by red, green and blue, or by those and alpha. Copies both.
