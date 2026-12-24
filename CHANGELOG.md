@@ -592,6 +592,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a
   cutout's WCS ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap
   4.2.19.5).
+- **The `constants` module**: the 155 numbers of `scipy.constants` as plain `f64`s, from `h`, `c`, `k`
+  and `m_e` to `eV` and `light_year`. A program with a file of its own named `constants.byn` must
+  rename it ([reference](docs/reference/constants.md), roadmap 3.36.6).
 - **`linalg.norm`**, with NumPy's orders: the length of a vector, the Frobenius, 1, 2, infinity and
   nuclear norms of a matrix, and `norm(points, axis=1)`, the length of each row. It is right for
   lengths near 1e200 and 1e-200, where NumPy gives `inf` and 0

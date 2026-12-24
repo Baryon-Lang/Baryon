@@ -73,6 +73,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "colorbar",
     "colors",
     "compression.zstd",
+    "constants",
     "contour",
     "coordinates_altaz_blocks",
     "coordinates_angle",

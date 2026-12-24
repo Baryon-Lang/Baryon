@@ -1,0 +1,196 @@
+"""The `constants` module: the numbers of `scipy.constants` by their names there, as
+plain `f64` values in SI units (roadmap 3.36.6).
+
+The values are those of SciPy 1.18.1 to the last bit: CODATA 2022 for physics, and
+for each unit, such as `eV` or `light_year`, its size in the SI unit of its kind.
+`astrobaryon.constants` gives constants that carry their units.
+
+GENERATED FILE: do not edit it by hand.
+`crates/driver/tests/fixtures/constants/record.py` writes it from SciPy; change that
+script and run it again.
+"""
+
+# Mathematics.
+pi: Final = 3.141592653589793
+golden: Final = 1.618033988749895
+golden_ratio: Final = 1.618033988749895
+
+# Physics. The values CODATA recommended in 2022, in SI units.
+c: Final = 299792458.0
+speed_of_light: Final = 299792458.0
+mu_0: Final = 1.25663706127e-06
+epsilon_0: Final = 8.8541878188e-12
+h: Final = 6.62607015e-34
+Planck: Final = 6.62607015e-34
+hbar: Final = 1.0545718176461565e-34
+G: Final = 6.6743e-11
+gravitational_constant: Final = 6.6743e-11
+g: Final = 9.80665
+e: Final = 1.602176634e-19
+elementary_charge: Final = 1.602176634e-19
+R: Final = 8.31446261815324
+gas_constant: Final = 8.31446261815324
+alpha: Final = 0.0072973525643
+fine_structure: Final = 0.0072973525643
+N_A: Final = 6.02214076e+23
+Avogadro: Final = 6.02214076e+23
+k: Final = 1.380649e-23
+Boltzmann: Final = 1.380649e-23
+sigma: Final = 5.6703744191844314e-08
+Stefan_Boltzmann: Final = 5.6703744191844314e-08
+Wien: Final = 0.0028977719551851727
+Rydberg: Final = 10973731.568157
+m_e: Final = 9.1093837139e-31
+electron_mass: Final = 9.1093837139e-31
+m_p: Final = 1.67262192595e-27
+proton_mass: Final = 1.67262192595e-27
+m_n: Final = 1.67492750056e-27
+neutron_mass: Final = 1.67492750056e-27
+m_u: Final = 1.66053906892e-27
+u: Final = 1.66053906892e-27
+atomic_mass: Final = 1.66053906892e-27
+
+# Prefixes.
+quetta: Final = 1e+30
+ronna: Final = 1e+27
+yotta: Final = 1e+24
+zetta: Final = 1e+21
+exa: Final = 1e+18
+peta: Final = 1000000000000000.0
+tera: Final = 1000000000000.0
+giga: Final = 1000000000.0
+mega: Final = 1000000.0
+kilo: Final = 1000.0
+hecto: Final = 100.0
+deka: Final = 10.0
+deci: Final = 0.1
+centi: Final = 0.01
+milli: Final = 0.001
+micro: Final = 1e-06
+nano: Final = 1e-09
+pico: Final = 1e-12
+femto: Final = 1e-15
+atto: Final = 1e-18
+zepto: Final = 1e-21
+yocto: Final = 1e-24
+ronto: Final = 1e-27
+quecto: Final = 1e-30
+kibi: Final = 1024.0
+mebi: Final = 1048576.0
+gibi: Final = 1073741824.0
+tebi: Final = 1099511627776.0
+pebi: Final = 1125899906842624.0
+exbi: Final = 1.152921504606847e+18
+zebi: Final = 1.1805916207174113e+21
+yobi: Final = 1.2089258196146292e+24
+
+# Mass. In kilograms.
+gram: Final = 0.001
+metric_ton: Final = 1000.0
+grain: Final = 6.479891e-05
+lb: Final = 0.45359236999999997
+pound: Final = 0.45359236999999997
+blob: Final = 175.12683524647636
+slinch: Final = 175.12683524647636
+slug: Final = 14.593902937206364
+oz: Final = 0.028349523124999998
+ounce: Final = 0.028349523124999998
+stone: Final = 6.3502931799999995
+long_ton: Final = 1016.0469088
+short_ton: Final = 907.1847399999999
+troy_ounce: Final = 0.031103476799999998
+troy_pound: Final = 0.37324172159999996
+carat: Final = 0.0002
+
+# Angle. In radians.
+degree: Final = 0.017453292519943295
+arcmin: Final = 0.0002908882086657216
+arcminute: Final = 0.0002908882086657216
+arcsec: Final = 4.84813681109536e-06
+arcsecond: Final = 4.84813681109536e-06
+
+# Time. In seconds.
+minute: Final = 60.0
+hour: Final = 3600.0
+day: Final = 86400.0
+week: Final = 604800.0
+year: Final = 31536000.0
+Julian_year: Final = 31557600.0
+
+# Length. In metres.
+inch: Final = 0.0254
+foot: Final = 0.30479999999999996
+yard: Final = 0.9143999999999999
+mile: Final = 1609.3439999999998
+mil: Final = 2.5399999999999997e-05
+pt: Final = 0.00035277777777777776
+point: Final = 0.00035277777777777776
+survey_foot: Final = 0.3048006096012192
+survey_mile: Final = 1609.3472186944373
+nautical_mile: Final = 1852.0
+fermi: Final = 1e-15
+angstrom: Final = 1e-10
+micron: Final = 1e-06
+au: Final = 149597870700.0
+astronomical_unit: Final = 149597870700.0
+light_year: Final = 9460730472580800.0
+parsec: Final = 3.085677581491367e+16
+
+# Pressure. In pascals.
+atm: Final = 101325.0
+atmosphere: Final = 101325.0
+bar: Final = 100000.0
+torr: Final = 133.32236842105263
+mmHg: Final = 133.32236842105263
+psi: Final = 6894.757293168361
+
+# Area. In square metres.
+hectare: Final = 10000.0
+acre: Final = 4046.8564223999992
+
+# Volume. In cubic metres.
+liter: Final = 0.001
+litre: Final = 0.001
+gallon: Final = 0.0037854117839999997
+gallon_US: Final = 0.0037854117839999997
+gallon_imp: Final = 0.00454609
+fluid_ounce: Final = 2.9573529562499998e-05
+fluid_ounce_US: Final = 2.9573529562499998e-05
+fluid_ounce_imp: Final = 2.84130625e-05
+bbl: Final = 0.15898729492799998
+barrel: Final = 0.15898729492799998
+
+# Speed. In metres per second.
+kmh: Final = 0.2777777777777778
+mph: Final = 0.44703999999999994
+mach: Final = 340.5
+speed_of_sound: Final = 340.5
+knot: Final = 0.5144444444444445
+
+# Temperature. In kelvins.
+zero_Celsius: Final = 273.15
+degree_Fahrenheit: Final = 0.5555555555555556
+
+# Energy. In joules.
+eV: Final = 1.602176634e-19
+electron_volt: Final = 1.602176634e-19
+calorie: Final = 4.184
+calorie_th: Final = 4.184
+calorie_IT: Final = 4.1868
+erg: Final = 1e-07
+Btu: Final = 1055.05585262
+Btu_IT: Final = 1055.05585262
+Btu_th: Final = 1054.3502644888888
+ton_TNT: Final = 4184000000.0
+
+# Power. In watts.
+hp: Final = 745.6998715822701
+horsepower: Final = 745.6998715822701
+
+# Force. In newtons.
+dyn: Final = 1e-05
+dyne: Final = 1e-05
+lbf: Final = 4.4482216152605
+pound_force: Final = 4.4482216152605
+kgf: Final = 9.80665
+kilogram_force: Final = 9.80665

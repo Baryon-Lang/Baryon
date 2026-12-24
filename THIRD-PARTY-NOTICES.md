@@ -137,6 +137,18 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 | [`crates/driver/library/stats_normality.byn`](crates/driver/library/stats_normality.byn) | `shapiro`, from `swilk` |
 | [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's constants
+
+The names, the values and the sizes of units of SciPy 1.18.1's `scipy/constants/_constants.py`, for
+the `constants` module (roadmap 3.36.6). They are part of SciPy, under the BSD 3-clause license whose
+text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above. The values of physics are the
+CODATA 2022 recommended ones, published by NIST.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/constants.byn`](crates/driver/library/constants.byn) | The 155 numbers of `scipy.constants` |
+| [`crates/driver/tests/fixtures/constants/`](crates/driver/tests/fixtures/constants/) | The script that writes the module and its page, and the program that checks them |
+
 ## SciPy's signal
 
 The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which

@@ -93,6 +93,9 @@ last bit.
 A constant costs nothing when the program runs: the compiler computes it, and the compiled
 program holds one `f64` for it ([Constants with units](units.md#constants-with-units)).
 
+Plain numbers without units, with the names of `scipy.constants`, are the module
+[`constants`](constants.md).
+
 ## For AstroPy users
 
 | AstroPy | Baryon |

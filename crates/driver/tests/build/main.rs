@@ -102,6 +102,7 @@ mod comparisons;
 mod complex;
 mod complex_arrays;
 mod compressed_edges;
+mod constants;
 mod converted_arguments;
 mod cosmology;
 mod counter;
