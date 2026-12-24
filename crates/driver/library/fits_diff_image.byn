@@ -11,7 +11,6 @@ from math import nan
 from fits_diff_text import indented, shown_pair
 from fits_diff_values import Found, Limits, Values, compare, floats_of, how_many, largest
 from fits_diff_values import number, place_in, shown, wholes_of
-from fits_info import numbered_keywords, table_keywords
 from fits_open import HDU
 from fits_tiles import tiles
 from fits_tiles_header import damaged, plain, text, value, whole
@@ -177,35 +176,6 @@ def _scaled(floats: Array[f64, 1], scale: float, zero: float, single: bool) -> A
             number = f64(f32(number + plus)) if single else number + plus
         out[at] = number
     return out
-
-
-def image_cards(hdu: HDU) -> list[str]:
-    """The header of a compressed image as AstroPy gives it: that of the image, and not of the table
-    that holds its tiles."""
-    turned = {
-        "ZTENSION": "XTENSION", "ZBITPIX": "BITPIX", "ZNAXIS": "NAXIS", "ZPCOUNT": "PCOUNT",
-        "ZGCOUNT": "GCOUNT", "ZBLANK": "BLANK", "BSCALE": "BSCALE", "BZERO": "BZERO",
-    }
-    left_out = table_keywords()
-    numbered = numbered_keywords()
-    cards: list[str] = []
-    if value(hdu.header._cards, "ZTENSION") == "":
-        # The image was a file's primary one, and is read as an extension.
-        cards.append(fits_card("XTENSION", "'IMAGE   '", "Image extension"))
-        cards.append(fits_card("PCOUNT", f"{0:>20}", "number of parameters"))
-        cards.append(fits_card("GCOUNT", f"{1:>20}", "number of groups"))
-    for record in hdu.header._cards:
-        keyword = record[:8].rstrip()
-        letters = keyword.rstrip("0123456789")
-        if keyword in turned:
-            cards.append(f"{turned[keyword]:8}{record[8:]}")
-        elif letters == "ZNAXIS":
-            cards.append(f"{keyword[1:]:8}{record[8:]}")
-        elif keyword in left_out or keyword != letters and letters in numbered:
-            continue
-        elif keyword != "EXTNAME" or text(record[10:]) != "COMPRESSED_IMAGE":
-            cards.append(record.copy())
-    return cards
 
 
 def image_report(

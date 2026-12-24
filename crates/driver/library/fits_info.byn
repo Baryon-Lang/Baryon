@@ -11,14 +11,17 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from fits_header_edit import edit_keywords
+from fits_image_header import image_cards
 from fits_tiles_header import damaged, data_bytes, plain, text, value, whole
 
-def described(cards: list[str], path: str, made: bool = False) -> Raises[str, OSError]:
+def described(
+    cards: list[str], path: str, made: bool, packed: bool
+) -> Raises[str, OSError]:
     """The line of the HDU with the header `cards`, after its number: name, version, type,
     cards, size and what it holds. `path` names the file in an error. AstroPy shows an HDU that
     a program `made` by the array it holds: an image without `rescales to`, and a table's
-    columns in quotes."""
-    kind = _kind(cards)
+    columns in quotes. `packed` says that the HDU is shown as the compressed image its table holds."""
+    kind = "CompImageHDU" if packed else _kind(cards)
     name = text(value(cards, "EXTNAME"))
     if name == "" and kind == "PrimaryHDU" or name == "" and kind == "GroupsHDU":
         name = "PRIMARY"
@@ -39,7 +42,7 @@ def described(cards: list[str], path: str, made: bool = False) -> Raises[str, OS
         held = _type(cards, whole(cards, "ZBITPIX", 0, path), axes, path)
         if name == "":
             name = "COMPRESSED_IMAGE"
-        count = _image_cards(cards, axes, path)
+        count = len(edit_keywords(image_cards(cards)))
     else:
         axes = _axes(cards, "NAXIS", path)
         if kind == "GroupsHDU" and len(axes) > 0:
@@ -69,7 +72,7 @@ def _kind(cards: list[str]) -> str:
     if extension == "TABLE":
         return "TableHDU"
     if extension == "BINTABLE" or extension == "A3DTABLE":
-        return "CompImageHDU" if plain(value(cards, "ZIMAGE")) == "T" else "BinTableHDU"
+        return "BinTableHDU"
     return "NonstandardExtHDU"
 
 
@@ -124,57 +127,3 @@ def _real(cards: list[str], keyword: str, default: float, path: str) -> Raises[f
         return float(field.replace("D", "E").replace("d", "E"))
     except ValueError:
         raise damaged(path, f"the FITS keyword {keyword} is not a number: {field}")
-
-
-def _image_cards(cards: list[str], axes: list[int], path: str) -> Raises[int, OSError]:
-    """How many cards AstroPy gives the header of the image a compressed table holds."""
-    left_out = table_keywords()
-    numbered = numbered_keywords()
-    count = 3 + len(axes)
-    if value(cards, "ZSIMPLE") == "":
-        count += 2
-    for keyword in edit_keywords(cards):
-        letters = keyword.rstrip("0123456789")
-        if keyword in left_out or keyword != letters and letters in numbered:
-            continue
-        if keyword == "EXTNAME" and text(value(cards, "EXTNAME")) == "COMPRESSED_IMAGE":
-            continue
-        count += 1
-    for keyword in ["ZEXTEND", "ZBLOCKED", "ZHECKSUM", "ZDATASUM"]:
-        if value(cards, keyword) != "":
-            count += 1
-    for keyword in ["BSCALE", "BZERO"]:
-        if _real(cards, keyword, 0.0, path) != 0.0:
-            count += 1
-    if whole(cards, "ZBITPIX", 0, path) > 0 and value(cards, "BLANK") == "":
-        if value(cards, "ZBLANK") != "" or _holds_blanks(cards, path):
-            count += 1
-    return count
-
-
-def table_keywords() -> list[str]:
-    """The keywords a compressed image's header does not take from its table: those of the
-    table, of the compression, and those the image writes for itself."""
-    return [
-        "SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "GROUPS", "BSCALE",
-        "BZERO", "TFIELDS", "THEAP", "CHECKSUM", "DATASUM", "ZSIMPLE", "ZTENSION", "ZBITPIX",
-        "ZNAXIS", "ZEXTEND", "ZBLOCKED", "ZPCOUNT", "ZGCOUNT", "ZHECKSUM", "ZDATASUM", "ZIMAGE",
-        "ZCMPTYPE", "ZMASKCMP", "ZQUANTIZ", "ZDITHER0", "ZBLANK", "ZSCALE", "ZZERO",
-    ]
-
-
-def numbered_keywords() -> list[str]:
-    """The keywords of the table and the compression that go on with a number: an axis, a
-    column or a setting."""
-    return [
-        "NAXIS", "TTYPE", "TFORM", "TUNIT", "TNULL", "TSCAL", "TZERO", "TDISP", "TBCOL", "TDIM",
-        "TCTYP", "TCUNI", "TCRPX", "TCRVL", "TCDLT", "TRPOS", "ZNAXIS", "ZTILE", "ZNAME", "ZVAL",
-    ]
-
-
-def _holds_blanks(cards: list[str], path: str) -> Raises[bool, OSError]:
-    """Whether the table has a column `ZBLANK`, the missing pixel of each tile."""
-    for column in range(1, whole(cards, "TFIELDS", 0, path) + 1):
-        if text(value(cards, f"TTYPE{column}")) == "ZBLANK":
-            return True
-    return False
