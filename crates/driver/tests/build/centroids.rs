@@ -111,6 +111,17 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
     )
 }
 
+/// `centroid_sources` takes single numbers for the position of one source, in each of its forms, and
+/// gives arrays of one value as Photutils does (roadmap 4.7.67).
+#[test]
+fn one_source_takes_single_numbers() -> io::Result<()> {
+    prints(
+        "photutils-centroids-one-source",
+        include_str!("../fixtures/centroids/one_source.byn"),
+        include_str!("../fixtures/centroids/one_source.txt"),
+    )
+}
+
 /// `CentroidQuadratic` with a box of other rows than columns gives Photutils' centroids, errors
 /// and warnings.
 #[test]
