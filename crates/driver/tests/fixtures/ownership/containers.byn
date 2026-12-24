@@ -642,3 +642,31 @@ def remove_from_list():
     print(len(xs), xs.index(make(3)), xs.index(xs[0]))
     show(xs[0])
     show(xs[1])
+
+
+# site: key_copied_when_new once
+# `d[k] = v` with a key a variable, a field or an element holds, new and already there, with a
+# value that owns memory and one that does not, and with a key that holds text in a tuple.
+def key_copied_when_new():
+    words = [f"w{i % 3}" for i in range(9)]
+    counts: dict[str, int] = {}
+    last: dict[str, str] = {}
+    pairs: dict[tuple[str, int], int] = {}
+    for w in words:
+        counts[w] = counts.get(w, 0) + 1
+        counts[w] = len(words)
+        counts[words[0]] = 7
+        last[w] = f"{w} again"
+        last[w] = w.copy()
+        pair = (w.copy(), 1)
+        pairs[pair] = 5
+        pairs[pair] = pairs.get(pair, 0) + 1
+        print(pair[0])
+    last["w0"] = f"w{8}"
+    counts[last["w0"]] = 1
+    last[last["w0"]] = f"by a key it holds {1}"
+    for w, n in counts.items():
+        print(w, n)
+    for w, text in last.items():
+        print(w, text)
+    print(len(pairs), len(words[0]))
