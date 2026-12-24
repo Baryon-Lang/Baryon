@@ -11,12 +11,13 @@ bug: please open an issue. The compiler is a prototype and does not build the wh
 [What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
-minutes. This guide is then the first of thirteen pages that together teach how to code in Baryon.
-Read them in order:
+minutes. This guide is then the first of the pages below, which together teach how to code in
+Baryon. Read the first seven in order; after them, take the ones for the work you do:
 
 | Page | What it teaches |
 | --- | --- |
 | Beginner's guide, this page | A first program, compiler errors, a physics program in modules, and tests |
+| [Coming from Python](coming-from-python.md) | Python's official tutorial, chapters 3 to 10, with each program written in Python and in Baryon and what had to change |
 | [A tour of the language](language-tour.md) | Values, strings and collections; structs, enums and unions; generics and traits; who owns a value; errors; modules |
 | [How strict the compiler is](compiler-checks.md) | Every error a Python habit meets first, with its message and the fix: types, `None`, every path, errors, classes and modules, features not built yet |
 | [Ownership errors and how to fix them](ownership-rules.md) | Moves, read-only parameters, one change at a time, loop variables, functions as arguments and parallel loops, each error with its message and the fix |
