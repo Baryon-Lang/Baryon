@@ -81,7 +81,9 @@ fn short_keywords_are_written_in_full() {
         "ax = plt.axes()",
         "ax.plot(Array([1.0]), Array([2.0]), lw=2.0, ls=\"--\", c=\"r\", ms=3.0)",
         "ax.axhline(1.0, lw=2.0)",
-        "ax.scatter(Array([1.0]), Array([2.0]), edgecolors=\"k\")",
+        "ax.scatter(Array([1.0]), Array([2.0]), edgecolor=\"k\", lw=0.5)",
+        "ax.imshow(Array.zeros((2, 2)), norm=plt.LogNorm())",
+        "ax.hist2d(Array([1.0]), Array([2.0]), zorder=2)",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -91,6 +93,9 @@ fn short_keywords_are_written_in_full() {
             "write the name in full: `color=`",
             "write the name in full: `markersize=`",
             "write the name in full: `linewidth=`",
+            "write the name in full: `edgecolors=`",
+            "write the name in full: `linewidths=`",
+            "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as `LogNorm(1, 1000)` does",
             "leave it out: `byplot` does not change that yet",
         ]
     );
@@ -136,6 +141,7 @@ fn figures_and_colour_bars_have_another_form() {
         "fig.axes[0].colorbar(picture)",
         "fig.axes[0].set(xlabel=\"x\")",
         "fig.colorbar(picture)",
+        "ax.set_xticklabels([\"a\", \"b\"])",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -145,6 +151,7 @@ fn figures_and_colour_bars_have_another_form() {
             "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it needs no picture",
             "write a call for each: `ax.set_xlabel(\"time\")`, `ax.set_ylabel(\"flux\")` and `ax.set_title(\"M31\")`",
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`",
+            "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
         ]
     );
 }

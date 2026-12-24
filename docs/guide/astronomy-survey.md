@@ -528,14 +528,15 @@ def measure_galaxy(
     bottom = int(y) - HALF
     data = image.data[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
     error = image.error[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
-    angle = source.orientation[0].to(u.rad).value
+    angle = source.orientation[0]
 
     start = EllipseGeometry(x - f64(left), y - f64(bottom), 6.0, source.ellipticity[0], angle)
-    rings = Ellipse(data, geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
+    rings = Ellipse(data, geometry=start).fit_image(min_sma=3.0, max_sma=20.0, step=0.4)
     table = rings.to_table()
     for ring in table.itertuples():
-        print(f"{ring.sma:5.1f} px: brightness {ring.intens:6.1f} +/- {ring.intens_err:3.1f}, "
-              f"ellipticity {ring.ellipticity:.2f}, angle {ring.pa:4.0f}")
+        print(f"{ring.sma:5.1f} px: brightness {ring.intensity:6.1f} "
+              f"+/- {ring.intensity_err:3.1f}, "
+              f"ellipticity {ring.ellipticity:.2f}, angle {ring.orientation:4.0f}")
 
     rows: Array[f64, 2] = Array.zeros((2 * HALF, 2 * HALF))
     columns: Array[f64, 2] = Array.zeros((2 * HALF, 2 * HALF))
@@ -544,8 +545,9 @@ def measure_galaxy(
             rows[i, j] = f64(i)
             columns[i, j] = f64(j)
     guess = Sersic2D(
-        amplitude=50.0, r_eff=source.flux_radius(0.5)[0], n=1.5, x_0=start.x0, y_0=start.y0,
-        ellip=source.ellipticity[0], theta=angle,
+        amplitude=50.0, r_eff=source.flux_radius(0.5)[0], n=1.5, x_0=start.x_center,
+        y_0=start.y_center,
+        ellip=source.ellipticity[0], theta=angle.to(u.rad).value,
     )
     fit = TRFLSQFitter()(guess, columns, rows, data, weights=1.0 / error)
     print(f"fit: half-light radius {fit.r_eff.value:.2f} px, index {fit.n.value:.2f}, "
@@ -722,10 +724,11 @@ left, bottom = int(source.x_centroid) - half, int(source.y_centroid) - half
 part = (slice(bottom, bottom + 2 * half), slice(left, left + 2 * half))
 x, y, flat = source.x_centroid - left, source.y_centroid - bottom, source.ellipticity.value
 angle = source.orientation.value * np.pi / 180.0
-start = EllipseGeometry(x, y, 6.0, flat, angle)
-rings = Ellipse(data[part], geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
+start = EllipseGeometry(x, y, 6.0, flat, source.orientation)
+rings = Ellipse(data[part], geometry=start).fit_image(min_sma=3.0, max_sma=20.0, step=0.4)
 for ring in rings.to_table():
-    print(f"{ring['sma']:5.1f} px: brightness {ring['intensity']:6.1f} +/- {ring['intensity_err']:3.1f}, "
+    print(f"{ring['sma']:5.1f} px: brightness {ring['intensity']:6.1f} "
+          f"+/- {ring['intensity_err']:3.1f}, "
           f"ellipticity {ring['ellipticity']:.2f}, angle {ring['orientation'].value:4.0f}")
 rows, columns = np.indices((2 * half, 2 * half)).astype(float)
 guess = Sersic2D(amplitude=50.0, r_eff=source.flux_radius(0.5).value, n=1.5, x_0=x, y_0=y,

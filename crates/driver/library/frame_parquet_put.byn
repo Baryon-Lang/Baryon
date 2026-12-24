@@ -13,7 +13,8 @@ is not written at all: only its bit in the definition levels says so.
 
 A number's bytes are those it has in memory, taken with `a.tobytes()` in one copy, so a
 float is written with every bit it holds, a NaN's included. A whole number narrower than
-32 bits is widened to the `INT32` Parquet stores it as first.
+32 bits is widened to the `INT32` Parquet stores it as first. A column of `str` comes as the two
+buffers a text array stores.
 """
 
 from frame_parquet_write import parquet_chunks
@@ -246,44 +247,36 @@ def parquet_put_optional_bool(
     return parquet_chunks(raw, Array.zeros(0, i64), bits, rows, kind)
 
 
-def parquet_put_str(values: Array[str, 1], kind: int) -> tuple[Array[u8, 1], list[int]]:
-    """The chunks of a column of `str`: the UTF-8 bytes of every text end to end, and where
-    each ends."""
-    rows = len(values)
-    ends = Array.zeros(rows + 1, i64)
-    total = 0
-    for row in range(rows):
-        total += len(values[row].encode())
-        ends[row + 1] = total
-    raw = Array.zeros(total, u8)
-    for row in range(rows):
-        text = values[row].encode()
-        first = ends[row]
-        for part in range(len(text)):
-            raw[first + part] = text[part]
-    return parquet_chunks(raw, ends, Array.zeros(0, u8), rows, kind)
+def parquet_put_str(
+    data: Array[u8, 1], offsets: Array[i64, 1], kind: int
+) -> tuple[Array[u8, 1], list[int]]:
+    """The chunks of a column of `str`, whose two buffers, the texts' bytes `data` and where each
+    starts in them, `offsets`, are what `parquet_chunks` takes."""
+    return parquet_chunks(data, offsets, Array.zeros(0, u8), len(offsets) - 1, kind)
 
 
 def parquet_put_optional_str(
-    values: Array[str, 1], bits: Array[u8, 1], kind: int
+    data: Array[u8, 1], offsets: Array[i64, 1], bits: Array[u8, 1], kind: int
 ) -> tuple[Array[u8, 1], list[int]]:
-    """The chunks of a column of `str | None`."""
-    rows = len(values)
-    ends = Array.zeros(_held(bits, rows) + 1, i64)
+    """The chunks of a column of `str | None`, whose texts are `data` and `offsets` as for
+    `parquet_put_str`. A missing text that has bytes there is left out of a copy."""
+    rows = len(offsets) - 1
+    held = _held(bits, rows)
+    if held == rows:
+        return parquet_chunks(data, offsets, bits, rows, kind)
+    ends = Array.zeros(held + 1, i64)
     total = 0
     at = 0
     for row in range(rows):
         if _there(bits, row):
-            total += len(values[row].encode())
+            total += offsets[row + 1] - offsets[row]
             at += 1
             ends[at] = total
     raw = Array.zeros(total, u8)
     at = 0
     for row in range(rows):
         if _there(bits, row):
-            text = values[row].encode()
-            first = ends[at]
-            for part in range(len(text)):
-                raw[first + part] = text[part]
+            for part in range(offsets[row + 1] - offsets[row]):
+                raw[ends[at] + part] = data[offsets[row] + part]
             at += 1
     return parquet_chunks(raw, ends, bits, rows, kind)

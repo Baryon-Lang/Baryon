@@ -5,24 +5,50 @@
 //! name, so both commands must name files the same way.
 
 use crate::usage;
+use std::collections::HashSet;
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// The extension of a source file.
 pub(crate) const EXTENSION: &str = "byn";
+
+/// How many times a package may reach a folder it has reached before, through links. A folder of
+/// shared modules linked in a few places stays far below it, and a linked folder of data counts
+/// only from the second link on.
+const MOST_REPEATS: usize = 10_000;
 
 /// Every `.byn` file under `root`, at any depth, sorted so the order is the same on every
 /// machine.
 ///
 /// # Errors
 ///
-/// Fails when a directory cannot be listed.
+/// Fails when a directory cannot be listed, and when links lead to the same folders more than
+/// [`MOST_REPEATS`] times.
 pub(crate) fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
-    collect(root, &mut paths)?;
+    collect(root, &mut Walk::default(), &mut paths)?;
     paths.sort();
     Ok(paths)
+}
+
+/// The text of the source file at `path`.
+///
+/// # Errors
+///
+/// Fails as the operating system does, for text that is not UTF-8, and for what is no plain file,
+/// such as a pipe or a link to `/dev/zero`: a package from elsewhere can hold one, and reading it
+/// would never end.
+pub(crate) fn read(path: &Path) -> io::Result<String> {
+    if fs::metadata(path)?.is_file() {
+        fs::read_to_string(path)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a plain file",
+        ))
+    }
 }
 
 /// [`files`], with the message a command prints when `root` is a file or cannot be listed.
@@ -55,16 +81,63 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
     }
 }
 
-/// Appends every `.byn` file under `directory`, at any depth, to `paths`.
+/// Every source file of the package rooted at `root`, as its name in the package
+/// ([`module_path()`]) and its text.
 ///
 /// # Errors
 ///
-/// Fails when a directory cannot be listed.
-fn collect(directory: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+/// Fails with a message when a directory cannot be listed or a file cannot be read as text.
+pub(crate) fn read_all(root: &Path) -> Result<Vec<(String, String)>, String> {
+    list(root)?
+        .iter()
+        .map(|path| {
+            let text = read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            Ok((module_path(root, path), text))
+        })
+        .collect()
+}
+
+/// The folders a walk through a package has come by, each by its device and number.
+#[derive(Default)]
+struct Walk {
+    /// Those around the folder being listed, itself included.
+    around: Vec<(u64, u64)>,
+    /// All of them.
+    seen: HashSet<(u64, u64)>,
+    /// How many times one was reached again.
+    repeats: usize,
+}
+
+/// Appends every `.byn` file under `directory`, at any depth, to `paths`.
+///
+/// A linked folder counts as a folder. One that leads back to a folder it lies in is left out: two
+/// such links would otherwise be followed in every order, which never ends. Folders that link to
+/// each other in other ways can still be reached by more paths than anyone could wait for, so
+/// repeats are counted.
+///
+/// # Errors
+///
+/// Fails when a directory cannot be listed, and past [`MOST_REPEATS`].
+fn collect(directory: &Path, walk: &mut Walk, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+    let found = fs::metadata(directory)?;
+    let identity = (found.dev(), found.ino());
+    if walk.around.contains(&identity) {
+        return Ok(());
+    }
+    if !walk.seen.insert(identity) {
+        walk.repeats += 1;
+        if walk.repeats > MOST_REPEATS {
+            return Err(io::Error::other(format!(
+                "links lead to the same folders over and over, last at `{}`",
+                directory.display()
+            )));
+        }
+    }
+    walk.around.push(identity);
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
         if path.is_dir() {
-            collect(&path, paths)?;
+            collect(&path, walk, paths)?;
         } else if path
             .extension()
             .is_some_and(|extension| extension == EXTENSION)
@@ -72,6 +145,7 @@ fn collect(directory: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
             paths.push(path);
         }
     }
+    walk.around.pop();
     Ok(())
 }
 
@@ -106,5 +180,48 @@ mod tests {
             .map(|path| module_path(&root, path))
             .collect();
         assert_eq!(names, ["main.byn", "physics/nbody.byn"]);
+    }
+
+    #[test]
+    fn links_back_to_a_folder_around_them_are_not_followed() {
+        let root = std::env::temp_dir().join(format!("baryon-links-{}", std::process::id()));
+        fs::create_dir_all(root.join("physics")).unwrap();
+        fs::write(root.join("physics/nbody.byn"), "").unwrap();
+        for link in ["here", "again", "physics/up"] {
+            std::os::unix::fs::symlink(&root, root.join(link)).unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("physics"), root.join("shared")).unwrap();
+        let names: Vec<String> = files(&root)
+            .unwrap()
+            .iter()
+            .map(|path| module_path(&root, path))
+            .collect();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(names, ["physics/nbody.byn", "shared/nbody.byn"]);
+    }
+
+    #[test]
+    fn folders_that_link_to_each_other_in_every_order_are_an_error() {
+        let root = std::env::temp_dir().join(format!("baryon-mesh-{}", std::process::id()));
+        let names: Vec<String> = (0..9).map(|index| format!("d{index}")).collect();
+        for name in &names {
+            fs::create_dir_all(root.join(name)).unwrap();
+            for other in &names {
+                let link = root.join(name).join(format!("to_{other}"));
+                std::os::unix::fs::symlink(root.join(other), link).unwrap();
+            }
+        }
+        let error = files(&root).unwrap_err().to_string();
+        fs::remove_dir_all(&root).unwrap();
+        assert!(
+            error.starts_with("links lead to the same folders over and over, last at `"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn only_plain_files_are_read() {
+        let error = read(Path::new("/dev/zero")).unwrap_err();
+        assert_eq!(error.to_string(), "not a plain file");
     }
 }

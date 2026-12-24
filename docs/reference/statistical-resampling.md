@@ -61,7 +61,7 @@ The samples go in as a tuple, which takes the arrays. Write `x.copy()` for one y
 
 `bootstrap((x,), statistic)` draws `n_resamples=9999` new samples from the values you have, each
 value as often as chance has it, and sees how much `statistic(x)` varies. `confidence_interval` in
-the result has its `low` and `high`, `standard_error` how much it varies, and
+the result, a `BootstrapResult`, has its `low` and `high`, `standard_error` how much it varies, and
 `bootstrap_distribution` every value. For a function of two samples give `(x, y)`, and
 `paired=True` if value `i` of one belongs to value `i` of the other.
 
@@ -88,6 +88,9 @@ draws that many. `permutation_type` says what can be exchanged:
 distribution. `rvs(rng, size)` is your function that draws one, as `normal` above. Draw from the
 generator it is given, so that a seed gives the same test each time.
 
+This test and `permutation_test` give a `ResamplingResult`: `statistic` of your samples, `pvalue`,
+and `null_distribution`, the statistic of every other sample.
+
 ## `gaussian_kde`
 
 `gaussian_kde(x)` puts a small Gaussian on every value and adds them up. Call it on the places
@@ -96,6 +99,12 @@ a column for each point, for the data and for the places. `bw_method` is the rul
 `"scott"` or `"silverman"`, or a number: smaller shows more detail and more noise. `weights` counts
 some points more. The result also has `logpdf`, `integrate_box_1d(low, high)`, `resample(size)`,
 `factor` and `covariance`.
+
+## `odds_ratio`
+
+`odds_ratio(table)` of a table of two rows and two columns of counts gives an `OddsRatioResult`:
+`statistic`, the ratio, and `confidence_interval(confidence_level=0.95, alternative="two-sided")`,
+its `low` and `high`.
 
 ## Speed
 

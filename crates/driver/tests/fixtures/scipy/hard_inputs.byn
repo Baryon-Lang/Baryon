@@ -1,0 +1,75 @@
+"""NaN, infinities, wrong parameters and places far outside, beside SciPy's answers: the calls of
+issues #3100 and #3101."""
+
+from interpolate import NearestNDInterpolator, griddata
+from math import inf, nan
+from signal import filtfilt, lfilter
+from spatial import Delaunay
+from spatial.distance import jensenshannon
+from stats import expon, f, gamma, moment, norm, poisson, trim_mean, truncnorm, uniform
+
+
+def show_filters():
+    """A filter without feedback spoils only the values a NaN or an infinity reaches."""
+    x = Array([1.0, 2.0, nan, 4.0, 5.0, inf, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0])
+    b = Array([0.5, 0.25, 0.25])
+    print(lfilter(b, Array([2.0]), x), lfilter(b, 1.0, x))
+    y, state = lfilter(b, Array([1.0]), x, zi=Array([1.0, 2.0]))
+    print(y, state)
+    print(filtfilt(b, Array([1.0]), x, padlen=3), filtfilt(Array([0.5, 0.5]), 1.0, x, padlen=2))
+    print(lfilter(b, Array([1.0, 0.5]), x))
+
+
+def show_averages():
+    """A NaN in the data is a NaN in the answer, though the sorted ends are cut off."""
+    a = Array([3.0, 1.0, nan, 2.0, 5.0, 4.0, 8.0, 7.0])
+    print(trim_mean(a, 0.25), trim_mean(a, 0.0), trim_mean(a[3:], 0.25))
+    print(moment(a), moment(a, order=0), moment(a, order=2), moment(a[3:]), moment(a[3:], order=0))
+
+
+def show_wrong_parameters():
+    """The mean and the variance are NaN where the distribution has none."""
+    for scale in [1.0, 0.0, -1.0, nan]:
+        print(expon.mean(scale=scale), expon.var(scale=scale), expon(0.0, scale).std())
+        print(uniform.mean(loc=1.0, scale=scale), gamma.mean(2.0, scale=scale))
+        print(norm.mean(loc=1.0, scale=scale), truncnorm.mean(0.0, 1.0, scale=scale))
+    for mu in [2.5, 0.0, -1.0, nan]:
+        print(poisson.mean(mu), poisson.var(mu), poisson.std(mu), poisson(mu, 3).mean())
+    print(norm.var(loc=nan), expon.std(loc=nan), gamma.var(2.0, loc=nan), norm.var(loc=inf))
+
+
+def show_far_tails():
+    """Numbers whose squares are past the largest `f64`."""
+    x = Array([-1e300, -1e160, 0.0, 1e160, 1e300])
+    print(truncnorm.cdf(x, -inf, inf), truncnorm.sf(x, -inf, inf), truncnorm.sf(x, -inf, -10.0))
+    print(truncnorm.logcdf(x, -inf, inf), truncnorm.logsf(x, -inf, 3.0))
+    print(f.pdf(1e300, 1e10, 1e10), f.pdf(1e155, 1e155, 3.0), f.pdf(3.0, 4.0, 5.0))
+
+
+def show_places() -> Raises[None, ValueError]:
+    """Places far outside the points, and distances too large to square."""
+    corners = Array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+    far = Array([[1e200, 0.5], [-1e200, 1e200], [0.5, -1e300], [1e160, 1e160]])
+    print(Delaunay(corners).find_simplex(far))
+    values = Array([1.0, 2.0, 3.0, 4.0])
+    print(griddata(corners, values, far), griddata(corners, values, far, method="nearest"))
+    print(NearestNDInterpolator(corners, values)(Array([[1e200, 0.0], [0.9, 0.1]])))
+
+
+def main() -> Raises[None, ValueError]:
+    """Runs every part."""
+    show_filters()
+    show_averages()
+    show_wrong_parameters()
+    show_far_tails()
+    show_places()
+    third = Array([1.0, 1.0, 1.0])
+    rows = Array(
+        [[0.0, 0.0, 0.0], [1.0, inf, 1.0], [1.0, nan, 1.0], [3.0, -1.0, 1.0], [1.0, 2.0, 0.0]]
+    )
+    for i in range(5):
+        print(jensenshannon(rows[i], third), jensenshannon(rows[i], rows[i]))
+    below = [Array([-1.0, 2.0]), Array([2.0, -1.0]), Array([1.0, -1.0])]
+    for chances in below:
+        print(jensenshannon(chances, Array([0.5, 0.5])), jensenshannon(Array([0.2, 0.8]), chances))
+    print(f.pdf(1.0, 3.0, inf), f.pdf(1.0, inf, 3.0))

@@ -200,18 +200,24 @@ the two coordinates of a star, before and now, in milliseconds, the fastest over
 
 | | 15,625 | 62,500 | 125,000 | 250,000 | 1,000,000 |
 | --- | --- | --- | --- | --- | --- |
-| `drop_duplicates`, 4 cores | 57, 36 | 53, 63 | 56, 56 | 62, 57 | 71, 60 |
-| `drop_duplicates`, 1 core | 121, 37 | 101, 64 | 112, 123 | 123, 127 | 133, 135 |
-| `sum`, 4 cores | 58, 37 | 60, 65 | 61, 83 | 67, 85 | 79, 98 |
-| `sum`, 1 core | 131, 43 | 118, 73 | 128, 159 | 143, 173 | 171, 209 |
-| Inner `merge`, 4 cores | 153, 137 | 207, 231 | 200, 198 | 182, 179 | 173, 158 |
-| Inner `merge`, 1 core | 272, 177 | 328, 292 | 378, 379 | 309, 325 | 315, 315 |
+| `drop_duplicates`, 4 cores | 58, 35 | 51, 59 | 55, 53 | 60, 51 | 71, 58 |
+| `drop_duplicates`, 1 core | 120, 42 | 109, 75 | 127, 137 | 123, 92 | 140, 101 |
+| `sum`, 4 cores | 59, 36 | 57, 67 | 60, 76 | 66, 78 | 77, 92 |
+| `sum`, 1 core | 136, 46 | 137, 85 | 147, 167 | 152, 129 | 178, 160 |
+| Inner `merge`, 4 cores | 157, 119 | 191, 193 | 195, 186 | 184, 160 | 163, 145 |
+| Inner `merge`, 1 core | 294, 198 | 372, 300 | 362, 424 | 333, 361 | 318, 244 |
+
+When most values of the first key stand in a few rows, as a star's coordinate does, the rows are
+sorted by that key alone and the few rows of each value are then put in order by the other (roadmap
+3.13.51). A million different pairs whose columns step evenly, `k * 7919 % 1000000` and
+`k * 104729 % 1000000` times a constant, take 49 ms in `drop_duplicates`, against 54, 79 in `sum`,
+against 66, and 97 in `merge`, against 118, on four cores.
 
 Two cases stay slower. A `groupby` by a float with another key, of which many pairs are different,
-takes 1.2 to 1.4 times as long: the rows are sorted by both keys once, as before, and then numbered,
-which the other reductions of several keys read and this one could do without. Tables of 1,000 to
-50,000 rows with many different pairs take 1.1 to 1.6 times as long, up to 0.8 ms more for a `merge`
-of 20,000, for the sample and the numbers.
+takes up to 1.3 times as long on four cores: the rows are sorted, as before, and each row then gets
+its pair's number, which some reductions read. The sort marks where each pair begins, so that
+nothing compares the keys a second time. Tables of 1,000 to 50,000 rows with many different pairs
+take up to 1.6 times as long, up to 0.8 ms more, for the sample and the numbers.
 
 ### Columns that may hold `None` without a sort, 2026-12-24
 

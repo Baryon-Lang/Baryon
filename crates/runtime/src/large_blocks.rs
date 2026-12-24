@@ -47,20 +47,43 @@
 //! of their size (`large_blocks/kept.rs`), since new pages take long to fill, unless it is one
 //! of zeros.
 //!
+//! Arrays of up to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised for it
+//! by the first of 16 KiB or more (`large_blocks/limits.rs`).
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
 #[cfg(target_os = "linux")]
 mod kept;
+#[cfg(target_os = "linux")]
+mod limits;
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{LARGE, allocate, deallocate, plain, release, whole};
+pub(crate) use elsewhere::{allocate, apart, deallocate, freed, plain, raise, release, whole};
 #[cfg(target_os = "linux")]
 pub(crate) use kept::release;
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{LARGE, allocate, deallocate, plain, whole};
+pub(crate) use limits::{apart, freed, raise};
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{allocate, deallocate, plain, whole};
+
+/// The size from which an allocation calls [`raise`]: 16 KiB, so that a loop over eight or more
+/// arrays of that size, or over four of 100 by 100 `f64`, keeps their memory. The `memory` module
+/// compares with it before it calls anything here, so a smaller allocation pays one comparison.
+pub(crate) const SMALL: usize = 16 << 10;
+
+/// The size from which glibc asks Linux for a block of its own, until [`raise`] is called.
+pub(crate) const MAPPED: usize = 128 << 10;
+
+/// The size of the largest array that gets the memory of a freed one from glibc: 2.5 MiB, which
+/// holds an image of 570 by 570 `f64`.
+///
+/// With 4 MiB, turning an image of 700 by 700 pixels takes 31 ms on four cores and not 25, and its
+/// Fourier transform 4.5 and not 3.9: Linux finds pages for a new array faster on every core than
+/// one core fills an old one with zeros. With 1 MiB, images of 512 by 512 gain nothing.
+pub(crate) const KEPT: usize = 5 << 19;
 
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
@@ -70,9 +93,8 @@ mod linux {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
-    /// smaller one holds few or none. The `memory` module compares with it before it calls anything
-    /// here, so a small allocation pays one comparison.
-    pub(crate) const LARGE: usize = 4 << 20;
+    /// smaller one holds few or none.
+    pub(super) const LARGE: usize = 4 << 20;
 
     /// How much further each array starts than the one before: two small pages and one line of
     /// the cache, so both the first and the second cache find it in another place. Steps from
@@ -204,11 +226,15 @@ mod linux {
         array
     }
 
-    /// The block at `block`, which the system gave for `layout` itself, once a large one of single
-    /// bytes has asked for its pages. Null when `block` is.
+    /// The block at `block`, which the system gave for `layout` itself, once it is counted as in use
+    /// and a large one of single bytes has asked for its pages. Null when `block` is.
     pub(crate) fn plain(block: *mut u8, layout: Layout) -> *mut u8 {
+        if block.is_null() {
+            return block;
+        }
+        super::limits::taken(layout.size());
         let asks = layout.size() >= LARGE && !scattered(layout.size());
-        if asks && layout.align() == 1 && !block.is_null() {
+        if asks && layout.align() == 1 {
             advise_large_pages(block, layout.size());
         }
         block
@@ -256,13 +282,21 @@ mod linux {
 mod elsewhere {
     use super::{Layout, NonNull};
 
-    /// A size no array has, so none is placed here.
-    pub(crate) const LARGE: usize = usize::MAX;
-
     /// `None`: every array takes a block of just its size.
     pub(crate) fn whole(_: Layout) -> Option<Layout> {
         None
     }
+
+    /// Nothing: the limits are glibc's.
+    pub(crate) fn raise() {}
+
+    /// The layout itself: every block has pages of its own.
+    pub(crate) fn apart(layout: Layout) -> Layout {
+        layout
+    }
+
+    /// Nothing, as for `raise`.
+    pub(crate) fn freed(_: usize) {}
 
     /// Never called, since `whole` gives no block.
     pub(crate) fn allocate(_: Layout, _: Layout, _: bool) -> *mut u8 {

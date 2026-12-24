@@ -179,8 +179,9 @@ impl<'db> Builder<'db> {
         }
         // The rows of one key lie together, so the library finds where each run ends without
         // reading every row.
-        let arguments = vec![key.clone(), Place::from(order)];
-        let starts = self.frame_call("run_starts", Vec::new(), arguments, positions, node)?;
+        let function = chosen("run_starts", "known_starts");
+        let arguments = after(&known, vec![key.clone(), Place::from(order)]);
+        let starts = self.frame_call(function, Vec::new(), arguments, positions, node)?;
         self.drop_later(starts);
         Some(Groups {
             order,

@@ -126,7 +126,7 @@ card is told where each one goes, which takes 24 bytes for each: copy many colum
 rather than one at a time. A slice cannot be passed as `InOut`, be assigned to, since a copy can
 fail and an assignment does not say so, or be taken inside a `prange` loop.
 
-**Elements** are the number types but for complex numbers, `bool`, `Fixed` arrays, enums, and
+**Elements** are the number types, complex numbers included, `bool`, `Fixed` arrays, enums, and
 `Copy` structs of those.
 
 **One element at a time stays on the device.** `d[i]` outside a `prange` loop is a compile error,
@@ -147,9 +147,10 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
 3. **It may call functions** that keep the same rules, but not ones that call themselves or that
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.
-5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, as on the host. `accumulate=` is not
-   built: compute each element's whole sum in its own iteration, as below, reading what it needs
-   from the others.
+5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, as on the host, where one of complex
+   numbers is not built either: reduce the two parts. `accumulate=` is not built:
+   compute each element's whole sum in its own iteration, as below, reading what it needs from the
+   others.
 
 ```python
 for i in prange(n):
@@ -158,6 +159,28 @@ for i in prange(n):
         if j != i:
             total += mass[j] / distance(position[i], position[j])
     potential[i] = total
+```
+
+[Complex numbers](types.md#complex-numbers) work there as on the host, but for `**` and `abs(z)`,
+which are not built: compare `z.real * z.real + z.imag * z.imag` with the square of a size
+instead. A picture of the Mandelbrot set counts how long each point stays near zero:
+
+```python
+import gpu
+from gpu import DeviceError
+
+
+def main() -> Raises[None, DeviceError]:
+    width, height = 60, 40
+    steps: gpu.DeviceArray[i64, 2] = gpu.zeros((height, width))
+    for i in prange(height):
+        for j in range(width):
+            c = complex(-2.0 + 0.05 * j, -1.0 + 0.05 * i)
+            z = c
+            while steps[i, j] < 100 and z.real * z.real + z.imag * z.imag <= 4.0:
+                z = z * z + c
+                steps[i, j] += 1
+    print(steps.to_host()[20, ::10])
 ```
 
 A loop on the GPU can fail with the device, so it can raise `DeviceError`, as a call can. The
@@ -223,7 +246,30 @@ things:
 - **The sign of a NaN**, which only `math.copysign` shows: `math.copysign(1.0, x // x)` for an
   `x` of 0.
 
-Division, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on every card. Vulkan
-lets a card be off in the last bits of these, so Baryon computes them itself, which costs more than
-the card's own: where a loop divides many times by one number, multiply by `1.0 / x` instead if the
-last bit does not matter.
+Division, of complex numbers too, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on
+every card. Vulkan lets a card be off in the last bits of these, so Baryon computes them itself,
+which costs more than the card's own: where a loop divides many times by one number, multiply by
+`1.0 / x` instead if the last bit does not matter.
+
+`math.exp` and `math.sin` of an `f64` give the host's result on every card too, from code of
+Baryon's own ([decision 0103](../decisions/0103-maths-functions-for-gpu-loops.md)). The other
+functions of `math` that a card may round its own way, such as `math.log`, and `**` of floats are
+not built yet: the build stops at the call.
+
+```python
+import gpu
+import math
+from gpu import DeviceError
+
+
+def main() -> Raises[None, DeviceError]:
+    time = gpu.to_device(Array([0.0, 0.5, 1.0, 1.5]))
+    signal = gpu.zeros_like(time)
+    for i in prange(len(time)):
+        signal[i] = math.exp(-time[i]) * math.sin(6.0 * time[i])
+    print(signal.to_host())
+```
+
+**A `Fixed` array of constants is a table.** When a loop, or a function it calls, holds 16 or more
+constants in a `Fixed` array and only reads single elements of it, they are stored once on the
+card, so a look-up costs one read of memory however long the array is.

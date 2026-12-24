@@ -13,7 +13,7 @@ measuring what GIMP 3.2.2 gives for small pictures, which `crates/driver/tests/f
 `sources.md` there says for each function where it comes from.
 """
 
-from math import sqrt
+from math import inf, sqrt
 
 from images_colors import encoded, linear
 from images_tones import luminance
@@ -28,28 +28,40 @@ class Metric(Enum):
     CHEBYSHEV = 2
 
 
-def spread_by_one(picture: Array[f64, 3], light: bool) -> Array[f64, 3]:
+def spread_by_one[T: Number](
+    samples: Array[T, 3], light: bool, load: Callable[[T], f64]
+) -> Array[T, 3]:
     """Dilate with `light`, which makes light shapes a pixel larger on each side, and else Erode,
     which makes the dark ones larger. Each pixel becomes the lightest or the darkest of itself and
     the eight around it, as a whole, so no new colour appears. How light a pixel is, is its distance
-    from black: the sum of the squares of its sRGB numbers. The alpha stays."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    sizes = Array.zeros((rows, columns), f64)
+    from black: the sum of the squares of its samples, which are sRGB numbers. The alpha stays.
+
+    A row is searched one neighbour at a time, which the processor does for several columns at
+    once."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    result = samples.copy()
     for row in prange(rows):
+        # What lies past the edges never wins.
+        sizes = Array.fill((3, columns + 2), -inf)
+        for i in range(max(0, 1 - row), min(3, rows + 1 - row)):
+            for column in range(columns):
+                size = 0.0
+                for channel in range(colors):
+                    size += load(samples[row + i - 1, column, channel]) ** 2
+                sizes[i, column + 1] = size if light else -size
+        best = sizes[1, 1 : columns + 1].copy()
+        places = Array.fill(columns, 4)
+        for place in range(9):
+            for column in range(columns):
+                size = sizes[place // 3, column + place % 3]
+                wins = size > best[column]
+                best[column] = size if wins else best[column]
+                places[column] = place if wins else places[column]
         for column in range(columns):
-            for channel in range(3):
-                sizes[row, column] += encoded(picture[row, column, channel]) ** 2
-    result = picture.copy()
-    for row in prange(rows):
-        for column in range(columns):
-            best_row, best_column = row, column
-            for i in range(max(0, row - 1), min(rows, row + 2)):
-                for j in range(max(0, column - 1), min(columns, column + 2)):
-                    more = sizes[i, j] - sizes[best_row, best_column]
-                    if (more > 0.0) if light else (more < 0.0):
-                        best_row, best_column = i, j
-            for channel in range(3):
-                result[row, column, channel] = picture[best_row, best_column, channel]
+            i, j = row + places[column] // 3 - 1, column + places[column] % 3 - 1
+            for channel in range(colors):
+                result[row, column, channel] = samples[i, j, channel]
     return result
 
 

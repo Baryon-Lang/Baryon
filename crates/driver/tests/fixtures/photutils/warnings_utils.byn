@@ -56,7 +56,7 @@ def case_depth_crowded() -> Raises[None, IndexError | RuntimeError | ValueError 
     """The case `depth_crowded`."""
     with warnings.catch_warnings(record=True) as log:
         warnings.simplefilter("always")
-        depth = ImageDepth(5.0, n_apertures=50, n_iters=2, overlap=False, seed=1)
+        depth = ImageDepth(5.0, n_apertures=50, n_iters=2, overlap=False, rng=1)
         depth(numbered((41, 41)), Array.zeros((41, 41), bool))
     show("depth_crowded", log.records())
 
@@ -65,7 +65,7 @@ def case_depth_flat() -> Raises[None, IndexError | RuntimeError | ValueError | N
     """The case `depth_flat`."""
     with warnings.catch_warnings(record=True) as log:
         warnings.simplefilter("always")
-        depth = ImageDepth(3.0, n_apertures=20, n_iters=2, seed=1)
+        depth = ImageDepth(3.0, n_apertures=20, n_iters=2, rng=1)
         depth(Array.zeros((61, 61)), Array.zeros((61, 61), bool))
     show("depth_flat", log.records())
 
@@ -74,7 +74,7 @@ def case_depth() -> Raises[None, IndexError | RuntimeError | ValueError | NonFin
     """The case `depth`."""
     with warnings.catch_warnings(record=True) as log:
         warnings.simplefilter("always")
-        depth = ImageDepth(3.0, n_apertures=20, n_iters=2, seed=1)
+        depth = ImageDepth(3.0, n_apertures=20, n_iters=2, rng=1)
         depth(numbered((61, 61)), Array.zeros((61, 61), bool))
     show("depth", log.records())
 

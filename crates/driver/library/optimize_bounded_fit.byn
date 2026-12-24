@@ -12,11 +12,13 @@ from optimize_trf_steps import TrfState, check_initial_residuals, trf_after_jac,
 from optimize_trf_steps import trf_judged, trf_round, trf_start, trf_trial
 
 
-def feasible_start(lower: Array[f64, 1], upper: Array[f64, 1]) -> Array[f64, 1]:
+def feasible_start(
+    lower: Array[f64, 1], upper: Array[f64, 1], parameters: int = 1
+) -> Array[f64, 1]:
     """The first guess for parameters between `lower` and `upper`, as SciPy makes it: the middle
     of two finite bounds, 1 inside a single one, and 1 where there is none. A bound of one
-    element is for every parameter."""
-    n = max(len(lower), len(upper))
+    element is for every parameter, of which there are at least so many `parameters`."""
+    n = max(parameters, len(lower), len(upper))
     start = Array.fill(n, 1.0)
     for i in range(n):
         low = lower[i] if len(lower) > 1 else lower[0]
@@ -161,3 +163,25 @@ def bounded_fit(
         raise RuntimeError("Optimal parameters not found: " + reason(outcome.status))
     pcov = bounded_covariance(outcome.jac, outcome.cost, absolute_sigma)
     return (outcome.x, pcov)
+
+
+def fitted_between(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    xdata: Array[f64, 1],
+    ydata: Array[f64, 1],
+    start: Array[f64, 1],
+    sigma: Array[f64, 1] | None,
+    absolute_sigma: bool,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    options: FitOptions,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """The fit behind every form of `curve_fit` with `bounds=`: checks the data, as SciPy does,
+    and searches from `start`."""
+    assert len(ydata) > 0, "`ydata` must not be empty!"
+    finite = isfinite(xdata).all() and isfinite(ydata).all()
+    assert finite, "array must not contain infs or NaNs"
+    if sigma is not None:
+        assert len(sigma) == len(ydata), "`sigma` has incorrect shape."
+    weights = Array.fill(len(ydata), 1.0) if sigma is None else 1.0 / sigma
+    data = FitData(xdata.copy(), ydata.copy(), weights)
+    return bounded_fit(f, data, start, bounds, absolute_sigma, options)

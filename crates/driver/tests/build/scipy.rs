@@ -280,6 +280,20 @@ fn gradient_methods_match_scipy() -> io::Result<()> {
     )
 }
 
+/// `curve_fit` with models written as `f(x, a, b)`, of one to six parameters, one of them a
+/// `lambda`, with and without `p0` and `sigma`, and a fit that runs out of calls. `exp` and `sin`
+/// differ from `NumPy`'s in the last bit, which the finite differences of the fit, of steps near
+/// 1e-8, make 1e-7 of a covariance.
+#[test]
+fn models_of_separate_parameters_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "fitted-curves",
+        include_str!("../fixtures/scipy/fitted_curves.byn"),
+        include_str!("../fixtures/scipy/fitted_curves.txt"),
+        1e-6,
+    )
+}
+
 /// `stats.histogram` with a number of bins or their edges, `range=`, `density=` and `weights=`, and
 /// `integrate.trapezoid` along each axis of a matrix. Weights over edges differ from `NumPy`'s in
 /// the last digits, since it takes them from a running sum.
@@ -398,6 +412,39 @@ fn resampling_matches_scipy() -> io::Result<()> {
         include_str!("../fixtures/scipy/resampling.byn"),
         include_str!("../fixtures/scipy/resampling.txt"),
         1e-10,
+    )
+}
+
+/// A statistic that is an infinity in some samples has the limits `SciPy` 1.18.1 gives (issue
+/// #3080): with both signs, though the sum of its values is NaN, and between two values that are
+/// the same infinity.
+#[test]
+fn a_bootstrap_of_infinities_has_limits() -> io::Result<()> {
+    let program = "\
+from math import inf
+from stats import bootstrap, median
+
+def average(x: Array[f64, 1]) -> f64:
+    return x.mean()
+
+def middle(x: Array[f64, 1]) -> f64:
+    return median(x)
+
+def main() -> Raises[None, ValueError]:
+    x = Array([-inf, 1.0, 2.0, 3.0, inf])
+    for method in [\"percentile\", \"basic\"]:
+        found = bootstrap(
+            (x.copy(),), middle, n_resamples=200, method=method, confidence_level=0.6, rng=3
+        )
+        print(found.confidence_interval.low, found.confidence_interval.high)
+    raised = Array([inf, -3.2, -3.1])
+    found = bootstrap((raised,), average, n_resamples=200, method=\"percentile\", rng=3)
+    print(found.confidence_interval.low, found.confidence_interval.high)
+";
+    prints(
+        "bootstrap-infinities",
+        program,
+        "1.0 3.0\n1.0 3.0\n-3.2000000000000006 inf\n",
     )
 }
 

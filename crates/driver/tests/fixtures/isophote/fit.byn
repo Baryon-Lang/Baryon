@@ -8,6 +8,7 @@ the second the models' relative bound. Prints `done`, or each case that differs.
 
 from math import isnan
 
+from astrobaryon import units as u
 from photutils.isophote import Ellipse, EllipseGeometry, Isophote, IsophoteList
 from photutils.isophote import build_ellipse_model
 
@@ -80,12 +81,13 @@ def _values(iso: Isophote) -> list[f64 | None]:
     if iso.valid:
         valid = 1.0
     return [
-        iso.sma, iso.intens, iso.int_err, iso.eps, iso.ellip_err, iso.pa, iso.pa_err, iso.x0,
-        iso.x0_err, iso.y0, iso.y0_err, iso.rms, iso.pix_stddev, iso.grad, iso.gradient_err,
-        iso.gradient_rel_err, iso.sarea, f64(iso.n_data), f64(iso.n_flag), f64(iso.n_iter),
-        valid, f64(iso.stop_code), iso.tflux_e, iso.tflux_c, _count(iso.npix_e),
-        _count(iso.npix_c), iso.a3, iso.b3, iso.a4, iso.b4, iso.a3_err, iso.b3_err, iso.a4_err,
-        iso.b4_err,
+        iso.sma, iso.intensity, iso.intensity_err, iso.ellipticity, iso.ellipticity_err,
+        iso.orientation.to(u.rad).value, iso.orientation_err.to(u.rad).value, iso.x_center,
+        iso.x_center_err, iso.y_center, iso.y_center_err, iso.rms, iso.pixel_stddev, iso.gradient,
+        iso.gradient_err, iso.gradient_rel_err, iso.sector_area, f64(iso.n_data),
+        f64(iso.n_discarded), f64(iso.n_iter), valid, f64(iso.stop_code), iso.total_flux_ellipse,
+        iso.total_flux_circle, _count(iso.n_pixels_ellipse), _count(iso.n_pixels_circle), iso.a3,
+        iso.b3, iso.a4, iso.b4, iso.a3_err, iso.b3_err, iso.a4_err, iso.b4_err,
     ]
 
 
@@ -122,13 +124,16 @@ def _fitted(lines: list[str], at: int) -> Raises[IsophoteList, ValueError]:
                 marked[i, j] = bits[i * columns + j] == "1"
         mask = marked
     s = lines[at + 3].split(" ")
-    geometry = EllipseGeometry(float(s[0]), float(s[1]), float(s[2]), float(s[3]), float(s[4]))
+    geometry = EllipseGeometry(
+        float(s[0]), float(s[1]), float(s[2]), float(s[3]), float(s[4]) * u.rad,
+    )
     ellipse = Ellipse(image, geometry, mask=mask)
     return ellipse.fit_image(
-        sma0=_number(s[5]), minsma=float(s[6]), maxsma=_number(s[7]), step=float(s[8]),
-        minit=int(s[9]), maxit=int(s[10]), sclip=float(s[11]), n_clip=int(s[12]),
-        integrmode=s[13], linear=_flag(s[14]), maxrit=_number(s[15]), fix_center=s[16] == "True",
-        fix_pa=s[17] == "True", fix_eps=s[18] == "True",
+        sma_start=_number(s[5]), min_sma=float(s[6]), max_sma=_number(s[7]), step=float(s[8]),
+        miniters=int(s[9]), maxiters=int(s[10]), sclip=float(s[11]), n_clip=int(s[12]),
+        integration_mode=s[13], linear_growth=_flag(s[14]), max_iterative_sma=_number(s[15]),
+        fix_center=s[16] == "True", fix_orientation=s[17] == "True",
+        fix_ellipticity=s[18] == "True",
     )
 
 
@@ -191,18 +196,18 @@ def _centres(
         for j in range(columns):
             image[i, j] = float(values[i * columns + j])
     s = lines[at + 3].split(" ")
-    x0 = float(s[0])
-    y0 = float(s[1])
-    xs = [x0, x0 + 3.0, x0 - 4.0, x0 - 20.0, f64(columns) + x0]
-    ys = [y0, y0 - 2.0, y0 + 4.0, y0, y0]
+    x_center = float(s[0])
+    y_center = float(s[1])
+    xs = [x_center, x_center + 3.0, x_center - 4.0, x_center - 20.0, f64(columns) + x_center]
+    ys = [y_center, y_center - 2.0, y_center + 4.0, y_center, y_center]
     thresholds = [0.1, 0.1, 2.0, 0.1, 0.1]
     for k in range(5):
         want = centres[5 * case + k].copy()
-        geometry = EllipseGeometry(xs[k], ys[k], 5.0, 0.2, 0.0)
+        geometry = EllipseGeometry(xs[k], ys[k], 5.0, 0.2, 0.0 * u.rad)
         got = ""
         try:
             geometry.find_center(image, threshold=thresholds[k], verbose=False)
-            got = f"{geometry.x0} {geometry.y0}"
+            got = f"{geometry.x_center} {geometry.y_center}"
         except ValueError as error:
             got = "error " + error.message
         if got != want:

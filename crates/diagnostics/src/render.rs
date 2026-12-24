@@ -11,6 +11,7 @@
 
 use crate::{Diagnostic, Label};
 use source::Sources;
+use std::borrow::Cow;
 use std::fmt;
 
 /// Columns a tab advances in rendered source lines.
@@ -73,14 +74,14 @@ impl fmt::Display for Rendered<'_> {
             formatter,
             "{}: {}",
             diagnostic.severity(),
-            diagnostic.message()
+            printable(diagnostic.message())
         )?;
         for (index, &(label, marker)) in labels.iter().enumerate() {
             let arrow = if index == 0 { "-->" } else { ":::" };
             self.write_excerpt(formatter, label, marker, arrow, gutter)?;
         }
         for note in diagnostic.notes() {
-            write!(formatter, "\n{:gutter$} = note: {note}", "")?;
+            write!(formatter, "\n{:gutter$} = note: {}", "", printable(note))?;
         }
         Ok(())
     }
@@ -126,7 +127,7 @@ impl Rendered<'_> {
             formatter,
             "\n{:gutter$}{arrow} {}:{}:{}",
             "",
-            file.name(),
+            printable(file.name()),
             start.line,
             start.column
         )?;
@@ -135,13 +136,45 @@ impl Rendered<'_> {
             formatter,
             "\n{:>gutter$} | {}",
             start.line,
-            line_text.replace('\t', &" ".repeat(TAB_WIDTH))
+            printable(line_text).replace('\t', &" ".repeat(TAB_WIDTH))
         )?;
         write!(formatter, "\n{:gutter$} | {:indent$}{marks}", "", "")?;
         if !message.is_empty() {
-            write!(formatter, " {message}")?;
+            write!(formatter, " {}", printable(message))?;
         }
         Ok(())
+    }
+}
+
+/// `text` with a visible sign for each character that would steer the terminal rather than show:
+/// a control character, such as the escape that starts a command to clear the screen, becomes its
+/// picture (`␛`), and one that changes the direction of the text around it, which can make code
+/// read as something else, becomes `�`. Tabs and line ends stay.
+///
+/// Source files, their names and the messages that quote them may come from anyone. One character
+/// stays one, so markers still line up.
+///
+/// ```
+/// assert_eq!(diagnostics::printable("a\u{1b}[2Jb"), "a␛[2Jb");
+/// ```
+#[must_use]
+pub fn printable(text: &str) -> Cow<'_, str> {
+    if text.chars().all(|character| shown(character) == character) {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(text.chars().map(shown).collect())
+    }
+}
+
+/// What [`printable`] writes for `character`.
+fn shown(character: char) -> char {
+    match character {
+        '\t' | '\n' => character,
+        // The pictures of the 32 control characters stand in the same order from U+2400 on.
+        '\0'..='\x1f' => char::from_u32(0x2400 + u32::from(character)).unwrap_or('\u{fffd}'),
+        '\x7f' => '\u{2421}',
+        '\u{80}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => '\u{fffd}',
+        _ => character,
     }
 }
 
@@ -243,5 +276,19 @@ warning: unused variable `x`
             Diagnostic::error("tab indentation").with_primary(Span::new(file, 1, 2), "")
         });
         assert!(output.ends_with("1 |     x = 1\n  |     ^"), "{output}");
+    }
+
+    #[test]
+    fn shows_characters_that_would_steer_the_terminal() {
+        let output = rendered("x = \"\u{1b}[2J\u{202e}\u{9b}\u{7f}\" + y\n", |file| {
+            Diagnostic::error("undefined name `y\u{7}`").with_primary(Span::new(file, 19, 20), "")
+        });
+        let expected = "\
+error: undefined name `y␇`
+ --> main.byn:1:17
+  |
+1 | x = \"␛[2J��␡\" + y
+  |                 ^";
+        assert_eq!(output, expected);
     }
 }

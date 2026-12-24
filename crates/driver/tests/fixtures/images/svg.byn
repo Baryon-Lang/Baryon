@@ -30,6 +30,7 @@ def main() -> Raises[None, OSError | ValueError]:
         "M1e1,2E-1L1e+2 0", "M0 0q3 0 3 3t3 3", "M0 0c0 1 2 3 4 4s1-1 2 2", "M0 0h1zh2",
         "M0 0a5 5 0 0110 0", "M0 0L0 0L1e-9 123456789", "M0 0a1 1 0 0 0 0 0",
         "M0 0a1 1 0 0 0 4 0",
+        "M0 0a1 1e-320 0 0 1 0 9", "M0 0a1e308 1e308 0 0 1 0 1e-9",
     ]:
         print(f"'{text}' is '{Path.from_svg(text).to_svg()}'")
     for text in [

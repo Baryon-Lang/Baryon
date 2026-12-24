@@ -47,7 +47,7 @@ def main() -> None:
             segm.make_cmap(background_color="#zz000000")
         except ValueError as error:
             print(error.message)
-        table = segm.make_cmap(background_color="#ff000080", seed=1)
+        table = segm.make_cmap(background_color="#ff000080", rng=1)
         if table is not None:
             print(table.shape, table[0, 0], table[0, 1], table[0, 3])
         empty = SegmentationImage(Array.zeros((2, 2), dtype=int))

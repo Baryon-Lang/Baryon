@@ -58,6 +58,10 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             "`DataFrame` is built in, with no import: `DataFrame.read_csv(path)` for \
              `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
         }
+        "matplotlib" if rest == "colors" => {
+            "`byplot` takes a norm by its name: `import byplot as plt`, then \
+             `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` for `norm=LogNorm(1, 1000)`"
+        }
         "matplotlib" => {
             "`byplot` draws with matplotlib's names: `import byplot as plt`, then \
              `ax = plt.axes()` and `ax.plot(x, y)` (reference, \"Plotting\")"

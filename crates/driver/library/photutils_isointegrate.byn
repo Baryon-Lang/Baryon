@@ -55,8 +55,8 @@ def walk(
     last = phi + pi * 2.0
     while phi < last:
         tried += 1
-        x = radius * cos(phi + geometry.pa) + geometry.x0
-        y = radius * sin(phi + geometry.pa) + geometry.y0
+        x = radius * cos(phi + geometry._angle) + geometry.x_center
+        y = radius * sin(phi + geometry._angle) + geometry.y_center
         value = bilinear(image, mask, x, y) if interpolated else nearest(image, mask, x, y)
         if not isnan(value):
             _store(points, phi, radius, value)
@@ -84,8 +84,8 @@ def walk_sectors(
         areas += geometry.sector_area
         value = _sector(median, image, mask, geometry, xs, ys)
         if isnan(value) and _box_inside(image, xs, ys):
-            x = radius * cos(phi + geometry.pa) + geometry.x0
-            y = radius * sin(phi + geometry.pa) + geometry.y0
+            x = radius * cos(phi + geometry._angle) + geometry.x_center
+            y = radius * sin(phi + geometry._angle) + geometry.y_center
             value = bilinear(image, mask, x, y)
         if not isnan(value):
             _store(points, phi, radius, value)
@@ -123,20 +123,20 @@ def _sector(
     i1, j1, i2, j2 = _box(xs, ys)
     phi1, phi2 = geometry.polar_angle_sector_limits()
     sma1, sma2 = geometry.bounding_ellipses()
-    one = 1.0 - geometry.eps
+    one = 1.0 - geometry.ellipticity
     # No pixel of the ring is nearer the centre, or farther, than this, so most need no angle.
     nearest_radius = 0.999 * sma1 * min(one, 1.0)
     farthest_radius = 1.001 * sma2 * max(one, 1.0)
     values: list[f64] = []
     total = 0.0
     for j in range(j1, j2):
-        dy = f64(j) - geometry.y0
+        dy = f64(j) - geometry.y_center
         for i in range(i1, i2):
-            dx = f64(i) - geometry.x0
+            dx = f64(i) - geometry.x_center
             radius = sqrt(dx * dx + dy * dy)
             if radius < nearest_radius or radius > farthest_radius:
                 continue
-            phi = (atan2(dy, dx) - geometry.pa) % (2.0 * pi)
+            phi = (atan2(dy, dx) - geometry._angle) % (2.0 * pi)
             if not (phi - phi1) % (2.0 * pi) < phi2 - phi1:
                 continue
             across = one * cos(phi)

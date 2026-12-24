@@ -15,6 +15,7 @@ from images_maps import Metric, distance_map as distances_in, normal_map as norm
 from images_maps import spread_by_one
 from images_modes import channels_in, depth_in, mode_name
 from images_solid import solid_mode
+from images_tables import from_byte, from_float, from_word
 from images_whole import closed, opened
 
 
@@ -180,10 +181,21 @@ def erode(image: Image, steps: int = 1) -> Raises[Image, ValueError]:
 def _grown(image: Image, steps: int, light: bool) -> Raises[Image, ValueError]:
     """`dilate` with `light`, and else `erode`."""
     check_count("steps", steps, 0, 10000)
-    now = opened(image, True, 4)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = image.to_array(u8)
+        for step in range(steps):
+            bytes = spread_by_one(bytes, light, from_byte)
+        return Image.fromarray(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        for step in range(steps):
+            words = spread_by_one(words, light, from_word)
+        return Image.fromarray(words)
+    floats = image.to_array(f32)
     for step in range(steps):
-        now = spread_by_one(now, light)
-    return closed(image, now, True)
+        floats = spread_by_one(floats, light, from_float)
+    return Image.fromarray(floats)
 
 
 def distance_map(
