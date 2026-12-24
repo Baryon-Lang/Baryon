@@ -4,7 +4,8 @@
 **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is, and a later
 release may change its names and forms and will say so in the [change log](../../CHANGELOG.md). Its
 names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
-program needs a changed import and the few changes [listed below](#differences-from-pillow)
+program needs a changed import and the few changes [listed below](#differences-from-pillow), and
+[Coming from Pillow](../guide/coming-from-pillow.md) has its tutorial's programs
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG,
 TIFF and GIF files and a dozen older formats. [Pillow's filters and
 tools](image-pillow.md) has `ImageFilter`, `ImageOps`, `ImageEnhance` and `ImageChops`, [Image filters
@@ -21,6 +22,7 @@ makes clouds, cells and fractals of nothing but numbers.
 | Name | What it is |
 | --- | --- |
 | [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the file at `fp`: PNG, JPEG, TIFF or an older format |
+| [`Image.open_all(fp, upright=True, max_pixels=178956970)`](#animations) | Every page of a TIFF file or picture of an animation, in a list |
 | [`Image.new(mode, size, color=None)`](#a-new-picture) | A picture of one colour, black without one |
 | [`Image.fromarray(obj)`](#from-an-array) | A picture from an array of `u8`, `u16` or `f32` |
 | [`image.to_array(dtype)`](#pixels-as-numbers) | The pixels as an array of `u8`, `u16` or `f32` |
@@ -732,6 +734,10 @@ web browser shows it: the earlier pictures under it, and nothing where there is 
 comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
 is not kept.
 
+`Image.open_all("moving.gif")` gives them all in a list, so `for frame in Image.open_all(path):` goes
+over them and `len` counts them. The pages of a TIFF file come the same way. All are in memory at
+once, so `max_pixels` counts the pixels of all together.
+
 ## Cost
 
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
@@ -754,7 +760,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   Pillow's; `upright=False` leaves them.
 - **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
   `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file or a picture of an animation is one too**,
-  `page=1`, where Pillow has `image.seek(1)`.
+  `page=1`, where Pillow has `image.seek(1)`. `Image.open_all(fp)` lists them all, as
+  `ImageSequence.Iterator` goes over them.
 - **TIFF is compressed**, with deflate, where Pillow stores it plainly unless told otherwise.
 - **JPEG pixels are near Pillow's, not equal:** within 4 of 255 steps, and half a step on average,
   as the standard allows. Files with a quarter of the colour samples (4:1:1, rare), and pictures up

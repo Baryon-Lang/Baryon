@@ -60,6 +60,9 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
              `ax = plt.axes()` and `ax.plot(x, y)` (reference, \"Plotting\")"
         }
         "astropy" | "astrobaryon" => return Some(astropy_note(rest)),
+        "PIL" => {
+            "the module is `images` here, with Pillow's names: `from images import Image, ImageOps`"
+        }
         "h5py" => "the module is `h5by` here: `import h5by`",
         "statistics" => "`mean` and the like are methods of an `Array`, and `stats` has `median`",
         "typing" => {
