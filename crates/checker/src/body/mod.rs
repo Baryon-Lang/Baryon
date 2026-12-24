@@ -69,6 +69,7 @@ mod expressions;
 mod extremes;
 pub(crate) mod field_defaults;
 mod files;
+mod finally;
 mod fits;
 mod fits_header;
 mod fits_make;
@@ -298,6 +299,9 @@ struct Body<'db> {
     /// were open when it began: those past that many run inside its body (the `errors`
     /// module).
     try_loops: Vec<(usize, usize)>,
+    /// The enclosing `try` statements with `finally` whose body or clauses are being checked,
+    /// innermost last (the `finally` module).
+    finallies: Vec<finally::Finally<'db>>,
     /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
     /// (the `loop_moves` module).
     jumps: Vec<loop_moves::Jumps<'db>>,

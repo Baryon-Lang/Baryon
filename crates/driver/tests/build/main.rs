@@ -122,6 +122,7 @@ mod fft_powers;
 mod fft_special_values;
 mod field_defaults;
 mod files;
+mod finally;
 mod fitpack_splines;
 mod fits;
 mod fits_checksum;

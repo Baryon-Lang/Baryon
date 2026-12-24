@@ -343,6 +343,7 @@ mod facts;
 mod field_defaults;
 mod files;
 mod filled_specs;
+mod finally;
 mod fits;
 mod fits_make;
 mod fits_table;
