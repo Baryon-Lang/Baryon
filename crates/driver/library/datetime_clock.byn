@@ -12,17 +12,35 @@ def epoch(microsecond: int) -> Fields:
     return Fields(1970, 1, 1, 0, 0, 0, microsecond, 0, False)
 
 
-def instant(fields: Fields) -> int:
+def check_timestamp(timestamp: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `timestamp` seconds after 1970 began is outside the years 1 to
+    9999."""
+    if not -62135596800.0 <= timestamp < 253402300800.0:
+        raise ValueError(f"year is out of range: a timestamp of {timestamp}")
+
+
+def second_showing(timestamp: f64) -> bool:
+    """Whether the computer's own clock showed what it did `timestamp` seconds after 1970 began in
+    UTC for the second time, in the hour after the clocks were put back."""
+    seconds = int(split(timestamp)[1])
+    ahead = _clock._local_offset(seconds)
+    back = _clock._local_offset(seconds - DAY_SECONDS) - ahead
+    return back > 0 and _clock._local_offset(seconds - back) == ahead + back
+
+
+def instant(fields: Fields, fold: int) -> int:
     """When the computer's own clock showed `fields`, in whole seconds after 1970 began in UTC.
-    When it showed that twice, as the clocks were put back, the first time; when never, as they
-    were put forward, what it would have shown without the change."""
+    When it showed that twice, as the clocks were put back, the first time, or the second where
+    `fold` is 1; when never, as they were put forward, what it would have shown without the change,
+    or with it."""
     shown = clock_seconds(fields) - EPOCH * DAY_SECONDS
     before = _clock._local_offset(shown)
     one = shown - before
     after = 0
     if one + _clock._local_offset(one) == shown:
-        # One answer; another a day earlier's offset gives may come first.
-        after = _clock._local_offset(one - DAY_SECONDS)
+        # One answer; the offset of a day before or after may give the other.
+        near = -DAY_SECONDS if fold == 0 else DAY_SECONDS
+        after = _clock._local_offset(one + near)
         if after == before:
             return one
     else:
@@ -32,7 +50,7 @@ def instant(fields: Fields) -> int:
         return two
     if one + _clock._local_offset(one) == shown:
         return one
-    return max(one, two)
+    return max(one, two) if fold == 0 else min(one, two)
 
 
 def shown_at(timestamp: f64, ahead: int | None) -> Fields:

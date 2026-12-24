@@ -14,7 +14,10 @@ from datetime_calendar import (
     Fields as _Fields, after as _after, check_date as _check_date, check_time as _check_time,
     clock_seconds as _clock_seconds, iso_calendar as _iso_calendar, to_ordinal as _to_ordinal,
 )
-from datetime_clock import epoch as _epoch, instant as _instant, now as _now, shown_at as _shown_at
+from datetime_clock import (
+    check_timestamp as _check_timestamp, epoch as _epoch, instant as _instant, now as _now,
+    second_showing as _second_showing, shown_at as _shown_at,
+)
 # `datetime` has methods called `date` and `time`, so inside it the classes go by other names.
 from datetime_days import date as date, date as _Date, time as time, time as _Time
 from datetime_iso import read_moment as _read_moment
@@ -101,14 +104,17 @@ class datetime(Struct, Copy):
     second: int  # 0 to 59
     microsecond: int  # 0 to 999,999
     tzinfo: timezone | None  # the clock's distance from UTC, when it is known
+    fold: int  # 1 for the second time a clock put back shows this, else 0
 
     def __init__(
         self, year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0,
-        microsecond: int = 0, tzinfo: timezone | None = None,
+        microsecond: int = 0, tzinfo: timezone | None = None, *, fold: int = 0,
     ) -> Raises[None, ValueError]:
         """That moment. Raises `ValueError` when there is no such day or time."""
         _check_date(year, month, day)
         _check_time(hour, minute, second, microsecond)
+        if fold != 0 and fold != 1:
+            raise ValueError(f"fold must be either 0 or 1, not {fold}")
         self.year = year
         self.month = month
         self.day = day
@@ -117,6 +123,7 @@ class datetime(Struct, Copy):
         self.second = second
         self.microsecond = microsecond
         self.tzinfo = tzinfo
+        self.fold = fold
 
     def __init__(self, fields: _Fields):
         """The moment of `fields`, for this module's own use."""
@@ -128,6 +135,7 @@ class datetime(Struct, Copy):
         self.second = fields.second
         self.microsecond = fields.microsecond
         self.tzinfo = _zone(fields.offset) if fields.aware else None
+        self.fold = 0
 
     def min() -> datetime:
         """The first moment, the start of year 1."""
@@ -149,8 +157,7 @@ class datetime(Struct, Copy):
     def fromtimestamp(timestamp: f64, tz: timezone | None = None) -> Raises[datetime, ValueError]:
         """The moment `timestamp` seconds after 1970 began in UTC, on the computer's own clock or on
         that of `tz`. Raises `ValueError` outside the years 1 to 9999."""
-        if not -62135596800.0 <= timestamp < 253402300800.0:
-            raise ValueError(f"year is out of range: a timestamp of {timestamp}")
+        _check_timestamp(timestamp)
         return _at(timestamp, tz)
 
     def fromordinal(ordinal: int) -> Raises[datetime, ValueError]:
@@ -218,7 +225,7 @@ class datetime(Struct, Copy):
     def replace(
         self, year: int | None = None, month: int | None = None, day: int | None = None,
         hour: int | None = None, minute: int | None = None, second: int | None = None,
-        microsecond: int | None = None,
+        microsecond: int | None = None, *, fold: int | None = None,
     ) -> Raises[datetime, ValueError]:
         """The moment with the parts given changed, on the same clock. Raises `ValueError` when
         there is no such moment."""
@@ -227,12 +234,15 @@ class datetime(Struct, Copy):
             self.day if day is None else day, self.hour if hour is None else hour,
             self.minute if minute is None else minute, self.second if second is None else second,
             self.microsecond if microsecond is None else microsecond, self.tzinfo,
+            fold=self.fold if fold is None else fold,
         )
 
     def replace(self, *, tzinfo: timezone | None) -> datetime:
         """The same day and time of day on another clock, or on none. `astimezone` keeps the
         instant instead."""
-        return _with_zone(self._fields(), tzinfo)
+        moment = _with_zone(self._fields(), tzinfo)
+        moment.fold = self.fold
+        return moment
 
     def utcoffset(self) -> timedelta | None:
         """How far the clock is ahead of UTC, or `None` for a naive moment."""
@@ -251,15 +261,17 @@ class datetime(Struct, Copy):
         ahead = _microseconds(tz)
         if fields.aware:
             return _with_zone(_after(fields, ahead - fields.offset), tz)
-        return _with_zone(_after(_epoch(self.microsecond), ahead, 0, _instant(fields)), tz)
+        return _with_zone(_after(_epoch(self.microsecond), ahead, 0, _instant(fields, self.fold)), tz)
 
     def timestamp(self) -> f64:
         """The seconds since 1970 began in UTC. A naive moment is taken as the computer's own
-        clock's, the earlier of two when the clocks were put back."""
+        clock's: the earlier of two when the clocks were put back, or the later where `fold` is
+        1."""
         fields = self._fields()
         if fields.aware:
             return self._since(_with_zone(_epoch(0), timezone.utc)).total_seconds()
-        return timedelta(seconds=_instant(fields), microseconds=self.microsecond).total_seconds()
+        seconds = _instant(fields, self.fold)
+        return timedelta(seconds=seconds, microseconds=self.microsecond).total_seconds()
 
     def isoformat(self, sep: str = "T", timespec: str = "auto") -> Raises[str, ValueError]:
         """The moment as `2026-12-24T05:06:07`, with `sep` between the day and the time, down to
@@ -330,6 +342,8 @@ class datetime(Struct, Copy):
         zone = self.tzinfo
         if zone is not None:
             text += f", tzinfo={zone!r}"
+        if self.fold != 0:
+            text += ", fold=1"
         return text + ")"
 
     def __format__(self, format: str) -> str:
@@ -360,4 +374,7 @@ def _at(timestamp: f64, zone: timezone | None) -> datetime:
     """The moment `timestamp` seconds after 1970 began in UTC on the clock `zone`, or on the
     computer's own."""
     ahead: int | None = None if zone is None else _microseconds(zone)
-    return _with_zone(_shown_at(timestamp, ahead), zone)
+    moment = _with_zone(_shown_at(timestamp, ahead), zone)
+    if zone is None and _second_showing(timestamp):
+        moment.fold = 1
+    return moment

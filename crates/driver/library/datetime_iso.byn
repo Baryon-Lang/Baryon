@@ -6,7 +6,7 @@ The compiler reads this file for `<std>/datetime.byn`; a program cannot import i
 """
 
 from datetime_calendar import (
-    DAY_SECONDS, Fields, SECOND, days_in_month, from_iso_calendar, from_ordinal,
+    Fields, SECOND, days_in_month, from_iso_calendar, from_ordinal,
 )
 
 
@@ -149,7 +149,13 @@ def read_time(letters: list[str]) -> Fields | None:
     of year 1. `None` for a form that is not ISO 8601's; the numbers are not checked."""
     count = len(letters)
     zone = _zone_start(letters)
-    clock = _clock(letters[:zone])
+    end = zone
+    # One space may stand before the distance, `18:30:00 +02:00`, as `git log` writes it, unless
+    # the seconds have a fraction.
+    clocks = letters[:zone]
+    if 0 < zone < count and letters[zone - 1] == " " and "." not in clocks and "," not in clocks:
+        end = zone - 1
+    clock = _clock(letters[:end])
     if clock is None:
         return None
     offset = 0
@@ -164,8 +170,6 @@ def read_time(letters: list[str]) -> Fields | None:
         if far is None:
             return None
         offset = (far.hour * 3600 + far.minute * 60 + far.second) * SECOND + far.microsecond
-        if offset >= DAY_SECONDS * SECOND:
-            return None
         if letters[zone] == "-":
             offset = -offset
     return Fields(

@@ -8,7 +8,9 @@ from datetime_calendar import (
     check_date as _check_date, check_time as _check_time, from_iso_calendar as _from_iso_calendar,
     from_ordinal as _from_ordinal, iso_calendar as _iso_calendar, to_ordinal as _to_ordinal,
 )
-from datetime_clock import now as _now, shown_at as _shown_at
+from datetime_clock import (
+    check_timestamp as _check_timestamp, now as _now, shown_at as _shown_at,
+)
 from datetime_iso import read_date as _read_date, read_time as _read_time
 from datetime_parsing import strptime as _strptime
 from datetime_spans import timedelta
@@ -49,6 +51,12 @@ class date(Struct, Copy):
         """The day it is here, in the computer's own time zone."""
         return date(_shown_at(_now(), None))
 
+    def fromtimestamp(timestamp: f64) -> Raises[date, ValueError]:
+        """The day it was here `timestamp` seconds after 1970 began in UTC, such as the time a file
+        was changed. Raises `ValueError` outside the years 1 to 9999."""
+        _check_timestamp(timestamp)
+        return date(_shown_at(timestamp, None))
+
     def fromordinal(ordinal: int) -> Raises[date, ValueError]:
         """The day numbered `ordinal`, 1 for January 1 of year 1. Raises `ValueError` outside the
         years 1 to 9999."""
@@ -62,12 +70,9 @@ class date(Struct, Copy):
         """The day of `2026-12-24`, `20261224` or `2026-W52-4`. Raises `ValueError` for any other
         text."""
         found = _read_date(date_string)
-        if found is not None:
-            try:
-                return date(found[0], found[1], found[2])
-            except ValueError:
-                pass
-        raise ValueError(f"Invalid isoformat string: {date_string!r}")
+        if found is None:
+            raise ValueError(f"Invalid isoformat string: {date_string!r}")
+        return date(found[0], found[1], found[2])
 
     def fromisocalendar(year: int, week: int, day: int) -> Raises[date, ValueError]:
         """The day of an ISO year, its week and the weekday, 1 for Monday. Raises `ValueError` when
@@ -191,12 +196,14 @@ class time(Struct, Copy):
         """The time of `05:06:07.25`, `050607` or a shorter one, with a `T` before it or not. Raises
         `ValueError` for any other text, one with a distance from UTC included."""
         found = _read_time(list(time_string.removeprefix("T")))
-        if found is not None and not found.aware:
-            try:
-                return time(found.hour % 24, found.minute, found.second, found.microsecond)
-            except ValueError:
-                pass
-        raise ValueError(f"Invalid isoformat string: {time_string!r}")
+        if found is None or found.aware:
+            raise ValueError(f"Invalid isoformat string: {time_string!r}")
+        hour = found.hour
+        if hour == 24:
+            if found.minute != 0 or found.second != 0 or found.microsecond != 0:
+                raise ValueError("minute, second, and microsecond must be 0 when hour is 24")
+            hour = 0
+        return time(hour, found.minute, found.second, found.microsecond)
 
     def strptime(date_string: str, format: str) -> Raises[time, ValueError]:
         """The time of day of text in the form `format`. Raises `ValueError` for text in another

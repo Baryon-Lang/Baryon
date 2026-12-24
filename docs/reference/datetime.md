@@ -66,6 +66,11 @@ aware. Keep moments that are stored or compared between computers in UTC.
 `timestamp()` and `astimezone(tz)` take a naive moment as the computer's own clock's, summer time
 included.
 
+When the clocks are put back, one hour is shown twice. `datetime.fromtimestamp` and `now` mark the
+second time with `fold=1`, as Python does, and `timestamp()` reads the mark, so a moment and back is
+the same moment. `datetime(2026, 11, 1, 1, 30, fold=1)` and `replace(fold=1)` set it; `==` does not
+look at it.
+
 ## Sorting, and dates as keys
 
 A `dict` and `sorted` take numbers, text and tuples of them, not yet a struct. Give them the date's
@@ -91,7 +96,7 @@ def main() -> Raises[None, ValueError]:
 | --- | --- | --- |
 | An aware and a naive moment compared or subtracted raise `TypeError` | It panics; `==` is false, as in Python | A mistake in the program, not in its data |
 | `day + span` outside the years 1 to 9999, and a span past 999,999,999 days, raise `OverflowError` | It panics | As above |
-| A `time` can have a `tzinfo` | It has none, and `time.fromisoformat` refuses a distance from UTC | A time of day with no day has no fixed one |
+| A `time` can have a `tzinfo` and a `fold` | It has neither, and `time.fromisoformat` refuses a distance from UTC | A time of day with no day has no fixed one |
 | `timezone(offset, "CEST")` | The name is always `UTC+02:00` | A clock is only its distance |
 | `isocalendar()` gives a named tuple | A plain tuple of the year, the week and the weekday | Baryon has no named tuples |
 | `moment.astimezone()` takes the computer's own zone | Not built; write the zone | A `datetime` with a zone says which |
