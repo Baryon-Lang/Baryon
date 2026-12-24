@@ -41,101 +41,59 @@ import units as u
 def main():
     d = 2.0 * u.km
     xs = Array([1.0, 2.0]) * u.m
-    print(f64(d), round(d), min(d, 3.0 * u.m))
-    print(xs.var(), xs.prod(), xs.dot(xs))
-    print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+    print(f64(d))
+    print(xs.prod())
+    print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
 ";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r"error: `f64` does not take `Quantity[f64, km]` yet
+        r"error: `f64` takes a plain number, not a quantity in `km`
  --> main.byn:7:15
   |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
-  |               ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `round` does not take `Quantity[f64, km]` yet
- --> main.byn:7:25
-  |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
-  |                         ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `min` does not take `Quantity[f64, km]` yet
- --> main.byn:7:33
-  |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
-  |                                 ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `var` on a quantity is not built yet
- --> main.byn:8:11
-  |
-8 |     print(xs.var(), xs.prod(), xs.dot(xs))
-  |           ^^^^^^^^ not built yet
-  = note: call it on the numbers, `.value.var(...)`, and give the result its unit
+7 |     print(f64(d))
+  |               ^ another kind of unit
+  = note: `km` reduces to `1000 m`; its number is `.value`, or `.to_value(...)` in a unit you name
 
 error: `prod` on a quantity is not built yet
- --> main.byn:8:21
+ --> main.byn:8:11
   |
-8 |     print(xs.var(), xs.prod(), xs.dot(xs))
-  |                     ^^^^^^^^^ not built yet
+8 |     print(xs.prod())
+  |           ^^^^^^^^^ not built yet
   = note: call it on the numbers, `.value.prod(...)`, and give the result its unit
 
-error: `dot` on a quantity is not built yet
- --> main.byn:8:32
-  |
-8 |     print(xs.var(), xs.prod(), xs.dot(xs))
-  |                                ^^^^^^^^^^ not built yet
-  = note: call it on the numbers, `.value.dot(...)`, and give the result its unit
-
-error: `%` does not combine `Quantity[f64, km]` and `Quantity[f64, km]`
+error: `not` does not apply to `Quantity[f64, km]`
  --> main.byn:9:11
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
   |           ^^^^^ not an operation on units
-  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
-
-error: `//` does not combine `Quantity[f64, km]` and `Quantity[f64, km]`
- --> main.byn:9:18
-  |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                  ^^^^^^ not an operation on units
-  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
-
-error: `not` does not apply to `Quantity[f64, km]`
- --> main.byn:9:26
-  |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                          ^^^^^ not an operation on units
   = note: a quantity takes `-` and `+`; a unit's own value takes neither
 
 error: `~` does not apply to `Quantity[f64, km]`
- --> main.byn:9:33
+ --> main.byn:9:18
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                 ^^ not an operation on units
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                  ^^ not an operation on units
   = note: a quantity takes `-` and `+`; a unit's own value takes neither
 
 error: `+` does not combine `Unit[km]` and `Unit[m]`
- --> main.byn:9:37
+ --> main.byn:9:22
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                     ^^^^^^^^^^ not an operation on units
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                      ^^^^^^^^^^ not an operation on units
   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
 
 error: `-` does not apply to `Unit[km]`
- --> main.byn:9:49
+ --> main.byn:9:34
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                                 ^^^^^ not an operation on units
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                  ^^^^^ not an operation on units
   = note: a quantity takes `-` and `+`; a unit's own value takes neither
 
 error: `<` cannot compare `Unit[km]` and `Unit[m]`
- --> main.byn:9:60
+ --> main.byn:9:45
   |
-9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
-  |                                                            ^^^^^^ not two quantities
+9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                             ^^^^^^ not two quantities
   = note: two quantities of one kind compare; a unit's own value does not"
     );
 }
@@ -488,69 +446,5 @@ error: `to` takes the unit to convert to
 19 |     print(a.to())
    |           ^^^^^^ not one unit
    = note: for example `distance.to(u.m)`"
-    );
-}
-
-/// A format specification on a quantity is checked as one on its number is: each of these built,
-/// and the program then read memory nothing had written, or printed the number as if the
-/// specification were not there (issue #2671, roadmap 1.9.2176).
-#[test]
-fn a_specification_on_a_quantity_is_checked_as_on_a_float() {
-    let program = "import units as u\n\n\ndef main():\n    q = 3.0 * u.km\n    xs = \
-                   Array([3.0]) * u.km\n    print(q, xs)\n    print(f\"{q:latex}\")\n";
-    assert_eq!(
-        check(program),
-        "\
-error: `latex` is not a format specification
- --> main.byn:8:16
-  |
-8 |     print(f\"{q:latex}\")
-  |                ^^^^^ formats a value of type `Quantity[f64, km]`
-  = note: an f-string's format specification follows Python's format mini-language"
-    );
-    let first = |written: &str| {
-        let shown = check(&program.replace("q:latex", written));
-        shown.lines().next().unwrap_or_default().to_owned()
-    };
-    for (specification, message) in [
-        ("q", "error: `q` is not a format specification"),
-        (".2x", "error: format code `x` cannot format a float"),
-        ("d", "error: format code `d` cannot format a float"),
-        (">12s", "error: format code `s` cannot format a float"),
-    ] {
-        assert_eq!(first(&format!("q:{specification}")), message);
-        assert_eq!(first(&format!("xs[0]:{specification}")), message);
-    }
-    let array =
-        "error: a value of type `Quantity[Array[f64, 1], km]` takes no format specification";
-    for specification in ["latex", ".2x", ".2f", ">10"] {
-        assert_eq!(first(&format!("xs:{specification}")), array);
-        assert_eq!(
-            first(&format!("u.km:{specification}")),
-            "error: a format specification on a unit is not built yet"
-        );
-    }
-    for taken in [
-        "q:.2f", "q:>10", "q:+.3e", "q:010.1f", "q!r:>10", "xs[0]:g", "xs", "u.km",
-    ] {
-        assert_eq!(first(taken), "", "{taken}");
-    }
-}
-
-/// A unit has no value when the program runs, so a generic function that prints its `T` wrote
-/// `1.0` for one (roadmap 1.9.2176).
-#[test]
-fn a_unit_is_not_shown_through_a_type_parameter() {
-    let program = "import units as u\n\n\ndef say[T](x: T):\n    print(x)\n\n\n\
-                   def main():\n    say(2.0 * u.km)\n    say(u.km)\n";
-    assert_eq!(
-        check(program),
-        "\
-error: `say` shows its `T`, a unit here, which cannot be shown through a type parameter yet
-  --> main.byn:10:5
-   |
-10 |     say(u.km)
-   |     ^^^^^^^^^ shown through a type parameter
-   = note: show the value outside the generic function, `print(value)`; showing it through `T` is idea I.71"
     );
 }

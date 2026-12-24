@@ -9,6 +9,7 @@
 
 use crate::builder::Builder;
 use crate::math::float_constant;
+use crate::unit_text::written;
 use mir::TerminatorKind;
 use mir::{BinaryOperator, Elementwise, Operand, Piece, Place, Projection, Rvalue};
 use syntax::NodeId;
@@ -35,7 +36,7 @@ impl<'db> Builder<'db> {
             TypeKind::Quantity { unit, .. } => (unit, false),
             _ => return None,
         };
-        let text = unit.to_string();
+        let text = written(unit, "", "")?;
         match (alone, text.is_empty()) {
             (true, _) => Some((text, true)),
             (false, true) => None,
@@ -57,7 +58,7 @@ impl<'db> Builder<'db> {
         let TypeKind::Quantity { unit, .. } = inner.kind(self.db) else {
             return None;
         };
-        let name = unit.to_string();
+        let name = written(unit, "", "")?;
         if name.is_empty() {
             return None;
         }
