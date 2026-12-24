@@ -29,6 +29,19 @@ fn the_later_functions_give_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do local contrast, matched histograms, pictures rebuilt from a seed, the shift between two
+/// pictures and the transforms found from points, as `record_analysis_match.py` recorded it.
+#[test]
+fn matching_and_rebuilding_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-match",
+        include_str!("../fixtures/images/analysis_match.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_match.txt"));
+    Ok(())
+}
+
 /// Pictures without a pixel, NaN, infinity and settings that make no sense raise an error, or give
 /// the result the reference names.
 #[test]
@@ -60,12 +73,27 @@ fn mistakes_with_the_later_functions_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that match and rebuild pictures, and those that find transforms.
+#[test]
+fn mistakes_in_matching_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-match-errors",
+        include_str!("../fixtures/images/analysis_match_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_match_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        3,
+        4,
     )
 }

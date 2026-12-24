@@ -55,6 +55,8 @@ Errors are scikit-image's: `ValueError` for a setting or a picture that makes no
 | `rgb2gray(image)` | The brightness of a colour picture, an array with three axes, from 0 to 1 |
 | `img_as_float(image)`, `img_as_ubyte(image)` | Bytes as floats from 0 to 1, and back |
 | `invert(image)` | The negative. Floats also take `signed_float=False`, True for numbers from -1 to 1 |
+| `equalize_adapthist(image, kernel_size=None, clip_limit=0.01, nbins=256)` | The contrast raised in each part of the picture by itself (CLAHE), as floats from 0 to 1. `kernel_size` is the rows and columns of a part, by default an eighth of the picture; a smaller `clip_limit` holds noise back |
+| `match_histograms(image, reference)` | The picture with the brightness of another: floats for a grey picture, bytes for a colour one, each channel by itself |
 | `gray2rgb(image)` | A grey picture as a colour one |
 | `rgb2hsv(image)`, `hsv2rgb(image)` | Red, green and blue as hue, saturation and value, each from 0 to 1, and back |
 
@@ -83,7 +85,6 @@ For floats those that give one level, and `threshold_multiotsu`, also take `nbin
 | `gaussian(image, sigma=1, mode="nearest", cval=0, truncate=4)` | A blur, as floats from 0 to 1 |
 | `sobel`, `scharr`, `prewitt`, each with `axis=None`, and `roberts` | How steep the brightness is at each pixel; with `axis`, the change along it. `axis=0` is scikit-image's `sobel_h` and `axis=1` its `sobel_v` |
 | `canny(image, sigma=1, low_threshold=None, high_threshold=None, mask=None, use_quantiles=False)` | A mask of edges one pixel wide |
-
 | `difference_of_gaussians(image, low_sigma, high_sigma=None, mode="nearest", cval=0, truncate=4)` | The details between two sizes: a blur of `low_sigma` less one of `high_sigma`, by default 1.6 times as wide |
 
 ## Shapes
@@ -97,6 +98,11 @@ is `Image.ellipse` on a picture.
 
 `skeletonize(mask)` thins the objects of a mask to lines one pixel wide, and
 `convex_hull_image(mask)` fills the shape a rubber band round all its pixels takes.
+
+`reconstruction(seed, mask, method="dilation")` spreads the bright parts of `seed` as far as they can
+go under `mask`. `image - reconstruction(image - 0.3, image)` leaves the peaks that stand out by up to
+0.3, on ground that is not even. `method="erosion"` spreads the dark parts instead, down to `mask`, which
+fills holes.
 
 ## Objects
 
@@ -164,6 +170,41 @@ It prints:
 31 44
 23 28
 47 35
+```
+
+## Laying one picture over another
+
+| Function | Gives |
+| --- | --- |
+| `phase_cross_correlation(reference, moving, upsample_factor=1, normalization="phase")` | How many rows and columns to move `moving` by to lie over `reference`, the error left and the phase. An `upsample_factor` of 100 finds the shift to a hundredth of a pixel. Use `normalization=None` for noisy pictures |
+| `estimate_transform(ttype, src, dst)` | The transform that brings the points `src` nearest to `dst`. `ttype` is `"euclidean"`, `"similarity"`, `"affine"` or `"projective"`, which need 2, 2, 3 and 4 points |
+
+Points are a column and then a row, as for the transforms above. `warp` takes the way back, so ask for
+the transform from the picture you want to the picture you have:
+
+```python
+from images.analysis import estimate_transform, phase_cross_correlation, warp
+
+
+def main() -> Raises[None, ValueError]:
+    page: Array[f64, 2] = Array.zeros((60, 80))
+    page[20:30, 30:50] = 1.0
+    moved: Array[f64, 2] = Array.zeros((60, 80))
+    moved[24:34, 27:47] = 1.0
+    shift, error, _ = phase_cross_correlation(page, moved)
+    print(shift, f"{error:.3f}")
+
+    corners = Array([[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]])
+    seen = Array([[30.0, 20.0], [50.0, 20.0], [50.0, 30.0], [30.0, 30.0]])
+    straight = warp(page, estimate_transform("projective", corners, seen), (20, 40))
+    print(straight.shape, f"{straight.mean():.3f}")
+```
+
+It prints:
+
+```text
+[-4.  3.] 1.000
+(20, 40) 0.963
 ```
 
 ## Noise and comparing
@@ -234,12 +275,14 @@ It prints:
 | `from skimage.feature import ...` | `canny`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `find_contours`, `label`, `regionprops` |
 | `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `watershed` |
-| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
-| `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_hist`, `histogram`, `rescale_intensity` |
+| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
+| `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
-| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.registration import ...` | `phase_cross_correlation` |
+| `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
 | `from skimage.restoration import ...` | `denoise_tv_chambolle` |
 | `from skimage import data` | No sample pictures come with Baryon: open your own |
@@ -265,12 +308,20 @@ It prints:
   `structural_similarity` take each channel by itself, as with `channel_axis=-1`.
 - **`resize`, `rotate` and `warp` give floats for bytes** at every `order`; scikit-image keeps bytes
   at `order=0`. `warp` takes a transform, not a function, and an `order` of 0, 1 or 3.
+- **`equalize_adapthist`** takes grey pictures only, and `kernel_size` as two numbers. **`match_histograms`**
+  gives floats for a grey picture of bytes, as scikit-image does.
+- **`phase_cross_correlation`** picks one of the shifts when two fit equally well, not always the one
+  scikit-image picks. It takes no masks, and refuses an `upsample_factor` over 1000.
+- **`estimate_transform`** gives a `ProjectiveTransform` for every `ttype`, and raises `ValueError` for
+  points that leave the transform open, where scikit-image gives an object that says so. The types
+  `"polynomial"` and `"piecewise-affine"` are not there.
+- **`reconstruction`** takes the eight neighbours of a pixel, scikit-image's own default, and no
+  `footprint`.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
   `regionprops`, `mode="subpixel"`, `kind="avg"` of `label2rgb`, `method="lee"` of
-  `skeletonize`, `full=` and `gradient=` of `structural_similarity`, and transforms found from
-  points.
+  `skeletonize`, and `full=` and `gradient=` of `structural_similarity`.
 
 ## Cost
 
@@ -280,4 +331,5 @@ Most functions pass over the picture once or a few times, their rows shared amon
 `threshold_sauvola` cost the same for any window. `skeletonize` runs once
 for each pixel it takes off the thickest object's edge, and `denoise_tv_chambolle` up to
 `max_num_iter` times, over all pixels. `threshold_multiotsu` tries every choice of levels: with 256
-levels, 5 classes are 170 million.
+levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier transforms.
+`match_histograms` sorts pictures of floats, on one core.

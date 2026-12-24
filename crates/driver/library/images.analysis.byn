@@ -27,6 +27,8 @@ This file only names them. The files `images_analysis_...` hold them, with their
 from images_analysis_colors import label2rgb as label2rgb
 from images_analysis_colors import mark_boundaries as mark_boundaries
 from images_analysis_contours import find_contours as find_contours
+from images_analysis_contrast import equalize_adapthist as equalize_adapthist
+from images_analysis_contrast import match_histograms as match_histograms
 from images_analysis_corners import corner_harris as corner_harris
 from images_analysis_corners import corner_peaks as corner_peaks
 from images_analysis_corners import structure_tensor as structure_tensor
@@ -77,8 +79,11 @@ from images_analysis_multilevel import threshold_multiotsu as threshold_multiots
 from images_analysis_noise import denoise_tv_chambolle as denoise_tv_chambolle
 from images_analysis_noise import random_noise as random_noise
 from images_analysis_peaks import peak_local_max as peak_local_max
+from images_analysis_rebuild import reconstruction as reconstruction
 from images_analysis_regions import RegionProperties as RegionProperties
 from images_analysis_regions import regionprops as regionprops
+from images_analysis_registration import estimate_transform as estimate_transform
+from images_analysis_registration import phase_cross_correlation as phase_cross_correlation
 from images_analysis_skeleton import skeletonize as skeletonize
 from images_analysis_thresholds import apply_hysteresis_threshold as apply_hysteresis_threshold
 from images_analysis_thresholds import threshold_isodata as threshold_isodata

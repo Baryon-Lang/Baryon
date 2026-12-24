@@ -847,15 +847,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   array's `var`, `dot` and `clip`. `q.si`, `q.cgs` and `q.decompose()` change the system of units,
   and `f"{q:latex}"` and `unit.to_string("unicode")` write AstroPy's LaTeX and Unicode
   ([reference](docs/reference/quantity-functions.md), roadmap 3.35.1).
-- **scikit-image's tutorials in Baryon.** The new module
-  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
-  73 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
-  peaks, corners, contours, skeletons and `regionprops`, and `resize`, `rotate`, `warp`,
-  `denoise_tv_chambolle` and `structural_similarity`. A guide, [Coming from
-  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
-  4.8.44, 4.8.46 and 4.8.47). The minimum, maximum and grey morphology of `ndimage` over a
-  footprint that is not a square use every core and take several pixels at a time, with the same
-  results.
 - **Interpolators take an array of points**, as in SciPy: `CubicSpline(x, y)(times)`, and so
   `PchipInterpolator`, `Akima1DInterpolator`, `PPoly`, `BSpline`, `splev`, `UnivariateSpline` and
   its relatives, `interp1d`, `RegularGridInterpolator`, `interpn` and `RectBivariateSpline`. Each
@@ -924,6 +915,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
   values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too
   ([Work on every element](docs/reference/text-arrays.md#work-on-every-element), roadmap 3.13.39).
+- **scikit-image's tutorials in Baryon.** The new module
+  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
+  78 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
+  peaks, corners, contours, skeletons and `regionprops`, and `resize`, `rotate`, `warp`,
+  `denoise_tv_chambolle`, `structural_similarity`, `equalize_adapthist`, `match_histograms`,
+  `reconstruction`, `phase_cross_correlation` and `estimate_transform`. A guide, [Coming from
+  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
+  4.8.44, 4.8.46, 4.8.47, 4.8.49 and 4.8.52). The minimum, maximum and grey morphology of `ndimage`
+  over a footprint that is not a square use every core and take several pixels at a time, with the
+  same results.
 
 ### Changed
 
