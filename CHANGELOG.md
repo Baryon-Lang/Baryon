@@ -1608,6 +1608,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A sum of quantities in two units, inside an expression that calls a function, converts its right
   side once: `(heights() + 3.0 * u.km) / second()` multiplied it by 1000 twice
   ([#2800](https://github.com/Baryon-Lang/Baryon/issues/2800), found by Claude, roadmap 1.9.2192).
+- A `WCS` made from a header whose `DATE-OBS` has no seconds, `2026-01-10 03:04`, or is written
+  `10/01/2026` or `10/01/98 03:04`, has its date, as in AstroPy: `w.wcs.mjdobs` was NaN (roadmap
+  4.2.18.43).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
