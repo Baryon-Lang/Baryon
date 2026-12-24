@@ -140,8 +140,34 @@ def text_codes(column: Array[str, 1]) -> Array[i64, 1]:
     Python's `<`, gets a smaller one. A sort by a column of `str` is `ordered` on these
     numbers, so text keys need no sort of their own.
 
-    A merge sort of the positions from the bottom up, then one pass that numbers the
-    distinct texts: `n log n` comparisons of text and three arrays of `n` integers."""
+    A column of names repeats a few texts many times, so the distinct ones are numbered with
+    a dict in one pass and only they are sorted. When they turn out to be more than one row
+    in 32, the pass stops there and every row is sorted, which is then faster."""
+    count = len(column)
+    if count < 256:
+        return sorted_codes(column)
+    numbers: dict[str, i64] = {}
+    firsts: list[i64] = []
+    ids = Array.zeros((count,), dtype=i64)
+    for at in range(count):
+        number = numbers.get(column[at], -1)
+        if number < 0:
+            number = len(firsts)
+            if number >= count // 32:
+                return sorted_codes(column)
+            numbers[column[at].copy()] = number
+            firsts.append(at)
+        ids[at] = number
+    codes = sorted_codes(Array([column[first].copy() for first in firsts]))
+    for at in range(count):
+        ids[at] = codes[ids[at]]
+    return ids
+
+
+def sorted_codes(column: Array[str, 1]) -> Array[i64, 1]:
+    """What `text_codes` gives, by a sort of every row: a merge sort of the positions from
+    the bottom up, then one pass that numbers the distinct texts. `n log n` comparisons of
+    text and three arrays of `n` integers."""
     count = len(column)
     order = Array([at for at in range(count)])
     spare = order.copy()
@@ -153,6 +179,9 @@ def text_codes(column: Array[str, 1]) -> Array[i64, 1]:
             high = min(low + 2 * width, count)
             left = low
             right = middle
+            if width >= 16 and middle < high:
+                if not (column[order[middle]] < column[order[middle - 1]]):
+                    right = high
             for at in range(low, high):
                 from_left = right >= high
                 if left < middle and right < high:
@@ -164,8 +193,7 @@ def text_codes(column: Array[str, 1]) -> Array[i64, 1]:
                     spare[at] = order[right]
                     right += 1
             low = high
-        for at in range(count):
-            order[at] = spare[at]
+        order, spare = spare, order
         width *= 2
     code = 0
     for at in range(count):

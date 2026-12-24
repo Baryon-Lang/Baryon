@@ -842,6 +842,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `pivot` and `pivot_table` are errors that write out the grouping with the same numbers
   ([Turning columns into rows](docs/reference/dataframe-operations.md#turning-columns-into-rows),
   roadmap 3.13.39).
+- `groupby`, `sort_values`, `merge` and `drop_duplicates` by a column of text that repeats, such as
+  names, sort only its distinct texts: for 300,000 rows with 200 names a `mean` by name takes 6 ms,
+  from 53, and a sort by name 28 ms, from 76
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.37).
 
 ### Changed
 
