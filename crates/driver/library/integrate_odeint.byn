@@ -75,6 +75,9 @@ def _begin(
     """The solver, ready to go, and the table of the solution with its first row written."""
     n = len(y0)
     _checked_times(t)
+    mxstep, mxordn, mxords = controls.counts
+    if mxstep < 0 or mxordn < 0 or mxords < 0:
+        raise ValueError("`mxstep`, `mxordn` and `mxords` must not be negative.")
     lower = -1
     upper = 0
     if controls.ml >= 0 or controls.mu >= 0:
@@ -135,7 +138,7 @@ def odeint[S: VectorSpace, *Ts](
     system of n equations costs of the order of n instead of n**3 a step.
 
     A solver that stops early warns with `ODEintWarning` and leaves `nan` in the rows it did not
-    reach. Raises `ValueError` when the times turn round.
+    reach. Raises `ValueError` when the times turn round or a count is negative.
     """
     limits = Array.zeros(0) if tcrit is None else tcrit.copy()
     sizes = (h0, hmax, hmin)

@@ -93,7 +93,7 @@ column `j`.
 
 Everything after `args` is passed by keyword. A solver that stops early, as when `mxstep` is too
 small, warns with `ODEintWarning` in SciPy's words and leaves `nan` in the rows it did not reach.
-Times that turn round raise `ValueError`.
+Times that turn round, and a negative `mxstep`, `mxordn` or `mxords`, raise `ValueError`.
 
 ## How it differs from SciPy
 

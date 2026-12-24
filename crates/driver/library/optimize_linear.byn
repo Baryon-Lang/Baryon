@@ -3,7 +3,7 @@ file: a program imports from `optimize`. The method is in `optimize_simplex.byn`
 found by branch and bound.
 """
 
-from math import ceil, floor, inf, isinf, isnan, nan
+from math import ceil, floor, inf, isfinite, isinf, isnan, nan
 from optimize_simplex import INFEASIBLE, OPTIMAL, Program, Solution, solved
 
 
@@ -105,6 +105,20 @@ def _limits(
     return _spread(bounds[0], size, "bounds"), _spread(bounds[1], size, "bounds")
 
 
+def _check_finite(values: Array[f64, 1], name: str):
+    """Stops the program if a value is NaN or infinite. A comparison with NaN is never true, so the
+    solver would pass over such a limit without a word."""
+    for value in values:
+        assert isfinite(value), f"`{name}` must not contain values inf or nan"
+
+
+def _check_finite(values: Array[f64, 2], name: str):
+    """The same for a matrix."""
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            assert isfinite(values[i, j]), f"`{name}` must not contain values inf or nan"
+
+
 def _rows(
     a: Array[f64, 2] | None, b: Array[f64, 1] | None, n: int, name: str
 ) -> tuple[Array[f64, 2], Array[f64, 1]]:
@@ -114,6 +128,8 @@ def _rows(
         return Array.zeros((0, n)), Array.zeros(0)
     assert a.shape[1] == n, f"`A_{name}` must have a column for each value of `c`"
     assert len(b) == a.shape[0], f"`b_{name}` must have a value for each row of `A_{name}`"
+    _check_finite(a, f"A_{name}")
+    _check_finite(b, f"b_{name}")
     return a.copy(), b.copy()
 
 
@@ -140,7 +156,8 @@ def linprog(
 
     # Panics
 
-    Panics if the shapes do not fit or a matrix comes without its right-hand side.
+    Panics if the shapes do not fit, a matrix comes without its right-hand side, `c`, a matrix or a
+    right-hand side holds an infinity or a NaN, or `bounds` holds a NaN.
 
     # Examples
 
@@ -158,6 +175,7 @@ def linprog(
     ```
     """
     n = len(c)
+    _check_finite(c, "c")
     upper_rows, b_upper = _rows(A_ub, b_ub, n, "ub")
     equal_rows, b_equal = _rows(A_eq, b_eq, n, "eq")
     lower, upper = _limits(bounds, n)
@@ -218,7 +236,8 @@ def milp(
 
     # Panics
 
-    Panics if the shapes do not fit, or an `integrality` is neither 0 nor 1.
+    Panics if the shapes do not fit, an `integrality` is neither 0 nor 1, `c` or the matrix holds an
+    infinity or a NaN, or a limit is a NaN.
 
     # Examples
 
@@ -237,6 +256,7 @@ def milp(
     ```
     """
     n = len(c)
+    _check_finite(c, "c")
     whole = Array.fill(n, 0) if integrality is None else integrality.copy()
     assert len(whole) == n, "`integrality` must have a value for each value of `c`"
     for kind in whole:
@@ -251,6 +271,7 @@ def milp(
     row_upper = Array.zeros(0)
     if constraints is not None:
         assert constraints.A.shape[1] == n, "`A` must have a column for each value of `c`"
+        _check_finite(constraints.A, "A")
         rows = constraints.A.copy()
         row_lower = _spread(constraints.lb, rows.shape[0], "lb")
         row_upper = _spread(constraints.ub, rows.shape[0], "ub")
