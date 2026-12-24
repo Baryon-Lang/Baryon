@@ -1,0 +1,30 @@
+[255, 255, 255] [0, 0, 100]
+[255, 0, 0]
+[1, 2, 3]
+[255, 0, 0] [0, 255, 0] [0, 0, 100]
+[255, 255, 255, 128] [255, 0, 0, 128] [9, 9, 9, 0]
+[1000]
+1.0
+RGB [255, 255, 255] [0, 0, 128]
+cut 0 0 30 28
+'Viol' nothing (0, 7, 64, 38)
+'Viol' nothing (0, 7, 64, 38)
+'' nothing (0, 0, 0, 0)
+' ' nothing (0, 36, 10, 36)
+'\n' nothing (0, 36, 0, 36)
+half [255] 3 8 8 37
+default 4 7 67 20
+default 4 7 67 20
+mode RGB has 3 samples a pixel nothing
+a sample is 0 to 255, not 256 nothing
+unknown color specifier: 'rad' nothing
+bad anchor specified: xx nothing
+anchor must be a 2 character string nothing
+anchor not supported for multiline text nothing
+align must be left, center or right, not justify nothing
+align must be left, center, right or justify, not middle nothing
+stroke_width must be 0 or more, not -1.0 nothing
+text must stay within 1e9 pixels of the corner nothing
+spacing must be finite nothing
+the default font has no 'ő', U+0151: name a font file with Font.truetype nothing
+mode L has 1 samples a pixel nothing

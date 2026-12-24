@@ -2054,6 +2054,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`data, header = fits.getdata(path, header=True)`**, the image and the header of its HDU in one
   line, as in AstroPy. `getheader` read the header apart
   ([page](docs/reference/data-files.md#fits-files), roadmap 4.2.5.10).
+- `image.text((x, y), "Tycho", fill="white", font=font, anchor="mm")` writes on a picture, with
+  Pillow's arguments and anchors, and `font.getbbox(text)` gives the box around such text
+  ([Image text](docs/reference/image-text.md#writing-on-a-picture)).
 
 ### Fixed
 
