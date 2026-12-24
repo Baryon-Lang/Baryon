@@ -325,19 +325,19 @@ def main() -> Raises[None, gui.WindowError | ValueError]:
 "#;
 
 /// What that program prints for what the test does: the chosen row, the zoom, and the column and
-/// row of the picture under the point (216, 108). The canvas is 296 by 212 pixels.
+/// row of the picture under the point (216, 108). The canvas is 296 by 204 pixels.
 const FOLLOWED: &str = "\
-1 0.1480 675.7 459.5
-4 0.1480 675.7 459.5
-5 0.1480 675.7 459.5
-5 0.1480 675.7 459.5
-5 0.1480 675.7 459.5
-5 0.2313 675.7 467.6
-5 0.2313 675.7 467.6
-5 0.2313 675.7 515.7
-5 0.2313 589.2 515.7
-5 0.2313 589.2 515.7
-116.0 8.0 296.0 212.0
+1 0.1480 675.7 486.5
+4 0.1480 675.7 486.5
+5 0.1480 675.7 486.5
+5 0.1480 675.7 486.5
+5 0.1480 675.7 486.5
+5 0.2313 675.7 489.2
+5 0.2313 675.7 489.2
+5 0.2313 675.7 550.3
+5 0.2313 589.2 550.3
+5 0.2313 589.2 550.3
+116.0 8.0 296.0 204.0
 row 5 47.87
 ";
 
@@ -500,7 +500,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     screen.act("key Return key ctrl+z")?;
     screen.act("mousemove 400 400 mousedown 1 mousemove 500 400 mouseup 1")?;
     let places = [(450, 400), (450, 300), (450, 350)];
-    let expected = [[255, 208, 96], [255, 208, 96], [17, 27, 71]];
+    let expected = [[255, 208, 96], [255, 208, 96], [17, 27, 72]];
     let colors = wait_for(&screen, places, expected)?;
     running.kill()?;
     running.wait()?;

@@ -177,7 +177,7 @@ class Ui(Struct):
         changed: Box | None = None, width: f64 = 0.0, height: f64 = 0.0
     ) -> None:
         """Shows the part of `picture` that `view` chooses, in a place `width` by `height` pixels,
-        each 0 for all that is left of the window. The person scrolls and zooms it.
+        each 0 for all that is left of the window but a margin. The person scrolls and zooms it.
 
         For a large picture say what `changed` since the last turn, `gui.Box(x, y, width, height)`
         in its columns and rows, with a width of 0 for nothing. Only that part is read again. Left
@@ -187,10 +187,14 @@ class Ui(Struct):
         which a brush changed 40 by 40 pixels, and 7 to 20 ms when all of it is drawn again, the
         most when a photograph of 24 megapixels is fitted in it.
         """
-        left = self._right + _GAP * self.view.scale if self._beside else self._left
-        top = self._top if self._beside else self._bottom + _GAP * self.view.scale
-        wide = width if width > 0.0 else max(float(self.view.width) - left, 1.0)
-        high = height if height > 0.0 else max(float(self.view.height) - top, 1.0)
+        gap = _GAP * self.view.scale
+        # As `_place` puts it, with the same gap at the window's right and bottom edges.
+        left = self._left
+        if self._beside and self._right > self._left:
+            left = self._right + gap
+        top = self._top if self._beside else self._bottom + gap
+        wide = width if width > 0.0 else max(float(self.view.width) - left - gap, 1.0)
+        high = height if height > 0.0 else max(float(self.view.height) - top - gap, 1.0)
         box = self._place(wide, high)
         if self._hidden:
             # A dialog moved the controls in this turn, so this is not the picture's place.
