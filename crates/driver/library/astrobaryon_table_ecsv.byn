@@ -92,8 +92,3 @@ def ecsv_converted_single(values: InOut[Array[f32, 1]], factors: list[float], co
     if factor != 1.0:
         for row in range(len(values)):
             values[row] = f32(f64(values[row]) * factor)
-
-
-def table_name(text: str) -> str:
-    """A column's name that the program gave in `columns=`, again, for the list of names."""
-    return text.copy()

@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`DataFrame.read_csv(path, columns={"date": "date.utc"})`** reads a column whose name in the file
+  cannot be a field's, such as `date.utc`, `B-V` or `Total (kg)`, into the field named
+  ([Keywords](docs/reference/csv-files.md#keywords), roadmap 3.13.39).
 - A guide page sets [NumPy's and pandas's beginner guides](docs/guide/beginner-guides.md) beside
   Baryon, line by line, with what differs (roadmap 0.8.26).
 - **`DataFrame({"a": [1, 2], "b": "x"})`** takes lists and one value for every row as columns, as
