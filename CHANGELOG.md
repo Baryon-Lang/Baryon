@@ -1764,6 +1764,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`ax.invert_yaxis()` and `ax.invert_xaxis()`** turn a plot's axis around, as magnitudes and right
   ascension are drawn, and `ax.grid` takes `axis`, `color`, `linestyle`, `linewidth` and `alpha`
   ([Turning an axis around](docs/reference/plotting.md#turning-an-axis-around), roadmap 4.2.19.35).
+- Small names of AstroPy that everyday scripts use: `LinearLSQFitter(calc_uncertainties=True)` finds
+  the covariance of a linear fit, `fit_info.param_cov`, and the other least-squares fitters, which
+  always find it, take the argument too; `WCS.footprint_contains(coord)`,
+  `w.proj_plane_pixel_scales()` and `w.proj_plane_pixel_area()`; `max`, `min`, `argmax` and `argmin`
+  of an `Angle`, `Latitude` or `Longitude` that holds many, so `altaz.alt.argmax()` is when a star
+  stands highest; `print(cosmo)` writes AstroPy's text; and `errorbar` takes `alpha=` (roadmap
+  4.2.19.33).
 
 ### Fixed
 

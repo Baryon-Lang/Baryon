@@ -46,8 +46,10 @@ class DogBoxLSQFitter(Struct):
 
     fit_info: TRFFitInfo | None  # what the last fit did, or None before the first
 
-    def __init__(self):
-        """A fitter that has not fitted yet."""
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. `calc_uncertainties` is taken so that a program written
+        for `AstroPy` builds, and changes nothing: every fit finds `fit_info.param_cov`, as
+        `AstroPy`'s does."""
         self.fit_info = None
 
     def __call__[M: Fittable1DModel](
@@ -188,8 +190,10 @@ class LMLSQFitter(Struct):
 
     fit_info: TRFFitInfo | None  # what the last fit did, or None before the first
 
-    def __init__(self):
-        """A fitter that has not fitted yet."""
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. `calc_uncertainties` is taken so that a program written
+        for `AstroPy` builds, and changes nothing: every fit finds `fit_info.param_cov`, as
+        `AstroPy`'s does."""
         self.fit_info = None
 
     def __call__[M: Fittable1DModel](
