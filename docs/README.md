@@ -18,52 +18,54 @@ each as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
    mistake, simulates a mass on a spring and tests it.
-2. [A tour of the language](guide/language-tour.md) covers values, strings and collections,
+2. [Coming from Python](guide/coming-from-python.md) goes through Python's official tutorial,
+   chapters 3 to 10, with each program in Python and in Baryon and what had to change.
+3. [A tour of the language](guide/language-tour.md) covers values, strings and collections,
    structs, enums and unions, generics and traits, who owns a value, errors and modules.
-3. [How strict the compiler is](guide/compiler-checks.md) shows the errors a Python habit meets
+4. [How strict the compiler is](guide/compiler-checks.md) shows the errors a Python habit meets
    first, each message as the compiler prints it with the fix: types, `None`, every path, errors,
    classes and modules, and features not built yet.
-4. [Ownership errors and how to fix them](guide/ownership-rules.md) does the same for moves,
+5. [Ownership errors and how to fix them](guide/ownership-rules.md) does the same for moves,
    read-only parameters, one change at a time, functions as arguments and parallel loops.
-5. [What is checked when a program runs](guide/runtime-checks.md) lists the checks that wait for
+6. [What is checked when a program runs](guide/runtime-checks.md) lists the checks that wait for
    values, index bounds and integer overflow among them, and what a panic prints.
-6. [Arrays and numbers](guide/arrays-and-numbers.md) covers `Array`, parallel and vector loops,
+7. [Arrays and numbers](guide/arrays-and-numbers.md) covers `Array`, parallel and vector loops,
    `math`, exact sums, random numbers, `linalg`, `fft` and `stats`.
-7. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
+8. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
    and lists what NumPy does that Baryon does not do yet, with what to write instead.
-8. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
+9. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
    text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot`.
-9. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
-   Baryon, CSV files and missing values included, and times `DataFrame` against pandas and
-   Polars.
-10. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
+10. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
+    Baryon, CSV files and missing values included, and times `DataFrame` against pandas and
+    Polars.
+11. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
     Baryon, what changes when a program moves from SciPy, and how fast they run.
-11. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
+12. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
     rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
-12. [Astronomy with AstroBaryon](guide/astronomy.md) plans a night's observation, writes times
+13. [Astronomy with AstroBaryon](guide/astronomy.md) plans a night's observation, writes times
     in every scale and turns a redshift into distances, each program beside its AstroPy version.
-13. [Measuring with AstroBaryon](guide/astronomy-measurements.md) finds, centres, measures and
+14. [Measuring with AstroBaryon](guide/astronomy-measurements.md) finds, centres, measures and
     fits the stars in an image, then writes a log's times in other formats and a spectral line
     in other units, each program beside its AstroPy and Photutils version.
-14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
+15. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
     measures every source, measures stars given by their place on the sky, follows a star's
     light outward and fits ellipses to a galaxy, each program beside its Photutils version. To
     bring over a script of your own, [stars](guide/photutils-stars.md) and
     [galaxies](guide/photutils-galaxies.md) take six whole Photutils programs and list what has
     to change.
-15. [Choosing how to measure](guide/astronomy-choices.md) compares the ways to estimate the sky,
+16. [Choosing how to measure](guide/astronomy-choices.md) compares the ways to estimate the sky,
     centre a star, measure its width, match images of different sharpness and group crowded
     stars, each program beside its Photutils version.
-16. [Calibrated frames, crowded stars and spectra](guide/astronomy-calibration.md) turns a raw
+17. [Calibrated frames, crowded stars and spectra](guide/astronomy-calibration.md) turns a raw
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.
-17. [From a raw frame to a catalog](guide/astronomy-survey.md) measures one image from start to
+18. [From a raw frame to a catalog](guide/astronomy-survey.md) measures one image from start to
     finish for an astronomer who knows Photutils: the sky, the sources, the stars and a check of
     the answer, beside the Photutils program that prints the same lines.
-18. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
+19. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
     exposures, matches them, moves each frame onto the first and stacks them.
-16. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
+20. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
     GIMP's menus, what is not here, and brightens the dark part of a picture.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks

@@ -216,6 +216,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
   All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
   ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
+- [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
+  official tutorial: each program in Python and in Baryon, printing the same, and what had to
+  change (roadmap 0.8.27, 1.7.121, #PRLINK).
 - [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
   know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
   against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
