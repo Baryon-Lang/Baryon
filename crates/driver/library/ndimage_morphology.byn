@@ -64,17 +64,16 @@ def _dilated_once(
     rows = input.shape[0]
     columns = input.shape[1]
     row_map = mapping(rows, element.shape[0], origins[0], CONSTANT)
-    column_map = mapping(columns, element.shape[1], origins[1], CONSTANT)
     result = input.copy()
     if rows * columns * element.shape[0] * element.shape[1] < SHARED_STEPS:
         for i in range(rows):
             result[i, :] = _dilated_row(
-                input, element, i, row_map, column_map, mask, border, center,
+                input, element, i, row_map, origins[1], mask, border, center,
             )
     else:
         for i in prange(rows):
             result[i, :] = _dilated_row(
-                input, element, i, row_map, column_map, mask, border, center,
+                input, element, i, row_map, origins[1], mask, border, center,
             )
     for i in range(rows):
         for j in range(columns):
@@ -85,26 +84,36 @@ def _dilated_once(
 
 def _dilated_row(
     input: Array[bool, 2], element: Array[bool, 2], i: int, row_map: Array[int, 2],
-    column_map: Array[int, 2], mask: Array[bool, 2], border: bool, center: bool,
+    origin: int, mask: Array[bool, 2], border: bool, center: bool,
 ) -> Array[bool, 1]:
-    """Row `i` of `_dilated_once`, whose windows read the rows `row_map[i]` and, for pixel `j`,
-    the columns `column_map[j]`."""
-    result = input[i, :].copy()
-    for j in range(input.shape[1]):
+    """Row `i` of `_dilated_once`, whose windows read the rows `row_map[i]`, and the columns from
+    `element.shape[1] // 2 + origin` before the pixel on.
+
+    Each point of the element reads a whole stretch of a row, shifted, so many pixels are worked
+    at once."""
+    columns = input.shape[1]
+    grown: Array[bool, 1] = Array.zeros(columns, dtype=bool)
+    for a in range(element.shape[0]):
+        row = row_map[i, a]
+        for b in range(element.shape[1]):
+            if not element[a, b]:
+                continue
+            shift = b - (element.shape[1] // 2 + origin)
+            # The pixels whose window reads inside the image at this point.
+            first = min(max(0, -shift), columns)
+            last = max(min(columns, columns - shift), first)
+            if row == OUTSIDE:
+                last = first
+            else:
+                for j in range(first, last):
+                    grown[j] = grown[j] | input[row, j + shift]
+            if border:
+                grown[:first] = True
+                grown[last:] = True
+    for j in range(columns):
         if not mask[i, j] or (center and input[i, j]):
-            continue
-        grown = False
-        for a in range(element.shape[0]):
-            for b in range(element.shape[1]):
-                if element[a, b] and not grown:
-                    row = row_map[i, a]
-                    column = column_map[j, b]
-                    if row == OUTSIDE or column == OUTSIDE:
-                        grown = border
-                    else:
-                        grown = input[row, column]
-        result[j] = grown
-    return result
+            grown[j] = input[i, j]
+    return grown
 
 
 def _spread(

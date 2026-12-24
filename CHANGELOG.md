@@ -1550,6 +1550,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
   profiles of such an image 2.9 s instead of 4.6
   ([Layout](docs/reference/arrays.md#layout), roadmap 2.33).
+- `ndimage.binary_dilation`, and the erosion, opening and closing built on it, look at a row of the
+  image at a time: growing a 1024 by 1024 mask twice takes 15 ms on four cores and 17 on one, where
+  it took 17 and 26. Results are the same (roadmap 3.22.10).
 
 ### Fixed
 
