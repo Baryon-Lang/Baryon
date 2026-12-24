@@ -20,6 +20,8 @@ GHOST: Final = -1
 """The corner at infinity."""
 _EDGE: Final = 2.220446049250313e-14
 """How far outside a triangle, as a part of it, counts as on its side: SciPy's 100 roundings."""
+_FAR: Final = 1.0e150
+"""How far out a place is looked for: past about 1e154 the products of two coordinates overflow."""
 
 
 class Mesh(Struct):
@@ -252,8 +254,9 @@ def found_from(mesh: Mesh, x: f64, y: f64, start: int) -> int:
 
 
 def held_by(mesh: Mesh, x: f64, y: f64, start: int) -> int:
-    """`found_from`, but a place outside by no more than rounding is in the triangle beside it."""
-    t = found_from(mesh, x, y, start)
+    """`found_from`, but a place outside by no more than rounding is in the triangle beside it.
+    A place farther out than `_FAR` is looked for at `_FAR`, where it is outside as well."""
+    t = found_from(mesh, min(max(x, -_FAR), _FAR), min(max(y, -_FAR), _FAR), start)
     for k in range(3):
         if mesh.corners[3 * t + k] == GHOST:
             u = mesh.across[3 * t + k]
