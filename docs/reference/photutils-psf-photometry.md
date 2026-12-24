@@ -320,8 +320,8 @@ Photutils 3.1.1 counts it once for each box, which gives errors that are too sma
 
 In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
 keep `min_separation` as small as the field allows. `groups.plot(radius=5.0, ax=ax)` on a
-`SourceGroups` draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
-`label_groups=True` each group's number.
+`SourceGroups` draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and
+with `label_groups=True` each group's number.
 
 `IterativePSFPhotometry(psf_model, fit_shape, finder, aperture_radius=..., ...)` takes the same
 arguments, with `maxiters` passes, 3 unless given, and `sub_shape`, the box each star is subtracted
