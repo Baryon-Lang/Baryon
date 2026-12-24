@@ -36,6 +36,16 @@ def steep(x: Array[f64, 1]) -> f64:
     return exp(-0.01 * x[0]) + (x[1] - 1.0) ** 4
 
 
+def falling(x: Array[f64, 1]) -> f64:
+    """A function without a minimum."""
+    return -x[0] - 2.0 * x[1]
+
+
+def falling_der(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Its gradient."""
+    return Array([-1.0, -2.0])
+
+
 def show_first(x0: Array[f64, 1]):
     """BFGS and conjugate gradients on Rosenbrock's function."""
     a = minimize(rosen, x0)
@@ -109,3 +119,5 @@ def main():
         print(g.nit, g.nfev, g.njev, g.status)
     h = minimize(steep, Array([0.0, 3.0]), gtol=1.0e-3)
     print(h.status, h.x[0] > 100.0)
+    k = minimize(falling, Array([1.0, 1.0]), jac=falling_der, maxiter=20)
+    print(k.nit, k.nfev, k.status)
