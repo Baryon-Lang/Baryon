@@ -7,7 +7,7 @@ photometry with a star's shape built from the image itself, and a crowded field.
 Photutils script to bring over, start with [what has to change](#what-has-to-change).
 
 Every Baryon program builds and runs in CI exactly as shown. The Python program below it prints the
-same lines with AstroPy 8.0.3 and Photutils 3.1.1. Each makes its own image, with noise from the
+same lines with AstroPy 8.0.3 and Photutils 3.2.0. Each makes its own image, with noise from the
 generator that both languages share, so there is nothing to download. To read your own image, start
 from [FITS files](../reference/fits-headers.md). To learn the steps one by one, read
 [Photometry with Photutils-Baryon](astronomy-photometry.md) first.

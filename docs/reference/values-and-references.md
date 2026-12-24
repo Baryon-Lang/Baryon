@@ -110,6 +110,9 @@ or `print`, moves nothing: it lends whichever branch runs, in place. A branch ma
 a part of one, or a part of a new value, which is dropped when the statement ends:
 
 ```python
+import sys
+
+
 def longest(first: str, second: str) -> int:
     print(first if len(first) > len(second) else second)
     print(first, second)            # both are still there
