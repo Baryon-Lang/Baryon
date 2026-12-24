@@ -123,7 +123,11 @@ nothing a user sees, so it would compete with release work for no benefit to the
 
 ## Amendment of 2026-12-23: a function the compiler has never known
 
-Status of this amendment: Proposed.
+Status of this amendment: Accepted, settled by the coordinator as internal to the library, on two
+conditions. A program that writes `@builtin` gets an error, which
+`crates/driver/tests/builtin_functions.rs` checks. And because a declaration that does not match its
+function would break memory safety without a word, `crates/driver/tests/builtin_signatures.rs`
+compares the types of every declaration with the runtime's.
 
 The record above moves functions the compiler already has a built-in call for. The `window` module
 (roadmap 4.6.6) needs functions of the runtime that no part of the compiler knows, and one built-in
@@ -143,5 +147,5 @@ function without a built-in call of its own is an ordinary call:
 The runtime's functions of an existing built-in call, points 5 and 6 above, are not moved by this
 amendment. They stay as they are until each is moved with its tests.
 
-This gives library files a wider door to the runtime, so the review of a `@builtin` declaration
-compares it with the Rust function: a wrong type there is memory unsafety that no check finds.
+This gives library files a wider door to the runtime. The compiler takes a declaration at its word,
+so a wrong type there is memory unsafety that only the test above finds.
