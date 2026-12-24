@@ -133,6 +133,10 @@ const WRITTEN_ZEROS: usize = 4096;
 /// # Errors
 ///
 /// [`Failure::OutOfMemory`] when the system allocator returns null.
+#[allow(
+    clippy::inline_always,
+    reason = "a call of its own made a loop of small arrays 6% slower (roadmap 2.54)"
+)]
 #[inline(always)]
 pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
