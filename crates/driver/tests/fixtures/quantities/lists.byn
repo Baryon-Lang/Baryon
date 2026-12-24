@@ -1,0 +1,44 @@
+import units as u
+from math import nan
+
+
+def total(q: Quantity[Array[f64, 1], u.m]) -> Quantity[u.m]:
+    return q.sum()
+
+
+def fails(n: int) -> Raises[f64, ValueError]:
+    if n > 1:
+        raise ValueError("too many")
+    return 0.5
+
+
+def made(n: int) -> Raises[Quantity[Array[f64, 1], u.km], ValueError]:
+    return [fails(0), fails(n), 3] * u.km
+
+
+def rows(n: int) -> list[list[int]]:
+    return [[i * j for j in range(n)] for i in range(2)]
+
+
+def main() -> Raises[None, ValueError]:
+    x: Quantity[Array[f64, 1], u.rad] = [180, 90] * u.deg
+    print(x, total([1, 2] * u.km), total([1.5] * u.cm * 2.0))
+    print(made(1))
+    try:
+        print(made(2))
+    except ValueError as e:
+        print(e)
+    print(rows(3) * u.s, [1, nan] * u.m)
+    a: f32 = 0.5
+    s = [a, a] * u.m
+    print(s)
+    big = ([i for i in range(5)] * u.m, [[1, 2]] * u.m)
+    print(big[0], big[1])
+    parts = [[1, 2] * u.m, [3, 4] * u.m]
+    for p in parts:
+        print(p[1], p.shape)
+    small: list[i32] = [1, 2]
+    print(small * u.m, small, ([1, 2] * u.m)[0], ([1, 2] * u.m > 1.5 * u.m))
+    while total([1, 2] * u.m) > 5.0 * u.m:
+        break
+    print([1, 2] * u.m if a > 0.1 else [3, 4] * u.m)

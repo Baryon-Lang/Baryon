@@ -14,9 +14,9 @@ from astrobaryon.coordinates import (
 def main() -> Raises[None, ValueError | IndexError]:
     betelgeuse = SkyCoord(ra=88.7929 * u.deg, dec=7.4071 * u.deg, distance=168.0 * u.pc)
     stars = SkyCoord(
-        ra=Array([78.6345, 81.2828, 83.0017, 84.0534]) * u.deg,
-        dec=Array([-8.2016, 6.3497, -0.2991, -1.2019]) * u.deg,
-        distance=Array([264.0, 77.0, 380.0, 606.0]) * u.pc,
+        ra=[78.6345, 81.2828, 83.0017, 84.0534] * u.deg,
+        dec=[-8.2016, 6.3497, -0.2991, -1.2019] * u.deg,
+        distance=[264.0, 77.0, 380.0, 606.0] * u.pc,
     )
     print(betelgeuse.get_constellation(), get_constellation(stars, short_name=True))
 
