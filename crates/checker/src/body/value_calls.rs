@@ -2,14 +2,33 @@
 //! function (decision 0026), and a struct with `__call__` (decision 0058), whether the value is
 //! a name, a field or the result of another call. A `T | None` called is reported as a value
 //! that may be `None`, and anything else called is an error that names the expression and its
-//! type.
+//! type. A call of an attribute that names no function goes to a method from here.
 
 use super::calls::Arguments;
 use super::{Body, relations};
+use crate::passing::one_way;
 use syntax::NodeId;
 use types::{Callee, Mode, Parameter, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// The call of an attribute that names no item, `function`: a class method of `fits`, a
+    /// reduction of a grouping, work on a column of text, or else a method of the value before the
+    /// dot.
+    pub(super) fn attribute_call(
+        &mut self,
+        node: NodeId,
+        function: NodeId,
+        arguments: &Arguments,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        if let Some(table) = self.fits_from_columns(node, function, arguments) {
+            return table;
+        }
+        let grouped = self.grouped_call(node, function, arguments);
+        let known = grouped.or_else(|| self.text_column_call(node, function, arguments));
+        known.unwrap_or_else(|| self.method_call(node, function, arguments, expected))
+    }
+
     /// A call to a value, such as a `Callable` parameter or a struct with `__call__`. `node` is
     /// the call and `function` the expression called.
     pub(super) fn call_value(
@@ -23,6 +42,7 @@ impl<'db> Body<'db> {
             item,
             type_arguments,
             callable,
+            ..
         } = ty.kind(self.db)
         {
             let defaults = relations::defaulted(self.db, (*item, type_arguments, *callable));
@@ -42,6 +62,11 @@ impl<'db> Body<'db> {
                 for (parameter, default) in signature.parameters.iter_mut().zip(defaults) {
                     parameter.default = default;
                 }
+                // Those after `*` keep their defaults, since a value's arguments have no names.
+                let by_name = one_way(self.db, *item).count_by_name();
+                signature
+                    .parameters
+                    .truncate(signature.parameters.len().saturating_sub(by_name));
                 return self.check_call(node, callee, &signature, None, Callee::Value, arguments);
             }
             return self.call_value((node, function), callee, *callable, arguments);

@@ -25,7 +25,8 @@ Every line prints what AstroPy 8.0.3 prints. The module may also be imported as
 ## What it holds
 
 - **4,322 names for 1,763 units**, everything `astropy.units` names except the units listed
-  under [Not in the table](#not-in-the-table).
+  under [Not in the table](#not-in-the-table). [The names of AstroPy's units](astrobaryon-units-names.md)
+  has each of them, with the prefixes it takes.
 - **AstroPy's irreducible units**, from which every other unit is made: `m`, `kg`, `s`, `A`,
   `K`, `mol`, `cd`, `rad`, `bit`, `ct`, `ph`, `electron`, `pix`, `vox`, `chan`, `bin`, `beam`,
   `adu`, `DN`, `mgy`, `Sun`, `deg_C` and `dex`.
@@ -249,8 +250,10 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.Quantity[u.km]` in an annotation | `Quantity[u.km]`: the compiler provides `Quantity` while the library cannot re-export it |
 | `u.def_unit("furlong", 201.168 * u.m)` | `def_unit("furlong", 201.168 * u.m)`, at module level, as `Quantity` |
 | `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
+| `Angle(1.0, u.deg)`, `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | A unit is given to the `unit` of these classes; a function of your own takes a quantity |
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
-| `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
+| `q.si`, `q.cgs`, `q.decompose()`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
+| `np.sin(30 * u.deg)`, `np.exp(-h * nu / (k_B * T))`, `np.sqrt(area)` | `math.sin(30 * u.deg)` and so on, for one value or an array |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
 | `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |

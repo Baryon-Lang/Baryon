@@ -114,72 +114,72 @@ const BAD_INPUT: [(&str, &str); 14] = [
     (
         "print(splrep(Array([0.0, 2.0, 1.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]))[2])",
         "panic: assertion failed: Error on input data\n  \
-         --> <std>/interpolate_splrep.byn:91:5\n",
+         --> <std>/interpolate_splrep.byn:92:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), s=-1.0)[2])",
         "panic: assertion failed: Error on input data\n  \
-         --> <std>/interpolate_splrep.byn:91:5\n",
+         --> <std>/interpolate_splrep.byn:92:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), xb=0.5)[2])",
         "panic: assertion failed: Error on input data\n  \
-         --> <std>/interpolate_splrep.byn:91:5\n",
+         --> <std>/interpolate_splrep.byn:92:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0, 2.0, 1.0]), t=Array([0.5, 0.6]))[2])",
         "panic: assertion failed: An error occurred\n  \
-         --> <std>/interpolate_splrep.byn:92:5\n",
+         --> <std>/interpolate_splrep.byn:93:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), task=-1)[2])",
         "panic: assertion failed: Knots must be given for task=-1\n  \
-         --> <std>/interpolate_splrep.byn:87:5\n",
+         --> <std>/interpolate_splrep.byn:88:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), task=1)[2])",
         "panic: assertion failed: splrep's task=1 is not built yet\n  \
-         --> <std>/interpolate_splrep.byn:75:5\n",
+         --> <std>/interpolate_splrep.byn:76:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), task=1, t=Array([2.0, 3.0]))[2])",
         "panic: assertion failed: splrep's task=1 is not built yet\n  \
-         --> <std>/interpolate_splrep.byn:75:5\n",
+         --> <std>/interpolate_splrep.byn:76:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), k=6)[2])",
         "panic: assertion failed: Given degree of the spline (k=6) is not supported. (1<=k<=5)\n  \
-         --> <std>/interpolate_splrep.byn:66:5\n",
+         --> <std>/interpolate_splrep.byn:67:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]))[2])",
         "panic: assertion failed: m > k must hold\n  \
-         --> <std>/interpolate_splrep.byn:67:5\n",
+         --> <std>/interpolate_splrep.byn:68:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]))[2])",
         "panic: assertion failed: Lengths of the first three arguments (x,y,w) must be equal\n  \
-         --> <std>/interpolate_splrep.byn:65:5\n",
+         --> <std>/interpolate_splrep.byn:66:5\n",
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), Array([1.0, 1.0, 1.0, 1.0, 1.0]))[2])",
         "panic: assertion failed: len(w)=5 is not equal to m=6\n  \
-         --> <std>/interpolate_splrep.byn:64:5\n",
+         --> <std>/interpolate_splrep.byn:65:5\n",
     ),
     (
         "print(splev(1.0, splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0])), 4))",
         "panic: assertion failed: 0<=der=4<=k=3 must hold\n  \
-         --> <std>/interpolate_splrep.byn:127:5\n",
+         --> <std>/interpolate_splrep.byn:192:5\n",
     ),
     (
         "print(splev(1.0, splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0])), 0, 4))",
         "panic: assertion failed: ext = 4 not in (0, 1, 2, 3) \n  \
-         --> <std>/interpolate_splrep.byn:128:5\n",
+         --> <std>/interpolate_splrep.byn:193:5\n",
     ),
     (
         "print(splev(7.0, splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0])), 0, 2))",
         "panic: assertion failed: Found x value not in the domain\n  \
-         --> <std>/interpolate_splrep.byn:137:9\n",
+         --> <std>/interpolate_splrep.byn:216:9\n",
     ),
 ];
 

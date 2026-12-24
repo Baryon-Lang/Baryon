@@ -1,0 +1,482 @@
+"""The parts of the `random` module written in Baryon: `default_rng`, which gives NumPy's random
+numbers for a seed (roadmap 1.14.31; decision 0028, amendment of 2026-12-24).
+
+    from random import default_rng
+
+    rng = default_rng(42)
+    noise = rng.normal(0.0, 2.5, size=(512, 512))
+    counts = rng.poisson(8.0, size=1000)
+
+The same seed and the same calls in the same order give the numbers of NumPy 2.5.5's
+`numpy.random.default_rng`, as arrays of one to three dimensions or one at a time. The
+reference is `docs/reference/random-numbers.md`.
+
+`Philox`, the other generator of the module, is built into the compiler and gives each chunk of a
+`prange` loop a stream of its own.
+"""
+
+from random_checks import check_mean, check_not_negative, check_range, integer_ends
+from random_choice import mixed, permuted, picked
+from random_exponential import Exponential, exponential_tables
+from random_normal import Normal, normal_tables
+from random_poisson import Poisson
+from random_seed import fresh, words
+from random_stream import Stream, stream
+
+
+def default_rng(seed: int | None) -> Raises[Generator, ValueError]:
+    """A generator for `seed`, 0 or more, which draws what NumPy's `default_rng(seed)` draws, or,
+    for `None`, one with a seed from the operating system. Raises `ValueError` for a negative
+    seed."""
+    if seed is None:
+        return default_rng()
+    return default_rng([seed])
+
+
+def default_rng(seed: list[int]) -> Raises[Generator, ValueError]:
+    """A generator for a seed of several numbers, each 0 or more, as NumPy's `default_rng` takes
+    a list: `default_rng([run, chip])`. A seed too large for an `int` is the list of its 32-bit
+    words, the lowest first."""
+    return Generator(stream(words(seed)), normal_tables(), exponential_tables())
+
+
+def default_rng() -> Generator:
+    """A generator with a seed from the operating system, so each run draws other numbers."""
+    return Generator(stream(fresh()), normal_tables(), exponential_tables())
+
+
+class Law(Enum):
+    """The distributions an array of `f64`s is filled from."""
+
+    UNIFORM = 0
+    NORMAL = 1
+    EXPONENTIAL = 2
+
+
+class Generator(Struct):
+    """A source of random numbers, as `default_rng` makes one. Each draw changes it, so it is a
+    variable or an `InOut` parameter, and it moves, never copies: two copies would draw the same
+    numbers.
+
+    A method with two numbers before `size` is defined twice for each shape: once for calls that
+    give both by position, whose names start with `_`, as no call uses them, and once for calls
+    that leave one out or name it."""
+
+    _stream: Stream  # the random bits
+    _normal: Normal  # the tables of the normal distribution
+    _exponential: Exponential  # and of the exponential one
+
+    def _fill(self: InOut[Self], row: InOut[Array[f64, 1]], law: Law, start: f64, scale: f64):
+        """Fills `row` with `start + scale * x`, for draws `x` of the standard `law`."""
+        match law:
+            case Law.UNIFORM:
+                for k in range(len(row)):
+                    row[k] = start + scale * self._stream.uniform()
+            case Law.NORMAL:
+                for k in range(len(row)):
+                    row[k] = start + scale * self._normal.draw(self._stream)
+            case Law.EXPONENTIAL:
+                for k in range(len(row)):
+                    row[k] = start + scale * self._exponential.draw(self._stream)
+
+    def _drawn(self: InOut[Self], size: int, law: Law, start: f64, scale: f64) -> Array[f64, 1]:
+        """`size` numbers from `law`."""
+        out = Array.zeros(size)
+        self._fill(out, law, start, scale)
+        return out
+
+    def _drawn(
+        self: InOut[Self], size: tuple[int, int], law: Law, start: f64, scale: f64
+    ) -> Array[f64, 2]:
+        """A grid of numbers from `law`, row by row."""
+        out = Array.zeros(size)
+        for i in range(size[0]):
+            self._fill(out[i, :], law, start, scale)
+        return out
+
+    def _drawn(
+        self: InOut[Self], size: tuple[int, int, int], law: Law, start: f64, scale: f64
+    ) -> Array[f64, 3]:
+        """A cube of numbers from `law`, its last axis first."""
+        out = Array.zeros(size)
+        for i in range(size[0]):
+            for j in range(size[1]):
+                self._fill(out[i, j, :], law, start, scale)
+        return out
+
+    def random(self: InOut[Self]) -> f64:
+        """The next number from 0 up to 1, a whole multiple of 2^-53."""
+        return self._stream.uniform()
+
+    def random(self: InOut[Self], size: int) -> Array[f64, 1]:
+        """`size` of them, as an array."""
+        return self._drawn(size, Law.UNIFORM, 0.0, 1.0)
+
+    def random(self: InOut[Self], size: tuple[int, int]) -> Array[f64, 2]:
+        """A grid of them, `size` rows and columns."""
+        return self._drawn(size, Law.UNIFORM, 0.0, 1.0)
+
+    def random(self: InOut[Self], size: tuple[int, int, int]) -> Array[f64, 3]:
+        """A cube of them, of shape `size`."""
+        return self._drawn(size, Law.UNIFORM, 0.0, 1.0)
+
+    def standard_normal(self: InOut[Self]) -> f64:
+        """The next number of the normal distribution of mean 0 and standard deviation 1."""
+        return self._normal.draw(self._stream)
+
+    def standard_normal(self: InOut[Self], size: int) -> Array[f64, 1]:
+        """`size` of them, as an array."""
+        return self._drawn(size, Law.NORMAL, 0.0, 1.0)
+
+    def standard_normal(self: InOut[Self], size: tuple[int, int]) -> Array[f64, 2]:
+        """A grid of them, `size` rows and columns."""
+        return self._drawn(size, Law.NORMAL, 0.0, 1.0)
+
+    def standard_normal(self: InOut[Self], size: tuple[int, int, int]) -> Array[f64, 3]:
+        """A cube of them, of shape `size`."""
+        return self._drawn(size, Law.NORMAL, 0.0, 1.0)
+
+    def standard_exponential(self: InOut[Self]) -> f64:
+        """The next number of the exponential distribution of mean 1."""
+        return self._exponential.draw(self._stream)
+
+    def standard_exponential(self: InOut[Self], size: int) -> Array[f64, 1]:
+        """`size` of them, as an array."""
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, 1.0)
+
+    def standard_exponential(self: InOut[Self], size: tuple[int, int]) -> Array[f64, 2]:
+        """A grid of them, `size` rows and columns."""
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, 1.0)
+
+    def standard_exponential(self: InOut[Self], size: tuple[int, int, int]) -> Array[f64, 3]:
+        """A cube of them, of shape `size`."""
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, 1.0)
+
+    def uniform(self: InOut[Self], low: f64 = 0.0, high: f64 = 1.0) -> Raises[f64, ValueError]:
+        """The next number from `low` up to `high`. Raises `ValueError` where `high` is below
+        `low` or their distance is not finite."""
+        check_range(low, high)
+        return low + (high - low) * self._stream.uniform()
+
+    def uniform(
+        self: InOut[Self], _low: f64, _high: f64, /, size: int
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`size` of them, as an array."""
+        check_range(_low, _high)
+        return self._drawn(size, Law.UNIFORM, _low, _high - _low)
+
+    def uniform(
+        self: InOut[Self], low: f64 = 0.0, *, size: int, high: f64 = 1.0
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`size` of them, as an array."""
+        check_range(low, high)
+        return self._drawn(size, Law.UNIFORM, low, high - low)
+
+    def uniform(
+        self: InOut[Self], _low: f64, _high: f64, /, size: tuple[int, int]
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        check_range(_low, _high)
+        return self._drawn(size, Law.UNIFORM, _low, _high - _low)
+
+    def uniform(
+        self: InOut[Self], low: f64 = 0.0, *, size: tuple[int, int], high: f64 = 1.0
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        check_range(low, high)
+        return self._drawn(size, Law.UNIFORM, low, high - low)
+
+    def uniform(
+        self: InOut[Self], _low: f64, _high: f64, /, size: tuple[int, int, int]
+    ) -> Raises[Array[f64, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        check_range(_low, _high)
+        return self._drawn(size, Law.UNIFORM, _low, _high - _low)
+
+    def uniform(
+        self: InOut[Self], low: f64 = 0.0, *, size: tuple[int, int, int], high: f64 = 1.0
+    ) -> Raises[Array[f64, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        check_range(low, high)
+        return self._drawn(size, Law.UNIFORM, low, high - low)
+
+    def normal(self: InOut[Self], loc: f64 = 0.0, scale: f64 = 1.0) -> Raises[f64, ValueError]:
+        """The next number of the normal distribution of mean `loc` and standard deviation `scale`.
+        Raises `ValueError` for a negative `scale`."""
+        check_not_negative(scale, "scale")
+        return loc + scale * self._normal.draw(self._stream)
+
+    def normal(
+        self: InOut[Self], _loc: f64, _scale: f64, /, size: int
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`size` of them, as an array."""
+        check_not_negative(_scale, "scale")
+        return self._drawn(size, Law.NORMAL, _loc, _scale)
+
+    def normal(
+        self: InOut[Self], loc: f64 = 0.0, *, size: int, scale: f64 = 1.0
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`size` of them, as an array."""
+        check_not_negative(scale, "scale")
+        return self._drawn(size, Law.NORMAL, loc, scale)
+
+    def normal(
+        self: InOut[Self], _loc: f64, _scale: f64, /, size: tuple[int, int]
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        check_not_negative(_scale, "scale")
+        return self._drawn(size, Law.NORMAL, _loc, _scale)
+
+    def normal(
+        self: InOut[Self], loc: f64 = 0.0, *, size: tuple[int, int], scale: f64 = 1.0
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        check_not_negative(scale, "scale")
+        return self._drawn(size, Law.NORMAL, loc, scale)
+
+    def normal(
+        self: InOut[Self], _loc: f64, _scale: f64, /, size: tuple[int, int, int]
+    ) -> Raises[Array[f64, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        check_not_negative(_scale, "scale")
+        return self._drawn(size, Law.NORMAL, _loc, _scale)
+
+    def normal(
+        self: InOut[Self], loc: f64 = 0.0, *, size: tuple[int, int, int], scale: f64 = 1.0
+    ) -> Raises[Array[f64, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        check_not_negative(scale, "scale")
+        return self._drawn(size, Law.NORMAL, loc, scale)
+
+    def exponential(self: InOut[Self], scale: f64 = 1.0) -> Raises[f64, ValueError]:
+        """The next number of the exponential distribution of mean `scale`. Raises `ValueError`
+        for a negative `scale`."""
+        check_not_negative(scale, "scale")
+        return scale * self._exponential.draw(self._stream)
+
+    def exponential(self: InOut[Self], scale: f64, size: int) -> Raises[Array[f64, 1], ValueError]:
+        """`size` of them, as an array."""
+        check_not_negative(scale, "scale")
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, scale)
+
+    def exponential(self: InOut[Self], *, size: int) -> Array[f64, 1]:
+        """`size` of them, as an array."""
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, 1.0)
+
+    def exponential(
+        self: InOut[Self], scale: f64, size: tuple[int, int]
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        check_not_negative(scale, "scale")
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, scale)
+
+    def exponential(self: InOut[Self], *, size: tuple[int, int]) -> Array[f64, 2]:
+        """A grid of them, `size` rows and columns."""
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, 1.0)
+
+    def exponential(
+        self: InOut[Self], scale: f64, size: tuple[int, int, int]
+    ) -> Raises[Array[f64, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        check_not_negative(scale, "scale")
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, scale)
+
+    def exponential(self: InOut[Self], *, size: tuple[int, int, int]) -> Array[f64, 3]:
+        """A cube of them, of shape `size`."""
+        return self._drawn(size, Law.EXPONENTIAL, 0.0, 1.0)
+
+    def poisson(self: InOut[Self], lam: f64 = 1.0) -> Raises[int, ValueError]:
+        """The next number of the Poisson distribution of mean `lam`: how many events come where
+        `lam` come on average. Raises `ValueError` for a mean below 0, NaN or past 9.2e18."""
+        check_mean(lam)
+        return Poisson(lam).draw(self._stream)
+
+    def poisson(self: InOut[Self], lam: f64, size: int) -> Raises[Array[int, 1], ValueError]:
+        """`size` of them, as an array."""
+        check_mean(lam)
+        out = Array.zeros(size, int)
+        self._fill_poisson(out, lam)
+        return out
+
+    def poisson(self: InOut[Self], *, size: int) -> Raises[Array[int, 1], ValueError]:
+        """`size` of them, as an array."""
+        return self.poisson(1.0, size)
+
+    def poisson(
+        self: InOut[Self], lam: f64, size: tuple[int, int]
+    ) -> Raises[Array[int, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        check_mean(lam)
+        out = Array.zeros(size, int)
+        for i in range(size[0]):
+            self._fill_poisson(out[i, :], lam)
+        return out
+
+    def poisson(self: InOut[Self], *, size: tuple[int, int]) -> Raises[Array[int, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        return self.poisson(1.0, size)
+
+    def poisson(
+        self: InOut[Self], lam: f64, size: tuple[int, int, int]
+    ) -> Raises[Array[int, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        check_mean(lam)
+        out = Array.zeros(size, int)
+        for i in range(size[0]):
+            for j in range(size[1]):
+                self._fill_poisson(out[i, j, :], lam)
+        return out
+
+    def poisson(
+        self: InOut[Self], *, size: tuple[int, int, int]
+    ) -> Raises[Array[int, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        return self.poisson(1.0, size)
+
+    def poisson(self: InOut[Self], lam: Array[f64, 1]) -> Raises[Array[int, 1], ValueError]:
+        """One number for each mean in `lam`, in its order."""
+        out = Array.zeros(len(lam), int)
+        for k in range(len(lam)):
+            check_mean(lam[k], "contains NaNs")
+        for k in range(len(lam)):
+            out[k] = Poisson(lam[k]).draw(self._stream)
+        return out
+
+    def poisson(self: InOut[Self], lam: Array[f64, 2]) -> Raises[Array[int, 2], ValueError]:
+        """One number for each mean in the image `lam`, row by row: photon counts from the counts
+        expected."""
+        out = Array.zeros((lam.shape[0], lam.shape[1]), int)
+        for i in range(lam.shape[0]):
+            for j in range(lam.shape[1]):
+                check_mean(lam[i, j], "contains NaNs")
+        for i in range(lam.shape[0]):
+            for j in range(lam.shape[1]):
+                out[i, j] = Poisson(lam[i, j]).draw(self._stream)
+        return out
+
+    def _fill_poisson(self: InOut[Self], row: InOut[Array[int, 1]], lam: f64):
+        """Fills `row` with Poisson numbers of mean `lam`."""
+        law = Poisson(lam)
+        for k in range(len(row)):
+            row[k] = law.draw(self._stream)
+
+    def _fill_integers(self: InOut[Self], row: InOut[Array[int, 1]], ends: tuple[int, int]):
+        """Fills `row` with whole numbers between `ends`, both included."""
+        for k in range(len(row)):
+            row[k] = self._stream.between(ends[0], ends[1])
+
+    def integers(
+        self: InOut[Self], low: int, high: int | None = None, *, endpoint: bool = False
+    ) -> Raises[int, ValueError]:
+        """The next whole number from `low` up to but not `high`, or from 0 up to but not `low`
+        where `high` is left out; with `endpoint`, the upper end may come too. Raises
+        `ValueError` where no number lies between."""
+        ends = integer_ends(low, high, endpoint)
+        return self._stream.between(ends[0], ends[1])
+
+    def integers(
+        self: InOut[Self], _low: int, _high: int, /, size: int, *, endpoint: bool = False
+    ) -> Raises[Array[int, 1], ValueError]:
+        """`size` of them, as an array."""
+        ends = integer_ends(_low, _high, endpoint)
+        out = Array.zeros(size, int)
+        self._fill_integers(out, ends)
+        return out
+
+    def integers(
+        self: InOut[Self], low: int, *, size: int, high: int | None = None, endpoint: bool = False
+    ) -> Raises[Array[int, 1], ValueError]:
+        """`size` of them, as an array."""
+        ends = integer_ends(low, high, endpoint)
+        out = Array.zeros(size, int)
+        self._fill_integers(out, ends)
+        return out
+
+    def integers(
+        self: InOut[Self], _low: int, _high: int, /, size: tuple[int, int], *,
+        endpoint: bool = False
+    ) -> Raises[Array[int, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        ends = integer_ends(_low, _high, endpoint)
+        out = Array.zeros(size, int)
+        for i in range(size[0]):
+            self._fill_integers(out[i, :], ends)
+        return out
+
+    def integers(
+        self: InOut[Self], low: int, *, size: tuple[int, int], high: int | None = None,
+        endpoint: bool = False
+    ) -> Raises[Array[int, 2], ValueError]:
+        """A grid of them, `size` rows and columns."""
+        ends = integer_ends(low, high, endpoint)
+        out = Array.zeros(size, int)
+        for i in range(size[0]):
+            self._fill_integers(out[i, :], ends)
+        return out
+
+    def integers(
+        self: InOut[Self], _low: int, _high: int, /, size: tuple[int, int, int], *,
+        endpoint: bool = False
+    ) -> Raises[Array[int, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        ends = integer_ends(_low, _high, endpoint)
+        out = Array.zeros(size, int)
+        for i in range(size[0]):
+            for j in range(size[1]):
+                self._fill_integers(out[i, j, :], ends)
+        return out
+
+    def integers(
+        self: InOut[Self], low: int, *, size: tuple[int, int, int], high: int | None = None,
+        endpoint: bool = False
+    ) -> Raises[Array[int, 3], ValueError]:
+        """A cube of them, of shape `size`."""
+        ends = integer_ends(low, high, endpoint)
+        out = Array.zeros(size, int)
+        for i in range(size[0]):
+            for j in range(size[1]):
+                self._fill_integers(out[i, j, :], ends)
+        return out
+
+    def permutation(self: InOut[Self], x: int) -> Array[int, 1]:
+        """The numbers from 0 to `x - 1` in a random order."""
+        return permuted(self._stream, x)
+
+    def permutation[T: Copy](self: InOut[Self], x: Array[T, 1]) -> Array[T, 1]:
+        """The elements of `x` in a random order, as a new array."""
+        return _taken(x, permuted(self._stream, len(x)))
+
+    def shuffle[T: Copy](self: InOut[Self], x: InOut[Array[T, 1]]):
+        """Puts the elements of `x` in a random order, in place."""
+        for at in range(len(x) - 1, 0, -1):
+            other = int(self._stream.masked(u64(at)))
+            held = x[other]
+            x[other] = x[at]
+            x[at] = held
+
+    def choice(self: InOut[Self], a: int, *, p: Array[f64, 1] | None = None) -> Raises[
+        int, ValueError
+    ]:
+        """A whole number from 0 to `a - 1`, each as likely, or as likely as `p` says."""
+        return picked(self._stream, a, 1, True, p, True)[0]
+
+    def choice(
+        self: InOut[Self], a: int, size: int, replace: bool = True,
+        p: Array[f64, 1] | None = None, *, shuffle: bool = True,
+    ) -> Raises[Array[int, 1], ValueError]:
+        """`size` of them; without `replace` no number comes twice, and without `shuffle` too
+        their order is not random, which is faster. Raises `ValueError` where `p` is not `a`
+        probabilities that sum to 1, or where there are fewer numbers than `size`."""
+        return picked(self._stream, a, size, replace, p, shuffle)
+
+    def choice[T: Copy](
+        self: InOut[Self], a: Array[T, 1], size: int, replace: bool = True,
+        p: Array[f64, 1] | None = None, *, shuffle: bool = True,
+    ) -> Raises[Array[T, 1], ValueError]:
+        """`size` elements of `a`, picked the same way."""
+        return _taken(a, picked(self._stream, len(a), size, replace, p, shuffle))
+
+
+def _taken[T: Copy](values: Array[T, 1], order: Array[int, 1]) -> Array[T, 1]:
+    """The elements of `values` at the places `order`."""
+    return values[order]

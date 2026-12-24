@@ -402,7 +402,7 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `plot_on_original` | Not built | Draw a rectangle from `bbox_original` with byplot |
 | `extract_array(..., return_position=True)` | Not built | `Cutout2D.input_position_cutout` gives the position |
 | `NDData(data, ...)` of any shape and type, `copy=False` | An `Array[f64, 2]`, always copied | Other shapes, other element types and sharing the array are not built |
-| `unit=u.adu`, a `Unit` | `unit="adu"`, text | Kept as AstroPy's `str(unit)`; compared as text, so `km` and `m` are different units |
+| `unit=u.adu`, `unit="adu"` | The same | Kept as AstroPy's `str(unit)`; compared as text, so `km` and `m` are different units |
 | `CCDData(data)` with no unit | A compile error | AstroPy raises `ValueError` when the program runs |
 | `StdDevUncertainty` and the others as classes | Functions that make one `Uncertainty` | No `isinstance`; `uncertainty_type` tells them apart |
 | An uncertainty in a unit convertible to the image's, `km` on `m` | `ValueError` | Its unit must be the one the image gives it (card 204) |

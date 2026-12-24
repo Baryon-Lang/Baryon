@@ -55,10 +55,10 @@ class Axes(Struct):
     """
 
     base: Embed[AxesBase]  # what is drawn, and the titles, ranges, scales and ticks
-    legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
+    _legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
     images: list[Image]  # every image, in the order drawn
-    colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
-    aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
+    _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
+    _aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
 
     def plot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
@@ -351,7 +351,7 @@ class Axes(Struct):
         Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
         `ValueError` for."""
         self.images.append(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha))
-        self.aspect_equal = equal_aspect(aspect)
+        self._aspect_equal = equal_aspect(aspect)
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
@@ -362,7 +362,7 @@ class Axes(Struct):
         1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
         `vmax`, each over an equal part of the range between."""
         self.images.append(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha))
-        self.aspect_equal = equal_aspect(aspect)
+        self._aspect_equal = equal_aspect(aspect)
 
     def colorbar(
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
@@ -381,7 +381,7 @@ class Axes(Struct):
             low, high = nonsingular(self.images[last].vmin, self.images[last].vmax, 0.1, 1e-15)
             self.images[last].vmin = low
             self.images[last].vmax = high
-        self.colorbars.append(make_colorbar(label, ticks, ticklabels))
+        self._colorbars.append(make_colorbar(label, ticks, ticklabels))
 
     def legend(self: InOut[Self], loc: str = "best") -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
@@ -394,7 +394,7 @@ class Axes(Struct):
         other `loc`.
         """
         assert location_code(loc) >= 0, "legend's loc must be 'best' or one of matplotlib's places"
-        self.legend_loc = loc.copy()
+        self._legend_loc = loc.copy()
 
     def legend(self: InOut[Self], labels: list[str], loc: str = "best") -> None:
         """`legend` naming what is drawn so far by `labels`, in the order drawn, as matplotlib's

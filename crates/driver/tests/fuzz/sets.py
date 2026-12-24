@@ -41,9 +41,30 @@ def early(s: set[{T}], n: int) -> set[{T}]:
     return kept
 
 
+def drained(s: set[{T}], n: int) -> int:
+    left = s.copy()
+    for k in range(n):
+        left.pop()
+        left.add(make(k))
+    result = 0
+    while len(left) > 0:
+        x = left.pop()
+        if x in left or x not in s and x not in some(0, n):
+            print("wrong")
+        result += {read}
+        if len(left) == 0 and n > 0:
+            return result * 0
+    return result
+
+
 """
-"""The functions every program calls. `early` leaves its loop with a set alive; which elements it
-kept depends on the order, so a program prints only how many."""
+"""The functions every program calls. Which element `pop` takes is the program's own business in
+Python, so `drained` prints nothing that depends on it. `early` leaves its loop with a set alive;
+which elements it kept depends on the order, so a program prints only how many."""
+
+
+METHODS = ["union", "intersection", "difference", "symmetric_difference"]
+"""The methods that make a set of two, as the operators do (roadmap 1.7.102)."""
 
 
 class Writer:
@@ -76,12 +97,15 @@ class Writer:
             return self.random.choice("abc")
         if kind == 4:
             return self.random.choice(["set(held)", "{x for x in held}", "c.copy()"])
-        return f"({self.set(depth + 1)} {self.random.choice('|&-^')} {self.set(depth + 1)})"
+        left, right = self.set(depth + 1), self.set(depth + 1)
+        if self.random.random() < 0.3:
+            return f"{left}.{self.random.choice(METHODS)}({right})"
+        return f"({left} {self.random.choice('|&-^')} {right})"
 
     def statement(self):
         """One statement of the loop's body, as lines."""
         name = self.random.choice("ab")
-        kind = self.random.randrange(11)
+        kind = self.random.randrange(12)
         if kind < 2:
             return [f"{name}.add({self.value()})"]
         if kind == 2:
@@ -90,12 +114,17 @@ class Writer:
             return [f"one = make({self.number()})", f"if one in {name}:", f"    {name}.remove(one)"]
         if kind == 4:
             other = "b" if name == "a" else "a"
+            if self.random.random() < 0.3:
+                return [f"{name}.{self.random.choice(METHODS[1:])}_update({other})"]
             return [f"{name} {self.random.choice('|&-^')}= {other}"]
         if kind == 5:
             low = self.random.randrange(20)
             return [f"{name}.update(some({low}, {low + 4}))"]
         if kind == 6:
             return [f"{name} = {self.set()}.copy()"]
+        if kind == 7 and self.random.random() < 0.4:
+            ask = self.random.choice(["issubset", "issuperset", "isdisjoint"])
+            return [f"print({self.set()}.{ask}({self.set()}))"]
         if kind == 7:
             compare = self.random.choice(["<=", "<", ">=", ">", "==", "!="])
             return [f"print({self.set()} {compare} {self.set()}, {self.value()} not in {name})"]
@@ -103,6 +132,8 @@ class Writer:
             return [f"held[{self.random.randrange(4)}] = make({self.number()})"]
         if kind == 9:
             return [f"print(len(early({self.set()}, {self.random.randrange(4)})))"]
+        if kind == 10:
+            return [f"print(drained({name}, min(len({name}), {self.random.choice([0, 0, 2])})))"]
         return [f"if len({name}) > 9:", f"    {name}.clear()", f"print(total({self.set()}))"]
 
 

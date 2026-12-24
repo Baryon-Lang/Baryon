@@ -197,10 +197,10 @@ impl<'db> Body<'db> {
             return ty;
         }
         let message = format!("`{module}.{member}` is not a value in Baryon");
-        let hint = format!(
+        let hint = python_member_note(module, member).unwrap_or_else(|| format!(
             "only a module's constants, such as `math.pi`, and most functions of `math` are read \
              without a call; the language reference lists what `{module}` has"
-        );
+        ));
         self.lowerer
             .error(node, &message, "not a constant", Some(&hint))
     }
@@ -228,18 +228,18 @@ impl<'db> Body<'db> {
 }
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
-/// Baryon does another way: `random`'s functions on a generator nobody named, and pyplot's
-/// functions on the current axes. `None` for any other member.
+/// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
+/// on the current axes, `csv`'s writers, and Pillow's other modules. `None` for any other member.
 fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
             "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
-            | "shuffle" | "sample" | "default_rng" | "rand" | "randn" | "normal" | "integers",
+            | "shuffle" | "sample" | "rand" | "randn" | "normal" | "integers",
         ) => Some(
             "every random number comes from a generator you make with its seed: \
-             `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next \
-             number from 0 up to 1"
+             `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is \
+             the next number from 0 up to 1"
                 .to_owned(),
         ),
         ("byplot", "xlabel" | "ylabel" | "title" | "xlim" | "ylim" | "xscale" | "yscale") => Some(
@@ -255,6 +255,12 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
              `ax.savefig(\"plot.png\")`"
                 .to_owned(),
         ),
+        ("csv", "writer" | "DictWriter") => Some(
+            "write each row's text: `f.write(\",\".join(cells) + \"\\n\")`, or a whole table with \
+             `df.to_csv(path)`"
+                .to_owned(),
+        ),
+        ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
         _ => None,
     }
 }

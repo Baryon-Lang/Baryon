@@ -14,6 +14,8 @@ use diagnostics::Diagnostic;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind};
 
+mod scope;
+
 /// Lowers the annotations and computes the constants of one definition, collecting the errors
 /// found. The `constant` module adds constant evaluation to it.
 pub(crate) struct Lowerer<'db> {
@@ -288,7 +290,7 @@ impl<'db> Lowerer<'db> {
             let message = format!("`{name}` is not a type");
             let hint = match name {
                 "Final" => "`Final` marks a module-level constant: `N: Final = 64`",
-                "Number" | "Float" | "VectorSpace" | "Copy" => {
+                "Number" | "Float" | "VectorSpace" | "Copy" | "Hashable" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
                 "Exception" => {

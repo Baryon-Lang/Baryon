@@ -213,41 +213,42 @@ error: `-` cannot combine `set[i64]` and `i64`
     assert_eq!(check_one(program), expected);
 }
 
-/// A method Baryon leaves out shows what to write, and a set has no index.
+/// A method that names an operator takes one set, a method Baryon leaves out shows those it has,
+/// and a set has no index.
 #[test]
 fn python_s_other_methods_name_what_to_write() {
     let program = r"
 def main():
     s = {1, 2}
-    s.union({3})
-    s.issubset({3})
-    s.pop()
+    s.union([3])
+    s.issubset({3}, {4})
+    s.pop(0)
     print(s[0])
     s[0] = 1
     del s[1]
-    for i, x in enumerate(s):
-        print(i, x)
+    for x, y in zip(s, s):
+        print(x, y)
 ";
-    let expected = r"error: `set[i64]` has no method `union` taking these arguments
- --> main.byn:3:5
+    let expected = r"error: `union` takes a set, found `list[i64]`
+ --> main.byn:3:13
   |
-3 |     s.union({3})
-  |     ^^^^^^^^^^^^ not defined
-  = note: write `a | b`
+3 |     s.union([3])
+  |             ^^^ not a set
+  = note: make a set of it: `union(set([3]))`
 
-error: `set[i64]` has no method `issubset` taking these arguments
+error: `issubset` takes one set
  --> main.byn:4:5
   |
-4 |     s.issubset({3})
-  |     ^^^^^^^^^^^^^^^ not defined
-  = note: write `a <= b`
+4 |     s.issubset({3}, {4})
+  |     ^^^^^^^^^^^^^^^^^^^^ wrong number of arguments
+  = note: write `a.issubset(b)`
 
 error: `set[i64]` has no method `pop` taking these arguments
  --> main.byn:5:5
   |
-5 |     s.pop()
-  |     ^^^^^^^ not defined
-  = note: a set has `add`, `remove`, `discard`, `update`, `clear` and `copy`
+5 |     s.pop(0)
+  |     ^^^^^^^^ not defined
+  = note: a set has `add`, `remove`, `discard`, `pop`, `update`, `clear`, `copy`, `union`, `intersection`, `difference`, `symmetric_difference`, `issubset`, `issuperset` and `isdisjoint`
 
 error: a set has no index
  --> main.byn:6:11
@@ -270,11 +271,18 @@ error: `del` removes a dict entry, not an element of a set
   |         ^^^^ not a dict
   = note: remove an element with `s.remove(x)`
 
-error: `enumerate` of a `set` is not built yet
- --> main.byn:9:27
+error: `zip` of a `set` is not built yet
+ --> main.byn:9:21
   |
-9 |     for i, x in enumerate(s):
-  |                           ^ not built yet
+9 |     for x, y in zip(s, s):
+  |                     ^ not built yet
+  = note: put its elements in a list first: `sorted(s)`, or `list(s)` in the order they were added
+
+error: `zip` of a `set` is not built yet
+ --> main.byn:9:24
+  |
+9 |     for x, y in zip(s, s):
+  |                        ^ not built yet
   = note: put its elements in a list first: `sorted(s)`, or `list(s)` in the order they were added";
     assert_eq!(check_one(program), expected);
 }

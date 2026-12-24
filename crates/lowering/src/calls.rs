@@ -40,6 +40,12 @@ impl<'db> Builder<'db> {
         if matches!(&call.callee, types::Callee::Builtin(name) if name == "Quantity.equivalent") {
             return self.equivalent_call(place, &given, node);
         }
+        if let types::Callee::Builtin(name) = &call.callee
+            && let Some(question) = name.strip_prefix("Unit.")
+        {
+            let question = question.to_owned();
+            return self.unit_question(place, &question, &given, node);
+        }
         if matches!(&call.callee, types::Callee::Builtin(name) if name.starts_with("Array.from")) {
             return self.array_from(place, &given, node);
         }
@@ -195,7 +201,7 @@ impl<'db> Builder<'db> {
                 self.frame_new(&place, *table, node);
             }
             (None, [rows]) if name == "DataFrame" => self.frame_from_rows(place, *rows, node),
-            (None, [list]) if name == "concat" => self.frame_concat(place, *list, node),
+            (None, [list, ..]) if name == "concat" => self.frame_concat(place, *list, node),
             (Some(("DataFrame", "read_csv")), [path, ..]) => {
                 self.frame_read_csv(place, *path, node);
             }
@@ -406,6 +412,9 @@ impl<'db> Builder<'db> {
     /// item is (the `collections` module). Cost: a copy of the value's header, never of its
     /// elements.
     pub(crate) fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
+        if let Some(name) = self.unit_name(argument, ty) {
+            return self.borrowed_unit_name(name, ty, argument);
+        }
         let from = self.ty(argument);
         if !self.converts(from, ty) {
             return self.borrow(argument);

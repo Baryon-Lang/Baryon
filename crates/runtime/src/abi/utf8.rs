@@ -54,7 +54,7 @@ pub unsafe extern "C" fn baryon_rt_str_encode(
     let copy = owned(text);
     let header = ArrayHeader {
         data: copy.bytes,
-        length: i64::try_from(copy.length).unwrap_or(i64::MAX),
+        length: i64::try_from(length).unwrap_or(i64::MAX),
         stride: 1,
     };
     // SAFETY: the caller guarantees `out` is writable.

@@ -16,19 +16,29 @@
 //! is built in a temporary and moved to its place at the end, so `x = m @ x` reads the old `x`
 //! throughout.
 //!
-//! In a package built with `--blas` (decision 0040, roadmap 3.10.2), two `Array` matrices of
-//! one float type, `f32` or `f64`, multiply by a [`Builtin::MatrixProduct`] call instead of the
-//! loops: the system BLAS, many times faster on large matrices, without the fixed order, so
-//! the last bits can differ. Vectors, `Fixed` arrays, integers and mixed element types keep
-//! the loops.
+//! Two `Array` matrices of one float type, `f32` or `f64`, multiply by a
+//! [`Builtin::MatrixProduct`] call instead of the loops when they are large enough for it to be
+//! faster ([`LEAST_PRODUCTS`]). The runtime multiplies them in cache blocks on every core, in the
+//! same order for each entry, so the choice does not change a bit (roadmap 3.10.15). In a
+//! package built with `--blas` (decision 0040, roadmap 3.10.2) every such product calls the
+//! system BLAS, which does not keep that order, so the last bits can differ. Vectors, `Fixed`
+//! arrays, integers and mixed element types keep the loops.
 
 use crate::builder::Builder;
 use mir::{
-    Argument, BinaryOperator, Builtin, Callee, Local, Operand, Place, Projection, Rvalue,
+    Argument, BinaryOperator, Builtin, Callee, Constant, Local, Operand, Place, Projection, Rvalue,
     TerminatorKind,
 };
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Type, TypeKind};
+
+/// The products, `rows * inner * columns`, from which the runtime multiplies two matrices faster
+/// than the loops: those of two 12 × 12 matrices.
+const LEAST_PRODUCTS: i128 = 1728;
+
+/// The fewest rows, inner length and columns of a product the runtime computes faster than the
+/// loops. It copies both operands first, which fewer sums an element do not repay.
+const LEAST_LENGTH: i128 = 4;
 
 impl<'db> Builder<'db> {
     /// Whether `node` is the binary operation `a @ b`.
@@ -82,37 +92,96 @@ impl<'db> Builder<'db> {
         let arrays = [left_type, right_type]
             .iter()
             .all(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }));
-        if *self.package.blas(self.db)
-            && float
+        let callable = float
             && arrays
             && (left_rank, right_rank) == (2, 2)
-            && (left_element, right_element) == (element, element)
-        {
-            let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
-            self.then(node, |target| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::MatrixProduct),
-                arguments: vec![
-                    Argument::Borrow(left),
-                    Argument::Borrow(right),
-                    Argument::InOut(Place::from(result)),
-                ],
-                destination: Place::from(nothing),
-                target,
-                error: None,
-            });
+            && (left_element, right_element) == (element, element);
+        let blas = *self.package.blas(self.db);
+        let multiply = |builder: &mut Self, call: bool| {
+            if call {
+                builder.multiply_call(blas, &left, &right, result, node);
+            } else {
+                builder.loops(
+                    &left,
+                    &right,
+                    result,
+                    (left_element, right_element, element),
+                    (&lengths, &inner),
+                    (left_rank, right_rank),
+                    node,
+                );
+            }
+        };
+        if callable && !blas {
+            let large = self.many_products([&lengths[0], &inner, &lengths[1]], node);
+            self.choose(large, node, multiply);
         } else {
-            self.loops(
-                &left,
-                &right,
-                result,
-                (left_element, right_element, element),
-                (&lengths, &inner),
-                (left_rank, right_rank),
-                node,
-            );
+            multiply(self, callable);
         }
         let moved = self.take(Place::from(result), ty);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `result = left @ right` by a [`Builtin::MatrixProduct`] call.
+    fn multiply_call(
+        &mut self,
+        blas: bool,
+        left: &Place,
+        right: &Place,
+        result: Local,
+        node: NodeId,
+    ) {
+        let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
+        self.then(node, |target| TerminatorKind::Call {
+            callee: Callee::Builtin(Builtin::MatrixProduct { blas }),
+            arguments: vec![
+                Argument::Borrow(left.clone()),
+                Argument::Borrow(right.clone()),
+                Argument::InOut(Place::from(result)),
+            ],
+            destination: Place::from(nothing),
+            target,
+            error: None,
+        });
+    }
+
+    /// Whether a product of the `lengths` rows, inner length and columns is large enough for the
+    /// runtime: at least [`LEAST_PRODUCTS`], and [`LEAST_LENGTH`] in each length. The number of
+    /// products cannot overflow an `int`: its square is the product of the sizes of the two
+    /// operands and the result, each an array in memory, of fewer than `2**42` elements.
+    fn many_products(&mut self, lengths: [&Operand<'db>; 3], node: NodeId) -> Operand<'db> {
+        let int = self.int_type();
+        let products = self.temporary(int, node);
+        let count = || Operand::Copy(Place::from(products));
+        let [rows, inner, columns] = lengths.map(Clone::clone);
+        for (left, right) in [(rows.clone(), inner.clone()), (count(), columns.clone())] {
+            self.assign(
+                Place::from(products),
+                Rvalue::Binary(BinaryOperator::Multiply, left, right),
+                node,
+            );
+        }
+        let boolean = self.boolean_type();
+        let mut test = |test, left, right| {
+            let holds = self.temporary(boolean, node);
+            self.assign(Place::from(holds), Rvalue::Binary(test, left, right), node);
+            Operand::Copy(Place::from(holds))
+        };
+        let [products, rows, inner, columns] = [
+            (count(), LEAST_PRODUCTS),
+            (rows, LEAST_LENGTH),
+            (inner, LEAST_LENGTH),
+            (columns, LEAST_LENGTH),
+        ]
+        .map(|(length, least)| {
+            let least = Operand::Constant(Constant::integer(int, least));
+            test(BinaryOperator::GreaterEqual, length, least)
+        });
+        [rows, inner, columns]
+            .into_iter()
+            .fold(products, |all, long| {
+                test(BinaryOperator::BitAnd, all, long)
+            })
     }
 
     /// The loop nest of `left @ right` into the temporary `result`, whose shape is `lengths`, with

@@ -1,0 +1,96 @@
+"""Internal file of `random` (decision 0062): Poisson numbers, as NumPy draws them. A program
+cannot import this file.
+
+Below a mean of 10, uniform draws are multiplied until the product falls to `exp(-lam)`. From 10
+up it is Hörmann's transformed rejection with squeeze (PTRS; Insurance: Mathematics and Economics
+12, 39-45, 1993). Both, and the gamma function in the second, follow NumPy 2.5.5's
+`distributions.c`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import exp, floor, log, sqrt
+from random_stream import Stream
+
+LARGEST_MEAN: Final = 9.223372006484771e18  # the largest mean NumPy takes
+_PAST: Final = 9.223372036854775808e18  # 2^63, the first number past an `int`
+
+
+class Poisson(Struct):
+    """The Poisson numbers of one mean, and what each draw of them needs worked out once."""
+
+    lam: f64  # the mean, from 0 to `LARGEST_MEAN`
+    limit: f64  # below a mean of 10: `exp(-lam)`, where the product stops
+    a: f64  # from 10 up: the constants of PTRS
+    b: f64
+    inverse_alpha: f64
+    squeeze: f64
+
+    def __init__(self, lam: f64):
+        """The numbers of mean `lam`."""
+        self.lam = lam
+        self.limit = exp(-lam) if lam < 10.0 else 0.0
+        self.b = 0.931 + 2.53 * sqrt(lam)
+        self.a = -0.059 + 0.02483 * self.b
+        self.inverse_alpha = 1.1239 + 1.1328 / (self.b - 3.4) if lam >= 10.0 else 0.0
+        self.squeeze = 0.9277 - 3.6224 / (self.b - 2.0) if lam >= 10.0 else 0.0
+
+    def draw(self, stream: InOut[Stream]) -> int:
+        """The next number."""
+        if self.lam >= 10.0:
+            return self._rejected(stream)
+        if self.lam == 0.0:
+            return 0
+        count = 0
+        product = stream.uniform()
+        while product > self.limit:
+            count += 1
+            product *= stream.uniform()
+        return count
+
+    def _rejected(self, stream: InOut[Stream]) -> int:
+        """The next number of a mean of 10 or more, by Hörmann's method."""
+        while True:
+            u = stream.uniform() - 0.5
+            v = stream.uniform()
+            us = 0.5 - abs(u)
+            place = _floor_or_less((2.0 * self.a / us + self.b) * u + self.lam + 0.43)
+            if us >= 0.07 and v <= self.squeeze:
+                return place
+            if place < 0 or (us < 0.013 and v > us):
+                continue
+            height = log(v) + log(self.inverse_alpha) - log(self.a / (us * us) + self.b)
+            if height <= -self.lam + f64(place) * log(self.lam) - _log_gamma(f64(place) + 1.0):
+                return place
+
+
+def _floor_or_less(value: f64) -> int:
+    """The whole number at or below `value`, or -1 for one no `int` holds, which NumPy's
+    conversion turns into a negative number and draws again."""
+    if abs(value) < _PAST:
+        return floor(value)
+    return -1
+
+
+def _log_gamma(x: f64) -> f64:
+    """The logarithm of the gamma function at the whole number `x`, 1 or more, by Stirling's
+    series of ten terms at 7 or up and by steps of 1 down from there. It is NumPy's own copy, as
+    another method's last digit could accept another draw."""
+    if x == 1.0 or x == 2.0:
+        return 0.0
+    steps = 7 - int(x) if x < 7.0 else 0
+    top = x + f64(steps)
+    inverse = (1.0 / top) * (1.0 / top)
+    total = -1.39243221690590
+    total = total * inverse + 1.796443723688307e-01
+    total = total * inverse - 2.955065359477124e-02
+    total = total * inverse + 6.410256410256410e-03
+    total = total * inverse - 1.917526917526918e-03
+    total = total * inverse + 8.417508417508418e-04
+    total = total * inverse - 5.952380952380952e-04
+    total = total * inverse + 7.936507936507937e-04
+    total = total * inverse - 2.777777777777778e-03
+    total = total * inverse + 8.333333333333333e-02
+    value = total / top + 0.5 * 1.8378770664093453 + (top - 0.5) * log(top) - top
+    for _ in range(steps):
+        value -= log(top - 1.0)
+        top -= 1.0
+    return value

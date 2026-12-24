@@ -1,0 +1,39 @@
+5 0 False True
+12 17 1 None 9
+[('the', 5), ('and', 2), ('cat', 1)] [] []
+[('the', 5), ('and', 2), ('cat', 1), ('dog', 1), ('bird', 1), ('sat', 1), ('on', 1), ('mat', 1), ('by', 1), ('old', 1), ('stone', 1), ('wall', 1)]
+the 5
+cat 7
+and 2
+bird 3
+sat 1
+on 1
+mat 1
+by 1
+old 1
+stone 1
+wall 1
+fish 2
+fox 1
+0 the 5
+1 cat 7
+2 and 2
+3 bird 3
+4 sat 1
+5 on 1
+6 mat 1
+7 by 1
+8 old 1
+9 stone 1
+10 wall 1
+11 fish 2
+12 fox 1
+27 7 ['and', 'bird', 'by']
+[('i', 4), ('s', 4)]
+3 [3, 1, 2] [(3, 3)]
+2 [((1, 'a'), 2)] True
+[(3, 12), (4, 2), (2, 2), (5, 1)]
+[('a', 3), ('b', 4), ('d', 1), ('c', 1)] [('a', 1), ('d', 1)] [('b', 2), ('c', 1)]
+False True False
+[('a', 1), ('b', -2), ('d', 1), ('c', -1)] ['a', 'd'] 1
+[('a', 2), ('b', 1), ('d', -1), ('c', 0)] 0 False

@@ -88,8 +88,8 @@ A frame can be a variable, a parameter, a return value, and an item of a list, t
 
 ## Building a frame
 
-`DataFrame({"name": array, ...})` builds a frame from arrays of rank 1, as pandas does. The
-columns are in the order written.
+`DataFrame({"name": values, ...})` builds a frame from its columns, as pandas does. Each is an
+array of rank 1, a list, or one value for every row, and they are in the order written.
 
 ```python
 prices = Array([189.5, 410.0, 171.0])
@@ -100,6 +100,14 @@ trades = DataFrame({"price": prices, "volume": volumes})
 - **The arrays move into the frame.** `prices` and `volumes` are not usable after the line
   above, as after any [move](values-and-references.md#moves). Nothing is copied, whatever the
   size. Write `prices.copy()` to keep the array too.
+- **A list is read into a new column**, as `Array(values)` reads it: `{"price": [189.5, 410.0]}`.
+  The list stays usable. `None` among its items gives a
+  [column that may hold `None`](missing-values.md#in-a-dataframe). Cost: one pass over the list,
+  and the array.
+- **One number, `bool`, `str`, quantity or `Time` is repeated for every row**:
+  `{"price": [189.5, 410.0], "venue": "NYSE"}`. One of the columns must be a list or an array,
+  which says how many rows there are; without one the frame is a compile error, where pandas
+  raises `ValueError`. Write one value as a list, `{"price": [189.5], "venue": "NYSE"}`.
 - **Each name is a string literal.** The names become part of the frame's type, so the compiler
   must see them.
 - **The columns must have one length.** Columns of two lengths panic when the frame is built,
@@ -107,7 +115,7 @@ trades = DataFrame({"price": prices, "volume": volumes})
 
 Where the context names the type, as in `trades: DataFrame[Trade] = DataFrame({...})` or a
 `return` from a function that returns `DataFrame[Trade]`, a literal column takes its element
-type from the schema: `Array([1, 2])` for the column `price: f64` holds `f64`s.
+type from the schema: `Array([1, 2])` or `[1, 2]` for the column `price: f64` holds `f64`s.
 
 `DataFrame(rows)` builds a frame from a list of structs, one row for each, in order. The struct
 is the frame's schema, so `DataFrame(rows)` with `rows: list[Trade]` is a `DataFrame[Trade]`.
@@ -231,6 +239,7 @@ rows:
 | `df[i:j]`, `df[i:j:k]` | The rows a slice chooses, as Python's slice of a list does |
 | `df.head(n)` | The first `n` rows; all but the last `-n` when `n` is negative |
 | `df.tail(n)` | The last `n` rows; all but the first `-n` when `n` is negative |
+| `df.take(rows)` | The rows at the positions `rows`, a `list[int]` or an `Array[int, 1]`, in that order |
 
 `n` is 5 when left out, and can be given by name, `df.head(n=3)`.
 
@@ -269,6 +278,10 @@ print(trades[::-1].head(2))
 - **Rows are numbered again from 0**, since a frame has no row index
   ([decision 0045](../decisions/0045-dataframe.md)). pandas would print `busy` with the number
   1, the row's number in `trades`.
+- **`take` gives rows in any order**, once or many times: `df.take([2, 0, 0])`, or
+  `df.take(df.price.argsort())` for the rows by price. A position below 0 counts from the end, and
+  one the frame does not have panics. It is pandas's `df.take` and `df.iloc[rows]`, and AstroPy's
+  `t[rows]`.
 - **A slice never panics for its bounds.** Bounds past either end stop at the end, as for a
   Python list, so `df[:100]` of a frame of 3 rows is all 3. A step of 0 panics.
 - **Rows chosen cannot be assigned.** `df[mask] = ...` is a compile error; assign by column,
@@ -393,8 +406,8 @@ print(value)
 - **Column names are string literals**, checked when compiling: a name the frame does not
   have is a compile error in all four, also in `rename`, where pandas ignores it. Naming one
   column twice, leaving no columns, and giving two columns one name are compile errors too.
-- **A new column is an array of rank 1** with the frame's number of rows, or `assign` panics.
-  The array moves in, so a column of the same or another frame is copied first:
+- **A new column is an array of rank 1 or a list** with the frame's number of rows, or `assign`
+  panics. The array moves in, so a column of the same or another frame is copied first:
   `df.assign(backup=df.price.copy())`.
 - **One value fills every row**, as in pandas: `df.assign(fee=0.25, venue="NYSE")`. The value
   is a number, a `bool` or a `str`, a literal or computed, and the column has its type, so
@@ -438,6 +451,29 @@ reached as `df["shape"]`, as in pandas.
 memory. Assigning a frame, `other = trades`, moves it instead and copies nothing; `trades` is
 then no longer usable.
 
+## `round` and `equals`
+
+```python
+stars = DataFrame({"flux": Array([1.234, 5.678]), "count": Array([3, 4])})
+print(stars.round(1))
+print(stars.equals(stars.copy()), stars.equals(stars.round(1)))
+```
+
+```text
+   flux  count
+0   1.2      3
+1   5.7      4
+True False
+```
+
+- **`df.round(decimals)`** gives a new frame with each number rounded as
+  [`round` of an array](array-methods.md) rounds it, to whole numbers when `decimals` is left out. A
+  column with a unit keeps it, a `None` stays, and text, `bool`s, times and positions are copied.
+- **`df.equals(other)`** is `True` when the two frames have as many rows and the same values in
+  them. A `None` equals a `None`, and a NaN a NaN. The two must have the same columns, which the
+  compiler checks. A frame with a column of times or positions is not compared yet. Cost: one pass
+  over each column.
+
 ## Printing
 
 `print(df)` writes the table pandas prints for the same frame, and a frame in an f-string,
@@ -470,6 +506,10 @@ options:
   `...` in their place.
 - **The size.** A frame cut either way ends with its size, such as `[100 rows x 2 columns]`.
 - **No rows.** A frame with no rows prints `Empty DataFrame`, then its column names.
+- **Everything.** `df.to_string()` is the text with every row, every column and every character,
+  however long or wide that makes it: `print(df.to_string())`. For some of the rows, choose them
+  first, `df.head(100).to_string()`. It takes no arguments. Cost: one text for each cell, all held at
+  once.
 
 ```text
         a   b

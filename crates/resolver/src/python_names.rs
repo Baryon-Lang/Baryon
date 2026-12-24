@@ -60,6 +60,13 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
              `ax = plt.axes()` and `ax.plot(x, y)` (reference, \"Plotting\")"
         }
         "astropy" | "astrobaryon" => return Some(astropy_note(rest)),
+        "PIL" => {
+            "the module is `images` here, with Pillow's names: `from images import Image, ImageOps`"
+        }
+        "skimage" => {
+            "scikit-image's functions are in one module here, under their own names: \
+             `from images.analysis import label, threshold_otsu`"
+        }
         "h5py" => "the module is `h5by` here: `import h5by`",
         "statistics" => "`mean` and the like are methods of an `Array`, and `stats` has `median`",
         "typing" => {
@@ -161,6 +168,10 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "plt" => "import it first: `import byplot as plt`",
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
+        "frozenset" => {
+            "use a `set`: a function that takes one cannot change it, unless its parameter is \
+             `InOut[set[T]]`"
+        }
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };

@@ -3,7 +3,7 @@
 //!
 //! Nothing here is linked, so a compiled program starts on a machine without the library, and
 //! the feature that needs it says what is missing. The GPU code opens the Vulkan loader this way
-//! and the window code opens Xlib.
+//! and the window code opens Xlib or `AppKit`.
 //!
 //! A library stays open until the program ends: its functions are handed out as plain function
 //! pointers, which closing it would leave pointing at nothing.

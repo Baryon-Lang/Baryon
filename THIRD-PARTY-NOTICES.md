@@ -358,6 +358,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_timeseries/`](crates/driver/tests/fixtures/astrobaryon_timeseries/) | The scripts and programs that check the time series steps against AstroPy, with its values |
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
 | [`crates/driver/library/astrobaryon_units_names.byn`](crates/driver/library/astrobaryon_units_names.byn) | Every name AstroPy's unit registry reads in a unit's text, grouped under the name AstroPy writes the unit by, and the names and sizes of the units FITS has, generated from AstroPy |
+| [`crates/lowering/src/unit_names.rs`](crates/lowering/src/unit_names.rs) | The symbols AstroPy writes units by in its LaTeX and Unicode text, from `NamedUnit._format`, generated |
 | [`crates/driver/library/astrobaryon_units_fits.byn`](crates/driver/library/astrobaryon_units_fits.byn) | How `unit.to_string("fits")` writes a unit, in `astropy/units/format/fits.py` and `astropy/units/format/utils.py` |
 | [`crates/driver/library/astrobaryon_units_text.byn`](crates/driver/library/astrobaryon_units_text.byn) | How AstroPy's `Unit(text)` reads a unit's text and how its `str(unit)` writes it back, in `astropy/units/format/generic.py` and `astropy/units/core.py` |
 | [`crates/driver/library/astrobaryon_nddata_arithmetic.byn`](crates/driver/library/astrobaryon_nddata_arithmetic.byn) | How `CCDData`'s arithmetic carries uncertainties, units and masks, in `astropy/nddata/nduncertainty.py` and `astropy/nddata/mixins/ndarithmetic.py` |
@@ -372,7 +373,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_constants/`](crates/driver/tests/fixtures/astrobaryon_constants/) | The script that generates the constants, and the program that checks them against AstroPy, with its output |
 | [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py`, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
-| [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_axis.byn`](crates/driver/library/astrobaryon_stats_axis.byn) | `sigma_clip` of stacks and `sigma_clipped_stats` along an axis, of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip` and `sigma_clip` of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_summary.byn`](crates/driver/library/astrobaryon_stats_summary.byn) | `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_grow.byn`](crates/driver/library/astrobaryon_stats_grow.byn) | Clipping that grows, `_sigmaclip_withaxis` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_biweight.byn`](crates/driver/library/astrobaryon_stats_biweight.byn) | `median_absolute_deviation` and `mad_std` of `astropy/stats/funcs.py`, and the biweight statistics of `astropy/stats/biweight.py` |
 | [`crates/driver/library/astrobaryon_stats_circular.byn`](crates/driver/library/astrobaryon_stats_circular.byn) | The circular statistics, tests and von Mises fit of `astropy/stats/circstats.py` |
@@ -419,6 +422,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_lines.byn`](crates/driver/library/astrobaryon_models_lines.byn) | `Const1D` and `Linear1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_powerlaws.byn`](crates/driver/library/astrobaryon_models_powerlaws.byn) | `PowerLaw1D` and `BrokenPowerLaw1D` of `astropy/modeling/powerlaws.py` |
 | [`crates/driver/library/astrobaryon_models_curved_powerlaws.byn`](crates/driver/library/astrobaryon_models_curved_powerlaws.byn) | `ExponentialCutoffPowerLaw1D` and `LogParabola1D` of `astropy/modeling/powerlaws.py` |
+| [`crates/driver/library/astrobaryon_models_tabular.byn`](crates/driver/library/astrobaryon_models_tabular.byn) | `Tabular1D` and `Tabular2D` of `astropy/modeling/tabular.py`; the interpolation is that of SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
+| [`crates/driver/library/astrobaryon_models_text.byn`](crates/driver/library/astrobaryon_models_text.byn) | The text of a model, `Model.__str__` and `Model.__repr__` of `astropy/modeling/core.py`, with the table of `astropy/table/pprint.py` |
 | [`crates/driver/library/astrobaryon_models_tree.byn`](crates/driver/library/astrobaryon_models_tree.byn) | The arithmetic, composition and `fix_inputs` of `CompoundModel` and its `fit_deriv` from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound.byn`](crates/driver/library/astrobaryon_models_compound.byn) | `CompoundModel` and `fix_inputs` for models of one input, from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound_2d.byn`](crates/driver/library/astrobaryon_models_compound_2d.byn) | `CompoundModel` for models of two inputs, from `astropy/modeling/core.py` |
@@ -430,6 +435,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_radial.byn`](crates/driver/library/astrobaryon_models_radial.byn) | `AiryDisk2D`, `Sersic1D` and `Sersic2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_fitting_outliers.byn`](crates/driver/library/astrobaryon_fitting_outliers.byn) | `FittingWithOutlierRemoval` of `astropy/modeling/fitting.py` |
 | [`crates/driver/library/astrobaryon_fitting_simplex.byn`](crates/driver/library/astrobaryon_fitting_simplex.byn) | `SimplexLSQFitter` of `astropy/modeling/fitting.py`, with `Simplex` of `optimizers.py` and `leastsquare` of `statistic.py` |
+| [`crates/driver/library/astrobaryon_fitting_least_squares.byn`](crates/driver/library/astrobaryon_fitting_least_squares.byn) | `DogBoxLSQFitter` and `LMLSQFitter` of `astropy/modeling/fitting.py` |
+| [`crates/driver/library/astrobaryon_fitting_solvers.byn`](crates/driver/library/astrobaryon_fitting_solvers.byn) | How those fitters run SciPy's `least_squares`, with the steps of SciPy 1.18.1's `scipy/optimize/_lsq/dogbox.py`, under SciPy's BSD 3-clause license given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) |
 | [`crates/driver/library/astrobaryon_models_arcs.byn`](crates/driver/library/astrobaryon_models_arcs.byn) | `ArcSine1D`, `ArcCosine1D` and `ArcTangent1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_bends.byn`](crates/driver/library/astrobaryon_models_bends.byn) | `SmoothlyBrokenPowerLaw1D` and `Schechter1D` of `astropy/modeling/powerlaws.py` |
 | [`crates/driver/library/astrobaryon_models_clusters.byn`](crates/driver/library/astrobaryon_models_clusters.byn) | `KingProjectedAnalytic1D` of `astropy/modeling/functional_models.py` and `Plummer1D` of `physical_models.py` |
@@ -453,6 +460,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_stats_blocks.byn`](crates/driver/library/astrobaryon_stats_blocks.byn) | `bayesian_blocks` and its `Events`, `RegularEvents` and `PointMeasures` fitness functions, of `astropy/stats/bayesian_blocks.py` |
 | [`crates/driver/library/astrobaryon_stats_histogram.byn`](crates/driver/library/astrobaryon_stats_histogram.byn) | `histogram`, `calculate_bin_edges` and the Knuth, Scott and Freedman bin widths of `astropy/stats/histogram.py` |
 | [`crates/driver/library/astrobaryon_bls_search.byn`](crates/driver/library/astrobaryon_bls_search.byn) | `run_bls` of `astropy/timeseries/periodograms/bls/bls.c` and `bls_slow` of `bls/methods.py` |
+| [`crates/driver/library/astrobaryon_bls_boxes.byn`](crates/driver/library/astrobaryon_bls_boxes.byn) | The objective of a box, and the search over the boxes of one duration, of `bls/bls.c` |
 | [`crates/driver/library/astrobaryon_bls_class.byn`](crates/driver/library/astrobaryon_bls_class.byn) | `BoxLeastSquares` and `BoxLeastSquaresResults` of `bls/core.py` |
 | [`crates/driver/library/astrobaryon_bls_stats.byn`](crates/driver/library/astrobaryon_bls_stats.byn) | `compute_stats` and `model` of `bls/core.py` |
 | [`crates/driver/library/astrobaryon_ls_class.byn`](crates/driver/library/astrobaryon_ls_class.byn) | `LombScargle` of `astropy/timeseries/periodograms/lombscargle/core.py` |
@@ -525,11 +533,13 @@ text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `�
 `ʰ`, `ᵐ` and `ˢ`.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
 [0046](docs/decisions/0046-plotting.md)). `images.fonts` draws text on pictures with them when a
-program names no font.
+program names no font. The `gui` module draws its controls in the same font and adds the outlines
+of 243 more: the letters and signs of Europe's Latin alphabets, quotation marks, dashes and arrows.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/dejavu_sans.byn`](crates/driver/library/dejavu_sans.byn) | The outlines and the notice below, written from matplotlib's copy of `DejaVuSans.ttf` by the script in the [plotting fixtures' README](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
+| [`crates/driver/library/dejavu_sans_latin.byn`](crates/driver/library/dejavu_sans_latin.byn) | The outlines of the 243 more and the same notice, written by the [second script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 
 Its notice, as the font states it:
 
@@ -854,15 +864,93 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_card_format.byn`](crates/driver/library/fits_card_format.byn) | A card written: keywords, values, `_words_group` and the long-string cards |
 | [`crates/driver/library/fits_card_verify.byn`](crates/driver/library/fits_card_verify.byn) | A card checked and fixed, with AstroPy's messages |
 | [`crates/driver/library/fits_header_edit.byn`](crates/driver/library/fits_header_edit.byn) | Cards found, placed, set and removed among a header's records |
+| [`crates/driver/library/fits_header_moves.byn`](crates/driver/library/fits_header_moves.byn) | `Header`'s `set`, `extend` and `del`, and its wildcards |
 | [`crates/driver/library/fits_header_ops.byn`](crates/driver/library/fits_header_ops.byn) | `Header`'s methods: append, insert, remove, rename, count, index and text |
 | [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
 | [`crates/driver/library/fits_files.byn`](crates/driver/library/fits_files.byn) | `setval` and `delval` of `convenience.py`, with `Header.set` |
 | [`crates/driver/library/fits_info.byn`](crates/driver/library/fits_info.byn) | The lines of `info`, from the `_summary` of each HDU class and the image header of `hdu/compressed/header.py` |
+| [`crates/driver/library/fits_save.byn`](crates/driver/library/fits_save.byn) | `HDUList.flush` and `close` of `hdu/hdulist.py`: what is saved, and when |
+| [`crates/driver/library/fits_section.byn`](crates/driver/library/fits_section.byn) | `Section` of `hdu/image.py`: which pixels a subscript picks and how their file is laid out |
+| [`crates/driver/library/fits_diff.byn`](crates/driver/library/fits_diff.byn) | `FITSDiff` and `HDUDiff` of `astropy/io/fits/diff.py`, and their reports |
+| [`crates/driver/library/fits_diff_header.byn`](crates/driver/library/fits_diff_header.byn) | `HeaderDiff` of `diff.py` |
+| [`crates/driver/library/fits_diff_image.byn`](crates/driver/library/fits_diff_image.byn) | `ImageDataDiff` and `RawDataDiff` of `diff.py`, and how `hdu/image.py` scales an image |
+| [`crates/driver/library/fits_diff_table.byn`](crates/driver/library/fits_diff_table.byn) | `TableDataDiff` of `diff.py` |
+| [`crates/driver/library/fits_diff_cells.byn`](crates/driver/library/fits_diff_cells.byn) | The cells of a table as `fitsrec.py` reads them |
+| [`crates/driver/library/fits_diff_values.byn`](crates/driver/library/fits_diff_values.byn) | `where_not_allclose` and the arrays of `report_diff_values`, of `astropy/utils/diff.py` |
+| [`crates/driver/library/fits_diff_text.byn`](crates/driver/library/fits_diff_text.byn) | The two lines of `report_diff_values` |
+| [`crates/driver/library/fits_diff_print.byn`](crates/driver/library/fits_diff_print.byn) | `printdiff` of `convenience.py` |
+| [`crates/driver/tests/fixtures/fits_diff/`](crates/driver/tests/fixtures/fits_diff/) | The script that records AstroPy's reports, the files it compares and the programs that check `fits.FITSDiff` against them |
 | [`crates/driver/tests/fixtures/fits_files/`](crates/driver/tests/fixtures/fits_files/) | The script that records AstroPy's changed files, and the programs that compare them |
+| [`crates/driver/tests/fixtures/fits_header_place/`](crates/driver/tests/fixtures/fits_header_place/) | The script that records AstroPy's results of random edits of a header, and its output |
 | [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
 | [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |
 | [`crates/driver/library/fits_checksum.byn`](crates/driver/library/fits_checksum.byn) | The checksum cards `CompImageHDU.writeto` writes |
 | [`crates/driver/tests/fixtures/fits_checksum/`](crates/driver/tests/fixtures/fits_checksum/) | The script that records AstroPy's files with checksums and its checks, and the program that writes and checks them again |
+
+## Python's difflib
+
+The marks `fits.FITSDiff` puts under two values that differ (roadmap 4.2.19.9) are those of
+`difflib.ndiff`, which AstroPy calls. The functions that find them follow `SequenceMatcher` and
+`Differ` of CPython 3.14's `Lib/difflib.py`, by Tim Peters. What was changed: written in Baryon, for
+two lines at a time and characters alone, with the ranges still to search in a list and without the
+functions a program could give.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_diff_text.byn`](crates/driver/library/fits_diff_text.byn) | The longest runs two lines share, and the marks under the rest |
+
+Python is under this license:
+
+```text
+PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
+--------------------------------------------
+
+1. This LICENSE AGREEMENT is between the Python Software Foundation
+("PSF"), and the Individual or Organization ("Licensee") accessing and
+otherwise using this software ("Python") in source or binary form and
+its associated documentation.
+
+2. Subject to the terms and conditions of this License Agreement, PSF hereby
+grants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,
+analyze, test, perform and/or display publicly, prepare derivative works,
+distribute, and otherwise use Python alone or in any derivative version,
+provided, however, that PSF's License Agreement and PSF's notice of copyright,
+i.e., "Copyright (c) 2001 Python Software Foundation; All Rights Reserved"
+are retained in Python alone or in any derivative version prepared by Licensee.
+
+3. In the event Licensee prepares a derivative work that is based on
+or incorporates Python or any part thereof, and wants to make
+the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to Python.
+
+4. PSF is making Python available to Licensee on an "AS IS"
+basis.  PSF MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PSF MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF PYTHON WILL NOT
+INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. PSF SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF PYTHON
+FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR LOSS AS
+A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING PYTHON,
+OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between PSF and
+Licensee.  This License Agreement does not grant permission to use PSF
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using Python, Licensee
+agrees to be bound by the terms and conditions of this License
+Agreement.
+
+Copyright (c) 2001 Python Software Foundation; All Rights Reserved
+```
 
 ## AstroPy's visualization
 
@@ -1074,7 +1162,6 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
-| [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
@@ -1234,15 +1321,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Photutils-Baryon repeats some of NumPy 2.5's own arithmetic step for step where Photutils calls
 it, so that its results round as Photutils' do: the pairwise summation of
-`numpy/_core/src/umath/loops_utils.h.src`, the NaN-ignoring statistics of
-`numpy/lib/_nanfunctions_impl.py` and the two Poisson samplers of
-`numpy/random/src/distributions/distributions.c`. NumPy is under the BSD 3-clause license below.
+`numpy/_core/src/umath/loops_utils.h.src` and the NaN-ignoring statistics of
+`numpy/lib/_nanfunctions_impl.py`. The `random` module's `default_rng` repeats NumPy's
+random number generation in the same way (roadmap 1.14.31), whose parts have licenses of their own,
+in [NumPy's random numbers](#numpys-random-numbers). NumPy is under the BSD 3-clause license below.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/astrobaryon_stats_nan.byn`](crates/driver/library/astrobaryon_stats_nan.byn) | NumPy's `nansum`, `nanmean`, `nanmedian` and `nanstd`, which AstroPy's clipping calls |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | NumPy's `nanmean`, `nanmedian` and `nanstd`, which Photutils' estimators call |
-| [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | NumPy's pairwise `sum`, which Photutils' polygon overlap calls |
 
 ```text
@@ -1275,6 +1362,168 @@ LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
 DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+```
+
+## NumPy's random numbers
+
+The `random` module's `default_rng` (roadmap 1.14.31) repeats NumPy 2.5.5's `numpy.random` step for
+step, so that a seed gives the same numbers. `SeedSequence`, the `Generator` methods and their
+arguments are by Kevin Sheppard and the NumPy developers, the first after Melissa O'Neill's
+`std::seed_seq` alternative; PCG64 is by Melissa O'Neill; the distributions are the NumPy
+developers', and their ziggurat method and tables come from Julia.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/random.byn`](crates/driver/library/random.byn) | The methods of `Generator`, and their defaults, from `_generator.pyx` |
+| [`crates/driver/library/random_checks.byn`](crates/driver/library/random_checks.byn) | The checks of arguments and their messages, from `_common.pyx` |
+| [`crates/driver/library/random_choice.byn`](crates/driver/library/random_choice.byn) | `choice`, `permutation` and `shuffle`, from `_generator.pyx` |
+| [`crates/driver/library/random_exponential.byn`](crates/driver/library/random_exponential.byn) | The exponential ziggurat and its three tables, from `distributions.c` and `ziggurat_constants.h` |
+| [`crates/driver/library/random_normal.byn`](crates/driver/library/random_normal.byn) | The normal ziggurat and its three tables, from the same two files |
+| [`crates/driver/library/random_poisson.byn`](crates/driver/library/random_poisson.byn) | The two Poisson samplers and the logarithm of the gamma function, from `distributions.c` |
+| [`crates/driver/library/random_seed.byn`](crates/driver/library/random_seed.byn) | How a seed is cut into 32-bit words, from `bit_generator.pyx` |
+| [`crates/driver/library/random_stream.byn`](crates/driver/library/random_stream.byn) | `SeedSequence`'s hash, from `bit_generator.pyx`; PCG64, from `pcg64.h`; bounded whole numbers, from `distributions.c` |
+
+`numpy.random`, offered under this license or the NCSA license:
+
+```text
+Copyright (c) 2019 Kevin Sheppard. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+`SeedSequence`:
+
+```text
+Copyright (c) 2015 Melissa E. O'Neill
+Copyright (c) 2019 NumPy Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+PCG64:
+
+```text
+PCG Random Number Generation for C.
+
+Copyright 2014 Melissa O'Neill <oneill@pcg-random.org>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+The distributions:
+
+```text
+Copyright (c) 2005-2017, NumPy Developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+* Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+* Neither the name of the NumPy Developers nor the names of any
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The ziggurat methods, from Julia (contributors: https://github.com/JuliaLang/julia/contributors):
+
+```text
+Copyright (c) 2009-2019: Jeff Bezanson, Stefan Karpinski, Viral B. Shah,
+and other contributors:
+
+https://github.com/JuliaLang/julia/contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## jplephem and AstroPy's solar system ephemeris
@@ -1610,11 +1859,23 @@ mechanisms:
 ## Pillow
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
-line, a rectangle and an ellipse (roadmap 4.6.5.4). Pillow is under the MIT-CMU license below.
+line, a rectangle and an ellipse (roadmap 4.6.5.4), and its `Paste.c`, `Blend.c`, `Filter.c`,
+`BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and
+`ImageEnhance.py`, for the filters and tools of its own names (roadmap 4.8.38 and 4.8.39). Pillow is
+under the MIT-CMU license below.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
+| [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
+| [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
+| [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
+| [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
+| [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
+| [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
+| [`crates/driver/library/images.ImageOps.byn`](crates/driver/library/images.ImageOps.byn) | Each function |
+| [`crates/driver/library/images.ImageEnhance.byn`](crates/driver/library/images.ImageEnhance.byn) | The picture each slider starts from |
+| [`crates/driver/library/images.ImageChops.byn`](crates/driver/library/images.ImageChops.byn) | Each sum |
 
 ```text
 The Python Imaging Library (PIL) is
@@ -1647,6 +1908,158 @@ INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
 OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+## scikit-image
+
+`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 and
+4.8.52): the steps
+of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+whose copyright lines are those its `LICENSE.txt` gives for the files followed.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/images_analysis_levels.byn`](crates/driver/library/images_analysis_levels.byn) | Histograms, equalising, stretching, gamma, log and sigmoid curves, and grey from colour |
+| [`crates/driver/library/images_analysis_thresholds.byn`](crates/driver/library/images_analysis_thresholds.byn) | The thresholds |
+| [`crates/driver/library/images_analysis_edges.byn`](crates/driver/library/images_analysis_edges.byn) | `gaussian`, `difference_of_gaussians`, the edge filters and `canny` |
+| [`crates/driver/library/images_analysis_morphology.byn`](crates/driver/library/images_analysis_morphology.byn) | Footprints, erosion, dilation and what is made of them |
+| [`crates/driver/library/images_analysis_labels.byn`](crates/driver/library/images_analysis_labels.byn) | Labels, borders, small objects, `expand_labels` and `find_boundaries` |
+| [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops` and the properties |
+| [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts and `convex_hull_image` fills |
+| [`crates/driver/library/images_analysis_peaks.byn`](crates/driver/library/images_analysis_peaks.byn) | `peak_local_max` |
+| [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
+| [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
+| [`crates/driver/library/images_analysis_corners.byn`](crates/driver/library/images_analysis_corners.byn) | `structure_tensor`, `corner_harris` and `corner_peaks` |
+| [`crates/driver/library/images_analysis_contrast.byn`](crates/driver/library/images_analysis_contrast.byn) | `equalize_adapthist` and `match_histograms` |
+| [`crates/driver/library/images_analysis_rebuild.byn`](crates/driver/library/images_analysis_rebuild.byn) | The settings and messages of `reconstruction`; its method is our own, after the paper it names |
+| [`crates/driver/library/images_analysis_registration.byn`](crates/driver/library/images_analysis_registration.byn) | `phase_cross_correlation` and `estimate_transform` |
+| [`crates/driver/library/images_analysis_metrics.byn`](crates/driver/library/images_analysis_metrics.byn) | How far apart two pictures are, and `structural_similarity` |
+| [`crates/driver/library/images_analysis_models.byn`](crates/driver/library/images_analysis_models.byn) | `rgb2hsv`, `hsv2rgb`, `gray2rgb` and `invert` |
+| [`crates/driver/library/images_analysis_multilevel.byn`](crates/driver/library/images_analysis_multilevel.byn) | `threshold_multiotsu` and `threshold_minimum` |
+| [`crates/driver/library/images_analysis_noise.byn`](crates/driver/library/images_analysis_noise.byn) | `random_noise` and `denoise_tv_chambolle` |
+| [`crates/driver/library/images_analysis_sampling.byn`](crates/driver/library/images_analysis_sampling.byn) | The interpolation of `warp` |
+| [`crates/driver/library/images_analysis_skeleton.byn`](crates/driver/library/images_analysis_skeleton.byn) | `skeletonize`, with its table |
+| [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
+
+```text
+Files: *
+Copyright: 2009-2022 the scikit-image team
+License: BSD-3-Clause
+
+Files: skimage/feature/_canny.py
+       skimage/filters/edges.py
+       skimage/morphology/_skeletonize.py
+       skimage/segmentation/_watershed.py
+Copyright: 2003-2009 Massachusetts Institute of Technology
+           2009-2011 Broad Institute
+           2003 Lee Kamentsky
+           2003-2005 Peter J. Verveer
+License: BSD-3-Clause
+
+Files: skimage/filters/thresholding.py
+Copyright: 2009-2015 Board of Regents of the University of
+           Wisconsin-Madison, Broad Institute of MIT and Harvard,
+           and Max Planck Institute of Molecular Cell Biology and
+           Genetics
+           2009 Zachary Pincus
+           2009 Almar Klein
+License: BSD-2-Clause
+
+File: skimage/morphology/grayreconstruct.py
+Copyright: 2003-2009 Massachusetts Institute of Technology
+           2009-2011 Broad Institute
+           2003 Lee Kamentsky
+License: BSD-3-Clause
+
+File: skimage/segmentation/_expand_labels.py
+Copyright: 2020 Broad Institute
+           2020 CellProfiler team
+License: BSD-3-Clause
+
+File: skimage/exposure/_adapthist.py
+Copyright: 1994 Karel Zuiderveld
+License: BSD-3-Clause
+
+License: BSD-2-Clause
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: BSD-3-Clause
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the University nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+scikit-image's `phase_cross_correlation` is a port of Manuel Guizar's `dftregistration`, number 18401
+of the MathWorks File Exchange. The licence file of version 1.1.0 there says:
+
+```text
+Copyright (c) 2016, Manuel Guizar Sicairos, James R. Fienup, University of Rochester
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the University of Rochester nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## PngSuite

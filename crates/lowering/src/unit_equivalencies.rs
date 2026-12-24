@@ -73,34 +73,15 @@ impl<'db> Builder<'db> {
             ty: self.float_type(),
             value: ConstantValue::Float(decomposed.scale().to_bits()),
         };
-        let irreducible = BaseUnit::ALL
-            .into_iter()
-            .map(|base| (base.symbol(), decomposed.dimension().exponent(base)))
-            .filter(|(_, power)| power.numerator() != 0);
-        let mut parts: Vec<(&str, String)> = irreducible
-            .map(|(symbol, power)| {
-                let written = if power.denominator() == 1 {
-                    power.numerator().to_string()
-                } else {
-                    format!("{}/{}", power.numerator(), power.denominator())
-                };
-                (symbol, written)
-            })
-            .collect();
-        parts.sort_unstable();
-        let units: Vec<String> = parts
-            .iter()
-            .map(|(symbol, power)| format!("{symbol}:{power}"))
-            .collect();
         [
             Argument::Owned(Operand::Constant(scale)),
-            self.borrowed_text(&units.join(" "), node),
+            self.borrowed_text(&irreducible(unit), node),
             self.borrowed_text(&unit.to_string(), node),
         ]
     }
 
     /// The `str` `text` in a temporary that the end of the statement drops, borrowed.
-    fn borrowed_text(&mut self, text: &str, node: NodeId) -> Argument<'db> {
+    pub(crate) fn borrowed_text(&mut self, text: &str, node: NodeId) -> Argument<'db> {
         let str = Type::new(self.db, TypeKind::Str);
         let local = self.temporary(str, node);
         let constant = Operand::Constant(Constant {
@@ -111,4 +92,29 @@ impl<'db> Builder<'db> {
         self.drop_later(local);
         Argument::Borrow(Place::from(local))
     }
+}
+
+/// The irreducible units of `unit` and their powers as the library takes them, sorted by name:
+/// `"kg:1 m:2 s:-2"` for a joule.
+pub(crate) fn irreducible(unit: &Unit) -> String {
+    let decomposed = unit.decomposed();
+    let mut parts: Vec<(&str, String)> = BaseUnit::ALL
+        .into_iter()
+        .map(|base| (base.symbol(), decomposed.dimension().exponent(base)))
+        .filter(|(_, power)| power.numerator() != 0)
+        .map(|(symbol, power)| {
+            let written = if power.denominator() == 1 {
+                power.numerator().to_string()
+            } else {
+                format!("{}/{}", power.numerator(), power.denominator())
+            };
+            (symbol, written)
+        })
+        .collect();
+    parts.sort_unstable();
+    let units: Vec<String> = parts
+        .iter()
+        .map(|(symbol, power)| format!("{symbol}:{power}"))
+        .collect();
+    units.join(" ")
 }

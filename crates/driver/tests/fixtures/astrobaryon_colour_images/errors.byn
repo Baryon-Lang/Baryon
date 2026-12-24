@@ -70,11 +70,11 @@ def main() -> Raises[None, ValueError | OSError]:
     except ValueError as error:
         print(error.message)
     try:
-        print(AsinhMapping([0.0], 1.0).slope)
+        print(AsinhMapping([0.0], 1.0).minimum)
     except ValueError as error:
         print(error.message)
     try:
-        print(AsinhZScaleMapping(red).slope)
+        print(AsinhZScaleMapping(red).minimum)
     except ValueError as error:
         print(error.message)
     try:

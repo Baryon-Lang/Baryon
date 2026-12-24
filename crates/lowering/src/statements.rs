@@ -55,14 +55,14 @@ impl<'db> Builder<'db> {
                 let targets: Vec<NodeId> =
                     self.tree.children_with(statement, Role::Target).collect();
                 match (targets.as_slice(), child(Role::Value)) {
-                    ([target], Some(value)) => self.store(*target, value),
+                    ([target], Some(value)) => self.store_or_discard(*target, value),
                     (targets, Some(value)) => self.store_in_each(targets, value),
                     _ => {}
                 }
             }
             SyntaxKind::AnnotatedAssign => {
                 if let (Some(target), Some(value)) = (child(Role::Target), child(Role::Value)) {
-                    self.store(target, value);
+                    self.store_or_discard(target, value);
                 }
             }
             SyntaxKind::AugmentedAssign => match child(Role::Target) {
@@ -222,6 +222,24 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(Local::RETURN), Rvalue::Use(moved), value);
     }
 
+    /// `target = value`, where a value given to `_` is dropped at once, as a call on its own line
+    /// drops what it returns (decision 0113).
+    fn store_or_discard(&mut self, target: NodeId, value: NodeId) {
+        self.store(target, value);
+        self.drop_unused(target);
+    }
+
+    /// Drops the value just moved into `target` when `target` is the name `_`, which holds
+    /// nothing. The variable is then empty, so leaving the function drops nothing twice.
+    pub(crate) fn drop_unused(&mut self, target: NodeId) {
+        if self.text_of(target) == "_"
+            && let Some(variable) = self.target_variable(target)
+            && self.needs_drop(self.local_type(variable))
+        {
+            self.push(StatementKind::Drop(Place::from(variable)), target);
+        }
+    }
+
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
@@ -236,6 +254,9 @@ impl<'db> Builder<'db> {
         }
         if self.is_list_slice(target) {
             return self.list_slice_store(target, value);
+        }
+        if self.is_text_selection(target) {
+            return self.text_selection_store(target, value);
         }
         if self.is_optional_selection(target) {
             return self.optional_selection_store(target, value);

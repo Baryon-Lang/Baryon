@@ -4,6 +4,8 @@ This page takes one small pandas analysis and writes it again in Baryon, line fo
 can see what carries over and what changes. Then it shows how fast the same operations run on a
 table of 10 million rows. It assumes you have read
 [Data, files and plots](data-files-and-plots.md), which introduces `DataFrame`.
+["10 minutes to pandas" line by line](beginner-guides.md#10-minutes-to-pandas) is the place to
+look one call up.
 
 The data is three days of weather from three stations, in a CSV file. Two thermometers
 failed, so two temperatures are *missing*: the file has a row for them, with an empty cell

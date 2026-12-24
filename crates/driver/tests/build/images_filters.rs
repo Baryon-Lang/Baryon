@@ -357,3 +357,13 @@ fn the_page_on_filters_prints_what_it_says() -> io::Result<()> {
         2,
     )
 }
+
+/// The program of the guide for GIMP's users prints what the guide says.
+#[test]
+fn the_guide_from_gimp_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "coming-from-gimp",
+        include_str!("../../../../docs/guide/coming-from-gimp.md"),
+        1,
+    )
+}

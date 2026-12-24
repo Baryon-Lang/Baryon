@@ -1,0 +1,335 @@
+# Finding and measuring things in pictures
+
+The `images.analysis` module holds scikit-image's functions for thresholds, edges, shapes, labels,
+measurements and brightness, under scikit-image's names
+([decision 0109](../decisions/0109-scikit-image-functions-in-one-module.md)). It is a **preview**: a
+later release may change its names and forms. [Coming from
+scikit-image](../guide/coming-from-scikit-image.md) shows it at work on the jobs of scikit-image's
+own tutorials.
+
+```python
+from images import Image
+from images.analysis import disk, label, opening, regionprops, threshold_otsu
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    slide = Image.new("L", (100, 70), "#202020")
+    slide.ellipse((10, 10, 40, 40), fill="#c0c0c0")
+    slide.ellipse((55, 25, 85, 45), fill="#a0a0a0")
+    slide.line([(0, 60), (99, 60)], fill="#ffffff")
+    image = slide.to_array(u8)[:, :, 0].copy()
+
+    mask = opening(image > u8(threshold_otsu(image)), disk(2))
+    for cell in regionprops(label(mask), image):
+        print(f"{cell.label}: {cell.area:.0f} pixels, eccentricity {cell.eccentricity:.3f}, "
+              f"brightness {cell.intensity_mean:.0f}")
+```
+
+It prints:
+
+```text
+1: 749 pixels, eccentricity 0.000, brightness 192
+2: 507 pixels, eccentricity 0.737, brightness 160
+```
+
+**Pictures are arrays with two axes**, rows then columns. An `Array[u8, 2]` runs from 0 to 255 and
+an `Array[f64, 2]` from 0 to 1; `Image.to_array(u8)` gives a third axis for the channels, so a grey
+picture is `image.to_array(u8)[:, :, 0].copy()`. A mask is an `Array[bool, 2]`, a labelled picture
+an `Array[int, 2]` with 0 for the ground. Each function takes the kinds its table names, and a kind it
+does not take is an error before the program runs.
+
+Errors are scikit-image's: `ValueError` for a setting or a picture that makes no sense, and
+`RuntimeError` from the filters of `ndimage` behind some of them.
+
+## Brightness
+
+| Function | Gives |
+| --- | --- |
+| `histogram(image, nbins=256)` | How many pixels each bin has, and the bins' middles. Bytes have one bin for each level from the darkest to the brightest |
+| `cumulative_distribution(image, nbins=256)` | The share of pixels as dark as each bin or darker, and the middles |
+| `equalize_hist(image, nbins=256)` | Floats spread evenly over 0 to 1 |
+| `rescale_intensity(image, in_range, out_range)` | The levels `in_range` stretched to `out_range`. Without the first, from the darkest pixel to the brightest; without the second, to the whole range of the kind |
+| `adjust_gamma(image, gamma=1, gain=1)` | `gain * image ** gamma` |
+| `adjust_log(image, gain=1, inv=False)` | `gain * log2(1 + image)`, or its opposite |
+| `adjust_sigmoid(image, cutoff=0.5, gain=10, inv=False)` | More contrast about `cutoff` |
+| `rgb2gray(image)` | The brightness of a colour picture, an array with three axes, from 0 to 1 |
+| `img_as_float(image)`, `img_as_ubyte(image)` | Bytes as floats from 0 to 1, and back |
+| `invert(image)` | The negative. Floats also take `signed_float=False`, True for numbers from -1 to 1 |
+| `equalize_adapthist(image, kernel_size=None, clip_limit=0.01, nbins=256)` | The contrast raised in each part of the picture by itself (CLAHE), as floats from 0 to 1. `kernel_size` is the rows and columns of a part, by default an eighth of the picture; a smaller `clip_limit` holds noise back |
+| `match_histograms(image, reference)` | The picture with the brightness of another: floats for a grey picture, bytes for a colour one, each channel by itself |
+| `gray2rgb(image)` | A grey picture as a colour one |
+| `rgb2hsv(image)`, `hsv2rgb(image)` | Red, green and blue as hue, saturation and value, each from 0 to 1, and back |
+
+## Thresholds
+
+`image > threshold` is the mask of the bright pixels. For a picture of bytes the level is a number
+from 0 to 255, given as an `f64`: write `image > u8(level)`, which gives the same mask.
+
+| Function | Finds |
+| --- | --- |
+| `threshold_otsu(image)` | The level that parts the pixels into the two groups furthest apart. Try this first |
+| `threshold_li`, `threshold_isodata`, `threshold_yen`, `threshold_triangle`, `threshold_mean` | Other rules for one level. `threshold_triangle` suits a small bright part on an even ground |
+| `threshold_minimum(image, max_num_iter=10000)` | The valley between the histogram's two hills, once averaging has left two |
+| `threshold_multiotsu(image, classes=3)` | The `classes - 1` levels that part the pixels into that many groups, an array |
+| `threshold_local(image, block_size=3, method="gaussian", offset=0, param=None)` | A level for each pixel from those about it, for uneven light |
+| `threshold_niblack(image, window_size=15, k=0.2)`, `threshold_sauvola(image, window_size=15, k=0.2, r=None)` | A level for each pixel from the mean and the spread about it, for text |
+| `apply_hysteresis_threshold(image, low, high)` | Pixels above `low` that hang together with one above `high` |
+
+For floats those that give one level, and `threshold_multiotsu`, also take `nbins=256`, but
+`threshold_li` takes `tolerance`.
+
+## Blurs and edges
+
+| Function | Gives |
+| --- | --- |
+| `gaussian(image, sigma=1, mode="nearest", cval=0, truncate=4)` | A blur, as floats from 0 to 1 |
+| `sobel`, `scharr`, `prewitt`, each with `axis=None`, and `roberts` | How steep the brightness is at each pixel; with `axis`, the change along it. `axis=0` is scikit-image's `sobel_h` and `axis=1` its `sobel_v` |
+| `canny(image, sigma=1, low_threshold=None, high_threshold=None, mask=None, use_quantiles=False)` | A mask of edges one pixel wide |
+| `difference_of_gaussians(image, low_sigma, high_sigma=None, mode="nearest", cval=0, truncate=4)` | The details between two sizes: a blur of `low_sigma` less one of `high_sigma`, by default 1.6 times as wide |
+
+## Shapes
+
+`disk(radius)`, `diamond(radius)` and `footprint_rectangle((rows, columns))` make footprints, as
+masks. `erosion`, `dilation`, `opening`, `closing`, `white_tophat` and `black_tophat` take a picture
+of bytes, of floats or a mask, and a footprint, by default a pixel and its four edge neighbours.
+
+`disk` is that of `skimage.morphology`. The one of `skimage.draw`, which gives the pixels of a disc,
+is `Image.ellipse` on a picture.
+
+`skeletonize(mask)` thins the objects of a mask to lines one pixel wide, and
+`convex_hull_image(mask)` fills the shape a rubber band round all its pixels takes.
+
+`reconstruction(seed, mask, method="dilation")` spreads the bright parts of `seed` as far as they can
+go under `mask`. `image - reconstruction(image - 0.3, image)` leaves the peaks that stand out by up to
+0.3, on ground that is not even. `method="erosion"` spreads the dark parts instead, down to `mask`, which
+fills holes.
+
+## Objects
+
+| Function | Gives |
+| --- | --- |
+| `label(image, connectivity=2)` | A number for each object of a mask, or for each group of equal numbers |
+| `clear_border(labels, buffer_size=0, bgval=0, mask=None)` | The objects that do not touch the edge |
+| `remove_small_objects(ar, max_size=64, connectivity=1)` | A mask or labels without the objects of `max_size` pixels or fewer |
+| `remove_small_holes(ar, max_size=64, connectivity=1)` | A mask with small holes filled |
+| `watershed(image, markers, connectivity=1, mask=None)` | The basins around `markers` |
+| `expand_labels(label_image, distance=1)` | Objects grown by up to `distance` pixels, none over another |
+| `find_boundaries(label_img, connectivity=1, mode="thick", background=0)` | The pixels where objects end; `mode` is `"thick"`, `"inner"` or `"outer"` |
+| `peak_local_max(image, min_distance=1, threshold_abs=None, threshold_rel=None, exclude_border=True, num_peaks=None, labels=None, num_peaks_per_label=None)` | The row and column of each peak, the brightest first |
+| `find_contours(image, level=None, fully_connected="low", positive_orientation="low")` | The lines of one brightness, each a list of rows and columns |
+| `label2rgb(label, image=None, colors=None, alpha=0.3, bg_label=0, bg_color=(0, 0, 0))` | A colour picture of the objects, as floats |
+| `mark_boundaries(image, label_img, color=(1, 1, 0), mode="outer", background_label=0)` | The picture with the objects outlined, as floats |
+
+## Corners
+
+| Function | Gives |
+| --- | --- |
+| `corner_harris(image, method="k", k=0.05, eps=1e-6, sigma=1)` | How much each pixel looks like a corner |
+| `corner_peaks(response, min_distance=1, threshold_abs=None, threshold_rel=None, exclude_border=True, num_peaks=None)` | The row and column of each corner in that, the clearest first |
+| `structure_tensor(image, sigma=1, mode="constant", cval=0)` | The three arrays `corner_harris` starts from |
+
+## Turning and resizing
+
+These take grey and colour pictures, and give floats from 0 to 1.
+
+| Function | Gives |
+| --- | --- |
+| `resize(image, (rows, columns), order=1, mode="reflect", cval=0, clip=True, anti_aliasing=None)` | The picture in that size, blurred first when it gets smaller |
+| `rescale(image, scale, ...)` | The same, `scale` times as large |
+| `rotate(image, angle, resize=False, center=None, order=1, mode="constant", cval=0, clip=True)` | The picture turned by `angle` degrees against the clock |
+| `warp(image, inverse_map, output_shape=None, order=1, mode="constant", cval=0, clip=True)` | The picture moved by any transform; `inverse_map` says where in `image` each pixel comes from |
+
+`AffineTransform(scale=(1, 1), rotation=0, shear=0, translation=(0, 0))`,
+`SimilarityTransform(scale=1, rotation=0, translation=(0, 0))` and `ProjectiveTransform(matrix)` make
+transforms, with angles in radians. A point is a column and then a row in them, as in scikit-image.
+`first + second` does both, `t.inverse` undoes `t`, `t(points)` moves an array of points, and
+`t.params` is the 3 by 3 matrix.
+
+```python
+from images.analysis import AffineTransform, corner_harris, corner_peaks, warp
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    square: Array[f64, 2] = Array.zeros((60, 60))
+    square[20:40, 20:40] = 1.0
+    move = AffineTransform(rotation=0.5, translation=(20.0, -5.0))
+    try:
+        moved = warp(square, move.inverse)
+        corners = corner_peaks(corner_harris(moved), min_distance=5, threshold_rel=0.1)
+        for k in range(corners.shape[0]):
+            print(corners[k, 0], corners[k, 1])
+    except LinAlgError:
+        print("the transform cannot be undone")
+```
+
+It prints:
+
+```text
+39 19
+31 44
+23 28
+47 35
+```
+
+## Laying one picture over another
+
+| Function | Gives |
+| --- | --- |
+| `phase_cross_correlation(reference, moving, upsample_factor=1, normalization="phase")` | How many rows and columns to move `moving` by to lie over `reference`, the error left and the phase. An `upsample_factor` of 100 finds the shift to a hundredth of a pixel. Use `normalization=None` for noisy pictures |
+| `estimate_transform(ttype, src, dst)` | The transform that brings the points `src` nearest to `dst`. `ttype` is `"euclidean"`, `"similarity"`, `"affine"` or `"projective"`, which need 2, 2, 3 and 4 points |
+
+Points are a column and then a row, as for the transforms above. `warp` takes the way back, so ask for
+the transform from the picture you want to the picture you have:
+
+```python
+from images.analysis import estimate_transform, phase_cross_correlation, warp
+
+
+def main() -> Raises[None, ValueError]:
+    page: Array[f64, 2] = Array.zeros((60, 80))
+    page[20:30, 30:50] = 1.0
+    moved: Array[f64, 2] = Array.zeros((60, 80))
+    moved[24:34, 27:47] = 1.0
+    shift, error, _ = phase_cross_correlation(page, moved)
+    print(shift, f"{error:.3f}")
+
+    corners = Array([[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]])
+    seen = Array([[30.0, 20.0], [50.0, 20.0], [50.0, 30.0], [30.0, 30.0]])
+    straight = warp(page, estimate_transform("projective", corners, seen), (20, 40))
+    print(straight.shape, f"{straight.mean():.3f}")
+```
+
+It prints:
+
+```text
+[-4.  3.] 1.000
+(20, 40) 0.963
+```
+
+## Noise and comparing
+
+| Function | Gives |
+| --- | --- |
+| `random_noise(image, mode="gaussian", rng=0, clip=True, mean=0, var=0.01, amount=0.05, salt_vs_pepper=0.5)` | The picture with noise; `mode` is `"gaussian"`, `"speckle"`, `"s&p"`, `"salt"` or `"pepper"`, and `rng` the seed |
+| `denoise_tv_chambolle(image, weight=0.1, eps=2e-4, max_num_iter=200)` | The picture without its noise and with its edges |
+| `mean_squared_error(a, b)`, `normalized_root_mse(true, test, normalization="euclidean")` | How far apart two pictures are |
+| `peak_signal_noise_ratio(true, test, data_range=None)` | The same in decibels, more for less noise |
+| `structural_similarity(a, b, win_size=None, data_range=None, gaussian_weights=False)` | How alike they look, 1 for the same. Floats must say `data_range`, the span they can have |
+
+All take grey and colour pictures, of bytes or floats.
+
+## Measuring
+
+`regionprops(labels)` lists the objects of a labelled picture, `regionprops(labels, image)` with
+their brightness. A region works out each property when it is read:
+
+| Property | Is |
+| --- | --- |
+| `label`, `bbox`, `image`, `coords` | Its number, first row, first column, one past the last row and column, its mask, and its pixels' places |
+| `area`, `area_bbox`, `area_filled`, `area_convex` | Pixels in it, in its box, with holes filled, and in its convex hull |
+| `extent`, `solidity` | Its share of the box, and of the hull |
+| `centroid`, `centroid_weighted` | Its middle, and where its brightness balances |
+| `axis_major_length`, `axis_minor_length`, `eccentricity`, `orientation` | Those of the ellipse that spreads as it does |
+| `equivalent_diameter_area`, `perimeter` | The diameter of a circle of its area, and the length of its outline |
+| `inertia_tensor`, `inertia_tensor_eigvals` | How its pixels spread about its middle: three numbers, the second one standing twice in scikit-image's matrix, and two |
+| `intensity_mean`, `intensity_max`, `intensity_min`, `image_intensity` | Its brightness, NaN without a picture |
+
+`regionprops_table` is a loop here: append the properties you want to lists, and make a
+[frame](dataframes.md) of them.
+
+```python
+from images.analysis import label, peak_local_max, regionprops, watershed
+from ndimage import distance_transform_edt
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    mask: Array[bool, 2] = Array.zeros((30, 50)) != 0.0
+    for row in range(30):
+        for column in range(50):
+            first = (row - 14) ** 2 + (column - 16) ** 2 <= 100
+            mask[row, column] = first or (row - 14) ** 2 + (column - 32) ** 2 <= 100
+    distance = distance_transform_edt(mask)
+    peaks = peak_local_max(distance, min_distance=5)
+    markers: Array[int, 2] = Array.zeros((30, 50), dtype=int)
+    for k in range(peaks.shape[0]):
+        markers[peaks[k, 0], peaks[k, 1]] = k + 1
+    print(label(mask).max(), "object, parted into:")
+    for region in regionprops(watershed(-distance, markers, mask=mask)):
+        print(region.label, region.bbox, region.area, f"{region.solidity:.3f}")
+```
+
+It prints:
+
+```text
+1 object, parted into:
+1 (4, 6, 25, 25) 307.0 0.945
+2 (4, 25, 25, 43) 294.0 0.942
+```
+
+## Where each name went
+
+| scikit-image | Here, all from `images.analysis` |
+| --- | --- |
+| `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
+| `from skimage.feature import ...` | `canny`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
+| `from skimage.measure import ...` | `find_contours`, `label`, `regionprops` |
+| `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `watershed` |
+| `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
+| `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
+| `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv` |
+| `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
+| `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.registration import ...` | `phase_cross_correlation` |
+| `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
+| `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
+| `from skimage.restoration import ...` | `denoise_tv_chambolle` |
+| `from skimage import data` | No sample pictures come with Baryon: open your own |
+| `from scipy import ndimage as ndi` | [`ndimage`](ndimage.md) |
+
+## Differences from scikit-image
+
+- **Results are those of scikit-image 0.26.0**, compared over photographs and small random pictures.
+  Masks, labels, peaks, contours and pictures of bytes are the same. Floats can differ in their last
+  digits, by about 1 part in 10^13 at most.
+- **`remove_small_objects(mask, 64)`** removes objects of 64 pixels too, as in 0.26. Before 0.26 the
+  number was called `min_size` and objects of that size stayed. `min_size=` and `area_threshold=`
+  are not taken.
+- **`find_boundaries` with `"outer"`**, and so `mark_boundaries`, does what scikit-image documents.
+  scikit-image itself marks the inside of objects too when the labels are 64-bit whole numbers.
+- **`rescale_intensity`** refuses levels that are NaN or infinite, where scikit-image warns and
+  gives a picture of NaN. `adjust_log` and `adjust_sigmoid` refuse a gain that takes a byte past 0
+  to 255, where scikit-image lets it wrap round.
+- **`random_noise`** draws from Baryon's own generator, so its noise is as strong as scikit-image's but
+  not the same noise. Without `rng` it is the same on every run, where scikit-image's differs. Its
+  modes `"poisson"` and `"localvar"` are not there.
+- **Colour pictures need no `channel_axis`.** `denoise_tv_chambolle`, `rescale` and
+  `structural_similarity` take each channel by itself, as with `channel_axis=-1`.
+- **`resize`, `rotate` and `warp` give floats for bytes** at every `order`; scikit-image keeps bytes
+  at `order=0`. `warp` takes a transform, not a function, and an `order` of 0, 1 or 3.
+- **`equalize_adapthist`** takes grey pictures only, and `kernel_size` as two numbers. **`match_histograms`**
+  gives floats for a grey picture of bytes, as scikit-image does.
+- **`phase_cross_correlation`** picks one of the shifts when two fit equally well, not always the one
+  scikit-image picks. It takes no masks, and refuses an `upsample_factor` over 1000.
+- **`estimate_transform`** gives a `ProjectiveTransform` for every `ttype`, and raises `ValueError` for
+  points that leave the transform open, where scikit-image gives an object that says so. The types
+  `"polynomial"` and `"piecewise-affine"` are not there.
+- **`reconstruction`** takes the eight neighbours of a pixel, scikit-image's own default, and no
+  `footprint`.
+- **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
+- **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
+  `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
+  `regionprops`, `mode="subpixel"`, `kind="avg"` of `label2rgb`, `method="lee"` of
+  `skeletonize`, and `full=` and `gradient=` of `structural_similarity`.
+
+## Cost
+
+Most functions pass over the picture once or a few times, their rows shared among the cores.
+`label` joins runs of pixels, `watershed` puts each pixel through a heap on one core, and
+`peak_local_max` sorts the peaks. `regionprops` copies each object's box. `threshold_niblack` and
+`threshold_sauvola` cost the same for any window. `skeletonize` runs once
+for each pixel it takes off the thickest object's edge, and `denoise_tv_chambolle` up to
+`max_num_iter` times, over all pixels. `threshold_multiotsu` tries every choice of levels: with 256
+levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier transforms.
+`match_histograms` sorts pictures of floats, on one core.

@@ -380,15 +380,20 @@ impl<'db> Body<'db> {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
             return;
         };
+        if self.captured_by_lambda((site, binding), "moved") {
+            return;
+        }
         let text = self.tree.text(name, self.text);
         match self.modes.get(&binding) {
             Some(Mode::Borrow) => {
                 let message =
                     format!("`{text}` is borrowed from the caller, so it cannot be moved");
-                let hint = format!(
-                    "{}, or take the parameter as `Owned[...]`",
-                    self.copy_advice(site, "move a copy instead")
-                );
+                let copy = self.copy_advice(site, "move a copy instead");
+                let hint = if self.in_lambda() {
+                    copy
+                } else {
+                    format!("{copy}, or take the parameter as `Owned[...]`")
+                };
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
             }

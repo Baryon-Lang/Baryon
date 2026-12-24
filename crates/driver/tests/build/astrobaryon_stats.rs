@@ -180,3 +180,49 @@ def main() -> Raises[None, ValueError]:
     )
     .unwrap();
 }
+
+/// Statistics of more values than one core takes alone, as a line and as an image.
+const MANY_VALUES: &str = "\
+from math import nan
+
+from astrobaryon.stats import (
+    biweight_location, biweight_midvariance, biweight_scale, mad_std, median_absolute_deviation,
+    sigma_clipped_stats,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    line: Array[f64, 1] = Array.zeros(30000)
+    image: Array[f64, 2] = Array.zeros((150, 200))
+    for i in range(30000):
+        value = float((i * 7919) % 30011) * 0.01 - 5.0
+        if i % 97 == 0:
+            value = value * 50.0
+        line[i] = value
+        image[i // 200, i % 200] = value
+    print(mad_std(line), median_absolute_deviation(image))
+    print(biweight_location(line), biweight_scale(line), biweight_midvariance(image))
+    mean, middle, spread = sigma_clipped_stats(line, sigma=2.0)
+    print(mean, middle, spread)
+    mean, middle, spread = sigma_clipped_stats(image, sigma=2.0, stdfunc=\"mad_std\")
+    print(mean, middle, spread)
+    line[29999] = nan
+    print(mad_std(line), mad_std(line, ignore_nan=True))
+    print(biweight_location(line), biweight_location(line, ignore_nan=True))
+";
+
+/// The robust and the clipped statistics of 30,000 values, which are read where they lie on every
+/// core, are `AstroPy` 8.0.3's to the last bit, and a NaN makes them NaN unless it is ignored
+/// (roadmap 4.2.9.8).
+#[test]
+fn statistics_of_many_values_match_astropy_to_the_bit() -> io::Result<()> {
+    let expected = "\
+112.36642214053957 75.78999999999999
+145.2668255526985 90.81571690234128 8247.494436486197
+145.05492709701318 145.06 86.63630620386974
+145.0410340415502 145.05 86.64995181039562
+nan 112.36642214053957
+nan 145.26280906869124
+";
+    prints("astrobaryon-stats-many", MANY_VALUES, expected)
+}

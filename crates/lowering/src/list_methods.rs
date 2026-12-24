@@ -4,13 +4,13 @@
 use crate::builder::Builder;
 use crate::item_comparisons::Compared;
 use mir::{
-    Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
-    Rvalue, TerminatorKind,
+    Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Operand, PathMethod, Place,
+    Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
 use types::{Type, TypeKind};
 
-impl Builder<'_> {
+impl<'db> Builder<'db> {
     /// `list.method(arguments)` into `place`, the arguments in the order written.
     pub(crate) fn list_method(
         &mut self,
@@ -54,16 +54,30 @@ impl Builder<'_> {
         if key.is_some() || tuples {
             self.sort_by_key(&place, (&list_place, ty), key, node);
         } else {
-            self.sort_in_place(place, list_place, node);
+            let Some(element) = self.list_element(ty, node) else {
+                return;
+            };
+            self.sort_in_place(place, (list_place, element), node);
         }
     }
 
-    /// Sorts the list at `list` with [`Builtin::Sort`], which is stable and puts every float NaN
-    /// last, writing `None` into `place`. The call `node` may give `reverse=`.
-    pub(crate) fn sort_in_place(&mut self, place: Place, list: Place, node: NodeId) {
+    /// Sorts the list at `list`, of `element`s, with [`Builtin::Sort`], which is stable and puts
+    /// every float NaN last, or, of `Path`s, part by part with [`PathMethod::Sort`]; writes `None`
+    /// into `place`. The call `node` may give `reverse=`.
+    pub(crate) fn sort_in_place(
+        &mut self,
+        place: Place,
+        (list, element): (Place, Type<'db>),
+        node: NodeId,
+    ) {
         let flag = self.reversed_flag(node);
+        let sort = if self.is_path(element) {
+            Builtin::Path(PathMethod::Sort)
+        } else {
+            Builtin::Sort
+        };
         self.then(node, |next| TerminatorKind::Call {
-            callee: Callee::Builtin(Builtin::Sort),
+            callee: Callee::Builtin(sort),
             arguments: vec![Argument::InOut(list), Argument::Owned(flag)],
             destination: place,
             target: next,

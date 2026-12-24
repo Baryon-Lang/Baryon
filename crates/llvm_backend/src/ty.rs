@@ -11,6 +11,7 @@
 //! | `complex64`, `complex128` | `{ float, float }`, `{ double, double }`: the real part, then the imaginary part |
 //! | an enum without data | the unsigned integer its layout gives it, such as `i8` |
 //! | a tuple, or a struct | a literal structure of its items or fields in declaration order |
+//! | a lambda that reads variables | a tuple of them |
 //! | `None` | `{}`, no bytes, as an item, a field or an element; nothing on its own: a function returning it returns `void` |
 //! | `Fixed[T, (n, m)]` | nested arrays `[n x [m x T]]`, row-major (decision 0008) |
 //! | `Raises[T, E1 \| E2]` | `{ i8, [n x iA] }`: the tag, then room for the largest of `T` and the errors |
@@ -19,7 +20,7 @@
 //! | `T \| None` | `{ T, i1 }`: the value, then whether it is present; `None` is all zeros |
 //! | `T \| None` where `T` is a struct that holds itself (decision 0076) | `ptr`: the `T` on the heap, null for `None` |
 //! | `A \| B \| C`, a union (decision 0032) | `{ iT, [n x iA] }`: the tag, then room for the largest member (the `unions` module) |
-//! | `str` | `{ ptr, i64 }`: the bytes, then the length with a "not owned" top bit (decision 0022) |
+//! | `str` | `{ ptr, i64 }`: the bytes, then the length word with its two flags (decision 0022) |
 //!
 //! A list is the header `crate::list::HEADER`. Any other type is [`Unsupported`].
 
@@ -65,9 +66,8 @@ impl<'db> Types<'_, 'db> {
     pub(crate) fn repr(&self, ty: Type<'db>) -> Result<Repr, Unsupported> {
         match ty.kind(self.db) {
             // A function value takes no bytes: its type names the function (decision 0026).
-            TypeKind::None | TypeKind::Callable { .. } | TypeKind::Function { .. } => {
-                Ok(Repr::Empty)
-            }
+            TypeKind::None | TypeKind::Callable { .. } => Ok(Repr::Empty),
+            TypeKind::Function { captures, .. } if captures.is_empty() => Ok(Repr::Empty),
             _ => self.value(ty).map(Repr::Value),
         }
     }
@@ -83,7 +83,10 @@ impl<'db> Types<'_, 'db> {
                 );
                 vec![part, part]
             }
-            TypeKind::Tuple(items) => items.clone(),
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => items.clone(),
             TypeKind::Struct(nominal) => match (self.declared)(nominal) {
                 Declared::Struct(fields) => fields,
                 Declared::Enum { .. } => Vec::new(),
@@ -108,7 +111,12 @@ impl<'db> Types<'_, 'db> {
             }
             TypeKind::Str => Ok(TEXT.to_owned()),
             TypeKind::None => Ok("{}".to_owned()),
-            TypeKind::Tuple(items) => self.structure(items),
+            // A lambda is the variables it reads, as a tuple of them (the decision 0026 amendment
+            // of 2026-12-23).
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => self.structure(items),
             TypeKind::Struct(nominal) => match (self.declared)(nominal) {
                 Declared::Struct(fields) => self.structure(&fields),
                 Declared::Enum { .. } => Err(self.unsupported(ty)),
@@ -186,7 +194,7 @@ impl<'db> Types<'_, 'db> {
         let fields = items
             .iter()
             .map(|&item| match item.kind(self.db) {
-                TypeKind::Function { .. } => Ok("{}".to_owned()),
+                TypeKind::Function { captures, .. } if captures.is_empty() => Ok("{}".to_owned()),
                 _ => self.value(item),
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -259,9 +267,11 @@ impl<'db> Types<'_, 'db> {
             TypeKind::Primitive(_)
             | TypeKind::None
             | TypeKind::Enum(_)
-            | TypeKind::Callable { .. }
-            | TypeKind::Function { .. } => true,
-            TypeKind::Tuple(items) => items.iter().all(|&item| self.by_value(item)),
+            | TypeKind::Callable { .. } => true,
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => items.iter().all(|&item| self.by_value(item)),
             TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => {
                 self.by_value(*element)
             }

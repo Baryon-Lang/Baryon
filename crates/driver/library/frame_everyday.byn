@@ -1,0 +1,73 @@
+"""The short methods of a frame that need a loop of their own, written in Baryon: `take` and
+`equals` (decision 0045, roadmap 4.2.6.21).
+
+The compiler calls these functions for each column; a program cannot import this file.
+"""
+
+
+def given_rows(count: int, rows: Array[i64, 1]) -> Array[i64, 1]:
+    """The rows of a frame of `count` rows that `df.take(rows)` gives: `rows` themselves, one
+    below 0 counted from the end, as Python counts. A row the frame does not have panics."""
+    chosen = rows.copy()
+    for at in range(len(chosen)):
+        row = chosen[at]
+        assert -count <= row and row < count, f"row {row} of a `DataFrame` of {count} rows"
+        if row < 0:
+            chosen[at] = row + count
+    return chosen
+
+
+def listed_rows(count: int, rows: list[int]) -> Array[i64, 1]:
+    """`given_rows` for rows in a list."""
+    chosen = Array.zeros(len(rows), dtype=i64)
+    for at in range(len(rows)):
+        chosen[at] = rows[at]
+    return given_rows(count, chosen)
+
+
+def equal_numbers[T: Number](left: Array[T, 1], right: Array[T, 1]) -> bool:
+    """Whether two columns of numbers hold the same ones in the same order. Two NaN are the same
+    here, since in a table NaN stands for a missing number. Cost: one pass, up to the first row that
+    differs."""
+    if len(left) != len(right):
+        return False
+    for at in range(len(left)):
+        one = left[at]
+        other = right[at]
+        if one != other and (one == one or other == other):
+            return False
+    return True
+
+
+def equal_flags(left: Array[bool, 1], right: Array[bool, 1]) -> bool:
+    """`equal_numbers` for columns of `bool`."""
+    if len(left) != len(right):
+        return False
+    for at in range(len(left)):
+        if left[at] != right[at]:
+            return False
+    return True
+
+
+def equal_texts(left: Array[str, 1], right: Array[str, 1]) -> bool:
+    """`equal_numbers` for columns of `str`."""
+    if len(left) != len(right):
+        return False
+    for at in range(len(left)):
+        if left[at] != right[at]:
+            return False
+    return True
+
+
+def equal_gaps(
+    left: Array[u8, 1], right: Array[u8, 1], count: int, other_count: int
+) -> bool:
+    """Whether two columns of `count` and of `other_count` rows hold `None` in the same rows, by
+    their validity bitmaps. The bits after the last row say nothing."""
+    if count != other_count:
+        return False
+    for at in range(count):
+        differ = left[at // 8] ^ right[at // 8]
+        if (differ >> u8(at % 8)) & u8(1) == u8(1):
+            return False
+    return True

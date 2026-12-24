@@ -226,7 +226,104 @@ None
     assert_eq!(status, Some(0));
 }
 
-/// `remove` of an element that is not there panics, naming it the way Python's `repr` writes it.
+/// The methods that name an operator, on variables and on sets made for the call, of integers and
+/// of text (roadmap 1.7.102). `isdisjoint` stops at the first element both sets hold.
+#[test]
+fn named_methods_do_what_the_operators_do() {
+    let program = r#"
+def names(count: int) -> set[str]:
+    return {f"star {i}" for i in range(count)}
+
+
+def main():
+    a = {1, 2, 3}
+    b = {3, 4}
+    print(a.union(b), a.intersection(b), a.difference(b), a.symmetric_difference(b))
+    print(a.issubset(b), {3}.issubset(b), a.issuperset({1, 2}), a.isdisjoint(b), a.isdisjoint({9}))
+    print(a.isdisjoint(set()), a.union(set()) == a, a.isdisjoint(a), a.issubset(a))
+    a.intersection_update({2, 3, 5})
+    print(a)
+    a.symmetric_difference_update({2, 9})
+    a.difference_update({3})
+    print(a, a.union(b).difference({4}))
+    known = names(4)
+    print(known.union(names(5)), names(3).intersection(known), names(2).isdisjoint(known))
+    known.difference_update(names(2))
+    print(known, known.isdisjoint(names(2)), names(3).union({"star 9"}).issuperset(names(1)))
+    print(len(names(5).intersection(names(4)).difference(names(1))))
+"#;
+    let (printed, status, report) = run("set-named-methods", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(
+        printed,
+        r"{1, 2, 3, 4} {3} {1, 2} {1, 2, 4}
+False True True False True
+True True False True
+{2, 3}
+{9} {9, 3}
+{'star 0', 'star 1', 'star 2', 'star 3', 'star 4'} {'star 0', 'star 1', 'star 2'} False
+{'star 2', 'star 3'} True True
+3
+"
+    );
+    assert_eq!(status, Some(0));
+}
+
+/// `pop` hands over the newest element, whose memory is the caller's from then on, and a set that
+/// is emptied, filled and copied after it is whole.
+#[test]
+fn pop_takes_the_newest_element() {
+    let program = r#"
+def newest(names: InOut[set[str]]) -> str:
+    return names.pop()
+
+
+def main():
+    names = {f"star {i}" for i in range(6)}
+    names.remove("star 4")
+    kept = [names.pop(), newest(names)]
+    names.pop()
+    print(kept, names, len(names))
+    names.add(kept[0])
+    again = names.copy()
+    names.add("Vega")
+    print(names, again, "star 3" in names)
+    pairs = {(1, "a"), (2, "b")}
+    number, letter = pairs.pop()
+    print(number, letter, pairs)
+    work = {1}
+    total = 0
+    while len(work) > 0:
+        n = work.pop()
+        total += 1
+        if n < 100:
+            work |= {2 * n, 3 * n}
+    print(total)
+    many = set(range(1000))
+    for i in range(100_000):
+        many.add(many.pop() + 1)
+    print(len(many), sum(list(many)))
+    while len(many) > 0:
+        many.pop()
+    print(many, 0 in many)
+"#;
+    let (printed, status, report) = run("set-pop", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(
+        printed,
+        r"['star 5', 'star 3'] {'star 0', 'star 1'} 2
+{'star 0', 'star 1', 'star 5', 'Vega'} {'star 0', 'star 1', 'star 5'} False
+2 b {(1, 'a')}
+109
+1000 599500
+set() False
+"
+    );
+    assert_eq!(status, Some(0));
+}
+
+/// `remove` of an element that is not there, and `pop` of an empty set, panic as Python's
+/// `KeyError` does. The missing element is named the way Python's `repr` writes it.
 #[test]
 fn removing_a_missing_element_panics_naming_it() {
     let cases = [
@@ -237,6 +334,10 @@ fn removing_a_missing_element_panics_naming_it() {
         (
             "    s = {(1, True)}\n    s.remove((3, True))\n",
             "panic: (3, True) is not in the set\n  --> main.byn:3:5\n",
+        ),
+        (
+            "    s: set[str] = set()\n    print(s.pop())\n",
+            "panic: pop from an empty set\n  --> main.byn:3:11\n",
         ),
     ];
     for (index, (body, expected)) in cases.into_iter().enumerate() {

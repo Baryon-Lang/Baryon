@@ -2,6 +2,7 @@
 
 use super::super::tests::file;
 use super::*;
+use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 /// Writes an image of one byte, `value`, over whatever `path` names.
@@ -49,4 +50,21 @@ fn a_file_with_two_names_changes_under_both() {
     for name in [path, link, second] {
         fs::remove_file(name).unwrap();
     }
+}
+
+/// An image that cannot be written to its end leaves the old file, and nothing beside it.
+#[test]
+fn a_failed_write_leaves_the_old_file() {
+    let path = file("kept");
+    write_over(&path, 5);
+    let failure = write(&path, Pixel::U8, &[1], None, (true, false), |writer| {
+        writer.write_all(&[6])?;
+        Err(io::Error::from(io::ErrorKind::StorageFull))
+    });
+    assert!(failure.is_err());
+    assert_eq!(first(&path), 5);
+    let name = Path::new(&path).file_name().unwrap().to_str().unwrap();
+    let beside = format!(".{name}.baryon-{}", std::process::id());
+    assert!(!Path::new(&path).with_file_name(beside).exists());
+    fs::remove_file(path).unwrap();
 }

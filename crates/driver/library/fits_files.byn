@@ -10,13 +10,16 @@ AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import os
+
 from fits_card_format import card_lookup
 from fits_card_parse import card_commentary
-from fits_checksum import fits_checksummed, fits_stamp, fits_sum
+from fits_checksum import fits_checksummed, fits_stamp
 from fits_header_edit import edit_find, edit_image, edit_insert, edit_parts
 from fits_header_edit import edit_remove_card, edit_set_card, edit_starts
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
 from fits_header_ops import new_image, op_remove, op_set, op_text, op_where
+from fits_plan import Plan, file_sum
 from fits_tiles_header import damaged, hdu_at, plain
 from fits_tiles_header import value as field_of
 
@@ -52,7 +55,8 @@ def setval(
     there that cannot be read or a change of the cards that say how the data is laid out, and
     `OSError` when the file cannot be read or written, or has no
     HDU `ext`. A value, keyword or comment no card can hold panics, as in `header[key] = value`.
-    Cost: the file is read and written whole."""
+    A crash leaves the old file or the new one. Cost: a card that keeps its header's length is
+    changed in place; otherwise a copy of the file, which the system makes."""
     _set(filename, keyword, ext, entry_str(value), card_change(comment, before, after, savecomment))
 
 
@@ -106,7 +110,7 @@ def delval(
     ```
 
     Raises AstroPy's `KeyError` when there is none, and otherwise as `setval` does. Cost: the
-    file is read and written whole."""
+    same as `setval`."""
     records, at, data = hdu_at(filename, ext)
     _there(records, filename, ext)
     size = _header_size(records)
@@ -256,17 +260,16 @@ def _put(
     is where that starts, where its data starts and the bytes of the data; `sums` is what `_sums`
     gave for the old header."""
     start, end, data = place
-    old = Array.fromfile(filename, u8)
+    length = os.path.getsize(filename)
     datasum = 0
     if sums[0] or sums[1]:
         # Whole blocks; a file cut short is summed as far as it goes.
-        stop = min(end + (data + 2879) // 2880 * 2880, len(old))
-        datasum = fits_sum(old, end, stop - (stop - end) % 4, 0)
+        stop = min(end + (data + 2879) // 2880 * 2880, length)
+        datasum = file_sum(filename, end, stop - end - (stop - end) % 4, 0)
     summed = _renewed(records, sums, datasum)
     text = op_text(records, "", True, True)
-    head = (fits_checksummed(text, datasum) if summed else text.copy()).encode()
-    out: Array[u8, 1] = Array.zeros(len(old) + len(head) - (end - start), u8)
-    out[:start] = old[:start]
-    out[start : start + len(head)] = head
-    out[start + len(head) :] = old[end:]
-    out.tofile(filename)
+    plan = Plan()
+    plan.copied(filename, 0, start)
+    plan.header(fits_checksummed(text, datasum) if summed else text.copy())
+    plan.copied(filename, end, length - end)
+    plan.save(filename)

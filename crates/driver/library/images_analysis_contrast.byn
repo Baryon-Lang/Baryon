@@ -1,0 +1,254 @@
+"""Contrast by the histogram of a place or of another picture, for the `images.analysis` module
+(roadmap 4.8.49): scikit-image 0.26.0's `equalize_adapthist` and `match_histograms`. The first is
+the contrast limited adaptive histogram equalization of Zuiderveld (Graphics Gems IV, 1994).
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, and its first function 1994 Karel Zuiderveld, under
+the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import checked_pixels, flat
+
+# How many levels `equalize_adapthist` tells apart, whatever the picture's kind.
+_LEVELS: Final = 16384
+
+
+def _stretched(image: Array[f64, 2], top: f64) -> Array[f64, 2]:
+    """`image` stretched to run from 0 to `top`, or for one level kept within them."""
+    low = image.min()
+    high = image.max()
+    if low == high:
+        return image.clip(0.0, top)
+    return (image - low) / (high - low) * top
+
+
+def _mirrored(place: int, size: int) -> int:
+    """The pixel that stands for `place`, 0 or more, on an axis of `size` pixels mirrored at its
+    last one."""
+    if size == 1:
+        return 0
+    around = place % (2 * size - 2)
+    return around if around < size else 2 * size - 2 - around
+
+
+def _clip_counts(counts: InOut[Array[int, 1]], limit: int) -> None:
+    """Cuts every count to `limit` and shares what was cut among the bins below it, as evenly as
+    whole numbers can."""
+    size = len(counts)
+    extra = 0
+    for k in range(size):
+        if counts[k] > limit:
+            extra += counts[k] - limit
+            counts[k] = limit
+    each = extra // size
+    upper = limit - each
+    for k in range(size):
+        if counts[k] < upper:
+            extra -= each
+            counts[k] += each
+    for k in range(size):
+        if counts[k] >= upper and counts[k] < limit:
+            extra += counts[k] - limit
+            counts[k] = limit
+    while extra > 0:
+        before = extra
+        for first in range(size):
+            below = 0
+            for k in range(size):
+                if counts[k] < limit:
+                    below += 1
+            for k in range(first, size, max(1, below // extra)):
+                if counts[k] < limit:
+                    counts[k] += 1
+                    extra -= 1
+            if extra <= 0:
+                break
+        if extra == before:
+            break
+
+
+def _tile_levels(
+    bins: Array[int, 2], corner: tuple[int, int], kernel: tuple[int, int], limit: int, nbins: int,
+) -> Array[f64, 1]:
+    """The level each bin gets from the tile of `kernel` pixels whose first row and column are
+    `corner`, the picture being mirrored past its last ones."""
+    counts: Array[int, 1] = Array.zeros(nbins, dtype=int)
+    for i in range(corner[0], corner[0] + kernel[0]):
+        row = _mirrored(i, bins.shape[0])
+        for j in range(corner[1], corner[1] + kernel[1]):
+            counts[bins[row, _mirrored(j, bins.shape[1])]] += 1
+    _clip_counts(counts, limit)
+    levels: Array[f64, 1] = Array.zeros(nbins)
+    scale = f64(_LEVELS - 1) / f64(kernel[0] * kernel[1])
+    total = 0
+    for k in range(nbins):
+        total += counts[k]
+        levels[k] = f64(int(min(f64(total) * scale, f64(_LEVELS - 1))))
+    return levels
+
+
+def equalize_adapthist(
+    image: Array[f64, 2], kernel_size: tuple[int, int] | None = None, clip_limit: f64 = 0.01,
+    nbins: int = 256,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with the contrast raised in each part of it by itself, from 0 to 1. The picture is
+    cut into tiles of `kernel_size` rows and columns, by default an eighth of it each way; each
+    pixel gets the levels that would spread the histograms of the four tiles about it evenly,
+    weighed by how near they are. No bin counts for more than a share `clip_limit` of a tile, so
+    that even ground does not turn into noise; 0 sets no limit. Raises `ValueError` for a picture
+    without a pixel or outside -1 to 1, a tile without a pixel, and `nbins`
+    outside 1 to 65536."""
+    rows, columns = image.shape
+    checked_pixels(rows, columns)
+    if not (image.min() >= -1.0 and image.max() <= 1.0):
+        raise ValueError("Images of type float must be between -1 and 1.")
+    return _equalized((image * 65535.0).round().clip(0.0, 65535.0), kernel_size, clip_limit, nbins)
+
+
+def equalize_adapthist(
+    image: Array[u8, 2], kernel_size: tuple[int, int] | None = None, clip_limit: f64 = 0.01,
+    nbins: int = 256,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes. The result is floats from 0 to 1."""
+    checked_pixels(image.shape[0], image.shape[1])
+    return _equalized(image.astype(f64) * 257.0, kernel_size, clip_limit, nbins)
+
+
+def _equalized(
+    image: Array[f64, 2], kernel_size: tuple[int, int] | None, clip_limit: f64, nbins: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`equalize_adapthist` of whole numbers from 0 to 65535."""
+    rows, columns = image.shape
+    kernel = kernel_size
+    if kernel is None:
+        kernel = (max(rows // 8, 1), max(columns // 8, 1))
+    if not (kernel[0] > 0 and kernel[1] > 0 and kernel[0] <= 65536 and kernel[1] <= 65536):
+        raise ValueError(f"Incorrect value of `kernel_size`: {kernel}")
+    if nbins < 1 or nbins > 65536:
+        raise ValueError(f"nbins must be from 1 to 65536, not {nbins}")
+    if clip_limit != clip_limit:
+        raise ValueError("clip_limit must be a number")
+    pixels = kernel[0] * kernel[1]
+    limit = pixels
+    if clip_limit > 0.0:
+        limit = int(min(max(clip_limit * f64(pixels), 1.0), f64(pixels)))
+    width = 1 + _LEVELS // nbins
+    bins = _stretched(image, f64(_LEVELS - 1)).round().astype(int) // width
+
+    down = (rows + kernel[0] - 1) // kernel[0]
+    along = (columns + kernel[1] - 1) // kernel[1]
+    levels: Array[f64, 2] = Array.zeros((down * along, nbins))
+    for tile in prange(down * along):
+        corner = (tile // along * kernel[0], tile % along * kernel[1])
+        levels[tile, :] = _tile_levels(bins, corner, kernel, limit, nbins)
+
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        # Each pixel lies between the middles of two rows of tiles, and of two columns.
+        place = i + kernel[0] // 2
+        lower = f64(place % kernel[0]) / f64(kernel[0])
+        above = max(place // kernel[0] - 1, 0) * along
+        below = min(place // kernel[0], down - 1) * along
+        for j in range(columns):
+            across = j + kernel[1] // 2
+            right = f64(across % kernel[1]) / f64(kernel[1])
+            before = max(across // kernel[1] - 1, 0)
+            after = min(across // kernel[1], along - 1)
+            k = bins[i, j]
+            # scikit-image adds the four in single precision, and drops the fraction.
+            total = f32(levels[above + before, k] * ((1.0 - right) * (1.0 - lower)))
+            total += f32(levels[above + after, k] * (right * (1.0 - lower)))
+            total += f32(levels[below + before, k] * ((1.0 - right) * lower))
+            total += f32(levels[below + after, k] * (right * lower))
+            result[i, j] = f64(int(total))
+    return _stretched(result, 1.0)
+
+
+def _checked_match(image: tuple[int, int], reference: tuple[int, int]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a picture without a pixel."""
+    checked_pixels(image[0], image[1])
+    checked_pixels(reference[0], reference[1])
+
+
+def _shares(counts: Array[int, 1], pixels: int) -> Array[f64, 1]:
+    """The share of the pixels in each bin or before it."""
+    return counts.cumsum().astype(f64) / f64(pixels)
+
+
+def match_histograms(
+    image: Array[u8, 2], reference: Array[u8, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with its brightness changed so that as many of its pixels are as dark as each level
+    as in `reference`. The result is floats from 0 to 255. The two can differ in size. Raises
+    `ValueError` for a picture without a pixel."""
+    _checked_match(image.shape, reference.shape)
+    counts: Array[int, 1] = Array.zeros(256, dtype=int)
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            counts[int(image[i, j])] += 1
+    wanted: Array[int, 1] = Array.zeros(256, dtype=int)
+    for i in range(reference.shape[0]):
+        for j in range(reference.shape[1]):
+            wanted[int(reference[i, j])] += 1
+    used = wanted > 0
+    shares = _shares(wanted[used], reference.shape[0] * reference.shape[1])
+    levels = Array.arange(256).astype(f64)[used]
+    table = Array.interp(_shares(counts, image.shape[0] * image.shape[1]), shares, levels)
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] = table[int(image[i, j])]
+    return result
+
+
+def match_histograms(
+    image: Array[u8, 3], reference: Array[u8, 3],
+) -> Raises[Array[u8, 3], ValueError]:
+    """Each channel of a colour picture matched by itself, as scikit-image does it with
+    `channel_axis=-1`. The result is bytes. Raises `ValueError` for another number of channels."""
+    if image.shape[2] != reference.shape[2]:
+        raise ValueError("Number of channels in the input image and reference image must match!")
+    result = image.copy()
+    for k in range(image.shape[2]):
+        matched = match_histograms(image[:, :, k].copy(), reference[:, :, k].copy())
+        result[:, :, k] = matched.astype(u8)
+    return result
+
+
+def match_histograms(
+    image: Array[f64, 2], reference: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for pictures of floats. Cost: both pictures' numbers are sorted."""
+    _checked_match(image.shape, reference.shape)
+    values = flat(image)
+    order = values.argsort()
+    targets = flat(reference)
+    targets = targets[targets.argsort()]
+    levels, shares = _distinct(targets)
+    rising = values[order]
+    _, own = _distinct(rising)
+    matched = Array.interp(own, shares, levels)
+    place = 0
+    for k in range(len(order)):
+        if k > 0 and rising[k] != rising[k - 1]:
+            place += 1
+        values[order[k]] = matched[place]
+    return values.reshape((image.shape[0], image.shape[1])).copy()
+
+
+def _distinct(values: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The distinct numbers of `values`, which rise, and the share of all that each and those
+    before it make up."""
+    count = 1
+    for k in range(1, len(values)):
+        if values[k] != values[k - 1]:
+            count += 1
+    levels: Array[f64, 1] = Array.zeros(count)
+    shares: Array[f64, 1] = Array.zeros(count)
+    place = 0
+    for k in range(len(values)):
+        if k > 0 and values[k] != values[k - 1]:
+            place += 1
+        levels[place] = values[k]
+        shares[place] = f64(k + 1) / f64(len(values))
+    return levels, shares

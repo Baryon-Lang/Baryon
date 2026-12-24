@@ -28,23 +28,23 @@ class OdeSolution(Struct):
     state at the time `t` as an `Array[f64, 1]` of `len(y0)` elements. `solve_ivp` makes one
     with `dense_output=True`.
 
-    Step `s` runs from `ts[s]` to `ts[s + 1]`, and row `s` of `y_old` is the state at its start.
-    Row `s` of `coefficients` holds its polynomial, element by element: `terms` numbers for
-    element 0, then `terms` for element 1, and so on. Holds `len(ts) - 1` steps, each of
+    Step `s` runs from `ts[s]` to `ts[s + 1]`, and row `s` of `_y_old` is the state at its start.
+    Row `s` of `_coefficients` holds its polynomial, element by element: `_terms` numbers for
+    element 0, then `_terms` for element 1, and so on. Holds `len(ts) - 1` steps, each of
     `(terms + 1) * len(y0)` numbers."""
 
     # The times between the steps, from the start of `t_span` to the end, in the run's order.
     ts: Array[f64, 1]
     # The state each step's polynomial starts from, one row a step: the state at the step's
     # start, or at its end for BDF, whose polynomial runs backwards.
-    y_old: Array[f64, 2]
-    # Each step's polynomial, one row a step, `terms` numbers an element.
-    coefficients: Array[f64, 2]
+    _y_old: Array[f64, 2]
+    # Each step's polynomial, one row a step, `_terms` numbers an element.
+    _coefficients: Array[f64, 2]
     # How many numbers each element's polynomial has: 4 for RK45, 7 for DOP853
     # and BDF, 3 for Radau.
-    terms: int
+    _terms: int
     # `RK45_INTERPOLANT` or another of the constants above.
-    interpolant: int
+    _interpolant: int
     # The length of the last step's polynomial, which is longer than the last step when a
     # terminal event stopped the run inside it, as SciPy's last interpolant is.
     _last: f64
@@ -56,7 +56,7 @@ class OdeSolution(Struct):
         whose state is the same at every time."""
         segments = len(self.ts) - 1
         segment = _segment(self.ts, t)
-        n = self.y_old.shape[1]
+        n = self._y_old.shape[1]
         y: Array[f64, 1] = Array.zeros(n)
         t_old = self.ts[segment]
         h = self.ts[segment + 1] - t_old
@@ -64,21 +64,21 @@ class OdeSolution(Struct):
             h = self._last
         if h == 0.0 or segments == 0:
             for i in range(n):
-                y[i] = self.y_old[segment, i]
+                y[i] = self._y_old[segment, i]
             return y
         x = (t - t_old) / h
         for i in range(n):
-            first = i * self.terms
+            first = i * self._terms
             value = 0.0
-            if self.interpolant == RK45_INTERPOLANT:
-                value = _rk45_value(self.coefficients, segment, first, h, x)
-            elif self.interpolant == DOP853_INTERPOLANT:
-                value = _dop853_value(self.coefficients, segment, first, x)
-            elif self.interpolant == RADAU_INTERPOLANT:
-                value = _radau_value(self.coefficients, segment, first, x)
+            if self._interpolant == RK45_INTERPOLANT:
+                value = _rk45_value(self._coefficients, segment, first, h, x)
+            elif self._interpolant == DOP853_INTERPOLANT:
+                value = _dop853_value(self._coefficients, segment, first, x)
+            elif self._interpolant == RADAU_INTERPOLANT:
+                value = _radau_value(self._coefficients, segment, first, x)
             else:
-                value = _bdf_value(self.coefficients, segment, first, t)
-            y[i] = value + self.y_old[segment, i]
+                value = _bdf_value(self._coefficients, segment, first, t)
+            y[i] = value + self._y_old[segment, i]
         return y
 
 

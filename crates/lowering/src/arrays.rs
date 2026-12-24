@@ -280,6 +280,9 @@ impl<'db> Builder<'db> {
         if self.is_text_comparison(node) {
             return self.text_array_comparison(place, node);
         }
+        if let Some(list) = self.listed_quantity(node) {
+            return self.quantity_from_list(&place, list, node);
+        }
         let element = self.element(self.ty(node));
         if let Some(tree) = self.tree_of(node, element) {
             self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
@@ -303,6 +306,10 @@ impl<'db> Builder<'db> {
             kind => kind,
         };
         match kind {
+            // `[1, 2] * u.deg` is built whole, so it is a leaf.
+            _ if self.listed_quantity(node).is_some() => {
+                Some(Elementwise::Leaf(self.array_leaf(node)))
+            }
             SyntaxKind::BinaryOperation if self.is_array(ty) && !self.is_matrix_product(node) => {
                 let syntax = self.tree.node(node).operator();
                 // `**` is one operation on each pair of elements (roadmap 1.9.58).

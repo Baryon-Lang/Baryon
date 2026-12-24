@@ -1,0 +1,99 @@
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.47).
+
+use super::images::{page_holds, printed};
+use std::io;
+
+/// Every function gives what scikit-image 0.26.0 gives on two drawn pictures, as
+/// `record_analysis.py` recorded it.
+#[test]
+fn the_functions_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis",
+        include_str!("../fixtures/images/analysis.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis.txt"));
+    Ok(())
+}
+
+/// The functions that compare, thin, colour, clean, turn and resize pictures do so too, as
+/// `record_analysis_more.py` recorded it.
+#[test]
+fn the_later_functions_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-more",
+        include_str!("../fixtures/images/analysis_more.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_more.txt"));
+    Ok(())
+}
+
+/// So do local contrast, matched histograms, pictures rebuilt from a seed, the shift between two
+/// pictures and the transforms found from points, as `record_analysis_match.py` recorded it.
+#[test]
+fn matching_and_rebuilding_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-match",
+        include_str!("../fixtures/images/analysis_match.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_match.txt"));
+    Ok(())
+}
+
+/// Pictures without a pixel, NaN, infinity and settings that make no sense raise an error, or give
+/// the result the reference names.
+#[test]
+fn mistakes_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-errors",
+        include_str!("../fixtures/images/analysis_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the later functions; and the noise, which is Baryon's own, is as strong as was asked for.
+#[test]
+fn mistakes_with_the_later_functions_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-more-errors",
+        include_str!("../fixtures/images/analysis_more_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_more_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the functions that match and rebuild pictures, and those that find transforms.
+#[test]
+fn mistakes_in_matching_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-match-errors",
+        include_str!("../fixtures/images/analysis_match_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_match_errors.txt")
+    );
+    Ok(())
+}
+
+/// Each program of the reference page prints what the page says.
+#[test]
+fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-analysis",
+        include_str!("../../../../docs/reference/image-analysis.md"),
+        4,
+    )
+}

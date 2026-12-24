@@ -1,0 +1,124 @@
+"""`fits.open`, `fits.fitsopen` and `fits.info` (roadmap 4.2.19.2), from AstroPy 8.0.3's
+`astropy/io/fits/hdu/hdulist.py`: finding the HDUs of a file, which `<std>/fits_open.byn` holds.
+`fits` re-exports all three; a program cannot import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import os
+
+from fits import Header
+from fits_make import layout_of
+from fits_open import HDU, HDUList, Place, Updating
+from fits_plan import writable
+from fits_tiles_header import damaged, data_bytes, header_at
+
+
+def open(name: str) -> Raises[HDUList, OSError]:
+    """The HDUs of the FITS file `name`, for reading, as AstroPy's `fits.open`.
+
+    ```
+    import fits
+
+    fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
+    with fits.open("star.fits") as hdul:
+        print(len(hdul), hdul[0].name, hdul[0].data.shape)
+    ```
+
+    Raises `OSError` when the file cannot be read or is not FITS. Cost: every header is read, and
+    no data; each use of an HDU's `data` then reads it."""
+    size = os.path.getsize(name)
+    hdus: list[HDU] = []
+    at = 0
+    while at + 2880 <= size:
+        cards, taken = header_at(name, at, size)
+        number = len(hdus)
+        first = "SIMPLE  =" if number == 0 else "XTENSION="
+        if len(cards) == 0 or not cards[0].startswith(first):
+            if number == 0:
+                break
+            raise damaged(name, f"HDU {number} does not start with XTENSION")
+        at += taken
+        data = data_bytes(cards, name)
+        none: Array[u8, 1] = Array.zeros(0, u8)
+        layout = layout_of(cards)
+        place = Place(name.copy(), number, at, data, number == 0, layout, "", none)
+        hdus.append(HDU(place, Header(cards)))
+        at += (data + 2879) // 2880 * 2880
+    if len(hdus) == 0:
+        raise damaged(name, "the file is not a FITS file: it does not start with SIMPLE")
+    # Its HDUs come after, as the header of a file is given as it is there.
+    hdul = HDUList()
+    hdul._path = name.copy()
+    hdul._hdus = hdus
+    return hdul
+
+
+def open(name: str, mode: str) -> Raises[HDUList, OSError]:
+    """`fits.open(name, mode="update")`: the HDUs of the file `name`, whose changes `flush`, `close`
+    or the end of a `with` block save to it, as in AstroPy (roadmap 4.2.19.16).
+
+    ```
+    import fits
+
+    fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
+    with fits.open("star.fits", mode="update") as hdul:
+        hdul[0].header["OBJECT"] = "Vega"
+        image: Array[f64, 2] = hdul[0].data
+        hdul[0].data = image + 1.0
+    print(fits.getdata("star.fits")[0, 0])
+    ```
+
+    The modes `"readonly"`, `"copyonwrite"` and `"denywrite"` are `fits.open(name)`: nothing is
+    saved. Another mode panics. Raises `OSError` as `open(name)` does, and when the file may not be
+    written."""
+    assert mode in ["readonly", "copyonwrite", "denywrite", "update"], "mode not recognized"
+    hdul = open(name)
+    if mode == "update":
+        writable(name)
+        hdul._ends = Updating()
+    return hdul
+
+
+def fitsopen(name: str) -> Raises[HDUList, OSError]:
+    """`fits.open` under AstroPy's other name for it, which does not hide Python's own `open`
+    after `from fits import fitsopen`.
+
+    ```
+    from fits import fitsopen, writeto
+
+    writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
+    print(len(fitsopen("star.fits")))
+    ```
+    """
+    return open(name)
+
+
+def fitsopen(name: str, mode: str) -> Raises[HDUList, OSError]:
+    """`fits.open(name, mode=mode)` under AstroPy's other name for it.
+
+    ```
+    from fits import fitsopen, writeto
+
+    writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
+    fitsopen("star.fits", mode="update").close()
+    ```
+    """
+    return open(name, mode)
+
+
+def info(filename: str) -> Raises[None, OSError]:
+    """Prints a line for each HDU of the FITS file `filename`, as AstroPy's `fits.info`: its
+    number, name, version, type, how many cards its header has, its size and what it holds.
+
+    ```
+    import fits
+
+    fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
+    fits.info("star.fits")
+    ```
+
+    Raises `OSError` when the file cannot be read or is not FITS. Cost: each header is read,
+    and no data."""
+    open(filename).info()

@@ -2,7 +2,8 @@
 4.2.7.1), which move a model's parameters until it matches data in the least-squares sense:
 `LevMarLSQFitter`, MINPACK's Levenberg-Marquardt as SciPy's `leastsq` runs it,
 `TRFLSQFitter`, SciPy's `least_squares` by Trust Region Reflective, `LinearLSQFitter`, one
-solve for a model linear in its parameters (roadmap 4.2.7.3), and `SimplexLSQFitter`, SciPy's
+solve for a model linear in its parameters (roadmap 4.2.7.3), `DogBoxLSQFitter` and `LMLSQFitter`,
+`least_squares` by its other two methods (roadmap 4.2.19.14), and `SimplexLSQFitter`, SciPy's
 Nelder-Mead search; `FittingWithOutlierRemoval` runs any of them, clips the points far from
 the model and fits the rest again (roadmap 4.2.7.8).
 
@@ -23,6 +24,8 @@ from astrobaryon_fitting import DEFAULT_ACC, DEFAULT_EPS, DEFAULT_MAXITER
 from astrobaryon_fitting import LevMarFitInfo as LevMarFitInfo
 from astrobaryon_fitting import NonFiniteValueError as NonFiniteValueError
 from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
+from astrobaryon_fitting_least_squares import DogBoxLSQFitter as DogBoxLSQFitter
+from astrobaryon_fitting_least_squares import LMLSQFitter as LMLSQFitter
 from astrobaryon_fitting_outliers import FittingWithOutlierRemoval as FittingWithOutlierRemoval
 from astrobaryon_fitting_outliers import LinearOutlierRemoval as LinearOutlierRemoval
 from astrobaryon_fitting_outliers import NonlinearFitter as NonlinearFitter

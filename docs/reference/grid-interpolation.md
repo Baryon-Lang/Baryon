@@ -6,13 +6,15 @@
 
 | Name | What it is | SciPy |
 | --- | --- | --- |
-| `RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)` | The interpolant on a 2-D grid, called on one point `(x, y)` | `scipy.interpolate.RegularGridInterpolator` |
-| `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
+| `RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)` | The interpolant on a 2-D grid, called on one point `(x, y)` or an array with a point a row | `scipy.interpolate.RegularGridInterpolator` |
+| `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point or an array of them, a function | `scipy.interpolate.interpn` |
 
 `RegularGridInterpolator((x, y), values)` interpolates data on a rectilinear grid: the points
 `(x[i], y[j])` for two axes `x` and `y`, each strictly ascending or strictly descending, evenly
 spaced or not. `values[i, j]` is the data at `(x[i], y[j])`, so `values` has shape
-`(len(x), len(y))`. A call on one point, `rgi((px, py))`, gives one `f64`. `interpn(points,
+`(len(x), len(y))`. A call on one point, `rgi((px, py))`, gives one `f64`. A call
+on an `Array[f64, 2]` of shape `(n, 2)`, a point `(px, py)` a row, gives the `n` values, the same
+as from one call a point, and shares the work of a long array among every core. `interpn(points,
 values, xi)` builds the interpolator and calls it once; build a `RegularGridInterpolator` when
 there are many points to query, since each `interpn` copies the values.
 
@@ -44,6 +46,11 @@ def main():
     temperature = RegularGridInterpolator(grid, kelvin)
     print(f"at 2 km, 45 degrees: {temperature((2.0, 45.0)):.2f} K")
     print(f"nearest grid point: {temperature((2.0, 45.0), 'nearest'):.2f} K")
+    climb: Array[f64, 2] = Array.zeros((31, 2))
+    for i in range(31):
+        climb[i, 0] = 0.1 * f64(i)
+        climb[i, 1] = 40.0 + 0.2 * f64(i)
+    print(f"mean along a climb: {temperature(climb).mean():.2f} K")
 ```
 
 `points` is a tuple of two arrays, and building the tuple moves the arrays into it. Keep the
@@ -65,14 +72,16 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - an unknown `method`;
 - an axis that is neither strictly ascending nor strictly descending;
 - an axis whose length differs from `values`' along it;
-- a point outside the grid, or a NaN coordinate, while `bounds_error=True`.
+- a point outside the grid, or a NaN coordinate, while `bounds_error=True`;
+- an array of points with other than two columns.
 
 An axis with no points panics too, where SciPy raises `IndexError` or reads past the end of the
 axis.
 
 ## Differences from SciPy
 
-- The grid has two dimensions, and a call takes one point `(x, y)` and gives an `f64`, where
-  SciPy takes an array of points and gives an array, of shape `(1,)` for one point.
+- The grid has two dimensions. A call on one point `(x, y)` gives an `f64`, where SciPy gives an
+  array of shape `(1,)`. Many points are an array of shape `(n, 2)`; SciPy also takes a tuple of
+  arrays, `rgi((xs, ys))`, and arrays of more dimensions.
 - `method`, `bounds_error` and `fill_value` may be passed by position.
 - SciPy's `solver`, `solver_args` and `nu` are not built yet.

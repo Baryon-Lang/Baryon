@@ -135,16 +135,18 @@ pub enum TerminatorKind<'db> {
     },
     /// Control never gets here, as after a `match` that covers every case.
     Unreachable,
-    /// Runs a `prange` loop: calls the outlined body `body` once for each iteration
-    /// `0..count`, in any order and on any number of threads, then goes to `target`
-    /// (decision 0018).
+    /// Runs a `prange` loop: calls the outlined body `body` for the iterations `0..count`, one at
+    /// a time or a chunk at a time, in any order and on any number of threads, then goes to
+    /// `target` (decision 0018).
     ///
     /// The outlined body is [`Body::outlined`](crate::Body::outlined)`[body]`. Its parameters
     /// are, in order: the iteration number, an `Owned` `i64` counted from 0; one per argument,
-    /// in that argument's mode; one `InOut` per reduction, of the reduced place's type; and one
-    /// `InOut` per accumulation, of the accumulated array's type. It returns `None` and cannot
-    /// fail: the checker allows no `return`, `break` or `raise` in a `prange` body, so its
-    /// `continue` is a return.
+    /// in that argument's mode; one `InOut` per reduction, of the reduced place's type; one
+    /// `InOut` per accumulation, of the accumulated array's type; and, in a body that runs a
+    /// chunk of iterations, an `Owned` `i64`, the first iteration after the chunk
+    /// ([`Body::chunk_end`](crate::Body::chunk_end)), where the first parameter is then the
+    /// chunk's first. It returns `None` and cannot fail: the checker allows no `return`, `break`
+    /// or `raise` in a `prange` body, so its `continue` ends the iteration.
     ///
     /// A backend gives each chunk of iterations (runtime, `baryon_rt_parallel_for`) a private
     /// copy of each reduced value, starting at the operator's identity, passes that copy to

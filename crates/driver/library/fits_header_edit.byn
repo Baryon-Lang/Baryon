@@ -235,6 +235,14 @@ def edit_value_text(parts: CardParts) -> Raises[tuple[str, bool], ValueError]:
     )
 
 
+def edit_entry(parts: CardParts) -> Raises[tuple[str, str, str], ValueError]:
+    """The value of the card `parts` as `(kind, plain, formatted)`, ready to set in another card,
+    as `AstroPy`'s `card.value` hands it over: a string without the spaces at its end. An
+    unparsable card raises `ValueError`."""
+    plain = parts.value.rstrip() if parts.kind == "str" else parts.value.copy()
+    return (parts.kind.copy(), plain, edit_value_text(parts)[0].copy())
+
+
 def _differs(parts: CardParts, kind: str, value: str) -> Raises[bool, ValueError]:
     """Whether setting the value `value`, written as a card writes a `kind` value, changes the
     card `parts`, as `AstroPy`'s value setter judges it: a value of another type always does; a
@@ -288,7 +296,10 @@ def edit_set_card(
     raw = entry[1].copy()
     if not changed:
         if parts.kind == "float" or parts.kind == "complex":
-            text = f"{parts.value:>20}"
+            # The spaces a card has after its number stay, but only one, so that setting the
+            # comment again and again does not move the number.
+            number = parts.value.rstrip()
+            text = f"{number:>20}" if number == parts.value else f"{number + ' ':>20}"
         elif parts.kind == "str":
             text = card_str_value(parts.value)
         else:

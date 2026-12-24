@@ -1,0 +1,276 @@
+"""The values `fits.FITSDiff` compares (roadmap 4.2.19.9): the pixels of an image or the cells of a
+table column as AstroPy 8.0.3 reads them, whether two of them differ, and how a report shows them. A
+program cannot import this file.
+
+The rules are those of `where_not_allclose` in AstroPy's `astropy/utils/diff.py`: with a tolerance,
+`a` and `b` differ when `|a - b|` is above `atol + rtol * |b|`, and infinities and NaN are all one
+value, one that differs from every number.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_diff_text import Shown, indented, shown_pair
+
+WHOLE: Final = 0  # whole numbers
+REAL: Final = 1  # floats
+COMPLEX: Final = 2  # complex numbers
+LOGICAL: Final = 3  # `True` and `False`
+TEXT: Final = 4
+
+EXACT: Final = 0  # two values are the same or not; NaN is never the same
+MASKED: Final = 1  # within the tolerance, NaN and infinities being one value
+CLOSE: Final = 2  # within the tolerance, NaN never being the same: NumPy's `allclose`
+
+_TINY: Final = 2.2250738585072014e-308  # the least `f64` of full precision
+
+
+class Values(Struct):
+    """Values of one type, one after the other."""
+
+    type: str  # the type's name in NumPy, `"float32"`
+    kind: int  # `WHOLE`, `REAL`, `COMPLEX`, `LOGICAL` or `TEXT`
+    floats: Array[f64, 1]  # floats, and complex numbers as pairs of a real and an imaginary part
+    wholes: Array[i64, 1]  # whole numbers, a `uint64` by its bits, and 0 and 1 for logical values
+    texts: list[str]
+
+
+class Limits(Struct):
+    """How far apart two floats may be, and how many differences a report shows."""
+
+    rtol: float
+    atol: float
+    most: int  # below 0 for all
+
+
+class Found(Struct):
+    """What a comparison of two images found."""
+
+    total: int  # how many pixels differ
+    first: list[int]  # the places of those to show
+    numbers: int  # how many pixels are a number in both
+    absolute: float  # the largest difference
+    relative: float  # the largest difference as a part of the second image's pixel
+    related: bool  # whether any pixel of the second image can be divided by
+
+
+def floats_of(type: str, floats: Owned[Array[f64, 1]]) -> Values:
+    """The floats, or the complex numbers, of the type named `type`."""
+    kind = COMPLEX if type.startswith("complex") else REAL
+    return Values(type.copy(), kind, floats, Array.zeros(0, i64), [])
+
+
+def wholes_of(type: str, wholes: Owned[Array[i64, 1]]) -> Values:
+    """The whole numbers, or logical values, of the type named `type`."""
+    kind = LOGICAL if type == "bool" else WHOLE
+    return Values(type.copy(), kind, Array.zeros(0), wholes, [])
+
+
+def texts_of(texts: Owned[list[str]]) -> Values:
+    """The texts, which come without spaces at their ends."""
+    return Values("str_", TEXT, Array.zeros(0), Array.zeros(0, i64), texts)
+
+
+def how_many(values: Values) -> int:
+    """How many values there are."""
+    if values.kind == TEXT:
+        return len(values.texts)
+    if values.kind == REAL or values.kind == COMPLEX:
+        return len(values.floats) // (2 if values.kind == COMPLEX else 1)
+    return len(values.wholes)
+
+
+def number(values: Values, at: int) -> float:
+    """The real or whole number at `at` as an `f64`."""
+    if values.kind == REAL:
+        return values.floats[at]
+    whole = values.wholes[at]
+    if whole < 0 and values.type == "uint64":
+        # Half of it fits an `int`; the bit shifted out is kept, so it is rounded once.
+        half = ((whole >> 1) & 9223372036854775807) | (whole & 1)
+        return 2.0 * float(half)
+    return float(whole)
+
+
+def _part(value: float, single: bool) -> str:
+    """A part of a complex number as Python writes it: `1`, not `1.0`."""
+    written = f"{f32(value)}" if single else f"{value}"
+    return written[: len(written) - 2].copy() if written.endswith(".0") else written
+
+
+def shown(values: Values, at: int) -> Shown:
+    """The value at `at` as NumPy prints it."""
+    text = ""
+    if values.kind == TEXT:
+        text = values.texts[at].copy()
+    elif values.kind == LOGICAL:
+        text = "True" if values.wholes[at] != 0 else "False"
+    elif values.kind == WHOLE:
+        whole = values.wholes[at]
+        text = f"{whole}"
+        if whole < 0 and values.type == "uint64":
+            text = f"{Array.frombuffer(Array.fill((1,), whole).tobytes(), u64)[0]}"
+    elif values.kind == REAL:
+        value = values.floats[at]
+        text = f"{f32(value)}" if values.type == "float32" else f"{value}"
+    else:
+        single = values.type == "complex64"
+        real = _part(values.floats[2 * at], single)
+        imaginary = _part(values.floats[2 * at + 1], single)
+        if real == "0":
+            text = imaginary + "j"
+        else:
+            plus = "" if imaginary.startswith("-") else "+"
+            text = f"({real}{plus}{imaginary}j)"
+    return Shown(values.type.copy(), text, text.copy())
+
+
+def _within(a: float, b: float, limits: Limits, single: bool) -> bool:
+    """Whether two numbers are within the tolerance."""
+    gap = abs(a - b)
+    if single:
+        most = f32(limits.atol) + f32(limits.rtol) * f32(abs(b))
+        return f64(f32(gap)) <= f64(most)
+    return gap <= limits.atol + limits.rtol * abs(b)
+
+
+def differ(a: Values, i: int, b: Values, j: int, mode: int, limits: Limits) -> bool:
+    """Whether the value of `a` at `i` and that of `b` at `j` differ, by the rule `mode`, one of
+    `EXACT`, `MASKED` and `CLOSE`."""
+    if a.kind == TEXT or b.kind == TEXT:
+        return a.kind != b.kind or a.texts[i] != b.texts[j]
+    if a.kind == COMPLEX or b.kind == COMPLEX:
+        if a.kind != b.kind:
+            return True
+        real = a.floats[2 * i] - b.floats[2 * j]
+        imaginary = a.floats[2 * i + 1] - b.floats[2 * j + 1]
+        if mode == EXACT or real != real or imaginary != imaginary:
+            return a.floats[2 * i] != b.floats[2 * j] or a.floats[2 * i + 1] != b.floats[2 * j + 1]
+        size = (b.floats[2 * j] ** 2 + b.floats[2 * j + 1] ** 2) ** 0.5
+        return not (real**2 + imaginary**2) ** 0.5 <= limits.atol + limits.rtol * size
+    whole = a.kind != REAL and b.kind != REAL
+    if whole and (mode == EXACT or a.wholes[i] == b.wholes[j]):
+        same = a.wholes[i] == b.wholes[j]
+        top = a.wholes[i] < 0 and (a.type == "uint64") != (b.type == "uint64")
+        return not same or top
+    first = number(a, i)
+    second = number(b, j)
+    if mode == EXACT:
+        return first != second
+    a_number = first - first == 0.0
+    b_number = second - second == 0.0
+    if not a_number or not b_number:
+        return a_number or b_number if mode == MASKED else first != second
+    return not _within(first, second, limits, b.type == "float32" and _short(a))
+
+
+def _short(values: Values) -> bool:
+    """Whether NumPy keeps an `f32` when it adds one to these: they are `f32`s, or whole numbers of
+    16 bits or fewer."""
+    return values.type in ["float32", "int8", "uint8", "int16", "uint16"]
+
+
+def _gap(a: Values, b: Values, at: int) -> float:
+    """How far apart two whole numbers are, rounded once though it may not fit an `int`."""
+    low = 4294967295
+    first = a.wholes[at] >> 32
+    second = b.wholes[at] >> 32
+    first = first & low if a.type == "uint64" else first
+    second = second & low if b.type == "uint64" else second
+    rest = (a.wholes[at] & low) - (b.wholes[at] & low)
+    return abs(float(first - second) * 4294967296.0 + float(rest))
+
+
+def compare(a: Values, b: Values, limits: Limits, start: int, found: InOut[Found]):
+    """Compares two images, or two parts of the same size, of real or whole numbers. The tolerance
+    is for floats: whole numbers are the same or not. Adds to `found`, the first pixel's place being
+    `start`."""
+    whole = a.kind != REAL and b.kind != REAL
+    single = not whole and _short(a) and _short(b)
+    narrow = single and b.type == "float32"
+    for at in range(how_many(a)):
+        first = number(a, at)
+        second = number(b, at)
+        apart = False
+        if first - first != 0.0 or second - second != 0.0:
+            apart = (first - first == 0.0) != (second - second == 0.0)
+        else:
+            gap = abs(second - first)
+            if whole:
+                apart = differ(a, at, b, at, EXACT, limits)
+                gap = _gap(a, b, at)
+            else:
+                if single:
+                    gap = f64(f32(gap))
+                apart = gap != 0.0 and not _within(first, second, limits, narrow)
+            found.numbers += 1
+            found.absolute = max(found.absolute, gap)
+            size = abs(second)
+            if gap * _TINY < size:
+                part = gap / size
+                found.related = True
+                found.relative = max(found.relative, f64(f32(part)) if single else part)
+        if apart:
+            if limits.most < 0 or len(found.first) < limits.most:
+                found.first.append(start + at)
+            found.total += 1
+
+
+def largest(found: Found) -> tuple[str, str]:
+    """The largest relative and absolute differences, as AstroPy prints them: 0 when no pixel is a
+    number in both images, and `--` for a relative one when each of the second image is 0."""
+    if found.numbers == 0:
+        return ("0", "0")
+    relative = f"{found.relative}" if found.related else "--"
+    return (relative, f"{found.absolute}")
+
+
+def shape_text(shape: list[int]) -> str:
+    """A shape as Python writes a tuple."""
+    if len(shape) == 1:
+        return f"({shape[0]},)"
+    return "(" + ", ".join([f"{length}" for length in shape]) + ")"
+
+
+def place_in(at: int, shape: list[int]) -> list[int]:
+    """The index of the value numbered `at` in an array of `shape`, the last axis the fastest."""
+    place: list[int] = []
+    rest = at
+    for axis in range(len(shape)):
+        length = shape[len(shape) - 1 - axis]
+        place.append(rest % length)
+        rest //= length
+    place.reverse()
+    return place
+
+
+def shown_cells(
+    a: Values, i: int, a_shape: list[int], b: Values, j: int, b_shape: list[int],
+    limits: Limits, level: int,
+) -> str:
+    """The lines that show two cells of a table, which differ, `level` steps in: the values, or for
+    cells that hold arrays, from `i` in `a` and from `j` in `b`, the first three that differ."""
+    if len(a_shape) == 0 and len(b_shape) == 0:
+        return shown_pair(shown(a, i), shown(b, j), level)
+    if a_shape != b_shape:
+        first = shape_text(a_shape)
+        second = shape_text(b_shape)
+        shapes = shown_pair(
+            Shown("str", first.copy(), first), Shown("str", second.copy(), second), level + 1
+        )
+        return indented("  Different array shapes:\n", level) + shapes
+    size = 1
+    for length in a_shape:
+        size *= length
+    mode = MASKED if a.kind == REAL and b.kind == REAL else EXACT
+    out: list[str] = []
+    count = 0
+    for at in range(size):
+        if differ(a, i + at, b, j + at, mode, limits):
+            count += 1
+            if count <= 3:
+                out.append(indented(f"  at {place_in(at, a_shape)}:\n", level))
+                out.append(shown_pair(shown(a, i + at), shown(b, j + at), level + 1))
+    if count > 3:
+        out.append(indented(f"  ...and at {count - 3} more indices.\n", level))
+    return "".join(out)

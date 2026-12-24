@@ -15,6 +15,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -48,6 +49,10 @@ class Moffat2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.gamma = Parameter("gamma", gamma)
         self.alpha = Parameter("alpha", alpha)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("Moffat2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -198,6 +203,10 @@ class Const2D(Struct, Fittable2DModel):
     def __init__(self, amplitude: f64 = 1.0):
         """A constant, 1 unless given."""
         self.amplitude = Parameter("amplitude", amplitude)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("Const2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

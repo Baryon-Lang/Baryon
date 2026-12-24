@@ -397,11 +397,14 @@ impl<'db> Builder<'db> {
     }
 
     /// A new copy of the key part at `source`, or of a value `get` or `setdefault` reads out, of
-    /// type `ty`: a `str` is copied into a new string, a tuple part by part, and a copy type bit
-    /// for bit.
+    /// type `ty`: a `str` is copied into a new string, a tuple part by part, a type parameter's
+    /// value as each instance's type is, and a copy type bit for bit.
     fn key_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
         match ty.kind(self.db) {
             TypeKind::Str => Operand::Move(self.copied(source, ty, node)),
+            TypeKind::Parameter { .. } if self.needs_drop(ty) => {
+                Operand::Move(self.built_copy_of(source, ty, node))
+            }
             TypeKind::Tuple(items) => {
                 let parts = (0u32..)
                     .zip(items.clone())

@@ -57,15 +57,30 @@ pub(crate) fn open(title: &str, width: u32, height: u32) -> Result<i64, Fault> {
     Ok(number)
 }
 
+/// Whether this thread may use a window: on a Mac only the one the program started on.
+fn may_use() -> bool {
+    #[cfg(target_os = "macos")]
+    return super::appkit::may_use_windows();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
 /// Closes the window `number`, if it is open.
 pub(crate) fn close(number: i64) {
+    if !may_use() {
+        return;
+    }
     // The table's lock is free again before the window closes.
     let window = locked(&WINDOWS).open.remove(&number);
     drop(window);
 }
 
-/// What `use_window` gives for the window `number`, or `None` when it is not open.
+/// What `use_window` gives for the window `number`, or `None` when it is not open
+/// or this thread may not use windows.
 pub(crate) fn with<T>(number: i64, use_window: impl FnOnce(&mut Window) -> T) -> Option<T> {
+    if !may_use() {
+        return None;
+    }
     let window = locked(&WINDOWS).open.get(&number).map(Arc::clone)?;
     let mut held = locked(&window);
     Some(use_window(&mut held.0))

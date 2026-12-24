@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="460.8pt" height="345.6pt" viewBox="0 0 460.8 345.6" version="1.1">
+<rect width="460.8" height="345.6" fill="#ffffff"/>
+<clipPath id="axes"><rect x="57.600" y="41.472" width="357.120" height="266.112"/></clipPath>
+<rect x="73.833" y="306.096" width="10.822" height="1.488" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="84.655" y="306.592" width="10.822" height="0.992" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="95.476" y="306.592" width="10.822" height="0.992" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="106.298" y="299.649" width="10.822" height="7.935" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="117.120" y="300.144" width="10.822" height="7.440" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="127.942" y="286.753" width="10.822" height="20.831" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="138.764" y="266.915" width="10.822" height="40.669" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="149.585" y="246.084" width="10.822" height="61.500" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="160.407" y="214.838" width="10.822" height="92.746" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="171.229" y="207.894" width="10.822" height="99.690" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="182.051" y="163.753" width="10.822" height="143.831" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="192.873" y="101.757" width="10.822" height="205.827" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="203.695" y="90.846" width="10.822" height="216.738" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="214.516" y="54.144" width="10.822" height="253.440" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="225.338" y="85.390" width="10.822" height="222.194" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="236.160" y="58.112" width="10.822" height="249.472" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="246.982" y="96.797" width="10.822" height="210.787" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="257.804" y="127.051" width="10.822" height="180.533" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="268.625" y="164.249" width="10.822" height="143.335" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="279.447" y="187.560" width="10.822" height="120.024" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="290.269" y="234.677" width="10.822" height="72.907" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="301.091" y="263.443" width="10.822" height="44.141" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="311.913" y="271.378" width="10.822" height="36.206" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="322.735" y="283.778" width="10.822" height="23.806" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="333.556" y="295.681" width="10.822" height="11.903" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="344.378" y="303.120" width="10.822" height="4.464" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="355.200" y="303.120" width="10.822" height="4.464" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="366.022" y="307.088" width="10.822" height="0.496" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="376.844" y="307.088" width="10.822" height="0.496" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="387.665" y="307.088" width="10.822" height="0.496" clip-path="url(#axes)" fill="#1f77b4"/>
+<rect x="57.600" y="41.472" width="357.120" height="266.112" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<path d="M97.272 307.584L97.272 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="97.272" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">3</text>
+<path d="M141.401 307.584L141.401 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="141.401" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">4</text>
+<path d="M185.530 307.584L185.530 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="185.530" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">5</text>
+<path d="M229.660 307.584L229.660 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="229.660" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">6</text>
+<path d="M273.789 307.584L273.789 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="273.789" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">7</text>
+<path d="M317.919 307.584L317.919 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="317.919" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">8</text>
+<path d="M362.048 307.584L362.048 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="362.048" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">9</text>
+<path d="M406.177 307.584L406.177 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="406.177" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">10</text>
+<path d="M57.600 307.584L54.100 307.584" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="311.383" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0</text>
+<path d="M57.600 257.987L54.100 257.987" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="261.786" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">100</text>
+<path d="M57.600 208.390L54.100 208.390" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="212.189" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">200</text>
+<path d="M57.600 158.793L54.100 158.793" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="162.592" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">300</text>
+<path d="M57.600 109.197L54.100 109.197" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="112.995" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">400</text>
+<path d="M57.600 59.600L54.100 59.600" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="63.398" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">500</text>
+<text x="236.160" y="336.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">sum of twelve random numbers</text>
+<text transform="translate(25.118 174.528) rotate(-90)" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">how often</text>
+</svg>

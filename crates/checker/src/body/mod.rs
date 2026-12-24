@@ -72,18 +72,22 @@ mod files;
 mod finally;
 mod fits;
 mod fits_header;
+mod fits_header_methods;
 mod fits_make;
 mod fits_open;
+mod fits_section;
 mod fits_table;
 mod fits_update;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
+mod frame_building;
 mod frame_csv;
 mod frame_describe;
 mod frame_distinct;
 mod frame_distinct_options;
 mod frame_dropna;
+mod frame_everyday;
 mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
@@ -92,6 +96,7 @@ mod frame_joins;
 mod frame_members;
 mod frame_missing;
 mod frame_parquet;
+mod frame_reshape;
 mod frame_rows;
 mod frame_schema;
 mod frame_sort;
@@ -117,6 +122,7 @@ mod iterable_lists;
 mod joining;
 mod keys;
 mod keyword_overloads;
+mod lambdas;
 mod lent;
 mod library;
 mod list_copies;
@@ -133,14 +139,17 @@ mod methods;
 mod module_calls;
 mod moved_fields;
 mod moves;
+mod named_set_methods;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
 mod npy;
 mod number_builtins;
 mod number_conversions;
+mod numbered_loops;
 mod numbers;
 mod numpy_names;
+mod one_way_arguments;
 mod open_values;
 mod operator_methods;
 mod operators;
@@ -188,10 +197,13 @@ mod swaps;
 mod table_files;
 mod text;
 mod text_arrays;
+mod text_columns;
 mod text_tables;
 mod unbuilt_builtins;
 mod unhandled;
 mod union_methods;
+mod unit_lists;
+mod unit_names;
 mod units;
 mod unpacked_copies;
 mod unrelated;
@@ -421,6 +433,9 @@ struct Body<'db> {
     /// Arguments checked ahead of the call that takes them, in source order, with their types
     /// (the `source_order` module).
     checked_early: BTreeMap<NodeId, Type<'db>>,
+    /// While a lambda's expression is checked rather than a function's body, what it reads and
+    /// raises (the `lambdas` module).
+    lambda: Option<lambdas::Lambda<'db>>,
 }
 
 impl<'db> Body<'db> {

@@ -356,7 +356,8 @@ fn whole_array_arithmetic<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db
 /// parameter holds the function this instance received (decision 0026); in any body, a local
 /// written `f = sq` holds `sq`. Either way the call needs no function value and the backend can
 /// inline it. [`instantiate`] calls this for generic instances; the driver calls it for every
-/// other body, so `f = sq; f(2.0)` builds in `main` too (roadmap 1.9.43).
+/// other body, so `f = sq; f(2.0)` builds in `main` too (roadmap 1.9.43). A lambda that reads
+/// variables is passed its own value, which holds them, as one more borrowed argument.
 pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
     for outlined in &mut body.outlined {
         direct_calls(db, outlined);
@@ -386,6 +387,7 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             item,
             type_arguments,
             callable,
+            captures,
         } = ty.kind(db)
         {
             // A function that takes a `Callable` itself is compiled once per function it is
@@ -393,6 +395,13 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             // arguments come first, then the type of each argument its `Callable` parameters
             // receive, in parameter order.
             let received = callables::received(db, &body.locals, *callable, arguments);
+            // A lambda's function also takes the variables it reads, which its value holds
+            // (the decision 0026 amendment of 2026-12-23).
+            if let (false, Callee::Value(Operand::Copy(place) | Operand::Move(place))) =
+                (captures.is_empty(), &*callee)
+            {
+                arguments.push(mir::Argument::Borrow(place.clone()));
+            }
             *callee = Callee::Function {
                 item: *item,
                 type_arguments: type_arguments.iter().copied().chain(received).collect(),

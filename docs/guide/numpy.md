@@ -4,7 +4,8 @@ This page is for a NumPy user moving to Baryon. It puts NumPy code beside the Ba
 the same: first one short analysis in each, then the everyday calls, one table at a time, and
 last what NumPy does that Baryon does not do yet, with what to write instead. Every Baryon
 program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
-have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`.
+have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`. If you know
+NumPy from its page for beginners, [that page line by line](beginner-guides.md) is quicker.
 
 Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
 follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float
@@ -248,6 +249,7 @@ checked 1 file(s): 1 error(s)
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
+| `rng = np.random.default_rng(42)`, `rng.normal(0, 1, (3, 4))`, `rng.integers(6, size=5)`, `rng.poisson(image)` | `rng = default_rng(42)` from `random`, then the same calls, which draw the same numbers |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
 
 An expression such as `x += alpha * direction` runs as one loop with no temporary arrays,
@@ -264,7 +266,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `x[1:].reshape(2, 3)`, `a.reshape(-1)` | `x[1:].copy().reshape(2, 3)`, `a.reshape(a.size)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
+| `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |
 
 When you type a NumPy name that is written another way here, the error says what to write.
 File `habits/main.byn`:

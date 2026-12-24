@@ -69,6 +69,11 @@ const PARTS: &[Part] = &[
         nested: false,
     },
     Part {
+        title: "Baryon Basics, the book",
+        directories: &["guide/basics"],
+        nested: false,
+    },
+    Part {
         title: "Reference",
         directories: &["reference", "examples"],
         nested: true,

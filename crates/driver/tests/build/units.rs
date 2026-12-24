@@ -95,6 +95,22 @@ fn array_quantities_print_what_astropy_prints() {
     );
 }
 
+/// A list times a unit (roadmap 4.2.18.29, decision 0112): given where another unit is named, with
+/// items that can raise, a list from a function, one of `f32`s or `i32`s, one from a
+/// comprehension, a tuple and a list of them, a branch, and read while it is still whole.
+#[test]
+fn lists_times_a_unit_print_what_astropy_prints() {
+    let printed = run(
+        "quantities-lists",
+        include_str!("../fixtures/quantities/lists.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/quantities/lists.expected")
+    );
+}
+
 /// Quantities as module-level constants (roadmap 3.35.2): computed left to right from units,
 /// numbers and other quantity constants, converted to an annotated unit, read in a function
 /// that converts them, and used for `to`, `value`, `unit` and in arithmetic.

@@ -65,5 +65,6 @@ undocumented code is unfinished code.
 | Tests for one crate | `cargo test --package <crate>` |
 | Ownership sweep only: every kind of value through every ownership site, under Valgrind | `cargo test --package driver --test build ownership` |
 | Fuzz seeds as the nightly run does, after `cargo build --release --package driver --package runtime` (see [`crates/driver/tests/fuzz/README.md`](crates/driver/tests/fuzz/README.md)) | `python3 crates/driver/tests/fuzz/fuzz.py --seeds 0:20` |
+| Every example of the book Baryon Basics, its Python and Rust comparisons included, after `cargo build --release --package driver --package runtime`; `--write` puts the real outputs in the pages | `python3 crates/driver/tests/basics/check.py [--write] [PAGE.md ...]` |
 | Format | `cargo fmt --all` |
 | Baseline benchmarks: build, verify, time | `cargo kernels` (see [`bench/README.md`](bench/README.md)) |

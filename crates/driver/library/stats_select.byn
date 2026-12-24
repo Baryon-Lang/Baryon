@@ -1,9 +1,17 @@
 """Selection and quantiles in place: the element an array would hold at a position once sorted,
 found without sorting it (decision 0042). `stats` and the interval limits of
 `astrobaryon.visualization` share it. A program cannot import this file.
+
+A long array is not even copied: `unmoved_median` and `unmoved_quantile` read it twice, on every
+core. A sample of it gives two bounds with the wanted element between them, the first reading
+counts what lies on either side, and the second takes out the few elements in between, among which
+the wanted one is selected. It is Floyd and Rivest's sampling with the partition left out.
 """
 
-from math import exp, floor, log, sqrt
+from math import ceil, exp, floor, inf, isnan, log, nan, sqrt
+
+LONG: Final = 2500  # from this many elements on, reading twice is faster than partitioning a copy
+_BLOCK: Final = 131072  # the elements one core reads at a time
 
 
 def selected(values: InOut[Array[f64, 1]], k: int) -> f64:
@@ -132,6 +140,144 @@ def median_of(values: InOut[Array[f64, 1]], count: int) -> f64:
     return (0.0 + (values[half - 1] + after)) / 2.0
 
 
+class Neighbours(Struct, Copy):
+    """Two elements next to each other in the sorted order."""
+
+    lower: f64  # the element at the position asked for
+    upper: f64  # the one after it, or the same where it is the last
+
+
+def _bounds_of(values: Array[f64, 1], count: int, k: int) -> Neighbours:
+    """Two numbers with the `k`th and the `k + 1`th smallest of the first `count` elements of
+    `values` between them, bounds included, in all but about one array of 10,000: elements of a
+    sample of `count ** (2 / 3)`, taken at even steps, four standard deviations of the sample's
+    own rank to either side of `k`. An infinite bound stands where the sample ends. NaN when the
+    sample holds one."""
+    size = int(exp(2.0 * log(f64(count)) / 3.0))
+    step = count // size
+    sample: Array[f64, 1] = Array.zeros(size)
+    for i in range(size):
+        sample[i] = values[i * step + step // 2]
+        if isnan(sample[i]):
+            return Neighbours(nan, nan)
+    rank = f64(k) / f64(count) * f64(size)
+    margin = 2.0 * sqrt(f64(size))
+    before = floor(rank - margin)
+    after = ceil(rank + margin) + 1
+    return Neighbours(
+        selected(sample, before) if before >= 0 else -inf,
+        selected(sample, after) if after < size else inf,
+    )
+
+
+def _either_side(values: Array[f64, 1], low: f64, high: f64) -> tuple[int, int, int]:
+    """How many of `values` are below `low`, how many above `high`, and how many are not NaN. No
+    branch depends on a value, so the processor compares several at a time."""
+    smaller = 0
+    larger = 0
+    numbers = 0
+    for value in values:
+        smaller += int(value < low)
+        larger += int(value > high)
+        numbers += int(value == value)
+    return (smaller, larger, numbers)
+
+
+def _found(values: Array[f64, 1], count: int, k: int) -> Neighbours | None:
+    """The `k`th smallest of the first `count` elements of `values`, at least `LONG`, counting
+    from 0, and the one after it, without moving any; NaN for both when an element is NaN. None
+    where the sample misled, as it can for values that repeat in step with it: then select them
+    in a copy. Reads the elements twice, on every core, and copies about one in 25 of a million."""
+    between = _bounds_of(values, count, k)
+    low = between.lower
+    high = between.upper
+    if isnan(low):
+        return between
+    blocks = (count + _BLOCK - 1) // _BLOCK
+    below: Array[i64, 1] = Array.zeros(blocks, i64)
+    gaps: Array[i64, 1] = Array.zeros(blocks, i64)
+    inside: Array[i64, 1] = Array.zeros(blocks, i64)
+    for block in prange(blocks):
+        start = block * _BLOCK
+        stop = min(start + _BLOCK, count)
+        smaller, larger, numbers = _either_side(values[start:stop], low, high)
+        below[block] = smaller
+        inside[block] = numbers - smaller - larger
+        gaps[block] = stop - start - numbers
+    first = below.sum()
+    kept = inside.sum()
+    if gaps.max() > 0:
+        return Neighbours(nan, nan)
+    if k < first or min(k + 1, count - 1) >= first + kept:
+        return None
+    if low == high:
+        return Neighbours(low, low)
+    taken: Array[f64, 2] = Array.zeros((blocks, inside.max() + 1))
+    for block in prange(blocks):
+        start = block * _BLOCK
+        place = 0
+        for value in values[start:min(start + _BLOCK, count)]:
+            # Every element is stored, and the next one over it unless it lies between, so that
+            # the processor has no branch to guess.
+            taken[block, place] = value
+            place += int(value >= low) & int(value <= high)
+    middle: Array[f64, 1] = Array.zeros(kept)
+    place = 0
+    for block in range(blocks):
+        for i in range(inside[block]):
+            middle[place] = taken[block, i]
+            place += 1
+    lower = selected(middle, k - first)
+    return Neighbours(lower, lower if k + 1 == count else smallest_after(middle, k - first))
+
+
+def _any_nan(values: Array[f64, 1]) -> bool:
+    """Whether any element of `values` is NaN."""
+    gaps = 0
+    for value in values:
+        gaps += int(isnan(value))
+    return gaps > 0
+
+
+def unmoved_median(values: Array[f64, 1], count: int) -> f64:
+    """The median of the first `count` elements of `values`, as `numpy.median` gives it: NaN when
+    one is NaN or there is none. Leaves `values` as they are, copying only a short array."""
+    if count >= LONG:
+        even = count % 2 == 0
+        found = _found(values, count, (count - 1) // 2)
+        if found is not None:
+            return (0.0 + (found.lower + found.upper)) / 2.0 if even else 0.0 + found.lower
+    if count == 0 or _any_nan(values[:count]):
+        return nan
+    moved = values[:count].copy()
+    return median_of(moved, count)
+
+
+def unmoved_quantile(values: Array[f64, 1], q: f64) -> f64:
+    """The `q` quantile, `q` from 0 to 1, of `values`, which has an element, as `stats.quantile`
+    gives it: NaN when one is NaN. Leaves `values` as they are, copying only a short array."""
+    count = len(values)
+    position = (count - 1) * q
+    if count >= LONG and position < count - 1:
+        below = floor(position)
+        found = _found(values, count, below)
+        if found is not None:
+            return _between(found.lower, found.upper, position - below)
+    if _any_nan(values):
+        return nan
+    moved = values.copy()
+    return quantile_of(moved, q)
+
+
+def _between(previous: f64, following: f64, gamma: f64) -> f64:
+    """The number the share `gamma` of the way from `previous` to `following`, rounded as NumPy
+    rounds it."""
+    difference = following - previous
+    if gamma >= 0.5:
+        return following - difference * (1.0 - gamma)
+    return previous + difference * gamma
+
+
 def quantile_of(values: InOut[Array[f64, 1]], q: f64) -> f64:
     """The `q` quantile, `q` from 0 to 1, of `values`, which has an element and no NaN, as
     `stats.quantile` gives it. Rearranges `values` in place, so several quantiles of one array
@@ -153,7 +299,4 @@ def quantile_of(values: InOut[Array[f64, 1]], q: f64) -> f64:
         gamma = position + 1.0
         previous = selected(values, n - 1)
         following = previous
-    difference = following - previous
-    if gamma >= 0.5:
-        return following - difference * (1.0 - gamma)
-    return previous + difference * gamma
+    return _between(previous, following, gamma)

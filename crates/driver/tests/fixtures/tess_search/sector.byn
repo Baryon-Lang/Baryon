@@ -1,0 +1,42 @@
+"""Writes `sector/`, two synthetic light curves for the TESS period search, and what is not a
+light curve beside them: a file of no good points, and one the search must pass over."""
+
+import fits
+import os
+from math import nan, pi, sin
+
+
+class LightCurve(Struct):
+    """The columns of a TESS light curve file the search reads."""
+
+    TIME: f64
+    PDCSAP_FLUX: f64
+    PDCSAP_FLUX_ERR: f64
+    QUALITY: i32
+
+
+def star(period: f64, depth: f64, wave: f64, turn: f64) -> DataFrame[LightCurve]:
+    """Eight days of a point every 2.5 minutes: transits `depth` deep and 3 hours long every
+    `period` days, on a star whose light rises and falls by `wave` every `turn` days. Every
+    50th point is flagged and far too bright, and every 70th is missing."""
+    rows: list[LightCurve] = []
+    for i in range(4608):
+        t = 1842.5 + f64(i) / 576.0
+        flux = 1.0 + wave * sin(2.0 * pi * t / turn) + 2.0e-4 * sin(f64(i * i))
+        if (t - 1843.1) % period < 0.125:
+            flux -= depth
+        bad = i % 50 == 49
+        flux = 1500.0 * (1.5 if bad else flux)
+        rows.append(LightCurve(t, nan if i % 70 == 69 else flux, 0.3, i32(128 if bad else 0)))
+    return DataFrame(rows)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Writes the files."""
+    os.mkdir("sector")
+    fits.writeto("sector/tess0-s0020-0000000000000011-0165-s_lc.fits", star(1.7, 0.01, 0.0, 1.0))
+    fits.writeto("sector/tess0-s0020-0000000000000022-0165-s_lc.fits", star(2.3, 0.004, 0.002, 3.1))
+    none = star(1.7, 0.01, 0.0, 1.0)
+    none.PDCSAP_FLUX[:] = nan
+    fits.writeto("sector/tess0-s0020-0000000000000033-0165-s_lc.fits", none)
+    fits.writeto("sector/notes.fits", none)

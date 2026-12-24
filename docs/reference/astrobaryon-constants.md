@@ -102,6 +102,6 @@ program holds one `f64` for it ([Constants with units](units.md#constants-with-u
 | `print(const.G)`, the constant's name, value, uncertainty, unit and reference on five lines | One line, as AstroPy prints `u.Quantity(const.G)`: `6.6743e-11 m3 / (kg s2)`; the table above gives each name and source |
 | `const.G.uncertainty`, `const.G.name`, `const.G.reference` | Not yet: a constant is a quantity, with no fields of its own |
 | `const.e.si`, `const.e.esu`, `const.e.gauss` | `const.e`, in coulombs; the CGS charges are not yet in the module |
-| `const.G.cgs`, `const.G.si` | `const.G.to(u.cm ** 3 / (u.g * u.s ** 2))`: `cgs` and `si` are roadmap 3.35.1 |
+| `const.G.cgs`, `const.G.si` | The same |
 | `const.alpha` | The same, a plain number |
 | `astropy.constants.codata2018`, `iau2012` and the other versions, and the `astropy.physical_constants` setting | Not yet: the module holds AstroPy 8.0.2's defaults only |

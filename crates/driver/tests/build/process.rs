@@ -115,8 +115,7 @@ def main() -> Raises[None, OSError]:
     assert_eq!(String::from_utf8_lossy(&run.stdout), "True 13 data.txt\n");
     assert_eq!(
         String::from_utf8_lossy(&run.stderr),
-        "error: OSError(kind=ErrorKind.OTHER, errno=13, strerror='Permission denied', \
-         filename='data.txt')\n"
+        "error: OSError: [Errno 13] Permission denied: 'data.txt'\n"
     );
 }
 
@@ -160,7 +159,35 @@ def main():
     );
 }
 
-/// A clock with an argument, and a member of `time` that is not built, are compile errors.
+/// `time.sleep` waits as long as it is asked to, and a negative wait is a panic at the call.
+#[test]
+fn sleep_waits() {
+    let program = "\
+import time
+
+
+def main():
+    start = time.perf_counter()
+    time.sleep(0.05)
+    time.sleep(0)
+    print(time.perf_counter() - start >= 0.05)
+    time.sleep(-1.5)
+";
+    let directory = package("sleep", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "True\n");
+    assert_eq!(run.status.code(), Some(101));
+    assert!(
+        String::from_utf8_lossy(&run.stderr)
+            .starts_with("panic: `time.sleep` cannot wait -1.5 seconds\n  --> main.byn:9:5\n"),
+        "{run:?}"
+    );
+}
+
+/// A clock with an argument, `sleep` without one, and a member of `time` that is not built are
+/// compile errors.
 #[test]
 fn the_clocks_take_no_arguments() {
     let program = "\
@@ -169,7 +196,8 @@ import time
 
 def main():
     print(time.perf_counter(1))
-    time.sleep(1.0)
+    time.sleep()
+    time.monotonic_ns()
 ";
     let directory = package("clock_errors", &[("main.byn", program)]).unwrap();
     let (output, _) = baryon_build(&directory).unwrap();
@@ -179,8 +207,11 @@ def main():
         "error: `time.perf_counter` takes no arguments\n --> main.byn:5:11\n  |\n\
          5 |     print(time.perf_counter(1))\n  |           ^^^^^^^^^^^^^^^^^^^^ wrong arguments\n\
          \x20 = note: call it as `time.perf_counter()`\n\n\
-         error: `time.sleep` is not in Baryon yet\n --> main.byn:6:5\n  |\n\
-         6 |     time.sleep(1.0)\n  |     ^^^^^^^^^^^^^^^ not built\n\
+         error: `time.sleep` takes a number of seconds\n --> main.byn:6:5\n  |\n\
+         6 |     time.sleep()\n  |     ^^^^^^^^^^^^ wrong arguments\n\
+         \x20 = note: for example `time.sleep(0.5)`\n\n\
+         error: `time.monotonic_ns` is not in Baryon yet\n --> main.byn:7:5\n  |\n\
+         7 |     time.monotonic_ns()\n  |     ^^^^^^^^^^^^^^^^^^^ not built\n\
          \x20 = note: the language reference lists what `time` has; the roadmap's Ideas table \
          is the place to ask for more\n\n"
     );
