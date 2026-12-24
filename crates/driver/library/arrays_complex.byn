@@ -1,0 +1,19 @@
+"""Internal file of the arrays: what the compiler calls on each element of a complex array, `abs(z)`
+(decision 0073, roadmap 1.9.2165). The checker sends `abs` of an array of `complex128` to `modulus`
+and of `complex64` to `modulus64`; a program cannot import this file.
+"""
+
+from math import hypot
+
+
+@elementwise
+def modulus(z: complex128) -> f64:
+    """`abs(z)`: `hypot(z.real, z.imag)`, as `numpy.abs` computes it. It overflows only where the
+    modulus itself does, and is `inf` when either part is infinite, even beside a NaN."""
+    return hypot(z.real, z.imag)
+
+
+@elementwise
+def modulus64(z: complex64) -> f32:
+    """`abs(z)` of a `complex64`, computed and given in `f32`, as `numpy.abs` does."""
+    return hypot(z.real, z.imag)
