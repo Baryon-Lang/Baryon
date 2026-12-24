@@ -663,6 +663,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   mouse and the keyboard as a list of events
   ([reference](docs/reference/window.md), roadmap 4.6.6.1). A program's own `window.byn` must be
   renamed. The module is a preview, which a later release may change.
+- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
+  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
+  ([reference](docs/reference/gui.md), roadmap 4.6.10). A program's own `gui.byn` must be renamed.
+  This module is a preview too.
 
 ### Changed
 

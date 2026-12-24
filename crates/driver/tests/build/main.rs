@@ -183,6 +183,8 @@ mod gimp_xcf;
 mod gpu;
 mod grid;
 mod growing_types;
+#[cfg(target_os = "linux")]
+mod gui;
 mod guide;
 mod gzip_open;
 mod h5by;
