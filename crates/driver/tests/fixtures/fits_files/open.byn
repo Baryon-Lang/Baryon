@@ -1,5 +1,5 @@
-"""Reads `start.fits` with `fits.open` and prints what `record.py` prints with AstroPy into `open.txt`
-(roadmap 4.2.19.2)."""
+"""Reads `start.fits` with `fits.open` and prints what `record.py` prints with AstroPy into
+`open.txt` (roadmap 4.2.19.2)."""
 
 import fits
 
@@ -35,7 +35,8 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
                 print(error.message, ("SCI", ver) in hdul)
         images = [0, 1, 5, 6, 8, 9]
         for number in images:
-            print(number, hdul[number].data.sum(), hdul[number].data.shape, total(hdul[number].data))
+            shape = hdul[number].data.shape
+            print(number, hdul[number].data.sum(), shape, total(hdul[number].data))
         line: Array[f64, 1] = hdul[-1].data
         packed: Array[u16, 2] = hdul[-5].data
         counts: Array[u16, 2] = hdul["SCI"].data
