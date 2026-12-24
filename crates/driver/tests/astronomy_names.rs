@@ -1,5 +1,6 @@
 //! The notes under the errors a script written for `AstroPy` and matplotlib meets first: each says
-//! what to write in Baryon (roadmap 4.2.19.32).
+//! what to write in Baryon (roadmap 4.2.19.32), and those of a script for `Photutils` (roadmap
+//! 4.7.70).
 
 use driver::Session;
 
@@ -162,4 +163,73 @@ fn places_and_whole_numbers_are_given_where_they_are_used() {
             "convert it: `(counts + 1).astype(f64)`",
         ]
     );
+}
+
+/// Every name of `Photutils`' older releases that a script has is answered with the name Baryon
+/// takes, in a call, on a value and in a table, and only where there is such a name.
+#[test]
+fn the_older_names_of_photutils_say_the_newer_ones() {
+    let imports = "from photutils.aperture import CircularAperture\n\
+                   from photutils.detection import DAOStarFinder\n\
+                   from photutils.segmentation import SourceCatalog, SourceFinder\n\
+                   from photutils.segmentation import detect_sources";
+    let pixels = "pixels = Array.zeros((9, 9))";
+    let both = |name: &str| format!("write `{name}`: Photutils has both names, and Baryon one");
+    let call = "finder = DAOStarFinder(threshold=3.0, fwhm=2.0, brightest=5)";
+    assert_eq!(notes(imports, &[call]), [both("n_brightest")]);
+    assert_eq!(
+        notes(
+            imports,
+            &["finder = SourceFinder(npixels=9, progress_bar=False)"]
+        ),
+        [
+            both("n_pixels"),
+            "leave it out: no progress is shown".to_owned()
+        ]
+    );
+    let found = [
+        pixels,
+        "segments = detect_sources(pixels, 1.0, 5)",
+        "if segments is None:",
+        "    return",
+        "print(segments.nlabels)",
+        "catalog = SourceCatalog(pixels, segments)",
+        "print(catalog.xcentroid, catalog.semimajor_sigma, catalog.fluxfrac_radius(0.5))",
+        "table = catalog.to_table()",
+        "print(table.ycentroid, table[\"segment_fluxerr\"])",
+    ];
+    assert_eq!(
+        notes(imports, &found),
+        [
+            "n_labels",
+            "x_centroid",
+            "semimajor_axis",
+            "flux_radius",
+            "y_centroid",
+            "segment_flux_err"
+        ]
+        .map(both)
+    );
+    assert_eq!(
+        notes(
+            imports,
+            &[
+                pixels,
+                "print(CircularAperture((4.0, 4.0), 2.0).do_photometry(pixels))"
+            ]
+        ),
+        [
+            "write `aperture_photometry(data, aperture)`, whose column `aperture_sum` has the \
+             fluxes: `from photutils.aperture import aperture_photometry`"
+        ]
+    );
+    // A table without the newer name lists its columns.
+    let own = notes(
+        "",
+        &[
+            "stars = DataFrame([Star(\"a\", 1.0)])",
+            "print(stars.xcentroid)",
+        ],
+    );
+    assert_eq!(own, ["its columns are `name`, `mag`"]);
 }

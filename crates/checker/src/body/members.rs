@@ -458,10 +458,7 @@ impl<'db> Body<'db> {
                 let message = format!("`{}` has no field or method `{wanted}`", self.show(base));
                 let package = self.lowerer.package;
                 let why = crate::receivers::missing_note(self.db, package, nominal, wanted)
-                    .or_else(|| {
-                        let advice = self.library_value_note(nominal, wanted);
-                        advice.map(str::to_owned)
-                    });
+                    .or_else(|| self.library_value_note(nominal, wanted));
                 self.lowerer
                     .error(node, &message, "not defined on this struct", why.as_deref());
                 None

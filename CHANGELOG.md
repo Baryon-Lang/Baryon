@@ -24,6 +24,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **A Photutils script with older names is told the newer ones**: the error for `xcentroid`,
+  `npixels`, `nlabels`, `brightest`, `localbkg_width` and the like says `x_centroid` and `n_pixels`,
+  on a class, in a table and in a call. `progress_bar=` and `do_photometry` have a note too
+  ([page](docs/reference/photutils-coverage.md), roadmap 4.7.70).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

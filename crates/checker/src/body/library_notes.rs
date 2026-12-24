@@ -1,11 +1,12 @@
 //! What a standard library module has in place of a name of the Python library it follows:
 //! Pillow's for `images` ([`crate::pillow_names`]), matplotlib's for `byplot`
-//! ([`crate::matplotlib_names`]) and `AstroPy`'s for `astrobaryon`
-//! ([`crate::astropy_names`]).
+//! ([`crate::matplotlib_names`]), `AstroPy`'s for `astrobaryon` ([`crate::astropy_names`]) and
+//! `Photutils`' for `photutils` ([`crate::photutils_names`]).
 
 use super::Body;
 use super::calls::Arguments;
-use crate::{astropy_names, matplotlib_names, pillow_names};
+use crate::embed::{self, Lookup};
+use crate::{astropy_names, matplotlib_names, photutils_names, pillow_names};
 use database::{File, library_module};
 use types::{Nominal, Parameter, Type, TypeKind};
 
@@ -38,6 +39,9 @@ impl<'db> Body<'db> {
         if is_byplot(module) {
             return matplotlib_names::parameter_note(callee, wanted, has);
         }
+        if module.starts_with("photutils") {
+            return photutils_names::parameter_note(wanted, has);
+        }
         module
             .starts_with("astrobaryon")
             .then(|| astropy_names::parameter_note(callee, wanted))
@@ -56,6 +60,7 @@ impl<'db> Body<'db> {
         match self.module_of(file)? {
             "images" => pillow_names::member_note(class, wanted),
             module if is_byplot(module) => matplotlib_names::member_note(class, wanted),
+            module if module.starts_with("photutils") => photutils_names::member_note(wanted),
             _ => None,
         }
     }
@@ -65,10 +70,20 @@ impl<'db> Body<'db> {
         &self,
         nominal: &Nominal<'db>,
         wanted: &str,
-    ) -> Option<&'static str> {
+    ) -> Option<String> {
+        let has = |name: &str| {
+            let found = embed::lookup(self.db, self.lowerer.package, nominal, name);
+            matches!(found, Lookup::Found { .. })
+        };
+        if self.module_of(nominal.file)?.starts_with("photutils")
+            && let Some(note) = photutils_names::renamed_note(wanted, has)
+        {
+            return Some(note);
+        }
         let text = nominal.file.source(self.db).text();
         let class = self.db.parse(nominal.file).tree().text(nominal.name, text);
         self.library_member_note(nominal.file, class, wanted)
+            .map(str::to_owned)
     }
 
     /// Reports each keyword of `arguments` that Python's `callee` has and none of the overloads
