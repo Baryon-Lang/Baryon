@@ -15,6 +15,7 @@ from os import ErrorKind
 from pathlib import Path
 from fits_tiles import swapped
 from fits_tiles_code import Coded, Pixels, Settings, compressed
+from fits_plan import whole
 from fits_checksum import fits_checksummed, fits_stamp, fits_sum, fits_sum_cards
 from frame_fits_write import fits_card, fits_header, fits_text, fits_whole
 
@@ -186,4 +187,4 @@ def fits_tiles_write(
         cards[len(cards) - 1] = fits_sum_cards(datasum, stamp)[1].copy()
         sealed = fits_checksummed(fits_header(cards), datasum).encode()
         _put(out, len(first), sealed)
-    out.tofile(path)
+    whole(out, path)

@@ -1,0 +1,93 @@
+"""Writing a FITS file so that a crash or a full disk loses nothing (roadmap 4.2.19.17), for
+`hdul.flush`, `fits.setval` and every other call that writes over a file. A program cannot import
+this file.
+
+What the file is to hold goes to the runtime's `files/fits/saving.rs` as an array of bytes, written to
+a path no file can have: a NUL, a word and a NUL before the file's own. After `whole` the bytes are
+the file's. After `plan` they are lines of text, one for each part of the file, and then what the
+parts hold, so what stays as it is need not be read; the runtime then changes a header in place where
+that is safe, and else writes a new file that takes the old one's place.
+"""
+
+from fits_checksum import fits_sum
+
+# The bytes of a file summed at a time.
+_PIECE: Final = 8640000
+
+
+class Plan(Struct):
+    """The parts of a file, in order."""
+
+    _lines: list[str]  # what each part is
+    _held: list[Array[u8, 1]]  # what the parts hold, after a place for the lines
+
+    def __init__(self):
+        """A plan without parts."""
+        self._lines = []
+        self._held = [Array.zeros(0, u8)]
+
+    def header(self: InOut[Self], head: str):
+        """Adds a header, in whole blocks."""
+        self._lines.append(f"header {len(head)}\n")
+        self._held.append(head.encode())
+
+    def data(self: InOut[Self], held: Array[u8, 1]):
+        """Adds bytes that are not in a file yet."""
+        self._lines.append(f"data {len(held)}\n")
+        self._held.append(held.copy())
+
+    def fill(self: InOut[Self], count: int, byte: int):
+        """Adds `byte`, `count` times."""
+        self._lines.append(f"fill {count} {byte}\n")
+
+    def copied(self: InOut[Self], path: str, start: int, size: int):
+        """Adds `size` bytes of the file `path`, from `start` on."""
+        name = path.encode()
+        self._lines.append(f"copied {start} {size} {len(name)}\n")
+        self._held.append(name)
+
+    def save(self: InOut[Self], name: str) -> Raises[None, OSError]:
+        """Makes the file `name`, which is there, the one the parts give, and leaves the plan empty.
+        Raises `OSError` when it cannot be written; it is then as it was, or, changed in place, has
+        whole headers."""
+        self._lines.append("end\n")
+        self._held[0] = "".join(self._lines).encode()
+        joined(self._held).tofile(f"\0plan\0{name}")
+        self._lines = []
+        self._held = [Array.zeros(0, u8)]
+
+
+def writable(name: str) -> Raises[None, OSError]:
+    """Raises `OSError` when the file `name` may not be written; it stays as it is."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    nothing.tofile(f"\0plan\0{name}")
+
+
+def whole(held: Array[u8, 1], name: str) -> Raises[None, OSError]:
+    """Makes `held` the file `name`, whatever was there."""
+    held.tofile(f"\0whole\0{name}")
+
+
+def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
+    """The bytes `parts`, one after the other."""
+    size = 0
+    for part in parts:
+        size += len(part)
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    at = 0
+    for part in parts:
+        out[at : at + len(part)] = part
+        at += len(part)
+    return out
+
+
+def file_sum(path: str, start: int, size: int, byte: int) -> Raises[int, OSError | ValueError]:
+    """The `DATASUM` of `size` bytes of the file `path` from `start` on, filled to a whole block
+    with `byte`, read a few megabytes at a time."""
+    total = 0
+    for at in range(0, size, _PIECE):
+        count = min(_PIECE, size - at)
+        piece: Array[u8, 1] = Array.fill((count + 2879) // 2880 * 2880, u8(byte))
+        piece[:count] = Array.fromfile(path, u8, count=count, offset=start + at)
+        total = fits_sum(piece, 0, len(piece), total)
+    return total
