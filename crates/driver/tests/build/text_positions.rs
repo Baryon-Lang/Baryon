@@ -250,3 +250,58 @@ fn a_character_is_kept_without_a_copy() -> io::Result<()> {
     assert_eq!(String::from_utf8_lossy(&ran.stdout), KEPT);
     Ok(())
 }
+
+/// Copied characters and slices of texts that calls make, where running a call twice shows: one
+/// that prints, one that takes an item out, and one that moves its default (issue #3179).
+const COPIED_ONCE: &str = r#"
+def loud(n: int) -> str:
+    print("called", n)
+    return "word " + str(n) * 8
+
+
+def main() -> None:
+    print(loud(3)[1:9].copy(), loud(4)[-1].copy())
+    joined = (loud(5) + " end")[3:].copy()
+    texts = [loud(0), loud(1), loud(2)]
+    last = texts.pop()[1:7].copy()
+    print(joined, last, texts)
+    table = {"key": "a long value of the key"}
+    taken = table.pop("key", "nothing at all")[2:6].copy()
+    print(taken, len(table))
+    default = loud(6)
+    got = table.get("key", default)[1:9].copy()
+    either = (table.get("key", loud(7)) + "!").copy() if len(got) > 3 else ""
+    print(got, either)
+"#;
+
+/// What Python prints for `COPIED_ONCE`, with `text + ""` for `text.copy()`.
+const COPIED: &str = "\
+called 3
+called 4
+ord 3333 4
+called 5
+called 0
+called 1
+called 2
+d 55555555 end ord 22 ['word 00000000', 'word 11111111']
+long 0
+called 6
+called 7
+ord 6666 word 77777777!
+";
+
+/// `call()[i:j].copy()` runs the call once. It runs under Valgrind where there is one, since a
+/// default moved twice was freed twice.
+#[test]
+fn a_copied_slice_runs_its_call_once() -> io::Result<()> {
+    let directory = package("text-copied-once", &[("main.byn", COPIED_ONCE)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = match valgrind() {
+        Some(mut valgrind) => valgrind.arg(&program).output()?,
+        None => Command::new(&program).output()?,
+    };
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), COPIED);
+    Ok(())
+}
