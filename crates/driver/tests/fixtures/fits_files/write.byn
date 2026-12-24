@@ -1,0 +1,78 @@
+"""Makes HDUs of every type and writes them, and what `fits.open` reads, for the test of roadmap
+4.2.19.4: `made.fits` and `joined.fits`, which `record.py` makes with AstroPy."""
+
+import fits
+from fits import Header
+
+
+class Star(Struct):
+    name: str
+    mag: f64
+    small: i16 | None
+    big: u32
+    seen: bool
+
+
+def described() -> Raises[Header, ValueError | KeyError]:
+    """A header whose cards an HDU keeps, but for those the data gives."""
+    header = Header()
+    header["OBJECT"] = "M31"
+    header["EXPTIME"] = 30.0, "seconds"
+    header["BSCALE"] = 2.0
+    header["BZERO"] = 7.0
+    header["EXTNAME"] = "old", "its name"
+    header["EXTVER"] = 4
+    header["LONG"] = "a value far too long for one card, a value far too long for one card, it's"
+    header.add_comment("a comment")
+    header.add_history("a step")
+    return header
+
+
+def made() -> Raises[fits.HDUList, OSError | ValueError | KeyError]:
+    """One HDU of each type of number, a table, and HDUs that are a header alone."""
+    counts = Array.arange(6)
+    grid = counts.reshape(2, 3).copy()
+    header = described()
+    primary = fits.PrimaryHDU(grid.astype(u16), header)
+    primary.header["OBSERVER"] = "me"
+    hdul = fits.HDUList([primary, fits.ImageHDU(grid.astype(i16), header, name="sci")])
+    hdul.append(fits.ImageHDU(grid.astype(i32), hdul[0].header, "it's", ver=2))
+    hdul.append(fits.ImageHDU(counts.reshape(1, 2, 3)))
+    hdul.append(fits.ImageHDU(counts.astype(u8), name="U8"))
+    hdul.append(fits.ImageHDU(counts.astype(i8), name="I8"))
+    hdul.append(fits.ImageHDU(grid.astype(u32)[:, ::2], name="U32"))
+    hdul.append(fits.ImageHDU(grid.T.astype(u64), name="U64"))
+    hdul.append(fits.ImageHDU(grid.astype(f32), name="F32"))
+    hdul.append(fits.PrimaryHDU(grid.astype(f64)))
+    hdul.append(fits.ImageHDU(name="EMPTY", header=header))
+    rows = [Star("Vega", 0.03, 1, u32(7), True), Star("Sirius", -1.46, None, u32(9), False)]
+    stars: DataFrame[Star] = DataFrame(rows)
+    hdul.append(fits.BinTableHDU(stars, header, name="stars", ver=3))
+    return hdul
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    hdul = made()
+    hdul.info()
+    hdul.writeto("made.fits", checksum=True)
+    shifted: Array[u16, 2] = hdul[0].data
+    line: Array[i64, 3] = hdul[3].data
+    turned: Array[u64, 2] = hdul["U64"].data
+    signed: Array[i8, 1] = hdul["I8"].data
+    print(shifted[1, 2], line.sum(), turned.shape, signed, hdul["U32"].data)
+    table: DataFrame[Star] = hdul["STARS"].data
+    print(table)
+    start = fits.open("start.fits")
+    start[0].header["OBJECT"] = "Vega"
+    start[1].header["NAXIS1"] = 40
+    joined = fits.HDUList()
+    joined.append(start[3].copy())
+    joined.append(start[0].copy())
+    joined.append(start[8].copy())
+    joined.append(start[5].copy())
+    joined.append(hdul["F32"].copy())
+    joined.append(start[1].copy())
+    joined.writeto("joined.fits")
+    back = fits.open("joined.fits")
+    print(back[2].data.sum(), joined[2].data.sum(), joined[4].data.sum(), joined[3].data.sum())
+    joined.writeto("joined.fits", overwrite=True)
