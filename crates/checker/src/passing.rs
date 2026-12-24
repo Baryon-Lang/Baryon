@@ -34,6 +34,11 @@ impl OneWay {
         self.by_name.len()
     }
 
+    /// The names of the parameters that are passed by name only, in the order they are written.
+    pub(crate) fn names_by_name(&self) -> impl Iterator<Item = &str> {
+        self.by_name.iter().map(|(name, _)| name.as_str())
+    }
+
     /// The first parameter that is passed by name only and has no default, if there is one.
     pub(crate) fn required_by_name(&self) -> Option<&str> {
         self.by_name
