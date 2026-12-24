@@ -1,8 +1,8 @@
-//! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all`
-//! are the `generators` module's, and `divmod` and `pow` the `number_builtins` module's.
-//! `chr(code)` and `ord(character)` are
-//! [`TextMethod::FromCode`] and [`TextMethod::CodeOf`] calls, which panic for a number that is
-//! no character and for text that is not one character.
+//! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all` are the
+//! `generators` module's, `next` with a default the `next_value` module's, and `divmod` and `pow`
+//! the `number_builtins` module's. `chr(code)` and `ord(character)` are [`TextMethod::FromCode`]
+//! and [`TextMethod::CodeOf`] calls, which panic for a number that is no character and for text
+//! that is not one character.
 
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Place, TextMethod};
@@ -21,6 +21,10 @@ impl Builder<'_> {
         let (method, argument) = match (name, arguments) {
             ("any" | "all", &[values]) => {
                 self.truth_of_values(place.clone(), name == "all", values, node);
+                return true;
+            }
+            ("next", &[iterator, default]) => {
+                self.next_or_default(place, (iterator, default), node);
                 return true;
             }
             ("divmod", &[left, right]) => {

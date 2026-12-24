@@ -162,14 +162,14 @@ impl<'db> Builder<'db> {
     }
 
     /// A new `bool` temporary holding `value`.
-    fn truth_flag(&mut self, value: bool, node: NodeId) -> Local {
+    pub(crate) fn truth_flag(&mut self, value: bool, node: NodeId) -> Local {
         let flag = self.temporary(self.boolean_type(), node);
         self.assign(Place::from(flag), Rvalue::Use(self.truth(value)), node);
         flag
     }
 
     /// The constant `value`.
-    fn truth(&self, value: bool) -> Operand<'db> {
+    pub(crate) fn truth(&self, value: bool) -> Operand<'db> {
         Operand::Constant(Constant {
             ty: self.boolean_type(),
             value: ConstantValue::Bool(value),

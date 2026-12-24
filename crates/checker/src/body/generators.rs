@@ -46,8 +46,8 @@ impl<'db> Body<'db> {
     }
 
     /// The error for a generator expression given first to `function`, resolved to `resolved`, a
-    /// program's own `sum`, `any` or `all`; `None` for any other call. The syntax check, which
-    /// knows no definitions, lets one through by the name, and reports every other.
+    /// program's own `sum`, `any`, `all` or `next`; `None` for any other call. The syntax check,
+    /// which knows no definitions, lets one through by the name, and reports every other.
     pub(super) fn generator_outside_builtin(
         &mut self,
         function: NodeId,
@@ -55,7 +55,10 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let &first = arguments.positional.first()?;
-        let named = matches!(self.tree.text(function, self.text), "sum" | "any" | "all");
+        let named = matches!(
+            self.tree.text(function, self.text),
+            "sum" | "any" | "all" | "next"
+        );
         let builtin = matches!(resolved, None | Some(Definition::Builtin(_)));
         if !named || builtin || self.tree.kind(first) != SyntaxKind::Generator {
             return None;
@@ -65,7 +68,7 @@ impl<'db> Body<'db> {
             first,
             "generator expressions are not supported",
             "",
-            Some("only the built-in `sum`, `any` and `all` take one: write a list, in `[` and `]`"),
+            Some("only the built-in `sum`, `any`, `all` and `next` take one: write a list, in `[` and `]`"),
         ))
     }
 

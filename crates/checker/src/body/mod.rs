@@ -133,6 +133,7 @@ mod moves;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
+mod next_value;
 mod npy;
 mod number_builtins;
 mod number_conversions;
