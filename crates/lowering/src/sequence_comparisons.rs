@@ -337,7 +337,7 @@ impl<'db> Builder<'db> {
                 self.texts_ordered(found, operator, left, right, node);
             }
             _ => {
-                let common = self.common(left.ty, right.ty);
+                let common = self.comparison_type(left.ty, right.ty);
                 self.numbers_compared(found, (operator, common), left, right, node);
             }
         }
