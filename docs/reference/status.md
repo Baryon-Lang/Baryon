@@ -103,6 +103,7 @@ checks what it prints.
 | [Sets](collection-types.md#sets) of integers, `bool`s, `str`s, enum members and tuples: displays, `set()`, `set(xs)` and comprehensions; `in`, `len`, `add`, `remove`, `discard`, `pop`, `update`, `clear` and `copy`; `\|`, `&`, `-` and `^`, in place too; the comparisons; the methods that name them, such as `union` and `issubset`, and `isdisjoint`; `for` loops, `list(s)`, `sorted(s)`, `min(s)`, `max(s)` and printing | `sum` of a set, and `zip` and `reversed` of one: put its elements in a list first; `==` of an optional set, or of a tuple or a list that holds one |
 | [`itertools`](python-modules.md#itertools): `combinations`, `permutations`, `product`, `count`, `cycle`, `repeat`, `chain`, `accumulate`, `pairwise`, `batched`, `islice`, `takewhile`, `dropwhile`, `filterfalse`, `compress`, `starmap`, `zip_longest` and `groupby` | `tee`, `chain.from_iterable`, and more lists than two to four in one call |
 | [`string`](python-modules.md#string): the named sets of characters and `capwords` | `Template`, `Formatter` |
+| [`functools.reduce`](python-modules.md#functools) | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
 
 Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics
 on `+`, `-`, `*`, `**`, `+=`, `-=`, `*=`, `**=` and `-x` that overflow, and `--release` wraps. That includes

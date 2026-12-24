@@ -12,7 +12,7 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 /// The standard modules whose functions take any iterable where they name a list, as Python's do.
-const ITERABLES: [&str; 1] = ["itertools"];
+const ITERABLES: [&str; 2] = ["itertools", "functools"];
 
 impl<'db> Body<'db> {
     /// The types of `all` the arguments of the call `node` of the built-in `name`, the positional
@@ -151,10 +151,13 @@ impl<'db> Body<'db> {
         if (module, function) == ("itertools", "repeat") {
             return;
         }
-        let sequence = |name: &str| name != "fillvalue";
+        let sequence = |name: &str| !matches!(name, "fillvalue" | "function" | "initial");
         let keywords = arguments.keywords.iter();
         let keywords = keywords.filter(|(name, _)| sequence(self.tree.text(*name, self.text)));
-        let positional = arguments.positional.iter().copied();
+        // `reduce(function, iterable, initial)` starts from a value, which may be text.
+        let first = usize::from(module == "functools");
+        let end = if first == 1 { 2 } else { usize::MAX };
+        let positional = arguments.positional.iter().take(end).skip(first).copied();
         let all: Vec<NodeId> = positional
             .chain(keywords.map(|&(_, value)| value))
             .collect();

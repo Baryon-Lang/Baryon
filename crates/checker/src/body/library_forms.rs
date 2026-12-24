@@ -50,6 +50,7 @@ const FORMS: &[(&str, &str, usize, Option<&str>, &str)] = &[
         "_zip_longest_filled",
     ),
     ("itertools", "groupby", 2, Some("key"), "_groupby_key"),
+    ("functools", "reduce", 3, Some("initial"), "_reduce_from"),
 ];
 
 impl Body<'_> {
@@ -62,7 +63,7 @@ impl Body<'_> {
         arguments: &Arguments,
     ) -> (File, NodeId) {
         let source = file.source(self.db);
-        let Some(module @ "itertools") = library_module(source.name()) else {
+        let Some(module @ ("itertools" | "functools")) = library_module(source.name()) else {
             return (file, name);
         };
         let called = self.db.parse(file).tree().text(name, source.text());
