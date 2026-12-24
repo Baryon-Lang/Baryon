@@ -825,6 +825,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   array stays on one core, and takes half the time when the mask follows no pattern
   ([the benchmark](bench/dataframe/README.md#rows-chosen-on-every-core-2026-12-23), roadmap 3.13.29
   and 3.13.30).
+- Faster: `sort_values`, and every other operation that puts a frame's rows in a new order, copies
+  the columns on every core from 100,000 rows up. Ten million rows of four columns sort by floats
+  in 0.32 s where they took 0.58 on four cores, and by whole numbers in 0.31 s where they took 0.56
+  ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
 
 ### Fixed
 
