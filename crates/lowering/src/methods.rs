@@ -63,6 +63,12 @@ impl<'db> Builder<'db> {
             ("isin", [array, values]) if !fixed => {
                 self.array_isin(place, (*array, *values), node);
             }
+            ("replace", [array, rest @ ..]) if !fixed => {
+                self.array_replace(place, (*array, rest), node);
+            }
+            (method, [array, rest @ ..]) if method.starts_with("str_") => {
+                self.text_column(place, &method["str_".len()..], (*array, rest), node);
+            }
             ("round", [array]) if fixed => self.fixed_round(place, *array, node),
             ("round", [array]) => self.array_round(place, *array, node),
             ("round", [array, decimals]) if !fixed => {
