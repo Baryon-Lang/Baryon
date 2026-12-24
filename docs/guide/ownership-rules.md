@@ -376,7 +376,7 @@ checked 1 file(s): 4 error(s)
 | --- | --- |
 | Pass a function that changes its argument where a read-only one is expected | Write the mode in the `Callable`, `Callable[[InOut[list[i64]]], i64]`, and pass `xs` as `InOut` too |
 | A function stored in an object | Pass the function to each function that calls it, or give the struct a method |
-| A `lambda` or a nested function | A function defined with `def` at the top level ([Functions as arguments](../reference/function-types.md)) |
+| A nested function, or a `lambda` kept in a variable | A `lambda` written in the call that runs it, or a function defined with `def` at the top level ([Functions as arguments](../reference/function-types.md)) |
 | Use `args` twice in a variadic function | Use it once, or take `args: Owned[tuple[*Ts]]` and move it once |
 
 ## 6. Parallel loops
