@@ -2326,6 +2326,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
   ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
   4.2.18.51).
+- NaN, infinities and wrong parameters no longer give believable numbers in the SciPy modules: `stats`
+  gives NaN for `trim_mean` and `moment` of data that hold a NaN and for the mean and variance of a
+  distribution whose `scale`, `mu` or `loc` is wrong, `truncnorm` and `f` have their far tails, and
+  `jensenshannon` gives NaN for a row that sums to 0. `lfilter` and `filtfilt` with one number in `a`
+  keep a NaN of the signal to the values it reaches, `deconvolve` refuses a divisor that starts with
+  0, and `find_simplex` finds a place at 1e200 outside
+  ([#3100](https://github.com/Baryon-Lang/Baryon/issues/3100), found by Claude, roadmap 1.9.2221).
+- `signal.ellip` with `rs` not above `rp` stops with the reason, where it ran for ever, and
+  `griddata(method="nearest")` and `NearestNDInterpolator` give NaN for no points and for places past
+  1e154, where they stopped the program ([#3101](https://github.com/Baryon-Lang/Baryon/issues/3101), found by Claude, roadmap 1.9.2221).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

@@ -1,0 +1,34 @@
+[0.25  0.625   nan   nan   nan   inf   inf   inf 4.125 4.625 5.125 5.625] [ 0.5   1.25   nan   nan   nan   inf   inf   inf  8.25  9.25 10.25 11.25]
+[ 1.5   3.25   nan   nan   nan   inf   inf   inf  8.25  9.25 10.25 11.25] [5.75 3.  ]
+[nan nan nan nan nan inf inf inf  9. 10. 11. 12.] [ 1. nan nan nan inf inf inf  8.  9. 10. 11. 12.]
+[0.5 1.  nan nan nan nan nan nan nan nan nan nan]
+nan nan 5.333333333333333
+nan nan nan 0.0 1.0
+1.0 1.0 1.0
+1.5 2.0
+1.0 0.4598622292864266
+nan nan nan
+nan nan
+nan nan
+nan nan nan
+nan nan
+nan nan
+nan nan nan
+nan nan
+nan nan
+2.5 2.5 1.5811388300841898 5.5
+0.0 0.0 0.0 3.0
+nan nan nan nan
+nan nan nan nan
+nan nan nan 1.0
+[0.  0.  0.5 1.  1. ] [1.  1.  0.5 0.  0. ] [1. 1. 0. 0. 0.]
+[       -inf        -inf -0.69314718 -0.         -0.        ] [-0.         -0.         -0.69449982        -inf        -inf]
+0.0 0.0 0.06817955385758939
+[-1 -1 -1 -1]
+[nan nan nan nan] [nan nan nan nan]
+[nan  2.]
+nan nan
+nan nan
+nan nan
+inf inf
+0.37926380822046607 0.0

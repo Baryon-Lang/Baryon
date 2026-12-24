@@ -8,7 +8,7 @@ from math import inf, isnan, log, log1p, nan, sqrt
 from random import Generator
 
 from special import betaln, fdtr, fdtrc, fdtri
-from stats_densities import binomial_probability, log_of, positive
+from stats_densities import binomial_probability, log_of, positive, squared_scale
 from stats_draws import open_uniforms
 
 
@@ -24,6 +24,8 @@ def _pdf(z: f64, m: f64, n: f64) -> f64:
             return 1.0
         return inf if m < 2.0 else 0.0
     total = n + m * z
+    if total == inf:
+        return 0.0  # so far out that the density is below 1e-290 for any `m` up to 1e16
     part = m * z / total
     rest = n / total
     if m >= 2.0:
@@ -271,7 +273,7 @@ class f(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, infinite for `dfd` of 2 or less, as `scipy.stats.f.mean`."""
-        return self.loc + self.scale * _center(self.dfn, self.dfd)
+        return self.loc + positive(self.scale) * _center(self.dfn, self.dfd)
 
     def mean(dfn: f64, dfd: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The mean with the parameters given in the call."""
@@ -279,7 +281,7 @@ class f(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, infinite for `dfd` of 4 or less, as `scipy.stats.f.var`."""
-        return positive(self.scale) * self.scale * _variance(self.dfn, self.dfd)
+        return squared_scale(self.loc, self.scale) * _variance(self.dfn, self.dfd)
 
     def var(dfn: f64, dfd: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""

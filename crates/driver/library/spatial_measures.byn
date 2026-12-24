@@ -2,7 +2,7 @@
 file: a program imports from `spatial.distance`.
 """
 
-from math import inf, log, nan, sqrt
+from math import inf, isnan, log, nan, sqrt
 
 _LENGTHS: Final = "the two points must have as many coordinates"
 """The message for points of different lengths."""
@@ -134,7 +134,9 @@ def _unequal(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
 
 
 def _surprise(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
-    """The Jensen-Shannon distance of two lists of chances, each made to sum to 1."""
+    """The Jensen-Shannon distance of two lists of chances, each made to sum to 1: NaN
+    where one cannot be, for a sum of 0 or one that is not finite, and infinite for a chance below
+    0."""
     u_sum = u.sum()
     v_sum = v.sum()
     total = 0.0
@@ -142,6 +144,10 @@ def _surprise(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
         p = u[k] / u_sum
         q = v[k] / v_sum
         middle = (p + q) / 2.0
+        if isnan(middle):
+            return nan
+        if p < 0.0 or q < 0.0:
+            total = inf
         if p > 0.0:
             total += p * log(p / middle)
         if q > 0.0:
@@ -235,7 +241,8 @@ def hamming(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
 
 def jensenshannon(p: Array[f64, 1], q: Array[f64, 1], base: f64 | None = None) -> f64:
     """How far apart two distributions are: the root of the mean of what each tells against their
-    middle, in units of e, or of `base`. `p` and `q` are chances or counts, made to sum to 1."""
+    middle, in units of e, or of `base`. `p` and `q` are chances or counts, made to sum to 1.
+    NaN where one sums to 0 or to no finite number."""
     assert len(p) == len(q), _LENGTHS
     found = _surprise(p, q)
     return found if base is None else found / sqrt(log(base))
