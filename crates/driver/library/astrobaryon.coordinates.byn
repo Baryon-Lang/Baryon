@@ -36,6 +36,7 @@ from coordinates_angle_warnings import IllegalMinuteWarning as IllegalMinuteWarn
 from coordinates_angle_warnings import IllegalSecondWarning as IllegalSecondWarning
 from coordinates_catalog import Catalog as Catalog, CatalogEntry as CatalogEntry
 from coordinates_catalog import Catalogs as Catalogs, NameResolveError as NameResolveError
+from coordinates_distance import Distance as Distance
 from coordinates_earth import EarthLocation as EarthLocation
 from coordinates_earth import earth_geocentric_many as earth_geocentric_many
 from coordinates_earth import earth_geodetic_many as earth_geodetic_many
@@ -59,6 +60,7 @@ from coordinates_apparent_frames import TEME as TEME, TETE as TETE
 from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
 from coordinates_hadec import HADec as HADec
 from coordinates_sky import SkyCoord as SkyCoord
+from coordinates_sky_joined import concatenate as concatenate
 from coordinates_sky_offset import SkyOffsetFrame as SkyOffsetFrame
 from coordinates_matching import get_constellation as get_constellation
 from coordinates_matching import get_icrs_coordinates as get_icrs_coordinates

@@ -554,6 +554,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord(x=..., y=..., z=..., frame=TEME(obstime=t))`, whose `earth_location` in `ITRS` is the
   ground below a satellite ([reference](docs/reference/sky-of-date.md), roadmap 4.2.18.8 and
   4.2.18.9).
+- **`Distance`**, from a length, a parallax, a distance modulus or a redshift, one or many, and
+  `SkyCoord(..., distance=Distance(parallax=p))`; and `concatenate`, which joins the positions of
+  several `SkyCoord`s in one ([distances](docs/reference/angles-and-locations.md#distances),
+  [joining](docs/reference/sky-coordinate-arrays.md#joining-positions), roadmap 4.2.18.11 and
+  4.2.18.12).
 
 ### Changed
 
