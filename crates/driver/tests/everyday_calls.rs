@@ -120,6 +120,42 @@ error: the start of a `sum` over a generator cannot call a function
     );
 }
 
+/// `next` gives a generator's value away, so one that a list still owns is copied: a text or an
+/// array lent out as it stands was freed twice. A number needs no copy.
+#[test]
+fn next_of_a_generator_cannot_move_an_element() {
+    let program = r#"
+class Star(Struct):
+    name: str
+    flux: f64
+
+
+def main():
+    stars = [Star("Vega", 1.0)]
+    rows = [Array([1.0, 2.0])]
+    print(next((s.name for s in stars if s.flux > 0), "none"))
+    row = next((r for r in rows if r[0] > 0.0), None)
+    print(next((s.flux for s in stars), 0.0))
+    print(next((s.name.copy() for s in stars), "none"), row is None)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `s` borrows an element of `stars`, so it cannot be moved
+ --> main.byn:9:17
+  |
+9 |     print(next((s.name for s in stars if s.flux > 0), "none"))
+  |                 ^^^^^^ moved here
+  = note: to keep the value, keep a copy: `s.name.copy()`
+
+error: `r` borrows an element of `rows`, so it cannot be moved
+  --> main.byn:10:17
+   |
+10 |     row = next((r for r in rows if r[0] > 0.0), None)
+   |                 ^ moved here
+   = note: to keep the element, keep a copy: `r.copy()`"#
+    );
+}
+
 /// `next` of a value that is no iterator, of a generator with no default, with a default of
 /// another type, with other arguments, and the errors a default does not take away.
 #[test]
