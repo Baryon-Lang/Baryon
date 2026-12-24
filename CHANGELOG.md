@@ -1902,6 +1902,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `D2IMDISi`, with `minerr=` to leave out small ones; every method that goes through SIP goes
   through them, and `Cutout2D` moves them with its corner
   ([reference](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 4.2.18.57).
+- **An `Angle` holds arcminutes, arcseconds, `mas` and `uas`**, as in AstroPy:
+  `Angle(30.0, "arcmin")`, `Angle(2.5 * u.arcsec)`, `Angle("5m")`, and `SkyCoord` and `Longitude`
+  take these units. They raised `ValueError` or were a compile error
+  ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.58).
 
 ### Fixed
 
