@@ -325,7 +325,7 @@ VEGA
 ['Vega' '']
 ```
 
-- **It has what an array of numbers with gaps has:** `len`, an element read, `isna()`,
+- **It has what an array of numbers with gaps has:** `len`, `shape`, an element read, `isna()`,
   `notna()`, `count()`, `copy()`, and `dropna()` and `fillna(text)`, which give a
   [text array](text-arrays.md). `min()` and `max()` give the first and the last text by
   `<` among those that are there, a new `str`, and panic when none is, as those of
