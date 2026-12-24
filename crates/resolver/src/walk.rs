@@ -2,6 +2,7 @@
 
 use crate::imports::Importer;
 use crate::items::{Binding, ModuleItems, imports};
+use crate::python_names::built_in_note;
 use crate::scopes::{Scope, ScopeKind, Scopes};
 use database::{BUILTINS, Definition, File};
 use diagnostics::Diagnostic;
@@ -74,10 +75,15 @@ impl<'a> Walker<'a> {
         (self.references.into_iter().collect(), self.diagnostics)
     }
 
-    /// Keeps a resolved definition, or records the error and keeps nothing.
+    /// Keeps a resolved definition, or records the error and keeps nothing. Each name of
+    /// `from numpy import array, sin` fails for the same missing module, which is reported once.
     fn settle(&mut self, result: Result<Definition, Diagnostic>) -> Option<Definition> {
         result
-            .map_err(|diagnostic| self.diagnostics.push(diagnostic))
+            .map_err(|diagnostic| {
+                if !self.diagnostics.contains(&diagnostic) {
+                    self.diagnostics.push(diagnostic);
+                }
+            })
             .ok()
     }
 
@@ -348,10 +354,12 @@ impl<'a> Walker<'a> {
         } else if let Some(builtin) = self.importer.library_builtin(name) {
             Definition::Builtin(builtin)
         } else {
-            self.diagnostics.push(
-                Diagnostic::error(format!("undefined name `{name}`"))
-                    .with_primary(self.tree.span(node), "not defined in this scope"),
-            );
+            let mut undefined = Diagnostic::error(format!("undefined name `{name}`"))
+                .with_primary(self.tree.span(node), "not defined in this scope");
+            if let Some(note) = built_in_note(name) {
+                undefined = undefined.with_note(note);
+            }
+            self.diagnostics.push(undefined);
             return None;
         };
         self.references.insert(node, definition.clone());
