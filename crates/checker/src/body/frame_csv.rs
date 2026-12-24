@@ -26,7 +26,7 @@
 //! ignored.
 
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, pandas_names, relations};
 use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
@@ -58,8 +58,10 @@ impl<'db> Body<'db> {
         if name != "read_csv" {
             self.untyped(arguments);
             let message = format!("`DataFrame` has no function `{name}`");
-            let hint = "a frame is made with `DataFrame({...})`, `DataFrame(rows)`, \
-                        `DataFrame.read_csv(path)` or `DataFrame.read_parquet(path)`";
+            let hint = pandas_names::function_note(name).unwrap_or(
+                "a frame is made with `DataFrame({...})`, `DataFrame(rows)`, \
+                 `DataFrame.read_csv(path)` or `DataFrame.read_parquet(path)`",
+            );
             return self
                 .lowerer
                 .error(node, &message, "not defined", Some(hint));
