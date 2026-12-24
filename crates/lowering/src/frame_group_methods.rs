@@ -11,7 +11,8 @@
 
 use crate::builder::Builder;
 use crate::frame_groups::{Groups, REDUCTIONS};
-use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue};
+use crate::optional_arrays::{VALIDITY, VALUES};
+use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Primitive, TypeKind};
 
@@ -139,8 +140,8 @@ impl<'db> Builder<'db> {
 
     /// Whether none of `reductions` needs the rows of a group next to each other: each is a
     /// `size`, or any reduction of a column of numbers or `bool`s, or a count or `nunique` of a
-    /// column of text, of `columns`, the frame's. A column that may hold `None` leaves rows out
-    /// of the sorted groups, so it needs them.
+    /// column of text, of `columns`, the frame's. A column that may hold `None` needs them for the
+    /// `nunique` of anything but floats and for every reduction of text but the count.
     pub(crate) fn needs_no_sort(
         &self,
         columns: &[Column<'db>],
@@ -152,42 +153,70 @@ impl<'db> Builder<'db> {
                 _ if *how == 10 => true,
                 Some(TypeKind::Primitive(_)) => true,
                 Some(TypeKind::Str) => matches!(*how, 5 | 11),
+                Some(TypeKind::Optional(element)) => match element.kind(self.db) {
+                    TypeKind::Primitive(Primitive::Float(_)) => true,
+                    TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool) => *how != 11,
+                    TypeKind::Str => *how == 5,
+                    _ => false,
+                },
                 _ => false,
             }
         })
     }
 
-    /// The place of the key column `key` as whole numbers, when it is one of `i64`, `bool` or
-    /// `str` that may not hold `None`: a `bool` as 0 or 1, a text as the number `text_codes`
-    /// gives it. `None` for any other column.
+    /// The key column `key` as whole numbers, when it is one of `i64`, `bool` or `str`: a `bool`
+    /// as 0 or 1, a text as the number `text_codes` gives it. For a column that may hold `None`,
+    /// the rows with none have a number of their own (the library's `gaps_apart`), and the place of
+    /// its validity bitmap comes second. `None` for any other column.
     pub(crate) fn whole_key(
         &mut self,
         (key, column): &(Place, &Column<'db>),
         node: NodeId,
-    ) -> Option<Place> {
+    ) -> Option<(Place, Option<Place>)> {
         let int = self.int_type();
-        match column.element.kind(self.db) {
-            TypeKind::Str => self.text_codes(key.clone(), node),
-            TypeKind::Primitive(Primitive::Bool) => {
-                Some(self.converted(key.clone(), column.element, int, node))
+        let (values, element, bits) = match column.element.kind(self.db) {
+            &TypeKind::Optional(element) => {
+                let bits = key.clone().project(Projection::Field(VALIDITY));
+                let values = key.clone().project(Projection::Field(VALUES));
+                (values, element, Some(bits))
             }
-            _ => (column.element == int).then(|| key.clone()),
-        }
+            _ => (key.clone(), column.element, None),
+        };
+        let whole = match element.kind(self.db) {
+            TypeKind::Str => self.text_codes(values, node)?,
+            TypeKind::Primitive(Primitive::Bool) => self.converted(values, element, int, node),
+            _ if element == int => values,
+            _ => return None,
+        };
+        let Some(bits) = bits else {
+            return Some((whole, None));
+        };
+        let positions = self.positions_type();
+        let arguments = vec![whole, bits.clone()];
+        let apart = self.frame_call("gaps_apart", Vec::new(), arguments, positions, node)?;
+        self.drop_later(apart);
+        Some((Place::from(apart), Some(bits)))
     }
 
     /// The groups of the `count` rows of a frame by the whole numbers `key`, for reductions
     /// that need no sort: the library's `group_firsts` finds the first row of each without
-    /// sorting the rows.
+    /// sorting the rows. With `bits`, the validity bitmap of a key that may hold `None`, the group
+    /// of the rows with no key is left out, as pandas leaves it out.
     pub(crate) fn first_groups(
         &mut self,
         count: Local,
-        key: Place,
+        (key, bits): (Place, Option<Place>),
         node: NodeId,
     ) -> Option<Groups> {
         let positions = self.positions_type();
         let read = vec![key.clone()];
-        let order = self.frame_call("group_firsts", Vec::new(), read, positions, node)?;
+        let mut order = self.frame_call("group_firsts", Vec::new(), read, positions, node)?;
         self.drop_later(order);
+        if let Some(bits) = bits {
+            let read = vec![bits, Place::from(order)];
+            order = self.frame_call("present_rows", Vec::new(), read, positions, node)?;
+            self.drop_later(order);
+        }
         let read = vec![key.clone(), Place::from(order)];
         let starts = self.frame_call("run_starts", Vec::new(), read, positions, node)?;
         self.drop_later(starts);
