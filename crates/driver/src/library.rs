@@ -587,6 +587,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_surfit_solve",
     "interpolate_triangles",
     "interpolate_univariate",
+    "io",
     "itertools",
     "itertools_choices",
     "jpeg_codes",

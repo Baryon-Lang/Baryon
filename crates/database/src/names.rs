@@ -207,7 +207,8 @@ pub const BUILTINS: [&str; 79] = [
 /// Python programs use most (roadmap 1.7.112 to 1.7.118), with Python's names and answers. `glob`
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
-pub const STANDARD_MODULES: [&str; 113] = [
+/// `io` is roadmap 4.8.61's file in memory.
+pub const STANDARD_MODULES: [&str; 114] = [
     "math",
     "random",
     "sys",
@@ -305,6 +306,7 @@ pub const STANDARD_MODULES: [&str; 113] = [
     "enum",
     "collections",
     "csv",
+    "io",
     "itertools",
     "heapq",
     "bisect",
