@@ -2067,6 +2067,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `stats.histogram` takes NumPy's `range=`, `density=True`, `weights=` and edges as `bins`, and
   `integrate.trapezoid` a matrix with `axis=`
   ([reference](docs/reference/statistics.md#histogram), roadmap 3.23.5).
+- **Special functions take arrays**, as SciPy's: `j1(x)`, `gammaln(x)`, `jv(2, x)` and 130 more,
+  element by element and with no array in between
+  ([reference](docs/reference/special-functions.md), roadmap 3.18.13).
 
 ### Fixed
 

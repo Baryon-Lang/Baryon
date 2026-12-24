@@ -45,6 +45,7 @@ def _exponential_fraction(order: f64, x: f64) -> f64:
     return 1.0 / (x + order + tail)
 
 
+@elementwise
 def exp1(x: f64) -> f64:
     """The exponential integral E₁(x) = ∫ₓ^∞ e⁻ᵗ / t dt, as `scipy.special.exp1` for a real
     argument: ∞ at 0, and NaN below, where E₁ is complex.
@@ -64,6 +65,7 @@ def exp1(x: f64) -> f64:
     return _exp1_positive(x)
 
 
+@elementwise
 def expi(x: f64) -> f64:
     """The exponential integral Ei(x), the principal value of ∫₋∞ˣ eᵗ / t dt, as
     `scipy.special.expi`: −E₁(−x) below 0, the series γ + log x + Σ xᵏ / (k k!) up to 40, all
@@ -107,6 +109,7 @@ def expi(x: f64) -> f64:
     return half * (half / x) * total
 
 
+@elementwise
 def expn(n: int, x: f64) -> f64:
     """The generalized exponential integral Eₙ(x) = ∫₁^∞ e^(−xt) / tⁿ dt for a whole `n`, as
     `scipy.special.expn`.
