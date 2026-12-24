@@ -1448,6 +1448,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- **Notices that 0.5.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now names the
+  library files that follow Python's and matplotlib's own source, such as those of `argparse`,
+  `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
+  needs this newer file (roadmap 0.8.30).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
