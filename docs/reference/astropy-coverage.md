@@ -295,7 +295,7 @@ where.
 | `Gzip2` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `HCompress1` | Not yet built | Roadmap 4.2.5.4 |
 | `HDUDiff` | Mapped | [`HDUDiff`](fits-compare.md) |
-| `HDUList` | Mapped | [`HDUList`](data-files.md#opening-a-file), read and [written](data-files.md#writing-a-file-of-several-hdus) |
+| `HDUList` | Mapped | [`HDUList`](data-files.md#opening-a-file), read, [written](data-files.md#writing-a-file-of-several-hdus) and [changed in place](fits-updates.md) |
 | `HeaderDiff` | Mapped | [`HeaderDiff`](fits-compare.md) |
 | `ImageDataDiff` | Not provided | Holds pairs of values of types known only when the program runs; `fits.HDUDiff`'s [report](fits-compare.md#differences-from-astropy) shows them |
 | `ImageHDU` | Mapped | [`ImageHDU`](data-files.md#writing-a-file-of-several-hdus) |

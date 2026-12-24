@@ -52,6 +52,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`DogBoxLSQFitter` and `LMLSQFitter`** fit models by SciPy's `least_squares` as AstroPy's do, and
   `FittingWithOutlierRemoval` takes them; `AstropyDeprecationWarning` is there to filter
   ([reference](docs/reference/astrobaryon-fitting.md#the-fitters), roadmap 4.2.19.14).
+- **FITS files changed in place** with `fits.open(name, mode="update")`, `hdul.flush()` and
+  `hdul.close()`, as in AstroPy. A crash or a full disk halfway loses nothing: small header changes
+  are written card by card, and anything else is a new file that takes the old one's place once it
+  is whole ([reference](docs/reference/fits-updates.md), roadmap 4.2.19.16).
 - **`hdu.section`** reads a part of a FITS image and leaves the rest in the file, as in AstroPy:
   `cutout: Array[f32, 2] = hdul[1].section[4000:4100, 4000:4100]`; and `fits.table_to_hdu` makes an
   HDU of a table ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap

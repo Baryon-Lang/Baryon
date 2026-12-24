@@ -13,7 +13,8 @@ from pathlib import Path
 from fits import Header
 from fits_card_class import VerifyError
 from fits_make import image_reset, laid_out, layout_of
-from fits_open import HDU, HDUList, fitsopen, written
+from fits_open import HDU, HDUList, written
+from fits_opening import fitsopen
 from fits_tiles_header import plain, text, value
 
 
