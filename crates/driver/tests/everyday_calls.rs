@@ -101,7 +101,7 @@ error: `any` takes no keyword arguments
 error: generator expressions are not supported
   --> main.byn:10:15
    |
-10 |     print(all(x > 1 for x in xs), len(x for x in xs))
+10 |     print(all(x > 1 for x in xs), max(x for x in xs))
    |               ^^^^^^^^^^^^^^^^^
    = note: only the built-in `sum`, `any` and `all` take one: write a list, in `[` and `]`
 
