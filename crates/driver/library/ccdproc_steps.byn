@@ -151,7 +151,7 @@ def _without(ccd: CCDData, master: CCDData) -> Raises[CCDData, ValueError]:
 def subtract_dark(
     ccd: CCDData, master: CCDData, dark_exposure: Quantity[s] | None = None,
     data_exposure: Quantity[s] | None = None, exposure_time: str | None = None,
-    scale: bool = False, *, add_keyword: bool = True,
+    *, scale: bool = False, add_keyword: bool = True,
 ) -> Raises[CCDData, ValueError]:
     """The frame `ccd` without the dark frame `master`, which must be free of bias when `scale` is
     true: it is then multiplied by the ratio of the two exposure times first.
@@ -329,7 +329,7 @@ def ccd_process(
     oscan_median: bool = True, oscan_model: OverscanModel | None = None,
     min_value: f64 | None = None, dark_exposure: Quantity[s] | None = None,
     data_exposure: Quantity[s] | None = None, exposure_key: str | None = None,
-    dark_scale: bool = False, gain_corrected: bool = True,
+    *, dark_scale: bool = False, gain_corrected: bool = True,
 ) -> Raises[CCDData, ValueError]:
     """All the steps in one call, each made only when what it needs is given, in this order:
     `subtract_overscan` of the section `oscan`, `trim_image` to the section `trim`,

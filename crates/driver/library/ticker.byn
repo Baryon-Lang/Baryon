@@ -163,13 +163,18 @@ class LogLocator(Struct):
     from ticker import LogLocator
 
     def main():
-        print(LogLocator([1.0], 9).tick_values(0.5, 2000.0))
+        print(LogLocator(subs=[1.0], numticks=9).tick_values(0.5, 2000.0))
         # [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
     ```
     """
 
     subs: list[f64]  # the multiples of each power of ten; empty for matplotlib's "auto"
     numticks: int  # the most whole-decade ticks inside the range
+
+    def __init__(self, *, subs: Owned[list[f64]], numticks: int) -> None:
+        """The locator with these fields, given by name: matplotlib's first is `base`."""
+        self.subs = subs
+        self.numticks = numticks
 
     def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
         """The tick positions for the range `vmin` to `vmax`, as matplotlib's `tick_values`.

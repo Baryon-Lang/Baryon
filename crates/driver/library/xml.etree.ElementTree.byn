@@ -23,7 +23,8 @@ class ElementTree(Struct):
         self.root = element
 
     def write(
-        self, file_or_filename: str, xml_declaration: bool = False, default_namespace: str = "",
+        self, file_or_filename: str, *, xml_declaration: bool = False,
+        default_namespace: str = "",
     ) -> Raises[None, ValueError | OSError]:
         """Writes the document to the file at `file_or_filename` in UTF-8, first an
         `xml_declaration` when that is `True`. `default_namespace` is as in `tostring`.

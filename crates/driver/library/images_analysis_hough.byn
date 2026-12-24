@@ -181,8 +181,8 @@ def _peaks_of(
         return result
     level = 0.5 * space.max() if threshold is None else threshold
     wide, high = min(apart_along, columns), min(apart_down, rows)
-    highest = maximum_filter1d(space, 2 * high + 1, 0, "constant")
-    highest = maximum_filter1d(highest, 2 * wide + 1, 1, "constant")
+    highest = maximum_filter1d(space, 2 * high + 1, 0, mode="constant")
+    highest = maximum_filter1d(highest, 2 * wide + 1, 1, mode="constant")
     standing: Array[bool, 2] = space > level
     for i in range(rows):
         for j in range(columns):

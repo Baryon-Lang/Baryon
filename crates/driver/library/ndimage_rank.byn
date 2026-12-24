@@ -186,7 +186,7 @@ def _more_extreme(first: Array[f64, 1], later: Array[f64, 1], minimum: bool) -> 
 
 
 def maximum_filter1d(
-    input: Array[f64, 1], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 1], size: int, axis: int = -1, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """The maximum of each window of `size` values along `input`, centred at
@@ -198,7 +198,7 @@ def maximum_filter1d(
 
 
 def maximum_filter1d(
-    input: Array[f64, 2], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], size: int, axis: int = -1, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The maximum of each window of `size` values along each line of the image along
@@ -207,7 +207,7 @@ def maximum_filter1d(
 
 
 def minimum_filter1d(
-    input: Array[f64, 1], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 1], size: int, axis: int = -1, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """The minimum of each window of `size` values along `input`."""
@@ -217,7 +217,7 @@ def minimum_filter1d(
 
 
 def minimum_filter1d(
-    input: Array[f64, 2], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], size: int, axis: int = -1, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The minimum of each window of `size` values along each line of the image along
@@ -361,7 +361,7 @@ def _extreme(
 
 
 def maximum_filter(
-    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+    input: Array[f64, 2], size: int, *, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The maximum of each `size` by `size` box, centred at `size // 2 + origin` on both axes.
     Past the edges the image is extended by `mode`. Cost: about three comparisons per pixel
@@ -370,7 +370,7 @@ def maximum_filter(
 
 
 def maximum_filter(
-    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], *, footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The maximum over the True points of `footprint` around each pixel."""
@@ -378,14 +378,14 @@ def maximum_filter(
 
 
 def minimum_filter(
-    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+    input: Array[f64, 2], size: int, *, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The minimum of each `size` by `size` box."""
     return extreme_box(input, (size, size), mode, cval, (origin, origin), True)
 
 
 def minimum_filter(
-    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], *, footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The minimum over the True points of `footprint` around each pixel."""
@@ -393,7 +393,7 @@ def minimum_filter(
 
 
 def generic_filter(
-    input: Array[f64, 2], function: Callable[[Array[f64, 1]], f64], footprint: Array[bool, 2],
+    input: Array[f64, 2], function: Callable[[Array[f64, 1]], f64], *, footprint: Array[bool, 2],
     mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """Each pixel replaced by `function` of the values under the True points of `footprint`,
@@ -430,11 +430,11 @@ def generic_filter(
 
 def generic_filter(
     input: Array[f64, 2], function: Callable[[Array[f64, 1]], f64], size: int,
-    mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+    *, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """Each pixel replaced by `function` of the values in the `size` by `size` box around
     it. Raises `ValueError` with NumPy's message for a negative size."""
     if size < 0:
         raise ValueError("negative dimensions are not allowed")
     footprint: Array[bool, 2] = Array.zeros((size, size)) == 0.0
-    return generic_filter(input, function, footprint, mode, cval, origin)
+    return generic_filter(input, function, footprint=footprint, mode=mode, cval=cval, origin=origin)

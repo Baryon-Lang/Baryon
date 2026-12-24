@@ -140,7 +140,7 @@ def _drawings(catalog: SourceCatalog) -> Raises[None, OSError | ValueError]:
     """Prints whether each plotting method draws every aperture there is, as its own `plot`."""
     params = Array([2.0, 1.0, 5.0])
     ax = plt.axes()
-    catalog.plot_kron_apertures(ax, params, origin=(1.0, 2.0), color="r", lw=2.0)
+    catalog.plot_kron_apertures(ax=ax, kron_params=params, origin=(1.0, 2.0), color="r", lw=2.0)
     catalog.plot_circular_apertures(4.0, ax, color="C1", fill=True)
     ax.savefig("methods.svg")
     each = plt.axes()

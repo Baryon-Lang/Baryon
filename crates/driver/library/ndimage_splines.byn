@@ -196,7 +196,7 @@ def filtered_image(input: Array[f64, 2], order: int, mode: int) -> Array[f64, 2]
 
 
 def spline_filter1d(
-    input: Array[f64, 2], order: int = 3, axis: int = -1, mode: str = "mirror",
+    input: Array[f64, 2], order: int = 3, axis: int = -1, *, mode: str = "mirror",
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The spline coefficients of the image along one axis. Orders 0 and 1 need none and give
     the image back. Raises `RuntimeError` with SciPy's message for an order outside 0 to 5 or
@@ -215,7 +215,7 @@ def spline_filter1d(
 
 
 def spline_filter(
-    input: Array[f64, 2], order: int = 3, mode: str = "mirror",
+    input: Array[f64, 2], order: int = 3, *, mode: str = "mirror",
 ) -> Raises[Array[f64, 2], RuntimeError]:
     """The image's spline coefficients of `order` 2 to 5 for the boundary `mode`, which
     `map_coordinates`, `zoom` and `affine_transform` interpolate with `prefilter=False`.

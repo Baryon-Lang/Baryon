@@ -169,7 +169,7 @@ def prepared(
 
 
 def map_coordinates(
-    input: Array[f64, 2], coordinates: Array[f64, 2], order: int = 3, mode: str = "constant",
+    input: Array[f64, 2], coordinates: Array[f64, 2], *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True,
 ) -> Raises[Array[f64, 1], RuntimeError]:
     """The image's values at the points whose rows are `coordinates[0]` and columns
@@ -196,7 +196,7 @@ def map_coordinates(
 
 
 def map_coordinates(
-    input: Array[f64, 2], coordinates: Array[f64, 3], order: int = 3, mode: str = "constant",
+    input: Array[f64, 2], coordinates: Array[f64, 3], *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True,
 ) -> Raises[Array[f64, 2], RuntimeError]:
     """The image's values on a grid of points: `coordinates[0, i, j]` and
