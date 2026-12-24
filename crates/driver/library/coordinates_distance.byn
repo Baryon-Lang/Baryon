@@ -19,6 +19,7 @@ from astrobaryon import units as u
 from astrobaryon.cosmology import CosmologyError, FLRW, Planck18
 from integrate import IntegrationError
 from math import log10, nan, pow
+from shown_numbers import shown_number, shown_numbers, unit_text, units_text
 
 def _metres(unit: str) -> Raises[f64, ValueError]:
     """The length of one `unit` in metres. Raises `ValueError` for a unit that is no length."""
@@ -601,6 +602,27 @@ class Distance[V](Struct):
     def compute_z(self: Distance[f64], cosmology: FLRW) -> f64:
         """The redshift with this luminosity distance in `cosmology`, as `z` gives it."""
         return _redshift(self.Mpc, cosmology)
+
+    def __str__(self) -> str:
+        """What `print` writes, AstroPy's text: `10.0 kpc`, or `[1. 2.] kpc` for many."""
+        return f"{self.value} {self.unit}"
+
+    def __repr__(self: Distance[f64]) -> str:
+        """The class, the number and its unit, as AstroPy writes them: `<Distance 10. kpc>`."""
+        return f"<Distance {shown_number(self.value)} {self.unit}>"
+
+    def __repr__(self: Distance[Array[f64, 1]]) -> str:
+        """The class, the numbers and their unit: `<Distance [1., 2.] kpc>`."""
+        return f"<Distance {shown_numbers(self.value, 10)} {self.unit}>"
+
+    def __format__(self: Distance[f64], specification: str) -> str:
+        """What an f-string writes: the number and its unit, as AstroPy's, `f"{a}"` `10.0 kpc` and
+        `f"{a:.2f}"` `10.00 kpc`."""
+        return unit_text(self.value, self.unit, specification)
+
+    def __format__(self: Distance[Array[f64, 1]], specification: str) -> str:
+        """What an f-string writes for many, with no specification: `[1. 2.] kpc`."""
+        return units_text(self.value, self.unit, specification)
 
     def __len__(self: Distance[Array[f64, 1]]) -> int:
         """How many distances there are."""
