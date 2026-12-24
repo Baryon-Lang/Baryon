@@ -136,19 +136,27 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         changed: gui.Box | None = nothing
         shortcut = ""
         lifted = False
+        tip: tuple[f64, f64] | None = None  # where the brush went in this turn
         for event in ui.events:
             if event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
                 shortcut = event.key.copy()
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
+                tip = last
                 editor.strokes.append(len(editor.history))
+            elif event.kind == gui.EventKind.MOVE:
+                tip = (view.column(event.x), view.row(event.y))
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
+                tip = (view.column(event.x), view.row(event.y))
                 lifted = True
+            elif event.kind == gui.EventKind.BLUR:
+                lifted = True  # another window has the keyboard, and may get the release
         # All the movements of a turn make one line of the brush.
-        if last is not None:
-            now = (view.column(ui.events[-1].x), view.row(ui.events[-1].y))
-            changed = editor.paint(chosen, last, now, radius)
-            last = None if lifted else now
+        if last is not None and tip is not None:
+            changed = editor.paint(chosen, last, tip, radius)
+            last = tip
+        if lifted or shortcut in ["o", "s", "z"]:
+            last = None  # a dialog, too, would take the release for itself
 
         if ui.button("Open") or shortcut == "o":
             path = gui.open_file(ui, "Open a picture", endings=[".png", ".jpg", ".jpeg", ".bmp"])

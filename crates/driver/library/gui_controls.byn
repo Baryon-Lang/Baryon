@@ -236,7 +236,9 @@ class Ui(Struct):
             self._canvas.rectangle(_inset(mark, 1.5 * scale), 3.0 * scale, _FIELD)
         self._write(label, box.x + 28.0 * scale, box, _INK)
         value = "on" if now else "off"
-        self.controls.append(Control(label.copy(), value, box, Role.CHECK_BOX, self._input.focus == name))
+        self.controls.append(
+            Control(label.copy(), value, box, Role.CHECK_BOX, self._input.focus == name)
+        )
         return now
 
     def slider(
@@ -281,7 +283,9 @@ class Ui(Struct):
         self._canvas.rectangle(round, knob, _ACCENT)
         words = f"{now:.4g}"
         self._write(words, bar.x + track + 12.0 * scale, box, _INK)
-        self.controls.append(Control(label.copy(), words, box, Role.SLIDER, self._input.focus == name))
+        self.controls.append(
+            Control(label.copy(), words, box, Role.SLIDER, self._input.focus == name)
+        )
         return now
 
     def text_field(self: InOut[Self], label: str, value: str, key: str = "") -> str:
@@ -341,7 +345,7 @@ class Ui(Struct):
         for event in self.events:
             if event.kind == EventKind.SCROLL and box.holds(event.x, event.y):
                 scroll += 3.0 * step * event.down
-        now = min(chosen, len(rows) - 1)
+        now = max(min(chosen, len(rows) - 1), -1)
         if self._input.pressed and inside.holds(self._input.x, self._input.y):
             row = math.floor((self._input.y - inside.y + min(max(scroll, 0.0), end)) / step)
             now = row if row < len(rows) else now

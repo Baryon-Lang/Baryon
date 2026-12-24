@@ -13,8 +13,8 @@ const BACKGROUND: [u8; 3] = [246, 246, 248];
 /// The colours of the pixels at `places` once they are `expected`, or after ten seconds as they are
 /// then.
 ///
-/// A window is on the screen before the program has drawn in it, so a test that clicks waits for the
-/// first picture: a click before it is one more thing that the first turn of the loop sees.
+/// A window is on the screen before the program has drawn in it, so a test that clicks waits for
+/// the first picture: a click before it is one more thing that the first turn of the loop sees.
 fn wait_for<const N: usize>(
     screen: &Screen,
     places: [(usize, usize); N],
@@ -365,6 +365,108 @@ fn a_list_and_a_large_picture_follow_the_mouse() -> io::Result<()> {
     let output = running.wait_with_output()?;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(String::from_utf8_lossy(&output.stdout), FOLLOWED);
+    Ok(())
+}
+
+/// Asks for a file twice, starting in folders named in two ways, and prints the paths; then what
+/// a view and a list make of numbers that no mouse on this screen gives.
+const ASKED: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Asked", 420, 320)
+    for folder in ["sub/inner", "sub/../sub"]:
+        path = gui.open_file(ui, folder=folder)
+        print("none" if path is None else path, flush=True)
+    view = gui.view()
+    view.zoom = 1.0
+    view.place = gui.Box(0.0, 0.0, 100.0, 100.0)
+    for factor in [1.02, 1.02, 0.9, 0.99]:
+        view._zoom_about(5.0, 5.0, factor)
+        print(f"{view.zoom:.4f}")
+    ui.frame()
+    print(ui.list_box("Rows", ["a", "b"], -7), ui.list_box("Rows", ["a", "b"], 7))
+"#;
+
+/// Up leaves a folder given by a part of its path; a step that touches life size stops there and a
+/// small one leaves it; and a list has no row below the first or after the last.
+#[test]
+fn a_dialog_goes_up_from_a_folder_named_in_part() -> io::Result<()> {
+    let (directory, program) = build("gui-asked", ASKED)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let whole = directory.canonicalize()?;
+    std::fs::create_dir_all(whole.join("sub/inner"))?;
+    std::fs::write(whole.join("top.txt"), "")?;
+    let running = Command::new(program)
+        .current_dir(&whole)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Asked windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // The Up button is the first control: Home would stay in the text, so Tab goes round to it.
+    screen.act("key shift+Tab key shift+Tab key space key space")?;
+    screen.act("key Tab key Tab type top.txt")?;
+    screen.act("key Return")?;
+    screen.act("key shift+Tab key shift+Tab key space key Tab key Tab type top.txt")?;
+    screen.act("key Return")?;
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let path = whole.join("top.txt");
+    let expected = format!(
+        "{0}\n{0}\n1.0200\n1.0404\n1.0000\n0.9900\n-1 1\n",
+        path.display()
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    Ok(())
+}
+
+/// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
+/// example editor goes on, draws no line to a corner, and holds no brush that no button holds.
+#[test]
+fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
+    let source = include_str!("../../../../docs/examples/photo_editor.byn");
+    let (directory, program) = build("gui-interrupted", source)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // Tab to the slider and change it, change the window's size, and give the keyboard away.
+    screen.act("mousemove 500 400 mousedown 1 key Tab key Tab key Tab key Tab key Right")?;
+    screen.act("search --name Baryon windowsize 1100 718")?;
+    screen.act("windowfocus 1 sleep 0.2 mousemove 600 400 sleep 0.2 mouseup 1")?;
+    screen.act("search --name Baryon windowfocus --sync")?;
+    let places = [(500, 400), (600, 400), (400, 250)];
+    let stroke = [255, 208, 96];
+    let sky = |colors: [[u8; 3]; 3]| colors[1] != stroke && colors[2] != stroke;
+    let begun = [(500, 400)];
+    wait_for(&screen, begun, [stroke])?;
+    let interrupted = screen.colors(places)?;
+    // Escape leaves the dialog, after the button came up in it.
+    screen.act("mousemove 500 450 mousedown 1 key ctrl+s mouseup 1 key Escape")?;
+    screen.act("mousemove 600 450 mousemove 600 400 sleep 0.2")?;
+    wait_for(&screen, begun, [stroke])?;
+    let after = screen.colors(places)?;
+    // The same with the picture saved and opened again.
+    screen.act("key ctrl+s key Return")?;
+    screen.act("mousemove 500 400 mousedown 1 key ctrl+o mouseup 1 type picture.png")?;
+    screen.act("key Return mousemove 520 400 sleep 0.5")?;
+    let ended = running.try_wait()?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(ended, None);
+    assert_eq!((interrupted[0], after[0]), (stroke, stroke));
+    assert!(sky(interrupted), "{interrupted:?}");
+    assert!(sky(after), "{after:?}");
     Ok(())
 }
 
