@@ -204,9 +204,9 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 
     fits = match_template(image, image[15:36, 50:71].copy(), pad_input=True)
     places = peak_local_max(fits, min_distance=5, threshold_abs=0.95)
-    for k in range(places.shape[0]):
-        print(f"row {places[k, 0]}, column {places[k, 1]}, " +
-              f"fits {fits[places[k, 0], places[k, 1]]:.2f}")
+    # All three fit but for the last digit, so sort them by their place.
+    for down, across in sorted([(places[k, 0], places[k, 1]) for k in range(places.shape[0])]):
+        print(f"row {down}, column {across}, fits {fits[down, across]:.2f}")
 ```
 
 It prints:

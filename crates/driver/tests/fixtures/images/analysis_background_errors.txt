@@ -1,27 +1,27 @@
-0 ValueError(message='the image has no pixels')
-1 ValueError(message='radius must be from 0 to 10000, not nan')
-2 ValueError(message='radius must be from 0 to 10000, not -1.0')
-3 ValueError(message='the kernel has no numbers')
-4 ValueError(message='the middle of the kernel must be finite, not inf')
-5 ValueError(message='radius must be from 0 to 10000, not 20000.0')
-6 ValueError(message='ndim must be 2, not 3: only pictures are supported')
-7 ValueError(message='shape must be from 0 to 20000, not (nan, 3.0)')
-8 ValueError(message='intensity must be finite, not inf')
-9 ValueError(message='Image must be larger than template.')
-10 ValueError(message='the image has no pixels')
-11 ValueError(message='pixels must be at most 1e100, not nan')
-12 ValueError(message="Unknown mode: 'round', or cannot translate mode. The mode should be one of 'constant', 'edge', 'symmetric', 'reflect', or 'wrap'. See the documentation of numpy.pad for more info.")
-13 ValueError(message='constant_values must be at most 1e100, not inf')
-14 ValueError(message='the center must be within a billion pixels')
-15 ValueError(message='radius must be above 0.0 and at most a billion, not 0.0')
-16 ValueError(message='radius must be above 1.0 and at most a billion, not 1.0')
-17 ValueError(message="Scaling value must be in {'linear', 'log'}")
-18 ValueError(message='order must be 0, 1 or 3, not 2')
-19 ValueError(message='the output shape must be 1 or more on both axes')
-20 ValueError(message='9000000000000000000 angles by 4 distances would take more than 8 GB; ask for fewer or shrink the picture')
-21 ValueError(message='Label and intensity image shapes must match, except for channel (last) axis.')
-22 ValueError(message='coords is an array for each region, no column: read it in a loop')
-23 ValueError(message='a region has no property size')
+0 the image has no pixels
+1 radius must be from 0 to 10000, not nan
+2 radius must be from 0 to 10000, not -1.0
+3 the kernel has no numbers
+4 the middle of the kernel must be finite, not inf
+5 radius must be from 0 to 10000, not 20000.0
+6 ndim must be 2, not 3: only pictures are supported
+7 shape must be from 0 to 20000, not (nan, 3.0)
+8 intensity must be finite, not inf
+9 Image must be larger than template.
+10 the image has no pixels
+11 pixels must be at most 1e100, not nan
+12 Unknown mode: 'round', or cannot translate mode. The mode should be one of 'constant', 'edge', 'symmetric', 'reflect', or 'wrap'. See the documentation of numpy.pad for more info.
+13 constant_values must be at most 1e100, not inf
+14 the center must be within a billion pixels
+15 radius must be above 0.0 and at most a billion, not 0.0
+16 radius must be above 1.0 and at most a billion, not 1.0
+17 Scaling value must be in {'linear', 'log'}
+18 order must be 0, 1 or 3, not 2
+19 the output shape must be 1 or more on both axes
+20 9000000000000000000 angles by 4 distances would take more than 8 GB; ask for fewer or shrink the picture
+21 Label and intensity image shapes must match, except for channel (last) axis.
+22 coords is an array for each region, no column: read it in a loop
+23 a region has no property size
 True inf
 0.0
 0.0

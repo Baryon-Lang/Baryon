@@ -58,7 +58,7 @@ const PATH_NAMES: &str = "\
 JPEG
 2
 shots/none.png
-ValueError(message='unknown file extension: .what')
+unknown file extension: .what
 ";
 
 /// What `pillow_deep.byn` prints: how far 16 bits and floats are from 8 bits, in steps of 8 bits,
