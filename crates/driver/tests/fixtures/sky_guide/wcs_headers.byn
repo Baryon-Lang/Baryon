@@ -59,6 +59,13 @@ def main() -> Raises[None, KeyError | ValueError]:
     first, second = WCS(turned).pixel_to_world_values(30.0, 40.0)
     print(f"{first:.10f} {second:.10f}")
     on_the_sky(turned)
+    mixed = image("RA---TAN", "DEC--TAN")
+    mixed["CUNIT1"] = "deg"
+    mixed["CUNIT2"] = "arcmin"
+    mixed["CDELT2"] = 1.2
+    mixed["CROTA2"] = 30.0
+    first, second = WCS(mixed).pixel_to_world_values(30.0, 40.0)
+    print(f"{first:.10f} {second:.10f}")
     small = image("RA", "DEC")
     small["CUNIT1"] = "arcsec"
     small["CUNIT2"] = "arcmin"

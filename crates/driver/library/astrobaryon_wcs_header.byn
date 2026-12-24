@@ -69,6 +69,7 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     elif not has_pc:
         lng, lat = sky_axes(prm)
         if lat >= 0 and f"CROTA{lat + 1}" in header:
+            in_standard_units(prm)  # first, as the rotation takes the ratio of the two CDELTi
             _rotate(prm, lng, lat, header[f"CROTA{lat + 1}"])
     in_standard_units(prm)
     take_ncp(prm)
