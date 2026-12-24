@@ -151,6 +151,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`@` of a matrix and a vector, on either side, is up to twice as fast**, with the same bits: it
   reads four rows of the matrix together, and a large `v @ m` runs on every core as `m @ v` does
   ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.23).
+- **`baryon run` starts an unchanged program at once**: it keeps the program it built in your cache
+  folder and builds again only when the source, the options, the compiler or the tools it uses have
+  changed. The second run of a small script takes 4 ms where it took 0.15 to 1.2 s. The folder holds
+  at most 512 MB and may be deleted at any time
+  ([The kept program](docs/reference/commands.md#the-kept-program), roadmap 2.40).
 
 ### What may need a change in your program
 
