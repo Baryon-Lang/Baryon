@@ -1324,6 +1324,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   with the prefixes each takes. The daily values of an `IERS_A` table, `ut1_utc_values`, `pm_x` and
   `pm_y`, and `MJD_ZERO` are private: `table.ut1_utc(...)` and `table.pm_xy(...)` give them
   (roadmap 4.2.19.19).
+- Fields no page described are private now: `poly` of the cubic interpolators, `y_old`,
+  `coefficients`, `terms` and `interpolant` of `OdeSolution`, and `legend_loc`, `aspect_equal` and
+  `colorbars` of byplot's `Axes` (roadmap 4.2.19.20).
 
 ### Fixed
 

@@ -28,7 +28,7 @@ class PchipInterpolator(Struct):
     each of the `len(x) - 1` intervals, a `PPoly` of order 4."""
 
     # The piecewise cubic, whose fields and methods are the interpolator's own.
-    poly: Embed[PPoly]
+    _poly: Embed[PPoly]
 
     def __init__(
         self, x: Array[f64, 1], y: Array[f64, 1], axis: int = 0, extrapolate: bool | None = None
@@ -45,17 +45,17 @@ class PchipInterpolator(Struct):
         """
         check_points(x, y)
         coefficients = hermite_coefficients(x, y, _pchip_slopes(x, y))
-        self.poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
+        self._poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
 
     def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
         """The interpolant's `nu`-th derivative at `x`, as `PPoly.__call__`."""
-        return self.poly(x, nu, extrapolate)
+        return self._poly(x, nu, extrapolate)
 
     def __call__(
         self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
     ) -> Array[f64, 1]:
         """The `nu`-th derivative at each point of `x`, as `PPoly.__call__` on an array."""
-        return self.poly(x, nu, extrapolate)
+        return self._poly(x, nu, extrapolate)
 
 
 class Akima1DInterpolator(Struct):
@@ -64,7 +64,7 @@ class Akima1DInterpolator(Struct):
     Holds one cubic for each of the `len(x) - 1` intervals, a `PPoly` of order 4."""
 
     # The piecewise cubic, whose fields and methods are the interpolator's own.
-    poly: Embed[PPoly]
+    _poly: Embed[PPoly]
 
     def __init__(
         self,
@@ -88,17 +88,17 @@ class Akima1DInterpolator(Struct):
         assert known, f"`method`={method} is unsupported."
         check_points(x, y)
         coefficients = hermite_coefficients(x, y, _akima_slopes(x, y, method == "makima"))
-        self.poly = PPoly(coefficients, x, False if extrapolate is None else extrapolate)
+        self._poly = PPoly(coefficients, x, False if extrapolate is None else extrapolate)
 
     def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
         """The interpolant's `nu`-th derivative at `x`, as `PPoly.__call__`."""
-        return self.poly(x, nu, extrapolate)
+        return self._poly(x, nu, extrapolate)
 
     def __call__(
         self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
     ) -> Array[f64, 1]:
         """The `nu`-th derivative at each point of `x`, as `PPoly.__call__` on an array."""
-        return self.poly(x, nu, extrapolate)
+        return self._poly(x, nu, extrapolate)
 
 
 def _sign(value: f64) -> int:
