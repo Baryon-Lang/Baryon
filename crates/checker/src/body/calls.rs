@@ -390,17 +390,7 @@ impl<'db> Body<'db> {
         let skip = usize::from(receiver.is_some());
         let parameters = signature.parameters.get(skip..).unwrap_or_default();
         if arguments.positional.len() > parameters.len() {
-            let message = format!(
-                "`{callee}` takes {} argument{}, found {}",
-                parameters.len(),
-                if parameters.len() == 1 { "" } else { "s" },
-                arguments.positional.len() + arguments.keywords.len()
-            );
-            self.untyped(arguments);
-            let advice = self.fieldless_note(callee, &target);
-            return self
-                .lowerer
-                .error(node, &message, "too many arguments", advice);
+            return self.too_many_arguments(node, callee, &target, parameters.len(), arguments);
         }
         let mut pairs: Vec<(NodeId, usize)> =
             arguments.positional.iter().copied().zip(0..).collect();

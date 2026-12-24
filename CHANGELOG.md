@@ -163,6 +163,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
   same code as before and prints the error alone
   ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
+- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns
+  of numbers that may hold `None`. The sum of 8 million `f64 | None` takes 30 ms on four cores,
+  where it took 160 and pandas takes 28, and a table of 100 rows adds up in less than half the time.
+  The bits are the same, but for the median of an odd number of values whose middle one is above
+  9 × 10³⁰⁷, which was infinite and is that value now
+  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column), roadmap
+  3.13.53).
 
 ### What may need a change in your program
 
@@ -366,8 +373,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   | --- | --- |
   | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
   | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
-- `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
-  does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
+- `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as
+  AstroPy does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
 - **A cutout off its image raises `NoOverlapError`, and one partly off it in `"strict"` mode
   `PartialOverlapError`,** AstroPy's names, where `Cutout2D`, `overlap_slices`, `extract_array`,
   `add_array` and Photutils' `CutoutImage` raised `ValueError`. A function that uses one of them
@@ -399,8 +406,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
   and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
   them by place is told to name them (roadmap 4.2.19.28).
-- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and `f"{error}"` of
-  a `ValueError("no such mass")` write `no such mass`, where they wrote
+- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and
+  `f"{error}"` of a `ValueError("no such mass")` write `no such mass`, where they wrote
   `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
   and `f"{error!r}"` as `ValueError('no such mass')`. A class of the program with a `message` prints
   it alone, without its other fields, unless it defines `__str__`. An error that ends the program
@@ -419,9 +426,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
   color name there still colors the line; a line width given fourth without its name needs
   `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
-- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a call
-  that takes `a.values` as `InOut`, is an error that says to name the value first. A property gives
-  a new value on every read, so the change was lost without a word
+- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a
+  call that takes `a.values` as `InOut`, is an error that says to name the value first. A property
+  gives a new value on every read, so the change was lost without a word
   ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
 - `break` or `continue` outside every loop is an error, as in Python. 0.5.0 passed over it and ran
   the rest of the function: take the line out.
@@ -2247,8 +2254,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   which the download runs too, and says what to do on an older Linux or an ARM processor (roadmap
   0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
 - **`curve_fit` takes SciPy's models**, `def decay(t, A, tau)` with one number for each parameter,
-  up to six of them, with or without `bounds=`, and `p0` may be left out
-  ([reference](docs/reference/optimize.md#fitting-curves), decision 0071, roadmap 3.20.18).
+  up to six of them, with or without `bounds=`, and `p0` may be left out or a list, `p0=[10, 2, 0]`
+  ([reference](docs/reference/optimize.md#fitting-curves), decision 0071, roadmaps 3.20.18 and
+  3.20.20).
 - `Table.read` and `Table.write` of `astrobaryon.table` take plain CSV files, by the ending `.csv` or
   `format="csv"`, and `Table.info` says what is in one. A CSV file holds no units, so a column with
   a unit, times or positions is an error that names it, where AstroPy drops the unit without a word
@@ -2270,6 +2278,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `fits.CompImageHDU(data, compression_type="HCOMPRESS_1")` writes AstroPy's bytes. One that asks
   to be smoothed on reading is still an error
   ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.4).
+- A call in SciPy's own order, `ndimage.map_coordinates(image, places, None, 3)`, is told which
+  arguments go by name, and `ax.scatter(x, y, c="crimson")` is told to write `color="crimson"`
+  (roadmap 1.7.150).
 
 ### Fixed
 
@@ -2632,6 +2643,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as AstroPy does, and `PSFPhotometry` said that no error was known. `DAOStarFinder` finds the same
   places in such images, where Photutils is off by up to 1.4 pixels
   ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
+- A function with several forms takes a list of whole numbers and floats in any order, as one with a
+  single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
+  ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap
+  1.9.2231).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

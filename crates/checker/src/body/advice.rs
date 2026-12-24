@@ -5,6 +5,8 @@
 //! shows the conversion with the program's own names in it.
 
 use super::Body;
+use super::calls::Arguments;
+use super::overload_notes::Candidate;
 use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
@@ -14,6 +16,40 @@ use types::{Integer, Primitive, Type, TypeKind};
 const LONGEST: usize = 40;
 
 impl<'db> Body<'db> {
+    /// The note for one color given as `c`, `ax.scatter(x, y, c="crimson")`, where the overloads
+    /// among `candidates` take an array of values by that name and one color as `color`; `None`
+    /// for any other call.
+    pub(super) fn one_color_note(
+        &self,
+        candidates: &[Candidate<'db>],
+        arguments: &Arguments,
+    ) -> Option<String> {
+        let types = |name: &'static str| {
+            candidates
+                .iter()
+                .flat_map(|candidate| &candidate.parameters)
+                .filter(move |parameter| parameter.name == name)
+                .map(|parameter| match parameter.ty.kind(self.db) {
+                    TypeKind::Optional(inner) => inner.kind(self.db),
+                    kind => kind,
+                })
+        };
+        let is_values = |kind: &TypeKind<'db>| matches!(kind, TypeKind::Array { rank: 1, .. });
+        let &(_, value) = arguments
+            .keywords
+            .iter()
+            .find(|&&(name, _)| self.tree.text(name, self.text) == "c")?;
+        let is_text = matches!(self.typed.expression(value)?.kind(self.db), TypeKind::Str);
+        let values = types("c").count() > 0 && types("c").all(is_values);
+        let one_color = types("color").any(|kind| matches!(kind, TypeKind::Str));
+        (is_text && values && one_color).then(|| {
+            format!(
+                "`c` takes an array of values; for one color, write `color={}`",
+                self.quoted(value)
+            )
+        })
+    }
+
     /// How the value `node`, of type `found`, is written as an `expected`, or `None` when no
     /// one conversion does it.
     pub(super) fn conversion_note(

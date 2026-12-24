@@ -22,8 +22,9 @@ The rules:
 - A number literal fits a wider number type too, and takes its nearest one: an int literal an
   integer type, then `f64`, then `complex128`; a float literal `f64`, then `complex128`. So
   `loggamma(3)` is the real `loggamma`. A literal inside a tuple or list written in the call does
-  the same, so `CircularAperture((30, 40), 3.0)` takes `tuple[f64, f64]`. Where no overload takes
-  the literal so, it also fits a parameter that holds such a number or `None`: `ax.imshow(z, vmin=-1)`
+  the same, so `CircularAperture((30, 40), 3.0)` takes `tuple[f64, f64]`, and whole numbers beside
+  floats are floats, `percentile(x, [2, 50, 97.5])`. Where no overload takes the literal so, it
+  also fits a parameter that holds such a number or `None`: `ax.imshow(z, vmin=-1)`
   for a `vmin: f64 | None`. Any other call that fits two overloads equally well is an error naming
   both.
 - A [`lambda`](function-types.md#a-lambda) fits every overload that takes a function of as many
@@ -116,7 +117,9 @@ two fit equally well. Beyond that:
 
 - A parameter after `*` is passed by name only, so a call with more arguments in order than a
   definition has before its `*` does not fit it. `SkyCoord(lon, lat)` and
-  `SkyCoord(ra=..., dec=...)` are two definitions told apart that way.
+  `SkyCoord(ra=..., dec=...)` are two definitions told apart that way. The error writes the call
+  with the names put in, or, when the values do not fit those parameters in that order, lists the
+  names that the function takes after its `*`.
 - An argument of exactly a parameter's type picks that definition before one whose parameter
   only holds it, as `A | B` or `A | None` holds an `A`.
 - A parameter whose type names a type parameter, the struct's or the method's own, takes what

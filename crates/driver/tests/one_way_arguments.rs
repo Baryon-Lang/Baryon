@@ -457,3 +457,121 @@ error: no overload of `ModeEstimatorBackground` takes these arguments
    = note: `sigma_clip`, `median_factor` and `mean_factor` stand after `*` in the definition: if you mean them, write `ModeEstimatorBackground(sigma_clip=None, median_factor=2.5, mean_factor=1.5)`"#
     );
 }
+
+/// `SciPy`'s own order has an argument that the library leaves out: `sem(a, axis, ddof)` and
+/// `map_coordinates(input, coordinates, output, order)`. No value can be matched with its name
+/// then, so the note lists the names; it was a list of every definition, or missing.
+#[test]
+fn a_call_in_the_order_of_scipy_is_told_the_names() {
+    let program = r#"
+import ndimage
+import signal
+import stats
+
+
+def one(x: f64, *, scale: f64 = 1.0) -> f64:
+    return x * scale
+
+
+def none(*, x: f64) -> f64:
+    return x
+
+
+def look(a: Array[f64, 1], image: Array[f64, 2]) -> Raises[None, RuntimeError]:
+    print(stats.sem(a, 0, 1))
+    print(ndimage.map_coordinates(image, image, None, 3))
+    print(signal.sosfiltfilt(image, a, -1, "odd", 3))
+    print(one(1.0, 2.0, 3.0), none(1.0, 2.0))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `stats.sem` takes 2 arguments, found 3
+  --> main.byn:15:11
+   |
+15 |     print(stats.sem(a, 0, 1))
+   |           ^^^^^^^^^^^^^^^^^^ too many arguments
+   = note: it takes one value by position, and any other by name: `ddof=`
+
+error: no overload of `ndimage.map_coordinates` takes these arguments
+  --> main.byn:16:11
+   |
+16 |     print(ndimage.map_coordinates(image, image, None, 3))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: it takes 2 values by position, and any other by name: `order=`, `mode=`, `cval=` and `prefilter=`
+
+error: `signal.sosfiltfilt` takes 4 arguments, found 5
+  --> main.byn:17:11
+   |
+17 |     print(signal.sosfiltfilt(image, a, -1, "odd", 3))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ too many arguments
+   = note: it takes 2 values by position, and any other by name: `padtype=` and `padlen=`
+
+error: `one` takes 2 arguments, found 3
+  --> main.byn:18:11
+   |
+18 |     print(one(1.0, 2.0, 3.0), none(1.0, 2.0))
+   |           ^^^^^^^^^^^^^^^^^^ too many arguments
+   = note: it takes one value by position, and any other by name: `scale=`
+
+error: `none` takes 1 argument, found 2
+  --> main.byn:18:31
+   |
+18 |     print(one(1.0, 2.0, 3.0), none(1.0, 2.0))
+   |                               ^^^^^^^^^^^^^^ too many arguments
+   = note: it takes every value by name: `x=`"#
+    );
+}
+
+/// matplotlib colors every marker alike with `c="crimson"` too, where `c` is an array here. The
+/// note named the types of `c` and not the argument to use.
+#[test]
+fn one_color_given_as_c_is_told_color() {
+    let program = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError]:
+    t = Array([1.0, 2.0])
+    ax = plt.axes()
+    ax.scatter(t, t, c="crimson")
+    ax.scatter(t, t, s=9.0, color="crimson")
+    ax.scatter(t, t, c=t)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: no overload of `scatter` takes these arguments
+ --> main.byn:7:5
+  |
+7 |     ax.scatter(t, t, c="crimson")
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+  = note: `c` takes an array of values; for one color, write `color="crimson"`"#
+    );
+}
+
+/// A program's own `c` may be anything, so the note about colors is for an array alone.
+#[test]
+fn a_text_given_as_another_c_is_not_told_color() {
+    let program = r#"
+class Shelf(Struct):
+    size: int
+
+    def put(self, x: int, *, c: int) -> int:
+        return x + c
+
+    def put(self, x: int, *, color: str) -> int:
+        return x + len(color)
+
+
+def main() -> None:
+    print(Shelf(3).put(1, c="red"))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: no overload of `put` takes these arguments
+  --> main.byn:12:11
+   |
+12 |     print(Shelf(3).put(1, c="red"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def put(self, x: int, *, c: int) -> int`, `def put(self, x: int, *, color: str) -> int`"#
+    );
+}
