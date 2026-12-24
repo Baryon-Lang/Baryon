@@ -49,6 +49,21 @@ def mesh_image(
     return whole
 
 
+def draw_warped[R: RendererBase](image: Image, view: View, renderer: InOut[R]) -> None:
+    """Draws `image`, from `imshow`, where an axis is logarithmic and its cells are not of one size
+    on the page: as the mesh of them. The values of a scatter, which have no extent, draw nothing.
+    Copies `image`."""
+    left, right, bottom, top = image.extent
+    if isnan(left):
+        return
+    mesh = image.copy()
+    first = top if image.upper else bottom
+    last = bottom if image.upper else top
+    mesh.across = Array.linspace(left, right, image.data.shape[1] + 1)
+    mesh.up = Array.linspace(first, last, image.data.shape[0] + 1)
+    draw_mesh(mesh, view, renderer)
+
+
 def draw_mesh[R: RendererBase](mesh: Image, view: View, renderer: InOut[R]) -> None:
     """Draws the cells of `mesh`, from `mesh_image`, where `view` puts their edges, as an image
     whose edges stay sharp however small the cells: one pixel a cell along a direction where they
