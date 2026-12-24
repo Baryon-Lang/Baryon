@@ -15,7 +15,7 @@ import warnings
 
 def cosmicray_lacosmic(
     ccd: CCDData, sigclip: f64 = 4.5, sigfrac: f64 = 0.3, objlim: f64 = 5.0, gain: f64 = 1.0,
-    readnoise: f64 = 6.5, satlevel: f64 = 65535.0, niter: int = 4, sepmed: bool = True,
+    readnoise: f64 = 6.5, satlevel: f64 = 65535.0, *, niter: int = 4, sepmed: bool = True,
     cleantype: str = "meanmask", gain_apply: bool = True,
 ) -> Raises[CCDData, ValueError]:
     """Finds the cosmic rays in one frame by their edges, which are sharper than a star's, and
@@ -67,7 +67,7 @@ def cosmicray_lacosmic(
 
 def cosmicray_lacosmic(
     ccd: Array[f64, 2], sigclip: f64 = 4.5, sigfrac: f64 = 0.3, objlim: f64 = 5.0,
-    gain: f64 = 1.0, readnoise: f64 = 6.5, satlevel: f64 = 65535.0, niter: int = 4,
+    gain: f64 = 1.0, readnoise: f64 = 6.5, satlevel: f64 = 65535.0, *, niter: int = 4,
     sepmed: bool = True, cleantype: str = "meanmask", gain_apply: bool = True,
 ) -> Raises[tuple[Array[f64, 2], Array[bool, 2]], ValueError]:
     """The same for an array: gives the new pixels, and the mask of those replaced."""

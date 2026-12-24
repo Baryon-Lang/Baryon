@@ -55,7 +55,7 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | [`SmoothBivariateSpline(x, y, z, w=None, bbox=[], kx=3, ky=3, s=None, eps=1e-16)`, `LSQBivariateSpline(x, y, z, tx, ty, ...)`](smooth-surfaces.md#smoothbivariatespline-and-lsqbivariatespline) | The same as objects, the second with your knots | The same names |
 | [`griddata(points, values, xi, method="linear", fill_value=nan, rescale=False)`](scattered-interpolation.md#over-triangles) | Values between scattered points of a plane, by triangles, once | `scipy.interpolate.griddata` |
 | [`LinearNDInterpolator`, `CloughTocher2DInterpolator`, `NearestNDInterpolator`](scattered-interpolation.md#over-triangles) | The same as objects to call again | The same names |
-| [`RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |
+| [`RBFInterpolator(y, d, *, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](structs.md#__init__) computes every coefficient, so the program never sees a half-built
