@@ -221,7 +221,7 @@ too, and each has its page in the reference:
 | `DataFrame.read_parquet(path)`, `df.to_parquet(path)` | [Parquet files](../reference/parquet-files.md) |
 
 [What works and what is coming](../reference/status.md) lists what is not built yet, such as the
-keyword arguments of `read_csv`.
+`usecols=` and `names=` keywords of `read_csv`.
 
 ## How fast is it
 
