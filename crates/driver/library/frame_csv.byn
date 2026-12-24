@@ -248,11 +248,15 @@ def csv_refused(
 ) -> Raises[str, ValueError]:
     """The message for the cell from `start` to `end`, in the column `name` and the 0-based data
     row `row`, that could not be read as a `kind`: it is empty, in a column whose type has no
-    `None`, or its text is not one."""
+    `None`, or its text is not one. For a word that pandas reads as missing, it names the
+    keyword that does so here."""
     where = f"column '{name}', row {row + 1}"
     if start == end:
         return where + ": the cell is empty, and the column's type has no None"
-    return where + f": could not read '{_text(data, start, end)}' as {kind}"
+    shown = _text(data, start, end)
+    missing = shown in ["NA", "N/A", "n/a", "#N/A", "<NA>", "null", "NULL", "None"]
+    hint = f"; `na_values=[\"{shown}\"]` reads it as missing" if missing else ""
+    return where + f": could not read '{shown}' as {kind}{hint}"
 
 
 def _float_cell(

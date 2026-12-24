@@ -40,7 +40,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   3.13.47).
 - About 35 more pandas and NumPy names say what to write here when a program uses them, among them
   `to_datetime`, `cut`, `map` with a dict, `maximum`, `groupby(...).apply`, and masks joined with
-  `and` in place of `&` (roadmap 3.13.47).
+  `and` in place of `&`. A cell such as `n/a` in a column of numbers names `na_values=`, which
+  reads it as missing (roadmap 3.13.47).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
