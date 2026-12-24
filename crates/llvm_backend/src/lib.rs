@@ -190,6 +190,7 @@ mod late_checks;
 mod late_loops;
 mod late_narrowing;
 mod late_replay;
+mod library_parts;
 mod linkage;
 mod list;
 mod literal;
