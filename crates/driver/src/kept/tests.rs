@@ -194,6 +194,29 @@ fn nothing_is_written_where_others_can_write() {
     assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
 }
 
+/// Whoever may rename the cache folder can put one of their own in its place after it was checked. In
+/// a folder like `/tmp` only its owner may.
+#[test]
+fn nothing_is_kept_below_a_folder_others_can_write() {
+    let above = cache("above");
+    let cache = above.join("one/cache");
+    assert!(Programs::within(&cache, 1 << 20).is_some());
+    for (mode, kept) in [
+        (0o777, false),
+        (0o770, false),
+        (0o1777, true),
+        (0o755, true),
+    ] {
+        fs::set_permissions(&above, Permissions::from_mode(mode)).unwrap();
+        let programs = Programs::within(&cache, 1 << 20);
+        assert_eq!(programs.is_some(), kept, "{mode:o}");
+    }
+    // Only root can give a folder away.
+    if std::os::unix::fs::chown(&above, Some(12345), None).is_ok() {
+        assert!(Programs::within(&cache, 1 << 20).is_none());
+    }
+}
+
 /// As when `sudo baryon run` keeps the home of the user who called it.
 #[test]
 fn nothing_is_created_in_a_folder_of_another_user() {
