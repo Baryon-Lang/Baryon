@@ -1,10 +1,11 @@
 //! Freed blocks kept for the next array of the same size (roadmap 2.33).
 //!
-//! An array whose size 1 MiB divides has pages of 4 KiB, which the system finds and clears one by
-//! one as they are first written: for a 2048 by 2048 array of `f64` that is 7 of the 10 ms that a
-//! copy takes. A program that makes such an array on each pass of a loop pays it each time, so the
-//! last blocks freed wait here and the next array of exactly that size takes one. 300 radial
-//! profiles of a 2048 by 2048 image take 1.4 s instead of 2.7.
+//! The system finds and clears the pages of a new block as they are first written, those of 4
+//! KiB one by one: for a 2048 by 2048 array of `f64` that was 7 of the 10 ms that a copy takes.
+//! An array whose size 1 MiB divides has such pages when it is longer than 32 MiB, and the most
+//! common image sizes are such arrays. A program that makes one on each pass of a loop pays it
+//! each time, so the last blocks freed wait here and the next array of exactly that size takes
+//! one. 300 radial profiles of a 2048 by 2048 image took 1.4 s instead of 2.7.
 //!
 //! **Which blocks.** Those of more than 32 MiB. A smaller one glibc serves from memory it keeps
 //! itself, once a block of that size has been freed: keeping those here too left it mapping every
@@ -16,11 +17,11 @@
 //! long.
 //!
 //! **Why not a setting of the C library.** glibc's `mallopt` can keep blocks of any size. It was
-//! measured: arrays with pages of 2 MiB, which are filled fast, gained nothing, and zeros written
+//! measured: arrays of other sizes, with pages of 2 MiB, gained nothing, and zeros written
 //! in part took 2.8 times as long, since `calloc` then clears them whole.
 
 use super::Layout;
-use super::linux::scattered;
+use super::linux::stepped;
 use std::alloc::{GlobalAlloc, System};
 use std::sync::PoisonError;
 use std::sync::atomic::AtomicPtr;
@@ -108,7 +109,7 @@ pub(super) unsafe fn keep(block: *mut u8, whole: Layout, size: usize) {
         block: AtomicPtr::new(block),
         whole,
     };
-    if scattered(size) && whole.size() > KEPT_BY_THE_SYSTEM && whole.size() <= MOST {
+    if stepped(size) && whole.size() > KEPT_BY_THE_SYSTEM && whole.size() <= MOST {
         KEPT.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .keep(new);
