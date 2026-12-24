@@ -59,6 +59,7 @@ Errors are scikit-image's: `ValueError` for a setting or a picture that makes no
 | `match_histograms(image, reference)` | The picture with the brightness of another: floats for a grey picture, bytes for a colour one, each channel by itself |
 | `gray2rgb(image)` | A grey picture as a colour one |
 | `rgb2hsv(image)`, `hsv2rgb(image)` | Red, green and blue as hue, saturation and value, each from 0 to 1, and back |
+| `rgb2lab(image)`, `lab2rgb(image)` | Red, green and blue as CIE L*a*b*, where equal distances look about equally large, and back. L* runs from 0 to 100, under the light D65 |
 
 ## Thresholds
 
@@ -113,6 +114,7 @@ fills holes.
 | `remove_small_objects(ar, max_size=64, connectivity=1)` | A mask or labels without the objects of `max_size` pixels or fewer |
 | `remove_small_holes(ar, max_size=64, connectivity=1)` | A mask with small holes filled |
 | `watershed(image, markers, connectivity=1, mask=None)` | The basins around `markers` |
+| `slic(image, n_segments=100, compactness=10, max_num_iter=10, sigma=0, convert2lab=None, enforce_connectivity=True, min_size_factor=0.5, max_size_factor=3, slic_zero=False, start_label=1)` | Superpixels: labels that part the picture into about `n_segments` patches of like colour. A higher `compactness` makes them squarer |
 | `expand_labels(label_image, distance=1)` | Objects grown by up to `distance` pixels, none over another |
 | `find_boundaries(label_img, connectivity=1, mode="thick", background=0)` | The pixels where objects end; `mode` is `"thick"`, `"inner"` or `"outer"` |
 | `peak_local_max(image, min_distance=1, threshold_abs=None, threshold_rel=None, exclude_border=True, num_peaks=None, labels=None, num_peaks_per_label=None)` | The row and column of each peak, the brightest first |
@@ -274,10 +276,10 @@ It prints:
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
 | `from skimage.feature import ...` | `canny`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `find_contours`, `label`, `regionprops` |
-| `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `watershed` |
+| `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
-| `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv` |
+| `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
 | `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
@@ -317,6 +319,11 @@ It prints:
   `"polynomial"` and `"piecewise-affine"` are not there.
 - **`reconstruction`** takes the eight neighbours of a pixel, scikit-image's own default, and no
   `footprint`.
+- **`slic`** takes a grey picture without `channel_axis=None`, and no `convert2lab` for it. Its
+  brightness runs to 1 and not to 100, so give it a hundredth of the `compactness`, such as 0.1. `mask`
+  and `spacing` are not there.
+- **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
+  `lab2rgb` gives no warning for colours outside sRGB.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
 - **Not taken yet:** `mask=` of the edge filters, `markers` as a count, `compactness` and
   `watershed_line` of `watershed`, `footprint` of `peak_local_max`, `spacing` and `offset` of
@@ -332,4 +339,5 @@ Most functions pass over the picture once or a few times, their rows shared amon
 for each pixel it takes off the thickest object's edge, and `denoise_tv_chambolle` up to
 `max_num_iter` times, over all pixels. `threshold_multiotsu` tries every choice of levels: with 256
 levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier transforms.
-`match_histograms` sorts pictures of floats, on one core.
+`slic` compares each pixel with about 16 centres,
+`max_num_iter` times. `match_histograms` sorts pictures of floats, on one core.

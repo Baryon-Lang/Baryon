@@ -40,6 +40,8 @@ from images_analysis_edges import roberts as roberts
 from images_analysis_edges import scharr as scharr
 from images_analysis_edges import sobel as sobel
 from images_analysis_hull import convex_hull_image as convex_hull_image
+from images_analysis_lab import lab2rgb as lab2rgb
+from images_analysis_lab import rgb2lab as rgb2lab
 from images_analysis_labels import clear_border as clear_border
 from images_analysis_labels import expand_labels as expand_labels
 from images_analysis_labels import find_boundaries as find_boundaries
@@ -85,6 +87,7 @@ from images_analysis_regions import regionprops as regionprops
 from images_analysis_registration import estimate_transform as estimate_transform
 from images_analysis_registration import phase_cross_correlation as phase_cross_correlation
 from images_analysis_skeleton import skeletonize as skeletonize
+from images_analysis_superpixels import slic as slic
 from images_analysis_thresholds import apply_hysteresis_threshold as apply_hysteresis_threshold
 from images_analysis_thresholds import threshold_isodata as threshold_isodata
 from images_analysis_thresholds import threshold_li as threshold_li

@@ -912,16 +912,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
   values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too
   ([Work on every element](docs/reference/text-arrays.md#work-on-every-element), roadmap 3.13.39).
-- **scikit-image's tutorials in Baryon.** The new module
-  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
-  78 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
-  peaks, corners, contours, skeletons and `regionprops`, and `resize`, `rotate`, `warp`,
-  `denoise_tv_chambolle`, `structural_similarity`, `equalize_adapthist`, `match_histograms`,
-  `reconstruction`, `phase_cross_correlation` and `estimate_transform`. A guide, [Coming from
-  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
-  4.8.44, 4.8.46, 4.8.47, 4.8.49 and 4.8.52). The minimum, maximum and grey morphology of `ndimage`
-  over a footprint that is not a square use every core and take several pixels at a time, with the
-  same results.
 - `text[i]`, `text[i:j]` and `len(text)` take the same time wherever they are in ASCII text, where
   each searched the text from its start: counting the pieces of a sequence of a million letters
   takes 0.36 s, where it took over 10 ([Strings](docs/reference/types.md#strings), roadmap 1.13.39).
@@ -942,6 +932,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
   `names[mask] = other[mask]`, one element, `names[0] = "x"`, and `None` where the array may hold
   it ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3 and 3.24.7).
+- **scikit-image's tutorials in Baryon.** The new module
+  [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
+  81 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
+  superpixels, peaks, corners, contours, skeletons and `regionprops`, and `resize`, `rotate`, `warp`,
+  `denoise_tv_chambolle`, `structural_similarity`, `equalize_adapthist`, `match_histograms`,
+  `reconstruction`, `phase_cross_correlation` and `estimate_transform`. A guide, [Coming from
+  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
+  4.8.44, 4.8.46, 4.8.47, 4.8.49, 4.8.50 and 4.8.52). The minimum, maximum and grey morphology of
+  `ndimage` over a footprint that is not a square use every core and take several pixels at a time,
+  with the same results.
 
 ### Changed
 
