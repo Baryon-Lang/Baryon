@@ -187,9 +187,10 @@ Every method call is the one pandas has, with the same arguments. Step by step:
   explains `Raises`.
 - **A column is built from an array.** For the `stations` table pandas takes a Python list;
   Baryon takes `Array([...])`, which stores the numbers side by side with no object for each.
-- **A missing value is `None`, never `NaN`.** pandas reads the empty cell as the float `NaN`
+- **A missing cell is read as `None`, not `NaN`.** pandas reads the empty cell as the float `NaN`
   and prints `NaN`. Baryon reads it as `None`, in integer and text columns too, and prints
-  `<NA>` as pandas does for its own nullable types.
+  `<NA>` as pandas does for its own nullable types. A `NaN` that a computation leaves counts as
+  missing too, as in pandas: `isna`, `dropna`, `fillna` and the averages treat both alike.
   [Missing values](../reference/missing-values.md) has the rules.
 - **A variable keeps one type.** `readings.assign(...)` has two more columns than `readings`,
   so it is a different type and needs a new name, `wider`. pandas lets you reuse `readings`.

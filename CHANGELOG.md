@@ -16,6 +16,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what
   it was. Fits to fewer points keep every digit
   ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.16).
+- **NaN counts as a missing number, as in pandas.** `isna`, `notna`, `dropna` and `fillna` take a
+  `NaN` as they take a `None`, in a column of floats, a column that may hold `None`, a column with a
+  unit and, for `dropna` and `fillna`, a whole `DataFrame`. `count`, `sum`, `mean`, `min`, `max`,
+  `var` and `std` of a column that may hold `None` skip it. A program changes its result where such
+  a column holds a `NaN`: `df.dropna()` now drops that row. Arithmetic, comparisons, reading one
+  element and the totals of a plain array do not change. To drop only the `None`s, write
+  `df[Array([bid is not None for bid in df.bid])]`
+  ([`None` and `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
 
 ### What may need a change in your program
 

@@ -305,6 +305,7 @@ mod missing_rows;
 mod missing_shown;
 mod missing_text;
 mod modules;
+mod nan_missing;
 mod narrowed_rebinding;
 mod narrowing;
 mod ndimage;
