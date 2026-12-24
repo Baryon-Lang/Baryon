@@ -11,6 +11,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `Array.flip` takes an array of rank 3: `Array.flip(photo, axis=1)` mirrors a colour image
+  ([reference](docs/reference/array-order.md#reversing), roadmap 1.14.38).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
