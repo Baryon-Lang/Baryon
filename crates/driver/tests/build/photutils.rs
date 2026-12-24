@@ -393,8 +393,18 @@ fn noise_has_its_distribution_and_photutils_errors() -> io::Result<()> {
     Ok(())
 }
 
+/// Noise, random sources and random tables have Photutils' numbers for a seed.
+#[test]
+fn seeded_images_and_tables_are_photutils() -> io::Result<()> {
+    prints(
+        "photutils-seeded",
+        include_str!("../fixtures/photutils/seeded.byn"),
+        include_str!("../fixtures/photutils/seeded.txt"),
+    )
+}
+
 /// The synthetic star field example prints its model's size, peak and flux, which are
-/// Photutils', and the noise its seeds give.
+/// Photutils', and the noise its seeds give, which is Photutils' too.
 #[test]
 fn synthetic_star_field_builds_and_runs() -> io::Result<()> {
     let program = include_str!("../../../../docs/examples/synthetic_star_field.byn");
@@ -402,8 +412,8 @@ fn synthetic_star_field_builds_and_runs() -> io::Result<()> {
         printed("example-synthetic-star-field", program, &[])?,
         "model: 300 by 500, peak 111.399\n\
          total flux above the background: 76315.909\n\
-         with photon noise: mean 5.5103, model mean 5.5088\n\
-         noise per pixel: 3.804\n"
+         with photon noise: mean 5.5097, model mean 5.5088\n\
+         noise per pixel: 3.812\n"
     );
     Ok(())
 }
