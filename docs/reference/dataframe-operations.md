@@ -108,7 +108,7 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 
 | Reduction | The value for a group | Its type |
 | --- | --- | --- |
-| `"sum"` | The sum of the values | `i64` for integers and `bool`; the column's type for floats |
+| `"sum"` | The sum of the values | `i64` for integers and `bool`, `u64` for unsigned integers; the column's type for floats |
 | `"min"`, `"max"` | The least and the greatest value | The column's type |
 | `"first"`, `"last"` | The first and the last value, in the frame's order | The column's type |
 | `"count"` | How many values there are | `i64` |
@@ -168,9 +168,12 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   and one that may hold `None` is copied once more. A `median` or a `nunique` also copies its column,
   to put the values of each group side by side. The digits do not depend on how many cores there
   are.
-- **The types are pandas'**, with two exceptions. A `sum` of unsigned integers is a `u64` there and an
-  `i64` here, where a value past the largest `i64` panics. The `median` of an `f32` column is always
-  an `f32` here; pandas gives a `float64` when the mean of two middle values needs more digits.
+- **The types are pandas'**, with one exception. The `median` of an `f32` column is always an `f32`
+  here; pandas gives a `float64` when the mean of two middle values needs more digits.
+- **The sum of an unsigned column is a `u64`**, as in pandas, but is added as an `i64`: a value or a
+  sum of 2⁶³, about 9.2 × 10¹⁸, or more stops the program, where pandas goes on to 2⁶⁴. Past 2⁶⁴ a
+  release build can wrap round with no error, as pandas does. For numbers so large sum a column of
+  floats, `column.astype(f64)`.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`

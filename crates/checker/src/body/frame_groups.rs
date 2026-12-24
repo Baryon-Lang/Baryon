@@ -363,8 +363,14 @@ impl<'db> Body<'db> {
             read.element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_))
         );
+        let unsigned = matches!(
+            read.element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if !integer.is_signed()
+        );
         Some(match how {
             "count" => primitive(Primitive::Integer(Integer::I64)),
+            // As in pandas, so that a later release need not change the type (roadmap 3.13.52).
+            "sum" if unsigned => primitive(Primitive::Integer(Integer::U64)),
             "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
             "sum" | "min" | "max" | "first" | "last" => read.element,
             // As in pandas, whose grouped median of such a column is a `float64` only where an

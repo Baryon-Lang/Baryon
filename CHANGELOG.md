@@ -243,6 +243,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The mean of an `f32` column in a `groupby`** is an `f64`, as in pandas, where it was an `f32` and
   dropped digits. A declared frame type that names such a column as `f32` needs `f64` (roadmap
   1.9.2217).
+- **The sum of a table's unsigned column is a `u64`**, by group or over the whole table, as in
+  pandas; it was an `int` ([reductions](docs/reference/dataframe-operations.md#grouping), roadmap
+  3.13.52). Convert where the program needs an `int`:
+
+  ```python
+  counts: Array[int, 1] = table.groupby("star").sum().counts.copy()              # 0.5.0
+  counts: Array[int, 1] = table.groupby("star").sum().counts.astype(int)         # now
+  ```
 
 ### Added
 
