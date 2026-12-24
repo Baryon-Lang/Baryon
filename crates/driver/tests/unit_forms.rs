@@ -94,7 +94,7 @@ error: `<` cannot compare `Unit[km]` and `Unit[m]`
   |
 9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
   |                                             ^^^^^^ not two quantities
-  = note: two quantities of one kind compare; a unit's own value does not"
+  = note: two quantities of one kind compare, and two units with `==` or `!=`"
     );
 }
 
