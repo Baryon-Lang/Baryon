@@ -1200,7 +1200,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
 - **`next(it, default)`**, which gives the default at the end of an iterator, and
-  `next((s for s in stars if s.hot), None)`, the first value that passes a test
+  `next((s.copy() for s in stars if s.hot), None)`, the first value that passes a test
   ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
 - `min`, `max`, `sum`, `any` and `all` take whatever a `for` loop goes over: `max(d.values())`,
   `max(d, key=f)`, `sum(range(n))`, `min(text)`. So do `list` and `sorted` of an iterator class;
