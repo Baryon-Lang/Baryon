@@ -8,8 +8,8 @@
 //! `first_rows` finds where each value first stands, `valued_rows` leaves out a value with
 //! a NaN or a `None`, `id_counts` counts the rows of each, and the stable sort puts the counts in
 //! falling order, so values with one count stay in the order they first appear, as in
-//! pandas. Cost for `n` rows: `n log n` comparisons for each column named, and a copy of
-//! the distinct values.
+//! pandas. Cost for `n` rows: a few passes over each column named, and a sort and a copy of the
+//! distinct values.
 //!
 //! Four options, written as `True` or `False`, change the steps (roadmap 3.13.16):
 //! `dropna=False` skips `valued_rows`, so a missing value is counted like any other;
@@ -45,7 +45,6 @@ impl<'db> Builder<'db> {
         let Some(ids) = self.key_ids(&keys, node) else {
             return;
         };
-        let ids = Place::from(ids);
         let Some(mut rows) = call(self, "first_rows", Vec::new(), vec![ids.clone()]) else {
             return;
         };

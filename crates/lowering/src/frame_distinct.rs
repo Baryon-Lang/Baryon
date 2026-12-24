@@ -6,9 +6,9 @@
 //! The work is Baryon code in the standard library's `<std>/frame_joins.byn` (decision
 //! 0038). Each row gets the number of its key the way a join numbers them, `first_rows`
 //! keeps the first row of each number, and `taken` copies every column at those rows. The
-//! frame is borrowed. Cost for `n` rows: `n log n` comparisons for each column compared,
-//! and one copy of the rows kept. A column of `str` is compared by the integers `text_codes`
-//! gives for its text, which is one more sort of that column.
+//! frame is borrowed. Cost: a few passes over each column compared, and one copy of the rows kept.
+//! A column of `str` is compared by the integers `text_numbers` of `<std>/frame_keys.byn` gives for
+//! its text.
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -64,7 +64,7 @@ impl<'db> Builder<'db> {
                     keys.extend(self.optional_keys(&values, element, node)?);
                     continue;
                 }
-                TypeKind::Str => (self.text_codes(values, node)?, int),
+                TypeKind::Str => (self.text_numbers(values, false, node)?, int),
                 TypeKind::Primitive(Primitive::Bool) => {
                     (self.converted(values, column.element, int, node), int)
                 }
@@ -95,7 +95,7 @@ impl<'db> Builder<'db> {
             _ => "first_rows",
         };
         let positions = self.positions_type();
-        let arguments = vec![Place::from(ids)];
+        let arguments = vec![ids];
         let Some(rows) = self.frame_call(kept, Vec::new(), arguments, positions, node) else {
             return;
         };
@@ -111,10 +111,10 @@ impl<'db> Builder<'db> {
     /// way `drop_duplicates` compares a frame's: its elements are numbered as keys,
     /// `first_rows` finds where each number first stands, and `taken` or `counted_values`
     /// gives the result; for integers `first_integers` finds the rows at once, and for floats
-    /// `first_floats`. Cost for `n` elements: a sort and four arrays of `n` integers, dropped
-    /// when the statement ends, or two passes for integers in a range of about `4n` and for
-    /// numbers with at most 65,536 distinct values. A text array is compared by the
-    /// integers `text_codes` gives for its text, one more sort, and copied with `text_taken`.
+    /// `first_floats`. Cost for `n` elements: two or three passes and arrays of `n` integers,
+    /// dropped when the statement ends, or a sort for numbers of which more than a quarter are
+    /// distinct. A text array is compared by the integers `text_numbers` gives for its text, and
+    /// copied with `text_taken`.
     pub(crate) fn array_compared(
         &mut self,
         place: Place,
@@ -136,7 +136,7 @@ impl<'db> Builder<'db> {
         // The elements as numbers the library compares: a text array as the integers for
         // its text, `bool` as 0 and 1, and any other number as it is.
         let (element, key, compared) = if self.is_text_array(array) {
-            let Some(codes) = self.text_codes(source.clone(), node) else {
+            let Some(codes) = self.text_numbers(source.clone(), false, node) else {
                 return;
             };
             (None, codes, int)
@@ -158,7 +158,7 @@ impl<'db> Builder<'db> {
         } else {
             self.key_ids(&[(key.clone(), compared)], node)
                 .and_then(|ids| {
-                    let arguments = vec![Place::from(ids)];
+                    let arguments = vec![ids];
                     self.frame_call("first_rows", Vec::new(), arguments, positions, node)
                 })
         };
@@ -200,7 +200,7 @@ impl<'db> Builder<'db> {
             return;
         };
         let positions = self.positions_type();
-        let arguments = vec![Place::from(ids)];
+        let arguments = vec![ids];
         let Some(rows) = self.frame_call("first_rows", Vec::new(), arguments, positions, node)
         else {
             return;
