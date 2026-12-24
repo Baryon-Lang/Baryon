@@ -1136,6 +1136,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   0.05 s on four cores, where they took 0.19 s, and back 0.04 s, where they took 0.17; with a SIP
   distortion 0.06 s and 0.10 s, where they took 0.25 and 0.54. On one core they take 12 to 50% less
   time ([WCS cost](docs/reference/astrobaryon-wcs.md#cost), roadmap 4.2.14.13).
+- `median`, `quantile` and `percentile` of 2,500 elements or more read the array twice where it
+  lies, on every core, and copy only the few elements near the one wanted: a million elements take
+  1.5 ms on one core and 0.9 on four, where they took 9. The results are the same. For a 2048 by
+  2048 image on one core, `sigma_clipped_stats` takes 0.12 s, where it took 0.41, `mad_std` 0.04 s
+  from 0.12 and `biweight_location` 0.06 s from 0.22
+  ([`median`](docs/reference/statistics.md#median), roadmap 4.2.9.8).
+- `ImageNormalize` and the image stretches of `astrobaryon.visualization` run on every core: zscale
+  limits with an asinh stretch take 0.04 s for a 2048 by 2048 image, where they took 0.17 s
+  (roadmap 4.2.9.8).
 
 ### Fixed
 
