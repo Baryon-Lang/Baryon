@@ -37,7 +37,7 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use std::{env, process};
+use std::{env, process, thread};
 
 /// How many bytes of programs are kept: about 100 debug builds of 5 MB. The ones used longest ago
 /// go first.
@@ -254,12 +254,15 @@ impl Programs {
     }
 }
 
-/// A name for a new file or folder that no other run uses: `start`, the process's number, and the
-/// time, which tells apart two machines that share a home folder and a process number.
+/// A name for a new file or folder that nobody else uses: `start`, the process's number, the
+/// thread's, and the time, which tells apart two machines that share a home folder and a process
+/// number. Two threads can read the same time, since a Mac's clock counts microseconds.
 fn new_name(start: &str) -> String {
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     let moment = now.map_or(0, |since| since.as_nanos());
-    format!("{start}-{}-{moment}", process::id())
+    let thread = format!("{:?}", thread::current().id());
+    let thread: String = thread.chars().filter(char::is_ascii_digit).collect();
+    format!("{start}-{}-{thread}-{moment}", process::id())
 }
 
 /// The user this process creates files as, which the standard library has no other way to say than
