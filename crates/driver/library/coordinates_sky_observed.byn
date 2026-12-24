@@ -23,11 +23,11 @@ from astrobaryon_frames import wrap_longitude
 from coordinates_angle import Angle, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
 from coordinates_angle_many import angles_wrap
-from coordinates_dated import Carried, DatedFrame
+from coordinates_dated import DatedFrame
 from coordinates_dated_frames import AltAz
 from coordinates_dated_interpolator import ErfaAstromInterpolator
 from coordinates_dated_many import HeldMany, held_at
-from coordinates_dated_paths import Held, held_degrees, held_vector
+from coordinates_dated_paths import Held, carried_from, held_degrees, held_vector
 from coordinates_dated_rows import Rows
 from coordinates_frames import HADEC_FRAME
 from coordinates_hadec import HADec
@@ -119,6 +119,17 @@ def hour_angles(h: HeldMany) -> Longitude[Array[f64, 1]]:
     return longitudes
 
 
+def sky_start() -> SkyCoord[f64]:
+    """A position to put in a frame, which gives it all it holds."""
+    start: SkyCoord[f64] | None = None
+    try:
+        start = SkyCoord(0.0 * u.deg, 0.0 * u.deg)
+    except ValueError as error:
+        assert False, error.message
+    assert start is not None
+    return start
+
+
 def observed_made(
     lon: f64, lat: f64, distance: Quantity[u.pc] | None, frame: DatedFrame,
 ) -> Raises[SkyCoord[f64], ValueError]:
@@ -128,15 +139,14 @@ def observed_made(
     around = angle_wrap(lon, "deg", 360.0)
     if frame.code == HADEC_FRAME:
         around = angle_wrap(around, "deg", 180.0)
-    start = SkyCoord(0.0 * u.deg, 0.0 * u.deg)
-    out = sky_holding(start, held_degrees(around, lat, distance), frame, frame.code)
+    out = sky_holding(sky_start(), held_degrees(around, lat, distance), frame, frame.code)
     out.attributes.whole_velocity = False
-    out.attributes.carried = Carried(frame.place, frame.air)
+    out.attributes.carried = carried_from(frame, None)
     out.obstime = frame.obstime
     return out
 
 
-def _many_start(n: int) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+def many_start(n: int) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """`n` positions to put in a frame, which gives them all they hold."""
     return SkyCoord(Array.zeros(n) * u.deg, Array.zeros(n) * u.deg)
 
@@ -160,14 +170,14 @@ def many_observed_made(
     different lengths."""
     n = lon.shape[0]
     position = _angles_held(lon, lat, distance, frame.code)
-    out = many_holding(_many_start(n), position, frame, frame.code)
+    out = many_holding(many_start(n), position, frame, frame.code)
     out.attributes.whole_velocity = False
-    out.attributes.carried = Carried(frame.place, frame.air)
+    out.attributes.carried = carried_from(frame, None)
     out.obstime = times_filled(frame.obstime, n)
     return out
 
 
-def _rows_made(
+def each_made(
     lon: Array[f64, 1], lat: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
@@ -175,7 +185,7 @@ def _rows_made(
     n = lon.shape[0]
     position = _angles_held(lon, lat, distance, frame.code)
     times_paired(rows, n)
-    out = many_placed_rows(_many_start(n), position, frame, obstime, rows)
+    out = many_placed_rows(many_start(n), position, frame, obstime, rows)
     out.attributes.whole_velocity = False
     return out
 
@@ -188,7 +198,7 @@ def each_observed_made(
     `ValueError` as that does, and when the counts of positions and times differ."""
     match frame:
         case AltAz() as horizon:
-            return _rows_made(lon, lat, distance, horizon.frame, horizon.obstime, horizon.rows)
+            return each_made(lon, lat, distance, horizon.frame, horizon.obstime, horizon.rows)
         case HADec() as equatorial:
-            return _rows_made(lon, lat, distance, equatorial.frame, equatorial.obstime,
+            return each_made(lon, lat, distance, equatorial.frame, equatorial.obstime,
                               equatorial.rows)
