@@ -3,6 +3,7 @@
 //! `ones` and `fill`.
 
 use crate::builder::Builder;
+use crate::evaluation_order::Evaluated;
 use crate::operators::{arithmetic, comparison};
 use mir::{
     BinaryOperator, Check, Constant, ConstantValue, Elementwise, Local, Operand, Place, Projection,
@@ -298,6 +299,10 @@ impl<'db> Builder<'db> {
             return self.unit_tree(node, element, step);
         }
         let ty = self.ty(node);
+        // Computed early, to keep the source's order: read from there, not computed again.
+        if self.is_array(ty) && matches!(self.evaluated.get(&node), Some(Evaluated::Value(_))) {
+            return Some(Elementwise::Leaf(self.array_leaf(node)));
+        }
         let child = |role| self.tree.child(node, role);
         // An operator on a struct, or a comparison of one, is a call of its method (decision
         // 0081): a leaf.
