@@ -81,7 +81,10 @@ def main() -> Raises[None, OSError | ValueError]:
     for name in ["uv", "xy", "tip", "values"] {
         let svg = fs::read_to_string(directory.join(format!("{name}.svg"))).unwrap();
         for outline in filled_outlines(&svg) {
-            drawn.push_str(&format!("{name} {outline}\n"));
+            drawn.push_str(name);
+            drawn.push(' ');
+            drawn.push_str(&outline);
+            drawn.push('\n');
         }
     }
     assert_eq!(drawn, fs::read_to_string(recorded).unwrap());
