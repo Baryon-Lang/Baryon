@@ -2079,6 +2079,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A release build on x86-64 no longer gives NaN from some call on when a program uses only some of
+  the three or more floats that a function returns, as `airy(x)[0]` in a loop could. Earlier
+  releases have this fault too: build such a program again. A debug build and arm64 do not have it
+  ([#3127](https://github.com/Baryon-Lang/Baryon/issues/3127), found by Claude, roadmap 1.9.2228).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
