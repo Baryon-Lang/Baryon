@@ -87,7 +87,7 @@ def main() -> Raises[None, ValueError]:
         return
     print(
         f"RA {centroid[0].ra.degree:.6f}, Dec {centroid[0].dec.degree:.6f}, "
-        + f"orientation {angle[0]:.2f} deg"
+        + f"orientation {angle[0]:.2f}"
     )
 ```
 

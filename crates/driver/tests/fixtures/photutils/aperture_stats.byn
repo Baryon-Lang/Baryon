@@ -143,8 +143,8 @@ def _table(stats: ApertureStats) -> Array[f64, 2]:
         stats.mean_err, stats.median_err, stats.biweight_location, stats.biweight_midvariance,
         stats.gini, stats.x_centroid, stats.y_centroid, stats.covariance_xx,
         stats.covariance_xy, stats.covariance_yy, stats.semimajor_axis, stats.semiminor_axis,
-        stats.fwhm, stats.orientation, stats.eccentricity, stats.elongation, stats.ellipticity,
-        stats.ellipse_cxx, stats.ellipse_cxy, stats.ellipse_cyy,
+        stats.fwhm, stats.orientation.value, stats.eccentricity, stats.elongation,
+        stats.ellipticity, stats.ellipse_cxx, stats.ellipse_cxy, stats.ellipse_cyy,
     ]
     for column in range(len(named)):
         _put(table, column, named[column])
