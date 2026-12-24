@@ -1,0 +1,582 @@
+"""AstroPy's `Distance` (roadmap 4.2.18.11): how far a thing is, one or many, from a length, a
+parallax, a distance modulus or a redshift, and read in any unit astronomers use.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import Distance, SkyCoord
+
+    sirius = Distance(parallax=379.21 * u.mas)
+    print(sirius.lyr, sirius.distmod)
+    print(SkyCoord(ra=101.287 * u.deg, dec=-16.716 * u.deg, distance=sirius).distance)
+
+A `Distance` keeps the unit it was made in, as an `Angle` does, and `value` is the number in it.
+AstroPy's is also a quantity, with arithmetic and `to`: write `d.pc * u.pc` for one here.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import CosmologyError, FLRW, Planck18
+from integrate import IntegrationError
+from math import log10, nan, pow
+
+def _metres(unit: str) -> Raises[f64, ValueError]:
+    """The length of one `unit` in metres. Raises `ValueError` for a unit that is no length."""
+    names = ["m", "km", "cm", "au", "AU", "lyr", "pc", "kpc", "Mpc", "Gpc", "solRad"]
+    lengths = [
+        1.0, (1.0 * u.km).to_value(u.m), (1.0 * u.cm).to_value(u.m), (1.0 * u.au).to_value(u.m),
+        (1.0 * u.au).to_value(u.m), (1.0 * u.lyr).to_value(u.m), (1.0 * u.pc).to_value(u.m),
+        (1.0 * u.kpc).to_value(u.m), (1.0 * u.Mpc).to_value(u.m), (1.0 * u.Gpc).to_value(u.m),
+        (1.0 * u.solRad).to_value(u.m),
+    ]
+    for i in range(len(names)):
+        if names[i] == unit:
+            return lengths[i]
+    raise ValueError(f"'{unit}' is not a unit of length here; the units are " + ", ".join(names))
+
+
+def _factor(unit: str, to: str) -> f64:
+    """What a number in `unit`, a unit a `Distance` holds, is multiplied by to be in `to`."""
+    if unit == to:
+        return 1.0
+    ratio: f64 | None = None
+    try:
+        ratio = _metres(unit) / _metres(to)
+    except ValueError as error:
+        assert False, error.message
+    assert ratio is not None
+    return ratio
+
+
+def _checked(unit: str) -> Raises[str, ValueError]:
+    """`unit`, once it is known to be a length, with AstroPy's `AU` for either of its names."""
+    _metres(unit)
+    return "AU" if unit == "au" else unit.copy()
+
+
+def _allowed(least: f64, allow_negative: bool) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for a `least` distance below zero."""
+    if least < 0.0 and not allow_negative:
+        raise ValueError(
+            "distance must be >= 0. Use the argument `allow_negative=True` to allow negative "
+            "values."
+        )
+
+
+def _luminosity_distance(z: f64, cosmology: FLRW | None) -> Raises[f64, ValueError]:
+    """The luminosity distance to the redshift `z` in megaparsecs, in `cosmology` or Planck 2018.
+    Raises `ValueError` when the cosmology's integral does not settle."""
+    try:
+        if cosmology is None:
+            return Planck18().luminosity_distance(z).value
+        return cosmology.luminosity_distance(z).value
+    except IntegrationError as error:
+        raise ValueError(error.message)
+
+
+def _luminosity_distances(
+    z: Array[f64, 1], cosmology: FLRW | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`_luminosity_distance` for many redshifts."""
+    try:
+        if cosmology is None:
+            return Planck18().luminosity_distance(z).value.copy()
+        return cosmology.luminosity_distance(z).value.copy()
+    except IntegrationError as error:
+        raise ValueError(error.message)
+
+
+def _held(
+    value: f64, unit: str, to: str | None, allow_negative: bool,
+) -> Raises[tuple[f64, str], ValueError]:
+    """The number and unit a `Distance` of `value` in `unit` holds, given the unit `to` by the
+    program or none. Raises as `_checked` and `_allowed` do."""
+    kept = _checked(unit.copy() if to is None else to.copy())
+    held = value * _factor(unit, kept)
+    _allowed(held, allow_negative)
+    return (held, kept)
+
+
+def _held_many(
+    values: Array[f64, 1], unit: str, to: str | None, allow_negative: bool,
+) -> Raises[tuple[Array[f64, 1], str], ValueError]:
+    """`_held` for many distances."""
+    kept = _checked(unit.copy() if to is None else to.copy())
+    held = values * _factor(unit, kept)
+    _allowed(_least(held), allow_negative)
+    return (held, kept)
+
+
+def _of_modulus(
+    distmod: f64, to: str | None, allow_negative: bool,
+) -> Raises[tuple[f64, str], ValueError]:
+    """`_held` for the distance modulus `distmod`."""
+    far = _modulus_parsecs(distmod)
+    chosen = _modulus_unit(log10(far)) if to is None else to.copy()
+    return _held(far, "pc", chosen, allow_negative)
+
+
+def _of_moduli(
+    distmod: Array[f64, 1], to: str | None, allow_negative: bool,
+) -> Raises[tuple[Array[f64, 1], str], ValueError]:
+    """`_held_many` for many distance moduli, in the one unit AstroPy picks for them all."""
+    n = distmod.shape[0]
+    far = Array.zeros(n)
+    logs = Array.zeros(n)
+    for i in range(n):
+        far[i] = _modulus_parsecs(distmod[i])
+        logs[i] = log10(far[i])
+    chosen = _modulus_unit(logs.mean()) if to is None else to.copy()
+    return _held_many(far, "pc", chosen, allow_negative)
+
+
+def _modulus_parsecs(distmod: f64) -> f64:
+    """The distance in parsecs of the distance modulus `distmod`."""
+    return pow(10.0, (distmod + 5.0) / 5.0)
+
+
+def _modulus_unit(mean: f64) -> str:
+    """The unit AstroPy shows distances in whose logarithms in parsecs have the mean `mean`."""
+    if mean > 6.0:
+        return "Mpc"
+    if mean > 3.0:
+        return "kpc"
+    return "AU" if mean < -3.0 else "pc"
+
+
+def _modulus(parsecs: f64) -> f64:
+    """The distance modulus of a distance in parsecs, NaN for one below zero."""
+    return nan if parsecs < 0.0 else 5.0 * log10(parsecs) - 5.0
+
+
+def _parallax_allowed(least: f64, allow_negative: bool) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for a `least` parallax below zero."""
+    if least < 0.0 and not allow_negative:
+        raise ValueError(
+            "some parallaxes are negative, which are not interpretable as distances. See the "
+            "discussion in this paper: https://arxiv.org/abs/1507.02105 . You can convert "
+            "negative parallaxes to NaN distances by providing the `allow_negative=True` "
+            "argument."
+        )
+
+
+def _least(values: Array[f64, 1]) -> f64:
+    """The smallest of `values` that is not NaN, or zero when none is below it."""
+    least = 0.0
+    for i in range(values.shape[0]):
+        if values[i] < least:
+            least = values[i]
+    return least
+
+
+def _redshift(distance: f64, model: FLRW) -> f64:
+    """The redshift whose luminosity distance in `model` is `distance` in megaparsecs, or NaN for
+    one no redshift from 1e-8 to 1000 has."""
+    try:
+        return model.z_at_value("luminosity_distance", distance * u.Mpc, ztol=1.0e-10)
+    except ValueError:
+        return nan
+    except CosmologyError:
+        return nan
+
+
+@default_types(f64)
+class Distance[V](Struct):
+    """AstroPy's `Distance`: `Distance(10.0, "kpc")`, `Distance(10.0 * u.kpc)`,
+    `Distance(parallax=21.34 * u.mas)`, `Distance(distmod=24.47)` or `Distance(z=0.23)`, one or an
+    array of them."""
+
+    value: V  # the distance in `unit`, one or many
+    unit: str  # "m", "km", "cm", "AU", "lyr", "pc", "kpc", "Mpc", "Gpc" or "solRad"
+
+    def __init__(
+        self: Distance[f64], value: f64, unit: str, *, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance `value` in `unit`, a name such as `"kpc"`. Raises `ValueError` for a unit
+        that is no length, and with AstroPy's message for a negative distance without
+        `allow_negative`."""
+        held, kept = _held(value, unit, None, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, z: f64, cosmology: FLRW | None = None,
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The luminosity distance of the redshift `z` in `cosmology`, `Planck18()` unless given, in
+        Mpc or in `unit`: `Distance(z=0.23)`. Raises `ValueError` as the first form does."""
+        held, kept = _held(_luminosity_distance(z, cosmology), "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, distmod: f64, unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of the distance modulus `distmod`, `Distance(distmod=24.47)`, in `unit` or
+        in the unit AstroPy picks by its size."""
+        held, kept = _of_modulus(distmod, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Array[f64, 1], unit: str, *, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Many distances in `unit`. Raises as one does, for any of them."""
+        held, kept = _held_many(value, unit, None, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, z: Array[f64, 1], cosmology: FLRW | None = None,
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The luminosity distances of many redshifts."""
+        held, kept = _held_many(_luminosity_distances(z, cosmology), "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, distmod: Array[f64, 1], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many distance moduli, all in one unit."""
+        held, kept = _of_moduli(distmod, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.pc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in parsecs, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "pc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.pc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in parsecs."""
+        held, kept = _held_many(value.value, "pc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.kpc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in kiloparsecs, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "kpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.kpc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in kiloparsecs."""
+        held, kept = _held_many(value.value, "kpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.Mpc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in megaparsecs, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.Mpc], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in megaparsecs."""
+        held, kept = _held_many(value.value, "Mpc", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.lyr], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in light years, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "lyr", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.lyr], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in light years."""
+        held, kept = _held_many(value.value, "lyr", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.AU], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in astronomical units, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "AU", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.AU], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in astronomical units."""
+        held, kept = _held_many(value.value, "AU", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.km], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in kilometres, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "km", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.km], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in kilometres."""
+        held, kept = _held_many(value.value, "km", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], value: Quantity[u.m], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a length in metres, kept in them or held in `unit`. Raises
+        `ValueError` as the form with numbers does."""
+        held, kept = _held(value.value, "m", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.m], unit: str | None = None, *,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of lengths in metres."""
+        held, kept = _held_many(value.value, "m", unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, distmod: Quantity[u.mag], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a distance modulus in magnitudes, `Distance(distmod=24.47 * u.mag)`."""
+        held, kept = _of_modulus(distmod.value, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, distmod: Quantity[Array[f64, 1], u.mag],
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many distance moduli in magnitudes."""
+        held, kept = _of_moduli(distmod.value, unit, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, parallax: Quantity[u.mas], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a `parallax`, an angle, in parsecs or in `unit`. Raises `ValueError` for
+        a negative one, which measures no distance, or with `allow_negative` gives NaN."""
+        _parallax_allowed(parallax.value, allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, parallax: Quantity[Array[f64, 1], u.mas],
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many parallaxes, NaN for a negative one with `allow_negative`."""
+        _parallax_allowed(_least(parallax.value), allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held_many(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[f64], *, parallax: Quantity[u.arcsec], unit: str | None = None,
+        allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distance of a `parallax` in arcseconds."""
+        _parallax_allowed(parallax.value, allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
+        self: Distance[Array[f64, 1]], *, parallax: Quantity[Array[f64, 1], u.arcsec],
+        unit: str | None = None, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of many parallaxes in arcseconds."""
+        _parallax_allowed(_least(parallax.value), allow_negative)
+        try:
+            far = parallax.to_value(u.pc, equivalencies=u.parallax())
+        except u.UnitConversionError as error:
+            raise ValueError(error.message)
+        held, kept = _held_many(far, "pc", unit, True)
+        self.value = held
+        self.unit = kept
+
+    @property
+    def pc(self: Distance[f64]) -> f64:
+        """The distance in parsecs."""
+        return self.value * _factor(self.unit, "pc")
+
+    @property
+    def pc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in parsecs."""
+        return self.value * _factor(self.unit, "pc")
+
+    @property
+    def kpc(self: Distance[f64]) -> f64:
+        """The distance in kiloparsecs."""
+        return self.value * _factor(self.unit, "kpc")
+
+    @property
+    def kpc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in kiloparsecs."""
+        return self.value * _factor(self.unit, "kpc")
+
+    @property
+    def Mpc(self: Distance[f64]) -> f64:
+        """The distance in megaparsecs."""
+        return self.value * _factor(self.unit, "Mpc")
+
+    @property
+    def Mpc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in megaparsecs."""
+        return self.value * _factor(self.unit, "Mpc")
+
+    @property
+    def Gpc(self: Distance[f64]) -> f64:
+        """The distance in gigaparsecs."""
+        return self.value * _factor(self.unit, "Gpc")
+
+    @property
+    def Gpc(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in gigaparsecs."""
+        return self.value * _factor(self.unit, "Gpc")
+
+    @property
+    def lyr(self: Distance[f64]) -> f64:
+        """The distance in light years."""
+        return self.value * _factor(self.unit, "lyr")
+
+    @property
+    def lyr(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in light years."""
+        return self.value * _factor(self.unit, "lyr")
+
+    @property
+    def AU(self: Distance[f64]) -> f64:
+        """The distance in astronomical units."""
+        return self.value * _factor(self.unit, "AU")
+
+    @property
+    def AU(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in astronomical units."""
+        return self.value * _factor(self.unit, "AU")
+
+    @property
+    def au(self: Distance[f64]) -> f64:
+        """The distance in astronomical units, under the unit's other name."""
+        return self.value * _factor(self.unit, "au")
+
+    @property
+    def au(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in astronomical units, under the unit's other name."""
+        return self.value * _factor(self.unit, "au")
+
+    @property
+    def km(self: Distance[f64]) -> f64:
+        """The distance in kilometres."""
+        return self.value * _factor(self.unit, "km")
+
+    @property
+    def km(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in kilometres."""
+        return self.value * _factor(self.unit, "km")
+
+    @property
+    def m(self: Distance[f64]) -> f64:
+        """The distance in metres."""
+        return self.value * _factor(self.unit, "m")
+
+    @property
+    def m(self: Distance[Array[f64, 1]]) -> Array[f64, 1]:
+        """The distances in metres."""
+        return self.value * _factor(self.unit, "m")
+
+    @property
+    def distmod(self: Distance[f64]) -> Quantity[u.mag]:
+        """The distance modulus, `5 log10(d / 10 pc)`, NaN for a negative distance."""
+        return _modulus(self.pc) * u.mag
+
+    @property
+    def distmod(self: Distance[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mag]:
+        """The distance moduli."""
+        out = self.pc
+        for i in range(out.shape[0]):
+            out[i] = _modulus(out[i])
+        return out * u.mag
+
+    @property
+    def z(self: Distance[f64]) -> f64:
+        """The redshift with this luminosity distance in the Planck 2018 cosmology, or NaN where no
+        redshift from 1e-8 to 1000 has it; `compute_z` takes another cosmology."""
+        return _redshift(self.Mpc, Planck18())
+
+    def compute_z(self: Distance[f64], cosmology: FLRW) -> f64:
+        """The redshift with this luminosity distance in `cosmology`, as `z` gives it."""
+        return _redshift(self.Mpc, cosmology)
+
+    def __len__(self: Distance[Array[f64, 1]]) -> int:
+        """How many distances there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Distance[Array[f64, 1]], index: int) -> Distance[f64]:
+        """The distance at `index`, from the end when negative."""
+        value = self.value[index + len(self) if index < 0 else index]
+        out: Distance[f64] | None = None
+        try:
+            out = Distance(value, self.unit, allow_negative=True)
+        except ValueError as error:
+            assert False, error.message
+        assert out is not None
+        return out
