@@ -1,14 +1,15 @@
 //! Saving a FITS file that is there already so that no failure loses it: `hdul.flush()` of one
-//! opened with `mode="update"` (roadmap 4.2.19.16), and the calls that change a file at once, such as
-//! `fits.setval` (4.2.19.17). `<std>/fits_plan.byn` gives the whole file as a list of
+//! opened with `mode="update"` (roadmap 4.2.19.16), and the calls that change a file at once, such
+//! as `fits.setval` (4.2.19.17). `<std>/fits_plan.byn` gives the whole file as a list of
 //! parts, and this module finds the cheapest safe way to it:
 //!
 //! - **Nothing**, when the file holds these bytes already.
 //! - **In place**, when only headers change and at every moment the file on disk is a sound one.
 //!   Cards are written a page of the file at a time, each after the last is on the disk, and a page
-//!   is what the system writes in one go. So no card that stays may move, unless every change of the
-//!   header is in one page: a value may change, a blank card may be taken, and cards may be added at the end, whose pages are
-//!   written from the last to the one with the old `END`, which a reader stops at until then.
+//!   is what the system writes in one go. So no card that stays may move, unless every change of
+//!   the header is in one page: a value may change, a blank card may be taken, and cards may be
+//!   added at the end, whose pages are written from the last to the one with the old `END`, which a
+//!   reader stops at until then. `END` itself moves towards the start only within its page.
 //!   Whatever stops the program, each header has its old cards or its new ones, slot by slot, and
 //!   the pixels are not touched.
 //! - **A new file** beside the old one, renamed over it when all of it is on the disk
@@ -64,9 +65,9 @@ impl Part<'_> {
 /// `plan` only asks whether the file can be written.
 ///
 /// A plan is lines of text, one for each part, and a line `end`; then the bytes the parts hold, one
-/// after the other. The lines are `header <size>`, `data <size>`, `fill <count> <byte>`, which holds
-/// none, and `copied <offset> <size> <length>`, which holds the `length` bytes of a file's path.
-/// A symbolic link is followed.
+/// after the other. The lines are `header <size>`, `data <size>`, `fill <count> <byte>`, which
+/// holds none, and `copied <offset> <size> <length>`, which holds the `length` bytes of a file's
+/// path. A symbolic link is followed.
 ///
 /// Cost: in place, the changed pages, each sent to the disk; otherwise a copy of the whole file,
 /// which the system makes, with room for both on the disk.
@@ -252,6 +253,12 @@ fn header_changes(old: &[u8], new: &[u8], start: u64) -> Option<Vec<Change>> {
         keyword(old, slot) == keyword(new, slot) || blank(old, slot) || blank(new, slot)
     });
     if !kept || !changed.iter().all(|&slot| stays(slot)) {
+        return None;
+    }
+    // An `END` that comes earlier, in the place of blank cards, must be there before the old one
+    // goes, which only one page can do.
+    let new_end = (0..end).find(|&slot| keyword(new, slot) == b"END     ");
+    if new_end.is_some_and(|slot| page(slot * CARD) != page(end * CARD)) {
         return None;
     }
     // From the last page to the first, the slots of one page together; those after the old `END`

@@ -18,35 +18,34 @@ pub(super) struct Replacement {
     /// Its path and the one it takes, or `None` when it is written where it stays, and once it has
     /// taken its place.
     places: Option<(PathBuf, PathBuf)>,
+    /// Whether its bytes are copied into the old file when the system does not let it take the
+    /// place.
+    may_copy: bool,
 }
 
 impl Replacement {
-    /// A new file beside the one at `path`, `.<name>.baryon-<process>` in the same directory, since
-    /// a rename is atomic only within one file system. It has the old file's permissions before
-    /// anything is written to it. A symbolic link at `path` is replaced by the file, not followed.
+    /// A new file beside the one at `path`, made by [`beside`] in the same directory, since a
+    /// rename is atomic only within one file system. It has the old file's permissions before
+    /// anything is written to it, and belongs to the user who runs the program. A symbolic link at
+    /// `path` is replaced by the file, not followed.
     ///
     /// # Errors
     ///
     /// Fails as the operating system does.
     fn beside(path: &Path) -> io::Result<Self> {
-        let name = path
-            .file_name()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path names no file"))?;
-        let mut temporary = OsString::from(".");
-        temporary.push(name);
-        temporary.push(format!(".baryon-{}", std::process::id()));
-        let temporary = path.with_file_name(temporary);
         let old = fs::metadata(path).ok();
         let mut options = fs::File::options();
-        options.write(true).create(true).truncate(true);
+        options.write(true);
         if let Some(old) = &old {
             // Made with the old permissions, so nobody else can open it even for a moment; the
             // second step gives back what the process's own mask took away.
             options.mode(old.mode());
         }
+        let (file, temporary) = beside(path, &mut options)?;
         let new = Self {
-            file: options.open(&temporary)?,
+            file,
             places: Some((temporary, path.to_owned())),
+            may_copy: false,
         };
         if let Some(old) = old {
             new.file.set_permissions(old.permissions())?;
@@ -56,9 +55,10 @@ impl Replacement {
 
     /// The file to write what `path` is to hold from now on, whatever it held. A plain file is
     /// replaced, through a symbolic link too. What cannot be replaced is emptied and written to: a
-    /// device, a file with a second hard link, which would be parted from it, one that is read-only,
-    /// which then fails, or one in a folder that lets no file be made. A path that names nothing is
-    /// a new file there.
+    /// device, a file with a second hard link, which would be parted from it, one that is
+    /// read-only, which then fails, one in a folder that lets no file be made, or, once the new
+    /// file is whole, another user's file in a shared folder such as `/tmp`. A path that names
+    /// nothing is a new file there.
     ///
     /// # Errors
     ///
@@ -69,12 +69,17 @@ impl Replacement {
         if plain {
             match Self::beside(&fs::canonicalize(path)?) {
                 Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
-                made => return made,
+                Err(error) => return Err(error),
+                Ok(mut new) => {
+                    new.may_copy = true;
+                    return Ok(new);
+                }
             }
         }
         Ok(Self {
             file: fs::File::create(path)?,
             places: None,
+            may_copy: false,
         })
     }
 
@@ -87,6 +92,7 @@ impl Replacement {
         Ok(Self {
             file: fs::File::create_new(path)?,
             places: None,
+            may_copy: false,
         })
     }
 
@@ -103,10 +109,17 @@ impl Replacement {
     ///
     /// # Errors
     ///
-    /// Fails as the operating system does; the old file is then still there.
+    /// Fails as the operating system does; the old file is then still there, but for the one that
+    /// the bytes are copied into.
     pub(super) fn finish(mut self) -> io::Result<()> {
         if let Some((temporary, path)) = &self.places {
-            fs::rename(temporary, path)?;
+            match fs::rename(temporary, path) {
+                Err(error) if self.may_copy && error.kind() == io::ErrorKind::PermissionDenied => {
+                    // Dropping `self` then removes the new file.
+                    return copy_into(temporary, path);
+                }
+                renamed => renamed?,
+            }
             self.places = None;
         }
         Ok(())
@@ -121,6 +134,21 @@ impl Drop for Replacement {
             let _ = fs::remove_file(temporary);
         }
     }
+}
+
+/// Makes the file at `path`, which is there, hold the bytes of the one at `from`. A failure can
+/// leave a part of them.
+///
+/// It is opened without leave to make it, which Linux refuses for another user's file in a shared
+/// folder.
+///
+/// # Errors
+///
+/// Fails as the operating system does.
+fn copy_into(from: &Path, path: &Path) -> io::Result<()> {
+    let mut from = fs::File::open(from)?;
+    let mut file = fs::File::options().write(true).truncate(true).open(path)?;
+    io::copy(&mut from, &mut file).map(|_| ())
 }
 
 /// Makes what `contents` writes the file at `path` in one step, through [`Replacement::beside`],
@@ -138,6 +166,44 @@ pub(super) fn replace(
     contents(new.file())?;
     new.file().sync_all()?;
     new.finish()
+}
+
+/// The most bytes of the old file's name that the new one's holds. File systems take 255.
+const NAME: usize = 200;
+
+/// Opens, with `options`, a file that is new beside the one at `path`, and gives its path:
+/// `.<name>.baryon-<process>`, with `-1`, `-2` and so on after it while that is taken, by a program
+/// that was killed or by another thread. A long name is cut. A file or link that is there already
+/// is never opened, so nobody who can write to the folder can lead the bytes elsewhere.
+///
+/// # Errors
+///
+/// Fails as the operating system does, and for a path that names no file.
+fn beside(path: &Path, options: &mut fs::OpenOptions) -> io::Result<(fs::File, PathBuf)> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path names no file"))?;
+    let mut start = OsString::from(".");
+    if name.len() <= NAME {
+        start.push(name);
+    } else {
+        let whole = name.to_string_lossy();
+        start.push(&whole[..whole.floor_char_boundary(NAME)]);
+    }
+    start.push(format!(".baryon-{}", std::process::id()));
+    let mut temporary = start.clone();
+    let mut count = 0_u64;
+    loop {
+        let place = path.with_file_name(&temporary);
+        match options.create_new(true).open(&place) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                count += 1;
+                temporary.clone_from(&start);
+                temporary.push(format!("-{count}"));
+            }
+            made => return made.map(|file| (file, place)),
+        }
+    }
 }
 
 /// [`replace`] for `contents` that writes a little at a time, through a buffer of `size` bytes.
@@ -159,7 +225,7 @@ pub(super) fn replace_buffered(
 
 #[cfg(test)]
 mod tests {
-    use super::replace;
+    use super::{copy_into, replace};
     use std::fs;
     use std::io::Write;
     use std::path::PathBuf;
@@ -209,6 +275,41 @@ mod tests {
         let missing = directory.join("missing").join("data.nc");
         assert!(replace(&missing, |file| file.write_all(b"new")).is_err());
         assert_eq!(names(&directory), ["data.nc"]);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The way out when a new file may not take the place of the old one, which the root user of a
+    /// test machine never meets.
+    #[test]
+    fn the_new_bytes_are_copied_into_a_file_that_stays() {
+        let directory = directory("copied");
+        let (new, old) = (directory.join("new"), directory.join("old"));
+        fs::write(&new, b"new").unwrap();
+        assert!(copy_into(&new, &old).is_err());
+        fs::write(&old, b"old bytes, longer than the new").unwrap();
+        copy_into(&new, &old).unwrap();
+        assert_eq!(fs::read(&old).unwrap(), b"new");
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A name as long as the file system takes, in letters of two bytes, is written too, and what
+    /// lies under the new file's name already, here a link to another file, is not touched.
+    #[cfg(unix)]
+    #[test]
+    fn long_names_and_names_that_are_taken_are_written() {
+        let directory = directory("names");
+        let long = format!("a{}.nc", "\u{e9}".repeat(125));
+        assert_eq!(long.len(), 254);
+        fs::write(directory.join(&long), b"old").unwrap();
+        replace(&directory.join(&long), |file| file.write_all(b"new")).unwrap();
+        assert_eq!(fs::read(directory.join(&long)).unwrap(), b"new");
+        fs::remove_file(directory.join(&long)).unwrap();
+        fs::write(directory.join("other"), b"kept").unwrap();
+        let taken = format!(".out.nc.baryon-{}", std::process::id());
+        std::os::unix::fs::symlink("other", directory.join(&taken)).unwrap();
+        replace(&directory.join("out.nc"), |file| file.write_all(b"new")).unwrap();
+        assert_eq!(fs::read(directory.join("other")).unwrap(), b"kept");
+        assert_eq!(names(&directory), [&taken, "other", "out.nc"]);
         fs::remove_dir_all(&directory).unwrap();
     }
 

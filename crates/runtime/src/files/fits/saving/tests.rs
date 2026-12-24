@@ -123,6 +123,35 @@ fn blank_cards_are_taken_in_place() {
     assert!(checked(&kept, &old, 0) > 1);
 }
 
+/// Blank cards that make room before `END` are taken out in place only when the new `END` is in the
+/// page of the old one: else the old one would go before the new one is there.
+#[test]
+fn an_end_that_comes_earlier_stays_in_its_page() {
+    let mut in_place = 0;
+    for blocks in 0..64 {
+        let start = blocks * BLOCK as u64;
+        for (count, room) in [(40, 29), (60, 9), (2, 30), (69, 1)] {
+            let new = header(count, |slot| slot);
+            let mut old = header(count + room, |slot| slot);
+            old[count * CARD..(count + room) * CARD].fill(b' ');
+            let new = [new, vec![b' '; old.len()]].concat()[..old.len()].to_vec();
+            if header_changes(&old, &new, start).is_some() {
+                in_place += 1;
+                checked(&old, &new, start);
+            }
+        }
+        let mut old = header(69, |slot| slot);
+        old[40 * CARD..69 * CARD].fill(b' ');
+        let mut new = header(40, |slot| slot);
+        new.resize(old.len(), b' ');
+        let page = |slot: usize| (start + (slot * CARD) as u64) / PAGE;
+        if page(40) != page(69) {
+            assert_eq!(header_changes(&old, &new, start), None);
+        }
+    }
+    assert!(in_place > 100, "{in_place} of 256");
+}
+
 /// Two headers without data whose lengths changed by as much are not taken for the old ones.
 #[test]
 fn a_header_over_the_next_one_is_no_change_in_place() {
