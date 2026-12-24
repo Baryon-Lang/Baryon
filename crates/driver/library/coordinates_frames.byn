@@ -223,9 +223,9 @@ class FK5(Struct, Copy):
     """AstroPy's `FK5` frame at an equinox: `FK5(equinox="J2025.5")`. Without one, a
     coordinate transformed to it keeps its own equinox, or takes J2000, as in AstroPy."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
 
     def __init__(self, equinox: str | None = None) -> Raises[None, ValueError]:
         """The FK5 frame at the Julian epoch `equinox`, or at the coordinate's own equinox
@@ -233,21 +233,21 @@ class FK5(Struct, Copy):
         parts = (J2000_TT1, J2000_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
 
     def __init__(self, equinox: Time[f64]):
         """The frame at the time `equinox`:
         `FK5(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -256,16 +256,16 @@ class FK5(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("FK5", [equinox_text(self.equinox1, self.equinox2)])
+        return frame_alone("FK5", [equinox_text(self._equinox1, self._equinox2)])
 
 
 class BarycentricMeanEcliptic(Struct, Copy):
     """AstroPy's `BarycentricMeanEcliptic` frame at an equinox. Without one, a coordinate
     transformed to it keeps its own equinox, or takes J2000, as in AstroPy."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
 
     def __init__(self, equinox: str | None = None) -> Raises[None, ValueError]:
         """The barycentric mean ecliptic of the Julian epoch `equinox`, or of the coordinate's
@@ -273,21 +273,21 @@ class BarycentricMeanEcliptic(Struct, Copy):
         parts = (J2000_TT1, J2000_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
 
     def __init__(self, equinox: Time[f64]):
         """The frame at the time `equinox`:
         `BarycentricMeanEcliptic(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -296,7 +296,7 @@ class BarycentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("BarycentricMeanEcliptic", [equinox_text(self.equinox1, self.equinox2)])
+        return frame_alone("BarycentricMeanEcliptic", [equinox_text(self._equinox1, self._equinox2)])
 
 
 class Supergalactic(Struct, Copy):
@@ -317,9 +317,9 @@ class BarycentricTrueEcliptic(Struct, Copy):
     nutation. Without one, a coordinate transformed to it keeps its own equinox, or takes
     J2000, as in AstroPy."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
 
     def __init__(self, equinox: str | None = None) -> Raises[None, ValueError]:
         """The barycentric true ecliptic of the epoch `equinox`, or of the coordinate's own
@@ -327,21 +327,21 @@ class BarycentricTrueEcliptic(Struct, Copy):
         parts = (J2000_TT1, J2000_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
 
     def __init__(self, equinox: Time[f64]):
         """The frame at the time `equinox`:
         `BarycentricTrueEcliptic(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -350,4 +350,4 @@ class BarycentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("BarycentricTrueEcliptic", [equinox_text(self.equinox1, self.equinox2)])
+        return frame_alone("BarycentricTrueEcliptic", [equinox_text(self._equinox1, self._equinox2)])

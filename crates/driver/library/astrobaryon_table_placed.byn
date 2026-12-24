@@ -53,7 +53,7 @@ def _one_time(kind: PositionKind) -> Raises[Time[f64], ValueError]:
     time = Time(first, second, format="jd", scale=words[1], precision=int(words[2]))
     time.jd1 = first
     time.jd2 = second
-    time.format_code = format_code(words[0])
+    time._format_code = format_code(words[0])
     return time
 
 
@@ -73,7 +73,7 @@ def _dated(
     times = Time(first, second, format="jd", scale=words[1], precision=int(words[2]))
     times.jd1 = first.copy()
     times.jd2 = second.copy()
-    times.format_code = format_code(words[0])
+    times._format_code = format_code(words[0])
     return times
 
 
@@ -116,12 +116,12 @@ def positions_made(
             lon * u.deg, lat * u.deg, distance=far, frame=kind.frame, equinox=epoch, obstime=times,
         )
         if kind.equinox != "":
-            placed.equinox1, placed.equinox2 = two_parts(kind.equinox)
+            placed._equinox1, placed._equinox2 = two_parts(kind.equinox)
             if is_dated_more(code):
                 first: Time[f64] | None = None
                 if times is not None and len(times) > 0:
                     first = times.at(0)
-                equinox = (placed.equinox1, placed.equinox2)
+                equinox = (placed._equinox1, placed._equinox2)
                 placed.attributes.dated = made_frame(code, equinox, first)
         along = _part(kind, values, named[2])
         across = _part(kind, values, named[3])
@@ -132,7 +132,7 @@ def positions_made(
             placed.pm_lon_coslat = along
             placed.pm_lat = across
         if away is not None:
-            placed.radial_velocity_km_s = away
+            placed._radial_velocity_km_s = away
         return placed
     except ValueError as error:
         raise ValueError(f"column '{name}': {error.message}")

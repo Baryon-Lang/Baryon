@@ -67,7 +67,7 @@ def _in_gcrs(
     `frame`: `lon` and `lat` in radians and `distance` in `length_unit`'s unit."""
     n = lon.shape[0]
     out = SkyCoord(ra=Array.zeros(n) * u.deg, dec=Array.zeros(n) * u.deg)
-    out.frame_code = GCRS_FRAME
+    out._frame_code = GCRS_FRAME
     out.position = Held(lon.copy(), lat.copy(), 2, distance.copy(), length_unit, False,
                         Array.zeros(n), Array.zeros(n), Array.zeros(n))
     out.obstime = time.copy()

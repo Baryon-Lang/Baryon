@@ -56,9 +56,9 @@ class HeliocentricMeanEcliptic(Struct, Copy):
     """AstroPy's `HeliocentricMeanEcliptic` frame: the ecliptic and mean equinox of an
     equinox, centred on the Sun at `obstime`: `HeliocentricMeanEcliptic(equinox="J2025")`."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the time of observation, `None` for the default
 
     def __init__(
@@ -67,23 +67,23 @@ class HeliocentricMeanEcliptic(Struct, Copy):
         """The frame at the epoch `equinox` and at `obstime`, each the coordinate's own or the
         default when `None`. Raises `ValueError` as `frame_equinox` does."""
         parts = frame_equinox(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
         self.obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `HeliocentricMeanEcliptic(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
         self.obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -92,16 +92,16 @@ class HeliocentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("HeliocentricMeanEcliptic", self.equinox1, self.equinox2, self.obstime)
+        return ecliptic_alone("HeliocentricMeanEcliptic", self._equinox1, self._equinox2, self.obstime)
 
 
 class HeliocentricTrueEcliptic(Struct, Copy):
     """AstroPy's `HeliocentricTrueEcliptic` frame: the true ecliptic and equinox of an
     equinox, nutation included, centred on the Sun at `obstime`."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the time of observation, `None` for the default
 
     def __init__(
@@ -110,23 +110,23 @@ class HeliocentricTrueEcliptic(Struct, Copy):
         """The frame at the epoch `equinox` and at `obstime`, each the coordinate's own or the
         default when `None`. Raises `ValueError` as `frame_equinox` does."""
         parts = frame_equinox(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
         self.obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `HeliocentricTrueEcliptic(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
         self.obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -135,16 +135,16 @@ class HeliocentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("HeliocentricTrueEcliptic", self.equinox1, self.equinox2, self.obstime)
+        return ecliptic_alone("HeliocentricTrueEcliptic", self._equinox1, self._equinox2, self.obstime)
 
 
 class GeocentricMeanEcliptic(Struct, Copy):
     """AstroPy's `GeocentricMeanEcliptic` frame: the ecliptic and mean equinox of an
     equinox, seen from the Earth's centre at `obstime`: the GCRS turned onto it."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the time of observation, `None` for the default
 
     def __init__(
@@ -153,23 +153,23 @@ class GeocentricMeanEcliptic(Struct, Copy):
         """The frame at the epoch `equinox` and at `obstime`, each the coordinate's own or the
         default when `None`. Raises `ValueError` as `frame_equinox` does."""
         parts = frame_equinox(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
         self.obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `GeocentricMeanEcliptic(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
         self.obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -178,16 +178,16 @@ class GeocentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("GeocentricMeanEcliptic", self.equinox1, self.equinox2, self.obstime)
+        return ecliptic_alone("GeocentricMeanEcliptic", self._equinox1, self._equinox2, self.obstime)
 
 
 class GeocentricTrueEcliptic(Struct, Copy):
     """AstroPy's `GeocentricTrueEcliptic` frame: the true ecliptic and equinox of an
     equinox, seen from the Earth's centre at `obstime`."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the time of observation, `None` for the default
 
     def __init__(
@@ -196,23 +196,23 @@ class GeocentricTrueEcliptic(Struct, Copy):
         """The frame at the epoch `equinox` and at `obstime`, each the coordinate's own or the
         default when `None`. Raises `ValueError` as `frame_equinox` does."""
         parts = frame_equinox(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
         self.obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `GeocentricTrueEcliptic(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
         self.obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -221,16 +221,16 @@ class GeocentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return ecliptic_alone("GeocentricTrueEcliptic", self.equinox1, self.equinox2, self.obstime)
+        return ecliptic_alone("GeocentricTrueEcliptic", self._equinox1, self._equinox2, self.obstime)
 
 
 class PrecessedGeocentric(Struct, Copy):
     """AstroPy's `PrecessedGeocentric` frame: the GCRS at `obstime` turned onto the mean
     equator and equinox of an equinox, seen from the Earth's centre."""
 
-    equinox1: f64  # the equinox, a two-part Julian date in TT
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part Julian date in TT
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the time of observation, `None` for the default
 
     def __init__(
@@ -239,23 +239,23 @@ class PrecessedGeocentric(Struct, Copy):
         """The frame at the epoch `equinox` and at `obstime`, each the coordinate's own or the
         default when `None`. Raises `ValueError` as `frame_equinox` does."""
         parts = frame_equinox(equinox)
-        self.equinox1 = parts[0]
-        self.equinox2 = parts[1]
-        self.has_equinox = equinox is not None
+        self._equinox1 = parts[0]
+        self._equinox2 = parts[1]
+        self._has_equinox = equinox is not None
         self.obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
         `PrecessedGeocentric(equinox=Time("J1975"))`."""
-        self.equinox1 = equinox.tt.jd1
-        self.equinox2 = equinox.tt.jd2
-        self.has_equinox = True
+        self._equinox1 = equinox.tt.jd1
+        self._equinox2 = equinox.tt.jd2
+        self._has_equinox = True
         self.obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
-        return equinox_time(self.equinox1, self.equinox2)
+        return equinox_time(self._equinox1, self._equinox2)
 
     @property
     def name(self) -> str:
@@ -265,5 +265,5 @@ class PrecessedGeocentric(Struct, Copy):
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
         return frame_alone("PrecessedGeocentric", [
-            equinox_text(self.equinox1, self.equinox2), obstime_text(self.obstime),
+            equinox_text(self._equinox1, self._equinox2), obstime_text(self.obstime),
         ] + observer_texts())

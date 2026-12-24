@@ -182,9 +182,9 @@ class NewPlace(Struct, Copy):
     """Where a new coordinate is: its frame, the frame's equinox, and its position, the
     longitude wrapped into 0 to 360°, as AstroPy's `SkyCoord` wraps it."""
 
-    frame_code: int  # the frame
-    equinox1: f64  # the equinox, a two-part TT Julian date
-    equinox2: f64
+    _frame_code: int  # the frame
+    _equinox1: f64  # the equinox, a two-part TT Julian date
+    _equinox2: f64
     lon: f64  # the longitude, wrapped, in degrees
     lat: f64  # the latitude, in degrees
 
@@ -280,11 +280,11 @@ def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:
     julian = time.jyear
     besselian = time.byear
     if abs(julian - round(julian, 3)) < 1e-9:
-        time.format_code = JYEAR_STR
+        time._format_code = JYEAR_STR
     elif abs(besselian - round(besselian, 3)) < 1e-9:
-        time.format_code = BYEAR_STR
+        time._format_code = BYEAR_STR
     else:
-        time.format_code = ISO
+        time._format_code = ISO
     return time
 
 
@@ -395,8 +395,8 @@ def place_frame(
     """The dated frame a new coordinate at `where` is in, observed at `obstime` or the default,
     when its frame is one of `coordinates_dated_more`'s; none for any other frame. Raises
     `ValueError` as `gcrs_frame` does."""
-    _not_centred(where.frame_code)
-    return made_frame(where.frame_code, (where.equinox1, where.equinox2), obstime)
+    _not_centred(where._frame_code)
+    return made_frame(where._frame_code, (where._equinox1, where._equinox2), obstime)
 
 
 def many_place_frame(
@@ -404,8 +404,8 @@ def many_place_frame(
 ) -> Raises[DatedFrame | None, ValueError]:
     """`place_frame` for new positions observed at `times`, which must be one time when the
     frame is one of `coordinates_dated_more`'s."""
-    _not_centred(where.frame_code)
-    if not is_dated_more(where.frame_code):
+    _not_centred(where._frame_code)
+    if not is_dated_more(where._frame_code):
         return None
     return place_frame(where, one_time(times))
 
@@ -433,8 +433,8 @@ class Target(Struct, Copy):
     """The equinox, a two-part TT Julian date, and the time of observation a transform gives
     the coordinate in its new frame."""
 
-    equinox1: f64
-    equinox2: f64
+    _equinox1: f64
+    _equinox2: f64
     obstime: Time[f64] | None  # `None` keeps the coordinate's own, or none
 
 
