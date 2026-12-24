@@ -1,0 +1,5 @@
+`kind` argument to radial_velocity_correction must be 'barycentric' or 'heliocentric', but got 'geocentric'
+Must provide a `location` to radial_velocity_correction, either as a SkyCoord frame attribute, as an attribute on the passed in `obstime`, or in the method call.
+Must provide an `obstime` to radial_velocity_correction, either as a SkyCoord frame attribute or in the method call.
+SkyCoord has space motion, and therefore the specified position of the SkyCoord may not be the same as the `obstime` for the radial velocity measurement. This may affect the rv correction at the order of km/s for very high proper motions sources. If you wish to apply space motion of the SkyCoord to correct for this, the `obstime` attribute of the SkyCoord must be set
+SkyCoord contains some velocity information, but not enough to calculate the full space motion of the source, and so this has been ignored for the purposes of calculating the radial velocity correction. This can lead to errors on the order of metres/second.

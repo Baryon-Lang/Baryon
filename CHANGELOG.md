@@ -593,6 +593,29 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `fft(x).real`. The sums have NumPy's bits. `z.real` is a new array, so changing it is an error
   ([Parts of a complex array](docs/reference/array-functions.md#parts-of-a-complex-array),
   roadmap 3.10.14).
+- **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
+  same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
+  with every line that has to change and why (roadmap 4.2.18.20).
+- **A night or a light curve at once**: `get_sun(times)`, `get_body("moon", times, site)` and one
+  star's `transform_to(frame)` in the frame of many times give a position for each
+  ([reference](docs/reference/sky-bodies.md#at-many-times), roadmap 4.2.18.16); many times and many
+  intervals add, subtract, scale and divide by a period; and `light_travel_time` takes many times
+  toward one star and `"heliocentric"`
+  ([reference](docs/reference/astrobaryon-time.md#arithmetic-and-comparisons), roadmap 4.2.18.18).
+- **`angle.to(u.arcsec)`, `interval.to(u.min)` and `distance.to(u.Mpc)`** read an `Angle`, a
+  `TimeDelta` and a `Distance` in any unit, `apart < 1.0 * u.arcsec` compares them, and `angles[mask]`
+  chooses among many ([reference](docs/reference/angles-and-locations.md#reading-in-any-unit), roadmap
+  4.2.18.18).
+- `SkyCoord.to_string("hmsdms", precision=2)`, motions beside angles given as text, and an equinox
+  given as a `Time` ([reference](docs/reference/sky-coordinates.md#reading-a-position), roadmap
+  4.2.18.19).
+- **Proper motions and radial velocities go through a transform** between ICRS, FK5, FK4, Galactic,
+  Supergalactic, the barycentric ecliptics, offset frames and Galactocentric,
+  `star.galactic.pm_l_cosb`, with `v_x`, `v_y` and `v_z` in the last, and many positions have
+  `pm_ra_cosdec`, `pm_dec` and the rest and `radial_velocity` to read. Reading one stopped the
+  program before. `star.radial_velocity_correction(obstime=t, location=site)` gives what the Earth's
+  motion adds to a measured velocity ([reference](docs/reference/sky-velocities.md), roadmap
+  4.2.18.14 and 4.2.18.17).
 
 ### Changed
 
@@ -839,6 +862,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the columns on every core from 100,000 rows up. Ten million rows of four columns sort by floats
   in 0.32 s where they took 0.58 on four cores, and by whole numbers in 0.31 s where they took 0.56
   ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
+- `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
+  does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
 
 ### Fixed
 

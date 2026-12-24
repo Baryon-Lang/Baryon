@@ -4,7 +4,8 @@ way, and the steps between them, rotations and the E-terms of aberration that FK
 takes out, so a transform gives AstroPy's bits.
 
 The fixed frames form a tree in AstroPy's graph: FK5, the two barycentric ecliptics and the
-three local standards of rest hang from ICRS, Galactic and FK4NoETerms from FK5, FK4 from FK4NoETerms and Supergalactic from Galactic.
+three local standards of rest hang from ICRS, Galactic and FK4NoETerms from FK5, FK4 from
+FK4NoETerms and Supergalactic from Galactic.
 A path climbs from the source to the frame both share and comes down to the target, except
 that Galactic and FK4NoETerms meet directly, as AstroPy has an edge between them.
 

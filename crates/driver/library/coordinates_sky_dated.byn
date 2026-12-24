@@ -163,6 +163,15 @@ def first_apparent(frame: ApparentFrames) -> DatedFrame:
             return mean.frame
 
 
+def apparent_count(frame: ApparentFrames) -> int:
+    """How many times `frame` has."""
+    match frame:
+        case TETE() as true:
+            return len(true.obstime)
+        case TEME() as mean:
+            return len(mean.obstime)
+
+
 def many_apparent_to(
     c: SkyCoord[Array[f64, 1]], frame: ApparentFrames, there: DatedFrame,
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:

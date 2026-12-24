@@ -1,0 +1,283 @@
+"""The correction of a measured radial velocity for the motion of the telescope, AstroPy's
+`SkyCoord.radial_velocity_correction` (roadmap 4.2.18.17): what to add to a star's velocity read
+from a spectrum, so that velocities from different nights and places can be compared.
+
+The telescope moves with the Earth around the Sun, up to 30 km/s, and with the Earth's rotation, up
+to 0.5 km/s. The correction for the barycentre is Wright and Eastman (2014)'s, their equation 28,
+good to some cm/s: the Doppler shift of the telescope's motion with its time dilation, the
+gravitational redshift of the Sun, Jupiter, the Moon and the Earth, and, for a star with a distance
+and a velocity, the change of its own motion since its `obstime`. It leaves out the Shapiro
+delay. The heliocentric one is the telescope's motion from the Sun along the line of sight, as
+older catalogs give it.
+
+Internal to the standard library: `SkyCoord` in `coordinates_sky` gives it to users.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+from astrobaryon.time import Time
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris
+from astrobaryon_frames_bodies import body_place_velocity, observer_posvel
+from astrobaryon_frames_dated import site_at
+from coordinates_dated import instant_of
+from coordinates_dated_paths import held_radians, is_direction
+from coordinates_earth import EarthLocation
+from coordinates_light_time import METRES_PER_AU, SPEED_OF_LIGHT
+from coordinates_sky import SkyCoord
+from coordinates_sky_motion import SkyMotion, velocity_vector
+from coordinates_sky_parts import has_rates, held_parsecs
+from erfa import ErfaError, Vec3, pm, s2c
+from math import isnan, sqrt
+
+METRES_PER_PARSEC: Final = 3.085677581491367e16  # AstroPy's parsec
+SECONDS_PER_DAY: Final = 86400.0
+GM_SUN: Final = 1.3271244e20  # m³/s², AstroPy's `constants.GM_sun`
+GM_JUPITER: Final = 1.2668653e17  # AstroPy's `constants.GM_jup`
+GM_MOON: Final = 4904057450458.699  # AstroPy's `constants.G` times the mass it takes for the Moon
+GM_EARTH: Final = 398600400000000.0  # AstroPy's `constants.GM_earth`
+
+
+class Observer(Struct, Copy):
+    """A telescope at one moment, all that a correction needs of it."""
+
+    place: Vec3  # from the barycentre, metres
+    velocity: Vec3  # from the barycentre, or from the Sun, m/s
+    redshift: f64  # the gravitational redshift there as a velocity, m/s
+
+
+class Target(Struct, Copy):
+    """A star as the correction sees it, in ICRS."""
+
+    direction: Vec3  # the unit vector toward it at the time of the correction
+    distance: f64  # its distance in metres, NaN for a direction
+    first: Vec3  # the unit vector toward it at its own `obstime`
+    beta: Vec3  # its velocity over the speed of light, zeros when it has no distance
+
+
+def _place(body: str, tdb: Time[f64], ephemeris: Ephemeris | None) -> Raises[Vec3, ValueError]:
+    """Where `body` is from the barycentre at `tdb`, metres."""
+    try:
+        pv = body_place_velocity(body, tdb.jd1, tdb.jd2, ephemeris)
+    except ErfaError as error:
+        raise ValueError(error.message)
+    unit = METRES_PER_AU if ephemeris is None else 1000.0
+    return Vec3(pv[0, 0], pv[0, 1], pv[0, 2]) * unit
+
+
+def _velocity(body: str, tdb: Time[f64], ephemeris: Ephemeris | None) -> Raises[Vec3, ValueError]:
+    """How fast `body` moves from the barycentre at `tdb`, m/s."""
+    try:
+        pv = body_place_velocity(body, tdb.jd1, tdb.jd2, ephemeris)
+    except ErfaError as error:
+        raise ValueError(error.message)
+    unit = (METRES_PER_AU if ephemeris is None else 1000.0) / SECONDS_PER_DAY
+    return Vec3(pv[1, 0], pv[1, 1], pv[1, 2]) * unit
+
+
+def _redshift(
+    location: EarthLocation, tdb: Time[f64], earth: Vec3, ephemeris: Ephemeris | None,
+) -> Raises[f64, ValueError]:
+    """AstroPy's `EarthLocation.gravitational_redshift` in m/s: about −3, the Sun's most of it."""
+    here = Vec3(location.x.value, location.y.value, location.z.value)
+    out = -GM_EARTH / SPEED_OF_LIGHT / pm(here)
+    out += -GM_MOON / SPEED_OF_LIGHT / pm(_place("moon", tdb, ephemeris) - earth)
+    out += -GM_JUPITER / SPEED_OF_LIGHT / pm(_place("jupiter", tdb, ephemeris) - earth)
+    return out - GM_SUN / SPEED_OF_LIGHT / pm(_place("sun", tdb, ephemeris) - earth)
+
+
+def observer_at(
+    location: EarthLocation, obstime: Time[f64], heliocentric: bool, table: IERS_A,
+    ephemeris: Ephemeris | None,
+) -> Raises[Observer, ValueError | IERSRangeError]:
+    """The telescope at `location` at `obstime`, with UT1 − UTC and polar motion from `table` and
+    the Earth from `ephemeris`. Raises as a frame at that time does."""
+    tdb = obstime.tdb
+    earth = _place("earth", tdb, ephemeris)
+    when = instant_of(obstime, table, ephemeris)
+    try:
+        site = site_at(location.x.value, location.y.value, location.z.value)
+    except ErfaError as error:
+        raise ValueError(error.message)
+    pv = observer_posvel(when, site)
+    place = earth + Vec3(pv[0, 0], pv[0, 1], pv[0, 2])
+    velocity = _velocity("earth", tdb, ephemeris)
+    if heliocentric:
+        velocity = velocity - _velocity("sun", tdb, ephemeris)
+        return Observer(place, velocity + Vec3(pv[1, 0], pv[1, 1], pv[1, 2]), 0.0)
+    velocity = velocity + Vec3(pv[1, 0], pv[1, 1], pv[1, 2])
+    return Observer(place, velocity, _redshift(location, tdb, earth, ephemeris))
+
+
+def _unit(c: SkyCoord[f64]) -> Vec3:
+    """The unit vector toward `c`, in ICRS."""
+    lon, lat = held_radians(c.position)
+    return s2c(lon, lat)
+
+
+def target_at(star: SkyCoord[f64], obstime: Time[f64]) -> Raises[Target, ValueError]:
+    """`star`, in ICRS, as it is at `obstime`: moved there from its own `obstime` when it has one
+    and a proper motion. Raises as `apply_space_motion` does."""
+    moved = star
+    if has_rates(star.pm_lon_coslat, star.pm_lat) and star.obstime is not None:
+        moved = star.apply_space_motion(obstime)
+    distance = held_parsecs(moved.position, moved.position.distance) * METRES_PER_PARSEC
+    beta = Vec3.zeros()
+    if not is_direction(star.position):
+        motion = SkyMotion(_or_zero(star.pm_lon_coslat), _or_zero(star.pm_lat),
+                           _or_zero(star.radial_velocity_km_s))
+        beta = velocity_vector(star.position, motion) * (1000.0 / SPEED_OF_LIGHT)
+    return Target(_unit(moved), distance, _unit(star), beta)
+
+
+def _or_zero(part: f64) -> f64:
+    """A part of a velocity, or 0 for one the star does not have, as AstroPy takes it."""
+    return 0.0 if isnan(part) else part
+
+
+def corrected(target: Target, seen_by: Observer, heliocentric: bool) -> f64:
+    """The correction in m/s for `target` seen by `seen_by`."""
+    toward = target.direction
+    if not isnan(target.distance):
+        toward = toward * target.distance - seen_by.place
+        toward = toward * (1.0 / pm(toward))
+    if heliocentric:
+        return toward.dot(seen_by.velocity)
+    beta = seen_by.velocity * (1.0 / SPEED_OF_LIGHT)
+    gamma = 1.0 / sqrt(1.0 - beta.dot(beta))
+    shift = gamma * (1.0 + beta.dot(toward)) / (1.0 + seen_by.redshift / SPEED_OF_LIGHT)
+    shift *= (1.0 + target.beta.dot(target.first)) / (1.0 + target.beta.dot(toward))
+    return (shift - 1.0) * SPEED_OF_LIGHT
+
+
+def heliocentric_kind(kind: str) -> Raises[bool, ValueError]:
+    """Whether `kind` asks for the heliocentric correction. Raises `ValueError` with AstroPy's
+    message for one that is neither."""
+    if kind == "heliocentric":
+        return True
+    if kind == "barycentric":
+        return False
+    raise ValueError(
+        "`kind` argument to radial_velocity_correction must be 'barycentric' or "
+        + f"'heliocentric', but got '{kind}'"
+    )
+
+
+def _no_place() -> ValueError:
+    """AstroPy's error for a correction with no place to correct from."""
+    return ValueError(
+        "Must provide a `location` to radial_velocity_correction, either as a SkyCoord "
+        + "frame attribute, as an attribute on the passed in `obstime`, or in the method call."
+    )
+
+
+def timed(given: Time[f64] | None, own: Time[f64] | None) -> Raises[Time[f64], ValueError]:
+    """The time to correct at: `given`, or the coordinate's `own`. Raises `ValueError` with
+    AstroPy's message for neither."""
+    if given is not None:
+        return given
+    if own is not None:
+        return own
+    raise ValueError(
+        "Must provide an `obstime` to radial_velocity_correction, either as a SkyCoord frame "
+        + "attribute or in the method call."
+    )
+
+
+def warn_of_motion(star: SkyCoord[f64], given: bool, heliocentric: bool) -> None:
+    """Warns, as AstroPy does, of a star with a velocity but no time it is for, when a time of
+    correction was `given`, and of one whose velocity needs a distance."""
+    speeds = has_rates(star.pm_lon_coslat, star.pm_lat) or not isnan(star.radial_velocity_km_s)
+    if not speeds:
+        return
+    if given and star.obstime is None:
+        warnings.warn(
+            "SkyCoord has space motion, and therefore the specified position of the SkyCoord may "
+            + "not be the same as the `obstime` for the radial velocity measurement. This may "
+            + "affect the rv correction at the order of km/s for very high proper motions sources. "
+            + "If you wish to apply space motion of the SkyCoord to correct for this, the "
+            + "`obstime` attribute of the SkyCoord must be set", AstropyUserWarning,
+        )
+    if not heliocentric and is_direction(star.position):
+        warnings.warn(
+            "SkyCoord contains some velocity information, but not enough to calculate the full "
+            + "space motion of the source, and so this has been ignored for the purposes of "
+            + "calculating the radial velocity correction. This can lead to errors on the order "
+            + "of metres/second.", AstropyUserWarning,
+        )
+
+
+def correction(
+    star: SkyCoord[f64], kind: str, obstime: Time[f64] | None, location: EarthLocation | None,
+) -> Raises[f64, OSError | ValueError | IERSRangeError]:
+    """`SkyCoord.radial_velocity_correction` in m/s for `star`, in ICRS, at one time."""
+    heliocentric = heliocentric_kind(kind)
+    if location is None:
+        raise _no_place()
+    when = timed(obstime, star.obstime)
+    warn_of_motion(star, obstime is not None, heliocentric)
+    seen_by = observer_at(location, when, heliocentric, earth_orientation_table(),
+                          configured_ephemeris())
+    return corrected(target_at(star, when), seen_by, heliocentric)
+
+
+def corrections(
+    star: SkyCoord[f64], kind: str, obstime: Time[Array[f64, 1]], location: EarthLocation | None,
+) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
+    """`correction` at each time of `obstime`, in parallel. Raises the error of the first time that
+    fails."""
+    heliocentric = heliocentric_kind(kind)
+    if location is None:
+        raise _no_place()
+    warn_of_motion(star, True, heliocentric)
+    table = earth_orientation_table()
+    ephemeris = configured_ephemeris()
+    n = obstime.jd1.shape[0]
+    out = Array.zeros(n)
+    failed = Array.zeros(n).astype(i64)
+    for i in prange(n):
+        when = obstime.at(i)
+        try:
+            seen_by = observer_at(location, when, heliocentric, table, ephemeris)
+            out[i] = corrected(target_at(star, when), seen_by, heliocentric)
+        except ValueError:
+            failed[i] = 1
+        except IERSRangeError:
+            failed[i] = 1
+    for i in range(n):
+        if failed[i] == 1:
+            observer_at(location, obstime.at(i), heliocentric, table, ephemeris)
+            target_at(star, obstime.at(i))
+    return out
+
+
+def corrections_toward(
+    stars: SkyCoord[Array[f64, 1]], kind: str, obstime: Time[f64] | None,
+    location: EarthLocation | None,
+) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
+    """`correction` for each of `stars`, in ICRS, at the one time `obstime`, the telescope found
+    once, or each at its own `obstime` when none is given. A warning comes once, for the first star
+    it is about."""
+    heliocentric = heliocentric_kind(kind)
+    if location is None:
+        raise _no_place()
+    table = earth_orientation_table()
+    ephemeris = configured_ephemeris()
+    shared: Observer | None = None
+    if obstime is not None:
+        shared = observer_at(location, obstime, heliocentric, table, ephemeris)
+    n = len(stars)
+    out = Array.zeros(n)
+    for i in range(n):
+        star = stars[i]
+        when = timed(obstime, star.obstime)
+        warn_of_motion(star, obstime is not None, heliocentric)
+        if shared is None:
+            seen_by = observer_at(location, when, heliocentric, table, ephemeris)
+        else:
+            seen_by = shared
+        out[i] = corrected(target_at(star, when), seen_by, heliocentric)
+    return out
