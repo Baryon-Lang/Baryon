@@ -46,7 +46,7 @@ def _position_class(h: HeldMany) -> str:
 
 def _motion_class(c: SkyCoord[Array[f64, 1]]) -> str:
     """AstroPy's class for the motions of `c`, or no text when it has none."""
-    turning = _any_given(c.pm_lon_coslat) or _any_given(c.pm_lat)
+    turning = _any_given(c._pm_lon_coslat) or _any_given(c._pm_lat)
     if _any_given(c._radial_velocity_km_s):
         return "SphericalCosLatDifferential" if turning else "RadialDifferential"
     return "UnitSphericalCosLatDifferential" if turning else ""
@@ -60,17 +60,18 @@ def _same_class(first: str, second: str) -> Raises[None, ValueError]:
 
 def _base(c: SkyCoord[Array[f64, 1]]) -> int:
     """The number of the frame `c` is in, or for an offset frame of the one its origin is in."""
-    offset = c.attributes.offset
+    offset = c._attributes.offset
     return c._frame_code if offset is None else offset.base
 
 
 def _same_axes(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the two are in one kind of frame, at one equinox, place and offset, whatever the
     times of positions that have one each."""
-    if a._frame_code != b._frame_code or not same_offset(a.attributes.offset, b.attributes.offset):
+    turned_alike = same_offset(a._attributes.offset, b._attributes.offset)
+    if a._frame_code != b._frame_code or not turned_alike:
         return False
-    here = a.attributes.dated
-    there = b.attributes.dated
+    here = a._attributes.dated
+    there = b._attributes.dated
     if here is not None and there is not None:
         return same_frame(here, there)
     equal = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
@@ -83,7 +84,7 @@ def _times(c: SkyCoord[Array[f64, 1]]) -> Time[Array[f64, 1]] | None:
     code = _base(c)
     if c.obstime is not None:
         return times_copy(c.obstime)
-    if frame_attributes(code) & OBSTIME == 0 or c.attributes.dated is not None:
+    if frame_attributes(code) & OBSTIME == 0 or c._attributes.dated is not None:
         return None
     if is_fk4(code):
         return times_filled(equinox_time(c._equinox1, c._equinox2), 1)
@@ -139,15 +140,15 @@ def _checked(
         if has & OBSTIME == 0 and not equal_times:
             raise _different("obstime")
         if has & EQUINOX == 0:
-            given = a.attributes.given & EQUINOX
+            given = a._attributes.given & EQUINOX
             same = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
-            if given != b.attributes.given & EQUINOX or (given != 0 and not same):
+            if given != b._attributes.given & EQUINOX or (given != 0 and not same):
                 raise _different("equinox")
-        _attributes_checked(code, a.attributes, b.attributes)
+        _attributes_checked(code, a._attributes, b._attributes)
     if not equal_times or not _same_axes(a, b):
         raise _frames_differ(a, b)
-    _same_class(_position_class(a.position), _position_class(b.position))
-    if a.moved or b.moved:
+    _same_class(_position_class(a._position), _position_class(b._position))
+    if a._moved or b._moved:
         raise ValueError("cannot compare: a transform did not carry a motion through")
     first = _motion_class(a)
     second = _motion_class(b)
@@ -207,9 +208,9 @@ def equal_many(
         return Array.zeros(0, dtype=bool)
     _checked(a, b)
     same = Array.ones(n, dtype=bool)
-    _places_narrowed(same, a.position, b.position)
-    _narrowed(same, a.pm_lon_coslat, b.pm_lon_coslat, 1.0)
-    _narrowed(same, a.pm_lat, b.pm_lat, 1.0)
+    _places_narrowed(same, a._position, b._position)
+    _narrowed(same, a._pm_lon_coslat, b._pm_lon_coslat, 1.0)
+    _narrowed(same, a._pm_lat, b._pm_lat, 1.0)
     _narrowed(same, a._radial_velocity_km_s, b._radial_velocity_km_s, 1.0)
     return same
 

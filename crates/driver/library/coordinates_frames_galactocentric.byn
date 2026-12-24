@@ -27,7 +27,7 @@ class Galactocentric(Struct, Copy):
     plane, and `roll`, an extra turn about the x axis. The Sun's velocity, `galcen_v_sun`,
     waits for velocities in these frames."""
 
-    centre: Centre  # what the program gave, NaN for what it left out
+    _centre: Centre  # what the program gave, NaN for what it left out
 
     def __init__(
         self,
@@ -49,24 +49,24 @@ class Galactocentric(Struct, Copy):
         distance = nan if galcen_distance is None else galcen_distance.value
         height = nan if z_sun is None else z_sun.value
         turn = nan if roll is None else roll.value
-        self.centre = centre_made(ra, dec, distance, height, turn)
+        self._centre = centre_made(ra, dec, distance, height, turn)
 
     @property
     def galcen_distance(self) -> Quantity[u.kpc]:
         """The Sun's distance from the Galactic centre, given or AstroPy's default 8.122 kpc."""
-        given = merged_centre(self.centre)
+        given = merged_centre(self._centre)
         return given.distance * u.kpc
 
     @property
     def z_sun(self) -> Quantity[u.pc]:
         """The Sun's height above the Galactic plane, given or AstroPy's default 20.8 pc."""
-        given = merged_centre(self.centre)
+        given = merged_centre(self._centre)
         return given.z_sun * u.pc
 
     @property
     def roll(self) -> Quantity[u.deg]:
         """The extra roll about the x axis, given or the default 0°."""
-        given = merged_centre(self.centre)
+        given = merged_centre(self._centre)
         return given.roll * u.deg
 
     @property
@@ -76,4 +76,4 @@ class Galactocentric(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return centre_alone(self.centre)
+        return centre_alone(self._centre)
