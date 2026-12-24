@@ -27,6 +27,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `sys.exit` ends its path as `return` does: after `if value is None: sys.exit(1)` the value is not
+  `None`, and after `except OSError: sys.exit(1)` what the `try` gave is there. `sys.exit(message)`
+  writes the message to standard error and ends with status 1
+  ([Exit status](docs/reference/files-and-processes.md#exit-status), roadmap 1.7.135).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

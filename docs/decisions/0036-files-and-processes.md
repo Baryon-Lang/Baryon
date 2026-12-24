@@ -416,3 +416,13 @@ file for it with `newline=""`.
   Python shares the file object instead, which keeps it open for as long as the writer lives.
 
 A program that uses neither compiles as before.
+
+## Amendment, 2026-12-24: `sys.exit` ends its path, and takes a message
+
+- A statement that is a call of `sys.exit` ends its path as `return` does, since the program is
+  over there (part 5). A branch, a handler or a function that ends in it needs no value after it,
+  and what the other paths know holds after it: `if value is None: sys.exit(1)` leaves a value that
+  is not `None`. This only accepts more programs; type checkers for Python read `sys.exit`, which
+  returns `NoReturn`, the same way.
+- `sys.exit(message)` with a `str` writes the message to standard error as a line and ends with
+  status 1, as Python's does. Everyday scripts end this way, and the status was the only type taken.

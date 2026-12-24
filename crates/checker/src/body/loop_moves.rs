@@ -339,6 +339,11 @@ impl<'db> Body<'db> {
                 then(header, || self.block_use(statement, Role::Body, binding))
             }
             SyntaxKind::Match => self.match_use(statement, binding),
+            SyntaxKind::ExpressionStatement
+                if child(Role::Value).is_some_and(|value| self.ends_program(value)) =>
+            {
+                then(self.read_use(statement, binding), || Use::Exits)
+            }
             _ => self.read_use(statement, binding),
         }
     }
