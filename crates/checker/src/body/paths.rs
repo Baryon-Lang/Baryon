@@ -269,8 +269,8 @@ impl<'db> Body<'db> {
 
     /// `os.member(arguments)` for a directory function of `os`: `listdir(path)`, with `.` when
     /// the path is left out, `remove(path)`, `rename(source, destination)`, `mkdir(path)`,
-    /// `makedirs(path, exist_ok=False)` and `getcwd()`. Each can fail with `OSError`. Returns
-    /// `None` for any other member.
+    /// `makedirs(path, exist_ok=False)`, `rmdir(path)` and `getcwd()`. Each can fail with
+    /// `OSError`. Returns `None` for any other member.
     pub(super) fn directory_call(
         &mut self,
         node: NodeId,
@@ -279,6 +279,7 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         let str = Type::new(self.db, TypeKind::Str);
         let nothing = Type::new(self.db, TypeKind::None);
+        let library = self.in_library();
         let (paths, result, example) = match member {
             "listdir" => (
                 0..=1,
@@ -289,6 +290,10 @@ impl<'db> Body<'db> {
             "rename" => (2..=2, nothing, "os.rename(\"out.tmp\", \"out.csv\")"),
             "mkdir" => (1..=1, nothing, "os.mkdir(\"runs\")"),
             "makedirs" => (1..=1, nothing, "os.makedirs(\"runs/2026\", exist_ok=True)"),
+            "rmdir" => (1..=1, nothing, "os.rmdir(\"runs\")"),
+            // What `shutil` is made of, for the standard library alone.
+            "_remove_tree" if library => (1..=1, nothing, ""),
+            "_copy" if library => (3..=3, nothing, ""),
             "getcwd" => (0..=0, str, "os.getcwd()"),
             _ => return None,
         };
@@ -307,8 +312,12 @@ impl<'db> Body<'db> {
         }
         // The paths are checked before `exist_ok=`, as the call computes them first (roadmap
         // 1.9.1143).
-        for &path in &arguments.positional {
-            self.path_like(path);
+        for (position, &path) in arguments.positional.iter().enumerate() {
+            if position == 2 {
+                self.expression(path, Some(self.int_type()));
+            } else {
+                self.path_like(path);
+            }
         }
         for &(_, value) in &arguments.keywords {
             let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));

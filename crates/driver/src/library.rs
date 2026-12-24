@@ -526,6 +526,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "regions_ds9_write",
     "regions_region",
     "sgi_files",
+    "shutil",
     "sort_keys",
     "spatial",
     "spatial_kdtree",

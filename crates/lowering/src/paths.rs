@@ -168,6 +168,9 @@ impl<'db> Builder<'db> {
             ("rename", 2) => PathMethod::Rename,
             ("mkdir", 1) => PathMethod::MakeDirectory,
             ("makedirs", 1 | 2) => PathMethod::MakeDirectories,
+            ("rmdir", 1) => PathMethod::RemoveDirectory,
+            ("_remove_tree", 1) => PathMethod::RemoveTree,
+            ("_copy", 3) => PathMethod::Copy,
             ("getcwd", 0) => PathMethod::CurrentDirectory,
             ("path.getsize", 1) => PathMethod::FileSize,
             _ => return false,
@@ -187,6 +190,11 @@ impl<'db> Builder<'db> {
             (PathMethod::MakeDirectories, [path, exist_ok]) => {
                 let path = self.path_argument(*path);
                 vec![path, Argument::Owned(self.operand(*exist_ok))]
+            }
+            (PathMethod::Copy, [source, destination, what]) => {
+                let source = self.path_argument(*source);
+                let destination = self.path_argument(*destination);
+                vec![source, destination, Argument::Owned(self.operand(*what))]
             }
             _ => arguments
                 .iter()

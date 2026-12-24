@@ -221,7 +221,7 @@ impl<'db> Body<'db> {
             _ => {
                 "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
                  `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, \
-                 `getcwd`, `path` and `ErrorKind` (decision 0036)"
+                 `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"
             }
         };
         self.lowerer.error(node, &message, "not built", Some(built))

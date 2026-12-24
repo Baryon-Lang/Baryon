@@ -122,6 +122,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Whole numbers in `math`**: `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod`, exact
   or a panic past 64 bits ([Whole numbers](docs/reference/array-functions.md#whole-numbers), roadmap
   1.7.122).
+- **`shutil`**: `copy`, `copy2`, `copyfile`, `copytree`, `move` and `rmtree`, and `os.rmdir`
+  ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.7.117).
 - **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
