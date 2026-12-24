@@ -690,15 +690,16 @@ def same(a: f64, b: f64) -> bool:
 def main() -> Raises[None, ValueError]:
     checked, outside = 0, 0
     zenithal = [\"TAN\", \"SIN\", \"ARC\", \"ZEA\", \"STG\", \"TPV\"]
-    others = [\"CAR\", \"CEA\", \"MER\", \"AIT\", \"SFL\", \"PAR\", \"MOL\", \"CYP\", \"PCO\", \"HPX\"]
-    for code in zenithal + others:
+    others = [\"CAR\", \"CEA\", \"MER\", \"AIT\", \"SFL\", \"PAR\"]
+    newer = [\"MOL\", \"CYP\", \"PCO\", \"HPX\"]
+    for code in zenithal + others + newer:
         for case in range(4):
             w = WCS(naxis=2)
             swapped = case % 2 == 1 and code != \"TPV\"
             w.wcs.ctype = [\"RA---\" + code, \"DEC--\" + code]
             lon = [0.0, 150.1, 210.0, -30.0][case]
             lat = [0.0, 2.2, 90.0, -90.0][case]
-            if code in others:
+            if code not in zenithal:
                 lat = 0.0
             w.wcs.crval = Array([lon, lat])
             if swapped:
