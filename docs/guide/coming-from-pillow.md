@@ -205,8 +205,8 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `numpy.asarray(image)` | `image.to_array(u8)`, always height by width by channels |
 | `image.point(lambda v: v * 2)` | `image.point(doubled)`, a function defined with `def` |
 | `image.load()[x, y]`, `image.getpixel((x, y))` | `image.getpixel((x, y))`, a list of numbers, one of grey too |
-| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `ellipse` and [`text`](../reference/image-text.md#writing-on-a-picture) |
-| `ImageDraw` polygons and curves | [`images.paths`](../reference/image-paths.md) |
+| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
+| Smooth edges, curves | [`images.paths`](../reference/image-paths.md) |
 | `ImageFont.truetype(...)`, `ImageFont.load_default(20)` | `Font.truetype(...)` and `Font.default(20.0)`, from [`images.fonts`](../reference/image-text.md) |
 | `draw.textlength(text, font)`, `draw.textbbox((0, 0), text, font)` | `font.getlength(text)`, `font.getbbox(text)` |
 | `fill=255` on a picture in colour | `fill="red"`, or `fill=(255, 0, 0)`: a number alone is for grey |

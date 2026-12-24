@@ -31,6 +31,8 @@ from os import ErrorKind
 from pathlib import Path
 
 from gif_write import GifFrame, gif_file
+from images_arcs import arc_spans, check_angles, check_corners, chord_spans
+from images_arcs import outlined_polygon, pie_spans
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -1365,6 +1367,263 @@ class Image(Struct):
         check_ellipse(xy, width)
         self._draw_box(xy, None, self._ink(outline), width, ellipse_spans)
 
+    def arc(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the part of the outline of the ellipse in `xy` from the angle `start` to `end`, in
+        degrees, where 0 is the right and 90 the bottom, so angles grow clockwise. It is `width`
+        pixels wide, inside the ellipse, and `fill` is its colour as for `line`.
+
+        # Errors
+
+        `ValueError` as for `ellipse`, and for an angle that is not finite.
+        """
+        self._draw_arc(xy, start, end, self._ink("white" if fill is None else fill), width)
+
+    def arc(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: int, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        self._draw_arc(xy, start, end, self._ink(fill), width)
+
+    def arc(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: tuple[int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        self._draw_arc(xy, start, end, self._ink(fill), width)
+
+    def arc(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: tuple[int, int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        self._draw_arc(xy, start, end, self._ink(fill), width)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: str | None = None, outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the part of the ellipse in `xy` between its outline and the straight line that
+        joins the places at the angles `start` and `end`, which are given as for `arc`. `fill`,
+        `outline` and `width` are those of `rectangle`.
+
+        # Errors
+
+        `ValueError` as for `arc`.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_slice(xy, (start, end), inside, rim, width, chord_spans)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: int, outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_slice(xy, (start, end), self._ink(fill), rim, width, chord_spans)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        *, outline: int, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        self._draw_slice(xy, (start, end), None, self._ink(outline), width, chord_spans)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: tuple[int, int, int], outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_slice(xy, (start, end), self._ink(fill), rim, width, chord_spans)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        *, outline: tuple[int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        self._draw_slice(xy, (start, end), None, self._ink(outline), width, chord_spans)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: tuple[int, int, int, int], outline: tuple[int, int, int, int] | None = None,
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_slice(xy, (start, end), self._ink(fill), rim, width, chord_spans)
+
+    def chord(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        *, outline: tuple[int, int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        self._draw_slice(xy, (start, end), None, self._ink(outline), width, chord_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: str | None = None, outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws a slice of a pie: the part of the ellipse in `xy` between the lines from its
+        centre to the places at the angles `start` and `end`, which are given as for `arc`. `fill`,
+        `outline` and `width` are those of `rectangle`.
+
+        # Errors
+
+        `ValueError` as for `arc`.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_slice(xy, (start, end), inside, rim, width, pie_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: int, outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_slice(xy, (start, end), self._ink(fill), rim, width, pie_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        *, outline: int, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        self._draw_slice(xy, (start, end), None, self._ink(outline), width, pie_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: tuple[int, int, int], outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_slice(xy, (start, end), self._ink(fill), rim, width, pie_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        *, outline: tuple[int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        self._draw_slice(xy, (start, end), None, self._ink(outline), width, pie_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        fill: tuple[int, int, int, int], outline: tuple[int, int, int, int] | None = None,
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_slice(xy, (start, end), self._ink(fill), rim, width, pie_spans)
+
+    def pieslice(
+        self: InOut[Self], xy: tuple[int, int, int, int], start: f64, end: f64,
+        *, outline: tuple[int, int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        self._draw_slice(xy, (start, end), None, self._ink(outline), width, pie_spans)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        fill: str | None = None, outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the polygon with the corners `xy`, each a column and a row; the last is joined to
+        the first. `fill`, `outline` and `width` are those of `rectangle`. The edge is not smoothed;
+        `images.paths` has polygons with soft edges.
+
+        # Errors
+
+        `ValueError` as for `line`, and for fewer than two corners.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_polygon(xy, inside, rim, width)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        fill: int, outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_polygon(xy, self._ink(fill), rim, width)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        *, outline: int, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        self._draw_polygon(xy, None, self._ink(outline), width)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        fill: tuple[int, int, int], outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_polygon(xy, self._ink(fill), rim, width)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        *, outline: tuple[int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        self._draw_polygon(xy, None, self._ink(outline), width)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        fill: tuple[int, int, int, int], outline: tuple[int, int, int, int] | None = None,
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_polygon(xy, self._ink(fill), rim, width)
+
+    def polygon(
+        self: InOut[Self], xy: list[tuple[int, int]],
+        *, outline: tuple[int, int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        self._draw_polygon(xy, None, self._ink(outline), width)
+
     def text(
         self: InOut[Self], xy: tuple[int, int], text: str, fill: str | None = None, *,
         anchor: str = "la", spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
@@ -1708,16 +1967,66 @@ class Image(Struct):
         outline: Image | None, width: int,
         spans: Callable[[tuple[int, int, int, int], int | None, tuple[int, int]], list[Span]],
     ) -> None:
-        """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline, in the
-        colours of two pixels that `_ink` made. An outline in the colour of the filling is left out,
-        as Pillow does: a wide one can reach past the box."""
+        """Draws the shape in `box` whose pixels `spans` gives, as `_draw_shape` does."""
         size = (self.height, self.width)
+        self._draw_shape(
+            fill, outline, [] if fill is None else spans(box, None, size),
+            [] if outline is None else spans(box, width, size),
+        )
+
+    def _draw_slice(
+        self: InOut[Self], box: tuple[int, int, int, int], angles: tuple[f64, f64],
+        fill: Image | None, outline: Image | None, width: int,
+        spans: Callable[
+            [tuple[int, int, int, int], tuple[f64, f64], int | None, tuple[int, int]], list[Span]
+        ],
+    ) -> Raises[None, ValueError]:
+        """The same for a part of the ellipse in `box` between two `angles`, once all are
+        checked."""
+        check_ellipse(box, width)
+        check_angles(angles[0], angles[1])
+        size = (self.height, self.width)
+        self._draw_shape(
+            fill, outline, [] if fill is None else spans(box, angles, None, size),
+            [] if outline is None else spans(box, angles, width, size),
+        )
+
+    def _draw_polygon(
+        self: InOut[Self], corners: list[tuple[int, int]], fill: Image | None,
+        outline: Image | None, width: int,
+    ) -> Raises[None, ValueError]:
+        """The same for the polygon with `corners`."""
+        check_corners(corners)
+        for x, y in corners:
+            check_place(x, y, width)
+        size = (self.height, self.width)
+        self._draw_shape(
+            fill, outline, [] if fill is None else outlined_polygon(corners, None, size),
+            [] if outline is None else outlined_polygon(corners, width, size),
+        )
+
+    def _draw_arc(
+        self: InOut[Self], box: tuple[int, int, int, int], start: f64, end: f64, ink: Image,
+        width: int,
+    ) -> Raises[None, ValueError]:
+        """Draws an arc in the colour of `ink`, once its place is checked."""
+        check_ellipse(box, width)
+        check_angles(start, end)
+        self._draw(arc_spans(box, (start, end), width, (self.height, self.width)), ink)
+
+    def _draw_shape(
+        self: InOut[Self], fill: Image | None, outline: Image | None, inside: list[Span],
+        rim: list[Span],
+    ) -> None:
+        """Draws the pixels `inside` a shape and those of its `rim`, in the colours of two pixels
+        that `_ink` made. An outline in the colour of the filling is left out, as Pillow does: a
+        wide one can reach past the box."""
         if fill is not None:
-            self._draw(spans(box, None, size), fill)
+            self._draw(inside, fill)
             if outline is not None and (fill.to_array(f32) == outline.to_array(f32)).all():
                 return
         if outline is not None:
-            self._draw(spans(box, width, size), outline)
+            self._draw(rim, outline)
 
     def _solid_mode(self) -> str:
         """The image's mode, or for `"P"` that of its colours, which it has once it is changed."""

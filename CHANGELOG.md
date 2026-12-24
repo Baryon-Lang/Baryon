@@ -27,6 +27,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `image.arc`, `image.chord`, `image.pieslice` and `image.polygon`, which cover the same pixels as
+  Pillow's `ImageDraw` and take the same colours as `ellipse`. Angles are in degrees, clockwise
+  from the right (roadmap 4.8.62).
 - `from io import BytesIO`: a file in memory, with Python's names. `image.save(memory, format="JPEG")`
   writes a picture to it and `Image.open(memory)` reads one
   ([`io`](docs/reference/python-modules.md#io)).

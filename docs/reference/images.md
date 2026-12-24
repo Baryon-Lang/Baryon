@@ -654,8 +654,8 @@ RGB
 
 ## Drawing
 
-`line`, `rectangle` and `ellipse` draw on the picture itself, changing it, and
-[`text`](image-text.md#writing-on-a-picture) writes on it:
+These draw on the picture itself, changing it, and [`text`](image-text.md#writing-on-a-picture)
+writes on it:
 
 - `image.line(points, fill="white", width=1)` joins the points, each a column and a row, with
   straight lines. Wide lines have square ends, and a sharp corner shows a gap.
@@ -664,6 +664,12 @@ RGB
   `width` pixels wide. With neither, the border is white.
 - `image.ellipse(box, fill, outline, width)` draws the ellipse that touches the four edges, a
   circle when the box is square. It is at most 46340 pixels wide and high.
+- `image.arc(box, start, end, fill, width)` draws a part of the outline of that ellipse, from one
+  angle to the other. Angles are in degrees and grow clockwise: 0 is the right, 90 the bottom.
+- `image.pieslice(box, start, end, fill, outline, width)` draws a slice of a pie, from the centre
+  to the outline between two angles, and `image.chord` what a straight line cuts off between them.
+- `image.polygon(points, fill, outline, width)` joins the last point to the first. A wide outline
+  lies inside the shape. For smooth edges and curves draw a [`Path`](image-paths.md).
 
 A colour is best written as text: one of the 148 CSS names, `"#f80"`, `"#ff8800"`, `"rgb(255, 136,
 0)"`, or with alpha `"#ff880080"` or `"rgba(255, 136, 0, 128)"`. It is changed to the mode of the
@@ -680,7 +686,7 @@ numbers, or one out of range, raises `ValueError`, and so does any number on a f
 same.
 
 What falls outside the picture is left out. A colour that cannot be read, a box with its edges the
-wrong way round or a negative width raises `ValueError`, and the picture stays as it was.
+wrong way round, an angle that is not finite, a polygon of one point or a negative width raises `ValueError`, and the picture stays as it was.
 
 `image.offset(xoffset, yoffset)` gives the picture moved to the right and down, or the other way
 when negative. What leaves on one side comes back on the opposite one, which shows whether a
@@ -708,6 +714,32 @@ It prints:
 ```text
 [64 64 64] [255 165   0] [  0   0 128] [255 255 255]
 [255 255 255]
+```
+
+A pie chart is a slice for each share, each starting where the last one ended:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    shares = [50.0, 30.0, 20.0]
+    colors = ["#4c72b0", "#dd8452", "#55a868"]
+    chart = Image.new("RGB", (240, 240), "white")
+    start = -90.0  # the top
+    for share, color in zip(shares, colors):
+        end = start + 360.0 * share / 100.0
+        chart.pieslice((20, 20, 220, 220), start, end, fill=color, outline="white", width=2)
+        start = end
+    chart.polygon([(120, 4), (128, 16), (112, 16)], fill="black")
+    chart.save("pie.png")
+    print(chart.getpixel((170, 120)), chart.getpixel((90, 180)), chart.getpixel((80, 80)))
+```
+
+It prints:
+
+```text
+[76, 114, 176] [221, 132, 82] [85, 168, 104]
 ```
 
 ## Saving
@@ -916,8 +948,8 @@ each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
 cropped and pasted in 619 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
-ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
-which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
+ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses
+and 818 arcs, chords, slices of a pie and polygons, which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
 gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
 specifications, open as the pictures they were made from. `getchannel` and `putalpha` are compared

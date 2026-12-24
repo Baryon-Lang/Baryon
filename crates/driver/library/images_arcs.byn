@@ -1,0 +1,252 @@
+"""Internal file of `images` (roadmap 4.8.62): which pixels an arc, a chord, a slice of a pie and a
+polygon cover. A program cannot import this file.
+
+The first three are an ellipse cut by straight lines. The rules are those of Pillow's `Draw.c`: the
+ellipse is a list of level pieces, on a grid of half pixels centred on it, and each piece is cut by
+the lines that bound the shape. `images_shapes` says what a span is, and
+`THIRD-PARTY-NOTICES.md` has Pillow's license.
+"""
+
+from math import cos, floor, fmod, isfinite, pi, sin, sqrt
+
+from images_shapes import Span, add_span, ellipse_spans, polygon_spans, ring, thin_line, wide_line
+
+
+class Side(Struct, Copy):
+    """The half of the plane where `across * x + down * y + rest` is not below 0, on the grid of
+    half pixels with the ellipse's centre at 0."""
+
+    across: f64
+    down: f64
+    rest: f64
+
+    def cut(self, piece: Span) -> Span:
+        """The part of the level `piece`, a row and its two ends, that lies in this half, with ends
+        the wrong way round when there is none."""
+        row, first, last = piece
+        level = self.down * float(row) + self.rest
+        if abs(self.across) < 1e-9:
+            return (row, 1, 0) if level < -1e-9 else piece
+        crossing = -level / self.across
+        start, stop = first, last
+        if self.across * float(first) + self.down * float(row) + self.rest < 1e-9:
+            start = _rounded(max(float(first), crossing))
+        if self.across * float(last) + self.down * float(row) + self.rest < 1e-9:
+            stop = _rounded(min(float(last), crossing))
+        return (row, start, stop)
+
+
+# A shape's bounds: pixels belong to it that lie in every half of at least one of the lists.
+Region = list[list[Side]]
+
+
+def arc_spans(
+    box: tuple[int, int, int, int], angles: tuple[f64, f64], width: int, size: tuple[int, int]
+) -> list[Span]:
+    """The pixels of a piece `width` pixels wide of the outline of the ellipse in `box`, from the
+    first of `angles` to the second, in a picture of `size`, its height and width. Angles are in
+    degrees, clockwise from the right, and the ends are cut straight across the outline."""
+    start, end = _turned(angles)
+    if start == end:
+        return []
+    if end == start + 360.0:
+        return ellipse_spans(box, width, size)
+    a, b = box[2] - box[0], box[3] - box[1]
+    if a >= b:
+        return _cut_ring(box, width, _between((a, b), (start, end)), size)
+    # The rule for the ends is made for a wide ellipse, so a high one is mirrored.
+    mirrored = _turned((_single(90.0 - end), _single(90.0 - start)))
+    region: Region = []
+    for sides in _between((b, a), mirrored):
+        region.append([Side(side.down, side.across, side.rest) for side in sides])
+    return _cut_ring(box, width, region, size)
+
+
+def chord_spans(
+    box: tuple[int, int, int, int], angles: tuple[f64, f64], width: int | None,
+    size: tuple[int, int],
+) -> list[Span]:
+    """The pixels of the part of the ellipse in `box` between its outline and the straight line that
+    joins the places at `angles`: the whole of it, or an outline `width` pixels wide."""
+    start, end = _turned(angles)
+    if start == end:
+        return []
+    if end == start + 360.0:
+        return ellipse_spans(box, width, size)
+    a, b = float(box[2] - box[0]), float(box[3] - box[1])
+    x0, y0 = a * _cosine(start), b * _sine(start)
+    x1, y1 = a * _cosine(end), b * _sine(end)
+    across, down = y1 - y0, x0 - x1
+    rest = -(across * x0 + down * y0)
+    whole = box[2] - box[0] + box[3] - box[1] + 1
+    region = [[Side(across, down, rest)]]
+    if width is None:
+        return _cut_ring(box, whole, region, size)
+    if width < 1:
+        return []
+    thick = 2.0 * float(width) * sqrt(across * across + down * down)
+    line = [[Side(across, down, rest), Side(-across, -down, thick - rest)]]
+    return _cut_ring(box, whole, line, size) + _cut_ring(box, width, region, size)
+
+
+def pie_spans(
+    box: tuple[int, int, int, int], angles: tuple[f64, f64], width: int | None,
+    size: tuple[int, int],
+) -> list[Span]:
+    """The pixels of the slice of the ellipse in `box` between the two straight lines from its
+    centre to the places at `angles`: the whole of it, or an outline `width` pixels wide."""
+    start, end = _turned(angles)
+    if start == end:
+        return []
+    if end == start + 360.0:
+        return ellipse_spans(box, width, size)
+    left, top, right, bottom = box
+    a, b = float(right - left), float(bottom - top)
+    x0, y0 = a * _cosine(start), b * _sine(start)
+    x1, y1 = a * _cosine(end), b * _sine(end)
+    first, second = Side(-y0, x0, 0.0), Side(y1, -x1, 0.0)
+    region: Region = [[first], [second]]
+    if _single(end - start) < 90.0:
+        # The third side keeps a thin slice from going on behind the centre.
+        region = [[first, second, Side((x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.0)]]
+    elif _single(end - start) < 180.0:
+        region = [[first, second]]
+    if width is None:
+        return _cut_ring(box, right - left + bottom - top, region, size)
+    if width < 1:
+        return []
+    whole = right - left + bottom - top + 1
+    spans = _cut_ring(box, whole, _spoke((x0, y0), width), size)
+    spans += _cut_ring(box, whole, _spoke((x1, y1), width), size)
+    x = _rounded(float(left + right - width) / 2.0)
+    y = _rounded(float(top + bottom - width) / 2.0)
+    spans += ellipse_spans((x, y, x + width - 1, y + width - 1), None, size)
+    return spans + _cut_ring(box, width, region, size)
+
+
+def outlined_polygon(
+    points: list[tuple[int, int]], width: int | None, size: tuple[int, int]
+) -> list[Span]:
+    """The pixels of the polygon with the corners `points`: the whole of it, or an outline `width`
+    pixels wide, which lies inside it."""
+    if width is None:
+        return polygon_spans(points, size)
+    spans: list[Span] = []
+    if width < 1:
+        return spans
+    for i in range(len(points)):
+        start, end = points[i], points[(i + 1) % len(points)]
+        if width == 1:
+            thin_line(spans, start, end, size)
+        else:
+            wide_line(spans, start, end, 2 * width - 1, size)
+    if width == 1:
+        return spans
+    within: Array[bool, 2] = Array.zeros(size, bool)
+    for row, first, last in polygon_spans(points, size):
+        within[row, first : last + 1] = True
+    kept: list[Span] = []
+    for row, first, last in spans:
+        begin = first
+        for column in range(first, last + 2):
+            if column > last or not within[row, column]:
+                if column > begin:
+                    kept.append((row, begin, column - 1))
+                begin = column + 1
+    return kept
+
+
+def check_angles(start: f64, end: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless both angles are numbers that single precision can hold."""
+    if not isfinite(_single(start)) or not isfinite(_single(end)):
+        raise ValueError("an angle must be finite")
+
+
+def check_corners(points: list[tuple[int, int]]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a polygon of fewer than two corners."""
+    if len(points) < 2:
+        raise ValueError("coordinate list must contain at least 2 coordinates")
+
+
+def _cut_ring(
+    box: tuple[int, int, int, int], width: int, region: Region, size: tuple[int, int]
+) -> list[Span]:
+    """The pixels of `region` that lie in the outline `width` pixels wide of the ellipse in
+    `box`."""
+    left, top, right, bottom = box
+    a, b = right - left, bottom - top
+    spans: list[Span] = []
+    for piece in ring(a, b, width):
+        for sides in region:
+            row, first, last = piece
+            for side in sides:
+                _, start, stop = side.cut(piece)
+                first, last = max(first, start), min(last, stop)
+            if first <= last:
+                add_span(
+                    spans, size, top + (row + b) // 2, left + (first + a) // 2,
+                    left + (last + a) // 2,
+                )
+    return spans
+
+
+def _between(sides: tuple[int, int], angles: tuple[f64, f64]) -> Region:
+    """The part of the plane between the lines that cross the outline of an ellipse squarely at
+    `angles`. Its `sides` are its width and its height, the width at least as long."""
+    a, b = float(sides[0]), float(sides[1])
+    start, end = angles
+    bulge = a * a - b * b
+    first = Side(-a * _sine(start), b * _cosine(start), bulge * sin(start * pi / 90.0) / 2.0)
+    second = Side(a * _sine(end), -b * _cosine(end), -bulge * sin(end * pi / 90.0) / 2.0)
+    short = _single(end - start) < 180.0
+    if fmod(start, 180.0) == 0.0 or fmod(end, 180.0) == 0.0:
+        return [[first, second]] if short else [[first], [second]]
+    if (floor(start / 180.0) + floor(end / 180.0)) % 2 == 1:
+        # The two ends are in different halves, upper and lower, and each line counts in its own.
+        return [[_half(floor(start / 180.0)), first], [_half(floor(end / 180.0)), second]]
+    half = _half(0 if end < 180.0 or end > 540.0 else 1)
+    return [[first, second, half]] if short else [[first], [second], [half]]
+
+
+def _half(turns: int) -> Side:
+    """The lower half of the plane, where angles from 0 to 180 are, or the upper one, for an angle
+    of so many half `turns`."""
+    return Side(0.0, 1.0 if turns % 2 == 0 else -1.0, 0.0)
+
+
+def _spoke(end: tuple[f64, f64], width: int) -> Region:
+    """A band `width` pixels wide from the centre through `end`."""
+    x, y = end
+    half = float(width) * sqrt(x * x + y * y)
+    return [[Side(-y, x, half), Side(y, -x, half), Side(x, y, 0.0)]]
+
+
+def _turned(angles: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The same `angles` with the first from 0 to 360 and the second at most a whole turn further,
+    in single precision at each step, as Pillow has them."""
+    start, end = _single(angles[0]), _single(angles[1])
+    if _single(end - start) >= 360.0:
+        return (0.0, 360.0)
+    start = _single(fmod(360.0 - fmod(-start, 360.0) if start < 0.0 else start, 360.0))
+    way = 360.0 - fmod(_single(start - end), 360.0) if end < start else _single(end - start)
+    return (start, _single(start + fmod(way, 360.0)))
+
+
+def _single(value: f64) -> f64:
+    """`value` as a number of single precision."""
+    return f64(f32(value))
+
+
+def _sine(angle: f64) -> f64:
+    """The sine of an `angle` in degrees."""
+    return sin(angle * pi / 180.0)
+
+
+def _cosine(angle: f64) -> f64:
+    """The cosine of an `angle` in degrees."""
+    return cos(angle * pi / 180.0)
+
+
+def _rounded(value: f64) -> int:
+    """The nearest whole number, a half going away from 0."""
+    return floor(value + 0.5) if value >= 0.0 else -floor(-value + 0.5)

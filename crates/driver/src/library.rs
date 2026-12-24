@@ -381,6 +381,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_analysis_thresholds",
     "images_analysis_warps",
     "images_analysis_wavelets",
+    "images_arcs",
     "images_areas",
     "images_blend",
     "images_blur",

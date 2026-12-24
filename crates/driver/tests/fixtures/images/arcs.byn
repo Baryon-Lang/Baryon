@@ -1,0 +1,129 @@
+"""Draws every arc, chord, slice of a pie and polygon of `arcs.txt`, which `record_arcs.py` made with
+Pillow, and compares the pixels each covers; then the colours and the errors.
+"""
+
+from math import inf, nan
+from zlib import crc32
+
+from images import Image
+
+
+def black(mode: str, width: int = 61, height: int = 47) -> Raises[Image, ValueError]:
+    """A black picture of `mode`, opaque when it has alpha."""
+    pixels: Array[u8, 2] = Array.zeros((height, width), u8)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def drawn(
+    kind: str, width: int, start: f64, end: f64, numbers: list[int]
+) -> Raises[Image, ValueError]:
+    """The shape in white on a black picture. A `width` of 0 fills it."""
+    image = black("L")
+    if kind == "polygon":
+        corners: list[tuple[int, int]] = []
+        for i in range(0, len(numbers), 2):
+            corners.append((numbers[i], numbers[i + 1]))
+        if width == 0:
+            image.polygon(corners, fill="white")
+        else:
+            image.polygon(corners, width=width)
+        return image
+    box = (numbers[0], numbers[1], numbers[2], numbers[3])
+    if kind == "arc":
+        image.arc(box, start, end, width=width)
+    elif kind == "chord" and width == 0:
+        image.chord(box, start, end, 255)
+    elif kind == "chord":
+        image.chord(box, start, end, outline=255, width=width)
+    elif width == 0:
+        image.pieslice(box, start, end, fill="white")
+    else:
+        image.pieslice(box, start, end, width=width)
+    return image
+
+
+def shapes() -> Raises[None, OSError | ValueError]:
+    """Checks every shape of the list."""
+    same = 0
+    with open("arcs.txt") as file:
+        for line in file:
+            words = line.split()
+            numbers: list[int] = []
+            for i in range(4, len(words) - 2):
+                numbers.append(int(words[i]))
+            image = drawn(words[0], int(words[1]), float(words[2]), float(words[3]), numbers)
+            if crc32(image.to_array(u8).tobytes()) == int(words[len(words) - 1]):
+                same += 1
+            else:
+                print("differs:", line.strip())
+    print(f"{same} shapes cover Pillow's pixels")
+
+
+def colors() -> Raises[None, ValueError]:
+    """Prints the middle, the rim and the corner of shapes in each kind of colour."""
+    grey, plain, clear = black("L", 21, 21), black("RGB", 21, 21), black("RGBA", 21, 21)
+    box = (0, 0, 20, 20)
+    corners = [(0, 0), (20, 0), (20, 20), (0, 20)]
+    grey.pieslice(box, 0, 90, 9, 200)
+    print(grey.getpixel((12, 12)), grey.getpixel((10, 12)), grey.getpixel((0, 0)))
+    grey.arc(box, 180.0, 270.0, 77, 2)
+    grey.polygon(corners[:3], outline=5)
+    print(grey.getpixel((0, 9)), grey.getpixel((10, 10)))
+    plain.chord(box, 0, 180, (1, 2, 3), (4, 5, 6), 2)
+    print(plain.getpixel((10, 15)), plain.getpixel((10, 11)), plain.getpixel((10, 5)))
+    plain.arc(box, 180, 360, (7, 8, 9))
+    plain.polygon(corners, outline=(9, 9, 9), width=3)
+    print(plain.getpixel((10, 0)), plain.getpixel((2, 10)), plain.getpixel((10, 6)))
+    clear.polygon(corners, (1, 2, 3, 4), (5, 6, 7, 8))
+    clear.pieslice(box, 90, 180, outline=(9, 9, 9, 9), width=1)
+    print(clear.getpixel((15, 5)), clear.getpixel((20, 5)), clear.getpixel((5, 10)))
+    clear.arc(box, 0, 360, (0, 1, 0, 1))
+    clear.chord(box, 45, 135, fill="red", outline="#f00", width=9)
+    print(clear.getpixel((10, 0)), clear.getpixel((10, 18)), clear.getpixel((10, 13)))
+
+
+def errors() -> Raises[None, ValueError]:
+    """Prints what each wrong call raises, and checks that the picture is as it was."""
+    image = black("L")
+    box = (0, 0, 9, 9)
+    for angle in [nan, inf, 1e39]:
+        try:
+            image.arc(box, 0, angle)
+        except ValueError as error:
+            print(error.message)
+    try:
+        image.pieslice(box, 0, 90, "white", "nocolor")
+    except ValueError as error:
+        print(error.message)
+    try:
+        image.chord((5, 0, 4, 9), 0, 90)
+    except ValueError as error:
+        print(error.message)
+    try:
+        image.arc((0, 0, 50000, 9), 0, 90)
+    except ValueError as error:
+        print(error.message)
+    try:
+        image.polygon([(1, 1)])
+    except ValueError as error:
+        print(error.message)
+    try:
+        image.polygon([(1, 1), (2147483648, 1)])
+    except ValueError as error:
+        print(error.message)
+    try:
+        image.polygon([(1, 1), (5, 1), (5, 5)], (1, 2, 3))
+    except ValueError as error:
+        print(error.message)
+    image.polygon([(1, 1), (5, 1), (5, 5)], width=0)
+    image.arc(box, 0, 90, width=0)
+    image.pieslice(box, 0, 90, outline="white", width=0)
+    image.chord(box, 0, 90, outline="white", width=0)
+    print(image.to_array(u8).sum())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Runs each part."""
+    shapes()
+    colors()
+    errors()

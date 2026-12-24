@@ -81,12 +81,12 @@ def line_spans(
         return spans
     for i in range(len(points) - 1):
         if width == 1:
-            _thin_line(spans, points[i], points[i + 1], size)
+            thin_line(spans, points[i], points[i + 1], size)
         else:
-            _wide_line(spans, points[i], points[i + 1], width, size)
+            wide_line(spans, points[i], points[i + 1], width, size)
     if width == 1 and len(points) > 1:
         x, y = points[len(points) - 1]
-        _add(spans, size, y, x, x)
+        add_span(spans, size, y, x, x)
     return spans
 
 
@@ -100,13 +100,13 @@ def rectangle_spans(
     spans: list[Span] = []
     if width is None:
         for row in range(max(top, 0), min(bottom, size[0] - 1) + 1):
-            _add(spans, size, row, left, right)
+            add_span(spans, size, row, left, right)
         return spans
     for i in range(width):
-        _add(spans, size, top + i, left, right)
-        _add(spans, size, bottom - i, left, right)
-        _thin_line(spans, (right - i, top + width), (right - i, bottom - width + 1), size)
-        _thin_line(spans, (left + i, top + width), (left + i, bottom - width + 1), size)
+        add_span(spans, size, top + i, left, right)
+        add_span(spans, size, bottom - i, left, right)
+        thin_line(spans, (right - i, top + width), (right - i, bottom - width + 1), size)
+        thin_line(spans, (left + i, top + width), (left + i, bottom - width + 1), size)
     return spans
 
 
@@ -124,13 +124,28 @@ def ellipse_spans(
     left, top, right, bottom = box
     a = right - left
     b = bottom - top
-    assert a <= LONGEST and b <= LONGEST, "an ellipse is at most 46340 pixels wide and high"
     spans: list[Span] = []
-    thick = a + b if width is None else width
-    if a < 0 or b < 0 or thick < 1:
-        return spans
+    for row, first, last in ring(a, b, a + b if width is None else width):
+        add_span(spans, size, top + (row + b) // 2, left + (a + first) // 2, left + (a + last) // 2)
+    return spans
+
+
+def ring(a: int, b: int, width: int) -> list[Span]:
+    """The outline `width` pixels wide inside an ellipse, or the whole of one where it is wide
+    enough, as level pieces on a grid of half pixels centred on it. The ellipse has `a + 1` columns
+    and `b + 1` rows, and is empty when either is less than 0. The pieces of the row at height 0 are
+    there twice.
+
+    # Panics
+
+    When `a` or `b` is more than `LONGEST`.
+    """
+    assert a <= LONGEST and b <= LONGEST, "an ellipse is at most 46340 pixels wide and high"
+    pieces: list[Span] = []
+    if a < 0 or b < 0 or width < 1:
+        return pieces
     outer = _quarter(a, b)
-    inner = _quarter(a - 2 * (thick - 1), b - 2 * (thick - 1))
+    inner = _quarter(a - 2 * (width - 1), b - 2 * (width - 1))
     middle = a % 2  # the first column right of the centre, or the centre itself
     first = middle
     start = outer.next()
@@ -146,10 +161,12 @@ def ellipse_spans(
             hole = inner.next()
         first = middle if hole is None else hole[0]
         for row in [y, -y]:
-            place = top + (row + b) // 2
-            _add(spans, size, place, left + (a - last) // 2, left + (a - near) // 2)
-            _add(spans, size, place, left + (a + near) // 2, left + (a + last) // 2)
-    return spans
+            pieces.append((row, -last, -near))
+            # The centre is in the piece on the left, so one from it starts a pixel further.
+            begin = 2 if near == 0 else near
+            if begin <= last:
+                pieces.append((row, begin, last))
+    return pieces
 
 
 def check_place(x: int, y: int, width: int) -> Raises[None, ValueError]:
@@ -187,7 +204,9 @@ def paint[T: Number](samples: InOut[Array[T, 3]], spans: list[Span], color: Arra
                 samples[row, column, channel] = color[channel]
 
 
-def _add(spans: InOut[list[Span]], size: tuple[int, int], row: int, first: int, last: int) -> None:
+def add_span(
+    spans: InOut[list[Span]], size: tuple[int, int], row: int, first: int, last: int
+) -> None:
     """Adds the part of a span that lies inside a picture of `size`, when there is one."""
     height, width = size
     left = max(first, 0)
@@ -196,7 +215,7 @@ def _add(spans: InOut[list[Span]], size: tuple[int, int], row: int, first: int, 
         spans.append((row, left, right))
 
 
-def _thin_line(
+def thin_line(
     spans: InOut[list[Span]], start: tuple[int, int], end: tuple[int, int], size: tuple[int, int]
 ) -> None:
     """Adds a line one pixel wide from `start` up to `end`, which it leaves out, by Bresenham's
@@ -208,14 +227,14 @@ def _thin_line(
     down = 1 if end[1] >= y else -1
     if high == 0:
         if wide > 0:
-            _add(spans, size, y, min(x, end[0] + 1), max(x, end[0] - 1))
+            add_span(spans, size, y, min(x, end[0] + 1), max(x, end[0] - 1))
         return
     level = wide > high
     long = max(wide, high)
     short = min(wide, high)
     error = 2 * short - long
     for _ in range(long):
-        _add(spans, size, y, x, x)
+        add_span(spans, size, y, x, x)
         if error >= 0:
             if level:
                 y += down
@@ -229,7 +248,7 @@ def _thin_line(
             y += down
 
 
-def _wide_line(
+def wide_line(
     spans: InOut[list[Span]], start: tuple[int, int], end: tuple[int, int], width: int,
     size: tuple[int, int],
 ) -> None:
@@ -241,7 +260,7 @@ def _wide_line(
     wide = x1 - x0
     high = y1 - y0
     if wide == 0 and high == 0:
-        _add(spans, size, y0, x0, x0)
+        add_span(spans, size, y0, x0, x0)
         return
     length = hypot(f64(wide), f64(high))
     half = f64(width - 1) / 2.0
@@ -257,14 +276,13 @@ def _wide_line(
         (x1 + right, y1 - above),
         (x0 + right, y0 - above),
     ]
-    _polygon(spans, corners, size)
+    spans += polygon_spans(corners, size)
 
 
-def _polygon(
-    spans: InOut[list[Span]], corners: list[tuple[int, int]], size: tuple[int, int]
-) -> None:
-    """Adds the polygon with `corners`, its outline included, a row at a time between the places
-    where the edges cross it."""
+def polygon_spans(corners: list[tuple[int, int]], size: tuple[int, int]) -> list[Span]:
+    """The pixels of the polygon with `corners`, its outline included, in a picture of `size`, its
+    height and width: in each row, those between the places where the edges cross it."""
+    spans: list[Span] = []
     edges: list[Edge] = []
     top = size[0] - 1
     bottom = 0
@@ -273,7 +291,7 @@ def _polygon(
         top = min(top, edge.top)
         bottom = max(bottom, edge.bottom)
         if edge.top == edge.bottom:
-            _add(spans, size, edge.top, edge.left, edge.right)
+            add_span(spans, size, edge.top, edge.left, edge.right)
         else:
             edges.append(edge)
     # Pillow scans one row past the picture's last, which decides nothing inside it.
@@ -292,7 +310,8 @@ def _polygon(
             crossings.append(place)
         crossings = sorted(crossings)
         for i in range(1, len(crossings), 2):
-            _add(spans, size, row, _span_start(crossings[i - 1]), _span_end(crossings[i]))
+            add_span(spans, size, row, _span_start(crossings[i - 1]), _span_end(crossings[i]))
+    return spans
 
 
 def _corner(edges: list[Edge], i: int, row: int, place: f32) -> f32:
