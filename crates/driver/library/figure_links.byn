@@ -1,0 +1,121 @@
+"""The `figure_links` library file: axes of a figure that share a range, and rows and columns of
+different sizes, as matplotlib's `subplots(sharex=True, height_ratios=...)` makes them (decision
+0046).
+
+It is internal to the standard library: `figure` imports it, and a program cannot, so a program's
+own `figure_links.byn` is never hidden by it.
+
+A figure whose axes have nothing to do with each other is `Apart`, and any other `Linked`. Each is a
+struct of its own, and not a flag, for the sake of programs that share nothing: the compiler leaves
+out the arm of a `match` for a struct that nothing makes, and all it calls.
+"""
+
+from axes_draw import copied_ticks, joint_range
+from byplot import Axes
+from math import inf
+
+
+class Apart(Struct):
+    """The layout of a figure whose axes each have their own range and are all the same size."""
+
+
+class Linked(Struct):
+    """The layout of a figure whose axes share an axis, or differ in size. Make one with
+    `make_linked`."""
+
+    sharex: bool  # whether all show one x range, numbered under the bottom row
+    sharey: bool  # whether all show one y range, numbered beside the left column
+    heights: list[f64]  # each row's height, in units of their mean
+    widths: list[f64]  # each column's width, in units of their mean
+
+    def resized(
+        self: Self, cell: tuple[f64, f64, f64, f64], place: tuple[int, int], grid: tuple[int, int]
+    ) -> tuple[f64, f64, f64, f64]:
+        """The `cell` at the row and column `place` of a `grid` of cells of one size, moved and
+        resized for the ratios, as matplotlib's `GridSpec.get_grid_positions` does: the gaps keep
+        their size, and the room the cells share is dealt out by the ratios."""
+        left, top, right, bottom = cell
+        row, column = place
+        width = right - left
+        height = bottom - top
+        for k in range(column):
+            left += (self.widths[k] - 1.0) * width
+        for k in range(row):
+            top += (self.heights[k] - 1.0) * height
+        return (left, top, left + self.widths[column] * width, top + self.heights[row] * height)
+
+
+Layout = Apart | Linked
+
+
+def make_linked(
+    grid: tuple[int, int], sharex: bool, sharey: bool, heights: list[f64], widths: list[f64]
+) -> Linked:
+    """The layout of a `grid` of rows and columns that share what `sharex` and `sharey` say, with
+    rows as tall as `heights` and columns as wide as `widths`, or one size where empty. Panics when
+    there is not one positive ratio for each, where matplotlib raises `ValueError`."""
+    rows, columns = grid
+    return Linked(
+        sharex, sharey, _shares(heights, rows, "height_ratios", "rows"),
+        _shares(widths, columns, "width_ratios", "columns"),
+    )
+
+
+def _shares(ratios: list[f64], count: int, name: str, what: str) -> list[f64]:
+    """The `ratios` in units of their mean, `count` ones when there are none. Panics when there are
+    another number of them than `count`, or one is not positive."""
+    if len(ratios) == 0:
+        return [1.0 for _ in range(count)]
+    same = len(ratios) == count
+    assert same, f"{name} needs one ratio for each of the {count} {what}, not {len(ratios)}"
+    total = 0.0
+    for ratio in ratios:
+        assert 0.0 < ratio < inf, f"{name} must be positive, not {ratio}"
+        total += ratio
+    return [ratio * f64(count) / total for ratio in ratios]
+
+
+def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
+    """Copies of the axes of a `grid` with `ncols` columns, with the range, scale and ticks `layout`
+    makes them share, and numbers only along the bottom row and the left column where they share.
+    Where several axes fix a range or ticks, the last of them counts. Copies what they hold."""
+    out = grid.copy()
+    for along_x in [True, False]:
+        if layout.sharex if along_x else layout.sharey:
+            _share(out, along_x)
+            for k in range(len(out)):
+                if along_x and k < len(out) - ncols:
+                    out[k]._bare_x = True
+                if not along_x and k % ncols > 0:
+                    out[k]._bare_y = True
+    return out
+
+
+def _share(grid: InOut[list[Axes]], along_x: bool) -> None:
+    """Gives every axes of `grid` one scale, one range and one set of ticks along x, or along y."""
+    log = False
+    turned = False
+    chosen = -1  # the last axes with ticks of its own
+    for k in range(len(grid)):
+        log = log or (grid[k].xlog if along_x else grid[k].ylog)
+        turned = turned or (grid[k]._turned_x if along_x else grid[k]._turned_y)
+        if (grid[k].xticks if along_x else grid[k].yticks) is not None:
+            chosen = k
+    limits = joint_range(grid, along_x, log)
+    if turned:
+        limits = (limits[1], limits[0])
+    for k in range(len(grid)):
+        fixed = grid[k].xlim if along_x else grid[k].ylim
+        if fixed is not None:
+            limits = fixed
+    for k in range(len(grid)):
+        if along_x:
+            grid[k].xlim = limits
+            grid[k].xlog = log
+            if chosen >= 0:
+                grid[k].xticks = copied_ticks(grid[chosen].xticks)
+        else:
+            grid[k].ylim = limits
+            grid[k].ylog = log
+            if chosen >= 0:
+                grid[k].yticks = copied_ticks(grid[chosen].yticks)

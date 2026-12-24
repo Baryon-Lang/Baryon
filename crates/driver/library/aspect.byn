@@ -1,0 +1,80 @@
+"""The `aspect` library file: widens the range an axes shows so that a unit of x and of y have the
+lengths `axis("equal")` or `set_aspect` asks for, as the `"datalim"` part of matplotlib's
+`Axes.apply_aspect` does (decision 0046).
+
+It is internal to the standard library: `axes_draw` imports it, and a program cannot, so a
+program's own `aspect.byn` is never hidden by it.
+"""
+
+from artist import Kind
+from byplot import Axes
+from math import inf, isfinite, log10
+
+
+def widened(
+    ax: Axes, shown: tuple[f64, f64, f64, f64], ratio: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The range `shown` of `ax`, its two ends in x and its two in y, with one of the two widened,
+    or where the data leave room narrowed, about its middle, so that its height is `ratio` times its
+    width: matplotlib's choice of which. On a logarithmic axis lengths are those of the logarithm. A
+    range within half a percent of the ratio stays as it was."""
+    x0 = log10(shown[0]) if ax.xlog else shown[0]
+    x1 = log10(shown[1]) if ax.xlog else shown[1]
+    y0 = log10(shown[2]) if ax.ylog else shown[2]
+    y1 = log10(shown[3]) if ax.ylog else shown[3]
+    wide = max(abs(x1 - x0), 1e-30)
+    tall = max(abs(y1 - y0), 1e-30)
+    growth = ratio * wide / tall - 1.0
+    if abs(growth) < 0.005:
+        return shown
+    data_wide = 1.05 * _data_length(ax, True)
+    data_tall = 1.05 * _data_length(ax, False)
+    if wide > data_wide and tall > data_tall:
+        taller = (ratio * wide > data_tall and growth < 0.0) or (
+            tall / ratio < data_wide and growth > 0.0
+        )
+    else:
+        taller = growth > 0.0
+    if taller:
+        half = 0.5 * ratio * wide * (1.0 if y1 >= y0 else -1.0)
+        middle = 0.5 * (y0 + y1)
+        low = middle - half
+        high = middle + half
+        if ax.ylog:
+            return (shown[0], shown[1], 10.0**low, 10.0**high)
+        return (shown[0], shown[1], low, high)
+    half = 0.5 * tall / ratio * (1.0 if x1 >= x0 else -1.0)
+    middle = 0.5 * (x0 + x1)
+    low = middle - half
+    high = middle + half
+    if ax.xlog:
+        return (10.0**low, 10.0**high, shown[2], shown[3])
+    return (low, high, shown[2], shown[3])
+
+
+def _data_length(ax: Axes, along_x: bool) -> f64:
+    """How far the points `ax` holds reach in one direction, as matplotlib's `dataLim`, in the
+    axis's own scale; the points of a line across the axes do not count in the direction it
+    crosses."""
+    low = inf
+    high = -inf
+    log = ax.xlog if along_x else ax.ylog
+    for artist in ax.artists:
+        across = artist.kind == Kind.ACROSS or artist.kind == Kind.ROW
+        upright = artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN
+        if across and along_x or upright and not along_x:
+            continue
+        for i in range(len(artist.x)):
+            if isfinite(artist.x[i]) and isfinite(artist.y[i]):
+                value = artist.x[i] if along_x else artist.y[i]
+                if not log or value > 0.0:
+                    low = min(low, log10(value) if log else value)
+                    high = max(high, log10(value) if log else value)
+    for image in ax.images:
+        left, right, bottom, top = image.extent
+        first = left if along_x else bottom
+        last = right if along_x else top
+        if isfinite(first) and isfinite(last) and not log:
+            low = min(low, first, last)
+            high = max(high, first, last)
+    return max(high - low, 0.0)
