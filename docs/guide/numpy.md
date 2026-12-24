@@ -5,6 +5,7 @@ the same: first one short analysis in each, then the everyday calls, one table a
 last what NumPy does that Baryon does not do yet, with what to write instead. Every Baryon
 program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
 have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`.
+[NumPy's quickstart, line by line](numpy-quickstart.md) is the page for looking one line up.
 
 Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
 follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float
