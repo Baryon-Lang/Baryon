@@ -480,7 +480,7 @@ error: no overload of `SkyCoord` takes these arguments
    |
 12 |     print(SkyCoord(1.0, 2.0, frame=u.deg, unit="deg"))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: `frame` takes `str` or `SkyOffsetFrame` or `AltAz[f64] | HADec[f64]` or 10 more, found `Unit[deg]`"#
+   = note: `frame` takes `str` or `BarycentricMeanEcliptic | BarycentricTrueEcliptic | FK5 | Galactic | ICRS | Supergalactic | FK4 | FK4NoETerms` or `SkyOffsetFrame` or 11 more, found `Unit[deg]`"#
     );
 }
 

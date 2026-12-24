@@ -122,6 +122,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_sky_chosen",
     "coordinates_sky_dated",
     "coordinates_sky_equal",
+    "coordinates_sky_fixed",
     "coordinates_sky_interpolated",
     "coordinates_sky_joined",
     "coordinates_sky_many",
