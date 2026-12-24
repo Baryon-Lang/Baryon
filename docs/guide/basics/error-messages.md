@@ -22,6 +22,7 @@ under the message, is the first thing to read.
 | cannot combine `str` and `i64` | Text and a number meet in one calculation. Use `int(...)`, or an f-string | 4 |
 | expected `:`, found newline | The colon is missing at the end of a `def`, `if`, `for` or `while` | 2 |
 | the compiler cannot handle ... yet | Your program is fine, but uses something that Baryon does not build yet. Look for another way to write it | |
+| module `a` has no `b` | A misspelled name in an `import` line. The message shows the nearest name | 3 |
 | parameter `x` needs a type | Write what goes in: `x: f64` | 7 |
 | this `match` does not handle ... | A possible value has no `case` | 5, 10 |
 | this string is never closed | A quote is missing | 2 |

@@ -404,8 +404,10 @@ def show[T: Number](values: list[T]):
     );
 }
 
-/// `sorted` of a list of tuples of copy types sorts the elements' positions by a list of each
-/// item, the last item first, then copies the elements in that order once (roadmap 1.7.65).
+/// `sorted` of a list of tuples of copy types compares the tuples where they are while they are in
+/// order, and puts the new ones of a short or a nearly sorted list in their places (roadmap
+/// 1.7.144). It sorts any other list's positions by a list of each item, the last item first. Then
+/// it copies the elements in that order once (roadmap 1.7.65).
 #[test]
 fn sorted_tuples_are_ordered_by_each_item() {
     let program = r"
@@ -414,10 +416,12 @@ def show(pairs: list[tuple[i64, i64]]):
 ";
     let body = lower(program, "show");
     for part in [
-        "_13 = call sort_start(_6)",
-        "_14 = call order_integers(_8, _13, _4)",
-        "_15 = call order_integers(_7, _14, _4)",
-        "_20 = call list.append(inout _3, owned copy _1[_19])",
+        "_7 = call sort_start(_6)",
+        "_15 = call sort_way(_8, _6)",
+        "_40 = call sort_insert(inout _7, _31, _29)",
+        "_66 = call order_integers(_61, _7, _4)",
+        "_67 = call order_integers(_60, _7, _4)",
+        "_72 = call list.append(inout _3, owned copy _1[_71])",
     ] {
         assert!(body.contains(part), "{part} in {body}");
     }

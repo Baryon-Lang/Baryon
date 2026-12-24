@@ -373,7 +373,7 @@ impl<'db> Builder<'db> {
             );
             return None;
         }
-        let common = self.common(left_type, right_type);
+        let common = self.comparison_type(left_type, right_type);
         let left = match previous {
             Some(operand) => self.convert(operand, left_type, common, node),
             None => self.operand_as(left, common),

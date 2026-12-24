@@ -85,6 +85,8 @@ def zeros():
     print(PPoly(parts, Array([-2.0, 1.0, 2.0, 3.0, 4.0])).roots())
     quintic = Array([[1.0], [-1.5], [-7.0], [9.0], [6.0], [-4.0]])
     print(PPoly(quintic, Array([-2.5, 2.5])).roots())
+    far = Array([[1e-16], [-1.0], [0.0], [-1.0]])
+    print(PPoly(far, Array([0.0, 2.0])).roots())
     steps = PPoly(Array([[1.0, -2.0, 3.0]]), Array([0.0, 1.0, 2.0, 3.0]))
     print(steps.roots(), steps.roots(discontinuity=False), steps.solve(3.0))
 

@@ -312,6 +312,15 @@ fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
     )
 }
 
+/// Whether `instance` is a function of the library's `DataFrame`: of the module `frames` or one of
+/// those behind it, `frame_csv` and so on. Every program that prints a table compiles many of them,
+/// and few of their loops do arithmetic, so in a debug build they are worth less copied than those
+/// of `fft` or `linalg`, which run up to a fifth longer without the copies for strides of 1.
+fn is_of_tables(db: &dyn TypeDb, instance: &Instance<'_>) -> bool {
+    let file = instance.item.file(db).source(db);
+    database::library_module(file.name()).is_some_and(|module| module.starts_with("frame"))
+}
+
 /// The body of `instance`, ready for a backend: lowered, its type parameters replaced by the
 /// instance's arguments, each call of a trait's method sent to the method that implements it
 /// (`implementation`, decision 0031), each copy of a struct with its own `copy` sent to that
@@ -321,9 +330,13 @@ fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
 /// A method of a generic class, such as `Pair[T]`'s `total`, is generic in its class's type
 /// parameters: they come first, before the method's own and its `Callable` ones, as lowering
 /// passes them at each call (roadmap 1.9.18).
+///
+/// `optimized` says that the program is a release build. In a debug build a function of the
+/// library's tables has no copies of its loops for strides of 1, so that it compiles faster
+/// (roadmap 2.52).
 pub(crate) fn ready<'db>(
     db: &'db dyn TypeDb,
-    instance: &Instance<'db>,
+    (instance, optimized): (&Instance<'db>, bool),
     declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
@@ -383,7 +396,11 @@ pub(crate) fn ready<'db>(
     array_fusion::fuse(db, &mut body);
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
-    bounds_hoisting::hoist(db, &mut body, declared);
+    if optimized || !is_of_tables(db, instance) {
+        bounds_hoisting::hoist(db, &mut body, declared);
+    } else {
+        bounds_hoisting::hoist_checks(db, &mut body);
+    }
     drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
     Ok(body)

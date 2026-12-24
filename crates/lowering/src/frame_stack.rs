@@ -17,12 +17,15 @@ use crate::builder::Builder;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Local, Operand, Place, Projection, Rvalue};
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `node`, `concat(list)` with `list` the frames written out, into `place`.
     pub(crate) fn frame_concat(&mut self, place: Place, list: NodeId, node: NodeId) {
+        if self.tree.kind(list) != SyntaxKind::List {
+            return self.frames_of_list(place, list, node);
+        }
         let ty = self.ty(node);
         let frames: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
         let Some(columns) = self.frame_columns(node) else {
