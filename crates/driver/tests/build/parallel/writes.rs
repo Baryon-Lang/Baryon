@@ -250,3 +250,30 @@ fn a_stencil_is_called_from_the_chunk_function() {
     assert_eq!(chunk.matches(call).count(), 1, "{chunk}");
     assert!(!module.contains("@main.step.loop0"), "{module}");
 }
+
+/// A `prange` body whose loops have a few steps each, such as those over the three coordinates of a
+/// particle, runs a whole chunk, since the chunk's loop then saves a fifth of the time (roadmap
+/// 2.39).
+#[test]
+fn a_body_of_short_loops_runs_a_whole_chunk() {
+    let program = "\
+def turned(r: Array[f64, 2], x: Array[f64, 2], y: InOut[Array[f64, 2]]) -> None:
+    for i in prange(x.shape[0]):
+        for j in range(3):
+            for k in range(j, 3):
+                y[i, j] += r[j, k] * x[i, k]
+
+
+def main() -> None:
+    y = Array.zeros((2, 3))
+    turned(Array.ones((3, 3)), Array.ones((2, 3)), y)
+    print(y)
+";
+    let mut session = driver::Session::new();
+    session.add_file("main.byn", program).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    assert!(
+        module.contains("call void @main.turned.body0(i64 %first, "),
+        "{module}"
+    );
+}

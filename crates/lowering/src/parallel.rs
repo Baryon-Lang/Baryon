@@ -20,7 +20,7 @@
 //! A loop over device arrays runs on a GPU (decision 0099): it gets an error edge, as a call that
 //! can raise does, for the `DeviceError` it can fail with. A device runs each iteration on its own,
 //! so the body of such a loop runs the one its first parameter names and has no chunk.
-//! So does the body of a loop that has a loop in a loop of its own, which gains nothing from the
+//! So does the body of a loop that has a long loop in a long loop of its own, which gains nothing from the
 //! chunk's loop around them (roadmap 2.39).
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
@@ -66,6 +66,9 @@ pub(crate) enum Use {
     /// Reduces into it with this operator.
     Reduce(ReductionOperator),
 }
+
+/// The most steps of a loop inside a `prange` loop's body that count as no loop of its own.
+const SHORT_LOOP: i128 = 16;
 
 /// One value passed to an outlined body: its name, type and mode there, and the variable it
 /// stands for, by binding, when it is one.
@@ -249,6 +252,7 @@ impl<'db> Builder<'db> {
     }
 
     /// How deep the loops of `node` go: 1 for a loop with none inside, 2 for one with a loop inside.
+    /// A short loop is not counted ([`Builder::is_short_loop`]).
     ///
     /// From 3 on, the body of a `prange` loop runs one iteration at a time. Its own loop in a loop
     /// covers thousands of elements, so a chunk's loop around them saves nothing, and with it LLVM
@@ -256,8 +260,33 @@ impl<'db> Builder<'db> {
     /// stencil over a cube took a tenth longer (roadmap 2.39).
     fn loops_deep(&self, node: NodeId) -> usize {
         let deepest = self.tree.children(node).map(|child| self.loops_deep(child));
-        let looped = matches!(self.tree.kind(node), SyntaxKind::For | SyntaxKind::While);
+        let looped = matches!(self.tree.kind(node), SyntaxKind::For | SyntaxKind::While)
+            && !self.is_short_loop(node);
         usize::from(looped) + deepest.max().unwrap_or(0)
+    }
+
+    /// Whether `node` is a `for` loop over a `range` that ends at a constant of at most
+    /// [`SHORT_LOOP`], such as the three coordinates of a particle or the pairs of them. Its few
+    /// steps are written out one after another, so a body made of such loops does little work for
+    /// each iteration, and a chunk's loop around it saves a fifth of the time.
+    fn is_short_loop(&self, node: NodeId) -> bool {
+        let Some(iterator) = self.tree.child(node, Role::Iterator) else {
+            return false;
+        };
+        let Some(arguments) = self.tree.child(iterator, Role::Arguments) else {
+            return false;
+        };
+        let given: Vec<NodeId> = self
+            .tree
+            .children_with(arguments, Role::Item)
+            .filter(|_| self.is_range(iterator))
+            .collect();
+        let stop = match given.as_slice() {
+            [stop] | [_, stop] => *stop,
+            _ => return false,
+        };
+        self.constant_integer(stop)
+            .is_some_and(|stop| stop <= SHORT_LOOP)
     }
 
     /// The number of iterations of a loop from `start` to `bound` by the constant `step`, in a
