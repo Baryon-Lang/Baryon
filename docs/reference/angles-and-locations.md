@@ -138,8 +138,9 @@ every element goes through the arithmetic, so a −0.0 that would have stayed al
 `Latitude` checks every element and raises AstroPy's message, which lists the values for fewer than
 five and gives their range otherwise: `Latitude angle(s) must be within -90 deg <= angle <= 90 deg,
 got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]` and `a[order]`
-the chosen ones, copied. `wrap_at` wraps each, and `to_string`, with the same keywords, gives a
-`list[str]`, a text for each.
+the chosen ones, copied. `a.max()` and `a.min()` are the largest and smallest, and `a.argmax()` and
+`a.argmin()` their places: `times[altaz.alt.argmax()]` is when a star stands highest. `wrap_at`
+wraps each, and `to_string`, with the same keywords, gives a `list[str]`, a text for each.
 
 ## Distances
 

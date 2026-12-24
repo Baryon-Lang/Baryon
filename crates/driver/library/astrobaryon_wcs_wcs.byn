@@ -8,6 +8,7 @@ within a few rounding errors (see `docs/reference/astrobaryon-wcs.md`).
 """
 
 import fits
+from astrobaryon import units as u
 from coordinates_sky import SkyCoord
 from math import isfinite
 
@@ -15,6 +16,7 @@ from astrobaryon_wcs_header import header_wcsprm
 from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
 from astrobaryon_wcs_prm import to_offsets, to_world
 from astrobaryon_wcs_shown import keywords_text
+from astrobaryon_wcs_scales import proj_plane_pixel_area, proj_plane_pixel_scales
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
@@ -99,6 +101,20 @@ class WCS(Struct):
         """The matrix from pixel offsets to intermediate world coordinates, degrees per pixel:
         `cd`, or `pc` with each row scaled by `cdelt`."""
         return linear_matrix(self.wcs)
+
+    def proj_plane_pixel_scales(self) -> Raises[Quantity[Array[f64, 1], u.deg], ValueError]:
+        """The length of a pixel's side along each pixel axis on the projection plane, as AstroPy's
+        method gives it: `w.proj_plane_pixel_scales()[0].to(u.arcsec)` is the pixel's width on the
+        sky near the reference pixel. Raises `ValueError` for a system without celestial axes,
+        whose scales `astrobaryon.wcs.utils.non_celestial_pixel_scales` gives."""
+        if not self.has_celestial:
+            raise ValueError("proj_plane_pixel_scales needs celestial axes")
+        return proj_plane_pixel_scales(self) * u.deg
+
+    def proj_plane_pixel_area(self) -> Raises[Quantity[u.deg ** 2], ValueError]:
+        """A pixel's area on the projection plane, as AstroPy's method gives it. Raises
+        `ValueError` for a system without celestial axes."""
+        return proj_plane_pixel_area(self) * u.deg ** 2
 
     def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
         """The system's FITS header cards, as AstroPy's `to_header(relax)` writes them, with
@@ -314,6 +330,40 @@ class WCS(Struct):
         one."""
         first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coordinates)
         return self.world_to_pixel_values(first, second)
+
+    def footprint_contains(self, coord: SkyCoord) -> bool:
+        """Whether `coord` falls on the image, whose size is `pixel_shape`, as AstroPy's
+        `footprint_contains`: false on its edge, for a position no pixel shows, and for a system
+        without a size."""
+        try:
+            lon, lat = framed_degrees(celestial_frame(self.wcs), coord)
+            first, second = axis_order(setup(self.wcs), lon, lat)
+            return self._shows(Array([first]), Array([second]))[0]
+        except ValueError:
+            return False
+
+    def footprint_contains(self, coord: SkyCoord[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each position of `coord` falls on the image, as `footprint_contains` of one
+        tells. False for all of them where AstroPy's is: when the iteration that undoes a
+        distortion does not converge for one."""
+        try:
+            first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coord)
+            return self._shows(first, second)
+        except ValueError:
+            return Array.fill(len(coord), False)
+
+    def _shows(
+        self, first: Array[f64, 1], second: Array[f64, 1],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether the pixel of each point of the world is inside the image of `pixel_shape`."""
+        size = self.pixel_shape
+        if size is None:
+            return Array.fill(len(first), False)
+        try:
+            x, y = self.all_world2pix(first, second, 0)
+        except NoConvergence:
+            return Array.fill(len(first), False)
+        return (x < f64(size[0])) & (x > 0.0) & (y < f64(size[1])) & (y > 0.0)
 
     def _quiet_pixels(
         self, first: Array[f64, 1], second: Array[f64, 1],

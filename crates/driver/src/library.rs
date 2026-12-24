@@ -150,6 +150,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "cosmology_integrals",
     "cosmology_model",
     "cosmology_realizations",
+    "cosmology_shown",
     "cosmology_solve",
     "css_colors",
     "csv",

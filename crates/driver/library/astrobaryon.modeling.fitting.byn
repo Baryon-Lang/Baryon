@@ -384,8 +384,9 @@ class LinearLSQFitter(Struct):
     as the polynomials, `Linear1D` and `Planar2D`. A model with a domain is mapped to its window
     first, and a series without a domain is given the range of the points, as in `AstroPy`. The
     solve is not LAPACK's, so a fit agrees with `AstroPy`'s within 1e-11 of each parameter
-    where the problem is well conditioned rather than to the last bit. `AstroPy`'s
-    `calc_uncertainties` is not offered yet. A polynomial fitted to too few points to settle its
+    where the problem is well conditioned rather than to the last bit. With
+    `calc_uncertainties=True` the covariance `AstroPy` keeps in the model's `cov_matrix` is in
+    `fit_info.param_cov`. A polynomial fitted to too few points to settle its
     coefficients warns, as in `AstroPy`, and `fit_info.rank` says how many they settle.
 
     ```
@@ -405,9 +406,14 @@ class LinearLSQFitter(Struct):
 
     fit_info: LinearFitInfo | None  # what the last fit found, or None before the first
 
-    def __init__(self):
-        """A fitter that has not fitted yet."""
+    _uncertainties: bool  # whether a fit finds its parameters' covariance
+
+    def __init__(self, calc_uncertainties: bool = False):
+        """A fitter that has not fitted yet. With `calc_uncertainties` a fit also finds the
+        covariance of its free parameters, `fit_info.param_cov`: the square roots of its diagonal
+        are their uncertainties."""
         self.fit_info = None
+        self._uncertainties = calc_uncertainties
 
     def __call__[M: Linear1DModel](
         self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
@@ -424,7 +430,7 @@ class LinearLSQFitter(Struct):
         fitter cannot hold, or for weights that make the equations NaN, and `LinAlgError` where
         the solve does not converge, as for NaN data. Raises `ValueError` with `AstroPy`'s
         message when `x`, `y` and `weights` differ in length, and NumPy's for no point."""
-        fitted, info = linear_1d(model, x, y, weights, rcond)
+        fitted, info = linear_1d(model, x, y, weights, rcond, self._uncertainties)
         self.fit_info = info
         return fitted
 
@@ -434,7 +440,7 @@ class LinearLSQFitter(Struct):
     ) -> Raises[M, ValueError | LinAlgError]:
         """A copy of the two-input `model` fitted to the values `z` at the points
         `(x[k], y[k])`, with the options of the one-input form."""
-        fitted, info = linear_2d(model, x, y, z, weights, rcond)
+        fitted, info = linear_2d(model, x, y, z, weights, rcond, self._uncertainties)
         self.fit_info = info
         return fitted
 
@@ -446,6 +452,6 @@ class LinearLSQFitter(Struct):
         `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
         `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
         arrays, plain = grid_raveled(x, y, z, weights)
-        fitted, info = linear_2d(model, arrays[0], arrays[1], arrays[2], plain, rcond)
+        fitted, info = linear_2d(model, arrays[0], arrays[1], arrays[2], plain, rcond, self._uncertainties)
         self.fit_info = info
         return fitted

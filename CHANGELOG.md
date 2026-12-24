@@ -1075,6 +1075,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SegmentationImage`, `SourceCatalog`, `ApertureStats`, `Background2D`, the star finders, profiles,
   PSF models and photometry, where it wrote every private field, whole images included
   ([reference](docs/reference/photutils-printing.md), roadmap 4.7.62).
+- Small names of AstroPy that everyday scripts use: `LinearLSQFitter(calc_uncertainties=True)` finds
+  the covariance of a linear fit, `fit_info.param_cov`; `WCS.footprint_contains(coord)`,
+  `w.proj_plane_pixel_scales()` and `w.proj_plane_pixel_area()`; `max`, `min`, `argmax` and `argmin`
+  of an `Angle`, `Latitude` or `Longitude` that holds many, so `altaz.alt.argmax()` is when a star
+  stands highest; `print(cosmo)` writes AstroPy's text; and `errorbar` takes `alpha=` (roadmap
+  4.2.19.33).
 
 ### Changed
 

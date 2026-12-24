@@ -119,6 +119,8 @@ of these projections of paper II:
 | `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | Pixels to the focal plane and back (see [Distortion](#distortion)) |
 | `pixel_scale_matrix` | Degrees per pixel: `cd`, or `pc` with each row scaled by `cdelt` |
 | `calc_footprint()` | The world coordinates of the image's four corners, 4 rows of 2, clockwise from the bottom left: of `pixel_shape`, of `axes=(columns, rows)` or of a header given first; `center=False` takes the outer corners of the corner pixels, and `undistort=False` leaves out SIP |
+| `footprint_contains(coord)` | Whether the image of `pixel_shape` shows the `SkyCoord`, in any frame, or an array of answers for one of many; false on the edge, and without a size |
+| `proj_plane_pixel_scales()`, `proj_plane_pixel_area()` | The length of a pixel's sides in `u.deg`, and its area in `u.deg ** 2`, near the reference pixel: `w.proj_plane_pixel_scales()[0].to(u.arcsec)` |
 | `has_celestial`, `has_distortion`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
 | `print(w)` | AstroPy's list of the keywords: the axes, `CTYPE`, `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the image's size as `NAXIS` |
 
@@ -363,6 +365,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
 | `w.calc_footprint()`, `w.calc_footprint(header)`, `axes=`, `undistort=`, `center=` | The same | Without a size a `ValueError`, where AstroPy warns and gives `None` |
 | `w.wcs.dateobs`, `w.wcs.mjdobs` | The same | |
+| `w.footprint_contains(coord)` | The same | `coord.contained_by(w)` is not built |
+| `w.proj_plane_pixel_scales()`, `w.proj_plane_pixel_area()` | The same | One quantity of two lengths, where AstroPy gives a list of two; `ValueError` without celestial axes |
 
 ## Validation
 
