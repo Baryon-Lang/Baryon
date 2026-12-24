@@ -365,7 +365,8 @@ path does, `open` included:
 | `os.mkdir(path)` | makes one directory |
 | `os.makedirs(path)`, `os.makedirs(path, exist_ok=True)` | makes the directory and every missing one above it |
 | `os.remove(path)` | removes a file |
-| `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
+| `os.rmdir(path)` | removes an empty directory; [`shutil.rmtree`](python-modules.md#shutil) one with files in it |
+| `os.rename(source, destination)` | moves `source`, replacing a file at `destination`, on the same disk; [`shutil.move`](python-modules.md#shutil) goes to any |
 | `os.getcwd()` | the directory the program runs in, a `str` |
 
 ### `os.path`
@@ -535,8 +536,9 @@ elements, so a file cut short is never taken for a whole grid. In Python,
   the array is made, since it has no length to ask for.
 
 NumPy's text mode, `sep=`, is not in Baryon: an array file is binary, and text is read with
-[`open`](#text-files) and the `str` methods. `tofile` does not write to an open `File`, and the
-`.npy` format, which records the shape and the type, is not built yet (roadmap idea I.39).
+[`open`](#text-files) and the `str` methods. `tofile` does not write to an open `File`. The
+`.npy` format, which records the shape and the type, is [`Array.save` and
+`Array.load`](data-files.md#npy-files).
 
 ## What is not built yet
 

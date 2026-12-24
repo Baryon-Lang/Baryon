@@ -195,7 +195,10 @@ const ARRAY_CALLS: &Notes = &[
         "two names cannot share one array's elements: pass `a` or a slice of it to a function, or \
          keep `a.copy()`",
     ),
-    (&["swapaxes"], "write `a.T` for a matrix"),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),
     (
@@ -237,11 +240,13 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (
         &["isna", "isnull"],
-        "write `isnan(a)`, after `from math import isnan`",
+        "write `a.isna()` for a column of floats or one that may hold `None`; nothing is missing \
+         in any other, and `isnan(a)` takes an array of any rank",
     ),
     (
         &["notna", "notnull"],
-        "write `~isnan(a)`, after `from math import isnan`",
+        "write `a.notna()` for a column of floats or one that may hold `None`; nothing is \
+         missing in any other, and `~isnan(a)` takes an array of any rank",
     ),
 ];
 

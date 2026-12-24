@@ -51,6 +51,18 @@ def dump_opt(out: InOut[list[u8]], nulls: Array[bool, 1], raw: Array[u8, 1]) -> 
     push_arr(out, raw)
 
 
+# The gaps and the bits of `col`. `isna` and `fillna` take a `NaN` as missing too, and the file's
+# own `NaN`s have to come back bit for bit, so each value is asked whether it is `None`.
+def dump_opt_float[T: Float](out: InOut[list[u8]], col: list[T | None], zero: T) -> None:
+    nulls: list[bool] = []
+    values: list[T] = []
+    for row in range(len(col)):
+        value = col[row]
+        nulls.append(value is None)
+        values.append(zero if value is None else value)
+    dump_opt(out, Array(nulls), Array(values).tobytes())
+
+
 def dump_str(out: InOut[list[u8]], col: Array[str, 1]) -> None:
     for row in range(len(col)):
         out.append(u8(0))
@@ -111,9 +123,9 @@ def run_matrix(slug: str) -> Raises[None, OSError]:
         out: list[u8] = []
         n = len(df)
         dump_req(out, n, df.req_f64.tobytes())
-        dump_opt(out, df.opt_f64.isna(), df.opt_f64.fillna(0.0).tobytes())
+        dump_opt_float(out, [value for value in df.opt_f64], 0.0)
         dump_req(out, n, df.req_f32.tobytes())
-        dump_opt(out, df.opt_f32.isna(), df.opt_f32.fillna(f32(0.0)).tobytes())
+        dump_opt_float(out, [value for value in df.opt_f32], f32(0.0))
         dump_req(out, n, df.req_i8.tobytes())
         dump_opt(out, df.opt_i8.isna(), df.opt_i8.fillna(i8(0)).tobytes())
         dump_req(out, n, df.req_i16.tobytes())

@@ -61,7 +61,7 @@ def main():
     assert_eq!(
         notes(program),
         [format!(
-            "import `LinAlgError` from the module that raises it, then {advice}"
+            "write `from linalg import LinAlgError`, then {advice}"
         )]
     );
     let imported = program.replace(
@@ -102,30 +102,42 @@ def main():
     );
 }
 
-/// A shape written as two arguments and a row read as `NumPy` reads it show the form that works.
+/// A shape written as two arguments shows the form that works, and a row read as `NumPy` reads
+/// it, `grid[row]`, is a view, so keeping it shows the copy to write.
 #[test]
 fn a_grid_shows_its_shape_and_its_rows() {
     let program = r"
+Small = Fixed[f64, (2, 3)]
+
+
 def main():
     wrong = Array.zeros(20, 30)
     grid = Array.zeros((20, 30))
     row = 4
     print(grid[row])
+    kept = grid[row]
+    print(Small.zeros()[2])
 ";
     let expected = r"
 error: `Array.zeros` takes the shape as one tuple
- --> main.byn:2:29
+ --> main.byn:5:29
   |
-2 |     wrong = Array.zeros(20, 30)
+5 |     wrong = Array.zeros(20, 30)
   |                             ^^ a second length
   = note: write `Array.zeros((20, 30))`
 
-error: `Array[f64, 2]` takes 2 indices, found 1
- --> main.byn:5:11
+error: a slice of an array cannot be kept
+ --> main.byn:9:12
   |
-5 |     print(grid[row])
-  |           ^^^^^^^^^ one index per dimension
-  = note: take a row or column with a slice: `grid[row, :]`";
+9 |     kept = grid[row]
+  |            ^^^^^^^^^ a view of the array's memory
+  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `grid[row].copy()`
+
+error: index 2 is out of range for dimension 0 of length 2
+  --> main.byn:10:25
+   |
+10 |     print(Small.zeros()[2])
+   |                         ^ an index from -2 to 1 fits";
     assert_eq!(check_one(program), expected.trim_start());
 }
 
@@ -228,7 +240,7 @@ def main() -> Raises[None, OSError | ValueError]:
         [
             "its columns are `flux`",
             "a new column makes a new frame: `with_snr = table.assign(snr=...)`",
-            "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+            "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`; `plt.subplots(1, 1, figsize=(8.0, 6.0))` sets a size",
             "it is a base of a class, not a type; after `except`, name each error the block can raise: `except (OSError, ValueError):`",
         ]
     );

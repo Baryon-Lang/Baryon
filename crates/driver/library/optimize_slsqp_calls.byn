@@ -1,0 +1,287 @@
+"""The calls of the program's functions for SLSQP (roadmap 3.20.4). An internal file.
+
+A function cannot be left out, wrapped or stored (decision 0026), so there is one loop for each set
+of functions that a program can give `minimize`. They differ in what they call.
+"""
+
+from optimize_minimize_bounds import fd_step_for_coordinate
+from optimize_slsqp import DONE, VALUES, Slsqp
+
+
+def _slope[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+) -> Array[f64, 1]:
+    """The gradient at `search.x` by a difference of `eps` in each variable, within the bounds."""
+    result = Array.zeros(len(search.x))
+    moved = search.x.copy()
+    for j in range(len(moved)):
+        start = moved[j]
+        step = fd_step_for_coordinate(start, eps, search.lower[j], search.upper[j], True)
+        moved[j] = start + step
+        result[j] = (fun(moved, *args) - search.fun) / (moved[j] - start)
+        moved[j] = start
+    search.nfev += len(moved)
+    return result
+
+
+def _normals[*Ts](
+    limits: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: Slsqp,
+) -> Array[f64, 2]:
+    """The Jacobian of constraints at `search.x`, likewise."""
+    moved = search.x.copy()
+    here = limits(moved, *args)
+    result = Array.zeros((len(here), len(moved)))
+    for j in range(len(moved)):
+        start = moved[j]
+        step = fd_step_for_coordinate(start, eps, search.lower[j], search.upper[j], True)
+        moved[j] = start + step
+        there = limits(moved, *args)
+        for i in range(len(here)):
+            result[i, j] = (there[i] - here[i]) / (moved[j] - start)
+        moved[j] = start
+    return result
+
+
+def by_values[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with the function alone."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = Array.zeros(0)
+            ineq_values = Array.zeros(0)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = _slope(fun, args, eps, search)
+            eq_normals = Array.zeros((0, len(search.x)))
+            ineq_normals = Array.zeros((0, len(search.x)))
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_values_ineq[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with the function and `ineq`."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = Array.zeros(0)
+            ineq_values = ineq(search.x, *args)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = _slope(fun, args, eps, search)
+            eq_normals = Array.zeros((0, len(search.x)))
+            ineq_normals = _normals(ineq, args, eps, search)
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_values_eq[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with the function and `eq`."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = eq(search.x, *args)
+            ineq_values = Array.zeros(0)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = _slope(fun, args, eps, search)
+            eq_normals = _normals(eq, args, eps, search)
+            ineq_normals = Array.zeros((0, len(search.x)))
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_values_ineq_eq[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with the function and `ineq` and `eq`."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = eq(search.x, *args)
+            ineq_values = ineq(search.x, *args)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = _slope(fun, args, eps, search)
+            eq_normals = _normals(eq, args, eps, search)
+            ineq_normals = _normals(ineq, args, eps, search)
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = Array.zeros(0)
+            ineq_values = Array.zeros(0)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = Array.zeros((0, len(search.x)))
+            ineq_normals = Array.zeros((0, len(search.x)))
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes_ineq[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient and `ineq`."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = Array.zeros(0)
+            ineq_values = ineq(search.x, *args)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = Array.zeros((0, len(search.x)))
+            ineq_normals = _normals(ineq, args, eps, search)
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes_eq[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient and `eq`."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = eq(search.x, *args)
+            ineq_values = Array.zeros(0)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = _normals(eq, args, eps, search)
+            ineq_normals = Array.zeros((0, len(search.x)))
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes_ineq_eq[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient and `ineq` and `eq`."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = eq(search.x, *args)
+            ineq_values = ineq(search.x, *args)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = _normals(eq, args, eps, search)
+            ineq_normals = _normals(ineq, args, eps, search)
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes_ineq_jacobians[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    args: tuple[*Ts],
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient and `ineq` with its Jacobian."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = Array.zeros(0)
+            ineq_values = ineq(search.x, *args)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = Array.zeros((0, len(search.x)))
+            ineq_normals = ineq_jac(search.x, *args)
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes_eq_jacobians[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    args: tuple[*Ts],
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient and `eq` with its Jacobian."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = eq(search.x, *args)
+            ineq_values = Array.zeros(0)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = eq_jac(search.x, *args)
+            ineq_normals = Array.zeros((0, len(search.x)))
+            search.slopes(slope, eq_normals, ineq_normals)
+
+
+def by_slopes_ineq_eq_jacobians[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    args: tuple[*Ts],
+    search: InOut[Slsqp],
+):
+    """Runs a search with a gradient and `ineq` and `eq` with their Jacobians."""
+    while search.ask != DONE:
+        if search.ask == VALUES:
+            value = fun(search.x, *args)
+            eq_values = eq(search.x, *args)
+            ineq_values = ineq(search.x, *args)
+            search.values(value, eq_values, ineq_values)
+        else:
+            slope = jac(search.x, *args)
+            eq_normals = eq_jac(search.x, *args)
+            ineq_normals = ineq_jac(search.x, *args)
+            search.slopes(slope, eq_normals, ineq_normals)

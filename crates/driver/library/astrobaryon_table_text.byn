@@ -182,8 +182,9 @@ def _row(
     after = start
     for column in range(len(file.starts)):
         # The places count characters, which are bytes in a line of ASCII alone.
-        first = min(start + file.starts[column], end)
-        last = min(start + file.ends[column], end)
+        # A description may give a place past any `int` once a line's start is added to it.
+        first = start + min(file.starts[column], end - start)
+        last = start + min(file.ends[column], end - start)
         if not plain:
             first = _place(file.data, start, end, file.starts[column])
             last = _place(file.data, start, end, file.ends[column])

@@ -9,7 +9,7 @@ use syntax::{NodeId, SyntaxKind};
 use types::{Exponent, Type, TypeKind, Unit};
 
 /// The array methods whose result is in the array's own unit.
-const KEEPS_UNIT: [&str; 14] = [
+const KEEPS_UNIT: [&str; 16] = [
     "sum",
     "mean",
     "min",
@@ -24,10 +24,12 @@ const KEEPS_UNIT: [&str; 14] = [
     "fill",
     "transpose",
     "flatten",
+    "dropna",
+    "fillna",
 ];
 
 /// The array methods whose result has no unit.
-const NO_UNIT: [&str; 4] = ["argmin", "argmax", "argsort", "nunique"];
+const NO_UNIT: [&str; 6] = ["argmin", "argmax", "argsort", "nunique", "isna", "notna"];
 
 impl<'db> Body<'db> {
     /// The array a method `name` is looked up on when `base` is an array quantity, with the
@@ -68,9 +70,9 @@ impl<'db> Body<'db> {
 
     /// Checks the arguments of `base.name(arguments)`, the call `node`, that carry a unit where
     /// `base` is a quantity's array, and gives them to the array's own method as plain numbers in
-    /// the array's unit: the bounds of `clip` and the value of `fill`. A plain number there has
-    /// no unit and is reported, unless the array's own is a plain number. Returns the arguments
-    /// checked, for [`forget_early`](Self::forget_early) once the method is.
+    /// the array's unit: the bounds of `clip` and the values of `fill` and `fillna`. A plain
+    /// number there has no unit and is reported, unless the array's own is a plain number. Returns
+    /// the arguments checked, for [`forget_early`](Self::forget_early) once the method is.
     pub(in super::super) fn method_units(
         &mut self,
         node: NodeId,
@@ -81,7 +83,7 @@ impl<'db> Body<'db> {
         let (array, Some(unit)) = self.unit_view(base) else {
             return Vec::new();
         };
-        if !matches!(name, "clip" | "fill") {
+        if !matches!(name, "clip" | "fill" | "fillna") {
             return Vec::new();
         }
         let (TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. }) =

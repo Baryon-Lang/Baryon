@@ -28,6 +28,31 @@ quotes, and can choose the number of digits.
 `str(f)` of an open file is a compile error that says to write `f.read()`, and so is `str` of a
 function. `str()` with nothing in the brackets is an error too: write `""`.
 
+## `repr`
+
+`repr(x)` is the text of `x` as a program writes it, so text keeps its quotes and shows a line end as
+`\n`. It shows what is in a value that looks odd when printed:
+
+```python
+def main():
+    name = "Sirius \n"
+    print(repr(name))                  # 'Sirius \n'
+    print(name.strip(), repr(1.5))     # Sirius 1.5
+    print(len("ab"), len(repr("ab")))  # 2 4
+```
+
+It is always the same text as [`f"{x!r}"`](types.md#indexing-slicing-and-methods), takes any value
+`str` takes, and only reads it. For most values it is what `str(x)` gives; text and a `Path`,
+`PosixPath('a/b')`, differ, and so does a class that
+[says how it is written](structs.md#how-a-class-prints-__str__-and-__repr__), whose `__repr__` it
+calls.
+
+## `len` of a tuple
+
+A tuple's type says how many items it has, so `len(t)` costs nothing: the compiler writes the
+number. `len` of [a list](collection-types.md#lists), a dict, text or an array counts as the program
+runs. A tuple that holds `*Ts`, whose number of items each call decides, has no `len` yet.
+
 ## `any` and `all`
 
 `any(values)` is `True` when at least one of the values is `True`, and `all(values)` when every one
@@ -50,11 +75,11 @@ def main():
   `if`.
 - An array of rank 2 or more has the methods [`a.any()` and `a.all()`](array-methods.md#methods).
 
-## Generators in `sum`, `any`, `all` and `next`
+## Generators
 
-A generator is a list comprehension without the square brackets. `sum`, `any`, `all` and `next` take
-one as their first argument, and use each value as the loop makes it. No list is built, so the sum
-of a billion terms needs no memory:
+A generator is a list comprehension without the square brackets. A call that goes over its values
+once takes one as its first argument. `sum`, `any`, `all` and `next` use each value as the loop makes
+it. No list is built, so the sum of a billion terms needs no memory:
 
 ```python
 def main():
@@ -77,12 +102,26 @@ def main():
 - **`next` gives the first value** and ends the loops there. It needs a default, in case nothing
   passes, and so the generator has brackets of its own. In Python the rest of the values could be
   taken later; here they cannot, since the generator is no value.
-- **`list`, `set`, `dict`, `sorted`, `min`, `max`, `Counter`, `text.join` and `values.extend`** take
-  a generator too, `", ".join(str(x) for x in xs)` or `max(len(w) for w in words)`. They need
-  every value at once, so the generator is the list comprehension without its brackets: the list
-  is built, and freed when the call ends.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
+
+`list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter`, the `join` of a `str` and the `extend` of a
+list take a generator too. They need
+every value at hand, so the list of them is built first, and the call costs what it costs with the
+square brackets written:
+
+```python
+def main():
+    counts = [3, 1, 2]
+    print(", ".join(str(n) for n in counts))        # 3, 1, 2
+    print(sorted(n * n for n in counts))            # [1, 4, 9]
+    print(max(len(w) for w in ["star", "planet"]))  # 6
+    counts.extend(n + 2 for n in [2, 3])
+    print(dict((n, n * n) for n in counts))         # {3: 9, 1: 1, 2: 4, 4: 16, 5: 25}
+```
+
+To take the largest or smallest of many values with no list, keep the best so far in a loop of your
+own.
 
 ## `divmod`
 

@@ -92,7 +92,13 @@ know it. A class of your own does not get the rule: write `x.quantity.to(unit)`.
 
 **`arcmin` and `arcsec`**, or `arcminute` and `arcsecond`, are the angle in those units as numbers.
 **`<`, `<=`, `>` and `>=`** compare an angle with another or with a quantity, `apart < 1.0 *
-u.arcsec`, and give one `bool` for each of many; so do `==` and `!=`.
+u.arcsec`, and give one `bool` for each of many; so do `==` and `!=`. Two arrays compare
+element by element.
+
+**`a.is_within_bounds(lower, upper)`** is whether the angle, or every one of many, is at least
+`lower` and less than `upper`: `lon.is_within_bounds(-180.0 * u.deg, 180.0 * u.deg)`. A bound is an
+`Angle`, a quantity or text, `"180d"`, both of one kind, and one that is `None` or left out is not
+checked.
 
 ### Arithmetic
 
@@ -138,8 +144,8 @@ every element goes through the arithmetic, so a −0.0 that would have stayed al
 `Latitude` checks every element and raises AstroPy's message, which lists the values for fewer than
 five and gives their range otherwise: `Latitude angle(s) must be within -90 deg <= angle <= 90 deg,
 got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]` and `a[order]`
-the chosen ones, copied. `wrap_at` wraps each, and `to_string`, with the same keywords, gives a
-`list[str]`, a text for each.
+the chosen ones, copied. `a.shape`, `a.size`, `a.ndim` and `a.isscalar` are those of the array.
+`wrap_at` wraps each, and `to_string`, with the same keywords, gives a `list[str]`, a text for each.
 
 ## Distances
 
@@ -167,7 +173,8 @@ def main() -> Raises[None, ValueError]:
   redshift, whose luminosity distance it is in `cosmology=`, `Planck18()` unless given.
 - **`d.pc`, `d.kpc`, `d.Mpc`, `d.Gpc`, `d.lyr`, `d.AU`** (or `d.au`)**, `d.km` and `d.m`** are the
   number in each unit. **`d.distmod`** is the distance modulus, a quantity in `u.mag`, and
-  **`d.z`** the redshift in the Planck 2018 cosmology; `d.compute_z(cosmology)` takes another.
+  **`d.z`** the redshift in the Planck 2018 cosmology; `d.compute_z(cosmology)` takes another, and
+  `d.compute_z()` is `d.z`, one or many.
   **`d.parallax`** is the parallax, a quantity in `u.mas`, and [`d.to(u.km)`](#reading-in-any-unit)
   the distance in any unit of length.
 - A negative distance or parallax is a `ValueError`, with AstroPy's message, unless the call says
@@ -209,11 +216,14 @@ def main() -> Raises[None, ValueError | KeyError]:
 - **`EarthLocation(x, y, z)`** with lengths is the place at those geocentric coordinates;
   **`EarthLocation(lon, lat, height)`** with plain numbers is a geodetic place on WGS84, as
   AstroPy reads numbers given with no unit.
+- **`EarthLocation.from_geocentric(x, y, z)`** is the same place as `EarthLocation(x, y, z)`; with
+  plain numbers it takes their unit, `from_geocentric(1814.985, -5213.917, 3187.688, unit=u.km)`.
 - **`EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 * u.m)`** with two angles
   is the place `from_geodetic` gives, in any order by name or longitude first without names. The
   height is 0 m and the `ellipsoid` WGS84 unless given.
 - **`x`, `y` and `z`** are quantities in metres. **`lon`, `lat` and `height`** are properties:
   the place's geodetic coordinates on its own ellipsoid.
+- **`to_geocentric()`** and the property **`geocentric`** give `(x, y, z)`, a tuple of quantities.
 - **`to_geodetic(ellipsoid="")`** gives a `GeodeticLocation`: `lon`, a `Longitude` wrapped at
   180°, `lat`, a `Latitude`, and `height`, a quantity in metres, on `ellipsoid` or on the
   place's own.
@@ -292,7 +302,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
 | `Angle(array, u.deg)`, `Angle([1, 2], u.deg)`, `Angle(["1d", "2h"])`, `Longitude(angle)`, `a.degree`, `a.wrap_at(180 * u.deg)`, `a.to_string()` | The same | `to_string` gives a `list[str]`, where AstroPy gives an array of texts |
 | `a.to(u.hourangle)` | A quantity | AstroPy gives an angle, which prints `0h48m26.4s` where the quantity prints `0.807 hourangle`; write `a.to_string(unit="hourangle")` |
-| `Angle([...])`, `EarthLocation.of_address(...)` | Not built | Lists are not read |
+| `EarthLocation.of_address(...)` | Not built | It asks a web service |
 
 ## Side by side with AstroPy
 

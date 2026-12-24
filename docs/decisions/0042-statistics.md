@@ -55,6 +55,14 @@ Three homes were considered:
    with fewer than one bin or a NaN or infinite element panic, where NumPy raises
    `ValueError`, `IndexError` or `ZeroDivisionError`. They are mistakes in the program, not in
    its data, as `a.min()` of an empty array is, which panics for the same reason.
+6. **On a frame's column, `ddof` is written** (added 2026-12-24, approved by the chief designer).
+   `df.price.std()` and `df.price.var()` without `ddof` are compile errors that name `ddof=1`,
+   pandas's, and `ddof=0`, NumPy's and AstroPy's. A column is an array, so point 1 gave NumPy's
+   number where a reader of pandas expects the other, with nothing to show it. The rule reads the
+   call as it is written: a column, some of its elements, a copy of them, or its numbers without
+   their unit. An array computed from a column, or kept under a name first, follows point 1, so
+   `p = df.price.copy()` and then `p.std()` divides by n. Changing the default for columns
+   alone was refused: the same array would answer differently by where it came from.
 
 ## Consequences
 

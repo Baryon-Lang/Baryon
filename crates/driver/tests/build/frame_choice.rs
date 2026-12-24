@@ -152,3 +152,67 @@ def main() -> None:
          [2 4 6]\n",
     )
 }
+
+/// The reductions of an array with missing values add up exactly what a loop over the elements
+/// that are there does, whichever of them are missing: none, all, every other one, all but the
+/// first and last, and whole blocks, at lengths around a byte of the bitmap and around the
+/// length that is reduced in blocks. The numbers are whole, so every order of adding them gives
+/// the same sum, and the arrays of floats and integers must agree with the loop.
+#[test]
+fn reductions_with_gaps_anywhere_are_those_of_a_loop() -> io::Result<()> {
+    prints(
+        "frame-choice-reductions",
+        r#"
+def is_missing(at: int, count: int, case: int) -> bool:
+    if case == 0:
+        return False
+    if case == 1:
+        return True
+    if case == 2:
+        return at % 2 == 0
+    if case == 3:
+        return 0 < at < count - 1
+    return at // 65536 % 2 == 0
+
+
+def check(count: int, case: int) -> str:
+    """How many elements are there, and `!` after it when a reduction is wrong."""
+    floats: Array[f64 | None, 1] = Array(
+        [None if is_missing(at, count, case) else f64(at) for at in range(count)]
+    )
+    small: Array[i32 | None, 1] = Array(
+        [None if is_missing(at, count, case) else i32(at % 100) for at in range(count)]
+    )
+    there = 0
+    total = 0
+    small_total = 0
+    for at in range(count):
+        if not is_missing(at, count, case):
+            there += 1
+            total += at
+            small_total += at % 100
+    right = floats.count() == there and small.count() == there
+    right = right and floats.sum() == f64(total) and int(small.sum()) == small_total
+    if there > 0:
+        right = right and floats.mean() == f64(total) / f64(there)
+    else:
+        right = right and floats.mean() != floats.mean()
+    return f"{there}" if right else f"{there}!"
+
+
+def main() -> None:
+    for count in [0, 1, 7, 8, 9, 65, 262143, 262144, 262145, 327681]:
+        print(count, [check(count, case) for case in range(5)])
+"#,
+        "0 ['0', '0', '0', '0', '0']\n\
+         1 ['1', '0', '0', '1', '0']\n\
+         7 ['7', '0', '3', '2', '0']\n\
+         8 ['8', '0', '4', '2', '0']\n\
+         9 ['9', '0', '4', '2', '0']\n\
+         65 ['65', '0', '32', '2', '0']\n\
+         262143 ['262143', '0', '131071', '2', '131071']\n\
+         262144 ['262144', '0', '131072', '2', '131072']\n\
+         262145 ['262145', '0', '131072', '2', '131072']\n\
+         327681 ['327681', '0', '163840', '2', '131073']\n",
+    )
+}

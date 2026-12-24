@@ -42,9 +42,8 @@ def same_sources(own: Array[int, 1], detection: Array[int, 1]) -> Raises[None, V
 
 
 def detected(inputs: Inputs, own: Owned[Measured], detection: Measured) -> Measured:
-    """`own`, this catalog's measurements, with the centroid, moments, shape, perimeter and
-    Gini coefficient of `detection`, and the background at the detection catalog's
-    centroids."""
+    """`own`, this catalog's measurements, with the centroid, moments, shape and perimeter of
+    `detection`, and the background at the detection catalog's centroids."""
     count = inputs.labels.shape[0]
     xcen: Array[f64, 1] = Array.zeros(count)
     ycen: Array[f64, 1] = Array.zeros(count)
@@ -59,7 +58,7 @@ def detected(inputs: Inputs, own: Owned[Measured], detection: Measured) -> Measu
         flux=own.flux, flux_err=own.flux_err,
         background_sum=own.background_sum, background_mean=own.background_mean,
         background_centroid=background_centroid(inputs, xcen, ycen), counts=own.counts,
-        perimeter=detection.perimeter.copy(), gini=detection.gini.copy(), local=own.local,
+        perimeter=detection.perimeter.copy(), gini=own.gini, local=own.local,
     )
 
 

@@ -12,7 +12,7 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 /// The standard modules whose functions take any iterable where they name a list, as Python's do.
-const ITERABLES: [&str; 1] = ["itertools"];
+const ITERABLES: [&str; 3] = ["itertools", "statistics", "functools"];
 
 impl<'db> Body<'db> {
     /// The types of `all` the arguments of the call `node` of the built-in `name`, the positional
@@ -41,7 +41,9 @@ impl<'db> Body<'db> {
                 .then(|| self.walked_call(*argument))
                 .flatten();
             let ty = walked.unwrap_or_else(|| self.expression(*argument, None));
-            let taken = (values == Some(argument))
+            // `dict(groups)` copies the `dict` inside a `defaultdict`, whose loop gives only keys.
+            let table = name == "dict" && self.dict_within(ty).is_some();
+            let taken = (values == Some(argument) && !table)
                 .then(|| self.taken_from(node, *argument, ty))
                 .flatten();
             types.push(taken.unwrap_or(ty));
@@ -81,14 +83,15 @@ impl<'db> Body<'db> {
     }
 
     /// The type of `dict(source)`, whose argument has type `ty`: a new `dict` of the pairs a
-    /// loop over it gives, or a copy of a `dict`. `None` for anything else, a `set` too, which gives no pairs.
+    /// loop over it gives, or a copy of a `dict`. `None` for anything else, a `set` too, which
+    /// gives no pairs.
     pub(super) fn dict_made(&mut self, source: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
         if ty.set_item(self.db).is_some() {
             return None;
         }
-        if matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
-            self.refuse_no_copy(source, ty);
-            return Some(ty);
+        if let Some(dict) = self.dict_within(ty) {
+            self.refuse_no_copy(source, dict);
+            return Some(dict);
         }
         let TypeKind::List(pair) = ty.kind(self.db) else {
             return None;
@@ -148,10 +151,13 @@ impl<'db> Body<'db> {
         if (module, function) == ("itertools", "repeat") {
             return;
         }
-        let sequence = |name: &str| name != "fillvalue";
+        let sequence = |name: &str| !matches!(name, "fillvalue" | "function" | "initial");
         let keywords = arguments.keywords.iter();
         let keywords = keywords.filter(|(name, _)| sequence(self.tree.text(*name, self.text)));
-        let positional = arguments.positional.iter().copied();
+        // `reduce(function, iterable, initial)` starts from a value, which may be text.
+        let first = usize::from(module == "functools");
+        let end = if first == 1 { 2 } else { usize::MAX };
+        let positional = arguments.positional.iter().take(end).skip(first).copied();
         let all: Vec<NodeId> = positional
             .chain(keywords.map(|&(_, value)| value))
             .collect();

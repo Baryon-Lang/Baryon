@@ -10,6 +10,7 @@ and Baryon's modules, such as `stats`, as SciPy's, and writes the output to `<na
 What a program needs besides is under its name in `PREPARE`.
 """
 
+from collections import defaultdict
 import importlib
 import random
 import sys
@@ -30,6 +31,7 @@ class Array:
         return np.ndarray
 
     zeros = staticmethod(np.zeros)
+    fill = staticmethod(np.full)
     ones = staticmethod(np.ones)
     linspace = staticmethod(np.linspace)
     arange = staticmethod(np.arange)
@@ -60,12 +62,22 @@ def take_options_as_keywords():
     from scipy import optimize
 
     root = optimize.root
-    own = {"args", "method", "jac", "hess", "hessp", "bounds", "tol"}
+    own = {"method", "jac", "hess", "hessp", "bounds", "tol", "constraints"}
 
     def with_keywords(function):
-        def called(fun, x0, **given):
+        def called(fun, x0, args=(), **given):
+            # Baryon takes one function for each kind of constraint, SciPy a list.
+            constraints = [
+                {"type": kind, "fun": given.pop(kind), "jac": given.pop(kind + "_jac", None),
+                 "args": args}
+                for kind in ("eq", "ineq") if kind in given
+            ]
+            if constraints:
+                given["constraints"] = constraints
+            if "bounds" in given:
+                given["bounds"] = optimize.Bounds(*given["bounds"])
             options = {name: given.pop(name) for name in set(given) - own}
-            result = function(fun, x0, options=options, **given)
+            result = function(fun, x0, args, options=options, **given)
             if function is root:
                 result.nfev -= 2
             return result
@@ -76,19 +88,99 @@ def take_options_as_keywords():
     optimize.root = with_keywords(root)
 
 
+def take_bounds_as_a_pair():
+    """Makes `linprog` and `milp` take the lower and upper bounds as a pair of arrays."""
+    from scipy import optimize
+
+    linprog, milp = optimize.linprog, optimize.milp
+
+    def pairs(cost, a_ub=None, b_ub=None, a_eq=None, b_eq=None, bounds=None, **given):
+        a_ub, b_ub = given.pop("A_ub", a_ub), given.pop("b_ub", b_ub)
+        a_eq, b_eq = given.pop("A_eq", a_eq), given.pop("b_eq", b_eq)
+        limits = (0, None)
+        if bounds is not None:
+            limits = np.column_stack([np.broadcast_to(side, len(cost)) for side in bounds])
+        return linprog(cost, a_ub, b_ub, a_eq, b_eq, limits, **given)
+
+    def limited(cost, bounds=None, **given):
+        limits = optimize.Bounds(*bounds) if bounds is not None else None
+        return milp(cost, bounds=limits, **given)
+
+    optimize.linprog, optimize.milp = pairs, limited
+    optimize.LinprogResult = optimize.OptimizeResult
+
+
+def take_searches_as_keywords():
+    """Lets the searches of a box take a pair of bounds and `basinhopping` its method by name."""
+    from scipy import optimize
+
+    evolution, annealing = optimize.differential_evolution, optimize.dual_annealing
+    hopping, grid = optimize.basinhopping, optimize.brute
+
+    def pairs(bounds):
+        return list(zip(*bounds))
+
+    def evolve(func, bounds, *given, **options):
+        return evolution(func, pairs(bounds), *given, **options)
+
+    def anneal(func, bounds, *given, **options):
+        return annealing(func, pairs(bounds), *given, **options)
+
+    def hop(func, x0, *given, args=(), method="BFGS", **options):
+        return hopping(
+            func, x0, *given, minimizer_kwargs={"method": method, "args": args}, **options
+        )
+
+    def search(func, ranges, Ns=20, finish=True):
+        return grid(func, pairs(ranges), Ns=Ns, finish=optimize.fmin if finish else None)
+
+    optimize.differential_evolution, optimize.dual_annealing = evolve, anneal
+    optimize.basinhopping, optimize.brute = hop, search
+
+
+def seed_the_samplers():
+    """Lets `monte_carlo_test` take a seed and hand a generator to `rvs`."""
+    from scipy import stats
+
+    test = stats.monte_carlo_test
+    stats.odds_ratio = importlib.import_module("scipy.stats.contingency").odds_ratio
+
+    def seeded(data, rvs, statistic, *, rng, **options):
+        generator = np.random.default_rng(rng)
+
+        def drawn(size):
+            return np.array([rvs(generator, size[1]) for _ in range(size[0])])
+
+        return test(data, drawn, lambda x: statistic(x), **options)
+
+    stats.monte_carlo_test = seeded
+
+
 PREPARE = {
     "distributions": draw_by_inverse,
+    "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
+    "programs": take_bounds_as_a_pair,
+    "searches": take_searches_as_keywords,
+    "resampling": seed_the_samplers,
     "roots": take_options_as_keywords,
 }
 """What to change in SciPy before a program runs, by the program's name."""
+
+
+MODULES = (
+    "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft", "linalg",
+    "spatial", "spatial.distance",
+)
+"""The parts of SciPy that programs import by Baryon's names."""
 
 
 def record(name):
     """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
     PREPARE.get(name, lambda: None)()
     random.default_rng = np.random.default_rng
-    for module in ("stats", "signal", "signal.windows", "optimize", "integrate", "fft"):
+    random.Generator = np.random.Generator
+    for module in MODULES:
         sys.modules[module] = importlib.import_module(f"scipy.{module}")
     lines = []
     scope = {
@@ -96,7 +188,8 @@ def record(name):
         "f64": float,
         "complex128": complex,
         "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
-        "Raises": {(None, ValueError): None},
+        "Raises": defaultdict(lambda: None),
+        "InOut": defaultdict(lambda: None),
         "str": lambda value: str(plain(value)),
     }
     with np.errstate(all="ignore"):

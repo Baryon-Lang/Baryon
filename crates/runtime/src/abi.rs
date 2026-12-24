@@ -56,7 +56,9 @@ pub use array_files::{
     ArrayHeader, ElementLayout, baryon_rt_array_from_file, baryon_rt_array_to_file,
 };
 pub use blas::{Gemm, baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64};
-pub use clock::{baryon_rt_monotonic_clock, baryon_rt_sleep, baryon_rt_wall_clock};
+pub use clock::{
+    baryon_rt_local_offset, baryon_rt_monotonic_clock, baryon_rt_sleep, baryon_rt_wall_clock,
+};
 pub use complex::{
     baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_complex64,
     baryon_rt_print_complex128,
@@ -86,7 +88,8 @@ pub use hdf5::{
 };
 pub use lanes::{
     baryon_rt_atan_f64x8, baryon_rt_atan2_f64x8, baryon_rt_cos_f64x8, baryon_rt_exp_f64x8,
-    baryon_rt_hypot_f64x8, baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
+    baryon_rt_hypot_f64x8, baryon_rt_log_f64x8, baryon_rt_log2_f64x8, baryon_rt_log10_f64x8,
+    baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
 };
 pub use matrix::{baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64};
 pub use memory::{
@@ -97,7 +100,7 @@ pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
     baryon_rt_netcdf_write,
 };
-pub use npy::{baryon_rt_array_load, baryon_rt_array_save};
+pub use npy::{baryon_rt_array_load, baryon_rt_array_load_member, baryon_rt_array_save};
 pub use numbers::{
     RaisedValueError, ValueError, baryon_rt_str_parse_float, baryon_rt_str_parse_int,
 };
@@ -129,7 +132,7 @@ pub use print_array::{
 };
 pub use process::{
     baryon_rt_argument, baryon_rt_argument_count, baryon_rt_environment_entries,
-    baryon_rt_environment_get, baryon_rt_exit,
+    baryon_rt_environment_get, baryon_rt_exit, baryon_rt_start,
 };
 pub use round::{baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64};
 pub use rounded::{

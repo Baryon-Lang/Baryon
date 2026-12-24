@@ -253,7 +253,19 @@ impl<'b, 'db> Indices<'b, 'db> {
                     }
                 })
                 .collect(),
-            Some(_) => indices.rev().collect(),
+            // Dimension `k` of the view is dimension `order[k]` of the array, so each of the
+            // array's dimensions takes the index of the view's dimension that names it.
+            Some(Projection::Transpose(order)) => {
+                let indices: Vec<Option<Sum>> = indices.collect();
+                (0u32..)
+                    .take(order.len())
+                    .map(|dimension| {
+                        let position = order.iter().position(|&named| named == dimension)?;
+                        indices.get(position)?.clone()
+                    })
+                    .collect()
+            }
+            Some(_) => vec![None; element.indices.len()],
             None => indices.collect(),
         }
     }

@@ -38,7 +38,7 @@ def main():
     ws = ["a", "b"]
     print(any(xs), any(w for w in ws), any([1.0, None]), any("abc"), any())
     print(any(Array.zeros((2, 2)) > 0.0), any(iterable=[True]))
-    print(all(x > 1 for x in xs), str(x for x in xs))
+    print(all(x > 1 for x in xs), len(x for x in xs))
     print(sum(w for w in ws), sum((x for x in xs), len(ws)))
 "#;
     assert_eq!(
@@ -46,9 +46,9 @@ def main():
         r#"error: generator expressions are not supported
   --> main.byn:10:39
    |
-10 |     print(all(x > 1 for x in xs), str(x for x in xs))
+10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |                                       ^^^^^^^^^^^^^
-   = note: only calls that read its values at once take one, as their first argument: `sum`, `any`, `all`, `next`, `list`, `set`, `dict`, `sorted`, `min`, `max` and `join`
+   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, `join` and `extend` take one, as their first argument
    = note: write a list comprehension instead: `[x for x in xs]`
 
 error: `any` needs `bool`s, found `list[i64]`
@@ -101,7 +101,7 @@ error: `any` takes no keyword arguments
 error: generator expressions are not supported
   --> main.byn:10:15
    |
-10 |     print(all(x > 1 for x in xs), str(x for x in xs))
+10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |               ^^^^^^^^^^^^^^^^^
    = note: only the built-in `sum`, `any`, `all` and `next` take one: write a list, in `[` and `]`
 
@@ -218,5 +218,42 @@ error: `next` cannot take a value from `File`
 23 |     print(next(open("stars.csv"), ""))
    |                ^^^^^^^^^^^^^^^^^ not an iterator
    = note: read one line with `f.readline()`, which gives `""` at the end of the file"#
+    );
+}
+
+/// `len` of a tuple with `*Ts` is not known in the function's body, `repr` takes one value, and
+/// `float` of text the compiler cannot read as a number can fail (roadmap 1.7.121).
+#[test]
+fn repr_len_and_float_say_what_they_cannot_take() {
+    let program = r#"
+def size[*Ts](values: tuple[*Ts]) -> int:
+    return len(values)
+
+
+def main():
+    print(size((1, 2)), repr(1, 2), float("abc"))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `len` of `tuple[*Ts]` is not built yet
+ --> main.byn:2:16
+  |
+2 |     return len(values)
+  |                ^^^^^^ not built yet
+  = note: how many items `*Ts` stands for is known only at each call
+
+error: `repr` of 2 values is not built
+ --> main.byn:6:25
+  |
+6 |     print(size((1, 2)), repr(1, 2), float("abc"))
+  |                         ^^^^^^^^^^ wrong number of values
+  = note: give it one value
+
+error: `float` can fail with `ValueError`, which is not handled here
+ --> main.byn:6:37
+  |
+6 |     print(size((1, 2)), repr(1, 2), float("abc"))
+  |                                     ^^^^^^^^^^^^ can fail with `ValueError`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#
     );
 }

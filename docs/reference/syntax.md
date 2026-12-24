@@ -90,18 +90,58 @@ the spelling to use instead.
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
 | `import m`, `from m import x`, `as` | yes | No `from m import *`, no relative imports; see [Source files](#source-files) |
 | `raise E(...)`, `raise E` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
-| `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else` |
+| `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:` |
+| `try` with `else` | yes | The block runs when the `try` body finished with no error; see [Errors](errors.md#code-for-when-nothing-failed) |
 | `try` with `finally` | yes | The block runs on [every way out](errors.md#cleaning-up-with-finally); `return`, `break` and `continue` cannot leave it |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
-| `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
+| `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [list](#patterns-on-lists), [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
-| `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
+| `del d[k]`, `del xs[i]`, `del xs[i:j]` | yes | Removes one [dict](collection-types.md#dictionaries) entry, one [list](collection-types.md#lists) element or a range of them. On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
 | `async`, `await`, `yield` | no | |
 | `type X = ...` | no | Write a type alias as `X = ...`, one spelling for one thing |
 
 Cleanup is mostly automatic: every value is destroyed when its owner goes out of scope, on every
 path out of a function. `finally` is for the steps no value stands for.
+
+### Patterns on lists
+
+A `case` takes a list apart by its length and its items:
+
+```python
+def follow(line: str) -> str:
+    match line.split():
+        case []:
+            return "say something"
+        case ["look"]:
+            return "a dark room"
+        case ["go", where]:
+            return f"you go {where}"
+        case ["take", first, *rest]:
+            return f"you take the {first} and {len(rest)} more"
+        case _:
+            return "what?"
+
+
+def main():
+    for line in ["", "look", "go north", "take lamp rope map", "sing"]:
+        print(follow(line))
+```
+
+- **`[a, b]`** matches a list of that length whose items match the patterns inside. `(a, b)` means
+  the same, as in Python.
+- **`[first, *rest]`** matches a list with room for the items around the `*`, which may also stand
+  first or in the middle. `rest` is a new list, as in Python, so its items are copied, as those of a
+  slice are: numbers and text are, and other items that own memory are a compile error
+  ([Lists](collection-types.md#lists)). `*_` matches the same and copies nothing. The name cannot be
+  the matched variable's own, `match xs:` with `case [*xs, last]:`, since the pattern still reads
+  `xs`.
+- **An item's name** borrows the item for the case, as every capture that is not a number does
+  ([Unions](structs.md#unions-of-structs)).
+- **Every length needs a case.** `case []:` and `case [first, *rest]:` cover all lists between them;
+  without the first, the error says that `[]` is not handled.
+
+An array has no such patterns: test its `size` instead.
 
 ### `with` and context managers
 
@@ -242,7 +282,7 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   the type of the values, or is `None`, which makes the result a `T | None`:
   `next(rows, None)` skips a header that may be missing. It is computed whether it is used or not,
   as every argument is. With a default, `it` may be a
-  [generator](built-in-functions.md#generators-in-sum-any-all-and-next), which finds the first value
+  [generator](built-in-functions.md#generators), which finds the first value
   that passes a test: `next((s.name for s in stars if s.flux < 0), "none")`.
 
 ### `else` on a loop
@@ -303,7 +343,7 @@ Rules:
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
-| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of a call that reads its values at once: `sum`, `any`, `all`, `next`, `list`, `set`, `dict`, `sorted`, `min`, `max`, `Counter`, `join` and `extend`. See [Generators in `sum`, `any`, `all` and `next`](built-in-functions.md#generators-in-sum-any-all-and-next) |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter`, the `join` of a `str` or the `extend` of a list. See [Generators](built-in-functions.md#generators) |
 | Assignment expressions `x := e` | no | |
 | `lambda x: e` | yes | Only as an argument of a call, such as `sorted(words, key=lambda word: len(word))`; it reads the variables around it. See [A `lambda`](function-types.md#a-lambda) |
 

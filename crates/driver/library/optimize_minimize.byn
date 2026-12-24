@@ -1,14 +1,17 @@
 """`optimize.minimize`: the minimum of a function of several variables, one definition for each
-method and each set of functions given to it (roadmap 3.20.3, 3.20.7 and 3.20.9).
+method and each set of functions given to it (roadmap 3.20.3, 3.20.4, 3.20.7 and
+3.20.9).
 
 The method is written as a literal, `method="Nelder-Mead"`, and picks the overload (decision
-0067, amendment of 2026-12-05 for card 79); without one it is BFGS, as in SciPy. Its options are
+0067, amendment of 2026-12-05 for card 79); without one it is SLSQP if there are constraints and
+BFGS if not, as in SciPy. Its options are
 keyword arguments with SciPy's names and defaults (decision 0071, amendment for card 87). As in
 SciPy, a search that runs out of calls or iterations is not an error: the result says so (decision
 0071 point 4).
 
 `optimize` re-exports `minimize`; a program cannot import this file. The methods are in
-`optimize_neldermead`, `optimize_lbfgsb` and `optimize_gradient`.
+`optimize_neldermead`, `optimize_lbfgsb`, `optimize_gradient` and `optimize_slsqp`. The file is long
+because the definitions of one function have to stand in one file.
 """
 
 from optimize_gradient import BfgsResult as BfgsResult, GradientResult as GradientResult
@@ -16,7 +19,14 @@ from optimize_gradient import bfgs, bfgs_result, by_gradients, by_hessians, by_p
 from optimize_gradient import conjugate, gradient_result, newton
 from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
 from optimize_lbfgsb import lbfgsb_fd, lbfgsb_jac
+from optimize_minimize_bounds import asserted_bounds
 from optimize_neldermead import MinimizeResult as MinimizeResult, neldermead
+from optimize_slsqp import Slsqp, SlsqpResult as SlsqpResult, slsqp
+from optimize_slsqp_calls import by_slopes, by_slopes_eq, by_slopes_eq_jacobians, by_slopes_ineq
+from optimize_slsqp_calls import by_slopes_ineq_eq, by_slopes_ineq_eq_jacobians
+from optimize_slsqp_calls import by_slopes_ineq_jacobians, by_values as by_calls, by_values_eq
+from optimize_slsqp_calls import by_values_ineq, by_values_ineq_eq
+import math
 
 
 def minimize[*Ts](
@@ -361,3 +371,265 @@ def minimize[*Ts](
     search = newton(x0, xtol if tol is None else tol, c1, c2, maxiter)
     calls = by_products(fun, jac, hessp, args, search)
     return gradient_result(search, calls)
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with gradients by differences."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_calls(fun, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """The minimum of `fun(x, *args)` by SLSQP, sequential least squares programming, as
+    `scipy.optimize.minimize` with `method="SLSQP"`: the method for constraints. `ineq(x, *args)`
+    returns an array of values the search keeps at 0 or above, and `eq` one of values it keeps at 0;
+    either makes this the method when none is named. `jac` is the gradient, and `ineq_jac` and
+    `eq_jac` the constraints' Jacobians, given for all of them or none; what is left out is found by
+    differences of `eps`. `bounds=(lb, ub)` are kept at every call. The search ends when a round
+    gains less than `ftol`, which `tol` sets too, or after `maxiter` rounds. It can pass
+    points where a constraint does not hold.
+
+    # Panics
+
+    Panics if a function returns an array of another length or shape than it should, or for bounds
+    that are not in order.
+
+    # Examples
+
+    ```python
+    from optimize import minimize
+
+
+    def cost(x: Array[f64, 1]) -> f64:
+        return (x[0] - 1.0) ** 2 + (x[1] - 2.5) ** 2
+
+
+    def room(x: Array[f64, 1]) -> Array[f64, 1]:
+        return Array([x[0] - 2.0 * x[1] + 2.0, 6.0 - x[0] - 2.0 * x[1]])
+
+
+    def main():
+        found = minimize(cost, Array([2.0, 0.0]), ineq=room)
+        assert abs(found.x[0] - 1.4) < 1e-6 and abs(found.x[1] - 1.7) < 1e-6
+    ```
+    """
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_values_ineq(fun, ineq, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with gradients by differences and `eq`."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_values_eq(fun, eq, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with gradients by differences and `ineq` and `eq`."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_values_ineq_eq(fun, ineq, eq, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac`."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes(fun, jac, args, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac` and `ineq`."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes_ineq(fun, jac, ineq, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac` and `eq`."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes_eq(fun, jac, eq, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    eps: f64 = 1.4901161193847656e-08,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac` and `ineq` and `eq`."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes_ineq_eq(fun, jac, ineq, eq, args, eps, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac` and `ineq`, and its Jacobian."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes_ineq_jacobians(fun, jac, ineq, ineq_jac, args, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac` and `eq`, and its Jacobian."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes_eq_jacobians(fun, jac, eq, eq_jac, args, search)
+    return search.result()
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["SLSQP", "slsqp"] = "SLSQP",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    ineq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    eq: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eq_jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    ftol: f64 = 1.0e-6,
+    maxiter: int = 100,
+) -> SlsqpResult:
+    """SLSQP with the gradient `jac` and `ineq` and `eq`, and their Jacobians."""
+    search = _slsqp(x0, bounds, ftol if tol is None else tol, maxiter)
+    by_slopes_ineq_eq_jacobians(fun, jac, ineq, ineq_jac, eq, eq_jac, args, search)
+    return search.result()
+
+
+def _slsqp(
+    x0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None,
+    ftol: f64,
+    maxiter: int,
+) -> Slsqp:
+    """A search by SLSQP, with infinite bounds for none."""
+    n = len(x0)
+    if bounds is None:
+        return slsqp(x0, (Array.fill(n, -math.inf), Array.fill(n, math.inf)), ftol, maxiter)
+    return slsqp(x0, asserted_bounds(n, bounds), ftol, maxiter)

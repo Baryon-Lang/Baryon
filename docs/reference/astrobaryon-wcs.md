@@ -73,6 +73,10 @@ are read as AstroPy reads them:
 - An image of the Digitized Sky Survey carries its plate solution, `PLTRAH`, `AMDXi`, `AMDYi`,
   beside the usual cards. AstroPy fits its map to the plate solution; AstroBaryon reads the usual
   cards, and the two differ by up to about 0.02 arcseconds.
+- An image of the **Digitized Sky Survey** holds the survey's own plate solution, `PLTRAH`, `AMDXi`,
+  `AMDYi` and the rest. It comes before the header's other system, which is only near to it: 0.6
+  arcseconds away in a cutout of 3 arcminutes. The solution's polynomial is read into `w.sip`,
+  exactly.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped,
 rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
@@ -281,9 +285,11 @@ gives it: 0 to 360 from a reference at or east of 0, -360 to 0 from one west of 
 ### Cost
 
 Each point costs a few trigonometric functions each way; a system is made ready once per call.
-Mapping pixels makes one pass over the arrays, on every core from 512 points on: a million pixels
-to the sky take 0.18 s on one core and 0.05 on four, and back 0.16 and 0.04. A SIP distortion adds
-its polynomials once per point to the sky, and once per point and step of the iteration back.
+Mapping pixels makes one pass over the arrays, 256 points at a time so that a release build computes
+their sines and arctangents [eight at once](array-functions.md#in-loops), and on every core from
+2,000 points on: a million pixels to the sky take 0.06 s on one core and 0.03 on four, and back the
+same, where AstroPy takes 0.10 and 0.11. A few points cost about 0.2 to 1 µs each. A SIP distortion
+adds its polynomials once per point to the sky, and once per point and step of the iteration back.
 
 ## Writing a header
 
@@ -355,6 +361,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.sip`, `Sip(a, b, ap, bp, crpix)`, `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | The same | Bit for bit; `InvalidTransformError` is `ValueError` |
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
+| The plate solution of a Digitized Sky Survey image | The same positions | AstroPy keeps the polynomial inside wcslib; here it is `w.sip`, so `wcs_pix2world` and `to_header()` leave it out as they do any distortion, and `all_pix2world` and `to_header(relax=True)` hold it |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames ITRS and planetary not built |
@@ -379,7 +386,9 @@ FITS headers, with `CD`, `PC`, `CROTA2` and `PV` cards, read to the same results
 nine decimals, and the errors and the page's example are checked too. `tests/fixtures/wcs/cards.py`
 wrote 42 more headers with the older and unusual cards listed under [Making a
 system](#making-a-system), which read to AstroPy's world coordinates, poles and frames to nine
-decimals.
+decimals. `tests/fixtures/wcs/plates.py` wrote six headers with the plate solution of a survey
+image, which read to AstroPy's reference pixels, frames and world coordinates to ten decimals, and
+so does the survey image that ships with AstroPy, to nine.
 
 `tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
 to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and

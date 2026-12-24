@@ -72,7 +72,8 @@ impl Lowerer<'_> {
             ast::Expr::Compare(comparison) => self.comparison(comparison, role),
             ast::Expr::Call(call) => self.node(SyntaxKind::Call, role, range, |this| {
                 this.expression(&call.func, Role::Function);
-                this.arguments(&call.arguments, keeps_values(&call.func));
+                this.whole_generator = whole_generator(call).map(Ranged::range);
+                this.arguments(&call.arguments);
             }),
             ast::Expr::FString(string) => self.formatted_string(string, role),
             ast::Expr::TString(string) => self.template_string(string, role),
@@ -197,24 +198,20 @@ impl Lowerer<'_> {
         });
     }
 
-    /// Adds `(value for ...)`.
+    /// Adds `(value for ...)`: a `Generator`, or a `ListComprehension` when it is the
+    /// [`whole_generator`] of the call being added.
     fn generator(&mut self, generator: &ast::ExprGenerator, role: Role) {
         let range = generator.range();
-        self.node(SyntaxKind::Generator, role, range, |this| {
+        let whole = self.whole_generator.take() == Some(range);
+        let kind = if whole {
+            SyntaxKind::ListComprehension
+        } else {
+            SyntaxKind::Generator
+        };
+        self.node(kind, role, range, |this| {
             if generator.parenthesized {
                 this.builder.set_flags(Flags::PARENTHESIZED);
             }
-            this.expression(&generator.elt, Role::Value);
-            this.comprehensions(&generator.generators);
-        });
-    }
-
-    /// Adds the generator that a call reading every value is given, `sorted(f(x) for x in xs)`, as
-    /// the list comprehension it stands for: such a call needs all the values at once, so the
-    /// list is built whichever way it is written (roadmap 1.7.133).
-    pub(crate) fn listed_generator(&mut self, generator: &ast::ExprGenerator, role: Role) {
-        let range = generator.range();
-        self.node(SyntaxKind::ListComprehension, role, range, |this| {
             this.expression(&generator.elt, Role::Value);
             this.comprehensions(&generator.generators);
         });
@@ -413,19 +410,29 @@ impl Lowerer<'_> {
     }
 }
 
-/// Whether a call of `function` reads every value of its first argument before it answers, as
-/// Python's own `list`, `set`, `dict`, `sorted`, `min`, `max` and `Counter` do, and the methods
-/// `join` of a text and `extend` of a list. A function of the program's own with such a name takes
-/// the list a generator stands for, which it could not tell from one written in brackets.
-fn keeps_values(function: &ast::Expr) -> bool {
-    match function {
-        ast::Expr::Name(name) => matches!(
-            name.id.as_str(),
-            "list" | "set" | "dict" | "sorted" | "min" | "max" | "Counter"
-        ),
-        ast::Expr::Attribute(attribute) => {
-            matches!(attribute.attr.as_str(), "join" | "extend")
+/// The generator expression that `call` reads to its end before it does anything with a value:
+/// the first argument of `list`, `sorted`, `set`, `min`, `max`, `dict` or `Counter`, the text that
+/// `join` joins, and what `extend` adds to a list (roadmap 1.7.133).
+///
+/// `CPython` builds a list of the generator's values first for `list`, `sorted` and `join`, and
+/// nothing a program does can tell that the others did not, so the generator is the list
+/// comprehension of the same clauses, `", ".join(str(n) for n in ns)` being
+/// `", ".join([str(n) for n in ns])` (roadmap 1.7.121.1). `sum`, `any` and `all` are not here:
+/// they use each value as the loop makes it, with no list.
+fn whole_generator(call: &ast::ExprCall) -> Option<&ast::ExprGenerator> {
+    let reads_all = match &*call.func {
+        ast::Expr::Name(name) => {
+            matches!(
+                name.id.as_str(),
+                "list" | "sorted" | "set" | "min" | "max" | "dict" | "Counter"
+            )
         }
+        ast::Expr::Attribute(method) => matches!(method.attr.as_str(), "join" | "extend"),
         _ => false,
-    }
+    };
+    call.arguments
+        .args
+        .first()
+        .filter(|_| reads_all)?
+        .as_generator_expr()
 }

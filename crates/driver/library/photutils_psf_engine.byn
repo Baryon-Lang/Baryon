@@ -170,7 +170,15 @@ def _fit_group[M: PSFModel](
             chunk.stars.append(stars[k])
             chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
         return own
-    points = _points(image, background, stars, cutouts, fitted)
+    points, entry = _points(image, background, stars, cutouts, fitted)
+    if len(points.measured) < len(fitted) * free:
+        # The boxes overlap so much that the group has fewer pixels than free parameters.
+        for k in range(len(stars)):
+            if cutouts[k].fitted:
+                cutouts[k].reason = TOO_FEW_PIXELS
+            chunk.stars.append(stars[k])
+            chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
+        return own
     group = [stars[k] for k in fitted]
     limits = group_limits(shared, starts, group, plan)
     model, fit = solved(own, limits, points, len(group), plan)
@@ -181,10 +189,10 @@ def _fit_group[M: PSFModel](
         if not cutouts[k].fitted:
             chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
             continue
-        place = (at, first, free)
         covariance = own_part(fit.covariance, fit.loose, at, free)
-        chunk.fits.append(_star_fit(cutouts[k], place, fit, covariance))
-        first += len(cutouts[k].x)
+        last = first + len(cutouts[k].x)
+        chunk.fits.append(_star_fit(cutouts[k], entry[first:last], (at, free), fit, covariance))
+        first = last
         at += 1
     return model
 
@@ -234,9 +242,11 @@ def ceil_of(x: f64) -> f64:
 def _points(
     image: FitImage, background: Array[f64, 1], stars: list[int], cutouts: list[_Cutout],
     fitted: list[int],
-) -> Raises[Points, ValueError]:
-    """The pixels of every fitted star of a group, one star after another, less each star's own
-    local background where that is finite, and one over their errors."""
+) -> Raises[tuple[Points, Array[int, 1]], ValueError]:
+    """The pixels of every fitted star of a group, less each star's own local background where
+    that is finite, and one over their errors. A pixel in the boxes of several stars is one
+    measurement, so it is there once, as the mean of what those boxes give. The second result
+    says where each pixel of each star's box, one star after another, is among them."""
     total = 0
     for k in fitted:
         total += len(cutouts[k].x)
@@ -253,7 +263,56 @@ def _points(
             y[at] = f64(cutouts[k].y[p])
             measured[at] = image.data[cutouts[k].y[p], cutouts[k].x[p]] - level
             at += 1
-    return Points(x, y, measured, _weights(image.error, x, y))
+    entry = _merged(x, y, measured, image.data.shape[1], len(fitted))
+    count = 0
+    for p in entry:
+        count = max(count, p + 1)
+    if count < total:
+        x = x[:count].copy()
+        y = y[:count].copy()
+        measured = measured[:count].copy()
+    weights = _weights(image.error, x, y)
+    return (Points(x, y, measured, weights), entry)
+
+
+def _merged(
+    x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]], measured: InOut[Array[f64, 1]],
+    columns: int, boxes: int,
+) -> Array[int, 1]:
+    """Moves the different pixels among `(x, y)`, those of `boxes` stars, to the front, by row
+    and then column, each with the mean of its `measured` values, and gives the place of each old
+    entry among them. Without a repeated pixel nothing moves. Cost: a sort for two boxes or
+    more."""
+    total = len(x)
+    entry = Array.arange(total)
+    if boxes < 2:
+        return entry
+    keys: Array[int, 1] = Array.zeros(total, int)
+    for p in range(total):
+        keys[p] = int(y[p]) * columns + int(x[p])
+    order = keys.argsort()
+    repeated = False
+    for k in range(1, total):
+        repeated = repeated or keys[order[k]] == keys[order[k - 1]]
+    if not repeated:
+        return entry
+    last = -1
+    for k in range(total):
+        if k == 0 or keys[order[k]] != keys[order[k - 1]]:
+            last += 1
+        entry[order[k]] = last
+    sums: Array[f64, 1] = Array.zeros(last + 1)
+    counts: Array[int, 1] = Array.zeros(last + 1, int)
+    for p in range(total):
+        sums[entry[p]] += measured[p]
+        counts[entry[p]] += 1
+    for k in range(total):
+        at = entry[order[k]]
+        x[at] = f64(keys[order[k]] % columns)
+        y[at] = f64(keys[order[k]] // columns)
+    for at in range(last + 1):
+        measured[at] = sums[at] / f64(counts[at])
+    return entry
 
 
 def _weights(
@@ -276,12 +335,13 @@ def _weights(
 
 
 def _star_fit(
-    cutout: _Cutout, place: tuple[int, int, int], fit: Solved,
+    cutout: _Cutout, entry: Array[int, 1], place: tuple[int, int], fit: Solved,
     covariance: Owned[Array[f64, 2] | None],
 ) -> StarFit:
-    """One star's share of its group's `fit`, with its own `covariance`. `place` is its number in
-    the group, its first pixel among the group's, and the free parameters of a star."""
-    star, first, free = place
+    """One star's share of its group's `fit`, with its own `covariance`. `entry`
+    says where each pixel of its box is among the group's, and `place` is its number in the group
+    and the free parameters of a star."""
+    star, free = place
     each = len(fit.limits.free) // free
     each = len(fit.values) // max(each, 1)
     errors: Array[f64, 1] = Array.zeros(free) + nan
@@ -292,13 +352,13 @@ def _star_fit(
     squares = 0.0
     central = nan
     for p in range(len(cutout.x)):
-        residual = fit.residuals[first + p]
+        residual = fit.residuals[entry[p]]
         raw = residual
         match fit.weights:
             case None:
                 pass
             case weights:
-                raw = residual / weights[first + p]
+                raw = residual / weights[entry[p]]
         absolute += abs(raw)
         squares += residual * residual
         if p == cutout.centre:

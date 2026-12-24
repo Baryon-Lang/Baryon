@@ -344,6 +344,12 @@ impl<'db> Builder<'db> {
         missing: bool,
         node: NodeId,
     ) {
+        if let Some(floats) = self.floats_of(array) {
+            if let Some(result) = self.number_mask(&floats, missing, node) {
+                self.assign(place, Rvalue::Use(Operand::Move(Place::from(result))), node);
+            }
+            return;
+        }
         let Some(element) = self.optional_array_element(array) else {
             return self.unsupported(node, "`isna` of this value");
         };

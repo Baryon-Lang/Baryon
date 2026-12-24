@@ -2,7 +2,6 @@
 //! prints what CPython prints for the same program, but where a test says it differs.
 
 use super::examples::prints;
-use std::io;
 
 /// `str(x)` gives the text `print(x)` writes, for every kind of value (roadmap 1.7.68).
 #[test]
@@ -59,6 +58,62 @@ def main():
          2.5 q [1, 2, 3] [1, 2, 3]\n\
          [1. 2.] a/b 0.1 7\n\
          a1\n",
+    )
+    .unwrap();
+}
+
+/// `repr(x)` is the text `f"{x!r}"` writes, and `len` of a tuple is its number of items, once
+/// the tuple has been computed (roadmap 1.7.121.4).
+#[test]
+fn repr_quotes_text_and_a_tuple_has_a_length() {
+    let program = r#"
+from pathlib import Path
+
+
+class Star(Struct):
+    name: str
+    mass: f64
+
+
+class Moon(Struct):
+    name: str
+
+    def __repr__(self) -> str:
+        return f"Moon({self.name!r})"
+
+
+def pair() -> tuple[i64, str]:
+    print("made")
+    return (1, "b")
+
+
+def quoted[T](value: T) -> str:
+    return repr(value)
+
+
+def main():
+    name = "it's\n"
+    print(repr(name), repr("a"), repr(1.5), repr(None), repr(("x", 1)), repr({"a": "b"}))
+    print(repr(name) + "!", len(repr("abc")), quoted("q"), quoted(["n\n"]))
+    print([repr(word) for word in ["a", "b"]], repr(repr("a")), repr(name) == f"{name!r}")
+    print(repr(Star("Sirius", 2.0)), repr(Path("a/b")), repr(Array([1.0, 2.0])))
+    print(repr(Moon("Io")), quoted(Moon("Io")), len(repr(Moon("Io"))))
+    print(len(Array([[1, 2]]).shape), len(pair()), len((1, 2, 3)))
+    kept = ("a", [1], 2.0)
+    count = len(kept)
+    print(count, kept)
+"#;
+    prints(
+        "built-ins-repr",
+        program,
+        "\"it's\\n\" 'a' 1.5 None ('x', 1) {'a': 'b'}\n\
+         \"it's\\n\"! 5 'q' ['n\\n']\n\
+         [\"'a'\", \"'b'\"] \"'a'\" True\n\
+         Star(name='Sirius', mass=2.0) PosixPath('a/b') [1. 2.]\n\
+         Moon('Io') Moon('Io') 10\n\
+         made\n\
+         2 2 3\n\
+         3 ('a', [1], 2.0)\n",
     )
     .unwrap();
 }
@@ -256,43 +311,62 @@ def main():
     .unwrap();
 }
 
-/// Calls that need every value of a generator take one: the program prints what Python prints for
-/// it (roadmap 1.7.133).
+/// `list`, `sorted`, `min`, `max` and `join` take a generator, whose values they list first
+/// (roadmap 1.7.121.1). A generator inside a generator, and one inside a `sum`'s, keep their
+/// own loops.
 #[test]
-fn calls_that_keep_their_values_take_a_generator() -> io::Result<()> {
+fn generators_given_to_calls_that_list_their_values() {
+    let program = r#"
+def main():
+    ns = [3, 1, 2]
+    words = ["bb", "a", "ccc"]
+    print(", ".join(str(n) for n in ns), "".join(c for c in "abc" if c != "b"))
+    print(sorted(n * 2 for n in ns), sorted((n * 2 for n in ns), reverse=True))
+    print(list(n for n in ns if n > 1), list(list(x + 1 for x in row) for row in [[1, 2], [3]]))
+    print(max(n * n for n in ns), min(abs(n - 2) for n in ns), max((len(w) for w in words)))
+    print(sorted(w.upper() for w in words), sum(max(x for x in row) for row in [[1, 2], [3, 4]]))
+    print("-".join(sorted(str(n) for n in ns)), any(max(m + n for m in ns) > 5 for n in ns))
+    try:
+        print(max(int(w) for w in ["1", "x"]))
+    except ValueError:
+        print("not a number")
+"#;
+    prints(
+        "built-ins-listed-generators",
+        program,
+        "3, 1, 2 ac\n\
+         [2, 4, 6] [6, 4, 2]\n\
+         [3, 2] [[2, 3], [4]]\n\
+         9 0 3\n\
+         ['A', 'BB', 'CCC'] 6\n\
+         1-2-3 True\n\
+         not a number\n",
+    )
+    .unwrap();
+}
+
+/// `dict`, `Counter` and the `extend` of a list take a generator, whose values they list first
+/// (roadmap 1.7.133).
+#[test]
+fn dicts_counters_and_extend_take_a_generator() {
     let program = r#"
 from collections import Counter
 
 
-class Star(Struct):
-    name: str
-    mag: float
-
-
 def main():
-    ws = ["pear", "fig", "apple", "fig"]
-    xs = [3, 1, 2]
-    stars = [Star("Vega", 0.03), Star("Sirius", -1.46)]
-    print("+".join("-" * (len(w) + 2) for w in ws), ", ".join(str(x) for x in xs if x > 1))
-    print(sorted(len(w) for w in ws), sorted((x * x for x in xs), reverse=True))
-    print(list(x + 1 for x in xs), len(set(w[0] for w in ws)), sorted(set(len(w) for w in ws)))
-    print(min(s.mag for s in stars), max(len(w) for w in ws), max((x for x in xs if x > 5), default=0))
-    print(dict((w.upper(), len(w)) for w in ws), Counter(len(w) for w in ws).most_common(1))
-    xs.extend(x * 10 for x in range(2))
-    print(xs, sum(x for x in xs), "".join(c for c in "a1b2" if c.isdigit()))
-    print(", ".join(sorted(w.upper() for w in ws)), max((w.upper() for w in ws), key=len))
-    print("\n".join(" | ".join(str(c) for c in row) for row in [[1, 2], [3, 4]]))
+    words = ["pear", "fig", "apple", "fig"]
+    print(dict((word.upper(), len(word)) for word in words))
+    print(Counter(len(word) for word in words).most_common(1))
+    numbers = [3, 1, 2]
+    numbers.extend(n * 10 for n in range(2))
+    print(numbers, len(set(word[0] for word in words)))
 "#;
-    let expected = "\
-------+-----+-------+----- 3, 2
-[3, 3, 4, 5] [9, 4, 1]
-[4, 2, 3] 3 [3, 4, 5]
--1.46 5 0
-{'PEAR': 4, 'FIG': 3, 'APPLE': 5} [(3, 2)]
-[3, 1, 2, 0, 10] 16 12
-APPLE, FIG, FIG, PEAR APPLE
-1 | 2
-3 | 4
-";
-    prints("kept-generators", program, expected)
+    prints(
+        "built-ins-dict-counter-generators",
+        program,
+        "{'PEAR': 4, 'FIG': 3, 'APPLE': 5}\n\
+         [(3, 2)]\n\
+         [3, 1, 2, 0, 10] 3\n",
+    )
+    .unwrap();
 }

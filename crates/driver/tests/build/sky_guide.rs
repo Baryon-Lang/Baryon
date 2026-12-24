@@ -175,3 +175,40 @@ fn a_wcs_prints_as_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_text.txt"));
     Ok(())
 }
+
+/// What a position carries into another frame: its equinox, or none, the observer of a body seen
+/// from a place on the Earth, and no time of observation its own frame lacks (issues #2836, #2837
+/// and #2838, roadmap 4.2.18.44).
+#[test]
+fn a_position_carries_what_it_does_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-carried",
+        include_str!("../fixtures/sky_guide/carried.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/carried.txt"));
+    Ok(())
+}
+
+/// The small methods of times, angles, places and positions, one and many: UT1 − UTC, the formats
+/// `galexsec` and `stardate`, shapes, bounds, geocentric places and offsets (roadmap 4.2.18.45).
+#[test]
+fn small_methods_of_sky_values_are_astropy_s() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-small",
+        include_str!("../fixtures/sky_guide/small.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small.txt"));
+    Ok(())
+}
+
+/// `HeliocentricEclipticIAU76` and `GalacticLSR`: positions and motions into them, out of them and
+/// made in them, one and many, and their texts (roadmap 4.2.18.46).
+#[test]
+fn the_frames_of_orbits_and_of_galactic_rest_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-fixed-frames",
+        include_str!("../fixtures/sky_guide/fixed_frames.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fixed_frames.txt"));
+    Ok(())
+}

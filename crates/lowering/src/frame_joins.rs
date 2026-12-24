@@ -10,7 +10,8 @@
 //! or whole when the result has each of its rows once. Both frames are borrowed.
 //! A key of `str` is joined on the integers the library's `text_codes` gives for the text of
 //! the two columns end to end, and a column of `str` is copied with `text_taken`. A key that
-//! may hold `None` is joined as two columns ([`Builder::optional_keys`]), and a column that
+//! may hold `None` is joined as two columns ([`Builder::optional_keys`]), or, when it is the only
+//! key and one of numbers, with one number in place of each `None`, and a column that
 //! may hold `None` is copied with its validity bitmap. A key that `left_on=` and `right_on=`
 //! give two names (roadmap 3.13.15) is matched the same way, and its two columns are then
 //! copied like any column that is no key.
@@ -22,7 +23,7 @@
 use crate::builder::Builder;
 use crate::frame_outer::Join;
 use crate::frames::erase;
-use crate::optional_arrays::VALUES;
+use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{
     BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
     TerminatorKind,
@@ -300,13 +301,28 @@ impl<'db> Builder<'db> {
     /// One key of numbers of the two frames, its columns `sides` with elements `element`, as
     /// `i64`s that are equal exactly where two rows' keys are: a column of `i64` as it is, and
     /// for another number or a `bool` a new array, dropped when the statement ends. `None` for
-    /// any other key, such as one of `str`, and after an error is reported.
+    /// any other key, such as one of `str`, and after an error is reported. The rows of a key that
+    /// may hold `None` where it does have one number that no key has (the library's `joined_gaps`).
     fn key_codes(
         &mut self,
         sides: &[Place; 2],
         element: Type<'db>,
         key: NodeId,
     ) -> Option<[Place; 2]> {
+        if let &TypeKind::Optional(inner) = element.kind(self.db) {
+            let values = sides
+                .clone()
+                .map(|side| side.project(Projection::Field(VALUES)));
+            let [left, right] = self.key_codes(&values, inner, key)?;
+            let [left_bits, right_bits] = sides
+                .clone()
+                .map(|side| side.project(Projection::Field(VALIDITY)));
+            let positions = self.positions_type();
+            let pair = Type::new(self.db, TypeKind::Tuple(vec![positions; 2]));
+            let arguments = vec![left, left_bits, right, right_bits];
+            let made = self.frame_call("joined_gaps", Vec::new(), arguments, pair, key)?;
+            return Some(self.both_rows(made));
+        }
         let TypeKind::Primitive(primitive) = element.kind(self.db) else {
             return None;
         };

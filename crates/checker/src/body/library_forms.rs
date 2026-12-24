@@ -50,6 +50,15 @@ const FORMS: &[(&str, &str, usize, Option<&str>, &str)] = &[
         "_zip_longest_filled",
     ),
     ("itertools", "groupby", 2, Some("key"), "_groupby_key"),
+    ("functools", "reduce", 3, Some("initial"), "_reduce_from"),
+    ("statistics", "fmean", 2, Some("weights"), "_fmean_weighted"),
+    (
+        "statistics",
+        "harmonic_mean",
+        2,
+        Some("weights"),
+        "_harmonic_mean_weighted",
+    ),
 ];
 
 impl Body<'_> {
@@ -62,11 +71,15 @@ impl Body<'_> {
         arguments: &Arguments,
     ) -> (File, NodeId) {
         let source = file.source(self.db);
-        let Some(module @ "itertools") = library_module(source.name()) else {
+        let Some(module @ ("itertools" | "functools" | "statistics")) =
+            library_module(source.name())
+        else {
             return (file, name);
         };
         let called = self.db.parse(file).tree().text(name, source.text());
-        self.with_length(called, arguments)
+        (module == "itertools")
+            .then(|| self.with_length(called, arguments))
+            .flatten()
             .or_else(|| self.form((module, called), arguments))
             .and_then(|function| self.library_function(module, &function))
             .unwrap_or((file, name))

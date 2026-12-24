@@ -131,9 +131,10 @@ def parquet_hybrid(
 ) -> bool:
     """Decodes `len(out)` numbers of `width` bits each from the bytes of `data` from `start`
     to `end`, in Parquet's mix of runs of one value and groups of eight packed values.
-    False when the bytes end before the numbers do. A number past `i32`, which 32 bits can
-    hold, is given as -1, which no position in a dictionary is: before, it panicked (roadmap
-    1.9.920, Neon's issue #1265)."""
+    False when the bytes end before the numbers do, and for a run of no numbers, which no writer
+    makes: the numbers after it would be read out of place (roadmap 1.9.2196). A number past
+    `i32`, which 32 bits can hold, is given as -1, which no position in a dictionary is:
+    before, it panicked (roadmap 1.9.920, Neon's issue #1265)."""
     count = len(out)
     at = start
     done = 0
@@ -150,6 +151,8 @@ def parquet_hybrid(
             if byte < 128:
                 break
             shift += 7
+        if head < 2:
+            return False
         if head & 1 == 1:
             packed = (head >> 1) * 8
             take = min(packed, count - done)
