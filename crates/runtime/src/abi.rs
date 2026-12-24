@@ -97,7 +97,7 @@ pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
     baryon_rt_netcdf_write,
 };
-pub use npy::{baryon_rt_array_load, baryon_rt_array_save};
+pub use npy::{baryon_rt_array_load, baryon_rt_array_load_member, baryon_rt_array_save};
 pub use numbers::{
     RaisedValueError, ValueError, baryon_rt_str_parse_float, baryon_rt_str_parse_int,
 };
