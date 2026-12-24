@@ -84,6 +84,9 @@ impl<'db> Body<'db> {
         if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
         }
+        if self.adds_generic_arrays(operator, left, right) {
+            return left;
+        }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
             let judged = self.outer_kind(left) || self.outer_kind(right);
@@ -229,6 +232,9 @@ impl<'db> Body<'db> {
                 "the type parameter's bound does not allow it",
                 None,
             );
+        }
+        if operator == Operator::Negate && self.is_generic_number_array(operand) {
+            return operand;
         }
         if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
