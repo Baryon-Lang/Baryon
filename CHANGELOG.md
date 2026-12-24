@@ -141,6 +141,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `median([1.0, 2.0])` is told to write `Array([1.0, 2.0])`, and `ax.errorbar(counts, y)` to write
   `counts.astype(f64)`, where a long list of overloads was printed. A function of one number given
   an array says what to do as well (roadmap 4.2.19.38).
+- **Labels of PNG and PDF plots draw the signs of formulas**: `"B (W m⁻²)"`, `"1/√N"`, `"λ (Å)"`
+  and `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it
+  uses, so a small plot takes 5 KB where it took 46
+  ([PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.16).
 - **Plots take lists and whole numbers** where scripts give them most:
   `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
   `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between
