@@ -581,6 +581,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_faddeeva",
     "special_exact",
     "special_gamma",
+    "special_gamma_fitted",
     "special_helpers",
     "special_hurwitz",
     "special_hyp0f1",

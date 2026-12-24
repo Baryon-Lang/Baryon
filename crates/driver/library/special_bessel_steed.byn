@@ -23,7 +23,8 @@ from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_
 from special_bessel_far import hankel_up, second_slope
 from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power, log_half
 from special_common import cospi, exp_minus, sinpi, times_power_of_two
-from special_gamma import rgamma, rgamma_near_one
+from special_gamma import rgamma
+from special_gamma_fitted import rgamma_near_one
 
 _EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
 _TINY: Final = 1.0e-300  # stands in for 0 in a modified Lentz continued fraction
