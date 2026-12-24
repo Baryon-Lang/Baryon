@@ -479,6 +479,7 @@ mod statements;
 mod states;
 mod statistics;
 mod stats;
+mod stats_nan;
 mod streams;
 mod struct_copies;
 mod struct_items;

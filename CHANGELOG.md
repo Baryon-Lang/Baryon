@@ -1042,6 +1042,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Functions of quantities](docs/reference/quantity-functions.md#the-kind-of-a-unit), roadmap
   3.35.8).
 
+- **`stats.median` of a stack of images along an axis**, `median(frames, axis=0)`, several
+  percentiles in one call, `percentile(a, [16.0, 50.0, 84.0])`, and NumPy's `nansum`, `nanmean`,
+  `nanstd`, `nanmin`, `nanmax`, `nanmedian` and `nanpercentile`, which leave out NaNs
+  ([Statistics](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.31).
+
 ### Changed
 
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
