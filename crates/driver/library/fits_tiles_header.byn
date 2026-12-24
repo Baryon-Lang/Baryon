@@ -351,9 +351,9 @@ def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int
 def _check_quantized(path: str, cards: list[str], tiled: Tiled) -> Raises[None, OSError]:
     """Raises `INVALID_DATA` when `cards`, the header of the image `tiled` of floats, says that its
     pixels were made whole numbers but not how to turn them back: a `ZSCALE` without a `ZZERO`,
-    either as a card for all tiles, or a dither without both or without a `ZDITHER0`. Without
-    this check such pixels came out wrong with nothing said (roadmap 1.9.2196). A `ZDITHER0` that
-    the standard does not allow, outside 1 to 10,000, reads as AstroPy reads it."""
+    either as a card for all tiles, or a dither without a `ZDITHER0`. Without this check such
+    pixels came out wrong with nothing said (roadmap 1.9.2196). A `ZDITHER0` that the standard does
+    not allow, outside 1 to 10,000, reads as AstroPy reads it."""
     scaled = tiled.scales.offset >= 0
     if scaled != (tiled.zeros.offset >= 0):
         lost = "ZZERO" if scaled else "ZSCALE"
@@ -361,11 +361,9 @@ def _check_quantized(path: str, cards: list[str], tiled: Tiled) -> Raises[None, 
     if not scaled and (value(cards, "ZSCALE") != "" or value(cards, "ZZERO") != ""):
         why = "gives ZSCALE or ZZERO in its header, not in a column, which is not read"
         raise damaged(path, f"the compressed image {why}")
-    if tiled.dither < 1:
-        return
-    if not scaled:
-        raise damaged(path, "the compressed image is dithered but has no ZSCALE and ZZERO columns")
-    if value(cards, "ZDITHER0") == "":
+    # AstroPy writes `ZQUANTIZ` for an image it kept lossless too, whose floats were never made
+    # whole numbers: such an image has neither column, and its dither means nothing.
+    if tiled.dither >= 1 and scaled and value(cards, "ZDITHER0") == "":
         raise damaged(path, "the compressed image is dithered but has no ZDITHER0 card")
 
 

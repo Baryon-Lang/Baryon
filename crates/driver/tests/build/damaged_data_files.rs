@@ -122,7 +122,7 @@ import fits
 
 
 def main() -> None:
-    for name in ["whole", "zero", "neither", "card", "seed", "kind", "tiles"]:
+    for name in ["whole", "zero", "card", "seed", "kind", "tiles"]:
         try:
             pixels: Array[f32, 2] = fits.getdata(f"{name}.fits", ext=16)
             print(name, pixels.shape)
@@ -133,7 +133,6 @@ def main() -> None:
         ("whole.fits", whole.clone()),
         ("zero.fits", zero_card),
         ("card.fits", altered(&neither, header, quantize)),
-        ("neither.fits", neither),
         ("tiles.fits", altered(&whole, header, (four, twelve))),
         (
             "seed.fits",
@@ -149,8 +148,6 @@ def main() -> None:
         "whole (12, 20)\n\
          ErrorKind.INVALID_DATA zero.fits: the compressed image has no ZZERO column, which its \
          pixels need\n\
-         ErrorKind.INVALID_DATA neither.fits: the compressed image is dithered but has no ZSCALE \
-         and ZZERO columns\n\
          ErrorKind.INVALID_DATA card.fits: the compressed image gives ZSCALE or ZZERO in its \
          header, not in a column, which is not read\n\
          ErrorKind.INVALID_DATA seed.fits: the compressed image is dithered but has no ZDITHER0 \
@@ -158,6 +155,30 @@ def main() -> None:
          ErrorKind.INVALID_DATA kind.fits: the widths of the compressed image's columns do not \
          add up to NAXIS1\n\
          ErrorKind.INVALID_DATA tiles.fits: the compressed image has 3 tiles, not 1\n"
+    );
+    Ok(())
+}
+
+/// Images that `AstroPy` kept without loss read, though their headers name a dither: with no
+/// `ZSCALE` column no pixel was made a whole number, so the header lacks nothing.
+#[test]
+fn a_lossless_image_whose_header_names_a_dither_is_read() -> io::Result<()> {
+    let program = r#"
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    for ext in [1, 2]:
+        pixels: Array[f32, 2] = fits.getdata("lossless.fits", ext=ext)
+        print(pixels[0, 1], pixels[2, 4])
+"#;
+    let files = [(
+        "lossless.fits",
+        fixture("damaged_data_files", "lossless.fits")?,
+    )];
+    assert_eq!(
+        run("damaged-lossless", program, &files)?,
+        "1.1 15.400001\n1.1 15.400001\n"
     );
     Ok(())
 }
