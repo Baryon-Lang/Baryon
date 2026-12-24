@@ -322,7 +322,7 @@ divided by a dictionary; and scripts that need shaping.
 | A font with no table of Unicode characters, or with no outlines, only pictures | `OSError` |
 | A script that cannot be drawn yet | `ValueError`, with the character's number |
 | A character that the built-in font lacks | `ValueError`, with the character and its number |
-| A `size` that is not above 0, or a `start` that is not finite | `ValueError` |
+| A `size` that is not above 0 or is past 1e9 pixels, or a `start` that is not finite | `ValueError` |
 | A `width` that is not above 0, an `align` of another name, or `"justify"` without a `width` | `ValueError` |
 | An `anchor` that is none of these, or `t` or `b` with several lines; a negative `stroke_width`; `"justify"` in `image.text`; a colour that does not fit the picture | `ValueError` |
 | `path_along` with several lines of text, or a path that is not one curve with a length | `ValueError` |

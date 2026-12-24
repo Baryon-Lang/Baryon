@@ -1571,6 +1571,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A font size past 1e9 pixels raises `ValueError`; `Font.default(1e19).getbbox("Ag")` stopped the
+  program ([#3068](https://github.com/Baryon-Lang/Baryon/issues/3068), found by Claude, roadmap
+  1.9.2216).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

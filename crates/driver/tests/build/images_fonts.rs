@@ -168,6 +168,7 @@ size must be above 0, not 0.0
 size must be above 0, not -1.0
 size must be above 0, not nan
 size must be above 0, not inf
+size must be at most 1e9, not 1e+19
 size must be above 0, not 0.0
 start must be finite
 none.ttf No such file or directory
