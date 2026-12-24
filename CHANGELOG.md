@@ -1441,6 +1441,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `a.max(axis=k)` and `a.min(axis=k)` along the last axes take from a half to a quarter of the
   time on `f64` arrays, 1.4 ms for 2048 × 2048, and `convolve1d`, `correlate1d` and `gaussian_filter1d` of long
   lines a third, on every core, with the same bits (roadmap 3.10.18).
+- Faster: a loop of `math.atan`, `math.atan2` or `math.hypot` runs eight iterations at once in a
+  release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
+  1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  1.13.42).
 
 ### Fixed
 
