@@ -43,7 +43,7 @@ from images_depth import (
     to_words,
 )
 from images_each_sample import blended, looked_up_each, rounded
-from images_files import file_of, format_in, samples_in
+from images_files import all_samples_in, file_of, format_in, samples_in
 from images_index import check_indexes, chosen, looked_up
 from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
@@ -238,6 +238,32 @@ class Image(Struct):
             held = samples_in(data, upright, max_pixels, page)
             format = format_in(data)
             return Image(held.bytes, held.words, held.floats, held.palette, held.depth, format)
+        except OSError as error:
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
+
+    def open_all(
+        fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS
+    ) -> Raises[list[Image], OSError]:
+        """Every picture in the file at `fp`, in order: the pages of a TIFF file, what a GIF
+        animation shows in each picture's turn, or the one picture of another file. The rest is as
+        for `open`, but `max_pixels` counts the pixels of all of them, since all are in memory.
+
+        # Errors
+
+        `OSError` as for `open`.
+        """
+        data = Array.fromfile(fp, u8)
+        try:
+            format = format_in(data)
+            found: list[Image] = []
+            for held in all_samples_in(data, upright, max_pixels):
+                found.append(
+                    Image(
+                        held.bytes.copy(), held.words.copy(), held.floats.copy(),
+                        held.palette.copy(), held.depth, format.copy(),
+                    )
+                )
+            return found
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 

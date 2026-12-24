@@ -8,11 +8,11 @@ A writer is chosen by the extension. Each format's own files know nothing of the
 
 from os import ErrorKind
 
-from gif_read import gif_parts, is_gif, read_gif
+from gif_read import gif_parts, is_gif, read_gif, read_gif_frames
 from images_classic import classic_file, classic_format, classic_in, classic_name
 from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
-from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words
+from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words, pixels_of
 from images_turn import Transpose, turned
 from jpeg_read import exif_in, is_jpeg, read_jpeg
 from jpeg_write import write_jpeg
@@ -74,6 +74,28 @@ def samples_in(
         raise _bad_file("cannot identify image file")
     _check_page(page, 1)
     return classic
+
+
+def all_samples_in(
+    data: Array[u8, 1], upright: bool, max_pixels: int
+) -> Raises[list[Samples], OSError]:
+    """Every page or picture in `data`, as `samples_in` gives each.
+
+    # Errors
+
+    `OSError` as for `samples_in`, or when the pictures together have more than `max_pixels`.
+    """
+    found: list[Samples] = []
+    if is_gif(data):
+        for shown in read_gif_frames(data, gif_parts(data), max_pixels):
+            found.append(of_indexes(shown.pixels.copy(), shown.palette.copy()))
+        return found
+    left = max_pixels
+    for page in range(len(tiff_pages(data)) if is_tiff(data) else 1):
+        held = samples_in(data, upright, left, page)
+        left -= pixels_of(held)
+        found.append(held)
+    return found
 
 
 def format_in(data: Array[u8, 1]) -> str:

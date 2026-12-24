@@ -131,3 +131,52 @@ def main() -> Raises[None, OSError | ValueError]:
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// A name of Pillow's that `images` does another way says which (roadmap 4.8.40).
+#[test]
+fn a_name_of_pillow_says_what_images_has() {
+    let program = r"
+from PIL import Image
+";
+    let expected = r"
+error: no module named `PIL`
+ --> main.byn:1:6
+  |
+1 | from PIL import Image
+  |      ^^^ no such module
+  = note: the module is `images` here, with Pillow's names: `from images import Image, ImageOps`";
+    assert_eq!(check_one(program), expected.trim_start());
+
+    let program = r#"
+from images import Image, ImageDraw
+
+
+def main() -> Raises[None, ValueError]:
+    image = Image.new("RGB", (9, 9))
+    image.transpose(Image.Transpose.ROTATE_90)
+    draw = ImageDraw.Draw(image)
+    image.show()
+"#;
+    let expected = r#"
+error: `Image` has no field or method `Transpose`
+ --> main.byn:6:21
+  |
+6 |     image.transpose(Image.Transpose.ROTATE_90)
+  |                     ^^^^^^^^^^^^^^^ not defined on this class
+  = note: import it beside `Image`: `from images import Image, Transpose`, then `Transpose.FLIP_LEFT_RIGHT`
+
+error: `images.ImageDraw` is not a value in Baryon
+ --> main.byn:7:12
+  |
+7 |     draw = ImageDraw.Draw(image)
+  |            ^^^^^^^^^ not a constant
+  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves
+
+error: `Image` has no field or method `show`
+ --> main.byn:8:5
+  |
+8 |     image.show()
+  |     ^^^^^^^^^^ not defined on this struct
+  = note: save it and open the file in a viewer: `image.save("look.png")`"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}

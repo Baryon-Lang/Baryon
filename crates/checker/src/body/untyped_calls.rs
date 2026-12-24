@@ -197,10 +197,10 @@ impl<'db> Body<'db> {
             return ty;
         }
         let message = format!("`{module}.{member}` is not a value in Baryon");
-        let hint = format!(
+        let hint = python_member_note(module, member).unwrap_or_else(|| format!(
             "only a module's constants, such as `math.pi`, and most functions of `math` are read \
              without a call; the language reference lists what `{module}` has"
-        );
+        ));
         self.lowerer
             .error(node, &message, "not a constant", Some(&hint))
     }
@@ -228,8 +228,8 @@ impl<'db> Body<'db> {
 }
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
-/// Baryon does another way: `random`'s functions on a generator nobody named, and pyplot's
-/// functions on the current axes. `None` for any other member.
+/// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's
+/// functions on the current axes, and Pillow's other modules. `None` for any other member.
 fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
@@ -255,6 +255,7 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
              `ax.savefig(\"plot.png\")`"
                 .to_owned(),
         ),
+        ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
         _ => None,
     }
 }

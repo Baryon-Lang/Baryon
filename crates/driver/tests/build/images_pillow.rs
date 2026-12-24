@@ -40,6 +40,16 @@ fn the_pillow_page_prints_what_it_says() -> io::Result<()> {
     )
 }
 
+/// Each program of the guide "Coming from Pillow" prints what the page says.
+#[test]
+fn the_pillow_guide_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "coming-from-pillow",
+        include_str!("../../../../docs/guide/coming-from-pillow.md"),
+        5,
+    )
+}
+
 /// What `pillow_deep.byn` prints: how far 16 bits and floats are from 8 bits, in steps of 8 bits,
 /// then the errors.
 const DEEP: &str = "\
