@@ -165,7 +165,7 @@ impl<'db> Body<'db> {
             if let [chosen] = generic[..] {
                 return Ok(chosen);
             }
-            fitting = fit(&Given::climbing(given));
+            fitting = fit(&Given::climbing(&given));
             if let Some(chosen) = nearest(&fitting) {
                 return Ok(chosen);
             }
