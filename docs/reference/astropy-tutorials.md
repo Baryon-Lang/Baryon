@@ -16,8 +16,9 @@ other differences.
 
 "Runs" means that the tutorial's calculations were written in Baryon and print AstroPy's numbers,
 the last digits of a fit aside. A star's altitude in *Astronomical coordinates 2* differs by 0.1
-milliarcseconds, since AstroPy reads the Earth's rotation from another column of the same table.
-Where the tutorial downloads its data, data of the same form was made. The figures were not compared.
+milliarcseconds, since AstroPy reads the Earth's rotation from another file of the IERS.
+Where the tutorial downloads its data, data of the same form was made. The figures were not
+compared.
 
 | Tutorial | In Baryon | What it needs that is not built |
 | --- | --- | --- |
