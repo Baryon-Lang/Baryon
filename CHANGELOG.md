@@ -119,6 +119,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   l = star.galactic.l.value           # now: it is in degrees
   l = star.galactic.l.degree          # the same number in both
   ```
+- **The sum of a table's unsigned column is a `u64`**, by group or over the whole table, as in
+  pandas; it was an `int` ([reductions](docs/reference/dataframe-operations.md#grouping), roadmap
+  3.13.52). Convert where the program needs an `int`:
+
+  ```python
+  counts: Array[int, 1] = table.groupby("star").sum().counts.copy()              # 0.5.0
+  counts: Array[int, 1] = table.groupby("star").sum().counts.astype(int)         # now
+  ```
 - `HCRS().obstime` and the `obstime` of the FK4 and ecliptic frames are a `Time` when none is given,
   where they were `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat` are quantities, in the ecliptic and offset frames only (roadmap 4.2.18.39).
