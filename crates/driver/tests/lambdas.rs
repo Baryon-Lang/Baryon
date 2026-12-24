@@ -273,3 +273,31 @@ error: a `lambda` that is inside a `prange` or `simd` loop is not built yet
 36 |         print(each([1], lambda x: x + i))
    |                         ^^^^^^^^^^^^^^^ not built yet
    = note: define a function with `def` at the top level of the module instead";
+
+/// A lambda whose result no overload returns exactly leaves the call ambiguous, with both listed.
+#[test]
+fn a_lambda_that_gives_neither_type_leaves_the_call_ambiguous() {
+    let program = r"
+class Pixels(Struct):
+    values: list[int]
+
+    def point(self, change: Callable[[int], int]) -> int:
+        return change(self.values[0])
+
+    def point(self, change: Callable[[int], f64]) -> f64:
+        return change(self.values[0])
+
+
+def main():
+    print(Pixels([1]).point(lambda v: v > 0))
+";
+    assert_eq!(check_one(program), NEITHER);
+}
+
+/// What [`a_lambda_that_gives_neither_type_leaves_the_call_ambiguous`] reports.
+const NEITHER: &str = r"error: this call of `point` fits more than one overload
+  --> main.byn:12:11
+   |
+12 |     print(Pixels([1]).point(lambda v: v > 0))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ambiguous call
+   = note: the overloads are `def point(self, change: Callable[[int], int]) -> int`, `def point(self, change: Callable[[int], f64]) -> f64`";

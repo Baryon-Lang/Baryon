@@ -220,3 +220,19 @@ cannot read `a`, so each such call needed a longer way round.
   whose own parameter is a function. Each is an error that says it is not built yet.
 - Nested `def`s, closures that change what they read, and stored function values, which need a
   function value at run time.
+
+## Amendment, 2026-12-24: what a `lambda` gives chooses the overload
+
+Roadmap row 1.7.119. The chief designer chose this on 2026-12-24 ("Let the result decide"). Pillow's
+`image.point(lambda v: v * 20)` gives whole numbers for one kind of image and fractions for another,
+which in Baryon are two overloads: `point(Callable[[int], int])` and `point(Callable[[int], f64])`.
+A lambda takes its parameters' types from the overload, so it fits both, and the call was ambiguous.
+
+- When a call given a lambda fits several overloads equally well, the lambda is checked with the
+  parameter types of each. The overload whose `Callable` returns exactly the type of the lambda's
+  expression is chosen. A conversion is not exact: `lambda v: v * 20` gives an `int`, so it runs
+  the first overload, though a plain call would turn that `int` into an `f64` too.
+- When none is exact, or more than one, the call stays the error it was. So this makes programs
+  build which did not, and changes none that did.
+- The choice is made while compiling, and a call with no lambda or with one fitting overload is not
+  looked at again.

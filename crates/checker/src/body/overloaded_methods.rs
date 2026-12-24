@@ -17,7 +17,7 @@
 
 use super::Body;
 use super::calls::Arguments;
-use super::literal_overloads::nearest;
+use super::literal_overloads::all_nearest;
 use super::operator_methods::Method;
 use super::overload_notes::Candidate;
 use super::overloads::Given;
@@ -65,8 +65,22 @@ impl<'db> Body<'db> {
         if fitting.is_empty() {
             fitting = fit(&Given::climbing(&given));
         }
-        if let Some(chosen) = nearest(&fitting) {
+        let best = all_nearest(&fitting);
+        if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
+        }
+        let tied: Vec<_> = best
+            .iter()
+            .map(|&index| {
+                candidates[index]
+                    .1
+                    .parameters
+                    .get(skip..)
+                    .unwrap_or_default()
+            })
+            .collect();
+        if let Some(exact) = self.exact_for_lambdas(&tied, arguments) {
+            return Ok(candidates[best[exact]].clone());
         }
         if fitting.is_empty() {
             if let Some(refused) = self.refused_pillow_parameters(callee, candidates, arguments) {
