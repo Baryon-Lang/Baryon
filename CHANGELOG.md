@@ -507,6 +507,12 @@ Each entry ends with the issues it closes and who found them.
 
 #### Wrong results
 
+- `special.modstruve` keeps its digits at orders below about -170 with x below the size of the
+  order, where it could be wrong in every digit: `modstruve(-322.0, 221.75)` was 4.3e8 for -7.3e6.
+  `struve` no longer gives 0 or an infinity at a few orders below -2,000
+  ([#3214](https://github.com/Baryon-Lang/Baryon/issues/3214),
+  [#2546](https://github.com/Baryon-Lang/Baryon/issues/2546), found by Claude and Neon, roadmap
+  1.9.2242).
 - An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
   loop of one step calls the function with that loop; an equal warning shown before hid it
   ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
@@ -2933,10 +2939,6 @@ documentation 3; tests and tools 9. Found by Neon 12, Claude 138.
   It shows only where such an argument is a call that changes or prints something.
 - `df.sum()`, `min` and `max` of a whole table stop the program at a `u64` value or total past
   9.2e18 (#3174).
-- `special.modstruve` at an order below about -170, with `x` smaller than the size of the order,
-  can lose digits or give a wrong value with no error, as in 0.5.0: `modstruve(-322.0, 221.75)`
-  gives 4.3e8 for -7.3e6. `struve` gives 0 or an infinity at a few orders below -2,000. Orders of
-  0 and above are right (#2546, #3214).
 - The median of a group that holds one value above 9e307 is infinite (#3168).
 - `truncnorm.var` loses digits on a very narrow interval, and `hypergeom.median` can be one off at
   a tie (#3218). Some SciPy functions take arguments that SciPy refuses (#3217).
