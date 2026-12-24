@@ -116,6 +116,27 @@ impl<'db> Builder<'db> {
         indices
     }
 
+    /// Computes the value the place `target` starts from, `load()` in `load().speeds[next()]`,
+    /// when it is no variable, then its [indices](Self::compute_indices), so the place can be
+    /// read and then written with each call run once (roadmap 1.9.2237). Gives the nodes computed.
+    pub(crate) fn compute_target(&mut self, target: NodeId) -> Vec<NodeId> {
+        let mut root = target;
+        while let Some(value) = self.tree.child(root, Role::Value) {
+            root = value;
+        }
+        let mut computed = Vec::new();
+        if !matches!(
+            self.tree.kind(root),
+            SyntaxKind::Name | SyntaxKind::Conditional
+        ) && !self.evaluated.contains_key(&root)
+        {
+            self.evaluate_early(root);
+            computed.push(root);
+        }
+        computed.extend(self.compute_indices(target));
+        computed
+    }
+
     /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the
     /// expression that reads them is lowered: lowering may build the same node again on
     /// another path.

@@ -430,6 +430,11 @@ impl<'db> Builder<'db> {
     /// so they are computed too. When `node` names a place this
     /// slice cannot lower, the error is reported once, and the value is not computed again.
     pub(crate) fn borrow(&mut self, node: NodeId) -> Place {
+        // A slice or a character names no place, but one computed already is read where it is:
+        // computing it again would run its calls again (roadmap 1.9.2237).
+        if let Some(place) = self.evaluated_place(node) {
+            return place;
+        }
         let reported = self.reported();
         if !self.is_literal(node)
             && self.named_constant(node).is_none()

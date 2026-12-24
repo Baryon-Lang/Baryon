@@ -204,6 +204,23 @@ fn an_in_place_target_computes_its_index_once() {
     );
 }
 
+/// In-place operators whose target holds calls run each call once and in Python's order, whose
+/// output the expected text is (roadmap 1.9.2237, issue #3181): on a `defaultdict` and a class
+/// with item methods, under a key cut out of a text that a call makes, and on an item of what a
+/// call or a list display gives.
+#[test]
+fn calls_in_an_in_place_target_run_once() {
+    let printed = run(
+        "operators-targets-once",
+        include_str!("../fixtures/operators/targets_once.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/targets_once.txt")
+    );
+}
+
 /// Properties (roadmap 3.34.2, decision 0083): read without parentheses on a `Copy` struct, a
 /// struct that owns text and a list, and a generic struct; one property read from another, in
 /// a method, through a field, on a list element and on a new struct; a property's value kept,

@@ -94,7 +94,14 @@ impl<'db> Builder<'db> {
             self.write(Place::from(local), ty, index);
             Evaluated::Value(local)
         } else {
-            Evaluated::Place(self.borrow(index))
+            let place = self.borrow(index);
+            // A slice or a character has a temporary of its own, which a key that is taken
+            // moves out; a place such as `names[i]` is read where it is.
+            if self.is_text_subscript(index) || self.is_list_slice(index) {
+                Evaluated::Value(place.local)
+            } else {
+                Evaluated::Place(place)
+            }
         };
         self.evaluated.insert(index, found);
     }
