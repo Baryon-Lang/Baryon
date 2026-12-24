@@ -351,3 +351,33 @@ def main():
     let (out, err) = run("capture-two-matches", program).unwrap();
     assert_eq!((out.as_str(), err.as_str()), ("cat tom dog rex\n", ""));
 }
+
+/// A bare `return` in a function that gives a union with `None` returns that member. It wrote no
+/// member, so the caller read whatever the memory held.
+#[test]
+fn a_bare_return_gives_the_none_of_a_union() {
+    let program = "\
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    tag: str
+
+
+def pick(k: int) -> Cat | Dog | None:
+    a = Cat(f\"c{k}\")
+    if k == 1:
+        return
+    if k == 0:
+        return a
+    return
+
+
+def main():
+    for k in range(3):
+        print(pick(k) is None)
+";
+    let (out, err) = run("union-bare-return", program).unwrap();
+    assert_eq!((out.as_str(), err.as_str()), ("False\nTrue\nTrue\n", ""));
+}

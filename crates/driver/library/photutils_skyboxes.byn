@@ -8,6 +8,7 @@ Photutils Developers, under the BSD 3-clause license; the full notice is in
 """
 
 from astrobaryon.units import arcsec as _arcsec, deg as _deg
+from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 from coordinates_sky import SkyCoord
 from photutils_boxes import RectangularAnnulus, RectangularAperture
@@ -26,7 +27,7 @@ class SkyRectangularAperture(Struct, SkyAperture):
     Photutils' `SkyRectangularAperture`: `theta` turns the width `w` from north toward
     east."""
 
-    positions: list[SkyCoord]  # the centres
+    _places: list[SkyCoord]  # the centres
     w: Quantity[_arcsec]  # the full width
     h: Quantity[_arcsec]  # the full height
     theta: Quantity[_deg]  # the position angle of the width, east of north
@@ -37,7 +38,7 @@ class SkyRectangularAperture(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Rectangles `w` by `h` at position angle `theta` about each of `positions`. Raises
         Photutils' `ValueError` for a side not above zero."""
-        self.positions = some_positions(positions.copy())
+        self._places = some_positions(positions.copy())
         self.w = positive_angle(w, "w")
         self.h = positive_angle(h, "h")
         self.theta = theta
@@ -47,7 +48,7 @@ class SkyRectangularAperture(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self.positions = some_positions(positions.each())
+        self._places = some_positions(positions.each())
         self.w = positive_angle(w, "w")
         self.h = positive_angle(h, "h")
         self.theta = theta
@@ -57,21 +58,26 @@ class SkyRectangularAperture(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """A rectangle about the one position `positions`."""
-        self.positions = [positions]
+        self._places = [positions]
         self.w = positive_angle(w, "w")
         self.h = positive_angle(h, "h")
         self.theta = theta
 
     def __init__(self, other: SkyRectangularAperture, at: Array[int, 1]):
         """The rectangles of `other` at the places `at`. Internal: indexing makes one."""
-        self.positions = [other.positions[k] for k in at]
+        self._places = [other._places[k] for k in at]
         self.w = other.w
         self.h = other.h
         self.theta = other.theta
 
+    @property
+    def positions(self) -> SkyCoord[Array[f64, 1]]:
+        """The centres, as one `SkyCoord` of them all."""
+        return gathered(self._places)
+
     def __len__(self) -> int:
         """How many rectangles there are."""
-        return len(self.positions)
+        return len(self._places)
 
     def __getitem__(self, index: int) -> SkyRectangularAperture:
         """The one of the rectangles at `index`, counted from the end when negative. Panics past the
@@ -97,8 +103,8 @@ class SkyRectangularAperture(Struct, SkyAperture):
     def to_pixel(self, wcs: WCS) -> Raises[RectangularAperture, ValueError]:
         """The rectangles in `wcs`'s pixels, carried as `SkyEllipticalAperture.to_pixel`
         carries an ellipse."""
-        centres = centres_of(self.positions, wcs)
-        shape = carried_shape(wcs, centres, self.positions[0], self.w.value, self.h.value,
+        centres = centres_of(self._places, wcs)
+        shape = carried_shape(wcs, centres, self._places[0], self.w.value, self.h.value,
                          self.theta.value)
         return RectangularAperture(
             centres, shape.width, shape.height, shape.angle * DEGREES_TO_RADIANS,
@@ -110,19 +116,19 @@ class SkyRectangularAperture(Struct, SkyAperture):
             0.5 * self.h.value, 0.5 * self.w.value, -(self.theta.value * DEGREES_TO_RADIANS),
         )
         polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
-        return SkyPolygonAperture(self.positions, polygon)
+        return SkyPolygonAperture(self._places, polygon)
 
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
-        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
+        return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
 
 
 class SkyRectangularAnnulus(Struct, SkyAperture):
     """Frames between two rectangles of one position angle about positions on the sky,
     Photutils' `SkyRectangularAnnulus`."""
 
-    positions: list[SkyCoord]  # the centres
+    _places: list[SkyCoord]  # the centres
     w_in: Quantity[_arcsec]  # the inner full width
     w_out: Quantity[_arcsec]  # the outer full width
     h_in: Quantity[_arcsec]  # the inner full height
@@ -138,7 +144,7 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         of `positions`; without `h_in`, the inner rectangle has the outer's shape. Raises
         Photutils' `ValueError` for a side not above zero or an outer side not above its
         inner one."""
-        self.positions = some_positions(positions.copy())
+        self._places = some_positions(positions.copy())
         self.w_in = positive_angle(w_in, "w_in")
         self.w_out = outer_angle(w_in, positive_angle(w_out, "w_out"), "w_in", "w_out")
         self.h_out = positive_angle(h_out, "h_out")
@@ -151,7 +157,7 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self.positions = some_positions(positions.each())
+        self._places = some_positions(positions.each())
         self.w_in = positive_angle(w_in, "w_in")
         self.w_out = outer_angle(w_in, positive_angle(w_out, "w_out"), "w_in", "w_out")
         self.h_out = positive_angle(h_out, "h_out")
@@ -164,7 +170,7 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """A frame about the one position `positions`."""
-        self.positions = [positions]
+        self._places = [positions]
         self.w_in = positive_angle(w_in, "w_in")
         self.w_out = outer_angle(w_in, positive_angle(w_out, "w_out"), "w_in", "w_out")
         self.h_out = positive_angle(h_out, "h_out")
@@ -173,16 +179,21 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
 
     def __init__(self, other: SkyRectangularAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
-        self.positions = [other.positions[k] for k in at]
+        self._places = [other._places[k] for k in at]
         self.w_in = other.w_in
         self.w_out = other.w_out
         self.h_in = other.h_in
         self.h_out = other.h_out
         self.theta = other.theta
 
+    @property
+    def positions(self) -> SkyCoord[Array[f64, 1]]:
+        """The centres, as one `SkyCoord` of them all."""
+        return gathered(self._places)
+
     def __len__(self) -> int:
         """How many rings there are."""
-        return len(self.positions)
+        return len(self._places)
 
     def __getitem__(self, index: int) -> SkyRectangularAnnulus:
         """The one of the rings at `index`, counted from the end when negative. Panics past the
@@ -208,8 +219,8 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
     def to_pixel(self, wcs: WCS) -> Raises[RectangularAnnulus, ValueError]:
         """The frames in `wcs`'s pixels: the outer rectangle carried, the inner sides scaled
         by their ratios to the outer, as Photutils' `to_pixel`."""
-        centres = centres_of(self.positions, wcs)
-        shape = carried_shape(wcs, centres, self.positions[0], self.w_out.value,
+        centres = centres_of(self._places, wcs)
+        shape = carried_shape(wcs, centres, self._places[0], self.w_out.value,
                          self.h_out.value, self.theta.value)
         return RectangularAnnulus(
             centres, shape.width * (self.w_in.value / self.w_out.value), shape.width,
@@ -220,4 +231,4 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
-        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
+        return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())

@@ -17,25 +17,30 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// Whether `node` is `a.T` or `a.reshape(...)` of an array, a view of its memory.
+    /// Whether `node` is `a.T`, `a.transpose()` or `a.reshape(...)` of an array, a view of its
+    /// memory.
     pub(crate) fn is_array_view(&self, node: NodeId) -> bool {
         self.view_parts(node).is_some()
     }
 
-    /// The array `node` views and the attribute named, `T` or `reshape`, for `a.T` or
-    /// `a.reshape(...)`; `None` for any other node.
+    /// The array `node` views and the view it is, `T` or `reshape`, for `a.T`, `a.transpose()`,
+    /// which is the same view, or `a.reshape(...)`; `None` for any other node.
     fn view_parts(&self, node: NodeId) -> Option<(NodeId, &'static str)> {
-        let (attribute, wanted) = match self.tree.kind(node) {
-            SyntaxKind::Attribute => (node, "T"),
-            SyntaxKind::Call => (self.tree.child(node, Role::Function)?, "reshape"),
-            _ => return None,
+        let called = self.tree.kind(node) == SyntaxKind::Call;
+        let attribute = if called {
+            self.tree.child(node, Role::Function)?
+        } else {
+            node
         };
-        if self.tree.kind(attribute) != SyntaxKind::Attribute
-            || !self.is_array(self.ty(node))
-            || self.text_of(self.tree.child(attribute, Role::Attribute)?) != wanted
-        {
+        if self.tree.kind(attribute) != SyntaxKind::Attribute || !self.is_array(self.ty(node)) {
             return None;
         }
+        let name = self.text_of(self.tree.child(attribute, Role::Attribute)?);
+        let wanted = match (called, name) {
+            (false, "T") | (true, "transpose") => "T",
+            (true, "reshape") => "reshape",
+            _ => return None,
+        };
         let value = self.tree.child(attribute, Role::Value)?;
         self.is_array(self.ty(value)).then_some((value, wanted))
     }
@@ -74,7 +79,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The lengths of the `reshape` call `node`, each evaluated once into an `i64` local, in
-    /// order: its arguments, or the items of its one tuple argument.
+    /// order: its arguments, or the items of its one tuple argument, which may be written out
+    /// or be a value such as `b.shape` (roadmap 1.7.100).
     fn reshape_lengths(&mut self, node: NodeId) -> Option<Vec<Local>> {
         let arguments = self.tree.child(node, Role::Arguments)?;
         let mut written: Vec<NodeId> = self.tree.children_with(arguments, Role::Item).collect();
@@ -84,6 +90,24 @@ impl<'db> Builder<'db> {
             written = self.tree.children_with(tuple, Role::Item).collect();
         }
         let int = self.int_type();
+        if let [shape] = written[..]
+            && let ty = self.ty(shape)
+            && let TypeKind::Tuple(items) = ty.kind(self.db)
+        {
+            let held = self.temporary(ty, shape);
+            self.write(Place::from(held), ty, shape);
+            let fields = (0u32..).take(items.len());
+            return Some(
+                fields
+                    .map(|field| {
+                        let local = self.temporary(int, shape);
+                        let item = Place::from(held).project(Projection::Field(field));
+                        self.assign(Place::from(local), Rvalue::Use(Operand::Copy(item)), shape);
+                        local
+                    })
+                    .collect(),
+            );
+        }
         Some(
             written
                 .into_iter()

@@ -19,8 +19,17 @@ use syntax::{NodeId, Operator, Role};
 use types::{Declaration, Integer, Item, Key, Primitive, Type, TypeKind, Unit, UnitStep};
 
 /// The array methods whose result is in the array's own unit.
-const KEEPS_UNIT: [&str; 8] = [
-    "sum", "mean", "min", "max", "std", "cumsum", "copy", "reshape",
+const KEEPS_UNIT: [&str; 10] = [
+    "sum",
+    "mean",
+    "min",
+    "max",
+    "std",
+    "cumsum",
+    "copy",
+    "reshape",
+    "transpose",
+    "flatten",
 ];
 
 /// The array methods whose result has no unit.

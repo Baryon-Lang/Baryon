@@ -67,7 +67,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0032. A value that is one of several kinds is a union of structs, taken apart with `match`](0032-sum-types-are-unions-of-structs.md) | Accepted |
 | [0033. `print` writes an array as NumPy does](0033-printing-arrays.md) | Accepted |
 | [0034. `raise ... from` is rejected; a cause is kept in a field](0034-no-error-chaining.md) | Accepted |
-| [0035. `dict` is Python's dict, with keys that compare exactly](0035-dict.md) | Accepted |
+| [0035. `dict` is Python's dict, with keys that compare exactly](0035-dict.md) | Accepted, amended 2026-12-23 |
 | [0036. Files and processes use Python's names, built natively in the runtime](0036-files-and-processes.md) | Accepted |
 | [0037. `int(text)` and `float(text)` raise a built-in `ValueError`](0037-reading-numbers-from-text.md) | Accepted |
 | [0038. Standard-library classes are Baryon source shipped inside the compiler](0038-standard-library-in-baryon.md) | Accepted |
@@ -138,3 +138,5 @@ What becomes easier, what becomes harder, and what we give up.
 | [0105. A program that builds with 1.0.0 keeps building through every 1.x release](0105-what-1-0-0-promises.md) | Accepted |
 | [0108. A class's `__str__` and `__repr__` say how `print` writes it](0108-a-class-writes-itself.md) | Accepted |
 | [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |
+| [0106. Baryon draws its buttons, menus and fields itself](0106-baryon-draws-its-controls.md) | Accepted |
+| [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |

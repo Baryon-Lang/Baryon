@@ -258,6 +258,7 @@ impl Session {
         }
         if profile == Profile::Release {
             module.wrap_on_overflow();
+            module.keep_private();
         }
         let mut errors = Vec::new();
         let mut entries = Vec::new();
@@ -426,6 +427,10 @@ fn define<'db>(
     let mut bodies: Vec<(queries::Wanted<'db>, &'db mir::Body<'db>, Reach<'db>)> = Vec::new();
     loop {
         while let Some(instance) = instances.next() {
+            if checker::is_builtin(db, instance.item.file(db), instance.item.name(db)) {
+                // The runtime holds its code, and the modules that call it declare it.
+                continue;
+            }
             let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
             match queries::ready_body(db, settings, wanted) {
                 queries::Ready::Body(body) => {

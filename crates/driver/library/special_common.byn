@@ -325,6 +325,8 @@ def times_power_of_two(value: f64, power: int) -> f64:
     """`value` 2^`power`, exact while the result is a normal number, in steps of 2^±600 so that
     no factor over- or underflows on the way (roadmap 1.9.266). A finite `value` is within 2^±1,075
     of 1, so a `power` past ±2,200 gives the same result as ±2,200."""
+    if power == 0:
+        return value
     if power > 2200:
         power = 2200
     if power < -2200:

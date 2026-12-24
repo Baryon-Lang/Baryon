@@ -203,7 +203,7 @@ impl<'db> Body<'db> {
     }
 
     /// The value of the keyword argument `keyword` of a call, if it has one.
-    fn keyword_value(&self, arguments: &Arguments, keyword: &str) -> Option<NodeId> {
+    pub(super) fn keyword_value(&self, arguments: &Arguments, keyword: &str) -> Option<NodeId> {
         arguments
             .keywords
             .iter()

@@ -10,6 +10,10 @@ use types::{Type, TypeKind};
 pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
+/// What to write where only a sequence works and a set stands, for the errors that say so.
+pub(super) const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
+     in the order they were added";
+
 impl<'db> Body<'db> {
     /// `[a, b, c]`: a list whose items share one type. An empty list takes its type from the
     /// context, and is an error without one.
@@ -91,25 +95,6 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::Tuple(items))
     }
 
-    /// Binds the targets of a comprehension's `for` clauses and checks its conditions.
-    pub(super) fn comprehensions(&mut self, node: NodeId) {
-        let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        for clause in clauses {
-            let element = match self.tree.child(clause, Role::Iterator) {
-                Some(iterator) => self.iteration(iterator),
-                None => self.lowerer.unknown(),
-            };
-            if let Some(target) = self.tree.child(clause, Role::Target) {
-                self.bind(target, element, None);
-            }
-            let conditions: Vec<NodeId> =
-                self.tree.children_with(clause, Role::Condition).collect();
-            for condition in conditions {
-                self.condition(Some(condition));
-            }
-        }
-    }
-
     /// The type of each element of `sequence`, an argument of `enumerate`, `zip` or `reversed`,
     /// the built-in `name`. They read a sequence by position, so what a plain loop walks in
     /// another way is an error here: a `dict` or one of its views, a file and an iterator
@@ -124,6 +109,9 @@ impl<'db> Body<'db> {
         };
         let count = "loop over it alone, and count in a variable: `i += 1`";
         match ty.kind(self.db) {
+            _ if ty.set_item(self.db).is_some() => {
+                self.not_walked(name, sequence, "a `set`", SET_FIRST)
+            }
             TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", LIST_FIRST),
             TypeKind::Standard(types::StandardType::File) => {
                 self.not_walked(name, sequence, "a file", count)
@@ -222,6 +210,9 @@ impl<'db> Body<'db> {
                 let hint = "take the items by index, or put values of one type in a list";
                 self.lowerer
                     .error(iterator, &message, "mixed types", Some(hint))
+            }
+            TypeKind::Parameter { .. } if !self.scalar_parameter(ty) => {
+                self.not_walked_parameter(iterator, "a `for` loop", ty)
             }
             _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));

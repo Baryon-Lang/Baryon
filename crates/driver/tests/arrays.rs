@@ -149,7 +149,7 @@ error: `Array[f64, 2]` has no method `median` taking these arguments
   |
 3 |     h = grid.median()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `cumsum` and `cumprod`
+  = note: it is in `stats`: `from stats import median, quantile`, then `median(a)`
 
 error: a shape's lengths are integers, found `f64`
  --> main.byn:4:22
@@ -183,7 +183,7 @@ error: `Array[f64, 2]` has no attribute `length`
   |
 8 |     n = grid.length
   |         ^^^^^^^^^^^ not defined
-  = note: an array has `shape`, `size` and, at rank 2, `T`
+  = note: write `len(a)`, or `a.size` to count every dimension
 
 error: expected `f64`, found `f32`
   --> main.byn:10:14
@@ -401,7 +401,7 @@ def mistakes(a: Array[f64, 2], n: Array[i64, 2], z: Array[complex128, 1]):
     b = a.mean(ddof=1)
     c = a.var(0, 1)
     d = n.var()
-    e = z.mean()
+    e = z.std()
     f = a.std(ddof=0.5)
     g = n.mean(axis=0)
     h = a.var(axis=2)
@@ -429,12 +429,12 @@ error: `var` of `Array[i64, 2]` is not built
   |         ^^^^^^^ not floats
   = note: `var` and `std` take an array of floats
 
-error: `mean` of `Array[complex128, 1]` is not built
+error: `std` of `Array[complex128, 1]` is not built
  --> main.byn:5:9
   |
-5 |     e = z.mean()
-  |         ^^^^^^^^ not real numbers
-  = note: `mean` takes an array of integers or floats
+5 |     e = z.std()
+  |         ^^^^^^^ not floats
+  = note: `var` and `std` take an array of floats
 
 error: expected `i64`, found `f64`
  --> main.byn:6:20

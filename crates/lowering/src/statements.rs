@@ -2,6 +2,8 @@
 //! are in the `loops` module.
 
 use crate::builder::{Builder, Loop};
+use crate::evaluation_order::Evaluated;
+use crate::finally::Leaving;
 use crate::operators::arithmetic;
 use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
@@ -54,7 +56,8 @@ impl<'db> Builder<'db> {
                     self.tree.children_with(statement, Role::Target).collect();
                 match (targets.as_slice(), child(Role::Value)) {
                     ([target], Some(value)) => self.store(*target, value),
-                    _ => self.unsupported(statement, "assignments to several targets"),
+                    (targets, Some(value)) => self.store_in_each(targets, value),
+                    _ => {}
                 }
             }
             SyntaxKind::AnnotatedAssign => {
@@ -72,15 +75,25 @@ impl<'db> Builder<'db> {
                 match child(Role::Value) {
                     Some(value) if self.hands_out => {
                         self.return_position(value);
-                        self.exit_from(0);
+                        if !self.exits.is_empty() {
+                            // The way out of the blocks may run a `finally`, which keeps what
+                            // `return` computed in a local of its own.
+                            let position = Place::from(Local::RETURN);
+                            let held = self.temporary(self.local_type(Local::RETURN), statement);
+                            let value = Rvalue::Use(Operand::Copy(position));
+                            self.assign(Place::from(held), value, statement);
+                            self.enter();
+                            return self.return_held(Some(held), statement);
+                        }
                     }
                     Some(value) if !self.exits.is_empty() => {
-                        self.return_through_exits(value, statement);
+                        return self.return_through_exits(value, statement);
                     }
                     Some(value) => self.return_value(value),
                     None => {
-                        self.exit_from(0);
-                        self.return_none(statement);
+                        self.enter();
+                        let held = self.hold_none(statement);
+                        return self.return_held(held, statement);
                     }
                 }
                 self.drop_all(statement);
@@ -94,31 +107,39 @@ impl<'db> Builder<'db> {
             SyntaxKind::If => self.if_statement(statement),
             SyntaxKind::While => self.while_statement(statement),
             SyntaxKind::For => self.for_statement(statement),
-            SyntaxKind::Break | SyntaxKind::Continue => {
-                let Some(&Loop { next, end, depth }) = self.loops.last() else {
-                    return;
-                };
-                // The `with` blocks inside the loop end here (decision 0053).
-                let inside = self
-                    .exits
-                    .iter()
-                    .position(|exit| exit.loops() >= self.loops.len())
-                    .unwrap_or(self.exits.len());
-                self.exit_from(inside);
-                self.drop_temporaries(depth, statement);
-                let target = if self.tree.kind(statement) == SyntaxKind::Break {
-                    end
-                } else {
-                    next
-                };
-                self.terminate(TerminatorKind::Goto(target), statement);
-            }
+            SyntaxKind::Break | SyntaxKind::Continue => self.leave_pass(statement),
             SyntaxKind::Assert => self.assertion(statement),
             SyntaxKind::Match => self.match_statement(statement),
             SyntaxKind::With => self.with_statement(statement),
             SyntaxKind::Try => self.try_statement(statement),
             _ => self.unsupported(statement, "this statement"),
         }
+    }
+
+    /// The `break` or `continue` `statement`: leaves the blocks inside the innermost loop, then
+    /// jumps past the loop or to its next pass.
+    pub(crate) fn leave_pass(&mut self, statement: NodeId) {
+        let Some(&Loop { next, end, depth }) = self.loops.last() else {
+            return;
+        };
+        // The `with` and `finally` blocks inside the loop end here (decision 0053).
+        let inside = self
+            .exits
+            .iter()
+            .position(|exit| exit.loops() >= self.loops.len())
+            .unwrap_or(self.exits.len());
+        let is_break = self.tree.kind(statement) == SyntaxKind::Break;
+        if let Some(finally) = self.exit_from(inside) {
+            let leaving = if is_break {
+                Leaving::Break
+            } else {
+                Leaving::Continue
+            };
+            return self.run_finally(finally, leaving, statement);
+        }
+        self.drop_temporaries(depth, statement);
+        let target = if is_break { end } else { next };
+        self.terminate(TerminatorKind::Goto(target), statement);
     }
 
     /// `with unsafe:`, which allows `a.unchecked[i]` in its body and otherwise runs the body as
@@ -155,11 +176,33 @@ impl<'db> Builder<'db> {
         if self.build_initialized(node) {
             return;
         }
+        let nothing = self.returned_none();
+        self.assign(Place::from(Local::RETURN), nothing, node);
+    }
+
+    /// `None` as a value of the function's return type: in a union, its `None` member.
+    fn returned_none(&self) -> Rvalue<'db> {
+        let none = Type::new(self.db, TypeKind::None);
         let nothing = Operand::Constant(Constant {
-            ty: self.returns,
+            ty: none,
             value: ConstantValue::None,
         });
-        self.assign(Place::from(Local::RETURN), Rvalue::Use(nothing), node);
+        self.coerce(nothing, none, self.returns)
+    }
+
+    /// The `None` that the bare `return` at `node` gives in a function that may also return a
+    /// value, held in a temporary where a `finally` block runs first: every `return` leaves such
+    /// a block by one way, which carries a value for all of them. `None` anywhere else.
+    fn hold_none(&mut self, node: NodeId) -> Option<Local> {
+        let returns = self.returns;
+        let is_none = matches!(returns.kind(self.db), TypeKind::None);
+        if is_none || self.initializer.is_some() || !self.leaves_finally() {
+            return None;
+        }
+        let held = self.temporary(returns, node);
+        let nothing = self.returned_none();
+        self.assign(Place::from(held), nothing, node);
+        Some(held)
     }
 
     /// Computes `value` into the return value. A value that owns memory and can raise part way
@@ -221,6 +264,11 @@ impl<'db> Builder<'db> {
         if !self.needs_drop(ty) {
             return self.write(place, ty, value);
         }
+        if matches!(ty.kind(self.db), TypeKind::Str)
+            && let Some(added) = self.values_appended(target, value)
+        {
+            return self.append_values(&place, &added, target);
+        }
         let temporary = self.temporary(ty, value);
         // Dropped if building the value fails part way; moved into the target otherwise. A value
         // that cannot raise is not registered, so fusion still sees `t = a * b` as one step.
@@ -229,6 +277,26 @@ impl<'db> Builder<'db> {
         }
         self.write(Place::from(temporary), ty, value);
         self.replace(place, Operand::Move(Place::from(temporary)), target);
+    }
+
+    /// `first = second = value`: the value once, then each of `targets` from left to right, as in
+    /// Python. The checker allows only a value copied by its bits. A number written out goes to
+    /// each target as it is, so a loop's bound is still known to be that number.
+    fn store_in_each(&mut self, targets: &[NodeId], value: NodeId) {
+        let literal = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Integer | SyntaxKind::Float | SyntaxKind::True | SyntaxKind::False
+        );
+        if !literal {
+            let ty = self.ty(value);
+            let temporary = self.temporary(ty, value);
+            self.write(Place::from(temporary), ty, value);
+            self.evaluated.insert(value, Evaluated::Value(temporary));
+        }
+        for &target in targets {
+            self.store(target, value);
+        }
+        self.forget_evaluated(&[value]);
     }
 
     /// `target = value` where computing the target's place calls a function, as
@@ -332,6 +400,9 @@ impl<'db> Builder<'db> {
         let syntax = self.tree.node(statement).operator();
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.append_text(target, value, statement);
+        }
+        if ty.set_item(self.db).is_some() {
+            return self.set_in_place(syntax, (target, value), statement);
         }
         if self.is_joining(syntax, ty) {
             return self.joining_in_place(syntax, (target, value), ty, statement);

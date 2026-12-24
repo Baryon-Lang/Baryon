@@ -20,17 +20,12 @@ from image import draw_image
 from legend import draw_legend
 from math import inf, isfinite
 from byplot import Axes, axes
+from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
 from transforms import autoscale
 
 WIDTH: Final = 460.8  # the figure's width in points: 6.4 inches
 HEIGHT: Final = 345.6  # the figure's height in points: 4.8 inches
 INCH: Final = 72.0  # points in an inch
-LEFT: Final = 0.125  # the left edge of the grid of axes, as a fraction of the width
-RIGHT: Final = 0.9  # its right edge
-BOTTOM: Final = 0.11  # its bottom edge, as a fraction of the height from the bottom
-TOP: Final = 0.88  # its top edge
-WSPACE: Final = 0.2  # the gap between columns, as a fraction of a column's width
-HSPACE: Final = 0.2  # the gap between rows, as a fraction of a row's height
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the axis label
 TITLE_PAD: Final = 6.0  # the gap between the axes and the title's baseline
@@ -50,12 +45,55 @@ class Figure(Struct):
     figsize: tuple[f64, f64]  # the figure's width and height, in inches
     title: str  # above every axes; "" for none
     title_size: f64  # its font size, in points
+    subplotpars: SubplotParams  # where the grid of axes lies
 
     def suptitle(self: InOut[Self], t: str, fontsize: f64 = 12.0) -> None:
         """Sets the title of the whole figure, centred at the top, `fontsize` points tall, as
         matplotlib's `suptitle`."""
         self.title = t.copy()
         self.title_size = fontsize
+
+    def tight_layout(
+        self: InOut[Self], pad: f64 = 1.08, h_pad: f64 | None = None, w_pad: f64 | None = None,
+    ) -> None:
+        """Moves and resizes the axes so that their labels and titles fit in the figure and do not
+        overlap, as matplotlib's `Figure.tight_layout`. Call it after the last label is set.
+
+        `pad` is the space left around the grid, `h_pad` that between rows and `w_pad` that between
+        columns, in font sizes of 10 points; the last two are `pad` when left out. A figure too
+        small for its labels stays as it was, with matplotlib's `UserWarning`. Costs a pass over
+        what each axes draws outside its box, its labels.
+        """
+        width, height = self._size()
+        overhangs: list[Overhang] = []
+        for k in range(len(self.axes)):
+            left, top, right, bottom = self._cell(k)
+            drawn = extent()
+            draw_axes(self.axes[k], (left, top, right, bottom), drawn)
+            overhangs.append(
+                Overhang(
+                    left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom
+                )
+            )
+        heading = 0.0
+        if self.title != "":
+            lines = f64(len(self.title.split("\n")) - 1)
+            heading = (1.0 + lines * LINE_SPACING) * self.title_size
+        pads = (pad, pad if h_pad is None else h_pad, pad if w_pad is None else w_pad)
+        found = tight_edges(overhangs, (self.nrows, self.ncols), (width, height), heading, pads)
+        if found is not None:
+            self.subplotpars = found
+
+    def _size(self: Self) -> tuple[f64, f64]:
+        """The figure's width and height in points, rounded, since 4.8 inches times 72 is
+        345.59999999999997 points."""
+        return (round(self.figsize[0] * INCH, 9), round(self.figsize[1] * INCH, 9))
+
+    def _cell(self: Self, k: int) -> tuple[f64, f64, f64, f64]:
+        """The cell of the axes numbered `k`, as `subplot_box` gives it."""
+        width, height = self._size()
+        place = (k // self.ncols, k % self.ncols)
+        return subplot_box(place, (self.nrows, self.ncols), self.subplotpars, width, height)
 
     def savefig(
         self: Self, fname: str, dpi: f64 = 100.0
@@ -71,9 +109,7 @@ class Figure(Struct):
         """
         kind = check_format(fname)
         check_dpi(dpi)
-        # Rounded, since 4.8 inches times 72 is 345.59999999999997 points.
-        width = round(self.figsize[0] * INCH, 9)
-        height = round(self.figsize[1] * INCH, 9)
+        width, height = self._size()
         if kind == "png":
             pixels = renderer_agg(width, height, dpi)
             self._draw(pixels, width, height)
@@ -95,10 +131,7 @@ class Figure(Struct):
         """Draws each axes in its cell of the grid, `width` by `height` points, through
         `renderer`."""
         for k in range(len(self.axes)):
-            cell = subplot_box(
-                k // self.ncols, k % self.ncols, self.nrows, self.ncols, width, height,
-            )
-            draw_axes(self.axes[k], cell, renderer)
+            draw_axes(self.axes[k], self._cell(k), renderer)
         if self.title != "":
             _, line, descent = renderer.get_text_width_height_descent("0", self.title_size)
             lines = f64(len(self.title.split("\n")) - 1)
@@ -133,14 +166,14 @@ def subplots(
     grid: list[Axes] = []
     for _ in range(nrows * ncols):
         grid.append(axes())
-    return Figure(grid, nrows, ncols, figsize, "", 12.0)
+    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params())
 
 
 def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueError]:
     """Writes a figure holding only `ax` to `fname`, as `Axes.savefig` describes."""
     kind = check_format(fname)
     check_dpi(dpi)
-    cell = subplot_box(0, 0, 1, 1, WIDTH, HEIGHT)
+    cell = subplot_box((0, 0), (1, 1), default_params(), WIDTH, HEIGHT)
     if kind == "png":
         pixels = renderer_agg(WIDTH, HEIGHT, dpi)
         draw_axes(ax, cell, pixels)
@@ -226,18 +259,20 @@ def _copied(ticks: Ticks | None) -> Ticks | None:
 
 
 def subplot_box(
-    row: int, column: int, nrows: int, ncols: int, across: f64, down: f64,
+    place: tuple[int, int], grid: tuple[int, int], params: SubplotParams, across: f64, down: f64,
 ) -> tuple[f64, f64, f64, f64]:
-    """The box of the axes at `row` and `column` of a grid of `nrows` by `ncols` in a figure
+    """The box of the axes at the row and column `place` of a `grid` of rows and columns in a figure
     `across` by `down` points, left, top, right and bottom in points from its top left corner,
-    as matplotlib's `GridSpec.get_grid_positions` places it with the default subplot parameters:
-    the grid fills 0.125 to 0.9 of the width and 0.11 to 0.88 of the height, with gaps of 0.2 of
-    a cell between cells. One axes alone fills the whole grid.
+    as matplotlib's `GridSpec.get_grid_positions` places it with the subplot parameters `params`. By
+    default the grid fills 0.125 to 0.9 of the width and 0.11 to 0.88 of the height, with gaps of
+    0.2 of a cell between cells. One axes alone fills the whole grid.
     """
-    width = (RIGHT - LEFT) / (f64(ncols) + WSPACE * f64(ncols - 1))
-    height = (TOP - BOTTOM) / (f64(nrows) + HSPACE * f64(nrows - 1))
-    left = LEFT + f64(column) * (1.0 + WSPACE) * width
-    top = TOP - f64(row) * (1.0 + HSPACE) * height
+    row, column = place
+    nrows, ncols = grid
+    width = (params.right - params.left) / (f64(ncols) + params.wspace * f64(ncols - 1))
+    height = (params.top - params.bottom) / (f64(nrows) + params.hspace * f64(nrows - 1))
+    left = params.left + f64(column) * (1.0 + params.wspace) * width
+    top = params.top - f64(row) * (1.0 + params.hspace) * height
     right = (left + width) * across
     return (left * across, (1.0 - top) * down, right, (1.0 - (top - height)) * down)
 

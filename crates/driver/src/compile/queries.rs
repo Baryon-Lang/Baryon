@@ -18,7 +18,7 @@ use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
 use source::{FileId, SourceFile, Sources};
-use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at, interned so a query can take it.
 #[salsa::interned(debug)]
@@ -60,6 +60,13 @@ pub(super) enum Ready<'db> {
     Errors(Vec<Diagnostic>),
 }
 
+/// The body of `wanted`, an instance of a generic function, checked with its types in place
+/// ([`checker::body_at`]), kept so that lowering can read it.
+#[salsa::tracked(returns(ref))]
+fn checked_at<'db>(db: &'db dyn TypeDb, wanted: Wanted<'db>) -> TypedBody<'db> {
+    checker::body_at(db, *wanted.item(db), wanted.arguments(db))
+}
+
 /// The body of `wanted` ready for a backend ([`instances::ready`]), or the errors of what
 /// lowering cannot handle yet.
 #[salsa::tracked(returns(ref))]
@@ -86,6 +93,7 @@ pub(super) fn ready_body<'db>(
         &destructor,
         &implementation,
         &copy_method,
+        &|| checked_at(db, wanted),
     ) {
         Ok(body) => Ready::Body(body),
         Err(errors) => Ready::Errors(errors),

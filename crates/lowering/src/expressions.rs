@@ -37,6 +37,7 @@ impl<'db> Builder<'db> {
         }
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
+            SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
             _ if self.is_literal(node) => {
@@ -103,13 +104,22 @@ impl<'db> Builder<'db> {
             SyntaxKind::Call if self.is_element_call(node) => self.elementwise(place, node),
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
-            SyntaxKind::List => self.list_display(place, node),
-            SyntaxKind::Dictionary => self.dict_display(&place, node),
-            SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
             SyntaxKind::FormattedString
             | SyntaxKind::FormatSpecification
             | SyntaxKind::Interpolation => self.formatted(place, node),
+            _ => self.container(place, node),
+        }
+    }
+
+    /// Writes the list, `dict` or set that the display or comprehension `node` builds into
+    /// `place`. Any other expression is one lowering does not handle.
+    fn container(&mut self, place: Place, node: NodeId) {
+        match self.tree.kind(node) {
+            SyntaxKind::List => self.list_display(place, node),
             SyntaxKind::ListComprehension => self.list_comprehension(&place, node),
+            SyntaxKind::Dictionary => self.dict_display(&place, node),
+            SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
+            SyntaxKind::Set | SyntaxKind::SetComprehension => self.new_set(&place, node),
             _ => self.unsupported(node, "this expression"),
         }
     }

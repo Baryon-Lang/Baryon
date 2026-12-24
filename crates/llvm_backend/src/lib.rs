@@ -65,6 +65,9 @@
 //! - **A function that can call itself is `weak_odr hidden`**, directly or through others, so LLVM
 //!   does not work out what memory it touches, which `clang` 15 to 17 get wrong (the `cycles`
 //!   module, roadmap 1.9.1437).
+//! - **A program's functions are its own.** With [`Module::keep_private`], as in a release build,
+//!   a program written as one module defines each function but `main` as `internal`, so LLVM
+//!   fits it to the calls it has (the `linkage` module).
 //! - **`print` calls the runtime once per argument**, which writes the value as Python does.
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
@@ -185,6 +188,7 @@ mod late_checks;
 mod late_loops;
 mod late_narrowing;
 mod late_replay;
+mod linkage;
 mod list;
 mod literal;
 mod math;

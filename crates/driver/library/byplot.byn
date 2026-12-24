@@ -40,6 +40,7 @@ from patches import Patch as Patch
 from patches import Polygon as Polygon
 from patches import Rectangle as Rectangle
 from stats import histogram
+from transforms import nonsingular
 
 
 class Axes(Struct):
@@ -370,9 +371,16 @@ class Axes(Struct):
         """Draws a colorbar of the last image beside the axes, as matplotlib's
         `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes' width on the right, after a
         gap of 5%, and `label` is written beside its ticks. `ticks` places the ticks and
-        `ticklabels` names each, as `set_yticklabels` does. Panics when there is no image yet
-        or `ticklabels` is not one per tick, where matplotlib raises."""
+        `ticklabels` names each, as `set_yticklabels` does. An image whose `vmin` equals its
+        `vmax`, as when its values are all the same, gets a range a tenth wider on each side, so
+        the bar has ticks. Panics when there is no image yet or `ticklabels` is not one per tick,
+        where matplotlib raises."""
         assert len(self.images) > 0, "colorbar needs an image: call imshow first"
+        last = len(self.images) - 1
+        if self.images[last].vmin <= self.images[last].vmax:
+            low, high = nonsingular(self.images[last].vmin, self.images[last].vmax, 0.1, 1e-15)
+            self.images[last].vmin = low
+            self.images[last].vmax = high
         self.colorbars.append(make_colorbar(label, ticks, ticklabels))
 
     def legend(self: InOut[Self], loc: str = "best") -> None:

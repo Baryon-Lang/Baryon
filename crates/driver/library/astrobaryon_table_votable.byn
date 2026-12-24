@@ -9,6 +9,7 @@ one set of readers builds the columns of a frame from either.
 from astrobaryon_table_columns import TableColumns, checked_columns
 from astrobaryon_table_votable_file import votable_bytes, votable_columns, votable_open
 from astrobaryon_table_votable_file import votable_row
+from astrobaryon_table_votable_objects import mark_objects, object_fields
 from astrobaryon_units_votable import is_unit
 from frame_csv_parts import csv_one_part
 
@@ -30,14 +31,14 @@ def no_objects(
     path: str, names: list[str], datatypes: list[str], format: str
 ) -> Raises[None, ValueError]:
     """Raises `ValueError` for a column of times or positions among the columns `names`, of the
-    types `datatypes`, in a file of the format `format`: a VOTable gives their scale and frame apart
-    from the columns, which `Table` does not read or write yet, and neither does AstroPy, and a
-    table of text has no place for them."""
+    types `datatypes`, in a file of the format `format`, a table of text, which has no place
+    for their scale and frame."""
     for at in range(len(names)):
         if datatypes[at] == "Time" or datatypes[at] == "SkyCoord":
             held = "times" if datatypes[at] == "Time" else "positions"
             message = f"{path}: the column '{names[at]}' holds {held}, which `Table` reads and"
-            raise ValueError(message + f" writes in ECSV and FITS files, not in {format} files")
+            message += " writes in ECSV, FITS and VOTable files,"
+            raise ValueError(message + f" not in {format} files")
 
 
 def _named(header: InOut[TableColumns], ids: list[str], names: list[str]) -> None:
@@ -90,9 +91,11 @@ def votable_cells(
     when the file cannot be read, and `ValueError`, naming the file, when it is not a VOTable with
     one table, when it lacks one of `names`, and when a column's type or unit does not fit its
     field."""
-    no_objects(path, names, datatypes, "VOTable")
     file = votable_open(path)
     _named(file.columns, file.ids, names)
+    mark_objects(
+        path, file.columns, file.references, file.sizes, file.systems, names, datatypes
+    )
     settled_units(path, file.columns, names, quantities, units)
     positions, factors, kinds = checked_columns(
         path, file.columns, names, datatypes, quantities, units, scales, bases
@@ -131,4 +134,13 @@ def votable_info(
         for at in range(len(wanted)):
             if wanted[at] == 1 and fields[2 * at] == fields[2 * at + 1]:
                 missing[at] += 1
+    names, datatypes = object_fields(file.columns, file.references, file.sizes, file.systems)
+    for at in range(len(names)):
+        try:
+            mark_objects(
+                path, file.columns, file.references, file.sizes, file.systems, [names[at].copy()],
+                [datatypes[at].copy()],
+            )
+        except ValueError:
+            continue  # its columns are listed as the numbers they are
     return (votable_columns(file), rows, missing)

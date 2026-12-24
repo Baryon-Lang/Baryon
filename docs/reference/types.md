@@ -187,9 +187,9 @@ source drives through it, and the power it draws.
 | `z + w`, `z - w`, `z * w`, `z / w`, `-z` | A complex number, computed as Python computes it, so the bits match |
 | `z ** w` | A complex number: repeated multiplication for a whole exponent of at most 100 in size, polar form otherwise, as in Python |
 | `z == w`, `z != w` | A `bool`: both parts equal, or either part different |
-| `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128` |
-| `z.conjugate()` | The same number with its imaginary part negated |
-| `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float |
+| `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128`; of [an array](array-functions.md#parts-of-a-complex-array), an array of the parts |
+| `z.conjugate()` | The same number with its imaginary part negated; of an array, each number's |
+| `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float; of [an array](array-functions.md#on-arrays), the modulus of each element |
 | `complex(re, im)`, `complex64(re, im)` | A complex number of that type from two real numbers, each converted to the parts' type; Python's keywords work too, `complex(real=re, imag=im)` in either order, the parts computed in the order written (roadmap 1.9.1156) |
 | `complex(x)` | `x` as a complex number with imaginary part `0.0`, as for any [conversion](#conversions) |
 
@@ -419,7 +419,10 @@ def table(names: list[str], masses: list[f64], width: i64):
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`
-build new text, which the value owns and frees when it is dropped.
+build new text, which the value owns and frees when it is dropped. `s += piece`, and
+`s = s + piece` on a variable, add to the end of the text where it is: it keeps up to an eighth of
+its length as spare room, so building a long text piece by piece in a loop takes time in proportion
+to its length, as in CPython.
 
 ## Errors
 
@@ -544,7 +547,7 @@ This chapter continues on these pages:
 
 | Page | What it covers |
 | --- | --- |
-| [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None` |
+| [Tuples, lists, dictionaries, sets and optional values](collection-types.md) | `tuple`, `list`, `dict`, `set` and `T \| None` |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, overloaded library functions |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |

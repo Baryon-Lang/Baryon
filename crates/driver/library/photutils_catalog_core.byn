@@ -241,12 +241,12 @@ class CatalogCore(Struct):
         return self.quadratic.fallback.copy()
 
     @property
-    def sky_centroid(self) -> list[SkyCoord] | None:
+    def sky_centroid(self) -> SkyCoord[Array[f64, 1]] | None:
         """The centroid's position on the sky, in the frame of `wcs`. `None` without `wcs`."""
         return sky_part(self.sky, 0)
 
     @property
-    def sky_centroid_icrs(self) -> list[SkyCoord] | None:
+    def sky_centroid_icrs(self) -> SkyCoord[Array[f64, 1]] | None:
         """The centroid's position on the sky in ICRS. `None` without `wcs`."""
         return sky_icrs(self.sky)
 
@@ -267,7 +267,7 @@ class CatalogCore(Struct):
         return sky_error_column(self.sky, 0, 1)
 
     @property
-    def sky_centroid_win(self) -> list[SkyCoord] | None:
+    def sky_centroid_win(self) -> SkyCoord[Array[f64, 1]] | None:
         """The windowed centroid's position on the sky. `None` without `wcs`."""
         return sky_part(self.sky, 1)
 
@@ -287,7 +287,7 @@ class CatalogCore(Struct):
         return sky_error_column(self.sky, 1, 1)
 
     @property
-    def sky_centroid_quad(self) -> list[SkyCoord] | None:
+    def sky_centroid_quad(self) -> SkyCoord[Array[f64, 1]] | None:
         """The quadratic centroid's position on the sky. `None` without `wcs`."""
         return sky_part(self.sky, 2)
 
@@ -307,22 +307,22 @@ class CatalogCore(Struct):
         return sky_error_column(self.sky, 2, 1)
 
     @property
-    def sky_bbox_ll(self) -> list[SkyCoord] | None:
+    def sky_bbox_ll(self) -> SkyCoord[Array[f64, 1]] | None:
         """The bounding box's lower-left outer corner on the sky. `None` without `wcs`."""
         return sky_part(self.sky, 3)
 
     @property
-    def sky_bbox_ul(self) -> list[SkyCoord] | None:
+    def sky_bbox_ul(self) -> SkyCoord[Array[f64, 1]] | None:
         """The bounding box's upper-left outer corner on the sky. `None` without `wcs`."""
         return sky_part(self.sky, 4)
 
     @property
-    def sky_bbox_lr(self) -> list[SkyCoord] | None:
+    def sky_bbox_lr(self) -> SkyCoord[Array[f64, 1]] | None:
         """The bounding box's lower-right outer corner on the sky. `None` without `wcs`."""
         return sky_part(self.sky, 5)
 
     @property
-    def sky_bbox_ur(self) -> list[SkyCoord] | None:
+    def sky_bbox_ur(self) -> SkyCoord[Array[f64, 1]] | None:
         """The bounding box's upper-right outer corner on the sky. `None` without `wcs`."""
         return sky_part(self.sky, 6)
 
