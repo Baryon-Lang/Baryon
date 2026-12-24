@@ -8,7 +8,7 @@ fuzzy sets do in Zadeh (1965), "Fuzzy Sets": the largest counts. That a mark may
 the way there, by its flow, is our own.
 """
 
-from math import ceil, cos, floor, hypot, sin
+from math import ceil, cos, floor, hypot, sin, sqrt
 
 # The least half width that is drawn as it is. A thinner tip is drawn this wide and lighter.
 _THINNEST: Final = 0.5
@@ -44,33 +44,38 @@ def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Ar
     below that by the share `flow` of the way. So the edge of a stroke is as soft as the brush,
     however close its dabs are. The rows are worked out side by side, each through all dabs."""
     mask = Array.zeros((shape[0], shape[1]), f32)
+    turns = [(cos(dab.angle), sin(dab.angle)) for dab in dabs]
     for row in prange(shape[0]):
-        for dab in dabs:
-            across, down = _reach(dab)
+        for k, dab in enumerate(dabs):
+            across, down = _reach(dab, turns[k])
             if abs(float(row) + 0.5 - dab.y) > down:
                 continue
             first = max(0, int(floor(max(dab.x - across, 0.0))))
             last = min(shape[1], int(ceil(max(min(dab.x + across, float(shape[1])), 0.0))))
             for column in range(first, last):
+                if mask[row, column] >= f32(dab.opacity):
+                    # The marks before this one, which overlap it, did all it could do.
+                    continue
                 right, below = float(column) + 0.5 - dab.x, float(row) + 0.5 - dab.y
                 covered = 0.0
                 if hard:
-                    covered = 1.0 if _holds(tip, dab, right, below) else 0.0
+                    covered = 1.0 if _holds(tip, dab, turns[k], right, below) else 0.0
                 else:
-                    covered = cover(tip, dab, right, below)
+                    covered = cover(tip, dab, turns[k], right, below)
                 now, aim = f64(mask[row, column]), dab.opacity * covered
                 if aim > now:
                     mask[row, column] = f32(now + dab.flow * (aim - now))
     return mask
 
 
-def cover(tip: Tip, dab: Dab, right: f64, below: f64) -> f64:
-    """How much `dab` covers of the pixel whose middle is `right` and `below` of its own, 0 to 1."""
+def cover(tip: Tip, dab: Dab, turn: tuple[f64, f64], right: f64, below: f64) -> f64:
+    """How much `dab` covers of the pixel whose middle is `right` and `below` of its own, 0 to 1.
+    `turn` has the cosine and the sine of its angle, which cost more than all the rest."""
     wide = max(dab.radius, _THINNEST)
     high = max(dab.radius * dab.aspect, _THINNEST)
     # A line of such marks is as light as it is thin.
     thin = dab.radius * dab.aspect / high
-    out, slope = _measure(tip, dab, right, below, wide, high)
+    out, slope = _measure(tip, turn, right, below, wide, high)
     if out == 0.0:
         return thin
     # Down from 1 to 0 between the hard middle and the edge, or over one pixel if that is wider.
@@ -86,41 +91,42 @@ def cover(tip: Tip, dab: Dab, right: f64, below: f64) -> f64:
     return thin * (level + round * (level * level * (3.0 - 2.0 * level) - level))
 
 
-def _holds(tip: Tip, dab: Dab, right: f64, below: f64) -> bool:
+def _holds(tip: Tip, dab: Dab, turn: tuple[f64, f64], right: f64, below: f64) -> bool:
     """Whether the middle of a pixel lies in `dab`, or the middle of `dab` in the pixel, so that a
     thin pencil leaves no gaps."""
     if right > -0.5 and right <= 0.5 and below > -0.5 and below <= 0.5:
         return True
     wide = max(dab.radius, _THINNEST)
     high = max(dab.radius * dab.aspect, _THINNEST)
-    out, _ = _measure(tip, dab, right, below, wide, high)
+    out, _ = _measure(tip, turn, right, below, wide, high)
     return out <= 1.0
 
 
 def _measure(
-    tip: Tip, dab: Dab, right: f64, below: f64, wide: f64, high: f64
+    tip: Tip, turn: tuple[f64, f64], right: f64, below: f64, wide: f64, high: f64
 ) -> tuple[f64, f64]:
     """How far out a place is, 0 in the middle and 1 on the edge of a tip with the half sides `wide`
     and `high`, and by how much that grows in a pixel."""
-    along = (right * cos(dab.angle) + below * sin(dab.angle)) / wide
-    over = (below * cos(dab.angle) - right * sin(dab.angle)) / high
+    along = (right * turn[0] + below * turn[1]) / wide
+    over = (below * turn[0] - right * turn[1]) / high
     if tip == Tip.SQUARE:
         if abs(along) > abs(over):
             return (abs(along), 1.0 / wide)
         return (abs(over), 1.0 / high)
     if tip == Tip.DIAMOND:
         return (abs(along) + abs(over), hypot(1.0 / wide, 1.0 / high))
-    out = hypot(along, over)
+    out = sqrt(along * along + over * over)
     if out == 0.0:
         return (0.0, 1.0 / wide)
-    return (out, hypot(along / wide, over / high) / out)
+    x, y = along / wide, over / high
+    return (out, sqrt(x * x + y * y) / out)
 
 
-def _reach(dab: Dab) -> tuple[f64, f64]:
+def _reach(dab: Dab, turn: tuple[f64, f64]) -> tuple[f64, f64]:
     """How far from its middle `dab` can paint, across and down: half the box around the turned tip,
     and the pixel that an edge takes."""
     wide = max(dab.radius, _THINNEST)
     high = max(dab.radius * dab.aspect, _THINNEST)
-    across = wide * abs(cos(dab.angle)) + high * abs(sin(dab.angle))
-    down = wide * abs(sin(dab.angle)) + high * abs(cos(dab.angle))
+    across = wide * abs(turn[0]) + high * abs(turn[1])
+    down = wide * abs(turn[1]) + high * abs(turn[0])
     return (across + 1.0, down + 1.0)
