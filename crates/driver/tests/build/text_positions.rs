@@ -2,6 +2,7 @@
 //! characters as Python gives for plain and accented text on both sides of the 64 bytes from
 //! which a text is marked, and in time that does not depend on the position.
 
+use super::class_aliases::valgrind;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -161,5 +162,91 @@ fn no_text_is_marked_plain_by_mistake() -> io::Result<()> {
         .output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "18032\n");
+    Ok(())
+}
+
+/// Characters kept in every way a program can keep a value: a variable, a list, a dict, a field, an
+/// element, a tuple, a comprehension, a result and the text's own name.
+const KEEPERS: &str = r#"
+class Token(Struct):
+    kind: str
+    parts: list[str]
+
+
+class Reader(Struct):
+    text: str
+    place: int
+
+    def next(self: InOut[Self]) -> str:
+        c = self.text[self.place]
+        self.place += 1
+        return c
+
+
+def doubled(text: Owned[str]) -> str:
+    text += text.copy()
+    return text
+
+
+def last(text: str) -> str | None:
+    if len(text) == 0:
+        return None
+    return text[-1]
+
+
+def main() -> None:
+    for text in ["hello, world " * 6 + "end", "Ångström é " * 8]:
+        c = text[3]
+        c += c[0]
+        seen: list[str] = []
+        counts: dict[str, int] = {}
+        for i in range(len(text)):
+            d = text[i]
+            seen.append(text[i])
+            counts[text[i]] = counts.get(d, 0) + 1
+        token = Token(text[1], ["one", "two"])
+        token.parts[0] = token.parts[1][2]
+        token.kind = token.parts[1][0]
+        reader = Reader(text.copy(), 0)
+        first = reader.next()
+        pair = (text[0], text[1])
+        either = text[0] if len(seen) > 500 else text[1]
+        made = [text[k] for k in range(5)]
+        table = {text[0]: text[1]}
+        whole = text.copy()
+        whole = whole[4]
+        left, right = text[0], text[-2]
+        left, right = right, left
+        again = text.copy()
+        again = again[6].copy()
+        written = [text[k].copy() for k in range(3)]
+        print(c, len(seen), counts[text[1]], token.kind, token.parts, first, reader.next())
+        print(pair, either, made, table, whole, last(text), last(""), text)
+        print(left, right, again, written, doubled(text[0]), doubled(text[4].copy()))
+"#;
+
+/// What Python prints for `KEEPERS`, written as a Python program.
+const KEPT: &str = "\
+ll 81 7 t ['o', 'two'] h e
+('h', 'e') e ['h', 'e', 'l', 'l', 'o'] {'h': 'e'} o d None hello, world hello, world hello, world hello, world hello, world hello, world end
+n h   ['h', 'e', 'l'] hh oo
+ss 88 8 t ['o', 'two'] Å n
+('Å', 'n') n ['Å', 'n', 'g', 's', 't'] {'Å': 'n'} t   None Ångström é Ångström é Ångström é Ångström é Ångström é Ångström é Ångström é Ångström é 
+é Å ö ['Å', 'n', 'g'] ÅÅ tt
+";
+
+/// `c = text[i]` keeps the new text that `text[i]` makes, with no `.copy()`. It runs under
+/// Valgrind where there is one, since a text kept twice would be freed twice.
+#[test]
+fn a_character_is_kept_without_a_copy() -> io::Result<()> {
+    let directory = package("text-keepers", &[("main.byn", KEEPERS)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = match valgrind() {
+        Some(mut valgrind) => valgrind.arg(&program).output()?,
+        None => Command::new(&program).output()?,
+    };
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), KEPT);
     Ok(())
 }

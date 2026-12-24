@@ -948,6 +948,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`df.info()`** prints each column of a frame, its type and how many of its values are there, as
   pandas does ([`info`](docs/reference/dataframes.md#info)), and columns of text or with missing
   values have `shape`, `size` and `ndim` (roadmap 3.13.39).
+- `c = text[i]` and `c = text[i:j]` with no `.copy()`: each is a new text already, and keeping one
+  was an error. Programs that write `text[i].copy()` build as before and no longer make the text
+  twice ([Strings](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.13.41).
 
 ### Changed
 
