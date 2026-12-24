@@ -243,6 +243,7 @@ mod linalg;
 mod list_choosers;
 mod list_literals;
 mod list_methods;
+mod list_patterns;
 mod list_slices;
 mod list_unpacking;
 mod lists_and_loops;

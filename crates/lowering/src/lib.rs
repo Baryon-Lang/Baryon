@@ -392,6 +392,7 @@ mod light_curves;
 mod list_contains;
 mod list_edits;
 mod list_methods;
+mod list_patterns;
 mod list_search;
 mod list_slices;
 mod lists;
