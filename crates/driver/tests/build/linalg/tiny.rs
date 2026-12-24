@@ -76,11 +76,14 @@ def main() -> Raises[None, LinAlgError]:
         ones = check(Array.ones((n, n)), 1e-13) and check(Array.ones((n, n), f32), f32(2e-5))
         print(n, ones, check(wide, 1e-13), check(narrow, f32(2e-5)), check(thirds, 1e-13))
 ";
-    let expected: String = [30, 50, 64, 65, 95, 100, 200]
-        .iter()
-        .map(|n| format!("{n} True True True True\n"))
-        .collect();
-    prints("linalg-low-rank-eigh", program, &expected).unwrap();
+    prints(
+        "linalg-low-rank-eigh",
+        program,
+        "30 True True True True\n50 True True True True\n64 True True True True\n\
+         65 True True True True\n95 True True True True\n100 True True True True\n\
+         200 True True True True\n",
+    )
+    .unwrap();
 }
 
 /// `eigh` with an entry off the diagonal so small that its square is below the least number: the
