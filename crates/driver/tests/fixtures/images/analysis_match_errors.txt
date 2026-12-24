@@ -1,0 +1,35 @@
+0 the image has no pixels
+1 Images of type float must be between -1 and 1.
+2 Images of type float must be between -1 and 1.
+3 Incorrect value of `kernel_size`: (0, 3)
+4 nbins must be from 1 to 65536, not 0
+5 clip_limit must be a number
+6 the image has no pixels
+7 Number of channels in the input image and reference image must match!
+8 the seed and the mask must have the same shape
+9 the image has no pixels
+10 the seed and the mask must not hold NaN
+11 Intensity of seed image must be less than that of the mask image for reconstruction by dilation.
+12 Intensity of seed image must be greater than that of the mask image for reconstruction by erosion.
+13 Reconstruction method can be one of 'erosion' or 'dilation'. Got 'opening'.
+14 images must be same shape
+15 the image has no pixels
+16 the pictures must hold finite numbers, below 1e150
+17 the pictures must hold finite numbers, below 1e150
+18 upsample_factor must be from 1 to 1000, not 0
+19 normalization must be either phase or None
+20 the transformation type 'polynomial' is not implemented
+21 src and dst must have the same shape, 2 numbers in each line
+22 src and dst must have the same shape, 2 numbers in each line
+23 euclidean needs 2 points or more, not 1
+24 affine needs 3 points or more, not 2
+25 projective needs 4 points or more, not 3
+26 the points must be finite numbers
+27 Poor conditioning for estimation
+28 Right singular vector has 0 final element
+29 gave a result
+1.0 (6, 7)
+0.8 0.5
+-inf 0.8
+[0. 0.] nan 0.0
+[0. 0.] 0.768 0.000
