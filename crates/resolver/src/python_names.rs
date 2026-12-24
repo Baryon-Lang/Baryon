@@ -8,7 +8,7 @@
 use database::STANDARD_MODULES;
 
 /// `SciPy`'s and `NumPy`'s modules that Baryon has under the last part of their names.
-const SCIENTIFIC: [&str; 9] = [
+const SCIENTIFIC: [&str; 11] = [
     "fft",
     "integrate",
     "interpolate",
@@ -16,6 +16,8 @@ const SCIENTIFIC: [&str; 9] = [
     "ndimage",
     "optimize",
     "random",
+    "signal",
+    "signal.windows",
     "spatial",
     "special",
 ];
@@ -41,7 +43,8 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             return Some(format!("the module is `{rest}` here: `import {rest}`"));
         }
         "scipy" if rest == "stats" => {
-            "the module is `stats` here, with NumPy's summaries: `import stats`"
+            "the module is `stats` here, with NumPy's summaries and SciPy's distributions and tests: \
+             `import stats`"
         }
         "numpy" => {
             "arrays are built in, with no import: `Array([1.0, 2.0])` for `np.array([1.0, 2.0])`, \

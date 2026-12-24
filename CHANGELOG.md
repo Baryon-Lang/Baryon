@@ -1024,6 +1024,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `f_oneway`, `linregress`, `pearsonr`, `spearmanr`, `mannwhitneyu`, `wilcoxon`, `ks_2samp`,
   `shapiro`, `chi2_contingency`, `describe` and 28 more
   ([reference](docs/reference/statistical-tests.md), roadmap 3.23.2).
+- A `signal` module with the filters of `scipy.signal`, under SciPy's names: `butter`, `cheby1`,
+  `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and the
+  23 windows of `signal.windows`
+  ([reference](docs/reference/signal-filters.md), roadmap 3.36.1 and 3.36.2).
 
 ### Changed
 
