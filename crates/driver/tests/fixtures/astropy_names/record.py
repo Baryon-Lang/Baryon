@@ -22,6 +22,7 @@ SUBPACKAGES = [
     "modeling",
     "nddata",
     "stats",
+    "table",
     "time",
     "timeseries",
     "units",
