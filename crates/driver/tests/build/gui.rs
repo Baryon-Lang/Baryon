@@ -5,6 +5,31 @@ use super::stderr;
 use super::window::{Screen, build};
 use std::io;
 use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// The colour behind the controls.
+const BACKGROUND: [u8; 3] = [246, 246, 248];
+
+/// The colours of the pixels at `places` once they are `expected`, or after ten seconds as they are
+/// then.
+///
+/// A window is on the screen before the program has drawn in it, so a test that clicks waits for the
+/// first picture: a click before it is one more thing that the first turn of the loop sees.
+fn wait_for<const N: usize>(
+    screen: &Screen,
+    places: [(usize, usize); N],
+    expected: [[u8; 3]; N],
+) -> io::Result<[[u8; 3]; N]> {
+    let mut colors = screen.colors(places)?;
+    for _ in 0..500 {
+        if colors == expected {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        colors = screen.colors(places)?;
+    }
+    Ok(colors)
+}
 
 /// Shows every control and prints the program's own variables whenever they changed and no mouse
 /// button is down, until Escape.
@@ -90,6 +115,7 @@ fn controls_answer_to_the_mouse_and_the_keyboard() -> io::Result<()> {
         .stderr(Stdio::piped())
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Controls windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // Drag the slider and let go below it, turn the grid on, and type in the text field.
     screen.act("mousemove 100 58 mousedown 1 mousemove 130 58 mousemove 160 280 mouseup 1")?;
     screen.act("mousemove 20 94 click 1 mousemove 200 130 click 1")?;
@@ -137,12 +163,13 @@ fn the_pages_programs_build_and_the_photo_editor_saves() -> io::Result<()> {
         .env("DISPLAY", &screen.name)
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Photo windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     screen
         .act("mousemove 50 120 mousedown 1 mousemove 60 130 mouseup 1 mousemove 30 58 click 1")?;
     let saved = directory.join("edited.png");
     let mut waits = 0;
     while !saved.exists() && waits < 500 {
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
         waits += 1;
     }
     // The paint is where the mouse was let go, on the screen too.
@@ -187,6 +214,7 @@ fn controls_are_drawn_and_described() -> io::Result<()> {
         .stderr(Stdio::piped())
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Looks windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // The first turn of the loop is on the screen once its background is.
     let places = [(190, 90), (12, 16), (12, 50), (190, 5)];
     let mut colors = screen.colors(places)?;
@@ -194,7 +222,7 @@ fn controls_are_drawn_and_described() -> io::Result<()> {
         if colors[0] != [0, 0, 0] {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
         colors = screen.colors(places)?;
     }
     screen.act("key Tab key Tab key a")?;
@@ -242,6 +270,7 @@ fn a_window_of_any_size_is_drawn() -> io::Result<()> {
         .stderr(Stdio::piped())
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Sizes windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     for size in ["200 24", "60 100", "1 1", "200 100"] {
         screen.act(&format!("search --name Sizes windowsize {size}"))?;
         screen.act("key a")?;
@@ -254,19 +283,14 @@ fn a_window_of_any_size_is_drawn() -> io::Result<()> {
     assert!(signal("-STOP")?.success());
     screen.act("search --name Sizes windowsize 200 20 windowsize 200 100")?;
     assert!(signal("-CONT")?.success());
-    let mut waits = 0;
-    while screen.colors([(190, 90)])? != [[246, 246, 248]] && waits < 200 {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        waits += 1;
-    }
-    let colors = screen.colors([(190, 90), (190, 5)])?;
+    let colors = wait_for(&screen, [(190, 90), (190, 5)], [BACKGROUND; 2])?;
     if running.try_wait()?.is_none() {
         screen.act("key z")?;
     }
     let output = running.wait_with_output()?;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(output.stdout, b"24\n100\n1\n100\n100\n");
-    assert_eq!(colors, [[246, 246, 248]; 2]);
+    assert_eq!(colors, [BACKGROUND; 2]);
     Ok(())
 }
 
@@ -331,6 +355,7 @@ fn a_list_and_a_large_picture_follow_the_mouse() -> io::Result<()> {
         .stderr(Stdio::piped())
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Large windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // The second row, then the wheel one step, which is three rows, and the same place again.
     screen.act("mousemove 40 45 click 1 key a click 5 click 1 key a key Down key a")?;
     // Enlarge twice by a quarter about the point (216, 108), whose column stays; its row moves, as
@@ -358,13 +383,14 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
         .env("LC_ALL", "C.UTF-8")
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
     screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
     screen.act("key ctrl+s key Home key 7 key Return")?;
     let saved = directory.join("7picture.png");
     let mut waits = 0;
     while !saved.exists() && waits < 500 {
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
         waits += 1;
     }
     // Open it: the first stroke is part of the picture now, so there is no stroke to take back.
@@ -373,14 +399,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     screen.act("mousemove 400 400 mousedown 1 mousemove 500 400 mouseup 1")?;
     let places = [(450, 400), (450, 300), (450, 350)];
     let expected = [[255, 208, 96], [255, 208, 96], [17, 27, 71]];
-    let mut colors = screen.colors(places)?;
-    for _ in 0..200 {
-        if colors == expected {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        colors = screen.colors(places)?;
-    }
+    let colors = wait_for(&screen, places, expected)?;
     running.kill()?;
     running.wait()?;
     assert!(saved.exists());

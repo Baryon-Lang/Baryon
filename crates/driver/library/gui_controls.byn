@@ -476,9 +476,13 @@ def open_ui(title: str, width: int, height: int) -> Raises[Ui, WindowError]:
 
     Raises `WindowError` on a machine with no screen or no library for windows.
     """
+    # The letters are read before the window shows, so that it is never there and empty for long.
+    drawing = canvas(width, height)
     view = window.open(title, width, height)
+    if view.width != width or view.height != height:
+        drawing.resize(view.width, view.height)
     return Ui(
-        _canvas=canvas(view.width, view.height),
+        _canvas=drawing,
         view=view,
         _input=no_input(),
         controls=[],
