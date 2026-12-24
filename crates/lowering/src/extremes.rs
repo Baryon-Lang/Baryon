@@ -1,6 +1,6 @@
 //! The smallest and largest element of an array or a list of numbers: `a.min()`, `a.max()`,
 //! `min(a)` and `max(a)` (language reference, "Methods" in the arrays chapter). Along one axis
-//! they are in the `axes` module, which shares [`Builder::keep_extreme`].
+//! they are in the `axis_extremes` module, which shares the scan of a row.
 //!
 //! The scan keeps the best element so far. For floats, one that decides at each element whether
 //! to replace it cannot take several elements at a time: a NaN and the sign of a zero make the
@@ -41,7 +41,7 @@ const SHORT: i128 = 8;
 
 /// A scan in progress: the array, the best element so far, the comparison that replaces it with
 /// whether the elements are floats, and the locals [`Builder::keep_extreme`] works in.
-type Scan<'a, 'db> = (
+pub(crate) type Scan<'a, 'db> = (
     &'a Place,
     Local,
     (BinaryOperator, bool),
@@ -110,13 +110,7 @@ impl<'db> Builder<'db> {
             self.temporary(self.boolean_type(), node),
         );
         let scan = (&source, best, (test, float), scratch);
-        let wide = matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
-        );
-        let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
-        // A row whose element type is a type parameter is scanned one by one.
-        let stretches = (self.is_float(element) || wide) && !fixed;
+        let stretches = self.has_stretches(ty, element);
         match lengths.split_last() {
             Some((row, outer)) if stretches => {
                 self.loop_nest(outer, &mut Vec::new(), node, &mut |builder, indices| {
@@ -129,6 +123,18 @@ impl<'db> Builder<'db> {
             }),
         }
         self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);
+    }
+
+    /// Whether a row of an array of type `ty`, with elements of type `element`, is scanned a
+    /// stretch at a time: one of floats or 64-bit integers, unless the array is `Fixed`. A row
+    /// whose element type is a type parameter is scanned one by one.
+    pub(crate) fn has_stretches(&self, ty: types::Type<'db>, element: types::Type<'db>) -> bool {
+        let wide = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
+        );
+        let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
+        (self.is_float(element) || wide) && !fixed
     }
 
     /// The `smallest` or largest element of a whole-array expression that has just been computed
@@ -209,7 +215,7 @@ impl<'db> Builder<'db> {
 
     /// Takes the row of `length` elements at the `outer` indices into the best element of `scan`,
     /// a stretch at a time (the module documentation).
-    fn extreme_of_row(
+    pub(crate) fn extreme_of_row(
         &mut self,
         (source, best, (test, float), scratch): Scan<'_, 'db>,
         outer: &[Local],

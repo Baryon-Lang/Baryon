@@ -1339,6 +1339,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Fields no page described are private now: `poly` of the cubic interpolators, `y_old`,
   `coefficients`, `terms` and `interpolant` of `OdeSolution`, and `legend_loc`, `aspect_equal` and
   `colorbars` of byplot's `Axes` (roadmap 4.2.19.20).
+- `a.max(axis=k)` and `a.min(axis=k)` along the last axes take from a half to a quarter of the
+  time on `f64` arrays, 1.4 ms for 2048 × 2048, and `convolve1d`, `correlate1d` and `gaussian_filter1d` of long
+  lines a third, on every core, with the same bits (roadmap 3.10.18).
 
 ### Fixed
 
