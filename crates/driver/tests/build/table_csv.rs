@@ -6,7 +6,7 @@ use std::io;
 
 /// Reads a CSV file with the forms spreadsheets write, writes it again, and prints the message for
 /// each file and each column that a CSV file cannot serve.
-const PLAIN: &str = r#"
+const PLAIN: &str = r##"
 import astrobaryon.units as u
 from astrobaryon.table import Table
 from astrobaryon.time import Time
@@ -75,7 +75,7 @@ def main() -> Raises[None, OSError | ValueError]:
         Table.write(stars, "out.csv")
     except OSError as error:
         print(error)
-"#;
+"##;
 
 /// What [`PLAIN`] prints.
 const PLAIN_PRINTED: &str = r#"survey.csv: 3 rows, 5 columns
