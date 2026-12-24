@@ -98,6 +98,7 @@ mod clang;
 mod class_aliases;
 mod class_items;
 mod classic;
+mod collections;
 mod comparisons;
 mod complex;
 mod complex_arrays;
