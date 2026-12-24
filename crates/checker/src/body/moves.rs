@@ -342,7 +342,12 @@ impl<'db> Body<'db> {
     /// still owns the element and frees it, so the move would free it twice; a copy is the
     /// way to keep it.
     fn moved_out_of_element(&mut self, node: NodeId) {
-        let hint = self.copy_advice(node, "move a copy instead");
+        let hint = self
+            .typed
+            .expressions
+            .get(&Key(node))
+            .and_then(|&ty| self.axes_note(ty, &self.quoted(node)))
+            .unwrap_or_else(|| self.copy_advice(node, "move a copy instead"));
         self.lowerer.error(
             node,
             "a value cannot be moved out of an element",

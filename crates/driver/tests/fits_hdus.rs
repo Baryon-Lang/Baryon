@@ -352,6 +352,6 @@ error: `fits.Column` can fail with `VerifyError`, which is not handled here
   |
 8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
   |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `VerifyError`
-  = note: import `VerifyError` from the module that raises it, then catch it with `try:` and `except VerifyError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`"#
+  = note: write `from fits import VerifyError`, then catch it with `try:` and `except VerifyError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`"#
     );
 }

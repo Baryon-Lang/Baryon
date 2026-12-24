@@ -40,7 +40,8 @@ impl<'db> Body<'db> {
             ),
             _ if self.show(ty) == "Figure" => Some(
                 "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid \
-                 `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+                 `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`; \
+                 `plt.subplots(1, 1, figsize=(8.0, 6.0))` sets a size",
             ),
             _ => None,
         }

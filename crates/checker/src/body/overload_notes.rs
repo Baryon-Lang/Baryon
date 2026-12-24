@@ -40,6 +40,14 @@ impl<'db> Body<'db> {
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
     ) -> Type<'db> {
+        let overloads: Vec<&[Parameter<'db>]> = signatures
+            .iter()
+            .map(|(_, signature)| signature.parameters.as_slice())
+            .collect();
+        if let Some(refused) = self.refused_library_parameters(file, callee, &overloads, arguments)
+        {
+            return refused;
+        }
         let candidates: Vec<Candidate<'db>> = signatures
             .iter()
             .map(|(overload, signature)| Candidate {

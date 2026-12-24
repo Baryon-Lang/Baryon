@@ -16,7 +16,7 @@ use super::calls::Arguments;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
-use database::{Definition, library_module};
+use database::Definition;
 use syntax::{NodeId, Role};
 use types::{Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
 
@@ -237,11 +237,9 @@ impl<'db> Body<'db> {
                 .error(node, &message, "read off the class", Some(&hint));
         }
         let message = format!("`{class_name}` has no field or method `{wanted}`");
-        let pillow = (library_module(file.source(self.db).name()) == Some("images"))
-            .then(|| crate::pillow_names::member_note(class_name, wanted))
-            .flatten();
+        let advice = self.library_member_note(file, class_name, wanted);
         self.lowerer
-            .error(node, &message, "not defined on this class", pillow)
+            .error(node, &message, "not defined on this class", advice)
     }
 
     /// `type[C]` for the class `C`, declared at `name` in `file`, named where a `type[...]` is

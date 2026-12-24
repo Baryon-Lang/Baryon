@@ -412,9 +412,13 @@ impl<'db> Body<'db> {
                 None => {
                     self.expression(value, None);
                     let message = format!("`{callee}` has no parameter `{written}`");
-                    let pillow = self.pillow_parameter_note(&target, callee, written);
+                    let advice = self.callee_file(&target).and_then(|file| {
+                        self.library_parameter_note(file, callee, written, |name| {
+                            parameters.iter().any(|parameter| parameter.name == name)
+                        })
+                    });
                     self.lowerer
-                        .error(name, &message, "unknown parameter", pillow);
+                        .error(name, &message, "unknown parameter", advice.as_deref());
                 }
             }
         }
@@ -499,7 +503,11 @@ impl<'db> Body<'db> {
                 .callable_struct_note(parameter.ty, found)
                 .map(str::to_owned)
                 .or_else(|| self.conversion_note(argument, parameter.ty, found))
-                .or_else(|| self.function_note(parameter.ty, found));
+                .or_else(|| self.function_note(parameter.ty, found))
+                .or_else(|| {
+                    let note = self.colorbar_note(file, parameter, found);
+                    note.map(str::to_owned)
+                });
             self.lowerer
                 .error(argument, &message, &label, note.as_deref());
         } else if parameter.mode == Mode::InOut {

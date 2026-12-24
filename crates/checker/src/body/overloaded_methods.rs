@@ -24,7 +24,7 @@ use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
 use syntax::NodeId;
-use types::{Callee, Declaration, Item, Parameter, Type, TypeKind};
+use types::{Declaration, Item, Parameter, Type, TypeKind};
 
 /// The rank at which a parameter whose type names a type parameter takes an argument: after
 /// every rank a concrete parameter gives, the widest literal's included.
@@ -69,7 +69,14 @@ impl<'db> Body<'db> {
             return Ok(candidates[chosen].clone());
         }
         if fitting.is_empty() {
-            if let Some(refused) = self.refused_pillow_parameters(callee, candidates, arguments) {
+            let overloads: Vec<&[Parameter<'db>]> = candidates
+                .iter()
+                .map(|(_, signature)| signature.parameters.as_slice())
+                .collect();
+            let file = candidates.first().map(|(item, _)| item.file(self.db));
+            if let Some(refused) = file.and_then(|file| {
+                self.refused_library_parameters(file, callee, &overloads, arguments)
+            }) {
                 return Err(refused);
             }
             let shown: Vec<Candidate<'db>> = candidates
@@ -107,37 +114,6 @@ impl<'db> Body<'db> {
         Err(self
             .lowerer
             .error(node, &message, "ambiguous call", Some(&hint)))
-    }
-
-    /// Reports each keyword of `arguments` that Pillow's method `callee` has and none of
-    /// `candidates`, the overloads of the one in `images`, takes, with what to write instead. The
-    /// list of overloads would not say. `None` when there is no such keyword.
-    fn refused_pillow_parameters(
-        &mut self,
-        callee: &str,
-        candidates: &[Method<'db>],
-        arguments: &Arguments,
-    ) -> Option<Type<'db>> {
-        let target = Callee::Method(candidates.first()?.0);
-        let mut refused = None;
-        for &(name, _) in &arguments.keywords {
-            let written = self.tree.text(name, self.text);
-            let taken = candidates.iter().any(|(_, signature)| {
-                let mut parameters = signature.parameters.iter();
-                parameters.any(|parameter| parameter.name == written)
-            });
-            if taken {
-                continue;
-            }
-            if let Some(note) = self.pillow_parameter_note(&target, callee, written) {
-                let message = format!("`{callee}` has no parameter `{written}`");
-                refused = Some(
-                    self.lowerer
-                        .error(name, &message, "unknown parameter", Some(note)),
-                );
-            }
-        }
-        refused
     }
 
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of

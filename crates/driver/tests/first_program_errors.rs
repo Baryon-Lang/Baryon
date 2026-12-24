@@ -61,7 +61,7 @@ def main():
     assert_eq!(
         notes(program),
         [format!(
-            "import `LinAlgError` from the module that raises it, then {advice}"
+            "write `from linalg import LinAlgError`, then {advice}"
         )]
     );
     let imported = program.replace(
@@ -228,7 +228,7 @@ def main() -> Raises[None, OSError | ValueError]:
         [
             "its columns are `flux`",
             "a new column makes a new frame: `with_snr = table.assign(snr=...)`",
-            "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+            "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`; `plt.subplots(1, 1, figsize=(8.0, 6.0))` sets a size",
             "it is a base of a class, not a type; after `except`, name each error the block can raise: `except (OSError, ValueError):`",
         ]
     );
