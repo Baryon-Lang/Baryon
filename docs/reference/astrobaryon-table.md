@@ -77,7 +77,7 @@ costs what they cost.
 | --- | --- |
 | `stars[mask]`, a slice, `head`, `itertuples`, `df[["a", "b"]]`, `drop`, `rename` | Kept |
 | `sort_values`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
-| `concat`, the inner `merge` | Kept; a column that both frames have must have the same unit in both |
+| `concat`, `merge` | Kept; a column that both frames have must have the same unit in both. A left, right or outer join and `concat(..., join="outer")` leave NaN where a row has no value |
 | `groupby(...).agg(...)` with `sum`, `mean`, `min`, `max`, `first`, `last`, `median`, `std` | Kept |
 | `agg` with `var` | Squared |
 | `agg` with `count`, `size`, `nunique` | None: they are plain numbers |
@@ -90,8 +90,7 @@ These are compile errors:
 
 - **`describe` of a frame with such a column.** Its result puts a count, a mean and a minimum in
   one column, and a count has no unit. Choose the plain columns first.
-- **A left, right or outer `merge` that would leave gaps in such a column**, and a field
-  `Quantity[u.mas] | None`. A missing quantity is NaN.
+- **A field `Quantity[u.mas] | None`.** A missing quantity is NaN.
 - **`read_csv`, `to_csv`, `read_parquet`, `to_parquet`, `fits.getdata` and `fits.writeto`** of a
   frame with such a column. Those files hold plain numbers, and the unit would be lost. The error
   names `Table`.
@@ -479,7 +478,10 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 | `t[t["place"].separation(c) < r]` | `t[t.place.separation(c).degree < 1.0]` | An `Angle` is compared by its number of degrees |
 | `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
-| `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |
+| `vstack([a, b])` | `concat([a, b], join="outer")` | `concat([a, b])` alone is for tables with the same columns, and finds a misspelled one. AstroPy's `join_type="inner"` is `join="inner"` |
+| `hstack([a, b])` | `concat([a, b], axis=1)` | Columns with one name are renamed first, where AstroPy adds `_1` and `_2` |
+| `join(a, b, keys="name", join_type="left")` | `a.merge(b, on="name", how="left")` | The keys are always written |
+| `unique(t, keys="name")` | `t.drop_duplicates(subset="name")` | The rows keep their order, where AstroPy sorts them |
 | `t.info`, `t.colnames` | `Table.info("stars.ecsv")`, `info.names` | Of a file, before it is read |
 | `t.meta`, `t["parallax"].description` | `info.meta`, `info.descriptions` | Of the file, as text. A frame has none |
 
