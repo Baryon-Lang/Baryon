@@ -20,6 +20,7 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
+        self.take_sequence(name, arguments);
         if matches!(name, "min" | "max") && !arguments.keywords.is_empty() {
             return self.extreme_with(node, name, arguments);
         }
@@ -33,7 +34,7 @@ impl<'db> Body<'db> {
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
         self.generator_start(name, arguments);
-        let mut types = self.builtin_arguments(name, arguments, &all);
+        let mut types = self.builtin_arguments((node, name), arguments, &all);
         self.lend_to_builtin(name, &all);
         if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {
             return ty;

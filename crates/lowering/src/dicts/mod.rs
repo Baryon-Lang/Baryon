@@ -146,6 +146,35 @@ impl<'db> Builder<'db> {
         self.dict_set(place, key, value, node);
     }
 
+    /// Sets the entry of `pair`, an owned key and value of the tuple type `ty`, in the `dict` at
+    /// `dict`.
+    pub(crate) fn set_pair(
+        &mut self,
+        dict: &Place,
+        (pair, ty): (Operand<'db>, Type<'db>),
+        node: NodeId,
+    ) {
+        let TypeKind::Tuple(parts) = ty.kind(self.db) else {
+            return self.unsupported(node, "a `dict` of values that are not pairs");
+        };
+        let held = self.temporary(ty, node);
+        self.assign(Place::from(held), Rvalue::Use(pair), node);
+        let mut locals = Vec::with_capacity(parts.len());
+        for (field, &part) in (0u32..).zip(parts) {
+            let local = self.temporary(part, node);
+            let from = Place::from(held).project(Projection::Field(field));
+            let value = self.take(from, part);
+            self.assign(Place::from(local), Rvalue::Use(value), node);
+            self.drop_later(local);
+            locals.push((local, part));
+        }
+        let [(key, _), (value, held)] = locals[..] else {
+            return self.unsupported(node, "a `dict` of values that are not pairs");
+        };
+        let value = self.take(Place::from(value), held);
+        self.set_entry(dict, key, value, node);
+    }
+
     /// `del d[k]`: removes `k`'s entry, after the check that panics when it is missing, and
     /// drops the key and the value. The checker allows `del` only on a `dict` entry.
     pub(crate) fn dict_delete(&mut self, statement: NodeId) {

@@ -161,22 +161,22 @@ error: a loop over a tuple needs items of one type, found `tuple[i64, str]`
     );
 }
 
-/// The full message for one form (roadmap 1.9.436, re-scan R44).
+/// `min` of the characters of a `str`, an error until roadmap 1.7.123 built it (re-scan R44), gives
+/// a `str`.
 #[test]
-fn min_of_a_str_is_not_built_yet() {
+fn min_of_a_str_is_a_str() {
     let program = r#"
 def main() -> None:
-    print(min("baryon"))
+    first: int = min("baryon")
 "#;
     assert_eq!(
         check_one(program),
         "\
-error: `min` of the characters of a `str` is not built yet
- --> main.byn:2:15
+error: expected `i64`, found `str`
+ --> main.byn:2:18
   |
-2 |     print(min(\"baryon\"))
-  |               ^^^^^^^^ not built yet
-  = note: loop over the text and compare its characters (roadmap 1.9.436)"
+2 |     first: int = min(\"baryon\")
+  |                  ^^^^^^^^^^^^^ the annotation says `i64`"
     );
 }
 
