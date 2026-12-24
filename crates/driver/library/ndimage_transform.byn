@@ -139,15 +139,17 @@ def _sampled(
     the output is small."""
     height = len(rows)
     width = len(columns)
+    shared = height * width * (order + 1) ** 2 >= SHARED_STEPS
+    if shared:
+        runs = _runs(columns)
+        if width >= _LONG_RUN * (len(runs) - 1):
+            return _enlarged(coefficients, rows, columns, runs, order, cval)
     result: Array[f64, 2] = Array.zeros((height, width))
-    if height * width * (order + 1) ** 2 < SHARED_STEPS:
+    if not shared:
         for i in range(height):
             for j in range(width):
                 result[i, j] = value_at(coefficients, rows[i], columns[j], order, cval)
         return result
-    runs = _runs(columns)
-    if width >= _LONG_RUN * (len(runs) - 1):
-        return _enlarged(coefficients, rows, columns, runs, order, cval)
     for i in prange(height):
         for j in range(width):
             result[i, j] = value_at(coefficients, rows[i], columns[j], order, cval)
