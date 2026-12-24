@@ -634,6 +634,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `df.sort_values` by a column of floats takes less time for tables of 65,537 to 100,000 rows, which
   were sorted in two pieces for no gain
   ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.34).
+- `median` and `nunique` in `groupby` use every core and no longer sort the column: for 10 million
+  rows in 1,000 groups on 4 cores a `median` takes 0.08 s, from 0.23, and a `nunique` of floats
+  0.07 s, from 1.4 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.33).
 
 ### Changed
 
