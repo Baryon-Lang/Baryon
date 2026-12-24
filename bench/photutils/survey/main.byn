@@ -90,7 +90,7 @@ def main() -> Raises[
     columns = [
         catalog.x_centroid, catalog.y_centroid, catalog.kron_flux, catalog.kron_flux_err,
         catalog.segment_flux, catalog.segment_flux_err, catalog.semimajor_axis,
-        catalog.semiminor_axis, catalog.orientation, catalog.eccentricity,
+        catalog.semiminor_axis, catalog.orientation.value, catalog.eccentricity,
         catalog.flux_radius(0.5), catalog.local_background, catalog.max_value, catalog.area,
     ]
     steps.done("catalog")

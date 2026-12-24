@@ -28,6 +28,21 @@ Changes merged since 0.5.0. They become the notes of the next release.
   less than their errors. Stars fitted alone keep every digit
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
 
+- **`orientation` and `sky_orientation` carry the unit `deg`** in `SourceCatalog`, `ApertureStats`
+  and what `data_properties` gives, as in Photutils. They were plain numbers of degrees, which an
+  aperture's `theta` took for radians, so `theta=catalog.orientation[0]` measured another ellipse
+  without an error. Now it is right as written. **`cos(catalog.orientation[0] * pi / 180)` still
+  builds and gives another number**, since `cos` turns degrees into radians itself. Where a
+  plain number is needed the compiler says so: add `.value`. The columns of `to_table()` stay plain
+  degrees ([page](docs/reference/photutils-catalog.md#an-aperture-of-a-sources-shape), roadmap
+  4.7.69).
+
+  ```python
+  angle = catalog.orientation[0] * pi / 180.0         # 0.5.0
+  angle = catalog.orientation[0].to(u.rad).value      # now
+  angle = catalog.orientation[0]                      # for an aperture, `sin` and `cos`
+  ```
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
