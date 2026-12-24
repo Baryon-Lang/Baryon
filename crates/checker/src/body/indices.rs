@@ -51,6 +51,21 @@ impl<'db> Body<'db> {
         ))
     }
 
+    /// Checks `indices` of a value whose type `base` is unknown, and returns whether it is. What
+    /// it takes as an index is unknown too, so its own error stands alone: `df["mag"]` after a
+    /// failed import is not also "an index must be an integer" (roadmap 1.7.90).
+    pub(super) fn unknown_item(&mut self, base: Type<'db>, indices: &[NodeId]) -> bool {
+        let unknown = super::relations::is_unknown(self.db, base);
+        if unknown {
+            for &index in indices {
+                if !matches!(self.tree.kind(index), SyntaxKind::None | SyntaxKind::Slice) {
+                    self.expression(index, None);
+                }
+            }
+        }
+        unknown
+    }
+
     /// The item of a tuple of `items` that the constant `index` names, counting from the end
     /// when it is negative, as in Python (roadmap 1.9.442); an error when the constant is past
     /// either end, and the unknown type when `index` is no constant, which lowering reports. A

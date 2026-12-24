@@ -123,6 +123,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Run => self.subprocess_run(arguments, destination, target, error),
             Builtin::Input => self.input(arguments, destination, target, error),
             Builtin::Text(TextMethod::Decode) => self.decode(arguments, destination, target, error),
+            Builtin::Text(method @ (TextMethod::Index | TextMethod::IndexLast)) => {
+                self.text_index(method, arguments, destination, target, error)
+            }
             Builtin::Text(method) => {
                 self.parse_number(method, arguments, destination, target, error)
             }
@@ -266,6 +269,12 @@ fn raises(builtin: Builtin) -> bool {
             | Builtin::Path(_)
             | Builtin::Run
             | Builtin::Input
-            | Builtin::Text(TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode)
+            | Builtin::Text(
+                TextMethod::ParseInt
+                    | TextMethod::ParseFloat
+                    | TextMethod::Decode
+                    | TextMethod::Index
+                    | TextMethod::IndexLast
+            )
     )
 }

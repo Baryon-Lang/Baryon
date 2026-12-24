@@ -73,7 +73,7 @@ def main() -> Raises[None, OSError | ValueError]:
             print(Image.open(path).size)
         except OSError as error:
             print(f"OSError: {error.kind} {error.strerror} {error.filename}")
-    for mode in ["P", "rgb", "F", ""]:
+    for mode in ["CMYK", "rgb", "F", ""]:
         try:
             print(image.convert(mode).mode)
         except ValueError as error:

@@ -18,6 +18,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::operator_methods::Method;
+use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
@@ -69,27 +70,42 @@ impl<'db> Body<'db> {
         if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
         }
-        let shown: Vec<String> = if fitting.is_empty() {
-            (0..candidates.len()).collect::<Vec<usize>>()
-        } else {
-            fitting.iter().map(|&(index, _)| index).collect()
+        if fitting.is_empty() {
+            let shown: Vec<Candidate<'db>> = candidates
+                .iter()
+                .map(|(item, signature)| {
+                    let count = signature.parameters.len();
+                    let positional = self.positional_method_parameters(*item, count);
+                    Candidate {
+                        header: self.method_header(*item),
+                        parameters: signature
+                            .parameters
+                            .get(skip..)
+                            .unwrap_or_default()
+                            .to_vec(),
+                        positional: positional.saturating_sub(skip),
+                    }
+                })
+                .collect();
+            let hint = self.refused_note(&shown, &given, arguments, |index, place, given| {
+                let parameter = shown[index].parameters[place].ty;
+                self.parameter_ranks(candidates[index].0, skip + place, parameter, given)
+                    .is_some()
+            });
+            let message = format!("no overload of `{callee}` takes these arguments");
+            return Err(self
+                .lowerer
+                .error(node, &message, "no overload fits", Some(&hint)));
         }
-        .into_iter()
-        .map(|index| format!("`{}`", self.method_header(candidates[index].0)))
-        .collect();
-        let (message, label) = if fitting.is_empty() {
-            (
-                format!("no overload of `{callee}` takes these arguments"),
-                "no overload fits",
-            )
-        } else {
-            (
-                format!("this call of `{callee}` fits more than one overload"),
-                "ambiguous call",
-            )
-        };
+        let shown: Vec<String> = fitting
+            .iter()
+            .map(|&(index, _)| format!("`{}`", self.method_header(candidates[index].0)))
+            .collect();
+        let message = format!("this call of `{callee}` fits more than one overload");
         let hint = format!("the overloads are {}", shown.join(", "));
-        Err(self.lowerer.error(node, &message, label, Some(&hint)))
+        Err(self
+            .lowerer
+            .error(node, &message, "ambiguous call", Some(&hint)))
     }
 
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of
@@ -158,13 +174,7 @@ impl<'db> Body<'db> {
                 .takes_generic(parameter, argument.ty)
                 .then(|| vec![GENERIC; argument.leaves()]);
         }
-        let mut ranks = match self.display_ranks(parameter, argument) {
-            Some(ranks) => ranks,
-            // A quantity in another unit of the parameter's kind fits, converted as a plain
-            // call converts it (decision 0078 point 4, roadmap 1.9.452).
-            None if self.converts_to(parameter, argument.ty) => vec![2],
-            None => return None,
-        };
+        let mut ranks = self.converting_ranks(parameter, argument)?;
         // An argument of exactly the parameter's type comes before one the parameter only
         // holds, as a union or an optional holds it (decision 0086 point 2); number types keep
         // the literal ladder's ranks, and so do the items of a display.
@@ -189,6 +199,19 @@ impl<'db> Body<'db> {
             ranks.fill(GENERIC);
         }
         Some(ranks)
+    }
+
+    /// The ranks at which `argument` fits `parameter`, as `display_ranks` gives them, or 2 for a
+    /// quantity in another unit of the parameter's kind, which fits after one in exactly its unit
+    /// and is converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for
+    /// methods and 4.2.18.2 for library functions).
+    pub(super) fn converting_ranks(
+        &self,
+        parameter: Type<'db>,
+        argument: &Given<'db>,
+    ) -> Option<Vec<u8>> {
+        let converts = || self.converts_to(parameter, argument.ty).then(|| vec![2]);
+        self.display_ranks(parameter, argument).or_else(converts)
     }
 
     /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by
