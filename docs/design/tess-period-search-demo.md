@@ -151,6 +151,7 @@ All in `--release` builds, on one 4-core machine, the programs taking turns:
 | 4.2.14.8 | BLS on the GPU, a stretch for 1.0.0 | 4.2.14.4, 4.5.2 |
 | 4.2.14.9 | Faster BLS with the same answers | 4.2.14.3, 4.2.9.2 |
 | 4.2.14.11 | Faster Lomb-Scargle, and BLS faster again, with the same answers | 4.2.14.9 |
+| 4.2.14.13 | Measuring the planets found, after 1.0.0 | 4.2.14.6 |
 
 ## The headline figure
 

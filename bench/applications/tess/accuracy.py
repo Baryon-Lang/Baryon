@@ -2,13 +2,15 @@
 
     python3 accuracy.py planted <truth.csv> <catalog.fits>...
     python3 accuracy.py cuts <truth.csv> <default.fits> <plain.fits> <planted.fits>
+    python3 accuracy.py shapes <truth.csv> <catalog.fits> <shapes.fits>
     python3 accuracy.py nasa <nasa-detections.csv> <catalog.fits>...
     python3 accuracy.py waves <light curves> <baryon.fits> <astropy.fits> [--stars 40]
 
 `planted` counts the planted transits (`plant.py`) each catalog has at the right period and time,
 by how strong they are, and how close their periods, depths and lengths are. `cuts` counts them
 again above some signals to noise, beside the dips the same search reports in stars with nothing
-planted. `nasa` does what `planted` does for the signals NASA's own search found in the sample
+planted. `shapes` holds the lengths, depths and planet sizes that `main --shapes` measures for the
+planted transits it finds against the true ones, beside the search's box. `nasa` does what `planted` does for the signals NASA's own search found in the sample
 (`detections.py`). `waves` works out the exact height of the Lomb-Scargle peak in 50-digit
 arithmetic for the stars where the two catalogs differ most, and says which program is closer. It
 needs `mpmath`.
@@ -21,7 +23,7 @@ import pathlib
 import numpy as np
 from astropy.table import Table
 
-from plant import quiet
+from plant import SUN, YEAR, quiet
 
 BASELINE = 26.3  # days, from the first point of sector 20 to the last
 
@@ -97,6 +99,42 @@ def cuts(truth, default, plain, planted_too):
     for least in [0, 7, 8, 9, 10]:
         print(f"  signal to noise above {least:>2}: {sum(snr > least for snr in found)} found, "
               f"{sum(snr > least for snr in false)} dips where nothing was planted")
+
+
+def shapes(truth, catalog, measured):
+    """Prints how close the measured shapes of the planted transits found are, and how often the
+    true value lies within one and two of the stated errors: 68% and 95% when those are right."""
+    stars = {int(star["tic"]): star for star in Table.read(catalog)}
+    fits = {int(shape["tic"]): shape for shape in Table.read(measured)}
+    errors = {name: [] for name in ["depth", "box depth", "length", "box length", "size"]}
+    pulls = {name: [] for name in ["depth", "length", "size"]}
+    for row in rows(truth):
+        star, fit = stars[int(row["tic"])], fits[int(row["tic"])]
+        if verdict(star, row["period"], row["middle"], row["length"]) != "yes":
+            continue
+        # `plant.py` draws where the planet crosses and keeps the length that gives.
+        across = 13.0 / 24.0 * (row["period"] / YEAR) ** (1.0 / 3.0)
+        impact2 = max(1.0 - (row["length"] / across) ** 2, 0.0)
+        dark = 1.0 - np.sqrt(1.0 - impact2)
+        bright = 1.0 - SUN[0] * dark - SUN[1] * dark**2
+        size = np.sqrt(row["depth"] * (1.0 - SUN[0] / 3.0 - SUN[1] / 6.0) / bright)
+        # Its length is of the planet's middle in front of the star; the shape's is from the
+        # first touch to the last.
+        length = row["length"] * np.sqrt(((1.0 + size) ** 2 - impact2) / (1.0 - impact2))
+        errors["box depth"].append(star["depth"] / row["depth"] - 1.0)
+        errors["box length"].append(star["duration"] / row["length"] - 1.0)
+        for name, true, value, error in [
+                ("depth", row["depth"], fit["depth"], fit["depth_error"]),
+                ("length", length, fit["duration"], fit["duration_error"]),
+                ("size", size, fit["ratio"], fit["ratio_error"])]:
+            errors[name].append(value / true - 1.0)
+            pulls[name].append(abs(value - true) / error)
+    print(f"{len(errors['size'])} planted transits found and measured")
+    for name, values in errors.items():
+        print(f"  {name:<10} off by {spread(values)}")
+    for name, values in pulls.items():
+        print(f"  {name:<10} within one error {100 * np.mean(np.array(values) < 1.0):.0f}%, "
+              f"within two {100 * np.mean(np.array(values) < 2.0):.0f}%")
 
 
 def nasa(truth, catalogs):
@@ -191,6 +229,9 @@ def main():
     cut = kinds.add_parser("cuts")
     for name in ["truth", "default", "plain", "planted_too"]:
         cut.add_argument(name)
+    shape = kinds.add_parser("shapes")
+    for name in ["truth", "catalog", "measured"]:
+        shape.add_argument(name)
     wave = kinds.add_parser("waves")
     wave.add_argument("curves", type=pathlib.Path)
     wave.add_argument("baryon")
@@ -199,6 +240,8 @@ def main():
     args = parser.parse_args()
     if args.kind == "waves":
         waves(args.curves, args.baryon, args.astropy, args.stars)
+    elif args.kind == "shapes":
+        shapes(args.truth, args.catalog, args.measured)
     elif args.kind == "cuts":
         cuts(args.truth, args.default, args.plain, args.planted_too)
     else:

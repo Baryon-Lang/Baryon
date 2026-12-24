@@ -1,0 +1,79 @@
+"""How much of a star's light a planet in front of it hides: the light of the star's disc, darker
+toward its edge, added up over the part the planet covers. The published method of Mandel and
+Agol (2002, ApJ 580, L171) gives it as elliptic integrals; here it is one integral over rings
+around the star's middle, worked out numerically: shorter, and close enough for light curves."""
+
+from math import acos, cos, pi, sin, sqrt
+
+from special import roots_legendre
+
+_NODES: Final = 10  # points in the integral over the rings a planet covers in part
+
+
+class Limb(Struct):
+    """A star's limb darkening: its disc shines `1 - u1 (1 - m) - u2 (1 - m)**2` as brightly as at
+    its middle, with `m` the square root of `1 - r**2` at `r` star radii from there. With it come
+    the points of the integral over rings."""
+
+    u1: f64
+    u2: f64
+    share: Array[f64, 1]  # how far into the range of rings each point lies, 0 to 1
+    weight: Array[f64, 1]  # what each point counts for
+
+
+def limb(u1: f64, u2: f64) -> Limb:
+    """The limb darkening of `u1` and `u2`, ready for `blocked`."""
+    x, w = roots_legendre(_NODES)
+    share = Array.zeros(_NODES)
+    weight = Array.zeros(_NODES)
+    for i in range(_NODES):
+        # Points spaced evenly in angle crowd at both ends of the range, where the light changes
+        # as a square root, which even points would need many more of to follow.
+        half = 0.25 * pi * (x[i] + 1.0)
+        share[i] = sin(half) ** 2
+        weight[i] = 0.5 * pi * w[i] * sin(half) * cos(half)
+    return Limb(u1, u2, share, weight)
+
+
+def brightness(star: Limb, r: f64) -> f64:
+    """The brightness of the disc at `r` star radii from its middle, 1 there."""
+    dark = 1.0 - sqrt(max(1.0 - r * r, 0.0))
+    return 1.0 - dark * (star.u1 + star.u2 * dark)
+
+
+def _inside(star: Limb, r: f64) -> f64:
+    """The light from within `r` star radii of the middle, over pi: the integral of `2 r` times
+    `brightness`, written as a polynomial in `m`."""
+    m2 = max(1.0 - r * r, 0.0)
+    m = sqrt(m2)
+    even = (1.0 - star.u1 - star.u2) * (1.0 - m2)
+    linear = (star.u1 + 2.0 * star.u2) * 2.0 / 3.0 * (1.0 - m2 * m)
+    return even + linear - 0.5 * star.u2 * (1.0 - m2 * m2)
+
+
+def whole(star: Limb) -> f64:
+    """All of the star's light, over pi."""
+    return 1.0 - star.u1 / 3.0 - star.u2 / 6.0
+
+
+def blocked(star: Limb, z: f64, p: f64) -> f64:
+    """The share of the star's light that a planet of `p` star radii hides, its middle `z` star
+    radii from the star's. Correct to about 1e-6 of itself."""
+    if z >= 1.0 + p:
+        return 0.0
+    hidden = 0.0
+    if z < p:
+        hidden = _inside(star, min(p - z, 1.0))
+        if p - z >= 1.0:
+            return 1.0
+    low = abs(z - p)
+    high = min(z + p, 1.0)
+    span = high - low
+    total = 0.0
+    for i in range(_NODES):
+        r = low + span * star.share[i]
+        # The planet covers this much of the ring at `r`, as the cosine of half its angle.
+        covered = (z * z + r * r - p * p) / (2.0 * z * r) if z > 0.0 else 1.0
+        angle = acos(min(max(covered, -1.0), 1.0))
+        total += star.weight[i] * r * angle * brightness(star, r)
+    return (hidden + 2.0 / pi * span * total) / whole(star)
