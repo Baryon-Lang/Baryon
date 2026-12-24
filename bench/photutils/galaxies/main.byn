@@ -7,6 +7,7 @@ second one, each step's results are saved there as `baryon_<name>.npy`.
 import sys
 import time
 
+from astrobaryon import units as u
 from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
 from astrobaryon.modeling.models import Sersic2D
 from photutils.isophote import Ellipse, EllipseGeometry, IsophoteList, build_ellipse_model
@@ -82,9 +83,11 @@ def join(rows: InOut[list[list[f64]]], columns: list[Array[f64, 1]]) -> None:
 def isophote_columns(rings: IsophoteList) -> list[Array[f64, 1]]:
     """The measurements of `rings` that are compared, in `galaxies.py`'s order."""
     return [
-        rings.sma, rings.intens, rings.int_err, rings.eps, rings.ellip_err, rings.pa, rings.pa_err,
-        rings.x0, rings.y0, rings.rms, rings.grad, rings.a3, rings.b3, rings.a4, rings.b4,
-        rings.tflux_e, rings.tflux_c, rings.n_data, rings.n_iter, rings.stop_code,
+        rings.sma, rings.intensity, rings.intensity_err, rings.ellipticity, rings.ellipticity_err,
+        rings.orientation.to(u.rad).value, rings.orientation_err.to(u.rad).value, rings.x_center,
+        rings.y_center, rings.rms, rings.gradient, rings.a3, rings.b3, rings.a4, rings.b4,
+        rings.total_flux_ellipse, rings.total_flux_circle, rings.n_data, rings.n_iter,
+        rings.stop_code,
     ]
 
 
@@ -131,10 +134,11 @@ def main() -> Raises[
     fitted: list[IsophoteList] = []
     for galaxy in galaxies:
         guess = EllipseGeometry(
-            galaxy.x, galaxy.y, 0.75 * galaxy.r_eff, min(galaxy.eps + 0.05, 0.8), galaxy.pa + 0.1,
+            galaxy.x, galaxy.y, 0.75 * galaxy.r_eff, min(galaxy.eps + 0.05, 0.8),
+            (galaxy.pa + 0.1) * u.rad,
         )
         ellipse = Ellipse(galaxy.data, guess, mask=galaxy.mask)
-        fitted.append(ellipse.fit_image(maxsma=f64(galaxy.reach)))
+        fitted.append(ellipse.fit_image(max_sma=f64(galaxy.reach)))
     steps.done("isophotes")
     rows: list[list[f64]] = []
     for rings in fitted:

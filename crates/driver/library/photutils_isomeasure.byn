@@ -13,6 +13,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, isfinite, nan, sin, sqrt
 
+from astrobaryon.units import deg as _deg, rad as _rad
 from photutils_isogeometry import EllipseGeometry, whole
 from photutils_isoharmonics import (
     FittedColumns, coefficient_errors, harmonic_design, least_squares, model, no_columns,
@@ -22,7 +23,7 @@ from photutils_isopixels import PixelWeights, mean_noise, shared_noise
 from photutils_isoresult import Isophote, or_nan
 from photutils_isosample import Sampling, array_std, as_array, std, weights_of
 
-_RESOLUTION: Final = 1e-15  # NumPy's `finfo(float).resolution`, below which `eps` counts as 0
+_RESOLUTION: Final = 1e-15  # NumPy's `resolution`, below which an ellipticity counts as 0
 _ON_ELLIPSE: Final = 1.0e-14  # the rounding, relative, within which a pixel is on the ellipse
 
 
@@ -52,22 +53,23 @@ def measure(
     state.outer = no_points()
     fluxes = _fluxes(state.geometry, image, mask, phi.shape[0] > 0)
     shape = _shape(state, phi, intensities, weights, relative)
-    mean = state.mean
+    mean = state.intensity
     gradient = or_nan(state.gradient)
     area = state.sector_area
-    kept = state.actual_points
-    lost = state.total_points - kept
+    kept = state.n_valid
+    lost = state.n_total - kept
     fitted = stop_code != 4 and not (stop_code == 1 and n_iter == 0)
     iso = Isophote(
-        rms=rms, pix_stddev=rms * sqrt(area), gradient_err=error,
-        gradient_rel_err=relative, sarea=area, tflux_e=fluxes.tflux_e,
-        tflux_c=fluxes.tflux_c, npix_e=fluxes.npix_e, npix_c=fluxes.npix_c, a3=shape.third.a,
-        b3=shape.third.b, a4=shape.fourth.a, b4=shape.fourth.b, a3_err=shape.third.a_err,
-        b3_err=shape.third.b_err, a4_err=shape.fourth.a_err, b4_err=shape.fourth.b_err,
-        intens=mean, int_err=noise, grad=gradient, x0_err=shape.errors[0],
-        y0_err=shape.errors[1], pa_err=shape.errors[2], ellip_err=shape.errors[3],
-        n_iter=n_iter, stop_code=stop_code, n_data=kept, n_flag=lost, valid=valid,
-        central=False, state=state,
+        rms=rms, pixel_stddev=rms * sqrt(area), gradient_err=error,
+        gradient_rel_err=relative, sector_area=area, total_flux_ellipse=fluxes.total_flux_ellipse,
+        total_flux_circle=fluxes.total_flux_circle, n_pixels_ellipse=fluxes.n_pixels_ellipse,
+        n_pixels_circle=fluxes.n_pixels_circle, a3=shape.third.a, b3=shape.third.b,
+        a4=shape.fourth.a, b4=shape.fourth.b, a3_err=shape.third.a_err, b3_err=shape.third.b_err,
+        a4_err=shape.fourth.a_err, b4_err=shape.fourth.b_err, intensity=mean,
+        intensity_err=noise, gradient=gradient, x_center_err=shape.errors[0],
+        y_center_err=shape.errors[1], orientation_err=(shape.errors[2] * _rad).to(_deg),
+        ellipticity_err=shape.errors[3], n_iter=n_iter, stop_code=stop_code, n_data=kept,
+        n_discarded=lost, valid=valid, central=False, state=state,
     )
     if not fitted:
         clear_geometry_errors(iso)
@@ -77,25 +79,26 @@ def measure(
 def clear_geometry_errors(iso: InOut[Isophote]) -> None:
     """Sets the errors of the centre, angle and ellipticity to NaN: the isophote's geometry was
     not fitted to its samples."""
-    iso.x0_err = nan
-    iso.y0_err = nan
-    iso.pa_err = nan
-    iso.ellip_err = nan
+    iso.x_center_err = nan
+    iso.y_center_err = nan
+    iso.orientation_err = nan * _deg
+    iso.ellipticity_err = nan
 
 
 def central(state: Owned[Sampling]) -> Isophote:
     """The central pixel's isophote, Photutils' isophote of semimajor axis 0: the one sample's
     intensity, the gradient and deviations 0, and NaN or None for what one sample cannot
     give."""
-    mean = state.mean
-    kept = state.actual_points
-    lost = state.total_points - kept
+    mean = state.intensity
+    kept = state.n_valid
+    lost = state.n_total - kept
     return Isophote(
-        rms=None, pix_stddev=None, gradient_err=None, gradient_rel_err=None, sarea=None,
-        tflux_e=None, tflux_c=None, npix_e=None, npix_c=None, a3=0.0, b3=0.0, a4=0.0, b4=0.0,
-        a3_err=None, b3_err=None, a4_err=None, b4_err=None, intens=mean, int_err=nan,
-        grad=0.0, x0_err=nan, y0_err=nan, pa_err=nan, ellip_err=nan, n_iter=0, stop_code=0,
-        n_data=kept, n_flag=lost, valid=True, central=True, state=state,
+        rms=None, pixel_stddev=None, gradient_err=None, gradient_rel_err=None, sector_area=None,
+        total_flux_ellipse=None, total_flux_circle=None, n_pixels_ellipse=None,
+        n_pixels_circle=None, a3=0.0, b3=0.0, a4=0.0, b4=0.0, a3_err=None, b3_err=None, a4_err=None,
+        b4_err=None, intensity=mean, intensity_err=nan, gradient=0.0, x_center_err=nan,
+        y_center_err=nan, orientation_err=nan * _deg, ellipticity_err=nan, n_iter=0, stop_code=0,
+        n_data=kept, n_discarded=lost, valid=True, central=True, state=state,
     )
 
 
@@ -120,10 +123,10 @@ def _gradient_error(
 class _Fluxes(Struct):
     """The flux and pixel counts inside the ellipse and inside the circle of radius `sma`."""
 
-    tflux_e: f64  # the flux inside the ellipse
-    tflux_c: f64  # the flux inside the circle
-    npix_e: int  # the pixels counted inside the ellipse
-    npix_c: int  # the pixels counted inside the circle
+    total_flux_ellipse: f64  # the flux inside the ellipse
+    total_flux_circle: f64  # the flux inside the circle
+    n_pixels_ellipse: int  # the pixels counted inside the ellipse
+    n_pixels_circle: int  # the pixels counted inside the circle
 
 
 def _fluxes(
@@ -133,28 +136,30 @@ def _fluxes(
     nor other than finite, whose centres are in the circle of radius `sma` and in the ellipse,
     its edge included; 0 for a box one pixel wide or less, and unless `sampled`."""
     sma = geometry.sma
-    found = _Fluxes(tflux_e=0.0, tflux_c=0.0, npix_e=0, npix_c=0)
-    imin = max(0, whole(geometry.x0 - sma - 0.5) - 1)
-    jmin = max(0, whole(geometry.y0 - sma - 0.5) - 1)
-    imax = min(image.shape[1], whole(geometry.x0 + sma + 0.5) + 1)
-    jmax = min(image.shape[0], whole(geometry.y0 + sma + 0.5) + 1)
+    found = _Fluxes(
+        total_flux_ellipse=0.0, total_flux_circle=0.0, n_pixels_ellipse=0, n_pixels_circle=0,
+    )
+    imin = max(0, whole(geometry.x_center - sma - 0.5) - 1)
+    jmin = max(0, whole(geometry.y_center - sma - 0.5) - 1)
+    imax = min(image.shape[1], whole(geometry.x_center + sma + 0.5) + 1)
+    jmax = min(image.shape[0], whole(geometry.y_center + sma + 0.5) + 1)
     if not sampled or jmax - jmin <= 1 or imax - imin <= 1:
         return found
-    cos_pa = cos(geometry.pa)
-    sin_pa = sin(geometry.pa)
-    smb = sma * (1.0 - geometry.eps)
+    cos_pa = cos(geometry._angle)
+    sin_pa = sin(geometry._angle)
+    smb = sma * (1.0 - geometry.ellipticity)
     limit = (sma * smb) * (sma * smb) * (1.0 + _ON_ELLIPSE)
     for j in range(jmin, jmax):
-        dy = f64(j) - geometry.y0
+        dy = f64(j) - geometry.y_center
         row_c = 0.0
         row_e = 0.0
         for i in range(imin, imax):
-            dx = f64(i) - geometry.x0
+            dx = f64(i) - geometry.x_center
             in_circle = dx * dx + dy * dy <= sma * sma
             along = (dx * cos_pa + dy * sin_pa) * smb
             across = (dy * cos_pa - dx * sin_pa) * sma
             in_ellipse = along * along + across * across <= limit
-            if geometry.eps == 0.0:
+            if geometry.ellipticity == 0.0:
                 in_ellipse = in_circle
             if not in_circle and not in_ellipse:
                 continue
@@ -166,12 +171,12 @@ def _fluxes(
                     continue
             if in_circle:
                 row_c += value
-                found.npix_c += 1
+                found.n_pixels_circle += 1
             if in_ellipse:
                 row_e += value
-                found.npix_e += 1
-        found.tflux_c += row_c
-        found.tflux_e += row_e
+                found.n_pixels_ellipse += 1
+        found.total_flux_circle += row_c
+        found.total_flux_ellipse += row_e
     return found
 
 
@@ -187,7 +192,7 @@ class _Deviation(Struct):
 class _Shape(Struct):
     """What the harmonics of the intensity round an ellipse say of its shape."""
 
-    errors: list[f64]  # the errors of x0, y0, the position angle and the ellipticity
+    errors: list[f64]  # the errors of x_center, y_center, the position angle and the ellipticity
     third: _Deviation  # the third harmonic's deviation from an ellipse
     fourth: _Deviation  # the fourth harmonic's
 
@@ -215,16 +220,16 @@ def _shape(
     errors = coefficient_errors(fit, left, fitted, weights)
     if errors is None:
         return found
-    eps = state.geometry.eps
-    pa = state.geometry.pa
-    one = 1.0 - eps
+    ellipticity = state.geometry.ellipticity
+    pa = state.geometry._angle
+    one = 1.0 - ellipticity
     scale = state.geometry.sma * gradient
     ea = errors[2] / gradient
     eb = errors[1] * one / gradient
     found.errors[0] = _root_squares(ea * cos(pa), eb * sin(pa))
     found.errors[1] = _root_squares(ea * sin(pa), eb * cos(pa))
     found.errors[2] = 0.0
-    if abs(eps) > _RESOLUTION:
+    if abs(ellipticity) > _RESOLUTION:
         found.errors[2] = abs(2.0 * errors[3] * one / scale / (1.0 - one * one))
     found.errors[3] = abs(2.0 * errors[4] * one / scale)
     share = 0.8

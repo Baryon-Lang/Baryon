@@ -8,6 +8,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import ceil, cos, floor, isfinite, isnan, pi, sin, sqrt
 
+from astrobaryon.units import rad as _rad
 from interpolate import LSQUnivariateSpline
 from photutils_isolist import IsophoteList
 
@@ -58,46 +59,46 @@ def build_ellipse_model(
             )
     smas = _spaced(sma[0], sma[count - 1], sma_interval)
     nodes: Array[f64, 1] = sma[2:count - 2].copy()
-    intens = _smoothed(sma, _taken(isolist.intens, kept), nodes, smas)
-    eps = _smoothed(sma, _taken(isolist.eps, kept), nodes, smas)
-    angles = _taken(isolist.pa, kept)
+    intensity = _smoothed(sma, _taken(isolist.intensity, kept), nodes, smas)
+    ellipticity = _smoothed(sma, _taken(isolist.ellipticity, kept), nodes, smas)
+    angles = _taken(isolist.orientation.to(_rad).value, kept)
     turned = _unwrapped(angles)
     pa = _smoothed(sma, turned, nodes, smas)
-    x0 = _smoothed(sma, _taken(isolist.x0, kept), nodes, smas)
-    y0 = _smoothed(sma, _taken(isolist.y0, kept), nodes, smas)
+    x_center = _smoothed(sma, _taken(isolist.x_center, kept), nodes, smas)
+    y_center = _smoothed(sma, _taken(isolist.y_center, kept), nodes, smas)
     size = smas.shape[0]
     harmonics: Array[f64, 2] = Array.zeros((4, size))
     if high_harmonics:
-        gradients = _taken(isolist.grad, kept)
+        gradients = _taken(isolist.gradient, kept)
         signs: Array[f64, 1] = Array.zeros(count) + 1.0
         for k in range(count):
             if not isfinite(gradients[k]):
-                raise ValueError("high_harmonics needs isophotes with a finite grad")
+                raise ValueError("high_harmonics needs isophotes with a finite gradient")
             # Half a turn on, the third harmonic's crests are its troughs.
             if int(abs(turned[k] - angles[k]) / pi + 0.5) % 2 == 1:
                 signs[k] = -1.0
-        grad = _smoothed(sma, gradients, nodes, smas)
+        gradient = _smoothed(sma, gradients, nodes, smas)
         a3 = _smoothed(sma, _present(isolist.a3, kept) * signs, nodes, smas)
         b3 = _smoothed(sma, _present(isolist.b3, kept) * signs, nodes, smas)
         a4 = _smoothed(sma, _present(isolist.a4, kept), nodes, smas)
         b4 = _smoothed(sma, _present(isolist.b4, kept), nodes, smas)
         for k in range(size):
-            grad_sma = abs(grad[k]) * smas[k]
+            grad_sma = abs(gradient[k]) * smas[k]
             harmonics[0, k] = a3[k] * grad_sma
             harmonics[1, k] = b3[k] * grad_sma
             harmonics[2, k] = a4[k] * grad_sma
             harmonics[3, k] = b4[k] * grad_sma
     for k in range(size):
-        if eps[k] < 0.0:
-            eps[k] = 0.0
+        if ellipticity[k] < 0.0:
+            ellipticity[k] = 0.0
     rows = shape[0]
     columns = shape[1]
     result: Array[f64, 2] = Array.zeros((rows, columns))
     weight: Array[f64, 2] = Array.zeros((rows, columns))
     for index in range(1, size):
         _draw(
-            result, weight, smas[index], 1.0 - eps[index], pa[index], x0[index], y0[index],
-            intens[index], harmonics[:, index], high_harmonics,
+            result, weight, smas[index], 1.0 - ellipticity[index], pa[index], x_center[index],
+            y_center[index], intensity[index], harmonics[:, index], high_harmonics,
         )
     for j in range(rows):
         for i in range(columns):
@@ -106,10 +107,10 @@ def build_ellipse_model(
             else:
                 result[j, i] = result[j, i] / weight[j, i]
     if sma[0] == 0.0:
-        centre = isolist.isophotes[kept[0]].state.geometry.x0 + 0.5
-        middle = isolist.isophotes[kept[0]].state.geometry.y0 + 0.5
+        centre = isolist.isophotes[kept[0]].state.geometry.x_center + 0.5
+        middle = isolist.isophotes[kept[0]].state.geometry.y_center + 0.5
         if centre >= 0.0 and centre < f64(columns) and middle >= 0.0 and middle < f64(rows):
-            result[int(middle), int(centre)] = isolist.isophotes[kept[0]].intens
+            result[int(middle), int(centre)] = isolist.isophotes[kept[0]].intensity
     return result
 
 
@@ -117,7 +118,7 @@ def _drawable(isolist: IsophoteList) -> list[int]:
     """Which isophotes have a finite intensity."""
     kept: list[int] = []
     for k in range(len(isolist.isophotes)):
-        if isfinite(isolist.isophotes[k].intens):
+        if isfinite(isolist.isophotes[k].intensity):
             kept.append(k)
     return kept
 
@@ -184,7 +185,7 @@ def _smoothed(
 
 def _draw(
     result: InOut[Array[f64, 2]], weight: InOut[Array[f64, 2]], sma: f64, q: f64, pa: f64,
-    x0: f64, y0: f64, intens0: f64, harmonics: Array[f64, 1], high_harmonics: bool,
+    x_center: f64, y_center: f64, intensity0: f64, harmonics: Array[f64, 1], high_harmonics: bool,
 ) -> None:
     """Spreads one ellipse over the image, Photutils' kernel: from polar angle 0 to 2 pi in
     steps of 0.75 / r radians, each point adds its intensity, times the bilinear weight, to
@@ -196,16 +197,16 @@ def _draw(
     phi = 0.0
     r = sma
     while phi <= 2.0 * pi:
-        x = r * cos(phi + pa) + x0
-        y = r * sin(phi + pa) + y0
+        x = r * cos(phi + pa) + x_center
+        y = r * sin(phi + pa) + y_center
         if x > -1.0 and x < f64(columns) and y > -1.0 and y < f64(rows):
             i = floor(x)
             j = floor(y)
             fx = x - f64(i)
             fy = y - f64(j)
-            intens = intens0
+            intensity = intensity0
             if high_harmonics:
-                intens += (
+                intensity += (
                     harmonics[0] * sin(3.0 * phi) + harmonics[1] * cos(3.0 * phi)
                     + harmonics[2] * sin(4.0 * phi) + harmonics[3] * cos(4.0 * phi)
                 )
@@ -213,14 +214,14 @@ def _draw(
             one_m_fy = 1.0 - fy
             if j >= 0:
                 if i >= 0:
-                    _add(result, weight, j, i, intens, one_m_fx * one_m_fy)
+                    _add(result, weight, j, i, intensity, one_m_fx * one_m_fy)
                 if i + 1 <= i_max:
-                    _add(result, weight, j, i + 1, intens, one_m_fy * fx)
+                    _add(result, weight, j, i + 1, intensity, one_m_fy * fx)
             if j + 1 <= j_max:
                 if i >= 0:
-                    _add(result, weight, j + 1, i, intens, one_m_fx * fy)
+                    _add(result, weight, j + 1, i, intensity, one_m_fx * fy)
                 if i + 1 <= i_max:
-                    _add(result, weight, j + 1, i + 1, intens, fy * fx)
+                    _add(result, weight, j + 1, i + 1, intensity, fy * fx)
         phi = phi + 0.75 / r
         across = q * cos(phi)
         along = sin(phi)
@@ -230,10 +231,10 @@ def _draw(
 
 
 def _add(
-    result: InOut[Array[f64, 2]], weight: InOut[Array[f64, 2]], j: int, i: int, intens: f64,
+    result: InOut[Array[f64, 2]], weight: InOut[Array[f64, 2]], j: int, i: int, intensity: f64,
     share: f64,
 ) -> None:
-    """Adds `intens` times `share` to the pixel at row `j`, column `i`, and `share` to its
+    """Adds `intensity` times `share` to the pixel at row `j`, column `i`, and `share` to its
     weight."""
-    result[j, i] += intens * share
+    result[j, i] += intensity * share
     weight[j, i] += share
