@@ -1967,6 +1967,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Sines and cosines](docs/reference/angles-and-locations.md#sines-and-cosines)); a site from
   texts, `EarthLocation(lat="52d09m16s", lon="4d29m01s")`; positions from a table of two columns,
   `SkyCoord(w.calc_footprint(), unit="deg")`; and `a.is_equivalent_frame(b)` (roadmap 4.2.18.60).
+- **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
+  and `sha256` uses the processor's own instructions where it has them, several times as fast
+  ([reference](docs/reference/hashlib.md), roadmap 1.7.138).
 
 ### Fixed
 
