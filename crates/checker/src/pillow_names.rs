@@ -35,25 +35,12 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "`image.to_array(u8)` gives the pixels as an array, and `Image.fromarray(pixels)` \
              makes a picture of one"
         }
-        "getextrema" => {
-            "the array has them: `pixels = image.to_array(u8)`, then `pixels.min()` and \
-             `pixels.max()`"
-        }
         "getbands" => "`image.mode` names the channels, and `image.split()` gives them",
         "getpalette" | "putpalette" => {
             "`image.palette()` gives the colours, and `Image.from_indexes(indexes, palette)` makes \
              a picture with other ones"
         }
         "transform" => "`images.transforms` has it: `from images.transforms import Transform`",
-        "alpha_composite" => {
-            "`with_layer(image, other)` lays one picture on another by its alpha: \
-             `from images.layers import with_layer`"
-        }
-        "composite" => "paste through a mask: `image2.paste(image1, (0, 0), mask)`",
-        "reduce" => {
-            "shrink by a whole number with the filter `BOX`: \
-             `image.resize((image.width // 2, image.height // 2), Resampling.BOX)`"
-        }
         "MAX_IMAGE_PIXELS" => "the limit is an argument: `Image.open(path, max_pixels=...)`",
         "info" | "getexif" => {
             "the notes in a file are not kept yet; `Image.open` turns a photo upright by its \
@@ -100,12 +87,15 @@ pub(crate) fn module_note(module: &str) -> Option<&'static str> {
     let note = match module {
         "ImageDraw" => {
             "shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill=\"red\")`, \
-             and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves"
+             and so with `rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and `text`"
         }
-        "ImageFont" => "`images.fonts` has it: `from images.fonts import Font`",
+        "ImageFont" => {
+            "`images.fonts` has it: `from images.fonts import Font`, then \
+             `Font.truetype(\"DejaVuSans.ttf\", 24.0)` or `Font.default(24.0)`"
+        }
         "ImageColor" => "a colour is written as text wherever one is wanted, such as `\"#ff8800\"`",
         "ImageSequence" => "`for frame in Image.open_all(path):` goes over the pictures of a file",
-        "ImageStat" | "ImageMath" => {
+        "ImageMath" => {
             "an array does the arithmetic: `pixels = image.to_array(f32)`, then `pixels.mean()`"
         }
         "ImageMorph" => "`dilate` and `erode` are in `images.filters`",

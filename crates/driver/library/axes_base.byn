@@ -10,8 +10,9 @@ adds the methods that draw other data.
 """
 
 from artist import (
-    Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
+    Artist, Kind, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
 )
+from axes_extras import Extra
 from axis import make_ticks
 from colors import to_hex
 from figure import is_log
@@ -34,7 +35,7 @@ class AxesBase(Struct):
     titles, ranges, scales and ticks. Make an empty one with `axes_base()`."""
 
     artists: list[Artist]  # every line, set of markers and set of bars, in the order drawn
-    texts: list[Text]  # every piece of text, in the order written
+    _extras: list[Extra]  # what only some programs draw, such as text, in the order drawn
     title: str  # above the axes; "" for none
     title_size: f64  # its font size, in points
     xlabel: str  # under the x axis; "" for none
@@ -54,6 +55,8 @@ class AxesBase(Struct):
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
     ylog: bool  # whether the y axis is logarithmic
     _fit_box: bool  # whether the box is narrowed to give `_aspect`, or the range shown widened
+    _outward: tuple[tuple[f64, f64], tuple[f64, f64]]  # how much of a major and of a minor tick is
+    # outside the axes, for the x axis and for the y axis
     _hidden: bool  # whether `axis("off")` hides the box, the ticks and the labels
     _bare_x: bool  # whether the x axis's ticks have no numbers
     _bare_y: bool  # whether the y axis's ticks have no numbers
@@ -76,7 +79,8 @@ class AxesBase(Struct):
         `"dashed"`, `"dotted"` and `"dashdot"`, with dashes that grow with `linewidth` as
         matplotlib's do, or `""` or `"None"` for no line; left out, it is `fmt`'s, or `"-"`.
         `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
-        `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the opacity, from 0 to 1.
+        `"^"`, `"v"`, `"<"`, `">"`, `"D"`, `"*"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the
+        opacity, from 0 to 1.
         A point with a NaN or infinite coordinate breaks the line there, and a size or width that
         is negative, NaN or infinite draws nothing. Copies `x` and `y`, so they can change
         afterwards.
@@ -240,25 +244,6 @@ class AxesBase(Struct):
         lines, and inside the data range the axes follow."""
         add_patch_artists(self.artists, p)
 
-    def text(
-        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k",
-    ) -> None:
-        """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
-        `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
-        `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
-        axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
-        below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
-        draws nothing, as in matplotlib. Panics on any other `ha` or `va`, or a NaN or infinite
-        `fontsize`."""
-        across = ha == "left" or ha == "center" or ha == "right"
-        assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
-        assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
-        up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
-        assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
-        size = max(fontsize, 1.0)
-        self.texts.append(Text(x, y, s.copy(), size, ha.copy(), va.copy(), to_hex(color)))
-
     def axhline(
         self: InOut[Self], y: f64 = 0.0, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",
         linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
@@ -336,7 +321,8 @@ class AxesBase(Struct):
     def set_xscale(self: InOut[Self], value: str) -> None:
         """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
-        minor ticks between, and leaves out points at or below 0. Panics on any other scale,
+        minor ticks between, and has no place for a value at or below 0: a marker there is left
+        out, a line or a bar leaves the axes, a limit there is ignored. Panics on any other scale,
         where matplotlib raises `ValueError`."""
         self.xlog = is_log(value)
 
@@ -474,7 +460,7 @@ def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0, False, False,
-        False, False, True, False, False, False, False, False,
+        False, False, True, ((1.0, 1.0), (1.0, 1.0)), False, False, False, False, False,
     )
 
 

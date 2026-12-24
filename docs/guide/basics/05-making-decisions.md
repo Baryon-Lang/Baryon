@@ -273,9 +273,9 @@ the compiler insists that every possible value is covered, one way or another.
 
 > **In Python**
 >
-> Python has had `match` since version 3.10, written the same way. There it also works on text,
-> which Baryon does not build yet. Python does not check that the cases cover everything. A value
-> that no case mentions passes through in silence.
+> Python has had `match` since version 3.10, written the same way, for text as well as numbers.
+> Python does not check that the cases cover everything. A value that no case mentions passes
+> through in silence.
 
 ## Choosing a value
 

@@ -63,6 +63,7 @@ print(repr(fits.getheader("stack.fits")))
 With Baryon:
 
 ```python
+import glob
 import os
 from math import isnan
 
@@ -71,15 +72,17 @@ from astrobaryon.stats import sigma_clip, sigma_clipped_stats
 
 
 def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
-    files = sorted(os.listdir("raw"))
+    files = sorted(glob.glob("raw/*.fits"))
     cube = Array.zeros((len(files), 60, 80))
     total = 0.0
     for index, name in enumerate(files):
-        with fits.open(f"raw/{name}") as hdul:
+        with fits.open(name) as hdul:
             data = hdul[0].data.astype(float)
             exposure: float = hdul[0].header["EXPTIME"]
             mean, median, std = sigma_clipped_stats(data, sigma=3.0, maxiters=5)
-            print(f"{name}: {exposure:.1f} s, sky {median:.2f} +/- {std:.2f}")
+            print(
+                f"{os.path.basename(name)}: {exposure:.1f} s, sky {median:.2f} +/- {std:.2f}"
+            )
             cube[index, :, :] = data - median
             total += exposure
     clipped = sigma_clip(cube, sigma=3.0, cenfunc="median", stdfunc="mad_std", axis=0)
@@ -89,12 +92,12 @@ def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
     print("rejected", isnan(clipped).sum(), "of", cube.size)
     print("combined", combined.shape, f"{combined.max():.3f}", f"{combined.std():.3f}")
 
-    out = fits.getheader(f"raw/{files[0]}")
+    out = fits.getheader(files[0])
     out["EXPTIME"] = (total, "total exposure")
     out["NCOMBINE"] = (len(files), "frames combined")
     out.add_history("combined with sigma clipping")
     for name in files:
-        out["HISTORY"] = name
+        out["HISTORY"] = os.path.basename(name)
     del out["OBSERVER"]
     hdu = fits.PrimaryHDU(combined.astype(f32), header=out)
     hdu.writeto("stack.fits", overwrite=True)
@@ -148,7 +151,6 @@ HISTORY img03.fits
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `glob.glob("raw/*.fits")` | `os.listdir("raw")` | `glob` is not built; the names come without their directory |
 | `np.stack(frames)` | `cube[index] = ...` into an array made first | An `Array` has its size from the start |
 | `header['EXPTIME']` in an f-string | `exposure: float = hdul[0].header["EXPTIME"]` | A card's type comes from where its value goes ([decision 0044](../decisions/0044-fits-images-and-headers.md)) |
 | `clipped.mask.sum()` | `isnan(clipped).sum()` | There are no masked arrays: a clipped value is NaN ([sigma clipping](astrobaryon-stats.md)) |
@@ -198,15 +200,15 @@ print(list(first["COMMENT"]))
 With Baryon:
 
 ```python
-import os
+from pathlib import Path
 
 import fits
 
 
 def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
-    os.makedirs("edited", exist_ok=True)
-    for name in sorted(os.listdir("raw")):
-        with fits.open(f"raw/{name}") as hdul:
+    Path("edited").mkdir(exist_ok=True)
+    for path in sorted(Path("raw").glob("*.fits")):
+        with fits.open(str(path)) as hdul:
             header = hdul[0].header.copy()
             header.set("TELESCOP", "Keck I", "telescope", after="OBJECT")
             observer: str = header["OBSERVER"]
@@ -224,8 +226,8 @@ def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
             ])
             header.add_comment("edited by the archive")
             hdul[0].header = header.copy()
-            hdul.writeto(f"edited/{name}", overwrite=True)
-            print(name, latpole, exposure, len(header))
+            hdul.writeto(str(Path("edited") / path.name), overwrite=True)
+            print(path.name, latpole, exposure, len(header))
 
     first = fits.getheader("edited/img00.fits")
     cards = first.cards
@@ -267,8 +269,7 @@ NAXIS1 CRPIX1 CDELT1 CUNIT1 CTYPE1 CRVAL1
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `Path("edited").mkdir(exist_ok=True)` | `os.makedirs("edited", exist_ok=True)` | `Path` has no `mkdir` yet |
-| `sorted(Path("raw").glob("*.fits"))` | `sorted(os.listdir("raw"))` | `Path` has no `glob` yet |
+| `fits.open(path)`, `hdul.writeto(path)` | `fits.open(str(path))`, `hdul.writeto(str(path))` | The names of FITS files are text |
 | `header = hdul[0].header`, changed in place | `header = hdul[0].header.copy()`, then `hdul[0].header = header.copy()` | A name owns its value, so two names never change one header. `hdul[0].header.set(...)` changes it in place without the copy ([values and references](values-and-references.md)) |
 | `header.pop("LATPOLE")` | `latpole: float = header.pop("LATPOLE")` | The type comes from where the value goes |
 | `header.extend([("PROPID", "2026A-12"), ...])` | `header.extend([fits.Card("PROPID", "2026A-12"), ...])` | The elements of a list have one type |

@@ -189,6 +189,15 @@ class Angle[V](Struct):
         self.unit = read.unit.copy()
 
     def __init__(
+        self: Angle[Array[f64, 1]], texts: Array[str, 1], unit: str = "",
+    ) -> Raises[None, ValueError]:
+        """The angles a column of texts writes, `Angle(table.dec, u.deg)`, as a list's (roadmap
+        4.2.18.63)."""
+        read = texts_read([text.copy() for text in texts], unit)
+        self.value = read.value.copy()
+        self.unit = read.unit.copy()
+
+    def __init__(
         self: Angle[Array[f64, 1]], values: Array[f64, 1], unit: str,
     ) -> Raises[None, ValueError]:
         """Many angles, `values` in `unit`, as AstroPy's `Angle(array, unit)`; the array is
@@ -1144,6 +1153,16 @@ class Longitude[V](Struct):
         for text in texts:
             longitude_text(text)
         made = Longitude(texts_read(texts, unit), wrap_angle)
+        self.value = made.value.copy()
+        self.unit = made.unit.copy()
+        self.wrap_angle = wrap_or_full(wrap_angle)
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], texts: Array[str, 1], unit: str = "",
+        wrap_angle: Angle[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The longitudes a column of texts writes, as a list's (roadmap 4.2.18.63)."""
+        made = Longitude([text.copy() for text in texts], unit, wrap_angle)
         self.value = made.value.copy()
         self.unit = made.unit.copy()
         self.wrap_angle = wrap_or_full(wrap_angle)

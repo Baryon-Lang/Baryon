@@ -155,6 +155,7 @@ fn a_loop_on_a_device_runs_its_kernel() {
             group: 256,
             arguments: vec![Some(24)],
             size: 56,
+            tables: Vec::new(),
             checks: vec![DeviceCheck {
                 failure: DeviceFailure::Check(Check::IndexInBounds {
                     dimension: 0,

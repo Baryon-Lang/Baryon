@@ -279,6 +279,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 | Call | Gives | Does |
 | --- | --- | --- |
 | `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
+| `data, header = fits.getdata(filename, ext=None, header=True)` | `tuple[Array[T, rank], fits.Header]` | reads the image and the header of the same HDU; `True` is written out, since it decides the type. For an image other than an `Array[f64, 2]`, give the pair its type |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext`, counted from the end when it is negative |
 | `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
@@ -305,11 +306,11 @@ with the header and a new card, as the same lines with `from astropy.io import f
 - **Images hold integers or floats**: `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`
   and `f64`. `fits.writeto` writes each with AstroPy's `BITPIX` and, for the unsigned types and
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
-- **Writing never replaces a file by accident**: a file already there raises `OSError` with the
-  kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with
-  `overwrite=True` over a plain file is a new file with the old one's name and permissions, so a
-  program that has the old one open keeps reading the old one. A symbolic link, or a file with a
-  second hard link, is written through, where AstroPy replaces it.
+- **Writing never replaces a file by accident**: a file already there raises `OSError` with the kind
+  `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with `overwrite=True` over
+  a plain file is a new file with the old one's name, permissions and, [where the system allows
+  it](fits-updates.md), owner, so a program that has the old one open keeps reading the old one. A
+  symbolic link, or a file with a second hard link, is written through, where AstroPy replaces it.
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
 - **A gzipped file, `.fits.gz`, is read as it is**: see [Gzipped files](#gzipped-files).
@@ -719,8 +720,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 ### Not built yet
 
 ASCII tables, `HCOMPRESS_1` tiles
-(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
-`(data, header)` pair from `getdata(header=True)` and the header methods [FITS
+(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps
+and the header methods [FITS
 headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
 ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
 pixels.
@@ -894,6 +895,11 @@ the same calls, fill values and padding included; the tests compare them.
 - **An attribute is a `str`, an `int` or a `float`**, stored as `netCDF4` stores a Python value
   of that type: text, one 32-bit integer, or one 64-bit float. An integer too big for 32 bits
   raises `OSError` with the kind `INVALID_DATA`.
+- **Values are written by a plain `=`.** `var[:] += 1.0` is a compile error, since `var[:]` reads
+  the values into a new array: read them, `values: Array[f64, 1] = var[:]`, change the array and
+  write it back. A variable is made by `createVariable` and a dimension by `createDimension`;
+  assigning to `ds.variables[name]` or `ds.dimensions[name]` is an error too, since in `netCDF4`
+  it leaves the file as it was.
 - **`var[:] = values` takes an array of signed integers or floats** of the variable's rank,
   converted to the variable's type as NumPy converts, and packed by `scale_factor` and
   `add_offset` as `netCDF4` packs. A record variable takes as many records as the array's first

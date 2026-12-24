@@ -33,10 +33,10 @@ _LEAST: Final = 5  # the fewest samples whose harmonics are fitted
 class Settings(Struct):
     """The fitter's settings, Photutils' `Ellipse.fit_isophote` keywords."""
 
-    conver: f64  # the convergence factor: stop when the largest harmonic is below it
-    fflag: f64  # the least fraction of samples kept for a fit to continue
-    minit: int  # the least iterations
-    maxit: int  # the most iterations
+    convergence: f64  # the convergence factor: stop when the largest harmonic is below it
+    min_valid_fraction: f64  # the least fraction of samples kept for a fit to continue
+    miniters: int  # the least iterations
+    maxiters: int  # the most iterations
 
 
 def fit(
@@ -54,18 +54,18 @@ def fit(
     0 fixes the angle too."""
     sample = start
     fixed = sample.geometry.fix.copy()
-    if fixed[3] and sample.geometry.eps == 0.0:
+    if fixed[3] and sample.geometry.ellipticity == 0.0:
         fixed[2] = True
     if fixed[0] and fixed[1] and fixed[2] and fixed[3]:
         return unfitted(sample, image, mask, fixed)
-    if sample.geometry.eps <= 0.0 and not fixed[3]:
+    if sample.geometry.ellipticity <= 0.0 and not fixed[3]:
         _unround(sample.geometry, fixed)
         sample.extracted = False
     minimum_value = inf
     minimum = copied(sample)
     last_index = -1
     last_harmonic = 0.0
-    for i in range(settings.maxit):
+    for i in range(settings.maxiters):
         update(sample, image, mask, fixed)
         phi = as_array(sample.points.angles)
         intensities = as_array(sample.points.intensities)
@@ -89,11 +89,11 @@ def fit(
         if abs(largest) < minimum_value:
             minimum_value = abs(largest)
             minimum = copied(sample)
-        if f64(sample.actual_points) < f64(sample.total_points) * settings.fflag:
+        if f64(sample.n_valid) < f64(sample.n_total) * settings.min_valid_fraction:
             return _measured(minimum, image, mask, fixed, i + 1, 1)
         scatter = array_std(intensities - model(design, harmonics.coefficients), 0)
-        converged = settings.conver * sqrt(sample.sector_area) * scatter > abs(largest)
-        if converged and i >= settings.minit - 1:
+        converged = settings.convergence * sqrt(sample.sector_area) * scatter > abs(largest)
+        if converged and i >= settings.miniters - 1:
             return measure(sample, image, mask, i + 1, True, 0)
         gradient = 0.0
         measured = sample.gradient
@@ -111,7 +111,7 @@ def fit(
         if _diverged(sample.geometry, image):
             return _measured(minimum, image, mask, fixed, i + 1, 5)
         _unround(sample.geometry, fixed)
-    return _measured(minimum, image, mask, fixed, settings.maxit, 2)
+    return _measured(minimum, image, mask, fixed, settings.maxiters, 2)
 
 
 def unfitted(
@@ -122,7 +122,7 @@ def unfitted(
     invalid one of code 3."""
     sample = start
     update(sample, image, mask, fixed)
-    if sample.actual_points == 0:
+    if sample.n_valid == 0:
         return measure(sample, image, mask, 0, False, 3)
     return measure(sample, image, mask, 0, True, 4)
 
@@ -144,13 +144,13 @@ def fit_central(
     finite or off the image."""
     state = start
     state.points = no_points()
-    state.mean = bilinear(image, mask, state.geometry.x0, state.geometry.y0)
-    if not isnan(state.mean):
+    state.intensity = bilinear(image, mask, state.geometry.x_center, state.geometry.y_center)
+    if not isnan(state.intensity):
         state.points.angles.append(0.0)
         state.points.radii.append(0.0)
-        state.points.intensities.append(state.mean)
-    state.total_points = 1
-    state.actual_points = len(state.points.angles)
+        state.points.intensities.append(state.intensity)
+    state.n_total = 1
+    state.n_valid = len(state.points.angles)
     state.extracted = True
     state.updated = True
     state.gradient = None
@@ -181,37 +181,37 @@ def _corrected(sample: Sampling, index: int, harmonic: f64, gradient: f64) -> Sa
     """A new sample with the parameter of harmonic `index` corrected, Photutils' four
     correctors: the centre along the minor axis (0) or the major axis (1), the position angle
     (2, modulo pi) or the ellipticity (3)."""
-    x0 = sample.geometry.x0
-    y0 = sample.geometry.y0
-    eps = sample.geometry.eps
-    pa = sample.geometry.pa
+    x_center = sample.geometry.x_center
+    y_center = sample.geometry.y_center
+    ellipticity = sample.geometry.ellipticity
+    pa = sample.geometry._angle
     sma = sample.geometry.sma
-    one = 1.0 - eps
+    one = 1.0 - ellipticity
     if index == 0:
         aux = -harmonic * one / gradient
-        x0 = x0 + -aux * sin(pa)
-        y0 = y0 + aux * cos(pa)
+        x_center = x_center + -aux * sin(pa)
+        y_center = y_center + aux * cos(pa)
     elif index == 1:
         aux = -harmonic / gradient
-        x0 = x0 + aux * cos(pa)
-        y0 = y0 + aux * sin(pa)
+        x_center = x_center + aux * cos(pa)
+        y_center = y_center + aux * sin(pa)
     elif index == 2:
         pa = (pa + harmonic * 2.0 * one / sma / gradient / (one * one - 1.0)) % pi
     else:
-        eps = eps - harmonic * 2.0 * one / sma / gradient
+        ellipticity = ellipticity - harmonic * 2.0 * one / sma / gradient
     return fresh(
-        x0, y0, sma, eps, pa, sample.geometry.astep, sample.geometry.linear_growth, sample.sclip,
-        sample.n_clip, sample.integrmode,
+        x_center, y_center, sma, ellipticity, pa, sample.geometry.step,
+        sample.geometry.linear_growth, sample.sclip, sample.n_clip, sample.integration_mode,
     )
 
 
 def _diverged(geometry: EllipseGeometry, image: Array[f64, 2]) -> bool:
     """Whether a correction went past `MAX_EPS` or took the centre off the image."""
-    if not abs(geometry.eps) <= MAX_EPS:
+    if not abs(geometry.ellipticity) <= MAX_EPS:
         return True
-    if not (0.0 <= geometry.x0 and geometry.x0 <= f64(image.shape[1] - 1)):
+    if not (0.0 <= geometry.x_center and geometry.x_center <= f64(image.shape[1] - 1)):
         return True
-    return not (0.0 <= geometry.y0 and geometry.y0 <= f64(image.shape[0] - 1))
+    return not (0.0 <= geometry.y_center and geometry.y_center <= f64(image.shape[0] - 1))
 
 
 def _unround(geometry: InOut[EllipseGeometry], fixed: list[bool]) -> None:
@@ -220,14 +220,14 @@ def _unround(geometry: InOut[EllipseGeometry], fixed: list[bool]) -> None:
     ellipticity, since the angle of a circle cannot be fitted. A held ellipticity stays."""
     if fixed[3]:
         return
-    if geometry.eps < 0.0 and fixed[2]:
-        geometry.eps = 0.0
-    elif geometry.eps < 0.0:
-        geometry.eps = min(-geometry.eps, MAX_EPS)
-        if geometry.pa < _HALF_PI:
-            geometry.pa += _HALF_PI
+    if geometry.ellipticity < 0.0 and fixed[2]:
+        geometry.ellipticity = 0.0
+    elif geometry.ellipticity < 0.0:
+        geometry.ellipticity = min(-geometry.ellipticity, MAX_EPS)
+        if geometry._angle < _HALF_PI:
+            geometry._angle += _HALF_PI
         else:
-            geometry.pa -= _HALF_PI
-    if geometry.eps == 0.0:
-        geometry.eps = _MIN_EPS
+            geometry._angle -= _HALF_PI
+    if geometry.ellipticity == 0.0:
+        geometry.ellipticity = _MIN_EPS
     geometry._reset_sma_dependent()

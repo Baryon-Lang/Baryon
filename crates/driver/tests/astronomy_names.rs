@@ -81,7 +81,9 @@ fn short_keywords_are_written_in_full() {
         "ax = plt.axes()",
         "ax.plot(Array([1.0]), Array([2.0]), lw=2.0, ls=\"--\", c=\"r\", ms=3.0)",
         "ax.axhline(1.0, lw=2.0)",
-        "ax.scatter(Array([1.0]), Array([2.0]), edgecolors=\"k\")",
+        "ax.scatter(Array([1.0]), Array([2.0]), edgecolor=\"k\", lw=0.5)",
+        "ax.imshow(Array.zeros((2, 2)), norm=plt.LogNorm())",
+        "ax.hist2d(Array([1.0]), Array([2.0]), zorder=2)",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -91,7 +93,39 @@ fn short_keywords_are_written_in_full() {
             "write the name in full: `color=`",
             "write the name in full: `markersize=`",
             "write the name in full: `linewidth=`",
+            "write the name in full: `edgecolors=`",
+            "write the name in full: `linewidths=`",
+            "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as `LogNorm(1, 1000)` does",
             "leave it out: `byplot` does not change that yet",
+        ]
+    );
+}
+
+/// A dict of settings, matplotlib's form of `arrowprops` and `bbox`, is written back as the struct
+/// that takes them, with the reader's own keys, whether it is given in place or named first; and the
+/// arguments of `text` and `annotate` under another name say which.
+#[test]
+fn dicts_of_settings_are_written_as_structs() {
+    let body = [
+        "ax = plt.axes()",
+        "ax.annotate(\"a\", (1, 2), (3, 4), arrowprops=dict(arrowstyle=\"->\", color=\"r\", lw=1.5))",
+        "ax.annotate(\"a\", (1, 2), (3, 4), arrowprops={\"arrowstyle\": \"->\", \"lw\": 1.5})",
+        "ax.text(1, 2, \"a\", bbox=dict(facecolor=\"red\", alpha=0.5))",
+        "props = dict(boxstyle=\"round\", fc=\"wheat\", alpha=0.5)",
+        "ax.annotate(\"a\", (1, 2), arrowprops=plt.FancyArrowPatch(\"->\", fc=\"r\"))",
+        "ax.text(1, 2, \"a\", horizontalalignment=\"center\")",
+        "ax.text(0.1, 0.9, \"a\", transform=ax.transAxes)",
+    ];
+    assert_eq!(
+        notes(PLOTS, &body),
+        [
+            "write its keys as arguments: `arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\", color=\"r\", linewidth=1.5)`",
+            "write its keys as arguments: `arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\", linewidth=1.5)`",
+            "write its keys as arguments: `bbox=plt.FancyBboxPatch(facecolor=\"red\", alpha=0.5)`",
+            "`byplot` takes a struct: `plt.FancyBboxPatch(boxstyle=\"round\", facecolor=\"wheat\", alpha=0.5)`",
+            "write the name in full: `facecolor=`",
+            "write the short name: `ha=`",
+            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")`",
         ]
     );
 }
@@ -107,6 +141,7 @@ fn figures_and_colour_bars_have_another_form() {
         "fig.axes[0].colorbar(picture)",
         "fig.axes[0].set(xlabel=\"x\")",
         "fig.colorbar(picture)",
+        "ax.set_xticklabels([\"a\", \"b\"])",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -116,6 +151,7 @@ fn figures_and_colour_bars_have_another_form() {
             "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it needs no picture",
             "write a call for each: `ax.set_xlabel(\"time\")`, `ax.set_ylabel(\"flux\")` and `ax.set_title(\"M31\")`",
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`",
+            "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
         ]
     );
 }
@@ -134,11 +170,11 @@ fn table_methods_have_another_form() {
     assert_eq!(
         notes("from astrobaryon.table import QTable, Table, vstack", &body),
         [
+            "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
+            "write `concat([a, b])`, which is built in",
             "it belongs to the class `Table`: `from astrobaryon.table import Table`, then `Table.write(t, \"stars.ecsv\", overwrite=True)`",
             "`t.columns` lists the names",
             "write `t.sort_values(\"a\")`, which gives a new table",
-            "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
-            "write `concat([a, b])`, which is built in",
         ]
     );
 }

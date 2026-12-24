@@ -142,8 +142,8 @@ so sin θ = 1.22 λ / D, where 1.22 is 1.2197
 ```
 
 `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `k0` and `k1` are the whole-order functions; `jv`, `yv`,
-`iv` and `kv` take any real order first, as in `jv(2.5, x)`. SciPy's `jn_zeros`, which would
-replace the bisection, is not built yet.
+`iv` and `kv` take any real order first, as in `jv(2.5, x)`. The bisection shows how a root is
+found; `special.jn_zeros(1, 1)` gives the first zero of `j1` in one call, as in SciPy.
 
 ## 4. Gauss quadrature
 
@@ -186,7 +186,7 @@ argument, to the accuracy the reference states. The differences:
 
 | In SciPy | In Baryon | Why |
 | --- | --- | --- |
-| `gamma(np.array([1.0, 2.5]))` applies to each element | Takes one `f64`; call it in a loop | Array arguments come with roadmap 3.18.13 |
+| `gamma(np.array([1.0, 2.5]))` applies to each element | The same | A function with a default argument or several results takes one number at a time, `Array([factorial(n) for n in counts])` |
 | `hankel1(v, x)` with `x` an `f64` variable | `hankel1(v, complex(x, 0.0))` | The Hankel functions take a `complex128`, and Baryon converts a number only when asked; a literal `hankel1(0.5, 3.0)` works |
 | `gamma(n)` with `n` an `int` variable | `gamma(f64(n))` | Baryon converts a number only when asked; a literal `gamma(5)` works ([Types](../reference/types.md#conversions)) |
 | `with special.errstate(...)`, `special.geterr()` | Not there | A value out of the domain gives NaN, as SciPy's does |

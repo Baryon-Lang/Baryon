@@ -27,7 +27,7 @@ def main() -> Raises[None, OSError | ValueError]:
             print(text, len(font.path(text).curves))
         except ValueError as error:
             print(error.message)
-    for size in [0.0, -1.0, nan, inf]:
+    for size in [0.0, -1.0, nan, inf, 1e19]:
         try:
             print(Font.truetype("baryon-test.ttf", size).size)
         except ValueError as error:

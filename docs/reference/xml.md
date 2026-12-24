@@ -8,10 +8,10 @@ itself.
 | Name | Gives |
 | --- | --- |
 | [`fromstring(text)`](#reading) | The root `Element` of a document held in a `str`, or in its bytes, an `Array[u8, 1]` |
-| [`parse(path)`](#reading) | The `ElementTree` of the document in a file; its `root` is the root `Element` |
-| [`iterparse(path, tag)`](#files-larger-than-memory) | The elements named `tag` in a file, one after another |
+| [`parse(source)`](#reading) | The `ElementTree` of the document in a file; its `root` is the root `Element` |
+| [`iterparse(source, tag)`](#files-larger-than-memory) | The elements named `tag` in a file, one after another |
 | [`tostring(element, default_namespace="")`](#writing) | The XML text of an element and all in it |
-| [`ElementTree(root)`](#writing) | A document to write: `tree.write(path, *, xml_declaration=False, default_namespace="")` |
+| [`ElementTree(element)`](#writing) | A document to write: `tree.write(file_or_filename, *, xml_declaration=False, default_namespace="")` |
 | [`Element(tag, attrib=None)`](#elements) | An element with nothing in it |
 
 ```python
@@ -90,7 +90,7 @@ Cost: one pass over the document, and one string for each name, value and text.
 
 ## Files larger than memory
 
-`iterparse(path, tag)` gives each element named `tag` as soon as its end is read, with all that is
+`iterparse(source, tag)` gives each element named `tag` as soon as its end is read, with all that is
 in it, and keeps no other. The file is read in parts of 1 MiB.
 
 ```python
@@ -125,7 +125,7 @@ Whatever is written reads back as the same tree: a name or a character XML canno
 | `find`, `findall`, `iter`, `SubElement` | `findtext`, or a loop over `children`; build an element, then append it | They would give copies, and a change to a copy would not reach the tree |
 | `e.text` and `e.tail` are `None` when there is none | `""` | XML does not tell them apart |
 | `ET.ParseError`, with `position` | `ValueError`, with the place in its message | |
-| `iterparse(path, events)` gives `(event, element)` | `iterparse(path, tag)` gives elements, and `tag` is required | The elements given are the program's own, so none is kept behind |
+| `iterparse(source, events)` gives `(event, element)` | `iterparse(source, tag)` gives elements, and `tag` is required | The elements given are the program's own, so none is kept behind |
 | `tostring` gives ASCII bytes unless told otherwise | Always a `str` | |
 | `write` writes ASCII unless told otherwise | Always UTF-8 | |
 | With `default_namespace`, an attribute without a namespace raises `ValueError` | It is written as it is; an element without one raises, as in Python | A default namespace covers elements, never attributes, so the text reads back as the same tree |

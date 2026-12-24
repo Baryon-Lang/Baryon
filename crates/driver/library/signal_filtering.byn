@@ -22,6 +22,15 @@ def _run(
     if order == 0:
         y[:] = top[0] * x
         return y
+    if len(a) == 1:
+        # Without feedback a NaN or an infinity in `x` spoils only the values it reaches.
+        for n in range(len(x)):
+            value = x[n]
+            y[n] = state[0] + top[0] * value
+            for k in range(order - 1):
+                state[k] = state[k + 1] + top[k + 1] * value
+            state[order - 1] = top[order] * value
+        return y
     for n in range(len(x)):
         value = x[n]
         out = state[0] + top[0] * value

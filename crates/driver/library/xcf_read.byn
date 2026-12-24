@@ -90,7 +90,7 @@ class Xcf(Struct):
     channels: list[XcfChannel]  # the topmost first
     properties: list[Property]
     palette: Array[u8, 1]  # red, green and blue of each entry
-    paths: int  # how many paths are kept outside the properties
+    paths: list[int]  # where each path starts that is kept outside the properties
     width: int
     height: int
     base: int  # 0, `GREY` or `INDEXED`
@@ -103,7 +103,7 @@ class _File(Struct):
     pointer: int  # bytes in a pointer: 4, or 8 from version 11 on
     compression: int  # 0 none, 1 runs, 2 zlib
     depth: int  # bytes a sample
-    left: int  # how many more bytes of pixels the file may hold
+    left: int  # how many more bytes of pixels and names the file may hold
 
 
 def bad_xcf(message: str) -> OSError:
@@ -204,7 +204,9 @@ def read_xcf(
     palette = _palette(data, properties) if base == INDEXED else Array.zeros(0, u8)
     places, at = _pointers(data, at, file.pointer)
     channel_places, at = _pointers(data, at, file.pointer)
-    paths = len(_pointers(data, at, file.pointer)[0]) if version >= 18 else 0
+    paths: list[int] = []
+    if version >= 18:
+        paths, _ = _pointers(data, at, file.pointer)
     layers: list[XcfLayer] = []
     for place in places:
         layers.append(_layer(data, place, version, base, file))
@@ -347,6 +349,7 @@ def _layer(
     if kind // 2 != base:
         raise bad_xcf(f"layer \"{name}\" is of type {kind}, which its picture cannot hold")
     properties, at = _properties(data, at, version)
+    file.left -= at - place  # many layers may claim the same bytes
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
         name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, False, 0
@@ -380,6 +383,7 @@ def _channel(
     if word(data, place) != width or word(data, place + 4) != height:
         raise bad_xcf(f"the channel \"{name}\" is not as large as the picture")
     at = _properties(data, at, version)[1]
+    file.left -= at - place  # many channels may claim the same bytes
     pixels = _pixels(data, _place(data, at, file.pointer), width, height, 1, file)
     return XcfChannel(name, pixels)
 

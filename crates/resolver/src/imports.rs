@@ -1,9 +1,9 @@
 //! Resolving imports: finding the module, package or definition an import names.
 
-use crate::items::{Binding, Import, ImportTarget, module_items};
+use crate::items::{Binding, Import, ImportTarget, ModuleItems, module_items};
 use crate::python_names::module_note;
 use database::{Db, Definition, File, ModuleName, Modules, STANDARD_MODULES};
-use diagnostics::Diagnostic;
+use diagnostics::{Diagnostic, nearest};
 use syntax::{NodeId, SyntaxTree};
 
 /// How many imports one name may pass through before resolution gives up: `from a import x`
@@ -184,18 +184,21 @@ impl<'a> Importer<'a> {
         {
             return Ok(Definition::Module(submodule));
         }
-        let missing = || {
-            Failure::new(
-                format!("module `{module}` has no `{member}`"),
-                "not defined there",
-                At::Member,
-            )
+        let missing = |items: Option<&ModuleItems>| {
+            let names = items.into_iter().flat_map(ModuleItems::iter);
+            let public = names
+                .map(|(name, _)| name)
+                .filter(|name| !name.starts_with('_'));
+            Failure {
+                message: format!("module `{module}` has no `{member}`"),
+                label: "not defined there",
+                note: nearest(member, public).map(|name| format!("did you mean `{name}`?")),
+                at: At::Member,
+            }
         };
-        let file = self.modules.get(&name).ok_or_else(missing)?;
-        match module_items(self.db, file)
-            .get(member)
-            .ok_or_else(missing)?
-        {
+        let file = self.modules.get(&name).ok_or_else(|| missing(None))?;
+        let items = module_items(self.db, file);
+        match items.get(member).ok_or_else(|| missing(Some(items)))? {
             Binding::Defined(node) => Ok(self.defined(file, *node, depth)),
             Binding::Imported(_) if depth >= MAXIMUM_CHAIN => Err(Failure::new(
                 format!("`{member}` is imported in a circle, ending at module `{module}`"),

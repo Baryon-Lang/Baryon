@@ -14,7 +14,7 @@ from astrobaryon.units import adu, electron, s
 from ccdproc_section import fits_slices
 import fits
 from linalg import LinAlgError
-from stats_select import median_of
+from stats_select import unmoved_median
 
 # The curve that `subtract_overscan` fits along the overscan.
 OverscanModel = Polynomial1D | Chebyshev1D | Legendre1D
@@ -88,10 +88,7 @@ def _levels(part: Array[f64, 2], axis: int, median: bool) -> Raises[Array[f64, 1
     levels = Array.zeros(part.shape[1] if axis == 0 else part.shape[0])
     for i in range(len(levels)):
         line = part[:, i].copy() if axis == 0 else part[i, :].copy()
-        if isnan(line.sum()):
-            levels[i] = nan
-        else:
-            levels[i] = median_of(line, len(line))
+        levels[i] = unmoved_median(line, len(line))
     return levels
 
 

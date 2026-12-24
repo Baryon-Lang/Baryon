@@ -37,11 +37,15 @@ class ModeResult(Struct, Copy):
 
 def moment(a: Array[f64, 1], order: int = 1) -> f64:
     """The mean of `(a - a.mean())**order`, as `scipy.stats.moment`: the variance with `ddof` 0 for
-    order 2, and 0 for order 1. NaN for an empty array. Panics for a negative order."""
+    order 2, and 0 for order 1. NaN for an empty array and one that holds NaN. Panics for a
+    negative order."""
     assert order >= 0, "order must not be negative"
     if len(a) == 0:
         return nan
     if order < 2:
+        for i in range(len(a)):
+            if isnan(a[i]):
+                return nan
         return 1.0 if order == 0 else 0.0
     center = a.mean()
     return ((a - center) ** order).mean()
@@ -153,13 +157,16 @@ def mode(a: Array[f64, 1]) -> ModeResult:
 def trim_mean(a: Array[f64, 1], proportiontocut: f64) -> f64:
     """The mean of `a` without the lowest and highest `proportiontocut` of its values, as
     `scipy.stats.trim_mean`: 0.1 leaves out a tenth at each end. The number left out is rounded
-    down. NaN for an empty array. Panics where nothing would be left."""
+    down. NaN for an empty array and one that holds NaN. Panics where `proportiontocut` is not 0
+    to 0.5."""
     n = len(a)
     if n == 0:
         return nan
     assert proportiontocut >= 0.0 and proportiontocut <= 0.5, "Proportion too big."
     cut = int(proportiontocut * f64(n))
     ordered = a[a.argsort()]
+    if isnan(ordered[n - 1]):
+        return nan  # it sorts last, so the cut would hide it
     return ordered[cut : n - cut].mean()
 
 

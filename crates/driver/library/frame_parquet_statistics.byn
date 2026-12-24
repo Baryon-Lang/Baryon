@@ -24,6 +24,10 @@ out from its bytes, since Baryon cannot yet read bytes as a float.
 from frame_parquet_thrift import thrift_number, thrift_varint
 
 
+# How many values one iteration of a parallel loop looks through.
+_BLOCK: Final = 65536
+
+
 def _text_limit() -> int:
     """The longest text written as a smallest or largest value, in bytes. Past it both are
     left out, so one long text does not swell the metadata; the missing count stays."""
@@ -95,7 +99,48 @@ def _before(raw: Array[u8, 1], ends: Array[i64, 1], one: int, other: int) -> boo
 def _bounds(raw: Array[u8, 1], ends: Array[i64, 1], first: int, count: int, base: int) -> list[int]:
     """Which of the `count` values from value `first` is the smallest and which the largest,
     as two value numbers, or an empty list when there is no value to compare: none at all,
-    or floats that are all NaN. Of equal values the first met is kept."""
+    or floats that are all NaN. Of equal values the first is kept, so the blocks of values, which
+    are looked through on every core, are compared in order."""
+    if count <= _BLOCK:
+        return _block_bounds(raw, ends, first, count, base)
+    blocks = (count + _BLOCK - 1) // _BLOCK
+    each: list[list[int]] = [[] for block in range(blocks)]
+    for block in prange(blocks):
+        start = first + block * _BLOCK
+        each[block] = _block_bounds(raw, ends, start, min(_BLOCK, first + count - start), base)
+    found: list[int] = []
+    for block in range(blocks):
+        if len(each[block]) == 0:
+            continue
+        if len(found) == 0:
+            found = each[block].copy()
+            continue
+        if _less(raw, ends, each[block][0], found[0], base):
+            found[0] = each[block][0]
+        if _less(raw, ends, found[1], each[block][1], base):
+            found[1] = each[block][1]
+    return found
+
+
+def _less(raw: Array[u8, 1], ends: Array[i64, 1], one: int, other: int, base: int) -> bool:
+    """Whether value `one` comes before value `other`, neither of them a NaN."""
+    if base == 11:
+        return _before(raw, ends, one, other)
+    width = _width(base)
+    return _key(raw, one * width, base) < _key(raw, other * width, base)
+
+
+def _width(base: int) -> int:
+    """How many plain bytes a number of the kind `base` has."""
+    if base == 0:
+        return 1
+    return 8 if base == 4 or base == 8 or base == 10 else 4
+
+
+def _block_bounds(
+    raw: Array[u8, 1], ends: Array[i64, 1], first: int, count: int, base: int
+) -> list[int]:
+    """`_bounds` of one block of values, looked through in order."""
     found: list[int] = []
     if base == 11:
         if count > 0:
@@ -108,11 +153,7 @@ def _bounds(raw: Array[u8, 1], ends: Array[i64, 1], first: int, count: int, base
                     most = value
             found = [least, most]
         return found
-    width = 1
-    if base == 4 or base == 8 or base == 10:
-        width = 8
-    elif base != 0:
-        width = 4
+    width = _width(base)
     floats = base == 9 or base == 10
     least = -1
     most = -1

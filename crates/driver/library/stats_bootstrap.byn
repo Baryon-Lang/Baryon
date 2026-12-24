@@ -5,12 +5,11 @@ It follows SciPy 1.18's Python (`scipy/stats/_resampling.py`, BSD licence) and d
 numbers in the same order, so a seed gives SciPy's samples.
 """
 
-from math import inf, isnan, nan
+from math import floor, inf, isnan, nan
 from random import default_rng
 from special import ndtr, ndtri
 from stats_resampling import known, taken
 from stats_results import ConfidenceInterval
-from stats_select import quantile_of
 
 
 class BootstrapResult(Struct):
@@ -62,6 +61,19 @@ def _checked(method: str, alternative: str, level: f64, count: int) -> Raises[No
         raise ValueError("`n_resamples` must be a positive integer.")
 
 
+def _limit(ordered: Array[f64, 1], share: f64) -> f64:
+    """The quantile `share`, from 0 to 1, of the rising `ordered`, as SciPy's `quantile` works it
+    out. NumPy's rule takes the difference of the two neighbours, which is NaN when both are the
+    same infinity, where this gives that infinity."""
+    count = len(ordered)
+    position = share * count + (1.0 - share)
+    below = floor(position)
+    weight = position - below
+    previous = ordered[min(max(below - 1, 0), count - 1)]
+    following = ordered[min(below, count - 1)]
+    return (1.0 - weight) * previous + weight * following
+
+
 def _interval(
     drawn: Owned[Array[f64, 1]], seen: f64, parts: list[Array[f64, 1]], method: str, level: f64,
     alternative: str,
@@ -82,10 +94,11 @@ def _interval(
         high = ndtr(shift + (shift - reach) / (1.0 - lean * (shift - reach)))
     first = nan
     last = nan
-    ordered = drawn.copy()
-    if not isnan(low + high) and not isnan(drawn.sum()):
-        first = quantile_of(ordered, low)
-        last = quantile_of(ordered, high)
+    ordered = Array.sort(drawn)
+    # NaN sorts last, so the last statistic says whether one is NaN.
+    if not isnan(low + high) and not isnan(ordered[len(ordered) - 1]):
+        first = _limit(ordered, low)
+        last = _limit(ordered, high)
     if method == "basic":
         first, last = 2.0 * seen - last, 2.0 * seen - first
     if alternative == "less":

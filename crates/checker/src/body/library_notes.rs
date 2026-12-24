@@ -14,8 +14,10 @@ use types::{Callee, Nominal, Parameter, Type, TypeKind};
 
 /// Whether the library file `module` is part of `byplot`.
 fn is_byplot(module: &str) -> bool {
-    matches!(module, "byplot" | "figure" | "astrobaryon_axes_wcsaxes")
-        || module.starts_with("axes_")
+    matches!(
+        module,
+        "byplot" | "figure" | "annotation" | "astrobaryon_axes_wcsaxes"
+    ) || module.starts_with("axes_")
 }
 
 /// Whether the library file `module` is one of the modules with `SciPy`'s names, or a part of one,
@@ -29,6 +31,11 @@ impl<'db> Body<'db> {
     /// The library module or internal file `file` is; `None` for a file of the program.
     fn module_of(&self, file: File) -> Option<&'db str> {
         library_module(file.source(self.db).name())
+    }
+
+    /// Whether `file` is part of `byplot`.
+    pub(super) fn is_plotting(&self, file: File) -> bool {
+        self.module_of(file).is_some_and(is_byplot)
     }
 
     /// What to write for `wanted`, a parameter that `callee` of `file` has in Python and not in
@@ -70,7 +77,10 @@ impl<'db> Body<'db> {
         wanted: &str,
         parameters: &[Parameter<'db>],
     ) -> Option<String> {
-        let file = self.callee_file(target)?;
+        let file = match target {
+            Callee::Constructor(item) => item.file(self.db),
+            _ => self.callee_file(target)?,
+        };
         self.library_parameter_note(file, callee, wanted, |name| {
             parameters.iter().any(|parameter| parameter.name == name)
         })
@@ -103,7 +113,7 @@ impl<'db> Body<'db> {
             matches!(found, Lookup::Found { .. })
         };
         if self.module_of(nominal.file)?.starts_with("photutils")
-            && let Some(note) = photutils_names::renamed_note(wanted, has)
+            && let Some(note) = photutils_names::renamed_value_note(wanted, has)
         {
             return Some(note);
         }
@@ -147,16 +157,13 @@ impl<'db> Body<'db> {
 
     /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
     /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV`
-    /// for `kev`, or the light year for `ly`. `None` when there is none, or for another module.
+    /// for `kev`. `None` when there is none, or for another module.
     pub(super) fn near_unit(&self, module: &str, wanted: &str) -> Option<String> {
         if module != "astrobaryon.units" {
             return None;
         }
         let file = database::modules(self.db, self.lowerer.package).library(module)?;
-        let wanted = match wanted {
-            "ly" => "lyr".to_owned(),
-            _ => wanted.to_lowercase(),
-        };
+        let wanted = wanted.to_lowercase();
         let single = wanted.strip_suffix('s').unwrap_or(&wanted);
         let alike = |name: &&str| [single, &wanted].contains(&name.to_lowercase().as_str());
         let outline = outline(self.db, file);
@@ -225,9 +232,7 @@ impl<'db> Body<'db> {
         parameter: &Parameter<'db>,
         found: Type<'db>,
     ) -> Option<&'static str> {
-        let drawing = file
-            .and_then(|file| self.module_of(file))
-            .is_some_and(is_byplot);
+        let drawing = file.is_some_and(|file| self.is_plotting(file));
         (drawing && parameter.name == "label" && matches!(found.kind(self.db), TypeKind::None))
             .then_some(
                 "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it \

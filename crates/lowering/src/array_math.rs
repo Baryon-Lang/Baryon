@@ -7,13 +7,13 @@
 //! converted first. The rest are written with the nodes a tree already has:
 //!
 //! - `floor`, `ceil` and `trunc` of floats call the rounding function and convert what it gives
-//!   to `int`; of `int`s they are the elements themselves.
+//!   to `int`; integers are whole already and only convert.
 //! - `isinf(x)` is `fabs(x) == inf`, `isfinite(x)` is `fabs(x) < inf`, and `isnan(x)` is
 //!   `not fabs(x) <= inf`, since only NaN compares false with everything. Each reads its
 //!   argument once, so a tree never computes an argument twice.
 //! - `degrees` and `radians` multiply by Python's constant, and `log(x, base)` divides two
 //!   logarithms, as on numbers.
-//! - `abs` of floats is `fabs`.
+//! - `abs` of floats is `fabs`, and of `bool`s the elements themselves.
 //!
 //! A call of a standard-library function marked `@elementwise`, such as `expit(a)`, is the same
 //! kind of node, calling the function on each element; the checker has already checked that
@@ -21,9 +21,6 @@
 //!
 //! `abs` of complex numbers arrives as such a call, of the library's `modulus`, and so do
 //! `z.real`, `z.imag` and `z.conjugate()` of an array of them.
-//!
-//! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, which report that
-//! lowering does not handle them.
 
 use crate::builder::Builder;
 use crate::math::{float_constant, function};
@@ -131,11 +128,15 @@ impl<'db> Builder<'db> {
                 if element == result {
                     return Some(tree);
                 }
-                self.unsupported(
-                    node,
-                    &format!("`{member}` of an array of this integer type"),
-                );
-                None
+                // An integer is already whole and only converts to `int`: `0 | x` with an
+                // `int` zero does that, and panics for a `u64` an `int` cannot hold, as
+                // `int(x)` does.
+                let zero = Operand::Constant(self.number_constant(result, 0));
+                Some(Elementwise::Binary(
+                    BinaryOperator::BitOr,
+                    Box::new(Elementwise::Leaf(zero)),
+                    Box::new(tree),
+                ))
             }
             ("isnan" | "isinf" | "isfinite", 1) => {
                 let float = self.computed_in(element);
@@ -183,6 +184,10 @@ impl<'db> Builder<'db> {
             ("abs", 1) => {
                 if let TypeKind::Primitive(Primitive::Integer(integer)) = *element.kind(self.db) {
                     return Some(integer_absolute(trees.next()?, element, integer));
+                }
+                // As in `NumPy`, the absolute values of `bool`s are themselves.
+                if element == self.boolean_type() {
+                    return trees.next();
                 }
                 self.unsupported(node, "`abs` of an array of this type");
                 None

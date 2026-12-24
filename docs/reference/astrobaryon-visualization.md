@@ -79,6 +79,11 @@ least `max_reject` of the samples, are left, the limits are the median minus and
 line's slope, divided by `contrast`, times half the samples, kept within the minimum and
 maximum; otherwise they are the minimum and maximum.
 
+Where more than half the samples are one repeated value, such as a simulated sky without noise, the
+line is flat and both limits are that value. AstroPy gives the same limits for some of these images
+and the minimum and maximum for others, as the rounding of its fit decides. Any noise in the image
+makes the two agree; without noise, use `PercentileInterval`.
+
 ## Stretches
 
 Each stretch is called on a number, a row of values or an image, `stretch(values, clip=True)`,
@@ -132,6 +137,8 @@ apply to many images.
 draws `data` on the axes `ax` through the `ImageNormalize` its keywords make and returns it;
 `imshow_simple_norm(data, ax, stretch, ...)` does the same with `SimpleNorm`'s keywords. Values
 below 0, such as `invalid`'s -1, take the colormap's first colour, as matplotlib's do.
+`ax.colorbar(label="counts")` then has its ticks at values of `data`, closer together where the
+stretch is flatter, and `ticks=` takes values of `data` too.
 
 ## Colour images
 
@@ -217,7 +224,7 @@ digits differ. `HistEqStretch` sorts its data once and finds each value by bisec
 | `ImageNormalize(stretch=CompositeStretch(...))` | Not built | A simple stretch only |
 | `norm(values)` | A plain array | AstroPy gives a masked array whose mask is empty for a plain image |
 | `norm.inverse(values)` before the limits are set | `ValueError` | AstroPy raises `TypeError` |
-| `imshow_norm(data, ax=None, **kwargs)` | `imshow_norm(data, ax, ...)` | The axes are required; the norm alone is returned, not matplotlib's image too; byplot's `cmap`, `origin` and `aspect` only, and a colorbar reads in normalized units, not the image's |
+| `imshow_norm(data, ax=None, **kwargs)` | `imshow_norm(data, ax, ...)` | The axes are required; the norm alone is returned, not matplotlib's image too; byplot's `cmap`, `origin` and `aspect` only |
 | `simple_norm(data, "log", 2.0)` | `simple_norm(data, "log", power=2.0)` | The arguments after `stretch` are keywords, as AstroPy 7.1 started asking |
 | `make_lupton_rgb(..., output_dtype=float)`, `make_rgb(..., output_dtype=float)` | Not built | Bytes only, AstroPy's default |
 | `interval=[ManualInterval(), MinMaxInterval(), ZScaleInterval()]` | A list of three `ManualInterval`s | A list holds one type: `ManualInterval(low, high)` takes the limits of another kind |

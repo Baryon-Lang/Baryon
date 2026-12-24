@@ -1,0 +1,24 @@
+"""Prints the box of text for every anchor, alignment and stroke, as `record_text.py` does with
+Pillow."""
+
+from images.fonts import Font
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """A line for each box."""
+    font = Font.truetype("baryon-test.ttf", 40.0)
+    for text in ["Viol", "il\nViol\nl", "V", " ", ""]:
+        for across in ["l", "m", "r"]:
+            for down in ["a", "m", "s", "d", "t", "b"]:
+                if "\n" in text and down in "tb":
+                    continue
+                for align in ["left", "center", "right"]:
+                    for stroke in [0, 3]:
+                        box = font.getbbox(
+                            text, stroke_width=float(stroke), anchor=across + down, align=align
+                        )
+                        shown = text.replace("\n", "|")
+                        print(f"{shown!r} {across}{down} {align} {stroke} {box}")
+    for text in ["Viol", "il\nViol\nl"]:
+        for spacing in [0, 7, -5]:
+            print(spacing, font.getbbox(text, spacing=float(spacing)))
