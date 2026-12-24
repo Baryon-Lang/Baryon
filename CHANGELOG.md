@@ -166,6 +166,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
+- **A file of your program cannot have the name of a new library module.** Rename a file called
+  `bisect.byn`, `ccdproc.byn`, `collections.byn`, `csv.byn`, `datetime.byn`, `enum.byn`,
+  `fnmatch.byn`, `functools.byn`, `glob.byn`, `gui.byn`, `heapq.byn`, `images.byn`, `io.byn`,
+  `itertools.byn`, `re.byn`, `regions.byn`, `shutil.byn`, `signal.byn`, `statistics.byn`,
+  `string.byn`, `textwrap.byn` or `window.byn`, and the imports of it; the error names the file. A
+  file called `constants.byn` stays as it is: it wins over the library's module
+  ([Source files](docs/reference/syntax.md#source-files)).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
@@ -303,8 +310,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `root`, `parse` and `iterparse` take `source`, `tree.write` takes `file_or_filename`, each of
   which was `path`, and `fromstring` of bytes takes `text`, which was `data`. Only calls that write
   the name change; the field `tree.root` stays (roadmap 1.14.58).
-- **`Array.indices(dimensions=...)` and `Array.unravel_index(indices=...)`** have NumPy's names; the
-  arguments were `shape` and `index`. Calls by position stay as they are (roadmap 1.14.60).
 - **The sum of 8-, 16- and 32-bit integers is a 64-bit integer**, an `int`, or a `u64` for unsigned
   ones, as in NumPy: `sum`, `prod`, `cumsum` and `cumprod`, whole or along an axis, and the built-in
   `sum`. The sum of a 16-bit image wrapped round in a `--release` build with no error, so a number
@@ -317,34 +322,97 @@ Changes merged since 0.5.0. They become the notes of the next release.
   total: u16 = counts.sum()    # 0.5.0
   total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
   ```
-- **Ten library functions take their last arguments by name only**, because SciPy, ccdproc or Python
-  has another argument in that place, and the same call meant something else there: `stats.sem` and
-  `stats.describe` from `ddof` on, `cumulative_trapezoid` from `initial`, `quad` from `epsabs`,
-  `RBFInterpolator` from `smoothing`, `istft` from `boundary`, `lzma.compress` from `preset`,
-  `cosmicray_lacosmic` from `niter`, `splprep` from `nest` and `bisplrep` from `nxest`. The error
-  shows the call to write (roadmap 1.14.54).
+- **32 library functions take their last arguments by name only**, because SciPy, Python, matplotlib
+  or Photutils has another argument in that place, and the same call meant something else there. The
+  error shows the call to write (roadmap 1.14.54 and 1.14.55). 50 functions that 0.5.0 did not have
+  keep the same rule.
 
   ```python
-  error = stats.sem(a, 0)       # 0.5.0: set `ddof`; in SciPy it is the axis
-  error = stats.sem(a, ddof=0)  # now
+  smooth = ndimage.uniform_filter(a, 3, "nearest")       # 0.5.0; SciPy's third argument is `output`
+  smooth = ndimage.uniform_filter(a, 3, mode="nearest")  # now
   ```
-- **72 more functions take their last arguments by name only**, for the same reason. Passed by
-  position they get an error that shows the call to write (roadmap 1.14.55):
 
   | Functions | By name from |
   | --- | --- |
-  | `ndimage`: the filters and `spline_filter`, `spline_filter1d` | `mode`, and `footprint` or a grey filter's `structure` |
-  | `ndimage`: `map_coordinates`, `zoom`, `shift`, `rotate`, `affine_transform` | `order` |
-  | `ndimage`: `binary_dilation`, `binary_erosion` | `border_value`; without a `structure`, `iterations` |
-  | `ndimage`: `binary_opening`, `binary_closing`, `binary_fill_holes` | `origin`; without a `structure`, `iterations` |
-  | `stats`: `spearmanr`, `ks_1samp`, `kstest`, `skewtest`, `kurtosistest`, `ttest_1samp`, `ttest_rel` | `alternative` |
-  | `stats`: `iqr`, `kurtosis`, `skew`, `zscore`, `mannwhitneyu`, `wilcoxon` of one sample | `rng`, `fisher`, `bias`, `ddof`, `method`, `zero_method` |
-  | `signal`: `filtfilt`, `sosfiltfilt`, `peak_widths`, `welch`, `csd`, `spectrogram`, `stft` | `padtype`, `padtype`, `wlen`, `average`, `average`, `mode`, `scaling` |
-  | `integrate.solve_ivp`, `optimize.newton`, `Array.polyfit` | `args`, `args`, `w` |
-  | `ax.grid`, `ticker.LogLocator`, `ElementTree.write` | `axis`, `subs`, `xml_declaration` |
-  | `catalog.plot_kron_apertures`, `groups.plot` of `SourceGroups` | the first |
+  | `ndimage`: `correlate`, `convolve`, `uniform_filter`, `gaussian_filter`, `minimum_filter`, `maximum_filter` and the `1d` form of each, `generic_filter`, `grey_dilation`, `spline_filter`, `spline_filter1d` | `mode`, and `footprint` or `structure` |
+  | `ndimage`: `map_coordinates`, `zoom`, `affine_transform` | `order` |
+  | `ndimage.binary_dilation` | `border_value`; without a `structure`, `iterations` |
+  | `integrate`: `cumulative_trapezoid`, `quad`, `solve_ivp` | `initial`, `epsabs`, `args` |
+  | `interpolate.RBFInterpolator`, `optimize.newton`, `lzma.compress` | `smoothing`, `args`, `preset` |
+  | `ticker.LogLocator`, `ElementTree.write` | `subs`, `xml_declaration` |
+  | `plot` of `SourceGroups` | the first |
   | `ModeEstimatorBackground`, `BiweightLocationBackground`, `BiweightScaleBackgroundRMS` with a `sigma_clip` | `sigma_clip` |
-  | `ccdproc`: a `Combiner`'s three `*_combine`, `ccd_process`, `subtract_dark` | `scale_to`, `dark_scale`, `scale` |
+- **`aperture_photometry` returns a data frame**, as Photutils returns a table: `print(table)`,
+  `table["aperture_sum"]` and `table.assign(flux=...)` work. A program written for 0.5.0 changes
+  these lines, and the compiler names each but the first
+  ([reference](docs/reference/photutils-aperture.md#aperture_photometry), roadmap 4.7.53):
+
+  | 0.5.0 | Now |
+  | --- | --- |
+  | `if table.aperture_sum_err is not None:` | leave it out, or test the values with `isnan`: the column is NaN without `error=` |
+  | `sums = table.aperture_sum` | `sums = table.aperture_sum.copy()` |
+  | `aperture_photometry(image, aperture, None, None, "exact", 5, wcs)` | `aperture_photometry(image, aperture, wcs=wcs)` |
+  | `table.sky_center` of a call without a `wcs`, which was `None` | the column is there only with `wcs=` |
+  | `PhotometryTable` | `DataFrame[ApertureRow]`, or `DataFrame[SkyApertureRow]` with `wcs=` |
+- **Positions on the sky come back from Photutils as one `SkyCoord` of many**, as in Photutils, so
+  `catalog.sky_centroid.ra.degree` is an array and the positions go as they are into a sky aperture
+  or `match_to_catalog_sky`. They were a `list[SkyCoord]`: in the ten sky positions of
+  `SourceCatalog` and `ApertureStats`, `AperturePhotometry.sky_center`, and `positions` and each
+  polygon of `vertices` of the sky apertures. `places[k]`, `len(places)` and `for place in places`
+  stay as they were. A list of positions in different frames is now a `ValueError`
+  ([reference](docs/reference/photutils-catalog.md#sky-properties), roadmap 4.7.56):
+
+  | 0.5.0 | Now |
+  | --- | --- |
+  | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
+  | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
+- `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
+  does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
+- **A cutout off its image raises `NoOverlapError`, and one partly off it in `"strict"` mode
+  `PartialOverlapError`,** AstroPy's names, where `Cutout2D`, `overlap_slices`, `extract_array`,
+  `add_array` and Photutils' `CutoutImage` raised `ValueError`. A function that uses one of them
+  catches both or lists them in `Raises`; the compiler names each place
+  ([Cutout2D](docs/reference/astrobaryon-nddata.md#cutout2d), roadmap 4.2.19.6).
+- **`t.ut1` raises `IERSRangeError`** for a date past the Earth orientation table, where it stopped
+  the program. A function that reads it catches the error or declares it, with `OSError` and
+  `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
+  file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
+  roadmap 4.2.2.5).
+- **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
+  `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
+- **`_` holds nothing, and reading it is an error.** A program that reads it, as `print(_)` in
+  `for _ in range(3):` or `_ += 1` do, no longer builds: write a name such as `value` in place of
+  `_`. In return each `_` may be given a value of any type, so `for _ in range(3):` and
+  `slope, _ = line` go together in one function. A value given to `_` is now dropped at once, not
+  at the end of the function
+  ([The name `_`](docs/reference/syntax.md#the-name-_),
+  [decision 0113](docs/decisions/0113-underscore-holds-nothing.md), roadmap 1.7.103).
+- **A call follows `/` and `*` in a function's parameters**, as in Python. Naming a parameter that
+  stands before `/`, "`a` of `f` is passed by position only", or passing one that stands after `*`
+  without its name, "`b` of `f` is passed by name only", is now a compile error; both calls ran
+  before. So is a method that is stricter than its trait's, and a function used as a value that
+  needs an argument by name
+  ([reference](docs/reference/function-types.md#parameters-passed-only-by-position-or-only-by-name),
+  [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
+  1.9.2168).
+- Arguments that AstroPy and matplotlib keep in other places are given by name alone, so a value by
+  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
+  and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
+  them by place is told to name them (roadmap 4.2.19.28).
+- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and `f"{error}"` of
+  a `ValueError("no such mass")` write `no such mass`, where they wrote
+  `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
+  and `f"{error!r}"` as `ValueError('no such mass')`. A class of the program with a `message` prints
+  it alone, without its other fields, unless it defines `__str__`. An error that ends the program
+  is reported as `error: ValueError: no such mass`
+  ([reference](docs/reference/errors.md#what-an-error-prints), roadmap 4.2.18.27).
+- **A seed gives Photutils' and AstroPy's own random numbers.** `make_noise_image`,
+  `apply_poisson_noise`, the noise of `make_4gaussians_image` and `make_100gaussians_image`,
+  `make_model_params`, `make_random_models_table`, `make_psf_model_image`, `ImageDepth`,
+  `make_random_cmap`, `segm.cmap` and `LombScargle`'s bootstrap draw from NumPy's `default_rng`, so
+  a noisy image and what is measured on it equal Python's to the digit. A program that uses them
+  prints other numbers than with 0.5.0, of the same distribution
+  ([Photutils' data sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
 
 ### Added
 
@@ -1403,13 +1471,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
   AstroPy's message, where it stopped the program. A function that reads it catches the error or
   declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
-- **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
-  `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
-- **`t.ut1` raises `IERSRangeError`** for a date past the Earth orientation table, where it stopped
-  the program. A function that reads it catches the error or declares it, with `OSError` and
-  `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
-  file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
-  roadmap 4.2.2.5).
 - `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
   an `affine_transform` with a full matrix run on every core, with the same bits
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
@@ -1581,11 +1642,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
   color name there still colors the line; a line width given fourth without its name needs
   `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
-- **A cutout off its image raises `NoOverlapError`, and one partly off it in `"strict"` mode
-  `PartialOverlapError`,** AstroPy's names, where `Cutout2D`, `overlap_slices`, `extract_array`,
-  `add_array` and Photutils' `CutoutImage` raised `ValueError`. A function that uses one of them
-  catches both or lists them in `Raises`; the compiler names each place
-  ([Cutout2D](docs/reference/astrobaryon-nddata.md#cutout2d), roadmap 4.2.19.6).
 - **A tuple of quantities written out converts item by item,** as a quantity alone does, so
   `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
   ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
@@ -1620,32 +1676,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the columns on every core from 100,000 rows up. Ten million rows of four columns sort by floats
   in 0.32 s where they took 0.58 on four cores, and by whole numbers in 0.31 s where they took 0.56
   ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
-- `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
-  does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
-- **`aperture_photometry` returns a data frame**, as Photutils returns a table: `print(table)`,
-  `table["aperture_sum"]` and `table.assign(flux=...)` work. A program written for 0.5.0 changes
-  these lines, and the compiler names each but the first
-  ([reference](docs/reference/photutils-aperture.md#aperture_photometry), roadmap 4.7.53):
-
-  | 0.5.0 | Now |
-  | --- | --- |
-  | `if table.aperture_sum_err is not None:` | leave it out, or test the values with `isnan`: the column is NaN without `error=` |
-  | `sums = table.aperture_sum` | `sums = table.aperture_sum.copy()` |
-  | `aperture_photometry(image, aperture, None, None, "exact", 5, wcs)` | `aperture_photometry(image, aperture, wcs=wcs)` |
-  | `table.sky_center` of a call without a `wcs`, which was `None` | the column is there only with `wcs=` |
-  | `PhotometryTable` | `DataFrame[ApertureRow]`, or `DataFrame[SkyApertureRow]` with `wcs=` |
-- **Positions on the sky come back from Photutils as one `SkyCoord` of many**, as in Photutils, so
-  `catalog.sky_centroid.ra.degree` is an array and the positions go as they are into a sky aperture
-  or `match_to_catalog_sky`. They were a `list[SkyCoord]`: in the ten sky positions of
-  `SourceCatalog` and `ApertureStats`, `AperturePhotometry.sky_center`, and `positions` and each
-  polygon of `vertices` of the sky apertures. `places[k]`, `len(places)` and `for place in places`
-  stay as they were. A list of positions in different frames is now a `ValueError`
-  ([reference](docs/reference/photutils-catalog.md#sky-properties), roadmap 4.7.56):
-
-  | 0.5.0 | Now |
-  | --- | --- |
-  | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
-  | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
 - Faster: `ndimage`'s `median_filter`, `rank_filter` and `percentile_filter` of a line under a wide
   window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
   where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13
@@ -1694,20 +1724,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   million pass it takes 2.0 nanoseconds an element, where it took 6.3, with the same bits; where one
   in ten or fewer of a short array does, it can take up to half a nanosecond longer
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 2.30).
-- **A seed gives Photutils' and AstroPy's own random numbers.** `make_noise_image`,
-  `apply_poisson_noise`, the noise of `make_4gaussians_image` and `make_100gaussians_image`,
-  `make_model_params`, `make_random_models_table`, `make_psf_model_image`, `ImageDepth`,
-  `make_random_cmap`, `segm.cmap` and `LombScargle`'s bootstrap draw from NumPy's `default_rng`, so
-  a noisy image and what is measured on it equal Python's to the digit. A program that uses them
-  prints other numbers than with 0.5.0, of the same distribution
-  ([Photutils' data sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
-- **`_` holds nothing, and reading it is an error.** A program that reads it, as `print(_)` in
-  `for _ in range(3):` or `_ += 1` do, no longer builds: write a name such as `value` in place of
-  `_`. In return each `_` may be given a value of any type, so `for _ in range(3):` and
-  `slope, _ = line` go together in one function. A value given to `_` is now dropped at once, not
-  at the end of the function
-  ([The name `_`](docs/reference/syntax.md#the-name-_),
-  [decision 0113](docs/decisions/0113-underscore-holds-nothing.md), roadmap 1.7.103).
 - **`special.eval_legendre` is 2.4 times as fast** up to degree 160 on [−1, 1], faster than SciPy's
   now, and closer to the true value near ±1. `hyp2f1` is 1.3 times faster, and `ellipk` and `ellipe`
   1.2 times. Last bits differ from 0.5.0's
@@ -1732,27 +1748,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `RadialProfile` and the curves of growth are 2.5 times as fast in a large image, with the same
   results: 300 profiles in a 2048 by 2048 image take 1.7 s, where they took 4.3 s
   ([Profiles](docs/reference/photutils-profiles.md), roadmap 4.7.58).
-- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and `f"{error}"` of
-  a `ValueError("no such mass")` write `no such mass`, where they wrote
-  `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
-  and `f"{error!r}"` as `ValueError('no such mass')`. A class of the program with a `message` prints
-  it alone, without its other fields, unless it defines `__str__`. An error that ends the program
-  is reported as `error: ValueError: no such mass`
-  ([reference](docs/reference/errors.md#what-an-error-prints), roadmap 4.2.18.27).
 - Faster: choosing elements of an array of text, `names[mask]`, `names[order]` or `names[1:3]`,
   `dropna` and `fillna` of one, and the columns of text of a frame that is filtered, sorted or
   joined. A million texts take 7 to 19 ms, where they took 55 to 170; a sort of a frame of a
   million rows with two columns of text takes 0.09 s, where it took 0.32
   ([Slices, masks and positions](docs/reference/text-arrays.md#slices-masks-and-positions),
   roadmap 3.24.6).
-- **A call follows `/` and `*` in a function's parameters**, as in Python. Naming a parameter that
-  stands before `/`, "`a` of `f` is passed by position only", or passing one that stands after `*`
-  without its name, "`b` of `f` is passed by name only", is now a compile error; both calls ran
-  before. So is a method that is stricter than its trait's, and a function used as a value that
-  needs an argument by name
-  ([reference](docs/reference/function-types.md#parameters-passed-only-by-position-or-only-by-name),
-  [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
-  1.9.2168).
 - **`@` of two `f32` or `f64` matrices is 4 to 22 times faster**, with the same bits as before: in
   cache blocks, in the widest vector registers of the processor it runs on, and on every core.
   Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
@@ -1799,10 +1800,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   is J2000, where it was `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat`, in an ecliptic or offset frame, are quantities, where they were plain numbers
   in every frame (roadmap 4.2.18.39).
-- Arguments that AstroPy and matplotlib keep in other places are given by name alone, so a value by
-  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
-  and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
-  them by place is told to name them (roadmap 4.2.19.28).
 - Faster on Linux: arithmetic, copies and image steps that make a new 2048 by 2048 or 4096 by 4096
   array each time. The memory of a freed array of 32 MiB or more whose size 1 MiB divides, 256 MiB
   at most, serves the next array of its size, where the system had to find and clear thousands of
