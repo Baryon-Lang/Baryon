@@ -155,6 +155,17 @@ def main() -> Raises[None, NonFiniteValueError | ValueError]:
     )
 }
 
+/// `TRFLSQFitter` and `DogBoxLSQFitter` find the same fit in every unit of the data, and the same
+/// share of it as its covariance: with the model's derivatives and with differences, with weights
+/// and with a bound, in two dimensions, and from an amplitude of 1 for data near 1e-17. `AstroPy`
+/// gives back the start for the small ones.
+#[test]
+fn fits_do_not_depend_on_the_data_s_unit() -> io::Result<()> {
+    let lines = include_str!("../fixtures/astrobaryon_fitting/units.txt");
+    let program = include_str!("../fixtures/astrobaryon_fitting/units.byn");
+    prints("astrobaryon-fitting-units", program, lines)
+}
+
 /// The fitting page's example, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_fitting_example_runs() -> io::Result<()> {

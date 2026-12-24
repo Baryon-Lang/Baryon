@@ -44,6 +44,16 @@ whose brightest pixel is at the edge of its box has its ordinary centroid as `ce
 where 3.1.1 and Baryon give that pixel and `centroid_quad_fallback` is true, and a background box
 filled from its neighbours takes in all that tie for the last place.
 
+## Very faint and very bright images
+
+An image in erg/s/cm² has values near 1e-17. Photutils 3.1.1 gives wrong answers there without a
+warning, and Photutils-Baryon the same answers as for the image in another unit:
+
+| Call | Photutils 3.1.1 near 1e-17 | Photutils-Baryon |
+| --- | --- | --- |
+| Fits: `PSFPhotometry` without `error=`, `fit_2dgaussian`, `fit_fwhm`, `centroid_1dg` and `centroid_2dg` | The starting values, reported as a success | The fit ([PSF photometry](photutils-psf-photometry.md)) |
+| The errors of a place from `PSFPhotometry` | 0 | The errors |
+| Places from `DAOStarFinder` | Up to 1.4 pixels off, since the rounding of a sum over its kernel is as large as the image | The places. A sum over the kernel that is rounding alone counts as 0, which can change the last digits for an ordinary image too ([Finding stars](photutils-detection.md)) |
 
 ## `photutils`
 
