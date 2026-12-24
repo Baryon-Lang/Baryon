@@ -2501,6 +2501,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The error for a value after a comparison and `or`, `x in [1, 2] or 5`, no longer tells to write
   `x in 5`, and for `x == 1 or y == 2 or 3` it writes the nearest question, `y == 3` (roadmap
   1.7.148).
+- A font size past 1e9 pixels raises `ValueError`; `Font.default(1e19).getbbox("Ag")` stopped the
+  program ([#3068](https://github.com/Baryon-Lang/Baryon/issues/3068), found by Claude, roadmap
+  1.9.2216).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
