@@ -10,7 +10,7 @@ error: generator expressions are not supported
   |
 7 |     total = max(x * x for x in items)
   |                 ^^^^^^^^^^^^^^^^^^^^
-  = note: only `sum`, `any` and `all` take one, as their first argument
+  = note: only `sum`, `any`, `all` and `next` take one, as their first argument
   = note: write a list comprehension instead: `[x * x for x in items]`
 
 error: generator expressions are not supported
@@ -18,7 +18,7 @@ error: generator expressions are not supported
   |
 8 |     pairs = (x for x in items)
   |             ^^^^^^^^^^^^^^^^^^
-  = note: only `sum`, `any` and `all` take one, as their first argument
+  = note: only `sum`, `any`, `all` and `next` take one, as their first argument
   = note: write a list comprehension instead: `[x for x in items]`
 
 error: assignment expressions `:=` are not supported
