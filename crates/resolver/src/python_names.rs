@@ -171,6 +171,17 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "plt" => "import it first: `import byplot as plt`",
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
+        "read_parquet" => "write `DataFrame.read_parquet(path)`",
+        "to_datetime" | "date_range" => {
+            "dates are not built yet: keep ISO dates as `str`, which sort by time, and take the \
+             month with `Array([day[:7] for day in days])`"
+        }
+        "to_numeric" => "read each text as a number: `Array([float(text) for text in texts])`",
+        "cut" | "qcut" => {
+            "not built yet: write a function that names the bin of one value, then \
+             `Array([bin(x) for x in a])`"
+        }
+        "get_dummies" => "write one column for each value: `df.assign(is_x=df[\"b\"] == \"x\")`",
         "frozenset" => {
             "use a `set`: a function that takes one cannot change it, unless its parameter is \
              `InOut[set[T]]`"

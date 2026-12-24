@@ -209,8 +209,8 @@ the two coordinates of a star, before and now, in milliseconds, the fastest over
 Two cases stay slower. A `groupby` by a float with another key, of which many pairs are different,
 takes 1.2 to 1.4 times as long: the rows are sorted by both keys once, as before, and then numbered,
 which the other reductions of several keys read and this one could do without. Tables of 1,000 to
-50,000 rows with many different pairs take 1.1 to 1.6 times as long, up to half a millisecond more,
-for the sample and the numbers.
+50,000 rows with many different pairs take 1.1 to 1.6 times as long, up to 0.8 ms more for a `merge`
+of 20,000, for the sample and the numbers.
 
 ### Columns that may hold `None` without a sort, 2026-12-24
 

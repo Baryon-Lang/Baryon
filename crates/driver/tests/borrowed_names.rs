@@ -90,37 +90,37 @@ fn array_attributes_and_methods_say_what_to_write() {
     let program = r"
 def main() -> None:
     a = Array([1.0, 2.0])
-    print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
+    print(a.dtype, a.ravel(), a.cov(a), a.size())
 ";
     assert_eq!(
         check_one(program),
         r"error: `Array[f64, 1]` has no attribute `dtype`
  --> main.byn:3:11
   |
-3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
   |           ^^^^^^^ not defined
   = note: the element type is part of the array's type, which the compiler knows: it is in the name `Array[f64, 1]`; `a.astype(f32)` converts
 
 error: `Array[f64, 1]` has no method `ravel` taking these arguments
  --> main.byn:3:20
   |
-3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
   |                    ^^^^^^^^^ not defined
   = note: write `a.reshape(a.size)`, a view of `a` as one row of numbers
 
-error: `Array[f64, 1]` has no method `idxmax` taking these arguments
+error: `Array[f64, 1]` has no method `cov` taking these arguments
  --> main.byn:3:31
   |
-3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
-  |                               ^^^^^^^^^^ not defined
-  = note: it is `a.argmax()`
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
+  |                               ^^^^^^^^ not defined
+  = note: it is in `stats`: `from stats import cov`, then `cov(a, b)`
 
-error: `Array[f64, 1]` has no method `idxmin` taking these arguments
- --> main.byn:3:43
+error: `Array[f64, 1]` has no method `size` taking these arguments
+ --> main.byn:3:41
   |
-3 |     print(a.dtype, a.ravel(), a.idxmax(), a.idxmin())
-  |                                           ^^^^^^^^^^ not defined
-  = note: it is `a.argmin()`"
+3 |     print(a.dtype, a.ravel(), a.cov(a), a.size())
+  |                                         ^^^^^^^^ not defined
+  = note: it is a value, not a method: `a.size`"
     );
 }
 
@@ -168,7 +168,7 @@ fn pandas_names_say_what_to_write() {
 def main() -> None:
     df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"])})
     print(df.loc[df["a"] > 1.0], df.iloc[0], df.index, df.dtypes)
-    print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
+    print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
 "#;
     assert_eq!(
         check_one(program),
@@ -200,25 +200,25 @@ error: `DataFrame[a: f64, b: str]` has no column `dtypes`
   |                                                        ^^^^^^^^^ not a column
   = note: each column's type is part of the frame's, which the compiler knows; `df.columns` lists the names
 
-error: a `DataFrame` has no method `nlargest` yet
+error: a `DataFrame` has no method `to_dict` yet
  --> main.byn:4:11
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
-  |           ^^^^^^^^^^^^^^^^^^^ not defined yet
-  = note: sort and take the first rows: `df.sort_values("a", ascending=False).head(3)`
+4 |     print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |           ^^^^^^^^^^^^ not defined yet
+  = note: read a column, `df["a"]`, or loop over the rows, `for row in df.itertuples():`, whose fields are the columns
 
 error: `str.extract` of an array of text is not built yet
- --> main.byn:4:32
+ --> main.byn:4:25
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
-  |                                ^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+4 |     print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
   = note: there are `lower`, `upper`, `title`, `capitalize`, `strip`, `lstrip`, `rstrip`, `replace`, `contains`, `startswith`, `endswith`, `len`, `count`, `find`, `get` and `split(...).str.get(i)`; for any other work, go through the elements: `Array([name[:3] for name in names])`
 
 error: `DataFrame` has no function `merge`
- --> main.byn:4:58
+ --> main.byn:4:51
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
-  |                                                          ^^^^^^^^^^^^^^^^^^^^^^^ not defined
+4 |     print(df.to_dict(), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |                                                   ^^^^^^^^^^^^^^^^^^^^^^^ not defined
   = note: it is a method: `left.merge(right, on="key")`"#
     );
 }
@@ -310,5 +310,161 @@ error: undefined name `read_csv`
 3 |     print(Series([1.0]), read_csv("x.csv"))
   |                          ^^^^^^^^ not defined in this scope
   = note: write `DataFrame.read_csv(path)`"#
+    );
+}
+
+/// What a pandas program does to a column first: dates, bins, the larger of two columns, a column
+/// mapped through a dict, and masks joined with `and`.
+#[test]
+fn pandas_columns_get_their_own_notes() {
+    let program = r#"
+def main() -> None:
+    df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
+    a = df["a"].copy()
+    df["d"] = to_datetime(df["b"])
+    print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+    print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: undefined name `to_datetime`
+ --> main.byn:4:15
+  |
+4 |     df["d"] = to_datetime(df["b"])
+  |               ^^^^^^^^^^^ not defined in this scope
+  = note: dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month with `Array([day[:7] for day in days])`
+
+error: undefined name `cut`
+ --> main.byn:5:11
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |           ^^^ not defined in this scope
+  = note: not built yet: write a function that names the bin of one value, then `Array([bin(x) for x in a])`
+
+error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
+ --> main.byn:4:8
+  |
+4 |     df["d"] = to_datetime(df["b"])
+  |        ^^^ not a column
+  = note: its columns are `a`, `b`, `n`
+  = note: a new column makes a new frame: `with_d = df.assign(d=...)`
+
+error: `Array` has no function `maximum`
+ --> main.byn:5:31
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |                               ^^^^^^^^^^^^^^^^^^^ not defined
+  = note: choose between them: `Array.where(a > b, a, b)`, or `a.clip(min=0.0)` for a number
+
+error: `Array[f64, 1]` has no method `cov` taking these arguments
+ --> main.byn:5:52
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |                                                    ^^^^^^^^ not defined
+  = note: it is in `stats`: `from stats import cov`, then `cov(a, b)`
+
+error: `Array[f64, 1]` has no method `where` taking these arguments
+ --> main.byn:5:62
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |                                                              ^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: write `Array.where(a > 1.0, a, 0.0)`: `a` where the mask is true, `0.0` elsewhere
+
+error: the method `map` is not built for an array of `str` yet
+ --> main.byn:6:11
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |           ^^^^^^^^^^^^^^^^^^^^^ an array of `str`
+  = note: go through the elements: `Array([codes[name] for name in names])` for a dict of numbers, and `Array([full[name].copy() for name in names])` for one of text
+
+error: `and` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:37
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                     ^^^^^^^^^^ not a `bool`
+  = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
+
+error: `and` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:52
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                    ^^^^^^^^ not a `bool`
+  = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
+
+error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
+ --> main.byn:6:37
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                     ^^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
+  = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`
+
+error: `or` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:66
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                                  ^^^^^^^^^^ not a `bool`
+  = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
+
+error: `or` needs `bool` operands, found `Array[bool, 1]`
+ --> main.byn:6:80
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                                                ^^^^^^^^ not a `bool`
+  = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
+
+error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
+ --> main.byn:6:66
+  |
+6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |                                                                  ^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
+  = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`"#
+    );
+}
+
+/// The methods of a grouping and of a whole frame that are not built.
+#[test]
+fn pandas_groups_get_their_own_notes() {
+    let program = r#"
+def main() -> None:
+    df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
+    print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
+    print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `apply` of the groups of a `DataFrame` is not built yet
+ --> main.byn:3:27
+  |
+3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
+  |                           ^^^^^ not a reduction
+  = note: loop over the groups, `for key, rows in df.groupby("b"):`, with `rows` a frame of one group; a sum or a mean of a column needs no loop: `df.groupby("b")["a"].sum()`
+
+error: `rolling` of the groups of a `DataFrame` is not built yet
+ --> main.byn:3:60
+  |
+3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
+  |                                                            ^^^^^^^ not a reduction
+  = note: not built for groups yet: loop over them, `for key, rows in df.groupby("b"):`, and work on a column of each, `rows["a"].quantile(0.9)`
+
+error: a reduction of `agg` is written as a string literal
+ --> main.byn:4:37
+  |
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+  |                                     ^^^^^^^^^^^^^^^ not a string literal
+  = note: for several, name each column of the result: `df.groupby("b").agg(low=("a", "min"), high=("a", "max"))`
+
+error: a `DataFrame` has no method `isna` yet
+ --> main.byn:4:56
+  |
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+  |                                                        ^^^^^^^^^ not defined yet
+  = note: `df.count()` gives how many values each column has; to ask one column, write `isnan(df["a"])`, after `from math import isnan`, for floats, or `df["a"].isna()` for a column that may hold `None`
+
+error: a `DataFrame` has no method `sample` yet
+ --> main.byn:4:67
+  |
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+  |                                                                   ^^^^^^^^^^^^ not defined yet
+  = note: take rows by their numbers, drawn with `random`: `df.take([4, 0, 2])`"#
     );
 }

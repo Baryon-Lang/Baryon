@@ -494,6 +494,71 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **Cost:** for `n` rows, what [`drop_duplicates`](#rows-that-repeat) costs for the columns
   counted by, then one pass and a sort of the distinct values by count.
 
+## pandas's short forms
+
+Forms that pandas programs use for what a sort, a count or a stack does ([roadmap](../../ROADMAP.md)
+3.13.47):
+
+```python
+class Sale(Struct):
+    shop: str
+    sold: int
+    price: f64
+
+
+def main() -> None:
+    days = [
+        DataFrame([Sale("north", 3, 2.5), Sale("south", 9, 1.0)]),
+        DataFrame([Sale("north", 5, 2.0), Sale("east", 9, 1.5)]),
+    ]
+    sales = concat(days, ignore_index=True)
+    print(sales.nlargest(2, "sold"))
+    print(sales.nsmallest(1, ["price", "sold"]))
+    print(sales.duplicated("shop"))
+    print(sales["shop"].value_counts())
+    print(sales.groupby("shop").size().reset_index(name="days"))
+    print(sales["sold"].idxmax(), sales["sold"].corr(sales["price"]))
+    print((sales["price"] > 1.0).mean())
+```
+
+```text
+    shop  sold  price
+0  south     9    1.0
+1   east     9    1.5
+    shop  sold  price
+0  south     9    1.0
+[False False  True False]
+    shop  count
+0  north      2
+1  south      1
+2   east      1
+    shop  days
+0   east     1
+1  north     2
+2  south     1
+1 -0.9467292624062575
+0.75
+```
+
+| Form | Gives |
+| --- | --- |
+| `df.nlargest(n, "a")`, `df.nsmallest(n, "a")` | The `n` rows with the largest or smallest values of a column of numbers, in order; for a list of columns, those that follow break ties. Rows with equal values keep their order, and rows whose value is missing come last |
+| `df.duplicated()`, `df.duplicated("a", keep="last")` | A mask: whether each row is one that [`drop_duplicates`](#rows-that-repeat) with the same arguments leaves out |
+| `df["a"].value_counts()`, `df.a.value_counts()` | The frame [`df.value_counts("a")`](#counting-values) gives, with the same arguments |
+| `df.reset_index(drop=True)` | A copy of the frame, whose rows are numbered from 0 already |
+| `df.groupby("k").size().reset_index(name="n")` | The grouping's own frame, with its last column named `n`; without `name=` it changes nothing, since the keys are columns already |
+| `a.idxmax()`, `a.idxmin()` | The row of the first largest or smallest value of a column, missing values passed over, as `argmax` and `argmin` of a column do. Panics on a column with no value |
+| `a.corr(b)` | Pearson's correlation of two columns, from the rows where both have a value |
+| `(a > 1.0).mean()` | The share of the rows where a mask is true |
+| `concat(frames)` | The rows of every frame of a list the program made; see [Stacking frames](#stacking-frames) |
+
+- **Differences from pandas:** the rows of `nlargest` are numbered anew. With a list of columns,
+  pandas can give fewer than `n` rows when a value is missing, and here there are `n` while the
+  frame has them. `keep=` of `nlargest`, `method=` of `corr`, and `reset_index()` that would make a
+  column of row numbers are not built.
+- **Cost:** `nlargest` and `nsmallest` sort the columns compared, then copy the `n` rows. `corr`
+  takes two passes, and `idxmax` one.
+
 ## Describing columns
 
 `df.describe()` gives a new frame of eight rows that sums up every column of numbers: how
@@ -550,7 +615,7 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
 
 `concat([first, second])` gives a new frame with the rows of `first`, then those of
 `second`. `concat` is a built-in name, as `DataFrame` is, and takes any number of frames,
-written out in a list.
+written out in a list, or a list the program made: `concat([read(path) for path in paths])`.
 
 ```python
 week = concat([monday, tuesday])
@@ -570,8 +635,11 @@ This prints `True`.
   row index to keep. `ignore_index=` and `axis=0` may be written, and change nothing.
 - **pandas's `keys=` is not built.** To say which frame a row came from, give each frame a column
   that says so first, with `assign`.
-- **Cost:** each frame after the first copies the rows stacked so far, so stack many
-  frames with care. One frame alone is copied once.
+- **A list the program made** is read too, and panics when it holds no frame, where pandas raises
+  `ValueError`. It takes no `join=` or `axis=1`, and a column of times or positions in it is a
+  compile error.
+- **Cost:** of frames written out, each after the first copies the rows stacked so far. Of a list
+  the program made, every row is copied once, however many frames there are.
 
 ### Stacking frames with other columns
 

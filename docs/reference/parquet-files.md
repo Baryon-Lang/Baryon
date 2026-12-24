@@ -238,8 +238,8 @@ about a tenth of that time.
   Python objects and a timestamp as `datetime64`. Here they are the days, the count and the
   float that [Reading a file](#reading-a-file) describes, until Baryon has types for them.
 - **No keywords yet.** `columns=`, `engine=`, `filters=` and the rest of `read_parquet`, and
-  `compression=`, `index=` and the rest of `to_parquet`, are compile errors that name the
-  keyword, never ignored.
+  `compression=` and the rest of `to_parquet`, are compile errors that name the keyword, never
+  ignored. `index=False` may be written, and changes nothing.
 - **No index.** A file pandas wrote with a named index holds it as one more column, which a
   field of that name reads like any other. A frame has no index here
   ([decision 0045](../decisions/0045-dataframe.md)), so `to_parquet` writes none, and the

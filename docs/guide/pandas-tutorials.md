@@ -126,7 +126,7 @@ Plots are drawn with [`byplot`](../reference/plotting.md), which has matplotlib'
 | `titanic[["Sex", "Age"]].groupby("Sex").mean()` | `titanic[["Sex", "Age"]].groupby("Sex").mean()` | The key stays a column |
 | `titanic.groupby("Sex").mean(numeric_only=True)` | `titanic.groupby("Sex").mean(numeric_only=True)` | |
 | `titanic.groupby(["Sex", "Pclass"])["Fare"].mean()` | `titanic.groupby(["Sex", "Pclass"])["Fare"].mean()` | |
-| `titanic["Pclass"].value_counts()` | `titanic.value_counts("Pclass")` | A method of the frame |
+| `titanic["Pclass"].value_counts()` | `titanic["Pclass"].value_counts()` | The result is a frame |
 | `titanic.groupby("Pclass")["Pclass"].count()` | `titanic.groupby("Pclass").size()` | |
 
 ## How to reshape the layout of tables

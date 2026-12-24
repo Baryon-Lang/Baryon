@@ -17,7 +17,7 @@ use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The call `node` of `drop_duplicates` or `value_counts` on a frame of type `base`, with
-    /// `callee` the method's name: the frame's own type, or the frame of counts, after
+    /// `callee` the method's name: the frame's own type, the mask of `duplicated`, or the frame of counts, after
     /// checking the columns `subset` names. `None`, with nothing checked, for any other
     /// method.
     pub(super) fn distinct_method(
@@ -28,7 +28,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let counting = callee == "value_counts";
-        if callee != "drop_duplicates" && !counting {
+        if !matches!(callee, "drop_duplicates" | "duplicated") && !counting {
             return None;
         }
         let Some((subset, options)) = self.distinct_arguments(callee, arguments) else {
@@ -39,6 +39,12 @@ impl<'db> Body<'db> {
                      `normalize=`, `sort=`, `ascending=` and `dropna=`",
                     "for example `df.value_counts(\"symbol\")` or \
                      `df.value_counts([\"symbol\", \"day\"], normalize=True)`",
+                )
+            } else if callee == "duplicated" {
+                (
+                    "`duplicated` takes `subset=`, the columns to compare, and `keep=`",
+                    "for example `df.duplicated()`, or `df.duplicated(\"symbol\")` to compare one \
+                     column: `True` for each row that repeats one before it",
                 )
             } else {
                 (
@@ -81,9 +87,45 @@ impl<'db> Body<'db> {
         complete &= self.distinct_columns(at, (callee, base), names);
         Some(match (complete, counting) {
             (false, _) => self.lowerer.unknown(),
+            (true, false) if callee == "duplicated" => {
+                let element = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+                Type::new(self.db, TypeKind::Array { element, rank: 1 })
+            }
             (true, false) => base,
             (true, true) => self.counts_frame(at, base, names, options == Some(true)),
         })
+    }
+
+    /// The type of the call `node` of `value_counts` with `arguments` on the column `name` of a
+    /// frame of type `base`, which takes the options of the frame's and no `subset`.
+    pub(super) fn counted_column(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        name: String,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        match self.distinct_arguments("value_counts", arguments) {
+            Some((None, Some(normalize))) => {
+                let names = [name];
+                if self.distinct_columns(node, ("value_counts", base), Some(&names)) {
+                    self.counts_frame(node, base, Some(&names), normalize)
+                } else {
+                    self.lowerer.unknown()
+                }
+            }
+            Some((None, None)) => self.lowerer.unknown(),
+            _ => {
+                self.untyped(arguments);
+                self.lowerer.error(
+                    node,
+                    "`value_counts` of a column takes `normalize=`, `sort=`, `ascending=` and \
+                     `dropna=`",
+                    "wrong arguments",
+                    None,
+                )
+            }
+        }
     }
 
     /// The type `value_counts` gives for a frame of type `base` counted by the columns

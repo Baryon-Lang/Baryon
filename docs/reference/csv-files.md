@@ -153,6 +153,7 @@ Both functions take the path first. These keywords are built so far:
 | `na_rep=` | `to_csv` | The text written for a missing value: a `str` | `""` |
 | `header=` | `to_csv` | Whether the header row is written: a `bool` | `True` |
 | `columns=` | `to_csv` | The columns to write, in this order: a list of names, written out | every column |
+| `index=False` | `to_csv` | Nothing: a frame has no index to write. `index=True` is a compile error | `False` |
 
 ```python
 def main() -> Raises[None, OSError | ValueError]:
@@ -297,10 +298,10 @@ took 2.5 s, where pandas took 2.0 s.
   error.
 - **Some keywords only**, listed under [Keywords](#keywords). `header=` and `names=` of
   `read_csv`, `usecols=` and the rest are compile errors that name the keyword, never
-  ignored. The same holds for `to_csv`: `index=`, `float_format=` and the rest.
+  ignored. The same holds for `to_csv`: `float_format=` and the rest.
 - **`to_csv` writes no index column.** pandas writes its row index as a first column unless
   `index=False` is given. A frame has no index here, so the file is the one pandas writes
-  with `index=False`.
+  with `index=False`, which may be written here too.
 - **`to_csv` needs a path.** In pandas, `df.to_csv()` with no path gives the text back.
 
 ## Not built yet

@@ -221,6 +221,13 @@ class Axes(Struct):
         keeps its place, so two sets of bars line up."""
         self.bar(self._places(x), height, width, color, label, alpha)
 
+    def bar(
+        self: InOut[Self], x: Array[str, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`bar` over the names in a column of text, as `bar` of a list of names draws them."""
+        self.bar([name.copy() for name in x], height, width, color, label, alpha)
+
     def hist(
         self: InOut[Self], x: Array[f64, 1], bins: int = 10, color: str = "", label: str = "",
         density: bool = False, alpha: f64 = 1.0,

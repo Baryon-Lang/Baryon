@@ -22,7 +22,8 @@ fn check_one(text: &str) -> String {
 }
 
 /// `concat` gives a frame of the type of its first frame, and reads frames borrowed from
-/// the caller without moving them. It reports frames not written out in a list, pandas's
+/// the caller without moving them. It reports frames outside a list, a list the program
+/// made with `axis=1`, pandas's
 /// other arguments, an empty list, a value that is no frame, and a frame whose columns are
 /// in another order or of another type than the first frame's.
 #[test]
@@ -38,7 +39,7 @@ def stacking(first: DataFrame[Trade], second: DataFrame[Trade], several: list[Da
     whole = DataFrame({"price": Array([1]), "volume": Array([2])})
     a = concat(first, second)
     b = concat([first, second], axis=1)
-    c = concat(several)
+    c = concat(several, axis=1)
     d = concat([])
     e = concat([first, 3])
     f = concat([first, swapped])
@@ -47,7 +48,7 @@ def stacking(first: DataFrame[Trade], second: DataFrame[Trade], several: list[Da
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `concat` takes the frames to stack, written out in a list
+        r#"error: `concat` takes a list of frames to stack, written out for `join=` or `axis=`
  --> main.byn:9:9
   |
 9 |     a = concat(first, second)
@@ -61,11 +62,11 @@ error: two of the frames have a column named `price`
    |                        ^^^^^^ one name for two columns
    = note: rename one first, with `rename(columns={...})`, or leave it out with `drop(columns=...)`
 
-error: `concat` takes the frames to stack, written out in a list
+error: `concat` takes a list of frames to stack, written out for `join=` or `axis=`
   --> main.byn:11:9
    |
-11 |     c = concat(several)
-   |         ^^^^^^^^^^^^^^^ wrong arguments
+11 |     c = concat(several, axis=1)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `concat([january, february])`, with `join="outer"` or `join="inner"` for frames of other columns, or `axis=1` to put them side by side
 
 error: `concat` needs at least one frame to stack
@@ -155,14 +156,14 @@ error: the frames have no column in common
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no columns
    = note: `join="outer"` keeps every column
 
-error: `concat` takes the frames to stack, written out in a list
+error: `concat` takes a list of frames to stack, written out for `join=` or `axis=`
   --> main.byn:20:9
    |
 20 |     d = concat([trades, trades], join=how)
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `concat([january, february])`, with `join="outer"` or `join="inner"` for frames of other columns, or `axis=1` to put them side by side
 
-error: `concat` takes the frames to stack, written out in a list
+error: `concat` takes a list of frames to stack, written out for `join=` or `axis=`
   --> main.byn:21:9
    |
 21 |     e = concat([trades, trades], keys=["a", "b"])

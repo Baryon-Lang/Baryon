@@ -33,9 +33,6 @@ impl<'db> Builder<'db> {
     /// The call `node` of `sort_values` on the frame `frame`, into `place`. The checker has
     /// made sure of the columns named and of `ascending`.
     pub(crate) fn frame_sort(&mut self, place: Place, frame: NodeId, node: NodeId) {
-        let Some(columns) = self.frame_columns(frame) else {
-            return self.unsupported(node, "this sort");
-        };
         let written: Vec<NodeId> = self
             .tree
             .child(node, Role::Arguments)
@@ -73,50 +70,82 @@ impl<'db> Builder<'db> {
                 self.held(self.boolean_type(), operand, direction)
             })
             .collect();
-        let rising = Operand::Constant(Constant {
-            ty: self.boolean_type(),
-            value: ConstantValue::Bool(true),
-        });
-        let rising = self.held(self.boolean_type(), rising, node);
         let source = self.borrow(frame);
-        let count = self.counted_rows(frame, &source, node);
-        let positions = Type::new(
-            self.db,
-            TypeKind::Array {
-                element: self.int_type(),
-                rank: 1,
-            },
-        );
-        let start = vec![Place::from(count)];
-        let Some(mut order) = self.frame_call("row_positions", Vec::new(), start, positions, node)
-        else {
+        let by = (keys.as_slice(), directions.as_slice(), first);
+        let Some(order) = self.sorted_rows((frame, &source), by, node) else {
             return;
         };
+        self.each_column(place, frame, &source, ("taken", &Place::from(order)), node);
+    }
+
+    /// The rows of the frame `frame`, borrowed at `source`, in the order of the columns `keys`,
+    /// each a name written in the program, in the directions of the same places, the one direction
+    /// given or rising for none, and with missing values first when `first`. The positions are
+    /// dropped when the statement of `node` ends. `None` after a report.
+    fn sorted_rows(
+        &mut self,
+        (frame, source): (NodeId, &Place),
+        (keys, directions, first): (&[NodeId], &[Local], bool),
+        node: NodeId,
+    ) -> Option<Local> {
+        let columns = self.frame_columns(frame)?;
+        let rising = self.held_flag(true, node);
+        let count = self.counted_rows(frame, source, node);
+        let positions = self.positions_type();
+        let start = vec![Place::from(count)];
+        let mut order = self.frame_call("row_positions", Vec::new(), start, positions, node)?;
         self.drop_later(order);
         for (index, &key) in keys.iter().enumerate().rev() {
-            let name = self.text_of(key);
-            let name = name.get(1..name.len().saturating_sub(1)).unwrap_or(name);
-            let found = (0_u32..)
-                .zip(columns)
-                .find(|(_, column)| column.name == name);
-            let Some((position, column)) = found else {
-                return self.unsupported(key, "this column to sort by");
+            let Some((position, column)) = self.named_column(columns, key) else {
+                self.unsupported(key, "this column to sort by");
+                return None;
             };
             // One direction is for every column; a list gives one for each.
-            let direction = match directions.as_slice() {
+            let direction = match directions {
                 [] => rising,
                 [one] => *one,
                 several => several.get(index).copied().unwrap_or(rising),
             };
             let values = source.clone().project(Projection::Field(position));
-            let Some(next) =
-                self.ordered_by(values, column.element, (order, direction, first), key)
-            else {
-                return;
-            };
-            order = next;
+            order = self.ordered_by(values, column.element, (order, direction, first), key)?;
         }
-        self.each_column(place, frame, &source, ("taken", &Place::from(order)), node);
+        Some(order)
+    }
+
+    /// The call `node` of `nlargest`, when `largest`, or `nsmallest` on the frame `frame`, into
+    /// `place`: the first rows of that sort. Cost: that of `sort_values`, and a copy of the rows
+    /// given.
+    pub(crate) fn extreme_rows(
+        &mut self,
+        place: Place,
+        (frame, largest): (NodeId, bool),
+        node: NodeId,
+    ) {
+        let (positional, _) = self.call_arguments(node);
+        let given = |builder: &Self, at: usize, name: &str| {
+            let written = positional.get(at).copied();
+            written.or_else(|| builder.keyword_of(node, name))
+        };
+        let (Some(count), Some(by)) = (given(self, 0, "n"), given(self, 1, "columns")) else {
+            return self.unsupported(node, "this method of a `DataFrame`");
+        };
+        let int = self.int_type();
+        let count = self.operand_as(count, int);
+        let count = Place::from(self.held(int, count, node));
+        let direction = self.held_flag(!largest, node);
+        let source = self.borrow(frame);
+        let keys = self.listed(by);
+        let sorted = self.sorted_rows((frame, &source), (&keys, &[direction], false), node);
+        let Some(order) = sorted else {
+            return;
+        };
+        let positions = self.positions_type();
+        let read = vec![Place::from(order), count];
+        let Some(rows) = self.frame_call("leading_rows", Vec::new(), read, positions, node) else {
+            return;
+        };
+        self.drop_later(rows);
+        self.each_column(place, frame, &source, ("taken", &Place::from(rows)), node);
     }
 
     /// The row positions `by.0` put in the order of the column stored at `values`, whose

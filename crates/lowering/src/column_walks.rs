@@ -8,6 +8,7 @@
 //! and the results put back into the frame's order.
 
 use crate::builder::Builder;
+use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Primitive, Type, TypeKind};
@@ -49,6 +50,12 @@ impl<'db> Builder<'db> {
         };
         match method {
             "between" => return self.between(array, element, node),
+            "mean" => {
+                let source = self.borrow(array);
+                return self.frame_call("share_true", Vec::new(), vec![source], returns, node);
+            }
+            "idxmax" | "argmax" => return self.extreme_place(array, true, node),
+            "idxmin" | "argmin" => return self.extreme_place(array, false, node),
             "abs" | "tolist" | "to_list" => {
                 let source = self.borrow(array);
                 let (function, types) = match (method, element.kind(self.db)) {
@@ -69,6 +76,11 @@ impl<'db> Builder<'db> {
         } else {
             self.floats_of(array, node)?
         };
+        if method == "corr" {
+            let other = self.walk_given(node, 0, "other")?;
+            let read = vec![values, self.floats_of(other, node)?];
+            return self.frame_call("together", Vec::new(), read, returns, node);
+        }
         if matches!(method, "median" | "quantile") {
             let mut read = vec![values];
             let mut function = "median_there";
@@ -96,6 +108,34 @@ impl<'db> Builder<'db> {
             return self.ranked((values, through), (order, starts), node);
         }
         self.walked_rows(method, (values, through), starts, node)
+    }
+
+    /// The row of the largest value of `array`, or of the smallest when not `largest`, the call
+    /// `node`, among those that are there.
+    fn extreme_place(&mut self, array: NodeId, largest: bool, node: NodeId) -> Option<Local> {
+        let source = self.borrow(array);
+        let (values, element, bits) = match self.optional_array_element(array) {
+            Some(element) => (
+                source.clone().project(Projection::Field(VALUES)),
+                element,
+                Some(source.project(Projection::Field(VALIDITY))),
+            ),
+            None => (source, self.element(self.ty(array)), None),
+        };
+        let positions = self.positions_type();
+        let count = self.temporary(self.int_type(), node);
+        self.assign(Place::from(count), Rvalue::Length(values.clone(), 0), node);
+        let read = vec![Place::from(count)];
+        let mut rows = self.frame_call("row_positions", Vec::new(), read, positions, node)?;
+        self.drop_later(rows);
+        if let Some(bits) = bits {
+            let read = vec![bits, Place::from(rows)];
+            rows = self.frame_call("present_rows", Vec::new(), read, positions, node)?;
+            self.drop_later(rows);
+        }
+        let largest = Place::from(self.held_flag(largest, node));
+        let read = vec![values, Place::from(rows), largest];
+        self.frame_call("extreme_row", vec![element], read, self.int_type(), node)
     }
 
     /// The result of the walk `method`, the call `node`, of the column `values` of `element`s whose

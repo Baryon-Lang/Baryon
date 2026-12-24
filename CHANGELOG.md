@@ -31,6 +31,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `df.groupby("key")["a"].transform("sum")`, `cumsum`, `shift`, `rank` and the rest, and
   `df.groupby("key").cumcount()`, give a column for `df.assign`
   ([Windows, ranks and steps of a column](docs/reference/column-methods.md), roadmap 3.13.46).
+- pandas's short forms: `df.nlargest(3, "price")` and `nsmallest`, `df.duplicated("symbol")`,
+  `df["symbol"].value_counts()`, `reset_index(drop=True)` and `reset_index(name="n")` after a
+  grouping, `a.idxmax()`, `a.idxmin()`, `a.corr(b)`, `(a > 1.0).mean()`, `a.clip(lower=0.0)`,
+  `to_csv(path, index=False)`, `ax.bar` with a column of names, and `concat` of a list the program
+  made, `concat([read(path) for path in paths])`
+  ([pandas's short forms](docs/reference/dataframe-operations.md#pandass-short-forms), roadmap
+  3.13.47).
+- About 35 more pandas and NumPy names say what to write here when a program uses them, among them
+  `to_datetime`, `cut`, `map` with a dict, `maximum`, `groupby(...).apply`, and masks joined with
+  `and` in place of `&` (roadmap 3.13.47).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

@@ -81,7 +81,7 @@ def main() -> None:
     print(Array([1, 2]).replace({1: 2}))
     print(Array([1, 2]).str.lower())
     print(a.str.split(",", expand=True).str.get(0))
-    print(a.str.len().idxmax())
+    print(a.str.len().describe())
 "#;
     assert_eq!(
         check_one(program),
@@ -156,12 +156,12 @@ error: `split` of an array of text takes the text to split at, or nothing
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `names.str.split(",").str.get(0)`
 
-error: `Array[i64, 1]` has no method `idxmax` taking these arguments
+error: `Array[i64, 1]` has no method `describe` taking these arguments
   --> main.byn:13:11
    |
-13 |     print(a.str.len().idxmax())
-   |           ^^^^^^^^^^^^^^^^^^^^ not defined
-   = note: it is `a.argmax()`"#
+13 |     print(a.str.len().describe())
+   |           ^^^^^^^^^^^^^^^^^^^^^^ not defined
+   = note: describe the frame: `df.describe()`"#
     );
 }
 

@@ -110,7 +110,7 @@ def main() -> Raises[None, OSError | ValueError]:
     print(titanic.groupby("Sex").mean(numeric_only=True))
     print(titanic.groupby("Sex")["Age"].mean())
     print(titanic.groupby(["Sex", "Pclass"])["Fare"].mean())
-    print(titanic.value_counts("Pclass"))
+    print(titanic["Pclass"].value_counts())
     print(titanic.groupby("Pclass").size())
 
     # How to reshape the layout of tables

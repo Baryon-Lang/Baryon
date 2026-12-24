@@ -1,0 +1,99 @@
+"""pandas's short forms on a `DataFrame` and its columns (roadmap 3.13.47), written in Baryon:
+`df.nlargest(...)`, `df.duplicated()`, `a.idxmax()`, `a.corr(b)` and the mean of a mask.
+
+The compiler calls these functions; a program cannot import this file. A column that may hold
+`None` comes as floats with NaN where nothing is there, or as its values and the rows that hold one.
+"""
+
+from math import nan, sqrt
+
+
+def leading_rows(order: Array[i64, 1], count: int) -> Array[i64, 1]:
+    """The first `count` of the rows `order`, or all of them when there are fewer, and none for a
+    negative count, as pandas's `nlargest` gives."""
+    return order[: max(0, min(count, len(order)))].copy()
+
+
+def other_rows(count: int, rows: Array[i64, 1]) -> Array[bool, 1]:
+    """A mask of `count` rows that is `False` at the positions `rows` and `True` elsewhere."""
+    mask = Array.fill(count, True)
+    for row in rows:
+        mask[row] = False
+    return mask
+
+
+def share_true(mask: Array[bool, 1]) -> f64:
+    """`mask.mean()`: the part of `mask` that is `True`, NaN for no elements."""
+    return f64(mask.sum()) / f64(len(mask)) if len(mask) > 0 else nan
+
+
+def extreme_row[T: Number](values: Array[T, 1], rows: Array[i64, 1], largest: bool) -> int:
+    """`a.idxmax()`, or `a.idxmin()` when not `largest`: the first of `rows`, those that hold a
+    value, with the largest one, NaN left out. Panics when there is none, where pandas raises
+    `ValueError`."""
+    found = -1
+    for row in rows:
+        value = values[row]
+        if value != value:
+            continue
+        if found < 0 or (value > values[found] if largest else value < values[found]):
+            found = row
+    assert found >= 0, "there is no value to find the row of: every one is missing"
+    return found
+
+
+def together(left: Array[f64, 1], right: Array[f64, 1]) -> f64:
+    """`a.corr(b)`: Pearson's correlation of two columns, from the rows where both have a value.
+    NaN for fewer than two such rows, when a column's values are all equal, and when one is
+    infinite. Cost: two passes."""
+    assert len(left) == len(right), "`corr` needs two columns of the same length"
+    count = 0
+    first = 0.0
+    second = 0.0
+    for at in range(len(left)):
+        if left[at] == left[at] and right[at] == right[at]:
+            count += 1
+            first += (left[at] - first) / f64(count)
+            second += (right[at] - second) / f64(count)
+    across = 0.0
+    along = 0.0
+    beside = 0.0
+    for at in range(len(left)):
+        if left[at] == left[at] and right[at] == right[at]:
+            across += (left[at] - first) * (left[at] - first)
+            along += (right[at] - second) * (right[at] - second)
+            beside += (left[at] - first) * (right[at] - second)
+    if count < 2 or across == 0.0 or along == 0.0:
+        return nan
+    result = beside / sqrt(across * along)
+    # `min` and `max` would turn the NaN of an infinity into 1.
+    if result > 1.0:
+        return 1.0
+    if result < -1.0:
+        return -1.0
+    return result
+
+
+def stacked_lengths(lengths: Array[i64, 1]) -> int:
+    """The rows of all the frames of a `concat`, each of which has as many as `lengths` says. Panics
+    on no frames, with the words of pandas's `ValueError`."""
+    assert len(lengths) > 0, "No objects to concatenate"
+    return lengths.sum()
+
+
+def text_offsets(sizes: Array[i64, 1]) -> Array[i64, 1]:
+    """Where each text of `sizes` bytes starts when they lie end to end, and after the last, where
+    it ends."""
+    offsets = Array.zeros(len(sizes) + 1, dtype=i64)
+    for at in range(len(sizes)):
+        offsets[at + 1] = offsets[at] + sizes[at]
+    return offsets
+
+
+def packed_marks(marks: Array[i64, 1]) -> Array[u8, 1]:
+    """The validity bitmap of a column whose value is there in the rows where `marks` is 1 and not
+    where it is 0."""
+    bits = Array.zeros((len(marks) + 7) // 8, dtype=u8)
+    for at in range(len(marks)):
+        bits[at // 8] |= u8(marks[at]) << u8(at % 8)
+    return bits
