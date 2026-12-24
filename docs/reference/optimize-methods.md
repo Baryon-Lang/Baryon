@@ -58,8 +58,8 @@ saves building the matrix. With neither, it takes differences of the gradient.
 
 BFGS gives a `BfgsResult` and the others a `GradientResult`, with SciPy's fields: `x`, `fun`, `jac`,
 `success`, `status`, `message`, `nit`, `nfev` and `njev`, then `hess_inv` for BFGS and `nhev` for
-the others. A search that fails says so there and never raises, so look at `success`. `gtol` ends BFGS
-and CG and `xtol` ends Newton-CG; `tol` sets either.
+the others. A search that fails says so there and never raises, so look at `success`. `gtol` ends
+BFGS and CG and `xtol` ends Newton-CG; `tol` sets either.
 
 `rosen`, `rosen_der`, `rosen_hess` and `rosen_hess_prod` are Rosenbrock's function, the usual test
 of a method, with its derivatives.
@@ -77,8 +77,8 @@ variable a bracket is safer: [`brentq`](optimize.md).
 ## Assignment
 
 `linear_sum_assignment(cost)` pairs each row with a column of its own so that the sum of
-`cost[i, j]` is least, or greatest with `maximize=True`, and returns the rows and their columns. A matrix need
-not be square. An infinite cost forbids a pair. The time grows as the cube of the size.
+`cost[i, j]` is least, or greatest with `maximize=True`, and returns the rows and their columns. A
+matrix need not be square. An infinite cost forbids a pair. The time grows as the cube of the size.
 
 ## Accuracy
 
@@ -93,8 +93,9 @@ that cost the same you get SciPy's.
 - `method` is a literal in the call, not a variable. `callback`, `disp`, `return_all`, `jac=True`
   and the names of difference schemes, such as `jac="3-point"`, are not built.
 - With `bounds` write `method="L-BFGS-B"`; SciPy chooses it for you.
-- `nfev` counts the calls Baryon makes. SciPy's `root` adds two that look at the function's shape,
-  and its Newton-CG without a Hessian counts a gradient it already has again.
+- `nfev` and `njev` count the calls Baryon makes. SciPy's `root` adds two that look at the
+  function's shape, and its Newton-CG without a Hessian asks again for a gradient it already has, so
+  its `njev` is larger.
 - `root` has the method `"hybr"` alone, without `band` and `diag`; for more equations than
   variables take [`least_squares`](optimize.md#least-squares).
 - Not built: the methods Powell, TNC, COBYLA, SLSQP and the trust regions.
