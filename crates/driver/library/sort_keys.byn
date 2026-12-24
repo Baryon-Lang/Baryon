@@ -51,8 +51,9 @@ def _piece(text: str, start: int) -> int:
 
 
 @builtin
-def _alike(first: str, second: str, most: int) -> int:
-    """How many bytes `first` and `second` begin with that are the same, `most` at most."""
+def _alike(first: str, second: str, start: int, most: int) -> int:
+    """How many bytes `first` and `second` begin with that are the same, `most` at most, when the
+    first `start` are known to be."""
     ...
 
 
@@ -118,18 +119,19 @@ def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i
     if len(start) <= 4096:
         return _merged_texts(keys, start, reverse)
     order = start.copy()
-    # The parts of `order` still to be sorted.
-    parts = [(0, len(order))]
+    # The parts of `order` still to be sorted, each with how many bytes its texts are known to
+    # begin with alike, and the most texts worth sorting by comparing them.
+    parts = [(0, len(order), 0, 4096)]
     while len(parts) > 0:
-        low, high = parts.pop()
-        if high - low <= 4096:
+        low, high, known, few = parts.pop()
+        if high - low <= few:
             order[low:high] = _merged_texts(keys, order[low:high], reverse)
             continue
         first = order[low]
         # A character is at most four bytes.
-        common = _alike(keys[first], keys[first], 4 * len(keys[first]))
+        common = _alike(keys[first], keys[first], known, 4 * len(keys[first]))
         for at in range(low + 1, high):
-            common = _alike(keys[first], keys[order[at]], common)
+            common = _alike(keys[first], keys[order[at]], known, common)
         # Only this part's, so a part costs what it holds however many texts there are.
         part = order[low:high].copy()
         pieces = Array.zeros(len(part), i64)
@@ -141,7 +143,11 @@ def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i
             order[low + at] = part[turn[at]]
             if at + 1 == len(part) or pieces[turn[at + 1]] != pieces[turn[at]]:
                 if at > begin and pieces[turn[at]] & 7 == 7:
-                    parts.append((low + begin, low + at + 1))
+                    # Texts that begin alike for different lengths, "a", "aa" and so on, would lose
+                    # a few texts for each six bytes, so a part that is most of this one is
+                    # sorted by comparing it.
+                    few = 4096 if 4 * (at + 1 - begin) <= 3 * len(part) else len(part)
+                    parts.append((low + begin, low + at + 1, common + 6, few))
                 begin = at + 1
     return order
 

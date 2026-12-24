@@ -77,7 +77,8 @@ pub unsafe extern "C" fn baryon_rt_sort_keys_piece(text: *const SortedText, star
     (six << 3 | rest.len().min(PIECE + 1) as u64).cast_signed()
 }
 
-/// How many bytes `first` and `second` begin with that are the same, `most` at most.
+/// How many bytes `first` and `second` begin with that are the same, `most` at most, when the first
+/// `start` are known to be.
 ///
 /// # Safety
 ///
@@ -90,13 +91,16 @@ pub unsafe extern "C" fn baryon_rt_sort_keys_piece(text: *const SortedText, star
 ///
 /// let text = |text: &'static str| SortedText { bytes: text.as_ptr(), length: text.len() as u64 };
 /// // SAFETY: the texts are constants.
-/// let alike = |most| unsafe { baryon_rt_sort_keys_alike(&text("star"), &text("stay on"), most) };
-/// assert_eq!([alike(100), alike(2)], [3, 2]);
+/// let alike = |start, most| unsafe {
+///     baryon_rt_sort_keys_alike(&text("star"), &text("stay on"), start, most)
+/// };
+/// assert_eq!([alike(0, 100), alike(2, 100), alike(0, 2)], [3, 3, 2]);
 /// ```
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_sort_keys_alike(
     first: *const SortedText,
     second: *const SortedText,
+    start: i64,
     most: i64,
 ) -> i64 {
     // SAFETY: the caller guarantees that the pointer is readable.
@@ -107,8 +111,9 @@ pub unsafe extern "C" fn baryon_rt_sort_keys_alike(
     let first = unsafe { first.bytes() };
     // SAFETY: as above.
     let second = unsafe { second.bytes() };
-    let mut alike = 0;
-    for (a, b) in first.iter().zip(second) {
+    let mut alike = start;
+    let known = usize::try_from(start).unwrap_or_default();
+    for (a, b) in first.iter().zip(second).skip(known) {
         if alike >= most || a != b {
             break;
         }

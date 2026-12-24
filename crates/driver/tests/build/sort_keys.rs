@@ -206,7 +206,9 @@ def text(kind: int, i: int) -> str:
         return "é\0ü星"[: number % 5] + "\0" * (number % 11)
     if kind == 3:
         return "the same for all"
-    return "ab" * (number % 40)
+    if kind == 4:
+        return "ab" * (number % 40)
+    return "a" * (number % 3000)
 
 
 def wrong(items: list[tuple[str, int]], falling: bool) -> int:
@@ -221,7 +223,7 @@ def wrong(items: list[tuple[str, int]], falling: bool) -> int:
 
 
 def main():
-    for kind in range(5):
+    for kind in range(6):
         items = [(text(kind, i), i) for i in range(15000)]
         whole = sorted(items)
         rising = sorted(items, key=lambda pair: pair[0].copy())
@@ -232,5 +234,5 @@ def main():
 /// Many texts are in the order of Python's, however much of them is alike.
 #[test]
 fn many_texts_keep_pythons_order() -> io::Result<()> {
-    prints_cleanly("sort-many-texts", MANY_TEXTS, &"True 15000 0 0\n".repeat(5))
+    prints_cleanly("sort-many-texts", MANY_TEXTS, &"True 15000 0 0\n".repeat(6))
 }
