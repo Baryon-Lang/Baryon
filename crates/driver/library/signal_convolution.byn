@@ -250,10 +250,12 @@ def deconvolve(
     signal: Array[f64, 1], divisor: Array[f64, 1]
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The quotient and the remainder of two polynomials, as `scipy.signal.deconvolve`:
-    `signal = convolve(divisor, quotient) + remainder`."""
+    `signal = convolve(divisor, quotient) + remainder`. Panics where `divisor` starts with 0,
+    unless it is longer than `signal`."""
     assert len(signal) > 0 and len(divisor) > 0, "deconvolve needs two arrays that are not empty"
     remainder = signal.copy()
     steps = len(signal) - len(divisor) + 1
+    assert steps <= 0 or divisor[0] != 0.0, "the first coefficient of divisor must not be 0"
     quotient = Array.zeros(max(steps, 0))
     for k in range(len(quotient)):
         quotient[k] = remainder[k] / divisor[0]
