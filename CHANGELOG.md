@@ -2014,6 +2014,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   time on that zone's clock
   ([To and from `datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime), roadmap
   4.2.18.61).
+- `optimize.curve_fit`, `optimize.least_squares` with `method="lm"` and `LevMarLSQFitter` are faster
+  on many points, with the same results: three parameters fitted to 100,000 points take 15 ms
+  instead of 22. `Array.diff` of a large array takes four fifths of the time (roadmap 3.20.19 and
+  1.14.50).
 
 ### Fixed
 

@@ -270,7 +270,7 @@ def _filled(state: InOut[Trust], rows: Array[f64, 2]):
     """`state`'s Jacobian set to `rows`, one row per residual."""
     for i in range(rows.shape[0]):
         for j in range(rows.shape[1]):
-            state.fjac[i, j] = rows[i, j]
+            state.columns[j, i] = rows[i, j]
 
 
 def levmar_jac[*Ts](
@@ -342,7 +342,7 @@ def levmar_fd[*Ts](
             shifted = checked(fun(state.x, *args))
             state.x[j] = temp
             for i in range(m):
-                state.fjac[i, j] = (shifted[i] - state.fvec[i]) / h
+                state.columns[j, i] = (shifted[i] - state.fvec[i]) / h
         state.nfev += n
         if factored(state, 100.0) <= 0.0:
             return (state, 4)
@@ -376,7 +376,7 @@ def levmar_info(
     for j in range(n):
         pivots[j] = fit.ipvt[j] + 1
         for i in range(m):
-            factors[j, i] = fit.fjac[i, j]
+            factors[j, i] = fit.columns[j, i]
     words = message(info, (LEASTSQ_FTOL, xtol, 0.0, 0.0), maxfev)
     return LevMarFitInfo(
         fit.fvec.copy(), factors, fit.qtf.copy(), pivots, words, found, None, fit.nfev, njev,
