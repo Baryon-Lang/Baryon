@@ -117,8 +117,8 @@ coordinate's own, as AstroPy does: `SkyCoord(..., equinox="J1990").fk5` stays at
 Each transform takes AstroPy's path of rotations, in AstroPy's order: Galactic coordinates go
 through FK5 at J2000, FK5 at one equinox goes to another through ICRS, and a position with a
 distance is rotated as a vector of that length, so every rounding falls where AstroPy's does.
-The result keeps the distance, the `obstime` and the equinox, and holds its angles in radians,
-as AstroPy's transformed positions do; `ra.degree` converts them as AstroPy's would.
+The result keeps the distance, the `obstime` and the equinox, and gives its angles in degrees, as
+AstroPy's transformed positions do: `c.galactic.l.value` is a number of degrees.
 
 ## More frames
 

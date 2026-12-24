@@ -11,10 +11,11 @@ motion and radial velocity, transformed, separated and moved as AstroPy 8 does, 
     print(m31.separation(vega).degree)
 
 A coordinate holds its angles in degrees when made and in radians after a transform, as
-AstroPy's does, so a chain of transforms rounds where AstroPy's rounds; its distance is held in
-parsecs. `SkyCoord[Array[f64, 1]]` holds many positions, one per element (decision 0084). The
-steps behind each method live in `coordinates_sky_parts`, `coordinates_sky_many` and
-`coordinates_sky_steps`, so each method here is a short call (card 181).
+AstroPy's does, so a chain of transforms rounds where AstroPy's rounds; `ra`, `l` and the like
+give degrees either way. Its distance is held in parsecs. `SkyCoord[Array[f64, 1]]` holds many
+positions, one per element (decision 0084). The steps behind each method live in
+`coordinates_sky_parts`, `coordinates_sky_many` and `coordinates_sky_steps`, so each method here
+is a short call (card 181).
 """
 
 from astrobaryon import units as u
