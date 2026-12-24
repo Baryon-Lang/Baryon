@@ -357,3 +357,70 @@ def main():
         ],
     )
 }
+
+/// `eval_legendre` on both sides of the degree and the end of [−1, 1] where its recurrence without
+/// divisions stops, `hyp2f1` where its terms are all positive and in the series with a logarithm,
+/// and the complete elliptic integrals below 0 (roadmap 3.18.43).
+#[test]
+fn polynomials_hypergeometrics_and_elliptic_integrals() -> io::Result<()> {
+    let program = "\
+from special import ellipe, ellipk, eval_legendre, hyp2f1
+
+
+def main():
+    print(eval_legendre(10, 0.3))
+    print(eval_legendre(160, 0.3))
+    print(eval_legendre(161, 0.3))
+    print(eval_legendre(160, -1.0))
+    print(eval_legendre(160, 1.0))
+    print(eval_legendre(12, 1.25))
+    print(eval_legendre(-4, 0.5))
+    print(eval_legendre(33, 0.0))
+    print(eval_legendre(33, -0.0))
+    print(eval_legendre(21, 1e-20))
+    print(eval_legendre(57, 0.6999))
+    print(eval_legendre(57, 0.7))
+    print(hyp2f1(0.5, 1.5, 2.5, -0.7))
+    print(hyp2f1(0.5, 1.5, 2.5, 0.95))
+    print(hyp2f1(0.5, 1.5, 2.5, -20.0))
+    print(hyp2f1(0.1, 0.2, 0.3, 0.95))
+    print(hyp2f1(2.5, 3.25, 4.0, 0.6))
+    print(hyp2f1(-0.5, 1.5, 1.0, 0.97))
+    print(ellipk(-3.0))
+    print(ellipk(-100000.0))
+    print(ellipk(0.999))
+    print(ellipe(-3.0))
+    print(ellipe(-100000.0))
+    print(ellipe(0.999))
+";
+    matches(
+        "special-fitted-legendre",
+        program,
+        &[
+            (0.251_476_349_516_015_6, 2e-14),
+            (0.013_361_870_301_238_168, 1e-13),
+            (-0.055_994_460_442_042_836, 1e-13),
+            (1.0, 1e-13),
+            (1.0, 1e-13),
+            (768.064_751_875_994_3, 2e-14),
+            (-0.4375, 2e-14),
+            (0.0, 2e-14),
+            (0.0, 2e-14),
+            (3.700_138_092_041_015_5e-20, 2e-14),
+            (0.070_003_294_846_062_53, 2e-14),
+            (0.070_834_831_815_472_23, 2e-14),
+            (0.844_765_881_868_825_3, 5e-15),
+            (1.826_248_983_978_926_9, 5e-15),
+            (0.306_742_960_233_569_7, 5e-15),
+            (1.202_703_440_116_620_1, 5e-15),
+            (6.143_063_098_760_504, 5e-15),
+            (-0.684_990_923_235_182_4, 5e-15),
+            (1.078_257_823_749_821_7, 5e-15),
+            (0.022_587_332_626_623_26, 5e-15),
+            (4.841_132_560_550_297, 5e-15),
+            (2.422_112_055_136_919, 5e-15),
+            (316.239_850_264_212_8, 5e-15),
+            (1.002_170_790_834_445_3, 5e-15),
+        ],
+    )
+}
