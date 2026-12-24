@@ -487,7 +487,7 @@ about 0.04 ms for `GCRS`, 0.08 ms for `AltAz` and 0.14 ms for `CIRS` or `ITRS`: 
 UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. AstroPy 8.0.2
 makes the frame and moves one position into it in 0.7 ms for GCRS, 1.1 ms for CIRS, 1.3 ms for
 `AltAz` and 1.7 ms for ITRS on the same machine. Reading the default table instead of passing
-one adds about 10 ms, so a frame made in a loop should be given the table. A transform into a
+one adds about 0.5 ms, so a frame made in a loop should be given the table. A transform into a
 frame already made is about 0.3 to 0.4 µs.
 
 `get_body` costs about 0.3 ms, against AstroPy's 3 to 4 ms, and `get_sun` 0.07 ms, against
