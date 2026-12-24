@@ -9,6 +9,19 @@ each may carry new features as well as fixes.
 
 Changes merged since 0.5.0. They become the notes of the next release.
 
+### What may need a change in your program
+
+- **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
+  radians without saying so, so a program that turned it into degrees now gets a wrong number and
+  no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
+  `.to(...)` give what they gave (roadmap 4.2.18.40).
+
+  ```python
+  l = degrees(star.galactic.l.value)  # 0.5.0: `.value` was in radians
+  l = star.galactic.l.value           # now: it is in degrees
+  l = star.galactic.l.degree          # the same number in both
+  ```
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
