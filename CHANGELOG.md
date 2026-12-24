@@ -2251,6 +2251,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
   columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap
   3.14.9).
+- Release builds of small programs with tables or FITS files take less time on four cores, and the
+  programs run as fast as before: one that prints a CSV file builds in 0.6 s where it took 1.4, one
+  that groups it in 1.5 s where it took 3.5, and one that prints a FITS header in 0.9 s where it took
+  2.6
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.53).
 
 ### Fixed
 
