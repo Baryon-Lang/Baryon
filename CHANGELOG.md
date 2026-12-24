@@ -221,7 +221,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
   `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
   `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
-  `"*"`, and contour `levels` in a list
+  `"*"`, and contour `levels` in a list, for `X` and `Y` from `Array.meshgrid` and for `Z` alone too
   ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
 - **Logarithmic colors, and markers with their own sizes and edges**: `norm="log"` in `imshow`,
   `pcolormesh`, `hist2d` and `scatter`, with the values on the colorbar;
