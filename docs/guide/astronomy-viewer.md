@@ -20,9 +20,9 @@ baryon build --release viewer look
 ```
 
 Without a file it shows Photutils' made-up image of 100 stars, so you can try it at once. It shows
-the first image of two axes in the file, compressed or not, and the button Open asks for another
-file. It needs a screen: Linux with X11 or XWayland for now, as the
-[`window` module](../reference/window.md) says.
+the first image of two axes in the file, tile-compressed (`.fits.fz`), gzipped (`.fits.gz`) or
+neither, and the button Open asks for another file. It needs a screen: a Mac's, or
+Linux with X11 or XWayland, as the [`window` module](../reference/window.md) says.
 
 | To | Do |
 | --- | --- |
@@ -75,7 +75,7 @@ pixels, and moves to the middle of the light until that stays put. Then it does
 | Flux | The sum inside the green circle, without the sky, in the image's units |
 | +- | The error that the sky's noise gives the flux |
 | Sky | The median of the ring between the yellow circles, other stars clipped away |
-| Width | The full width at half maximum of the light inside the green circle |
+| Width | The full width at half maximum of the light inside the green circle; no line where it has none, as a cosmic ray may |
 
 The slider Aperture sets the green circle's radius, and the yellow ones are 2 and 3 times as wide.
 Know what the numbers leave out before you use them:
@@ -87,6 +87,8 @@ Know what the numbers leave out before you use them:
 - **"Part of it has no pixels"** means that the star is at the image's edge or on dead pixels. The
   flux is then too small and the middle is moved, by 0.4 pixels for a star 3.5 pixels wide whose
   middle is in column 1.
+- **A saturated star**, whose brightest pixels are cut off, gives too small a flux and too wide a
+  star. The program does not know your camera's limit, so look at the values under the mouse.
 - **"No star stands out there"** means that the flux is less than 5 times its error.
 
 The measurement needs no window. This program does it to one star of Photutils' image of four
