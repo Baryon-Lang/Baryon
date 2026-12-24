@@ -32,7 +32,8 @@ import os
 from fits_plio import plio_decoded
 from fits_quantize import dequantized, random_values
 from fits_rice import rice_decoded
-from fits_tiles_header import Column, Tiled, damaged, tiled_header
+from fits_gzip import gzip_image, gzipped
+from fits_tiles_header import Column, Tiled, damaged, packed_twice, tiled_header
 from math import nan
 
 
@@ -270,9 +271,17 @@ def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
 
     Raises `OSError` with the kind `INVALID_DATA` when the table, a descriptor or a tile's
     bytes are damaged, and as the operating system does when the file cannot be read.
+
+    For an HDU of a gzipped file it gives a FITS file of that HDU, unzipped, which the runtime reads
+    in the file's place; `path` is empty for an HDU that is in memory.
     """
+    if path == "":
+        raise packed_twice()
     tiled, is_tiled = tiled_header(path, ext)
     if not is_tiled:
+        # Data that starts at 0 is that of no HDU, so a plain FITS file is not looked into again.
+        if tiled.start == 0 and gzipped(path):
+            return gzip_image(path, ext)
         return Array.fill((0,), u8(0))
     counts = tile_counts(tiled, path)
     if len(counts) == 0:

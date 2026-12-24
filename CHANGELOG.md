@@ -1646,6 +1646,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   several arrays into one file, and `Array.load("run.npz")["x"]` reads one of them. NumPy reads the
   files Baryon writes and the other way round ([`.npz`
   archives](docs/reference/data-files.md#npz-archives), roadmap 1.9.2200).
+- **Gzipped FITS files**, `.fits.gz`, as archives give them out: `fits.open`, `getdata`,
+  `getheader`, `info` and `Table.read` read one as it is, whatever its name, as AstroPy does. A
+  damaged one is an error ([Gzipped files](docs/reference/data-files.md#gzipped-files), roadmap
+  4.2.19.29).
 
 ### Fixed
 
