@@ -117,6 +117,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Quotes and dashes copied from a web page or a word processor, a program saved as rich text, and a
   file called `main.byn.txt` get an error that says what they are and what to do. `baryon run --help`
   explains `baryon run` (roadmap 0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
+- Sorting a list that is in order already, that falls all the way or that has new elements at the
+  end, and sorting a short list, takes a half to a tenth of the time, for `sorted(pairs)` and with
+  `key=`. Comparing two tuples with a text in them reads the text once
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.144).
 
 ### What may need a change in your program
 
