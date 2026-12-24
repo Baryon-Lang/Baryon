@@ -18,6 +18,7 @@ use crate::literal::global;
 use crate::print::{Form, STDERR};
 use mir::Body;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
@@ -129,7 +130,7 @@ impl<'db> Function<'_, '_, 'db> {
         );
         let llvm = self.types.value(fallible)?;
         let error = format!("%{prefix}error");
-        self.line(&format!("{error} = alloca {llvm}"));
+        let _ = writeln!(self.slots, "  {error} = alloca {llvm}");
         self.declare(symbol, &format!("declare i1 {callee}(ptr)"));
         let failed = self.emit(&format!("call i1 {callee}(ptr {error})"));
         self.line(&format!(

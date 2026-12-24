@@ -29,7 +29,18 @@ use std::fmt::Write as _;
 /// locals could step over it, into the stack of another thread (issue #2677). `probe-stack` has
 /// it touch each page of its frame in order, from the top. That costs nothing in a function whose
 /// locals fit in one, and one store for each page in the others.
-pub(crate) const FRAME: &str = r#"uwtable "probe-stack"="inline-asm""#;
+///
+/// On macOS a function that calls others also keeps the frame pointer, as Apple's rules for its
+/// processors ask of every program, and its table describes the function's body alone (`sync`),
+/// as `clang` writes both for C. The report walks the calls from the instruction that ran out of
+/// stack, often the one that stores the return address. From there the macOS unwinder needs the
+/// frame pointer to go on, or the list ends at that function, and it uses the frame pointer only
+/// for such a table.
+pub(crate) const FRAME: &str = if cfg!(target_os = "macos") {
+    r#"uwtable(sync) "probe-stack"="inline-asm" "frame-pointer"="non-leaf""#
+} else {
+    r#"uwtable "probe-stack"="inline-asm""#
+};
 
 /// The number of the first subprogram's node: `!0` is the compile unit and `!1` and `!2` the
 /// module flags.

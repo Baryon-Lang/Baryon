@@ -1,6 +1,7 @@
 //! Line tables: each function's subprogram, each instruction's location, and the C `main`'s.
 
 use super::{Database, Module, binary, no_names, no_structs, primitive, sources, symbol_of};
+use crate::debug::FRAME;
 use mir::BinaryOperator;
 use types::{Float, Primitive};
 
@@ -25,7 +26,7 @@ fn instructions_carry_their_source_location() {
         module.finish(),
         format!(
             "\
-define double @scale(double %a1, double %a2) uwtable \"probe-stack\"=\"inline-asm\" !dbg !3 {{
+define double @scale(double %a1, double %a2) {FRAME} !dbg !3 {{
 start:
   br label %bb0
 bb0:
@@ -33,7 +34,7 @@ bb0:
   ret double %t0, !dbg {location}
 }}
 
-define i32 @main() uwtable \"probe-stack\"=\"inline-asm\" !dbg !4 {{
+define i32 @main() {FRAME} !dbg !4 {{
 start:
   call void @baryon_rt_start(), !dbg !DILocation(line: 0, scope: !4)
   call void @scale(), !dbg !DILocation(line: 0, scope: !4)
