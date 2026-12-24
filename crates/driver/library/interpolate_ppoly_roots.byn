@@ -98,7 +98,8 @@ def _value(p: Array[f64, 1], s: f64) -> f64:
 def _zeros_between(p: Array[f64, 1], low: f64, high: f64) -> list[f64]:
     """The zeros of the polynomial `p`, whose first coefficient is not 0, from `low` to `high`,
     ends included, in increasing order. Every zero lies within 1 plus the largest ratio of a
-    coefficient to the first, Cauchy's bound, which stands in for an infinite end."""
+    coefficient to the first, Cauchy's bound, which stands in for an infinite end. Twice that is
+    taken: beside a large ratio the 1 is rounded away, and the zero could lie on the bound."""
     zeros: list[f64] = []
     degree = len(p) - 1
     if degree == 0:
@@ -110,7 +111,7 @@ def _zeros_between(p: Array[f64, 1], low: f64, high: f64) -> list[f64]:
         return zeros
     # Past 1e300 to the power of 1 / degree the value of the polynomial can be infinite, so zeros
     # beyond it, which only a first coefficient of next to nothing gives, are left out.
-    bound = min(1.0 + abs(p / p[0]).max(), 1e300 ** (1.0 / f64(degree)))
+    bound = min(2.0 + 2.0 * abs(p / p[0]).max(), 1e300 ** (1.0 / f64(degree)))
     left = max(low, -bound)
     right = min(high, bound)
     slope: Array[f64, 1] = Array.zeros(degree)
