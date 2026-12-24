@@ -1771,6 +1771,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   of an `Angle`, `Latitude` or `Longitude` that holds many, so `altaz.alt.argmax()` is when a star
   stands highest; `print(cosmo)` writes AstroPy's text; and `errorbar` takes `alpha=` (roadmap
   4.2.19.33).
+- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
+  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
 
 ### Fixed
 

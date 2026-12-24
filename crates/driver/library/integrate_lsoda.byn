@@ -1,0 +1,666 @@
+"""LSODA, the solver of ordinary differential equations behind `odeint` (roadmap 3.19.12). An
+internal file.
+
+ODEPACK's `lsoda` and `stoda` by Linda Petzold and Alan Hindmarsh, translated step for step from
+SciPy 1.18.1's C (`scipy/integrate/src/lsoda.c`), so a solution takes SciPy's steps. It starts with
+the Adams methods, orders 1 to 12, and tests as it goes whether the equations have turned stiff;
+then it goes over to backward differences, orders 1 to 5, which need the Jacobian, and back when
+that pays.
+
+A struct cannot hold a function (decision 0026), so `Lsoda` says in `ask` what it needs next, and
+`integrate_odeint.byn` calls the program's functions.
+"""
+
+from integrate_lsoda_history import History
+from integrate_lsoda_matrix import ChordMatrix
+from integrate_lsoda_tables import ADAMS_ORDERS, BDF_ORDERS, adams_tables, bdf_tables
+from integrate_lsoda_tables import error_scales, stable_steps
+from math import copysign, fabs, sqrt
+
+DONE: Final = 0
+"""`ask` when `target` is reached or the run has failed."""
+RATES: Final = 1
+"""`ask` when it needs the derivatives at `t` and `y`."""
+JACOBIAN: Final = 2
+"""`ask` when it needs the Jacobian at `t` and `y`."""
+
+_EPSILON: Final = 2.220446049250313e-16
+"""The gap between 1.0 and the next number."""
+
+_FIRST: Final = 0
+"""`stage`: the derivatives asked for are those at the start."""
+_PREDICTED: Final = 1
+"""`stage`: those at the predicted point."""
+_COLUMN: Final = 2
+"""`stage`: those a small step along `column` from it, for the Jacobian."""
+_CORRECTED: Final = 3
+"""`stage`: those at the point as corrected so far."""
+_AGAIN: Final = 4
+"""`stage`: those at the last good point, to start afresh after three failures."""
+
+_ADAMS: Final = 1
+"""`method` for equations that are not stiff."""
+_BDF: Final = 2
+"""`method` for stiff ones."""
+
+
+class Lsoda(Struct):
+    """A solution as it runs."""
+
+    ask: int
+    """What it needs next."""
+    t: f64
+    """Where it needs it, and how far the solution has come."""
+    y: Array[f64, 1]
+    """The state it needs it at; when `ask` is `DONE`, the solution at `target`."""
+    status: int
+    """2 as long as all goes well, else SciPy's `istate` below zero."""
+    target: f64
+    """The time asked for."""
+    limits: Array[f64, 1]
+    """Times no step may cross."""
+    limit: int
+    """Which of `limits` comes next."""
+    rtol: f64
+    """Allowed error of a component, relative to its size."""
+    atol: f64
+    """Allowed error of a component, absolute."""
+    first_step: f64
+    """The size of the first step, 0.0 to work it out."""
+    least: f64
+    """The shortest step allowed."""
+    most_inverse: f64
+    """1 over the longest step allowed."""
+    most_steps: int
+    """How many steps may be taken between two times asked for."""
+    top_adams: int
+    """The highest order for the Adams methods."""
+    top_bdf: int
+    """The highest order for the backward differences."""
+
+    stage: int
+    """What the derivatives asked for are."""
+    past: History
+    """The solution and its scaled derivatives."""
+    rates: Array[f64, 1]
+    """The derivatives last given."""
+    correction: Array[f64, 1]
+    """The sum of the corrections of this step."""
+    matrix: ChordMatrix
+    """The matrix `I - h * lead * J` a stiff step solves with."""
+    method: int
+    """The family of methods in use."""
+    method_used: int
+    """The family of the last step."""
+    order: int
+    """The order of the step."""
+    top: int
+    """The highest order allowed now."""
+    h: f64
+    """The step."""
+    h_history: f64
+    """The step `history` is scaled for."""
+    growth: f64
+    """The most the step may grow by."""
+    spread: Array[f64, 2]
+    """How a correction spreads over the scaled derivatives, by order."""
+    tests: Array[f64, 2]
+    """The constants of the error test, by order."""
+    adams_scales: Array[f64, 1]
+    """`error_scales` of the Adams methods."""
+    bdf_scales: Array[f64, 1]
+    """`error_scales` of the backward differences."""
+    stable: Array[f64, 1]
+    """`stable_steps()`."""
+    lead: f64
+    """`spread[order - 1, 0]` as it was when the order was last set."""
+    drift: f64
+    """How far `h * lead` has moved since the matrix was factored, as a ratio."""
+    wait: int
+    """Steps until the order and the step are looked at again."""
+    patience: int
+    """Steps until a change of method is considered."""
+    rate: f64
+    """How fast the corrections shrink, estimated over steps."""
+    slope: f64
+    """The largest estimate of the Jacobian's norm since the last look at the order."""
+    slope_last: f64
+    """The last such estimate that was not zero."""
+    norm: f64
+    """The norm of the Jacobian."""
+    steps: int
+    """Steps taken."""
+    steps_before: int
+    """Steps taken before `target` was set."""
+    steps_matrix: int
+    """Steps taken when the matrix was computed."""
+    pass_index: int
+    """Which correction of this step it is."""
+    pass_rate: f64
+    """How fast the corrections of this step shrink."""
+    change: f64
+    """The size of the last correction."""
+    change_before: f64
+    """The size of the one before."""
+    size: f64
+    """The size of the predicted state."""
+    t_before: f64
+    """The time the step starts from."""
+    failures: int
+    """How many times the error test of this step has failed."""
+    stalls: int
+    """How many times its corrections have not converged."""
+    given: bool
+    """Whether the program computes the Jacobian."""
+    started: bool
+    """Whether the first step is behind it."""
+    refresh: bool
+    """Whether the matrix is to be computed again."""
+    current: bool
+    """Whether it was computed in this step."""
+    held_back: bool
+    """Whether stability kept the last Adams step short."""
+
+    def aim(self: InOut[Self], target: f64):
+        """Sets the next time asked for."""
+        self.target = target
+        while self.limit < len(self.limits):
+            if (target - self.limits[self.limit]) * (target - self.t) <= 0.0:
+                break
+            self.limit += 1
+        if not self.started:
+            if target == self.t:
+                return
+            self.stage = _FIRST
+            self.ask = RATES
+            return
+        self.steps_before = self.steps
+        if self._reached():
+            return
+        if self.limit < len(self.limits):
+            self._stop_at_limit()
+        self._begin()
+
+    def _reached(self: InOut[Self]) -> bool:
+        """Whether the solution has come to `target`, and then `y` is the solution there."""
+        if (self.t - self.target) * self.h < 0.0:
+            return False
+        self.past.carry((self.target - self.t) / self.h, self.order, self.y)
+        self.ask = DONE
+        return True
+
+    def _stop_at_limit(self: InOut[Self]):
+        """Shortens the step so that it does not cross the next limit."""
+        limit = self.limits[self.limit]
+        if (self.t + self.h * (1.0 + 4.0 * _EPSILON) - limit) * self.h > 0.0:
+            self.h = (limit - self.t) * (1.0 - 4.0 * _EPSILON)
+
+    def _fail(self: InOut[Self], status: int):
+        """Ends the run: `y` is the last good point."""
+        self.status = status
+        self._give_state()
+
+    def _give_state(self: InOut[Self]):
+        """Answers with the point the solution has come to."""
+        self.ask = DONE
+        for i in range(len(self.y)):
+            self.y[i] = self.past.rows[0, i]
+
+    def give(self: InOut[Self], rates: Array[f64, 1]):
+        """Takes the derivatives asked for and goes on to the next question."""
+        if self.stage == _COLUMN:
+            self._take_columns(rates)
+            return
+        for i in range(len(rates)):
+            self.rates[i] = rates[i]
+        if self.stage == _FIRST:
+            self._start()
+        elif self.stage == _PREDICTED:
+            if self.refresh:
+                self._ask_jacobian()
+            else:
+                self._correct_from_start()
+        elif self.stage == _CORRECTED:
+            self._correct()
+        else:
+            for i in range(len(rates)):
+                self.past.rows[1, i] = self.h * rates[i]
+            self.refresh = self.method == _BDF
+            self.wait = 5
+            if self.order != 1:
+                self._set_order(1)
+            self._predict()
+
+    def _start(self: InOut[Self]):
+        """Works out the first step from the derivatives at the start."""
+        n = len(self.y)
+        for i in range(n):
+            self.past.rows[0, i] = self.y[i]
+        if not self.past.weigh(self.rtol, self.atol):
+            self._fail(-3)
+            return
+        h = self.first_step
+        if (self.target - self.t) * h < 0.0:
+            self._fail(-3)
+            return
+        if h == 0.0:
+            distance = fabs(self.target - self.t)
+            largest = max(fabs(self.t), fabs(self.target))
+            if distance < 2.0 * _EPSILON * largest:
+                self._fail(-3)
+                return
+            tolerance = self.rtol
+            if tolerance <= 0.0:
+                for i in range(n):
+                    if self.y[i] != 0.0:
+                        tolerance = max(tolerance, self.atol / fabs(self.y[i]))
+            tolerance = min(max(tolerance, 100.0 * _EPSILON), 0.001)
+            size = self.past.length(self.rates)
+            total = 1.0 / (tolerance * largest * largest) + tolerance * size * size
+            h = copysign(min(1.0 / sqrt(total), distance), self.target - self.t)
+        elif self.limit < len(self.limits):
+            limit = self.limits[self.limit]
+            if (self.t + h - limit) * h > 0.0:
+                h = limit - self.t
+        over = fabs(h) * self.most_inverse
+        if over > 1.0:
+            h /= over
+        self.h = h
+        self.h_history = h
+        for i in range(n):
+            self.past.rows[1, i] = h * self.rates[i]
+        self.started = True
+        self._begin()
+
+    def _begin(self: InOut[Self]):
+        """Starts a step: `stoda` up to its prediction."""
+        if self.steps > 0:
+            if self.steps - self.steps_before >= self.most_steps:
+                self._fail(-1)
+                return
+            if not self.past.weigh(self.rtol, self.atol):
+                self._fail(-6)
+                return
+        if _EPSILON * self.past.row_length(0) > 0.01:
+            self._fail(-3 if self.steps == 0 else -2)
+            return
+        self.failures = 0
+        self.stalls = 0
+        self.current = False
+        if self.steps > 0 and self.method != self.method_used:
+            # The method was changed after the last step.
+            self.top = self.top_bdf if self.method == _BDF else self.top_adams
+            self.spread, self.tests = bdf_tables() if self.method == _BDF else adams_tables()
+            self.refresh = self.method == _BDF
+            self.wait = self.order + 1
+            order = self.order
+            self._set_order(order)
+        if self.h != self.h_history:
+            ratio = self.h / self.h_history
+            self.h = self.h_history
+            self._scale_step(ratio)
+        self._predict()
+
+    def _set_order(self: InOut[Self], order: int):
+        """Sets the order, and what depends on it."""
+        self.order = order
+        self.drift = self.drift * self.spread[order - 1, 0] / self.lead
+        self.lead = self.spread[order - 1, 0]
+
+    def _scale_step(self: InOut[Self], wanted: f64):
+        """Makes the step `wanted` times as long, as far as the limits on it allow."""
+        ratio = min(max(wanted, self.least / fabs(self.h)), self.growth)
+        ratio /= max(1.0, fabs(self.h) * self.most_inverse * ratio)
+        if self.method == _ADAMS:
+            self.held_back = False
+            reach = max(fabs(self.h) * self.slope_last, 0.000001)
+            if ratio * reach * 1.00001 >= self.stable[self.order - 1]:
+                ratio = self.stable[self.order - 1] / reach
+                self.held_back = True
+        self.past.stretch(ratio, self.order)
+        self.h *= ratio
+        self.drift *= ratio
+        self.wait = self.order + 1
+
+    def _predict(self: InOut[Self]):
+        """Carries the solution a step on along its derivatives, and asks for the rates there."""
+        if fabs(self.drift - 1.0) > 0.3 or self.steps >= self.steps_matrix + 20:
+            self.refresh = self.method == _BDF
+        self.t_before = self.t
+        self.t += self.h
+        self.past.predict(self.order)
+        self.size = self.past.row_length(0)
+        self._ask_predicted()
+
+    def _ask_predicted(self: InOut[Self]):
+        """Asks for the rates at the predicted point."""
+        for i in range(len(self.y)):
+            self.y[i] = self.past.rows[0, i]
+        self.stage = _PREDICTED
+        self.ask = RATES
+
+    def _ask_jacobian(self: InOut[Self]):
+        """Asks for the Jacobian, or for the rates that give its first column."""
+        self.current = True
+        least = 1000.0 * fabs(self.h) * _EPSILON * f64(len(self.y)) * self.past.length(self.rates)
+        self.matrix.clear(self.h * self.lead, least)
+        if self.given:
+            self.ask = JACOBIAN
+            return
+        self.stage = _COLUMN
+        self.matrix.nudge(self.y, self.past.weights)
+
+    def _take_columns(self: InOut[Self], rates: Array[f64, 1]):
+        """Turns the rates at a moved point into columns of the matrix."""
+        for i in range(len(self.y)):
+            self.y[i] = self.past.rows[0, i]
+        if self.matrix.fill(rates, self.rates, self.y, self.past.weights):
+            self._factor()
+        else:
+            self.matrix.nudge(self.y, self.past.weights)
+
+    def give_jacobian(self: InOut[Self], jacobian: Array[f64, 2], by_column: bool):
+        """Takes the Jacobian asked for, or its transpose if `by_column`."""
+        self.matrix.take(jacobian, by_column)
+        self._factor()
+
+    def _factor(self: InOut[Self]):
+        """Factors the new matrix and starts the corrections."""
+        self.norm = self.matrix.norm(self.past.weights)
+        self.refresh = False
+        self.drift = 1.0
+        self.steps_matrix = self.steps
+        self.rate = 0.7
+        if self.matrix.factor():
+            self._correct_from_start()
+        else:
+            self._stall()
+
+    def _correct_from_start(self: InOut[Self]):
+        """The first correction of the predicted point."""
+        for i in range(len(self.y)):
+            self.correction[i] = 0.0
+        self.pass_index = 0
+        self.pass_rate = 0.0
+        self.change_before = 0.0
+        self._correct()
+
+    def _correct(self: InOut[Self]):
+        """One correction from the rates given, and what follows from its size."""
+        n = len(self.y)
+        if self.method == _ADAMS:
+            for i in range(n):
+                self.rates[i] = self.h * self.rates[i] - self.past.rows[1, i]
+                self.y[i] = self.rates[i] - self.correction[i]
+            self.change = self.past.length(self.y)
+            for i in range(n):
+                self.y[i] = self.past.rows[0, i] + self.lead * self.rates[i]
+                self.correction[i] = self.rates[i]
+        else:
+            for i in range(n):
+                self.y[i] = self.h * self.rates[i] - (self.past.rows[1, i] + self.correction[i])
+            self.matrix.solve(self.y)
+            self.change = self.past.length(self.y)
+            for i in range(n):
+                self.correction[i] += self.y[i]
+                self.y[i] = self.past.rows[0, i] + self.lead * self.correction[i]
+        if self.change <= 100.0 * self.size * _EPSILON:
+            self._test()
+            return
+        if self.pass_index != 0 or self.method != _ADAMS:
+            if self.pass_index != 0:
+                ratio = 1024.0
+                if self.change <= 1024.0 * self.change_before:
+                    ratio = self.change / self.change_before
+                self.pass_rate = max(self.pass_rate, ratio)
+                self.rate = max(0.2 * self.rate, ratio)
+            enough = self.tests[self.order - 1, 1] * (0.5 / f64(self.order + 2))
+            if self.change * min(1.0, 1.5 * self.rate) / enough <= 1.0:
+                self.slope = max(self.slope, self.pass_rate / fabs(self.h * self.lead))
+                if self.slope != 0.0:
+                    self.slope_last = self.slope
+                self._test()
+                return
+        self.pass_index += 1
+        grows = self.pass_index >= 2 and self.change > 2.0 * self.change_before
+        if self.pass_index == 3 or grows:
+            if self.method == _BDF and not self.current:
+                self.refresh = True
+                self._ask_predicted()
+            else:
+                self._stall()
+            return
+        self.change_before = self.change
+        self.stage = _CORRECTED
+        self.ask = RATES
+
+    def _stall(self: InOut[Self]):
+        """Tries a shorter step when the corrections do not converge."""
+        self.stalls += 1
+        self.growth = 2.0
+        self.t = self.t_before
+        self.past.retract(self.order)
+        if fabs(self.h) <= self.least * 1.00001 or self.stalls == 10:
+            self._fail(-5)
+            return
+        self.refresh = self.method == _BDF
+        self._scale_step(0.25)
+        self._predict()
+
+    def _test(self: InOut[Self]):
+        """Tests the error of the corrected step, and takes it or tries again."""
+        self.current = False
+        test = self.tests[self.order - 1, 1]
+        if self.pass_index == 0:
+            error = self.change / test
+        else:
+            error = self.past.length(self.correction) / test
+        if error > 1.0:
+            self.failures += 1
+            self.t = self.t_before
+            self.past.retract(self.order)
+            self.growth = 2.0
+            if fabs(self.h) <= self.least * 1.00001 or self.failures == 10:
+                self._fail(-4)
+            elif self.failures >= 3:
+                self.h *= max(self.least / fabs(self.h), 0.1)
+                for i in range(len(self.y)):
+                    self.y[i] = self.past.rows[0, i]
+                self.stage = _AGAIN
+                self.ask = RATES
+            else:
+                self._choose_order(error, 0.0)
+                self._predict()
+            return
+        self._take(error)
+        self.h_history = self.h
+        if self._reached():
+            return
+        if self.limit < len(self.limits):
+            limit = self.limits[self.limit]
+            near = 100.0 * _EPSILON * (fabs(self.t) + fabs(self.h))
+            if fabs(self.t - limit) <= near:
+                self._give_state()
+                return
+            self._stop_at_limit()
+        self._begin()
+
+    def _take(self: InOut[Self], error: f64):
+        """Takes the step, then looks whether another method, order or step is better."""
+        self.failures = 0
+        self.steps += 1
+        self.method_used = self.method
+        n = len(self.y)
+        for k in range(self.order + 1):
+            part = self.spread[self.order - 1, k]
+            for i in range(n):
+                self.past.rows[k, i] += part * self.correction[i]
+        self.patience -= 1
+        if self.patience < 0:
+            easy = self.method == _ADAMS
+            changed = self._turn_stiff(error) if easy else self._turn_easy(error)
+            if changed:
+                self.growth = 10.0
+                return
+        self.wait -= 1
+        if self.wait == 0:
+            higher = 0.0
+            if self.order < self.top:
+                for i in range(n):
+                    self.rates[i] = self.correction[i] - self.past.rows[self.top, i]
+                up = self.past.length(self.rates) / self.tests[self.order - 1, 2]
+                higher = 1.0 / (1.4 * up ** (1.0 / f64(self.order + 2)) + 0.0000014)
+            if self._choose_order(error, higher):
+                self.growth = 10.0
+        elif self.wait == 1 and self.order < self.top:
+            for i in range(n):
+                self.past.rows[self.top, i] = self.correction[i]
+
+    def _change_method(self: InOut[Self], method: int, order: int, ratio: f64):
+        """Goes over to the other family of methods, from the next step on."""
+        self.patience = 20
+        self.method = method
+        self.slope_last = 0.0
+        self.order = order
+        self._scale_step(ratio)
+
+    def _turn_stiff(self: InOut[Self], error: f64) -> bool:
+        """Goes over to backward differences if they allow steps five times as long."""
+        if self.order > 5:
+            return False
+        order = min(self.order, self.top_bdf)
+        if error <= 100.0 * self.size * _EPSILON or self.slope == 0.0:
+            # Rounding hides the error, so only a step held back by stability speaks.
+            if not self.held_back:
+                return False
+            self._change_method(_BDF, order, 2.0)
+            return True
+        power = 1.0 / f64(self.order + 1)
+        now = 1.0 / (1.2 * error**power + 0.0000012)
+        reach = self.slope_last * fabs(self.h)
+        stable = 2.0 * now
+        if reach * now > 0.00001:
+            stable = self.stable[self.order - 1] / reach
+        now = min(now, stable)
+        if self.order > self.top_bdf:
+            power = 1.0 / f64(order + 1)
+            stiff_error = self.past.row_length(order + 1) / self.bdf_scales[order - 1]
+        else:
+            stiff_error = error * (self.adams_scales[order - 1] / self.bdf_scales[order - 1])
+        then = 1.0 / (1.2 * stiff_error**power + 0.0000012)
+        if then < 5.0 * now:
+            return False
+        self._change_method(_BDF, order, then)
+        return True
+
+    def _turn_easy(self: InOut[Self], error: f64) -> bool:
+        """Goes back to the Adams methods if they allow steps as long."""
+        power = 1.0 / f64(self.order + 1)
+        now = 1.0 / (1.2 * error**power + 0.0000012)
+        order = min(self.order, self.top_adams)
+        if self.top_adams >= self.order:
+            easy_error = error * (self.bdf_scales[order - 1] / self.adams_scales[order - 1])
+        else:
+            power = 1.0 / f64(order + 1)
+            easy_error = self.past.row_length(order + 1) / self.adams_scales[order - 1]
+        then = 1.0 / (1.2 * easy_error**power + 0.0000012)
+        reach = self.norm * fabs(self.h)
+        stable = 2.0 * then
+        if reach * then > 0.00001:
+            stable = self.stable[order - 1] / reach
+        then = min(then, stable)
+        if then * 5.0 < 5.0 * now:
+            return False
+        if max(0.001, then) ** power * easy_error <= 1000.0 * _EPSILON * self.size:
+            return False
+        self._change_method(_ADAMS, order, then)
+        return True
+
+    def _choose_order(self: InOut[Self], error: f64, higher: f64) -> bool:
+        """Picks the order, one lower, the same or one higher, that allows the longest step, and
+        that step. `False` if the gain is under a tenth, and then all stays as it is."""
+        order = self.order
+        same = 1.0 / (1.2 * error ** (1.0 / f64(order + 1)) + 0.0000012)
+        lower = 0.0
+        up = higher
+        if order > 1:
+            down = self.past.row_length(order) / self.tests[order - 1, 0]
+            lower = 1.0 / (1.3 * down ** (1.0 / f64(order)) + 0.0000013)
+        reach = 0.0
+        if self.method == _ADAMS:
+            reach = max(fabs(self.h) * self.slope_last, 0.000001)
+            if order < self.top:
+                up = min(up, self.stable[order] / reach)
+            same = min(same, self.stable[order - 1] / reach)
+            if order > 1:
+                lower = min(lower, self.stable[order - 2] / reach)
+            self.slope = 0.0
+        if same < up and up > lower:
+            if up < 1.1:
+                self.wait = 3
+                return False
+            part = self.spread[order - 1, order] / f64(order + 1)
+            for i in range(len(self.y)):
+                self.past.rows[order + 1, i] = self.correction[i] * part
+            self._set_order(order + 1)
+            self._scale_step(up)
+            return True
+        chosen = order
+        ratio = same
+        if same < up or same < lower:
+            chosen = order - 1
+            ratio = lower
+            if self.failures > 0:
+                ratio = min(ratio, 1.0)
+        bound = self.method == _ADAMS and ratio * reach * 1.00001 >= self.stable[chosen - 1]
+        if not bound and self.failures == 0 and ratio < 1.1:
+            self.wait = 3
+            return False
+        if self.failures >= 2:
+            ratio = min(ratio, 0.2)
+        if chosen != order:
+            self._set_order(chosen)
+        self._scale_step(ratio)
+        return True
+
+
+def lsoda(
+    y0: Array[f64, 1],
+    t0: f64,
+    tolerances: tuple[f64, f64],
+    limits: Array[f64, 1],
+    bands: tuple[int, int],
+    given: bool,
+    sizes: tuple[f64, f64, f64],
+    counts: tuple[int, int, int],
+) -> Lsoda:
+    """A solution about to start from `y0` at `t0`. `sizes` are the first, longest and shortest
+    step, and `counts` the most steps and the two highest orders, each 0 for SciPy's own."""
+    n = len(y0)
+    rtol, atol = tolerances
+    lower, upper = bands
+    first, longest, least = sizes
+    most_steps, adams, bdf = counts
+    top_adams = ADAMS_ORDERS if adams == 0 else min(adams, ADAMS_ORDERS)
+    top_bdf = BDF_ORDERS if bdf == 0 else min(bdf, BDF_ORDERS)
+    spread, tests = bdf_tables()
+    bdf_scales = error_scales(spread, tests, BDF_ORDERS)
+    spread, tests = adams_tables()
+    adams_scales = error_scales(spread, tests, ADAMS_ORDERS)
+    past = History(Array.zeros((max(top_adams, top_bdf) + 2, n)), Array.zeros(n))
+    matrix = ChordMatrix(lower, upper, Array.zeros((0, 0)), Array.zeros(n, int), 0, 0.0, 0.0)
+    return Lsoda(
+        ask=DONE, t=t0, y=y0.copy(), status=2, target=t0, limits=limits.copy(), limit=0,
+        rtol=rtol, atol=atol, given=given,
+        first_step=first, least=least, most_inverse=0.0 if longest == 0.0 else 1.0 / longest,
+        most_steps=500 if most_steps == 0 else most_steps, top_adams=top_adams, top_bdf=top_bdf,
+        stage=_FIRST, started=False, past=past,
+        rates=Array.zeros(n), correction=Array.zeros(n),
+        matrix=matrix, method=_ADAMS,
+        method_used=_ADAMS, order=1, top=top_adams, h=0.0, h_history=0.0,
+        growth=10000.0, spread=spread, tests=tests, adams_scales=adams_scales,
+        bdf_scales=bdf_scales, stable=stable_steps(), lead=1.0, drift=0.0, wait=2, patience=20,
+        refresh=False, current=False, held_back=False, rate=0.7, slope=0.0, slope_last=0.0,
+        norm=0.0, steps=0, steps_before=0, steps_matrix=0, pass_index=0, pass_rate=0.0,
+        change=0.0, change_before=0.0, size=0.0, t_before=t0, failures=0, stalls=0,
+    )

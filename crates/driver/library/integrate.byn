@@ -29,6 +29,7 @@ from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event
 from integrate_dop853 import solve_ivp_dop853_events
 from integrate_bdf import bdf_differences
 from integrate_multi import dblquad as dblquad, fixed_quad as fixed_quad
+from integrate_odeint import ODEintWarning as ODEintWarning, odeint as odeint
 from integrate_radau import radau_differences
 from integrate_stiff import solve_ivp_bdf_event, solve_ivp_bdf_events
 from integrate_stiff import solve_ivp_radau_event, solve_ivp_radau_events

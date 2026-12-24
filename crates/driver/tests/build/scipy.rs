@@ -465,3 +465,59 @@ fn the_scattered_page_s_examples_run() -> io::Result<()> {
         include_str!("../../../../docs/reference/scattered-interpolation.md"),
     )
 }
+
+/// `odeint` on a pendulum, stiff equations, bands and single numbers, with and without a Jacobian.
+#[test]
+fn odeint_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "older-equations",
+        include_str!("../fixtures/scipy/older_equations.byn"),
+        include_str!("../fixtures/scipy/older_equations.txt"),
+        1e-8,
+    )
+}
+
+/// A solution that runs off to infinity stops there with `SciPy`'s warning, and the rows after are
+/// not numbers. Times that turn round are an error.
+#[test]
+fn odeint_warns_when_it_stops() -> io::Result<()> {
+    let program = "\
+from integrate import odeint
+
+
+def blow_up(y: f64, t: f64) -> f64:
+    return y * y
+
+
+def main() -> Raises[None, ValueError]:
+    sol = odeint(blow_up, 1.0, Array([0.0, 0.5, 2.0, 3.0]))
+    print(f\"{sol[1, 0]:.5f} {sol[2, 0] > 1.0e6} {sol[3, 0]}\")
+    try:
+        odeint(blow_up, 1.0, Array([0.0, 2.0, 1.0]))
+    except ValueError as error:
+        print(error.message)
+";
+    let directory = package("scipy-odeint-stops", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "\
+2.00000 True nan
+The values in t must be monotonically increasing or monotonically decreasing; repeated values are \
+         allowed.
+"
+    );
+    assert!(stderr(&ran).contains("ODEintWarning: Excess work done on this call"));
+    Ok(())
+}
+
+/// The programs of the page on `odeint` print what the page shows.
+#[test]
+fn the_odeint_page_s_examples_run() -> io::Result<()> {
+    page_example_runs(
+        "odeint-page",
+        include_str!("../../../../docs/reference/odeint.md"),
+    )
+}
