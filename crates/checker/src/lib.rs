@@ -192,7 +192,7 @@ mod written_bounds;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
-pub use shown::shown_by;
+pub use shown::{message_of, shown_by};
 
 use database::{File, Package};
 use diagnostics::Diagnostic;

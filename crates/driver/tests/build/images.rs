@@ -143,9 +143,9 @@ it has 1 page, counted from 0, and page 1 was asked for
 OSError cannot write mode RGBA as JPEG: change it first, `image.convert(\"RGB\")`
 OSError cannot write mode I;16 as JPEG: change it first, `image.convert(\"L\")`
 OSError cannot write mode L;F as PNG: change it first, `image.convert(\"I;16\")`
-ValueError ValueError(message='quality is 1 to 100, not 0')
-ValueError ValueError(message='unknown file extension: .webp')
-ValueError ValueError(message='cannot write empty image')
+ValueError quality is 1 to 100, not 0
+ValueError unknown file extension: .webp
+ValueError cannot write empty image
 ";
 
 /// The 497 files of the older formats that `classic.rs` tries on their readers open by

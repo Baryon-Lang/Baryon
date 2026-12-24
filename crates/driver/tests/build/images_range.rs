@@ -107,16 +107,16 @@ dither 0.0 1.0 0.003
 nan 0.0 4095.0
 nan 0.0 4095.0
 a long radius 0.0
-0 ValueError(message='brightness is from -8 to 8, not 9.0')
-1 ValueError(message='contrast is above 0 and at most 1, not 0.0')
-2 ValueError(message='chromatic is 0 to 1, not 1.5')
-3 ValueError(message='local is 0 to 1, not nan')
-4 ValueError(message='radius must be >= 0')
-5 ValueError(message='samples is 1 to 1000, not 0')
-6 ValueError(message='rounds is 1 to 1000, not 1001')
-7 ValueError(message='a scale is above 0, not 0.0')
-8 ValueError(message='cut is at least 0 and below 0.5, not 0.5')
-9 ValueError(message='levels is 2 to 256, not 1')
-10 ValueError(message='radius is 0 or at least 1, not 0.3')
-11 ValueError(message='radius is 0 or at least 1, not 0.99')
+0 brightness is from -8 to 8, not 9.0
+1 contrast is above 0 and at most 1, not 0.0
+2 chromatic is 0 to 1, not 1.5
+3 local is 0 to 1, not nan
+4 radius must be >= 0
+5 samples is 1 to 1000, not 0
+6 rounds is 1 to 1000, not 1001
+7 a scale is above 0, not 0.0
+8 cut is at least 0 and below 0.5, not 0.5
+9 levels is 2 to 256, not 1
+10 radius is 0 or at least 1, not 0.3
+11 radius is 0 or at least 1, not 0.99
 ";

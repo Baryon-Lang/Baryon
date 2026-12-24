@@ -197,8 +197,7 @@ def main() -> Raises[None, OSError]:
     );
     assert_eq!(
         String::from_utf8_lossy(&run.stderr),
-        "error: OSError(kind=ErrorKind.IS_A_DIRECTORY, errno=21, strerror='Is a directory', \
-         filename='.')\n"
+        "error: OSError: [Errno 21] Is a directory: '.'\n"
     );
 }
 
@@ -250,9 +249,8 @@ def main() -> Raises[None, OSError]:
     assert_eq!(String::from_utf8_lossy(&run.stdout), "False\nTrue 2.5\n");
     assert_eq!(
         String::from_utf8_lossy(&run.stderr),
-        "error: OSError(kind=ErrorKind.INVALID_DATA, errno=0, strerror='the file holds 4096 \
-         elements of 8 bytes after the offset, fewer than the 4160 asked for', \
-         filename='heat.bin')\n"
+        "error: OSError: the file holds 4096 elements of 8 bytes after the offset, fewer than the \
+         4160 asked for: 'heat.bin'\n"
     );
     assert_eq!(fs::read(directory.join("heat.bin")).unwrap().len(), 32768);
 }

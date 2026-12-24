@@ -89,5 +89,5 @@ def main() -> Raises[None, EOFError]:
     let run = run_with_input(&executable, &directory, b"one\nt\xffo").unwrap();
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&run.stdout), "one\nt\u{fffd}o\n");
-    assert_eq!(stderr(&run), "error: EOFError()\n");
+    assert_eq!(stderr(&run), "error: EOFError\n");
 }

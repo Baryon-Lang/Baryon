@@ -22,6 +22,8 @@ use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind};
 
 /// The method that writes a value of the struct `nominal`, a class of `package`: for `inside`, a
 /// value inside another one, its `__repr__`, and otherwise its `__str__` or else its `__repr__`.
+/// An error with a message has no `__repr__` in its place: its text is the message
+/// ([`message_of`]).
 /// `None` when the class defines no such method, or one the checker reports, so a program with
 /// that error is never built. A method whose receiver names other type arguments, `self:
 /// Box[f64]`, writes only values of that type (record 0087).
@@ -37,6 +39,8 @@ pub fn shown_by<'db>(
 ) -> Option<Item<'db>> {
     let names: &[&str] = if inside {
         &["__repr__"]
+    } else if message_of(db, package, nominal).is_some() {
+        &["__str__"]
     } else {
         &["__str__", "__repr__"]
     };
@@ -46,6 +50,29 @@ pub fn shown_by<'db>(
         };
         fits(db, item, name).then_some(item)
     })
+}
+
+/// The position of the field that is the text of the error `nominal`, a class of `package`, when it
+/// has no `__str__`: its `message`, a `str`, as `str(error)` is in Python. `None` for an error
+/// without one and for any other class.
+#[must_use]
+pub fn message_of<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+) -> Option<usize> {
+    let item = Item::new(db, package, nominal.file, nominal.name);
+    let Declaration::Struct {
+        fields,
+        error: true,
+        ..
+    } = &db.declaration(item).declaration
+    else {
+        return None;
+    };
+    fields
+        .iter()
+        .position(|field| field.name == "message" && matches!(field.ty.kind(db), TypeKind::Str))
 }
 
 /// Whether the class `nominal`, of `package`, defines a `__format__` an f-string can call.

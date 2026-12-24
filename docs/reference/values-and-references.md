@@ -68,7 +68,7 @@ class Buffered(Struct):
   printed, then stops:
 
   ```text
-  error: OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='results/out.txt')
+  error: OSError: [Errno 2] No such file or directory: 'results/out.txt'
   panic: `Buffered.__del__` raised the error above when its value was dropped
   ```
 

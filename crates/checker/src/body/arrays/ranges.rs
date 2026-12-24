@@ -4,11 +4,12 @@
 //! `Array.interp(x, xp, fp)` (decision 0069), `Array.arange` and `Array.linspace` (roadmap
 //! 1.14.7) and `Array.diff(a)` (roadmap 1.14.9), which is generic over the element type, and
 //! `Array.unravel_index(index, shape)` (roadmap 4.2.18.21) are functions of the same names in
-//! `<std>/arrays.byn` or `<std>/arrays_positions.byn` (decision 0038), called through `Array` as `numpy.loadtxt` became `Array.loadtxt` (decision 0043). Each call is
-//! checked as a call of that function, so its arguments, keywords and defaults are the
-//! function's. `arange` and `linspace` are overloaded (decision 0067), one function for whole
-//! numbers and one for floats, so `Array.arange(5)` is an `Array[int, 1]` and
-//! `Array.arange(0.0, 1.0, 0.25)` an `Array[f64, 1]`, as `NumPy` gives.
+//! `<std>/arrays.byn` or `<std>/arrays_positions.byn` (decision 0038), called through `Array` as
+//! `numpy.loadtxt` became `Array.loadtxt` (decision 0043). Each call is checked as a call of
+//! that function, so its arguments, keywords and defaults are the function's. `arange` and
+//! `linspace` are overloaded (decision 0067), one function for whole numbers and one for floats,
+//! so `Array.arange(5)` is an `Array[int, 1]` and `Array.arange(0.0, 1.0, 0.25)` an
+//! `Array[f64, 1]`, as `NumPy` gives.
 //!
 //! `a.astype(dtype)` gives a new array of the same shape with every element converted to
 //! another number type. Each element converts as the call `dtype(x)` converts one number
@@ -26,8 +27,8 @@ use types::{Primitive, Type, TypeKind};
 const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
 
 impl<'db> Body<'db> {
-    /// `Array.interp(…)`, `Array.arange(…)`, `Array.unravel_index(…)` or another, the function `name` of
-    /// the library's file `module`, checked as a call of it.
+    /// `Array.interp(…)`, `Array.arange(…)`, `Array.unravel_index(…)` or another, the
+    /// function `name` of the library's file `module`, checked as a call of it.
     pub(super) fn array_library(
         &mut self,
         node: NodeId,
