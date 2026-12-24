@@ -237,3 +237,15 @@ fn cubes_and_solar_images_match_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/cubes.txt"));
     Ok(())
 }
+
+/// The points of spectra and cubes, one axis, three or four, by every method that takes them
+/// (roadmap 4.2.18.49).
+#[test]
+fn spectra_and_cubes_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-spectra",
+        include_str!("../fixtures/sky_guide/spectra.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/spectra.txt"));
+    Ok(())
+}

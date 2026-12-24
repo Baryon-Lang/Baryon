@@ -2,6 +2,8 @@
 says: `"RA---TAN"` is a longitude under the projection TAN. Internal to `astrobaryon.wcs`.
 """
 
+from math import nan, pi
+
 from astrobaryon_wcs_project import projection_code
 
 
@@ -19,11 +21,88 @@ def axis_kind(ctype: str) -> int:
     return 0
 
 
-def check_linear(ctype: str, axis: int) -> Raises[None, ValueError]:
+def spectral_unit(ctype: str) -> str:
+    """The SI unit wcslib holds a spectral axis of the type `ctype` in, `"m"` for `"WAVE"` and
+    `"Hz"` for `"FREQ"` or the older `"FREQ-LSR"`; empty for any other axis, and for the redshift
+    `"ZOPT"` and `"BETA"`, which have none."""
+    older = len(ctype) == 8 and ctype[4:] in ["-LSR", "-HEL", "-OBS"]
+    if len(ctype) != 4 and not older:
+        return ""
+    names = ["WAVE", "AWAV", "FREQ", "VRAD", "VOPT", "VELO", "ENER", "WAVN", "AFRQ"]
+    units = ["m", "m", "Hz", "m/s", "m/s", "m/s", "J", "/m", "rad/s"]
+    for k in range(len(names)):
+        if ctype[:4] == names[k]:
+            return units[k].copy()
+    return ""
+
+
+def is_spectral(ctype: str) -> bool:
+    """Whether an axis of the type `ctype` is a spectrum's: a wavelength, a frequency, an energy, a
+    wavenumber, a velocity or a redshift."""
+    return spectral_unit(ctype) != "" or ctype in ["ZOPT", "BETA"]
+
+
+def spectral_scale(si: str, unit: str) -> f64:
+    """How many of the SI unit `si`, one `spectral_unit` gives, are in one `unit`, in the spellings
+    headers use, capitals and `"km s-1"` among them; no unit is `si` itself. NaN for a unit that is
+    not one of `si`'s kind."""
+    if unit == "" or unit == si:
+        return 1.0
+    if si == "m/s":
+        return _velocity_scale(unit)
+    names: list[str] = []
+    scales: list[f64] = []
+    if si == "m":
+        names = ["Angstrom", "Angstroms", "angstrom", "nm", "um", "mm", "cm", "km"]
+        scales = [1.0e-10, 1.0e-10, 1.0e-10, 1.0e-9, 1.0e-6, 1.0e-3, 1.0e-2, 1.0e3]
+    elif si == "Hz":
+        names = ["HZ", "HZ", "KHZ", "MHZ", "GHZ", "THZ"]
+        scales = [1.0, 1.0, 1.0e3, 1.0e6, 1.0e9, 1.0e12]
+        if unit != "mHz":
+            return _listed(names, scales, unit.upper())
+    elif si == "J":
+        # The electronvolt is exact since the SI of 2019.
+        names = ["eV", "keV", "MeV", "GeV", "erg"]
+        scales = [1.602176634e-19, 1.602176634e-16, 1.602176634e-13, 1.602176634e-10, 1.0e-7]
+    elif si == "/m":
+        names = ["1/m", "m-1", "m**-1", "/cm", "1/cm", "cm-1", "cm**-1"]
+        scales = [1.0, 1.0, 1.0, 100.0, 100.0, 100.0, 100.0]
+    elif si == "rad/s":
+        names = ["rad.s-1", "rad s-1", "deg/s"]
+        scales = [1.0, 1.0, pi / 180.0]
+    return _listed(names, scales, unit)
+
+
+def _listed(names: list[str], scales: list[f64], unit: str) -> f64:
+    """The one of `scales` that stands where `unit` does in `names`; NaN when it does not."""
+    for k in range(len(names)):
+        if names[k] == unit:
+            return scales[k]
+    return nan
+
+
+def _velocity_scale(unit: str) -> f64:
+    """`spectral_scale` for a velocity."""
+    if unit in ["M/SEC", "KM/SEC"]:
+        return 1.0 if unit == "M/SEC" else 1.0e3
+    lengths = ["m", "km", "cm"]
+    scales = [1.0, 1.0e3, 0.01]
+    for k in range(len(lengths)):
+        for rest in ["/s", "/sec", " s-1", ".s-1", "*s-1", ".s**-1", "*s**-1"]:
+            if unit == lengths[k] + rest:
+                return scales[k]
+    return nan
+
+
+def check_linear(ctype: str, unit: str, axis: int) -> Raises[None, ValueError]:
     """Raises `ValueError` for the type of an axis, numbered from 1, that names a projection or an
-    algorithm but no celestial axis, with wcslib's message where wcslib raises: `"ra---tan"`,
-    whose case matters, `"XXXX-TAN"`, or `"WAVE-LOG"`, which is not built. The old `"FREQ-LSR"`
-    and `"VELO-HEL"`, which name an observer's frame, are linear."""
+    algorithm but no celestial axis, and for a spectral axis in a `unit` that is not its kind's.
+    The first has wcslib's message where wcslib raises: `"ra---tan"`, whose case matters,
+    `"XXXX-TAN"`, or `"WAVE-LOG"`, which is not built. The old `"FREQ-LSR"` and `"VELO-HEL"`, which
+    name an observer's frame, are linear."""
+    si = spectral_unit(ctype)
+    if si != "" and unit != si:
+        raise ValueError(f"CUNIT{axis}: {unit!r} is not a unit of {ctype} that is read")
     if len(ctype) < 8 or ctype[4] != "-":
         return
     code = ctype[5:8]

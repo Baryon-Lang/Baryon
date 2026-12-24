@@ -20,6 +20,15 @@ def _texts(name: str, values: list[str]) -> str:
     return f"{name} : " + " ".join([f"{value!r}" for value in values])
 
 
+def _unit_text(unit: str) -> str:
+    """The unit of a header as `astropy.units` writes it: `"m / s"` for `"m/s"`."""
+    if unit.startswith("1/"):
+        return unit.copy()
+    if unit.startswith("/"):
+        return "1 / " + unit[1:]
+    return unit.replace("/", " / ")
+
+
 def _matrix(lines: InOut[list[str]], name: str, values: Array[f64, 2]):
     """Adds the lines of a matrix, a row each: `PC1_1 PC1_2  : 1.0 0.0`."""
     rows, columns = values.shape
@@ -31,9 +40,10 @@ def _matrix(lines: InOut[list[str]], name: str, values: Array[f64, 2]):
 def keywords_text(prm: Wcsprm, sizes: list[int]) -> str:
     """The text of a system with the keywords `prm` and an image of `sizes` along the axes, each 0
     when it is not known."""
+    units = [_unit_text(unit) for unit in prm.cunit]
     lines = [
         "WCS Keywords", "", f"Number of WCS axes: {prm.naxis}", _texts("CTYPE", prm.ctype),
-        _texts("CUNIT", prm.cunit), _numbers("CRVAL", prm.crval), _numbers("CRPIX", prm.crpix),
+        _texts("CUNIT", units), _numbers("CRVAL", prm.crval), _numbers("CRPIX", prm.crpix),
     ]
     if prm.has_cd():
         _matrix(lines, "CD", prm.cd)

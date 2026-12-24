@@ -173,7 +173,58 @@ def main() -> Raises[None, KeyError | ValueError]:
 - An axis that the matrix joins to one left out, one of the two on the sky without the other, and an
   axis that is not there raise `ValueError`. So does a header of more than two axes with a SIP
   distortion, unless `naxis=2` is given, as in AstroPy.
-- Only a system of two axes maps points; one of more raises `ValueError` when asked to.
+
+## Spectra and the points of a cube
+
+A spectrum has one axis, and `pixel_to_world_values` takes the pixel alone; a cube takes
+`(x, y, z)`. `spectral` gives a cube's spectrum the way `celestial` gives its image:
+
+```python
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header()
+    header["NAXIS"] = 1
+    header["CTYPE1"] = "WAVE"
+    header["CUNIT1"] = "Angstrom"
+    header["CRVAL1"] = 5000.0
+    header["CDELT1"] = 2.0
+    header["CRPIX1"] = 1.0
+    spectrum = WCS(header)
+    print(f"{spectrum.pixel_to_world_values(100.0):.4e} {spectrum.wcs.cunit[0]}")
+
+    cube = WCS(naxis=3)
+    cube.wcs.ctype = ["RA---SIN", "DEC--SIN", "FREQ"]
+    cube.wcs.crpix = Array([257.0, 301.0, 1.0])
+    cube.wcs.crval = Array([180.1, -30.2, 1.42e9])
+    cube.wcs.cdelt = Array([-0.001, 0.001, 1.0e5])
+    ra, dec, frequency = cube.pixel_to_world_values(10.0, 20.0, 5.0)
+    print(f"{ra:.8f} {dec:.8f} {frequency:.1f}")
+    print(f"{cube.spectral.pixel_to_world_values(5.0):.1f}")
+```
+
+```text
+5.2000e-07 m
+180.38544726 -30.47969287 1420500000.0
+1420500000.0
+```
+
+- **Spectral axes are in SI units**, as in AstroPy, whatever the header's: `WAVE` and `AWAV` in
+  metres, `FREQ` in hertz, `VRAD`, `VOPT` and `VELO` in m/s, `ENER` in joules, `WAVN` per metre and
+  `AFRQ` in radians per second. A type that is none of FITS's, such as `LINEAR`, keeps the header's
+  unit. A `CUNITi` that is not of its axis's kind raises `ValueError` when a point is mapped.
+- **`w.wcs_pix2world(points, origin)`** takes an array with a row for each point and a column for
+  each axis, of any number of axes, and gives one of the same shape. So do `wcs_world2pix`,
+  `all_pix2world` and `all_world2pix`.
+- `pixel_to_world_values` and `world_to_pixel_values` take one axis or three, one point or an array
+  for each; a system of four or more takes the array of rows.
+- `w.wcs.restfrq`, `restwav` and `specsys` hold `RESTFRQ` or the older `RESTFREQ`, `RESTWAV` and
+  `SPECSYS`, and `to_header` writes them.
+- Points outside the projection are NaN in the two axes on the sky alone.
+- Logarithmic axes, `WAVE-LOG`, and those of a grism are not built, nor is a TPV distortion in a
+  cube, whose `celestial` maps its image.
 
 ## Positions on the sky
 
@@ -428,8 +479,11 @@ def main() -> Raises[None, KeyError | ValueError]:
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.wcs import WCS` | `from astrobaryon.wcs import WCS` | None |
-| `WCS(header)`, `WCS(header, naxis=2)`, `WCS(naxis=2)` | The same | Points are mapped for two axes only; `pixel_shape` is None for more, and `naxis=2` gives the two axes' where AstroPy gives every axis's |
+| `WCS(header)`, `WCS(header, naxis=2)`, `WCS(naxis=2)` | The same | `pixel_shape` is None for more, and `naxis=2` gives the two axes' where AstroPy gives every axis's |
 | `w.celestial`, `w.sub([1, 2])`, `w.sub(2)` | The same | No `WCSSUB_` flags and no new axes, `0`; `celestial` without celestial axes raises `ValueError`, where AstroPy gives a system of no axes |
+| `w.spectral` | The same | Without a spectral axis it raises `ValueError`, where AstroPy gives a system of no axes |
+| `w.wcs_pix2world(points, 0)` | The same | The wrong number of columns or coordinates raises `ValueError`, where AstroPy sometimes raises `TypeError` |
+| `ENER` in eV | The same | The exact electronvolt of the SI, where wcslib's is a part in 10 million lower |
 | `w.wcs.crval = [150.1, 2.2]` | `w.wcs.crval = Array([150.1, 2.2])` | An array, not a list |
 | `print(w)`, `repr(w)` | `print(w)`, `f"{w!r}"` | The same text, but a system filled in by hand shows `CUNIT` as it was set, where AstroPy writes `deg` once it has mapped a point |
 | `w.array_shape = (rows, columns)` | `w.pixel_shape = (columns, rows)` | `array_shape` is only read |
@@ -506,12 +560,13 @@ SIP cards, to ten decimals of a degree, the pixels they map back to, positions u
 from the image, a footprint, and what `to_header` writes.
 
 `tests/fixtures/sky_guide/cubes.byn` does the same for headers of 3 and 4 axes, with turned, `CD`
-and `CROTA2` matrices, and for solar images in each unit of angle.
+and `CROTA2` matrices, and for solar images in each unit of angle, and `spectra.byn` for spectra in
+20 types and units and the points of cubes.
 
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's `WCS`:
-`to_header`'s `key` for alternate systems, points of more than two axes, spectral axes such as
-`WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and `WAVE-GRI`, the other projections (ZPN, the
+`to_header`'s `key` for alternate systems, `SpectralCoord` from `pixel_to_world`, spectral axes such
+as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and `WAVE-GRI`, the other projections (ZPN, the
 conic and polyconic ones), a projection's reference point moved by `PVi_1` and `PVi_2` of the
 longitude, SIN's slant parameters, and the distortion paper's lookup tables.

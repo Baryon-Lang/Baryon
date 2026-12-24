@@ -679,6 +679,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
   in arcseconds, are read too. All raised `ValueError` before
   ([reference](docs/reference/astrobaryon-wcs.md#cubes-and-radio-images), roadmap 4.2.18.48).
+- **`WCS` maps the points of spectra and cubes**: `w.pixel_to_world_values(channel)` for one axis,
+  `(x, y, z)` for three, and arrays with a row for each point for any number; `w.spectral` takes the
+  spectrum's axis out of a cube. Wavelengths, frequencies and velocities come in metres, hertz and
+  metres per second whatever the header's unit, as in AstroPy
+  ([reference](docs/reference/astrobaryon-wcs.md#spectra-and-the-points-of-a-cube), roadmap
+  4.2.18.49).
 - **`WCS` reads the TPV distortion** of DECam, PTF and other survey images solved with SCAMP, under
   its own name and in older headers as `TAN` with `PVi_5` or higher. It raised `ValueError` before,
   and `CCDData.read` left `wcs` as None

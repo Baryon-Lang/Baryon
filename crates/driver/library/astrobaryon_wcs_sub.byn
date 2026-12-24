@@ -51,6 +51,9 @@ def sub_keywords(prm: Wcsprm, axes: list[int]) -> Raises[Wcsprm, ValueError]:
     made.equinox = prm.equinox
     made.dateobs = prm.dateobs.copy()
     made.mjdobs = prm.mjdobs
+    made.restfrq = prm.restfrq
+    made.restwav = prm.restwav
+    made.specsys = prm.specsys.copy()
     take_tpv(made)
     return made
 

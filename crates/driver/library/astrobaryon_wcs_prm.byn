@@ -10,12 +10,13 @@ native `(phi, theta)`; rotate those to celestial `(lng, lat)`. Axes whose `CTYPE
 projection are linear: `CRVAL` plus the intermediate coordinate.
 """
 
-from math import isfinite, nan, pi
+from math import isfinite, isnan, nan, pi
 
 from astrobaryon_wcs_project import CEA, SIN, is_zenithal, native, projected, projection_code
 from astrobaryon_wcs_sphere import Pole, celestial, native_of, pole
 from astrobaryon_wcs_tpv import Tpv, bent, no_tpv, tpv_of, unbent
 from astrobaryon_wcs_types import axis_kind, check_linear, partner_type, projection_of
+from astrobaryon_wcs_types import spectral_scale, spectral_unit
 
 
 class Wcsprm(Struct):
@@ -45,6 +46,9 @@ class Wcsprm(Struct):
     equinox: f64  # `EQUINOX`, years; NaN when not given
     dateobs: str  # `DATE-OBS`, the date of the observation; empty when not given
     mjdobs: f64  # `MJD-OBS`, the same date as a Modified Julian Date; NaN when not given
+    restfrq: f64  # `RESTFRQ`, a spectral line's rest frequency, Hz; 0 when not given
+    restwav: f64  # `RESTWAV`, its rest wavelength in vacuum, metres; 0 when not given
+    specsys: str  # `SPECSYS`, the observer's frame of a spectral axis, such as `"LSRK"`
     pv: list[tuple[int, int, f64]]  # the `PVi_m` projection parameters, `(i, m, value)`
     _has_tpv: bool  # whether there is a TPV distortion, taken out of `ctype` and `pv`
     _tpv: list[tuple[int, int, f64]]  # its `PVi_m`, as in `pv`
@@ -71,6 +75,9 @@ class Wcsprm(Struct):
         self.equinox = nan
         self.dateobs = ""
         self.mjdobs = nan
+        self.restfrq = 0.0
+        self.restwav = 0.0
+        self.specsys = ""
         self.pv = []
         self._has_tpv = False
         self._tpv = []
@@ -108,6 +115,9 @@ def copied(prm: Wcsprm) -> Wcsprm:
     made.equinox = prm.equinox
     made.dateobs = prm.dateobs.copy()
     made.mjdobs = prm.mjdobs
+    made.restfrq = prm.restfrq
+    made.restwav = prm.restwav
+    made.specsys = prm.specsys.copy()
     made.pv = prm.pv.copy()
     made._has_tpv = prm._has_tpv
     made._tpv = prm._tpv.copy()
@@ -207,9 +217,26 @@ def take_tpv(prm: InOut[Wcsprm]) -> bool:
     return True
 
 
-def in_degrees(prm: InOut[Wcsprm]):
-    """Turns a celestial axis given in another unit of angle into degrees, as wcslib does: solar
-    images are in arcseconds. A celestial axis without a unit is in degrees already."""
+def _scale_axis(prm: InOut[Wcsprm], i: int, scale: f64):
+    """Multiplies what the axis `i` is measured in by `scale`."""
+    if scale != 1.0:
+        prm.crval[i] *= scale
+        prm.cdelt[i] *= scale
+        for j in range(prm.naxis):
+            prm.cd[i, j] *= scale
+
+
+def in_standard_units(prm: InOut[Wcsprm]):
+    """Turns a celestial axis given in another unit of angle into degrees and a spectral one into SI
+    units, as wcslib does: solar images are in arcseconds, and spectra in angstroms. An axis without
+    a unit is in those already. A unit that is not known stays, for `check_linear` to refuse."""
+    for i in range(prm.naxis):
+        si = spectral_unit(prm.ctype[i])
+        if si != "":
+            step = spectral_scale(si, prm.cunit[i])
+            if not isnan(step):
+                _scale_axis(prm, i, step)
+                prm.cunit[i] = si.copy()
     lng, lat = celestial_axes(prm)
     if lng < 0:
         return
@@ -227,18 +254,14 @@ def in_degrees(prm: InOut[Wcsprm]):
         elif unit not in ["", "deg", "degree", "degrees"]:
             continue
         prm.cunit[i] = "deg"
-        if scale != 1.0:
-            prm.crval[i] *= scale
-            prm.cdelt[i] *= scale
-            for j in range(prm.naxis):
-                prm.cd[i, j] *= scale
+        _scale_axis(prm, i, scale)
 
 
 def normalized(prm: Wcsprm) -> Wcsprm:
-    """A copy of `prm` after `take_tpv` and `in_degrees`, for one a program set by hand."""
+    """A copy of `prm` after `take_tpv` and `in_standard_units`, for one a program set by hand."""
     made = copied(prm)
     take_tpv(made)
-    in_degrees(made)
+    in_standard_units(made)
     return made
 
 
@@ -276,10 +299,8 @@ def setup(given: Wcsprm) -> Raises[Setup, ValueError]:
     axis is the latitude or whose matrix is not all in `CDi_j`: there wcslib bends other coordinates
     than the convention does. Those still have celestial axes, as `is_celestial` says."""
     if given.naxis != 2:
-        message = "only two-axis world coordinate systems are built yet"
-        if celestial_axes(given)[0] >= 0:
-            message += "; `celestial` gives the two on the sky"
-        raise ValueError(message)
+        message = "takes a coordinate for each, or an array with a row for each point"
+        raise ValueError(f"a system of {given.naxis} axes {message}")
     prm = normalized(given)
     _check_parameters(prm)
     ready = _set_up(prm, linear_matrix(prm))
@@ -306,7 +327,7 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     projection or both linear, a projection not built yet, a singular matrix, units other than
     angles or a pole that does not fit."""
     if prm.naxis != 2:
-        raise ValueError("only two-axis world coordinate systems are built yet")
+        raise ValueError("a projection is of two axes")
     first = axis_kind(prm.ctype[0])
     second = axis_kind(prm.ctype[1])
     det = matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
@@ -319,9 +340,9 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     inverse[1, 1] = matrix[0, 0] / det
     rotation = Pole(alpha=0.0, delta=90.0, phi=0.0)
     if first == 0:
-        check_linear(prm.ctype[0], 1)
+        check_linear(prm.ctype[0], prm.cunit[0], 1)
     if second == 0:
-        check_linear(prm.ctype[1], 2)
+        check_linear(prm.ctype[1], prm.cunit[1], 2)
     if first == 0 and second == 0:
         return Setup(
             celestial=False, lng=0, lat=1, code=0, lam=1.0, matrix=matrix, inverse=inverse,
@@ -395,6 +416,13 @@ def to_world(ready: Setup, u: f64, v: f64) -> tuple[f64, f64]:
     pixel; NaN outside the projection's domain."""
     x = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
     y = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
+    return world_of(ready, x, y)
+
+
+def world_of(ready: Setup, given_x: f64, given_y: f64) -> tuple[f64, f64]:
+    """The world coordinates, in axis order, of the intermediate ones, those the matrix gives."""
+    x = given_x
+    y = given_y
     if not ready.celestial:
         return (ready.crval[0] + x, ready.crval[1] + y)
     if ready.has_tpv:
@@ -418,6 +446,15 @@ def to_world(ready: Setup, u: f64, v: f64) -> tuple[f64, f64]:
 def to_offsets(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
     """The pixel offsets from the reference pixel of the world coordinates `(first,
     second)`, in axis order; NaN where the projection has no plane point."""
+    x, y = plane_of(ready, first, second)
+    u = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y
+    v = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y
+    return (u, v)
+
+
+def plane_of(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
+    """The intermediate world coordinates of the world coordinates `(first, second)`, in axis order;
+    NaN where the projection has no plane point."""
     x = first - ready.crval[0]
     y = second - ready.crval[1]
     if ready.celestial:
@@ -437,6 +474,4 @@ def to_offsets(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
             y = plane_x
         if ready.has_tpv:
             x, y = unbent(ready.tpv, x, y)
-    u = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y
-    v = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y
-    return (u, v)
+    return (x, y)

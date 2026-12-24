@@ -6,6 +6,7 @@ coordinates and time: each is run as Python, with `astropy` for `astrobaryon`.
 The Earth orientation values are those of the IERS-A table that comes with AstroPy, as Baryon's.
 """
 
+import __future__
 import contextlib
 import io
 import pathlib
@@ -29,6 +30,8 @@ for path in sorted(here.glob("*.byn")):
     text = re.sub(r"-> Raises\[.*\]:", ":", text)
     names = {"Array": np.array, "f64": float, "units": units}
     printed = io.StringIO()
+    # The names of Baryon's types mean nothing to Python: annotations are not run.
     with contextlib.redirect_stdout(printed):
-        exec(compile(text + "\nmain()\n", path.name, "exec"), names)
+        code = compile(text + "\nmain()\n", path.name, "exec", __future__.annotations.compiler_flag)
+        exec(code, names)
     path.with_suffix(".txt").write_text(printed.getvalue())

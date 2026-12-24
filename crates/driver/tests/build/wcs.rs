@@ -107,7 +107,7 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Ill-conditioned coordinate transformation parameters\n\
          celestial axes in Hz are not built; use deg\n\
          Invalid parameters for cylindrical equal area projection.\n\
-         only two-axis world coordinate systems are built yet\n\
+         a system of 3 axes takes a coordinate for each, or an array with a row for each point\n\
          Coordinate arrays are not broadcastable to each other\n\
          Ill-conditioned coordinate transformation parameters\n\
          Ill-conditioned coordinate transformation parameters\n\
@@ -477,13 +477,79 @@ fn a_cube_says_what_it_cannot_do() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-cube-errors",
         CUBE_ERRORS,
-        "only two-axis world coordinate systems are built yet; `celestial` gives the two on the \
-         sky\n\
+        "a system of 3 axes takes a coordinate for each, or an array with a row for each point\n\
          Unmatched celestial axes.\n\
          Invalid subimage specification.\n\
          a system without a longitude and a latitude has no celestial part\n\
          Non-zero off-diagonal matrix elements excluded from the subimage.\n\
          a SIP distortion is of two axes, and the header has 3: take the image's with `naxis=2`\n\
          False\n",
+    )
+}
+
+/// Asks spectra for points they cannot give.
+const SPECTRUM_ERRORS: &str = "\
+import fits
+from astrobaryon.wcs import WCS
+
+
+def spectrum(kind: str, unit: str) -> fits.Header:
+    header = fits.Header()
+    header[\"NAXIS\"] = 1
+    header[\"CTYPE1\"] = kind
+    header[\"CUNIT1\"] = unit
+    return header
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    cases = [
+        (\"WAVE\", \"furlong\"), (\"FREQ\", \"mHz\"), (\"VRAD\", \"KM/S\"), (\"WAVE-LOG\", \"m\"),
+        (\"RA---TAN\", \"deg\"),
+    ]
+    for kind, unit in cases:
+        try:
+            print(WCS(spectrum(kind, unit)).pixel_to_world_values(1.0))
+        except ValueError as error:
+            print(error)
+    w = WCS(spectrum(\"WAVE\", \"nm\"))
+    try:
+        print(w.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(WCS(naxis=2).spectral.naxis)
+    except ValueError as error:
+        print(error)
+    cube = WCS(naxis=3)
+    cube.wcs.pc[2, 2] = 0.0
+    try:
+        print(cube.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+    cube.wcs.pc[2, 2] = 1.0
+    cube.wcs.ctype = [\"RA---TPV\", \"DEC--TPV\", \"FREQ\"]
+    cube.wcs.set_pv([(1, 1, 1.0), (2, 1, 1.0)])
+    try:
+        print(cube.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+";
+
+/// A spectral axis in a unit that is not its kind's, a type that is not built and the wrong number
+/// of coordinates each say so (roadmap 4.2.18.49).
+#[test]
+fn a_spectrum_says_what_it_cannot_do() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-spectrum-errors",
+        SPECTRUM_ERRORS,
+        "CUNIT1: 'furlong' is not a unit of WAVE that is read\n\
+         CUNIT1: 'mHz' is not a unit of FREQ that is read\n\
+         CUNIT1: 'KM/S' is not a unit of VRAD that is read\n\
+         the axis type WAVE-LOG is not built yet\n\
+         Unmatched celestial axes.\n\
+         When providing two arguments, the array must be of shape (N, 1)\n\
+         a system without a frequency, wavelength or velocity has no spectrum\n\
+         PCi_ja matrix is singular.\n\
+         a TPV distortion of a cube is not built: `celestial` gives the two axes it bends\n",
     )
 }
