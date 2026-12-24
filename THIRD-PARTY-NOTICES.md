@@ -1659,8 +1659,8 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ## scikit-image
 
-`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49, 4.8.50
-and 4.8.52): the steps
+`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
+4.8.52): the steps
 of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
@@ -1674,6 +1674,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_labels.byn`](crates/driver/library/images_analysis_labels.byn) | Labels, borders, small objects, `expand_labels` and `find_boundaries` |
 | [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops` and the properties |
 | [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts and `convex_hull_image` fills |
+| [`crates/driver/library/images_analysis_patches.byn`](crates/driver/library/images_analysis_patches.byn) | `denoise_nl_means` |
 | [`crates/driver/library/images_analysis_peaks.byn`](crates/driver/library/images_analysis_peaks.byn) | `peak_local_max` |
 | [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
 | [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
@@ -1689,6 +1690,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_skeleton.byn`](crates/driver/library/images_analysis_skeleton.byn) | `skeletonize`, with its table |
 | [`crates/driver/library/images_analysis_superpixels.byn`](crates/driver/library/images_analysis_superpixels.byn) | `slic` |
 | [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
+| [`crates/driver/library/images_analysis_wavelets.byn`](crates/driver/library/images_analysis_wavelets.byn) | `denoise_wavelet` and `estimate_sigma` |
 
 ```text
 Files: *
@@ -1809,6 +1811,35 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## PyWavelets
+
+The wavelet transform in [`crates/driver/library/images_analysis_wavelets.byn`](crates/driver/library/images_analysis_wavelets.byn)
+(roadmap 4.8.51) follows PyWavelets: the numbers of its filters, how it mirrors an edge and the order
+of its sums. Its license is:
+
+```text
+Copyright (c) 2006-2012 Filip Wasilewski <http://en.ig.ma/>
+Copyright (c) 2012-     The PyWavelets Developers <https://github.com/PyWavelets/pywt>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## PngSuite

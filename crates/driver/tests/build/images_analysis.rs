@@ -57,6 +57,21 @@ fn superpixels_give_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that measure noise and take it out, as `record_analysis_denoise.py` recorded.
+#[test]
+fn taking_noise_out_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-denoise",
+        include_str!("../fixtures/images/analysis_denoise.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_denoise.txt")
+    );
+    Ok(())
+}
+
 /// Pictures without a pixel, NaN, infinity and settings that make no sense raise an error, or give
 /// the result the reference names.
 #[test]
@@ -114,6 +129,21 @@ fn mistakes_with_superpixels_are_refused() -> io::Result<()> {
     assert_eq!(
         found,
         include_str!("../fixtures/images/analysis_superpixels_errors.txt")
+    );
+    Ok(())
+}
+
+/// So do the functions that take noise out, and even ground stays as it is.
+#[test]
+fn mistakes_in_taking_noise_out_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-denoise-errors",
+        include_str!("../fixtures/images/analysis_denoise_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_denoise_errors.txt")
     );
     Ok(())
 }
