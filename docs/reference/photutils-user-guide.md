@@ -67,8 +67,30 @@ columns are fixed when the program compiles.
 | ePSF stars linked between dithered images | The guide shows it with `[...]` for the data, so there is nothing to run. It is built, and [tested](photutils-epsf.md#validation) against Photutils |
 | The pages on geometry, utilities and the isophote questions | They hold no example |
 
+## The examples in the descriptions
+
+Photutils' functions and classes carry examples of their own, in the text that `help()` shows. All
+that print a number were run the same way (roadmap 4.7.61), and every number is the same, seeded
+random numbers included, but for the last few digits where a fit ends. Beside the lines above,
+these read differently:
+
+| In the example | In Baryon |
+| --- | --- |
+| `centroid_sources(data, (25, 91), (40, 61))` | `Array([25.0, 91.0])` and `Array([40.0, 61.0])` |
+| `CircularAperture((pos1, pos2, pos3), 3.0)` | A list, `[pos1, pos2, pos3]` |
+| `SkyCoord(ra=[10, 20], dec=[30, 40], unit='deg')` | `SkyCoord(ra=Array([10.0, 20.0]) * u.deg, dec=Array([30.0, 40.0]) * u.deg)` |
+| `sigma_clip` given to several estimators | `sigma_clip.copy()`: it moves into the one that takes it |
+| `model.x_0 = 0.25` | `model.x_0.value = 0.25` |
+| `fit.results['fwhm_fit']` | `fit.param_fit("fwhm")` |
+| `idw([0.5, 0.6])`, one position in a plane | `idw(Array([[0.5, 0.6]]))`, an array of one value |
+| `decode_aperture_flags(10, return_bit_values=True)` | Test the bits with `&` |
+
+A [region](regions.md) holds its aperture, so `Region(aperture)` and `region.aperture` do the work of
+`aperture_to_region` and `region_to_aperture`.
+
 ## Validation
 
 `crates/driver/tests/build/photutils_user_guide.rs` runs the calls this pass added, and a star model
 of the program's own, against what `tests/fixtures/photutils_user_guide/record.py` recorded with
-Photutils 3.1.1. The numbers the other examples use are checked by the tests of each page above.
+Photutils 3.1.1, and the calls of the descriptions against `tests/fixtures/photutils_descriptions/`.
+The numbers the other examples use are checked by the tests of each page above.

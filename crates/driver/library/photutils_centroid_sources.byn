@@ -17,7 +17,7 @@ import warnings
 from math import ceil, isfinite, nan
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from photutils_centroids import box_sides, centroid_com
+from photutils_centroids import CentroidQuadratic, box_sides, centroid_com
 
 
 class _Cutout(Struct):
@@ -150,6 +150,30 @@ def centroid_sources(
             errors = _part(error, cutout)
         try:
             centre = centroid_func(values, errors, cutout.mask)
+            x_out[k] = centre[0] + f64(cutout.column)
+            y_out[k] = centre[1] + f64(cutout.row)
+        except ValueError as problem:
+            _warn_failed(xpos[k], ypos[k], problem.message)
+    return (x_out, y_out)
+
+
+def centroid_sources(
+    data: Array[f64, 2], xpos: Array[f64, 1], ypos: Array[f64, 1], *, box_size: int = 11,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    centroid_func: CentroidQuadratic,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`centroid_sources` with `centroid_quadratic` in a box of a chosen size, such as
+    `CentroidQuadratic(fit_boxsize=3)`."""
+    _check_positions(data, xpos, ypos)
+    shape = _footprint(footprint, box_size)
+    _check_mask(data, mask)
+    count = xpos.shape[0]
+    x_out: Array[f64, 1] = Array.zeros(count) + nan
+    y_out: Array[f64, 1] = Array.zeros(count) + nan
+    for k in range(count):
+        cutout = _cutout(data, mask, shape, xpos[k], ypos[k])
+        try:
+            centre = centroid_func(_part(data, cutout), cutout.mask)
             x_out[k] = centre[0] + f64(cutout.column)
             y_out[k] = centre[1] + f64(cutout.row)
         except ValueError as problem:
