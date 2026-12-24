@@ -469,6 +469,7 @@ mod table_mrt;
 mod table_votable;
 mod table_votable_objects;
 mod temporaries;
+mod tess_search;
 mod testing;
 mod text;
 mod text_arrays;
