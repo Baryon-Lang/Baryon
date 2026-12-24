@@ -189,7 +189,9 @@ except DeviceError as error:
 
 `f64` is never computed in `f32` or emulated: on a GPU without it, making the array or running the
 loop is `NOT_SUPPORTED`. Almost every NVIDIA and AMD card has `f64`, at a fraction of its `f32`
-speed on cards made for games; many Intel GPUs have none.
+speed on cards made for games; many Intel GPUs have none. A comparison of an `i32`, `i64`, `u32` or
+`u64` with an `f32` is worked out in `f64` ([Number mixing](types.md#number-mixing)), so it needs such
+a GPU too; `f32(n) < x` does not.
 
 ### Long loops
 

@@ -367,9 +367,9 @@ impl<'db> Body<'db> {
             "count" => primitive(Primitive::Integer(Integer::I64)),
             "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
             "sum" | "min" | "max" | "first" | "last" => read.element,
-            // As in pandas, a spread keeps an `f32` column's type and a mean or a median does
-            // not: they are worked out in `f64`, whose digits an `f32` would drop.
-            "var" | "std" if single => read.element,
+            // As in pandas, whose grouped median of such a column is a `float64` only where an
+            // `f32` cannot hold it.
+            "median" | "var" | "std" if single => read.element,
             _ => primitive(Primitive::Float(Float::F64)),
         })
     }

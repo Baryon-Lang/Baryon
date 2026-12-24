@@ -11,9 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
-- **The mean and median of an `f32` column in a `groupby`, and of a whole frame,** are `f64`, as in a
-  pandas `groupby`, where they were `f32` and dropped digits. A declared frame type that names such a
-  column as `f32` needs `f64` (roadmap 1.9.2217).
+- **The mean of an `f32` column in a `groupby`** is an `f64`, as in pandas, where it was an `f32` and
+  dropped digits. A declared frame type that names such a column as `f32` needs `f64` (roadmap
+  1.9.2217).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and

@@ -116,8 +116,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | `"size"` | How many rows the group has, a row whose value is NaN or `None` too | `i64` |
 | `"nunique"` | How many different values there are | `i64` |
 | `"mean"` | The mean | `f64` |
-| `"median"` | The middle value, or the mean of the two middle values | `f64` |
-| `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | `f64`; `f32` for an `f32` column |
+| `"median"` | The middle value, or the mean of the two middle values | `f64`; `f32` for an `f32` column |
+| `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same as `"median"` |
 
 - **The result's columns** are the key columns, in the order given to `groupby`, then the
   new columns, in the order given to `agg`. The keys are ordinary columns, since a frame has
@@ -169,8 +169,9 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
   part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
   also copies its column, to put the values of each group side by side.
-- **The types are pandas'**, but for a `sum` of unsigned integers, a `u64` there. Here it is an
-  `i64`, and a value past the largest `i64` panics.
+- **The types are pandas'**, with two exceptions. A `sum` of unsigned integers is a `u64` there and an
+  `i64` here, where a value past the largest `i64` panics. The `median` of an `f32` column is always
+  an `f32` here; pandas gives a `float64` when the mean of two middle values needs more digits.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
@@ -283,7 +284,8 @@ print(df.mean()["b"][0], df["b"].mean())
 
 - **The numbers are pandas's, the shape is not.** pandas gives a `Series`, one value under
   another, with the names of the columns as its index. A frame here has no index, and a frame of
-  one row lets each column keep its own type. So `df.mean()["b"]` is a column of one value, an
+  one row lets each column keep its own type, with the types of a grouping, except that the
+  mean of an `f32` column is an `f32`, as in pandas. So `df.mean()["b"]` is a column of one value, an
   `Array[f64, 1]`, where pandas gives the number. For the number, reduce the column:
   `df["b"].mean()`.
 - **The rules are those of a [grouping](#reductions-as-methods)** with every row in one group.

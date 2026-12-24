@@ -23,8 +23,8 @@ fn check_one(text: &str) -> String {
 
 /// The result lists the key columns, then one column for each argument of `agg`: a sum and
 /// a count are `i64`, except a sum of floats, which keeps their type; `min`, `max`, `first`
-/// and `last` keep the column's type; `mean` and `median` are `f64`, and so are `var` and
-/// `std`, except of an `f32` column, where they are `f32`, as in pandas. The result is a declared frame type when the columns match.
+/// and `last` keep the column's type; `mean` is `f64`; `var`, `std` and `median` are too, or
+/// `f32` for an `f32` column. The result is a declared frame type when the columns match.
 #[test]
 fn grouped_frames_have_the_keys_then_the_new_columns() {
     let program = r#"
@@ -46,13 +46,13 @@ def summary(trades: DataFrame[Trade]) -> DataFrame[Summary]:
     wrong: int = trades.groupby("symbol").agg(
         a=("volume", "sum"), b=("open", "sum"), c=("fee", "sum"), d=("price", "sum"),
         e=("open", "min"), f=("volume", "last"), g=("fee", "count"),
-        h=("volume", "mean"), i=("fee", "median"), j=("price", "std"),
+        h=("volume", "mean"), i=("fee", "median"), j=("price", "std"), k=("fee", "mean"),
     )
     return trades.groupby("symbol").agg(total=("volume", "sum"), mean=("price", "mean"))
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: expected `i64`, found `DataFrame[symbol: i32, a: i64, b: i64, c: f32, d: f64, e: bool, f: i64, g: i64, h: f64, i: f64, j: f64]`
+        r#"error: expected `i64`, found `DataFrame[symbol: i32, a: i64, b: i64, c: f32, d: f64, e: bool, f: i64, g: i64, h: f64, i: f32, j: f64, k: f64]`
   --> main.byn:16:18
    |
 16 |     wrong: int = trades.groupby("symbol").agg(

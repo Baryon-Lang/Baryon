@@ -232,7 +232,14 @@ impl<'db> Body<'db> {
                 complete = false;
                 continue;
             }
-            match self.reduced_element(at, stored, how) {
+            // The mean of a whole frame's `f32` column is an `f32`, as pandas works it out, where
+            // a group's is an `f64`. No key means a whole frame, whose mean has its median's type.
+            let typed = if keys.is_empty() && how == "mean" {
+                "median"
+            } else {
+                how
+            };
+            match self.reduced_element(at, stored, typed) {
                 Some(element) => complete &= self.added(result, &name, element, at),
                 None => complete = false,
             }
