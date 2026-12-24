@@ -194,7 +194,8 @@ names, imported from `math` rather than called as `np.sin`
 | `np.vstack((a, b))`, `np.hstack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))` | |
 | `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(a.size)` | `flatten` copies and the other is a view, as in NumPy |
 | `a.ndim`, `len(a.shape)` | `a.ndim` | |
-| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `np.moveaxis(c, 2, 0)`, `np.swapaxes(c, 0, 1)` | `c.transpose(2, 0, 1)`, `c.transpose(1, 0, 2)` | The whole order, written as constants |
+| `a.T`, `a.transpose()`, `c.transpose(1, 2, 0)`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in

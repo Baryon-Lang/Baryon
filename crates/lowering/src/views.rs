@@ -24,7 +24,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The array `node` views and the view it is, `T` or `reshape`, for `a.T`, `a.transpose()`,
-    /// which is the same view, or `a.reshape(...)`; `None` for any other node.
+    /// with or without an order of axes, or `a.reshape(...)`; `None` for any other node.
     fn view_parts(&self, node: NodeId) -> Option<(NodeId, &'static str)> {
         let called = self.tree.kind(node) == SyntaxKind::Call;
         let attribute = if called {
@@ -71,11 +71,41 @@ impl<'db> Builder<'db> {
         let (value, attribute) = self.view_parts(node)?;
         let base = self.borrow(value);
         if attribute == "T" {
-            return Some(base.project(Projection::Transpose(vec![1, 0])));
+            let order = self.transpose_order(node, self.rank(self.ty(value)))?;
+            return Some(base.project(Projection::Transpose(order)));
         }
         let lengths = self.reshape_lengths(node)?;
         self.check_reshape(&base, value, &lengths, node);
         Some(base.project(Projection::Reshape(lengths)))
+    }
+
+    /// The order of the axes in the view `node` of an array of `rank` dimensions: all the other
+    /// way round for `a.T` and `a.transpose()`, or the constants of `c.transpose(1, 2, 0)`,
+    /// which the checker requires to name each axis once, a negative one from the end.
+    fn transpose_order(&self, node: NodeId, rank: u32) -> Option<Vec<u32>> {
+        let arguments = self.tree.child(node, Role::Arguments);
+        let written = arguments.map_or_else(Vec::new, |list| self.items_or_tuple(list));
+        if written.is_empty() {
+            return Some((0..rank).rev().collect());
+        }
+        written
+            .into_iter()
+            .map(|axis| {
+                let axis = self.constant_integer(axis)?;
+                u32::try_from(axis + i128::from(rank) * i128::from(axis < 0)).ok()
+            })
+            .collect()
+    }
+
+    /// The items of the argument list `arguments`, or those of its one tuple written out.
+    fn items_or_tuple(&self, arguments: NodeId) -> Vec<NodeId> {
+        let written: Vec<NodeId> = self.tree.children_with(arguments, Role::Item).collect();
+        match written[..] {
+            [tuple] if self.tree.kind(tuple) == SyntaxKind::Tuple => {
+                self.tree.children_with(tuple, Role::Item).collect()
+            }
+            _ => written,
+        }
     }
 
     /// The lengths of the `reshape` call `node`, each evaluated once into an `i64` local, in
@@ -83,12 +113,7 @@ impl<'db> Builder<'db> {
     /// or be a value such as `b.shape` (roadmap 1.7.100).
     fn reshape_lengths(&mut self, node: NodeId) -> Option<Vec<Local>> {
         let arguments = self.tree.child(node, Role::Arguments)?;
-        let mut written: Vec<NodeId> = self.tree.children_with(arguments, Role::Item).collect();
-        if let [tuple] = written[..]
-            && self.tree.kind(tuple) == SyntaxKind::Tuple
-        {
-            written = self.tree.children_with(tuple, Role::Item).collect();
-        }
+        let written = self.items_or_tuple(arguments);
         let int = self.int_type();
         if let [shape] = written[..]
             && let ty = self.ty(shape)

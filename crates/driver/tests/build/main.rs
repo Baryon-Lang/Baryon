@@ -508,6 +508,7 @@ mod time_columns;
 mod time_tools;
 mod timings;
 mod traits;
+mod transposes;
 mod union_members;
 mod union_with_none;
 mod unions;

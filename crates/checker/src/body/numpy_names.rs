@@ -172,7 +172,10 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (&["len", "count"], "write `len(a)`"),
     (&["ptp"], "write `a.max() - a.min()`"),
-    (&["swapaxes"], "write `a.T` for a matrix"),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),
     (

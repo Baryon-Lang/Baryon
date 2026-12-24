@@ -36,6 +36,16 @@ fn unpacking_and_shapes_that_do_not_fit_are_reported() {
     assert_eq!(found, UNFIT);
 }
 
+/// The order of axes `transpose` takes: every axis once, each a constant of the array's, and no
+/// keyword (roadmap 1.14.40).
+#[test]
+fn an_order_of_axes_that_does_not_fit_is_reported() {
+    let found = check(
+        "def main():\n    n = 2\n    c = Array.zeros((2, 3, 4))\n    print(c.transpose(1, 0))\n    print(c.transpose(0, 1, 1))\n    print(c.transpose((0, 1, 3)))\n    print(c.transpose(n, 1, 0))\n    print(c.transpose(axes=(1, 2, 0)))\n    d = c.transpose(1, 2, 0)\n",
+    );
+    assert_eq!(found, ORDERS);
+}
+
 /// The IR of `a.T[0, 1] = 50.0` and of `m.reshape(2, 3)` summed: the transpose is a step of
 /// the place written, and the reshape asserts its lengths hold `m`'s elements before the view
 /// is read.
@@ -100,12 +110,12 @@ error: a length of `-1` in `reshape` is not built yet
   |                   ^^ worked out from the others in NumPy
   = note: write the length out: `a.size // n`
 
-error: `.T` takes an array of rank 2, found `Array[f64, 1]`
+error: a transpose takes an array of two or more dimensions, found `Array[f64, 1]`
   --> main.byn:11:11
    |
 11 |     print(v.T, a[0:1, :].reshape(3), a[0:1, :].copy().reshape(3))
-   |           ^^^ not rank 2
-   = note: a rank-1 array is its own transpose; higher ranks are not built yet
+   |           ^^^ one dimension
+   = note: an array of one dimension is its own transpose; `v[:, None]` is a column
 
 error: `reshape` of a slice, a parameter or a field is not built yet
   --> main.byn:11:16
@@ -285,3 +295,45 @@ error: expected `i64`, found `tuple[i64, f64]`
   |
 8 |     print(grid.reshape(mixed))
   |                        ^^^^^ each length is `i64`"#;
+
+/// What [`an_order_of_axes_that_does_not_fit_is_reported`] reports.
+const ORDERS: &str = "error: `transpose` names every axis of `Array[f64, 3]`, which has 3 axes, but 2 are given
+ --> main.byn:4:11
+  |
+4 |     print(c.transpose(1, 0))
+  |           ^^^^^^^^^^^^^^^^^ an axis is missing
+  = note: write all the axes in their new order, or none to turn them all round
+
+error: axis 1 is named twice
+ --> main.byn:5:29
+  |
+5 |     print(c.transpose(0, 1, 1))
+  |                             ^ named before
+  = note: `transpose` names each axis once, in the new order
+
+error: axis 3 is out of range for `Array[f64, 3]`, which has 3 axes
+ --> main.byn:6:30
+  |
+6 |     print(c.transpose((0, 1, 3)))
+  |                              ^ no such axis
+  = note: an array of rank 3 has axes 0 to 2, or -3 to -1 counted from the last
+
+error: `n` is not a constant
+ --> main.byn:7:23
+  |
+7 |     print(c.transpose(n, 1, 0))
+  |                       ^ used in a constant expression
+
+error: `transpose` takes no keyword arguments
+ --> main.byn:8:11
+  |
+8 |     print(c.transpose(axes=(1, 2, 0)))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ a keyword argument given
+  = note: write the axes in order: `c.transpose(1, 2, 0)`
+
+error: a view of an array cannot be kept
+ --> main.byn:9:9
+  |
+9 |     d = c.transpose(1, 2, 0)
+  |         ^^^^^^^^^^^^^^^^^^^^ a view of the array's memory
+  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `c.transpose(1, 2, 0).copy()`";

@@ -1,8 +1,10 @@
 //! `a.T` and `a.reshape(shape)`, views of an array's memory under the rules slices follow
 //! (decision 0074, roadmap 1.14.8).
 //!
-//! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2, and
-//!   `a.transpose()` is the same view (roadmap 1.14.30).
+//! - `a.T` of an `Array`, `Fixed` or slice of two or more dimensions is an `Array` with its
+//!   dimensions the other way round, the transpose of a matrix, and `a.transpose()` is the same
+//!   view (roadmap 1.14.30). `c.transpose(1, 2, 0)` puts them in the order written (roadmap
+//!   1.14.40).
 //! - `a.reshape(n, m)` or `a.reshape((n, m))`, of 1 to 4 `int` lengths, reads the elements of
 //!   an array in a new shape, an `Array` of that rank. It is a view of a variable or a `Fixed`
 //!   array, and of a new array such as `a.copy()` it views that array for the statement.
@@ -17,34 +19,45 @@
 //! (`NumPy` copies then); a length written as `-1`, which `NumPy` works out; and `order=`.
 
 use crate::body::Body;
+use crate::body::axes::axes_word;
 use crate::body::calls::Arguments;
 use crate::body::relations;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Mode, Primitive, Type, TypeKind};
 
+/// The hint for an axis of `transpose` that is not a constant.
+const ORDER: &str = "the compiler must know the order: write each axis as a literal or a `Final`, \
+                     `c.transpose(1, 2, 0)`";
+
 impl<'db> Body<'db> {
-    /// The type of `a.T`, the attribute `node`, for the array `base`: an `Array` of rank 2 of
-    /// its elements, or an error for an array of another rank.
+    /// The type of `a.T`, the attribute `node`, for the array `base`: an `Array` of its rank
+    /// and its elements, or an error for an array of one dimension.
     pub(super) fn transpose(&mut self, node: NodeId, base: Type<'db>) -> Type<'db> {
         let (element, rank) = match base.kind(self.db) {
             TypeKind::Array { element, rank } => (*element, *rank as usize),
             TypeKind::Fixed { element, shape } => (*element, shape.rank()),
             _ => return self.lowerer.unknown(),
         };
-        if rank != 2 {
-            let message = format!("`.T` takes an array of rank 2, found `{}`", self.show(base));
+        if rank < 2 {
+            let message = format!(
+                "a transpose takes an array of two or more dimensions, found `{}`",
+                self.show(base)
+            );
             return self.lowerer.error(
                 node,
                 &message,
-                "not rank 2",
-                Some("a rank-1 array is its own transpose; higher ranks are not built yet"),
+                "one dimension",
+                Some("an array of one dimension is its own transpose; `v[:, None]` is a column"),
             );
         }
-        Type::new(self.db, TypeKind::Array { element, rank: 2 })
+        let rank = u32::try_from(rank).unwrap_or(u32::MAX);
+        Type::new(self.db, TypeKind::Array { element, rank })
     }
 
-    /// The type of `a.transpose()`, the call `node` of the array `base`: the view `a.T` is.
+    /// The type of `a.transpose()` or `c.transpose(1, 2, 0)`, the call `node` of the array
+    /// `base`: the view `a.T` is, or one with the axes in the order the arguments give, one
+    /// constant for each axis, also written as one tuple, `c.transpose((1, 2, 0))`.
     pub(super) fn transpose_call(
         &mut self,
         node: NodeId,
@@ -54,13 +67,56 @@ impl<'db> Body<'db> {
         if arguments.positional.is_empty() && arguments.keywords.is_empty() {
             return self.transpose(node, base);
         }
-        self.untyped(arguments);
-        self.lowerer.error(
-            node,
-            "`transpose` takes no arguments yet",
-            "an order of axes is not built yet",
-            Some("`a.transpose()` turns a matrix, as `a.T` does"),
-        )
+        if !arguments.keywords.is_empty() {
+            self.untyped(arguments);
+            return self.lowerer.error(
+                node,
+                "`transpose` takes no keyword arguments",
+                "a keyword argument given",
+                Some("write the axes in order: `c.transpose(1, 2, 0)`"),
+            );
+        }
+        let transposed = self.transpose(node, base);
+        let TypeKind::Array { rank, .. } = *transposed.kind(self.db) else {
+            self.untyped(arguments);
+            return transposed;
+        };
+        let rank = i64::from(rank);
+        let shown = format!(
+            "`{}`, which has {rank} {}",
+            self.show(base),
+            axes_word(rank)
+        );
+        let axes = self.lengths_written(arguments);
+        let mut named = Vec::new();
+        for &axis in &axes {
+            match self.constant_axis(axis, rank, &shown, ORDER) {
+                Ok(position) if named.contains(&position) => {
+                    return self.lowerer.error(
+                        axis,
+                        &format!("axis {position} is named twice"),
+                        "named before",
+                        Some("`transpose` names each axis once, in the new order"),
+                    );
+                }
+                Ok(position) => named.push(position),
+                Err(failed) => return failed,
+            }
+        }
+        if i64::try_from(named.len()) != Ok(rank) {
+            let message = format!(
+                "`transpose` names every axis of {shown}, but {} {} given",
+                named.len(),
+                if named.len() == 1 { "is" } else { "are" }
+            );
+            return self.lowerer.error(
+                node,
+                &message,
+                "an axis is missing",
+                Some("write all the axes in their new order, or none to turn them all round"),
+            );
+        }
+        transposed
     }
 
     /// The type of `a.flatten()`, the call `node` of the array `base` of `element`s: a new
@@ -94,7 +150,7 @@ impl<'db> Body<'db> {
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
-        let lengths = self.reshape_lengths(arguments);
+        let lengths = self.lengths_written(arguments);
         // One tuple held in a variable or read from another array, `a.reshape(b.shape)`, gives
         // as many dimensions as it has items (roadmap 1.7.100).
         let mut dimensions = lengths.len();
@@ -161,9 +217,9 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::Array { element, rank })
     }
 
-    /// The length expressions of a `reshape` call: its positional arguments, or the items of
-    /// its one tuple argument, `a.reshape((2, 3))`.
-    fn reshape_lengths(&self, arguments: &Arguments) -> Vec<NodeId> {
+    /// The lengths of a `reshape` call or the axes of a `transpose` call: its positional
+    /// arguments, or the items of its one tuple argument, `a.reshape((2, 3))`.
+    fn lengths_written(&self, arguments: &Arguments) -> Vec<NodeId> {
         match *arguments.positional.as_slice() {
             [tuple] if self.tree.kind(tuple) == SyntaxKind::Tuple => {
                 self.tree.children_with(tuple, Role::Item).collect()

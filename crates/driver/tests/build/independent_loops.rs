@@ -59,6 +59,30 @@ fn only_loops_with_provably_different_elements_are_marked() {
     }
 }
 
+/// An element read through a transpose is the array's own, by the order of its axes: of three
+/// dimensions, `c.transpose(1, 2, 0)[3, 2, i]` is `c[i, 3, 2]` (roadmap 1.14.40). Read the other
+/// way round, as `c[i, 2, 3]`, the loop would seem to touch different elements.
+#[test]
+fn a_transposed_element_is_found_by_its_order() {
+    for (read, marked) in [("3, 2, i - 1", false), ("2, 2, i - 1", true)] {
+        let program = format!(
+            "def step(c: InOut[Array[f64, 3]], n: int) -> None:\n    for i in range(1, n):\n        \
+             c[i, 3, 2] = c.transpose(1, 2, 0)[{read}]\n\n\n\
+             def main() -> None:\n    c = Array.zeros((9, 5, 4), f64)\n    step(c, 9)\n    \
+             print(c[1, 1, 1])\n"
+        );
+        let mut session = driver::Session::new();
+        session.add_file("main.byn", &program).unwrap();
+        let module = session.compile(None, driver::Profile::Release).unwrap();
+        assert!(!step(&module).is_empty(), "{module}");
+        assert_eq!(
+            step(&module).contains("!llvm.access.group"),
+            marked,
+            "{read}"
+        );
+    }
+}
+
 /// `clang` computes two iterations at once of a loop that reads the row above the one it writes,
 /// and compares no addresses first. The same loop without the marks makes the comparison.
 #[test]
