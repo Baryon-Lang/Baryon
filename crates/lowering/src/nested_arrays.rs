@@ -60,14 +60,15 @@ impl Builder<'_> {
     }
 
     /// Whether `node` is a list or a tuple of arrays written out, `[a, b]` or `(a, b)`, which
-    /// `Array(...)` stacks and never builds as a list (roadmap 1.14.32).
+    /// `Array(...)` stacks and never builds as a list (roadmap 1.14.32). `Fixed` arrays are not
+    /// among them: `Array([F22.zeros()])` holds them as its elements.
     pub(crate) fn displays_arrays(&self, node: NodeId) -> bool {
         matches!(self.tree.kind(node), SyntaxKind::List | SyntaxKind::Tuple)
             && self
                 .tree
                 .children_with(node, Role::Item)
                 .next()
-                .is_some_and(|item| self.is_array(self.ty(item)))
+                .is_some_and(|item| matches!(self.ty(item).kind(self.db), TypeKind::Array { .. }))
     }
 
     /// Whether `list` is a list display whose items are list displays, `rank` levels deep, so
