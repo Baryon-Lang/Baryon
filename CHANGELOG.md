@@ -667,6 +667,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
   ([reference](docs/reference/gui.md), roadmap 4.6.10). A program's own `gui.byn` must be renamed.
   This module is a preview too.
+- `try` with `finally`: the block runs on every way out of its `try`, whether it falls through,
+  returns, breaks, continues or fails, as in Python. `return`, `break` and `continue` that would
+  leave the block are errors, since they hide the error on its way out
+  ([Cleaning up with `finally`](docs/reference/errors.md#cleaning-up-with-finally), roadmap 1.7.96).
 
 ### Changed
 
@@ -1035,6 +1039,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   checks or two calls into one. The check that failed now always has its line, and a caller whose
   line is lost is listed at an unknown line
   ([The backtrace](docs/reference/errors.md#the-backtrace), issue #2531, roadmap 1.9.2161).
+- A bare `return` in a function that gives a union with `None`, such as `Cat | Dog | None`, gives
+  `None`. It left the value unwritten, so the caller could take it for a `Cat` (roadmap 1.7.96;
+  0.5.0 has it).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

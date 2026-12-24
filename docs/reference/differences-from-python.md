@@ -66,7 +66,7 @@ library modules that keep a Python module's name.
 | Python | Here | Why |
 | --- | --- | --- |
 | Exceptions unwind, and any function may raise | A function that can fail says so with `Raises[T, E]`; errors are return values | Failure is visible in signatures and costs one branch. [Errors](errors.md) |
-| Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught | A caught bug is an ignored bug. [Panics](errors.md#panics) |
+| Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught and run no `finally` | A caught bug is an ignored bug. [Panics](errors.md#panics) |
 | `re.compile` raises `re.PatternError` for a bad pattern | It stops the program; `re.try_compile` raises | A pattern written in the program should need no `try`. [Regular expressions](regular-expressions.md#differences-from-python) |
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
@@ -147,7 +147,7 @@ library modules that keep a Python module's name.
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions but in
 [`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
-`finally` or `else`, `raise ... from`, `with` other than `with unsafe:`, files and
+`else`, `raise ... from`, `with` other than `with unsafe:`, files and
 [context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
 `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
 [`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
