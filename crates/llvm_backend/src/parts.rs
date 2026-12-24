@@ -10,7 +10,7 @@
 //! part, and LLVM optimizes one function's arithmetic without looking at which module holds its
 //! callers, so float sums keep their order and results keep their bits. What a split can change
 //! is inlining across parts: a call to a function in another part is never inlined, which only
-//! matters at `-O2`.
+//! matters at `-O2`. The `optimized_parts` module splits a release build so that it does not.
 
 /// The smallest part worth a `clang` of its own, in bytes of function text.
 ///

@@ -455,17 +455,20 @@ pub(crate) fn compile_loaded(
     Ok(Ok((files, tests)))
 }
 
-/// How many LLVM modules to split a program built for `profile` into (roadmap 2.6).
+/// The most modules a release build is split into. Each gets a `clang` of its own, all running at
+/// once, about 200 MB of memory each.
+const RELEASE_PARTS: usize = 8;
+
+/// How many LLVM modules to split a program built for `profile` into, at most.
 ///
 /// A debug build gets one per core the operating system lets this process use, so each gets a
-/// `clang` of its own, or one when that is unknown. A release build stays one module: `clang`
-/// never inlines a call into another module, and at `-O2` a small function called from a hot
-/// loop in another part would run slower, a cost no benchmark measures yet. At `-O0` nothing
-/// is inlined, so splitting a debug build costs nothing.
+/// `clang` of its own, or one when that is unknown (roadmap 2.6). A release build gets as many as
+/// its size asks for, up to [`RELEASE_PARTS`], on every machine, so that the same program becomes
+/// the same machine code whatever the machine's cores (roadmap 2.32).
 fn parts(profile: Profile) -> usize {
     match profile {
         Profile::Debug => std::thread::available_parallelism().map_or(1, usize::from),
-        Profile::Release => 1,
+        Profile::Release => RELEASE_PARTS,
     }
 }
 
