@@ -2456,6 +2456,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as `Array.ones((100, 100))`. Some were far from orthogonal and from length 1, with no error; the
   eigenvalues were right. In `f32` it happened from about 30 rows on. Other matrices keep every bit
   ([#3084](https://github.com/Baryon-Lang/Baryon/issues/3084), found by Claude, roadmap 1.9.2219).
+- `baryon run`, `baryon test` and `baryon build` work in a temporary folder that is always new and
+  that nobody else may open. On a computer with several users, another user could make the folder
+  first and have their own program started in your name
+  ([#3110](https://github.com/Baryon-Lang/Baryon/issues/3110), found by Claude, roadmap 1.9.2224).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

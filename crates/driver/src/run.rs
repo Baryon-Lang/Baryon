@@ -3,11 +3,11 @@
 
 use crate::arguments::with_warnings;
 use crate::kept::{Inputs, PROGRAM, Programs};
-use crate::{BuildOptions, compile_files, package, parts};
+use crate::{BuildOptions, compile_files, package, parts, scratch};
+use std::fs;
 use std::path::Path;
-use std::process::{self, Command, ExitCode, ExitStatus};
+use std::process::{Command, ExitCode, ExitStatus};
 use std::time::Instant;
-use std::{env, fs};
 
 /// Runs `baryon run` on the package rooted at `root`: builds it as `options` say into a scratch
 /// directory, printing each stage's time with `--timings`, runs it with `arguments` and the
@@ -46,8 +46,7 @@ pub(crate) fn run(
     {
         return Ok(code);
     }
-    let scratch = env::temp_dir().join(format!("baryon-run-{}", process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("run")?;
     let program = scratch.join(PROGRAM);
     let profile = options.profile;
     let built = compile_files(files, started, root, &program, options, |session, root| {
