@@ -19,7 +19,7 @@ from astrobaryon_nddata_utils import OverlapErrors, extracted, overlap_slices
 from astrobaryon_wcs_convert import skycoord_to_pixel
 from astrobaryon_wcs_prm import copied
 from astrobaryon_wcs_scales import proj_plane_pixel_scales
-from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_sip import moved_sip
 from astrobaryon_wcs_solve import NoConvergence
 from astrobaryon_wcs_wcs import WCS
 
@@ -387,16 +387,6 @@ def moved_wcs(wcs: WCS, x: f64, y: f64) -> Raises[WCS, ValueError]:
     out.wcs.crpix[1] = out.wcs.crpix[1] - y
     out.sip = moved_sip(wcs.sip, x, y)
     return out
-
-
-def moved_sip(sip: Sip | None, x: f64, y: f64) -> Raises[Sip | None, ValueError]:
-    """A copy of `sip` with its reference pixel moved back by `x` and `y`, or None."""
-    if sip is None:
-        return None
-    crpix = sip.crpix.copy()
-    crpix[0] = crpix[0] - x
-    crpix[1] = crpix[1] - y
-    return Sip(sip.a, sip.b, sip.ap, sip.bp, crpix)
 
 
 def centre(slices: ObjectSlice) -> tuple[f64, f64]:

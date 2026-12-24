@@ -105,7 +105,7 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Inconsistent projection types (expected DEC--TAN, got DEC--SIN in CTYPE2).\n\
          PCi_ja matrix is singular.\n\
          Ill-conditioned coordinate transformation parameters\n\
-         celestial axes in arcsec are not built yet; use deg\n\
+         celestial axes in Hz are not built; use deg\n\
          Invalid parameters for cylindrical equal area projection.\n\
          only two-axis world coordinate systems are built yet\n\
          Coordinate arrays are not broadcastable to each other\n\
@@ -430,5 +430,60 @@ fn solar_axes_are_named_in_their_comments() -> io::Result<()> {
          Helioprojective latitude, TAN projection\n\
          Heliographic longitude, CAR projection\n\
          Heliographic latitude, CAR projection\n",
+    )
+}
+
+/// Asks a cube for a point, for its system without a partner on the sky and for a distortion.
+const CUBE_ERRORS: &str = "\
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> None:
+    header = fits.Header()
+    header[\"NAXIS\"] = 3
+    header[\"CTYPE1\"] = \"RA---SIN\"
+    header[\"CTYPE2\"] = \"DEC--SIN\"
+    header[\"CTYPE3\"] = \"FREQ\"
+    for case in range(6):
+        try:
+            w = WCS(header)
+            if case == 0:
+                print(w.pixel_to_world_values(1.0, 2.0))
+            elif case == 1:
+                print(w.sub([1, 3]).naxis)
+            elif case == 2:
+                print(w.sub(4).naxis)
+            elif case == 3:
+                print(WCS(naxis=2).celestial.naxis)
+            elif case == 4:
+                w.wcs.pc[0, 2] = 0.5
+                print(w.celestial.naxis)
+            else:
+                header[\"A_ORDER\"] = 2
+                header[\"B_ORDER\"] = 2
+                print(WCS(header).naxis)
+        except KeyError as missing:
+            print(missing)
+        except ValueError as error:
+            print(error)
+    print(WCS(naxis=3).has_celestial)
+";
+
+/// A system of more than two axes says how to take out the image's, and `sub` says why it cannot
+/// (roadmap 4.2.18.48).
+#[test]
+fn a_cube_says_what_it_cannot_do() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-cube-errors",
+        CUBE_ERRORS,
+        "only two-axis world coordinate systems are built yet; `celestial` gives the two on the \
+         sky\n\
+         Unmatched celestial axes.\n\
+         Invalid subimage specification.\n\
+         a system without a longitude and a latitude has no celestial part\n\
+         Non-zero off-diagonal matrix elements excluded from the subimage.\n\
+         a SIP distortion is of two axes, and the header has 3: take the image's with `naxis=2`\n\
+         False\n",
     )
 }

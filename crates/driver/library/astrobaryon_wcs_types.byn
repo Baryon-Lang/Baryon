@@ -1,0 +1,66 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): what the type of an axis, its `CTYPEi`,
+says: `"RA---TAN"` is a longitude under the projection TAN. Internal to `astrobaryon.wcs`.
+"""
+
+from astrobaryon_wcs_project import projection_code
+
+
+def axis_kind(ctype: str) -> int:
+    """1 for a longitude axis type with a projection (`RA---TAN`, `GLON-CAR`, `HPLN-TAN` and the
+    like), 2 for a latitude, 0 for any other axis, `RA` and `GLON` with no projection among
+    them."""
+    if len(ctype) < 8 or ctype[4] != "-":
+        return 0
+    head = ctype[:4]
+    if head == "RA--" or head.endswith("LON") or head.endswith("LN"):
+        return 1
+    if head == "DEC-" or head.endswith("LAT") or head.endswith("LT"):
+        return 2
+    return 0
+
+
+def check_linear(ctype: str, axis: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for the type of an axis, numbered from 1, that names a projection or an
+    algorithm but no celestial axis, with wcslib's message where wcslib raises: `"ra---tan"`,
+    whose case matters, `"XXXX-TAN"`, or `"WAVE-LOG"`, which is not built. The old `"FREQ-LSR"`
+    and `"VELO-HEL"`, which name an observer's frame, are linear."""
+    if len(ctype) < 8 or ctype[4] != "-":
+        return
+    code = ctype[5:8]
+    if code in ["LSR", "HEL", "OBS"] and ctype[:4] in ["FREQ", "VELO"]:
+        return
+    spectral = [
+        "FREQ", "AFRQ", "ENER", "WAVN", "VRAD", "WAVE", "VOPT", "ZOPT", "AWAV", "VELO", "BETA",
+    ]
+    grism = code in ["GRA", "GRI"] and ctype[:4] in spectral
+    if grism or code == "LOG" or code == "TAB" or code[1:2] == "2":
+        raise ValueError(f"the axis type {ctype} is not built yet")
+    if projection_code(code) != 0:
+        raise ValueError(f"Unrecognized celestial type ({ctype} in CTYPE{axis}).")
+    raise ValueError(f"Unrecognized projection code ({code} in CTYPE{axis}).")
+
+
+def projection_of(ctype: str) -> str:
+    """The three-letter projection code of a celestial `ctype`, such as `"TAN"` for
+    `"RA---TAN-SIP"`; empty when it has none."""
+    if len(ctype) < 8 or ctype[4] != "-":
+        return ""
+    return ctype[5:8]
+
+
+def partner_type(ctype: str) -> str:
+    """The type the other celestial axis must have: `"DEC--TAN"` for `"RA---TAN"`, `"GLON-CAR"`
+    for `"GLAT-CAR"`."""
+    rest = ctype[4:]
+    head = ctype[:4]
+    if head == "RA--":
+        return "DEC-" + rest
+    if head == "DEC-":
+        return "RA--" + rest
+    if head.endswith("LON"):
+        return head[:1] + "LAT" + rest
+    if head.endswith("LAT"):
+        return head[:1] + "LON" + rest
+    if head.endswith("LN"):
+        return head[:2] + "LT" + rest
+    return head[:2] + "LN" + rest

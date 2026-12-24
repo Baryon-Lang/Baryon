@@ -225,3 +225,15 @@ fn a_survey_camera_s_distortion_matches_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tpv.txt"));
     Ok(())
 }
+
+/// Headers of spectral cubes and radio images, whose image `celestial`, `sub` and `naxis=` take
+/// out, and solar images in every unit of angle (roadmap 4.2.18.48).
+#[test]
+fn cubes_and_solar_images_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-cubes",
+        include_str!("../fixtures/sky_guide/cubes.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/cubes.txt"));
+    Ok(())
+}

@@ -1,0 +1,104 @@
+"""The image of a radio telescope or a spectral cube, whose header has more axes than two, and an
+image of the Sun in arcseconds: `celestial`, `sub` and `naxis=` of `WCS`."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def cube(axes: int) -> fits.Header:
+    header = fits.Header()
+    header["NAXIS"] = axes
+    sizes = [512, 600, 32, 1]
+    for k in range(axes):
+        header[f"NAXIS{k + 1}"] = sizes[k]
+    names = ["RA---SIN", "DEC--SIN", "FREQ", "STOKES"]
+    units = ["deg", "deg", "Hz", ""]
+    values = [180.1, -30.2, 1.42e9, 1.0]
+    steps = [-0.001, 0.001, 1.0e5, 1.0]
+    pixels = [257.0, 301.0, 1.0, 1.0]
+    for k in range(axes):
+        header[f"CTYPE{k + 1}"] = names[k]
+        header[f"CRVAL{k + 1}"] = values[k]
+        header[f"CDELT{k + 1}"] = steps[k]
+        header[f"CRPIX{k + 1}"] = pixels[k]
+        header[f"CUNIT{k + 1}"] = units[k]
+    header["RADESYS"] = "FK5"
+    header["EQUINOX"] = 2000.0
+    header["RESTFRQ"] = 1.420405e9
+    return header
+
+
+def shown(name: str, w: WCS) -> Raises[None, KeyError | ValueError]:
+    print(name, w.naxis, w.pixel_shape, w.array_shape, w.has_celestial, w.has_distortion)
+    first, second = w.pixel_to_world_values(10.0, 20.0)
+    print(f"{first:.10f} {second:.10f}")
+    x, y = w.world_to_pixel_values(first, second)
+    print(f"{x:.6f} {y:.6f}")
+    print(w)
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    w = WCS(cube(4))
+    print(w)
+    print(w.naxis, w.wcs.naxis, w.has_celestial, w.wcs.crpix, w.wcs.ctype)
+    shown("celestial", w.celestial)
+    shown("sub 2", w.sub(2))
+    shown("sub 2, 1", w.sub([2, 1]))
+    shown("three axes", WCS(cube(3)).celestial)
+    shown("two axes", WCS(cube(2)).celestial)
+    first, second = WCS(cube(4), naxis=2).pixel_to_world_values(300.0, 400.0)
+    print(f"{first:.10f} {second:.10f}")
+    print(w.sub([3]))
+    turned = cube(4)
+    turned["PC1_2"] = 0.1
+    turned["PC2_1"] = -0.1
+    shown("turned", WCS(turned).celestial)
+    older = cube(4)
+    older["CROTA2"] = 20.0
+    first, second = WCS(older).celestial.pixel_to_world_values(300.0, 400.0)
+    print(f"{first:.10f} {second:.10f}")
+    matrix = cube(4)
+    matrix["CD1_1"] = -0.002
+    matrix["CD2_2"] = 0.002
+    shown("matrix", WCS(matrix).celestial)
+    bent = cube(3)
+    bent["CTYPE1"] = "RA---TAN-SIP"
+    bent["CTYPE2"] = "DEC--TAN-SIP"
+    bent["A_ORDER"] = 2
+    bent["B_ORDER"] = 2
+    bent["A_2_0"] = 1.0e-5
+    bent["B_1_1"] = 2.0e-5
+    # `pixel_shape` is the two axes' here, and every axis's of the header in AstroPy.
+    first, second = WCS(bent, naxis=2).pixel_to_world_values(300.0, 400.0)
+    print(f"{first:.10f} {second:.10f}")
+    steps = [("arcsec", 0.6), ("arcmin", 0.05), ("mas", 600.0), ("rad", 3.0e-6), ("ARCSEC", 0.6)]
+    for unit, step in steps:
+        solar = cube(2)
+        solar["CTYPE1"] = "HPLN-TAN"
+        solar["CTYPE2"] = "HPLT-TAN"
+        solar["CUNIT1"] = unit
+        solar["CUNIT2"] = unit
+        solar["CDELT1"] = step
+        solar["CDELT2"] = step
+        solar["CRVAL1"] = 0.7
+        solar["CRVAL2"] = -0.5
+        shown(unit, WCS(solar))
+        text: str = WCS(solar).to_header()["CUNIT1"]
+        value: float = WCS(solar).to_header()["CRVAL1"]
+        print(text, f"{value:.10f}")
+    sun = WCS(naxis=2)
+    sun.wcs.ctype = ["HPLN-TAN", "HPLT-TAN"]
+    sun.wcs.cunit = ["arcsec", "arcsec"]
+    sun.wcs.crpix = Array([2048.5, 2048.5])
+    sun.wcs.crval = Array([12.0, -30.0])
+    sun.wcs.cdelt = Array([0.6, 0.6])
+    first, second = sun.pixel_to_world_values(100.0, 200.0)
+    print(f"{first:.10f} {second:.10f}")
+    wrong = cube(4)
+    wrong["PC1_3"] = 0.1
+    for axes in [[1, 2], [1, 3], [5], [1, 1]]:
+        try:
+            print(WCS(wrong).sub(axes).naxis)
+        except ValueError:
+            print("refused", axes)

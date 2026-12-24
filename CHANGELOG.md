@@ -675,6 +675,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.18.14 and 4.2.18.17).
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
+- **`WCS` reads spectral cubes and radio images**, headers of 3 or more axes: `w.celestial`,
+  `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
+  in arcseconds, are read too. All raised `ValueError` before
+  ([reference](docs/reference/astrobaryon-wcs.md#cubes-and-radio-images), roadmap 4.2.18.48).
 - **`WCS` reads the TPV distortion** of DECam, PTF and other survey images solved with SCAMP, under
   its own name and in older headers as `TAN` with `PVi_5` or higher. It raised `ValueError` before,
   and `CCDData.read` left `wcs` as None

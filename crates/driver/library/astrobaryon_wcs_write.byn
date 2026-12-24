@@ -19,10 +19,10 @@ card 203).
 import fits
 from math import isnan
 
-from astrobaryon_wcs_prm import (
-    Wcsprm, linear_matrix, projection_of, reference_frame, setup, takes_frame,
-)
+from astrobaryon_wcs_prm import Wcsprm, linear_matrix, normalized, reference_frame, setup
+from astrobaryon_wcs_prm import takes_frame
 from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_types import projection_of
 
 
 def _axis_name(ctype: str) -> str:
@@ -65,17 +65,13 @@ def _write_sip(header: InOut[fits.Header], name: str, coefficients: Array[f64, 2
                 header[f"{name}_{p}_{q}"] = (coefficients[p, q], f"SIP coefficient of {name}")
 
 
-def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
-    """The header cards of the system `prm` with the distortion `sip`, as AstroPy's
+def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
+    """The header cards of the system `given` with the distortion `sip`, as AstroPy's
     `WCS.to_header(relax)` writes them: with `relax`, the SIP cards too, and `-SIP` after
     each celestial `CTYPEi`; without it, neither. Raises `ValueError` for a system that cannot
     be set up, as `WCS` does."""
-    ready = setup(prm)
-    given = prm.pv.copy()  # the projection's own parameters
-    terms = prm._tpv.copy()
-    if ready.has_tpv and not prm._has_tpv:  # set by hand, and still among them
-        terms = given.copy()
-        given = []
+    ready = setup(given)
+    prm = normalized(given)
     header = fits.Header()
     header["WCSAXES"] = (prm.naxis, "Number of world coordinate axes")
     for i in range(prm.naxis):
@@ -117,7 +113,7 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
     for i in range(prm.naxis):
         note = _unit_note(units[i], "World coordinate at the reference pixel")
         header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
-    for axis, number, value in given:
+    for axis, number, value in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
         written = value
         if ready.celestial and axis == ready.lng + 1:
@@ -141,7 +137,7 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
         if equinox == equinox:
             header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")
-    for axis, number, value in terms:
+    for axis, number, value in prm._tpv:
         if value != 0.0:
             header[f"PV{axis}_{number}"] = (value, f"Term {number} of the TPV distortion")
     if relax:

@@ -1,6 +1,6 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): `WCS`, AstroPy's class of the same
-name for a two-axis celestial or linear system, mapping pixels to world coordinates and back on
-arrays. Internal to `astrobaryon.wcs`, which re-exports it.
+name, mapping pixels to world coordinates and back on arrays for two axes, celestial or linear, and
+taking those out of a cube's. Internal to `astrobaryon.wcs`, which re-exports it.
 
 AstroPy computes through wcslib; AstroBaryon's steps are written from FITS WCS papers I and II
 (Greisen and Calabretta 2002, Calabretta and Greisen 2002), and agree with AstroPy 8.0.3 to
@@ -12,19 +12,21 @@ from coordinates_sky import SkyCoord
 from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
-from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
-from astrobaryon_wcs_prm import take_tpv, to_offsets, to_world
+from astrobaryon_wcs_prm import Setup, Wcsprm, celestial_axes, has_scamp, is_celestial
+from astrobaryon_wcs_prm import linear_matrix, setup, take_tpv, to_offsets, to_world
 from astrobaryon_wcs_shown import keywords_text
-from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
+from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, moved_sip
+from astrobaryon_wcs_sip import relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
 from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
+from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_write import wcs_header
 
 
 class WCS(Struct):
-    """A world coordinate system of two axes, as AstroPy's `WCS`: made from a FITS header or
-    empty and filled in through `wcs`.
+    """A world coordinate system, as AstroPy's `WCS`: made from a FITS header or empty and filled
+    in through `wcs`. One of two axes maps points; `celestial` and `sub` take two out of a cube's.
 
     ```
     from astrobaryon.wcs import WCS
@@ -40,25 +42,34 @@ class WCS(Struct):
     """
 
     wcs: Wcsprm  # the keywords, set as `w.wcs.crval = Array([...])`
-    pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)` from the header, None without
+    pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)`, None without or for a cube
+    _sizes: list[int]  # each `NAXISi` of the header, 0 without
     sip: Sip | None  # the SIP distortion, None without one
 
-    def __init__(self, header: fits.Header) -> Raises[None, KeyError | ValueError]:
-        """The system the cards of `header` describe; `pixel_shape` from `NAXIS1` and
-        `NAXIS2`. Raises `KeyError` for a card of the wrong type and `ValueError` for anything
-        but two axes."""
-        self.wcs = header_wcsprm(header)
-        self.sip = header_sip(header, self.wcs)
-        named = self.wcs.ctype[0].endswith("-SIP") and self.wcs.ctype[1].endswith("-SIP")
-        if self.sip is not None and named and has_scamp(self.wcs):
+    def __init__(
+        self, header: fits.Header, *, naxis: int | None = None,
+    ) -> Raises[None, KeyError | ValueError]:
+        """The system the cards of `header` describe; `pixel_shape` from `NAXIS1` and `NAXIS2`.
+        With `naxis`, that of its first `naxis` axes, as `sub(naxis)` gives it: 2 for a radio image
+        whose frequency and Stokes axes come after. Raises `KeyError` for a card of the wrong type
+        and `ValueError` for a number of axes below 1 or above 99, and as `sub`."""
+        prm = header_wcsprm(header)
+        sizes: list[int] = [header.get(f"NAXIS{i + 1}", 0) for i in range(prm.naxis)]
+        if naxis is not None:
+            prm = sub_keywords(prm, [i + 1 for i in range(naxis)])
+            sizes = sizes[:naxis]
+        sip = header_sip(header, prm)
+        named = all([kind.endswith("-SIP") for kind in prm.ctype])
+        if sip is not None and named and has_scamp(prm):
             # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
-            self.wcs.pv = []
-        if take_tpv(self.wcs) and not named:
+            prm.pv = []
+        if take_tpv(prm) and not named:
             # SIP cards beside a TPV distortion the types do not name: AstroPy keeps TPV alone.
-            self.sip = None
-        self.pixel_shape = None
-        if "NAXIS1" in header and "NAXIS2" in header:
-            self.pixel_shape = (header["NAXIS1"], header["NAXIS2"])
+            sip = None
+        self.wcs = prm
+        self.sip = sip
+        self._sizes = sizes
+        self.pixel_shape = _two(self._sizes)
 
     def __init__(self, *, naxis: int = 2):
         """An empty system of `naxis` axes, linear and the identity until its keywords are
@@ -66,12 +77,14 @@ class WCS(Struct):
         self.wcs = Wcsprm(naxis)
         self.sip = None
         self.pixel_shape = None
+        self._sizes = [0] * naxis
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's list of the keywords: the number of axes, `CTYPE`,
         `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the size of the
         image, `NAXIS`, 0 when it is not known (roadmap 4.2.18.41)."""
-        return keywords_text(self.wcs, self.pixel_shape)
+        shape = self.pixel_shape
+        return keywords_text(self.wcs, self._sizes if shape is None else [shape[0], shape[1]])
 
     @property
     def naxis(self) -> int:
@@ -102,6 +115,36 @@ class WCS(Struct):
         """The matrix from pixel offsets to intermediate world coordinates, degrees per pixel:
         `cd`, or `pc` with each row scaled by `cdelt`."""
         return linear_matrix(self.wcs)
+
+    @property
+    def celestial(self) -> Raises[WCS, ValueError]:
+        """The system of the two axes on the sky, in the order the header has them, as AstroPy's
+        `celestial`: the image's of a spectral cube. Raises `ValueError` as `sub`, and for a system
+        without them, where AstroPy gives one of no axes."""
+        lng, lat = celestial_axes(self.wcs)
+        if lng < 0:
+            raise ValueError("a system without a longitude and a latitude has no celestial part")
+        return self.sub([min(lng, lat) + 1, max(lng, lat) + 1])
+
+    def sub(self, axes: int) -> Raises[WCS, ValueError]:
+        """The system of the first `axes` axes."""
+        return self.sub([i + 1 for i in range(axes)])
+
+    def sub(self, axes: list[int]) -> Raises[WCS, ValueError]:
+        """The system of the axes `axes`, counted from 1 as in FITS, in that order, as AstroPy's
+        `sub`: `w.sub([1, 2])`. Raises `ValueError` for an axis there is not, for a matrix that
+        joins one to an axis left out, for one of the two axes on the sky without the other, and
+        for any axes but `[1, 2]` of a system with a SIP distortion."""
+        if self.sip is not None and axes != [1, 2]:
+            raise ValueError("a SIP distortion is of the axes 1 and 2, in that order")
+        made = WCS(naxis=len(axes))
+        made.wcs = sub_keywords(self.wcs, axes)
+        made.sip = moved_sip(self.sip, 0.0, 0.0)
+        shape = self.pixel_shape
+        sizes = self._sizes.copy() if shape is None else [shape[0], shape[1]]
+        made._sizes = [sizes[axis - 1] for axis in axes]
+        made.pixel_shape = _two(made._sizes)
+        return made
 
     def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
         """The system's FITS header cards, as AstroPy's `to_header(relax)` writes them, with
@@ -325,6 +368,14 @@ class WCS(Struct):
             return (x, y)
         found = _solved(self.sip, x, y, first, second, 0, 1.0e-4, 20, False, True)
         return (found.x.copy(), found.y.copy())
+
+
+def _two(sizes: list[int]) -> tuple[int, int] | None:
+    """`pixel_shape` of an image of `sizes` along its axes: None unless there are two, both
+    known."""
+    if len(sizes) != 2 or min(sizes) == 0:
+        return None
+    return (sizes[0], sizes[1])
 
 
 def _pixel_to_world(
