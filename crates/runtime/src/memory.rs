@@ -146,6 +146,11 @@ const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 /// # Errors
 ///
 /// [`Failure::OutOfMemory`] when the system allocator returns null.
+#[allow(
+    clippy::inline_always,
+    reason = "a call of its own made a loop of small arrays 6% slower (roadmap 2.54)"
+)]
+#[inline(always)]
 pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
         return Ok(dangling(layout));
@@ -159,6 +164,19 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         }
         return Ok(pointer);
     }
+    allocate_zeroed_large(layout)
+}
+
+/// [`allocate_zeroed`] for a layout of at least [`WRITTEN_ZEROS`] bytes. It stands alone so that
+/// the rest, which a program calls for each small `Array.zeros`, is part of its callers, as
+/// [`allocate`] is.
+///
+/// # Errors
+///
+/// [`Failure::OutOfMemory`] when the system allocator returns null.
+#[cold]
+#[inline(never)]
+fn allocate_zeroed_large(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     let pointer = match large_blocks::whole(layout) {
         Some(whole) => large_blocks::allocate(whole, layout, true),
         // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
@@ -170,7 +188,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
     };
     match NonNull::new(pointer) {
         Some(pointer) => Ok(pointer),
-        None => again(layout.size(), || allocate_zeroed(layout)),
+        None => again(layout.size(), || allocate_zeroed_large(layout)),
     }
 }
 
