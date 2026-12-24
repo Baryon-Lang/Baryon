@@ -136,8 +136,8 @@ designer may still change them.
    `re.try_compile(pattern)`, which raises `re.PatternError`.
 2. **`m.group(1)` gives `str | None`,** `None` for a group that took no part, so the compiler points
    out the check where absence matters. Python's second spelling, `m[1]`, gives `str` and stops the
-   program when the group is absent, so `float(m[1])` stays short where that cannot happen. It
-   needs indexing on classes (roadmap 3.34.3) and comes with it.
+   program when the group is absent, so `float(m[1])` stays short where that cannot happen. The
+   chief designer confirmed it for 1.0.0 on 2026-12-24.
 3. **`findall` gives a list of texts.** For a pattern with two groups or more, where Python gives
    tuples, the program stops with a message that points to `finditer`.
 

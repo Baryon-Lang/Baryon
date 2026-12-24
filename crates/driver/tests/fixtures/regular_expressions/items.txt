@@ -1,0 +1,8 @@
+2026-12-23T19:21:16 43 1807.5 4 info
+['INFO', '30.125', '2026-12-23T19:21:16 INFO exposure 0042 took 30.125 m'] True True None
+2026-12-23T19:52:03 44 30.0 7 warning
+['WARNING', '0.5', '2026-12-23T19:52:03 WARNING exposure 0043 took 0.5 m late'] True True  late
+True ['exposure', 'took', 'm', 'late']
+not an exposure: no exposure
+{'INFO': 1, 'WARNING': 1}
+deg ra deg dec

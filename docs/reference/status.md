@@ -289,7 +289,7 @@ today, before it can be built.
 
 | Builds today | Not built yet |
 | --- | --- |
-| [`re`](regular-expressions.md): `search`, `match`, `fullmatch`, `findall`, `finditer`, `sub`, `subn`, `split`, `escape`, `compile` and `try_compile`, `Pattern` and `Match`, all of Python's pattern syntax for text but `\N{name}`, and the flags `I`, `M`, `S`, `X` and `A` | `m[1]` (roadmap 3.34.3), patterns in `bytes`, and `warnings` and `bytest` filters that take patterns |
+| [`re`](regular-expressions.md): `search`, `match`, `fullmatch`, `findall`, `finditer`, `sub`, `subn`, `split`, `escape`, `compile` and `try_compile`, `Pattern` and `Match` with `m[1]` and `m["name"]`, all of Python's pattern syntax for text but `\N{name}`, and the flags `I`, `M`, `S`, `X` and `A` | Patterns in `bytes`, and `warnings` and `bytest` filters that take patterns |
 
 ## Compression
 

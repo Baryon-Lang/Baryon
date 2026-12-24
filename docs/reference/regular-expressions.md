@@ -11,12 +11,12 @@ at them. It has Python's names, reads Python's patterns and finds the match Pyth
 import re
 
 
-def main():
+def main() -> Raises[None, ValueError]:
     line = "2026-12-23 exposure 0042 took 30.125 s"
     m = re.search(r"exposure (?P<number>\d+) took ([\d.]+) s", line)
     if m is not None:
         print(m.group(), m.span())
-        print(m.group("number"), m.group(2), m.groups())
+        print(m["number"], float(m[2]) / 2.0, m.groups())
     print(re.findall(r"\d+", line))
     print(re.sub(r"(\d+)-(\d+)-(\d+)", r"\3.\2.\1", line))
     print(re.split(r"\s+", "a  b c"))
@@ -26,7 +26,7 @@ This prints:
 
 ```text
 exposure 0042 took 30.125 s (11, 38)
-0042 30.125 ['0042', '30.125']
+0042 15.0625 ['0042', '30.125']
 ['2026', '12', '23', '0042', '30', '125']
 23.12.2026 exposure 0042 took 30.125 s
 ['a', 'b', 'c']
@@ -81,11 +81,34 @@ the whole match.
 | Member | What it gives |
 | --- | --- |
 | `m.group()` | The text of the whole match, a `str` |
-| `m.group(1)`, `m.group("name")` | The text of a group, a `str \| None`: `None` when it took no part, as the first group of `(a)\|b` when `b` matches |
+| `m[1]`, `m["name"]` | The text of a group, a `str`. It stops the program and names the group when the group took no part, as an index past the end of a list does |
+| `m.group(1)`, `m.group("name")` | The same text, for a group that may be absent: a `str \| None`: `None` when it took no part, as the first group of `(a)\|b` when `b` matches |
 | `m.groups()`, `m.groupdict()` | The texts of all groups, and of the named ones by name, `None` for one that took no part; `m.groups("")` puts `""` there, and gives a `list[str]` |
 | `m.start(g)`, `m.end(g)`, `m.span(g)` | Where a group starts and ends, in characters, or -1 when it took no part; the whole match without `g` |
 | `m.lastindex`, `m.lastgroup` | The number and the name of the group that was completed last, or `None` |
 | `m.pos`, `m.endpos` | Between which places the search looked |
+
+Use `m[1]` for a group that every match has, such as the fields of a line, and `m.group(1)` for one
+in `(...)?` or beside a `|`: the compiler then asks for the test that its text is there.
+
+```python
+import re
+
+
+def main() -> Raises[None, ValueError]:
+    entry = re.compile(r"(?P<star>\w+) V=(?P<mag>[\d.]+)( variable)?")
+    for line in ["Vega V=0.03", "Mira V=3.04 variable"]:
+        m = entry.fullmatch(line)
+        if m is not None:
+            print(m["star"], float(m["mag"]) + 1.0, m.group(3) is not None)
+```
+
+This prints `Vega 1.03 False`, then `Mira 4.04 True`. `m[3]` would stop the program at the first
+line:
+
+```text
+panic: assertion failed: the group 3 matched nothing: `group(3)` gives `None`
+```
 
 `m.lastgroup` tells which of several named alternatives matched, which makes a tokenizer short:
 
@@ -186,8 +209,8 @@ Times with `--release`, on one core of a shared machine, the text being the line
 | --- | --- | --- |
 | A bad pattern raises `re.PatternError` everywhere | It stops the program; `re.try_compile` raises | An error that a function can raise is handled at every call, and `re.search(r"\d+", line)` should need no `try` |
 | `re.A \| re.U`, or the flag 4, raises `ValueError` | It is an error like any other in a pattern, `re.PatternError` | One kind of error to catch |
-| `m.group(1)` is a `str`, or `None` | It has the type `str \| None`, so check it before use; `m.group(0)` too, so write `m.group()` | The compiler points out where a group may be absent |
-| `m[1]` is the same | Not built yet. It will give a `str`, and stop the program when the group took no part | It needs [indexing on classes](../decisions/README.md) (roadmap 3.34.3) |
+| `m.group(1)` is a `str`, or `None` | It has the type `str \| None`, so check it before use, or write `m[1]`; `m.group(0)` too, so write `m.group()` | The compiler points out where a group may be absent |
+| `m[1]` is the same, and gives `None` for a group that took no part | It is a `str`, and stops the program when the group took no part | A line's fields are read without a test for each, and a mistake is never silent |
 | `findall` gives tuples for a pattern with two groups or more | It stops the program: use `finditer` | A function has one result type, and the pattern is read when the program runs |
 | `split` puts `None` in the list for a group that took no part | It stops the program: write `(?:...)`, or use `finditer` | The list is a `list[str]` |
 | `if m:` | `if m is not None:` | A condition is a `bool` |
