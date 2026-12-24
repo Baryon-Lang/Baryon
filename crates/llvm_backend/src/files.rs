@@ -16,6 +16,7 @@
 //! | [`Write`](mir::FileMethod::Write) | `baryon_rt_file_write(file, text, length, out, error)` |
 //! | [`Flush`](mir::FileMethod::Flush) | `baryon_rt_file_flush(file, error)` |
 //! | [`Close`](mir::FileMethod::Close) | `baryon_rt_file_close(file, error)` |
+//! | [`Share`](mir::FileMethod::Share) | `baryon_rt_file_share(file, out, error)` |
 //! | [`Print`](mir::FileMethod::Print) | each value printed to stream 3, then `baryon_rt_file_print(file, error)` |
 //! | a drop | `baryon_rt_file_drop(file)`, which panics if the last write fails |
 
@@ -63,6 +64,7 @@ impl<'db> Function<'_, '_, 'db> {
                 | FileMethod::ReadLine
                 | FileMethod::ReadLines
                 | FileMethod::Flush
+                | FileMethod::Share
                 | FileMethod::Close,
                 [file],
             ) => {
@@ -142,6 +144,7 @@ fn symbol(method: FileMethod) -> &'static str {
         FileMethod::ReadLines => "baryon_rt_file_read_lines",
         FileMethod::Write => "baryon_rt_file_write",
         FileMethod::Flush => "baryon_rt_file_flush",
+        FileMethod::Share => "baryon_rt_file_share",
         FileMethod::Print => "baryon_rt_file_print",
         FileMethod::Close => "baryon_rt_file_close",
     }

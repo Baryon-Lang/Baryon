@@ -69,7 +69,7 @@ pub use dict::{
 pub use files::{
     OsError, RaisedError, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
     baryon_rt_file_open, baryon_rt_file_read, baryon_rt_file_read_line, baryon_rt_file_read_lines,
-    baryon_rt_file_write,
+    baryon_rt_file_share, baryon_rt_file_write,
 };
 pub use fits::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
