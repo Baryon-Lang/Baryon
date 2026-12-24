@@ -155,6 +155,8 @@
 Sat Dec 31 23:59:60 2016|12/31/16|23:59:60|12/31/16|2016-12-31|23:59:60|23:59|11:59:60 PM|Dec|0|
 |	|%|100%
 12/31/16 12 31 31 DEC DECEMBER SAT 23 366 %Q %E
+23:59 |||PM pm pm PM
+||2025
 ['18 Jun 2009 at 06:00' '10 Jan 2024 at 18:00']
 2012-06-30T23:59:60.000000
 2025-01-15T08:09:05.000000
@@ -173,6 +175,8 @@ Sat Dec 31 23:59:60 2016|12/31/16|23:59:60|12/31/16|2016-12-31|23:59:60|23:59|11
 time data '2025-13-01' does not match format '%Y-%m-%d'
 unconverted data remains:  10
 time data '25' does not match format '%Y'
+year 0 is out of range
+year 0 is out of range
 stray % in format '%Y%'
 'q' is a bad directive in format '%Y %q'
 day is out of range for month

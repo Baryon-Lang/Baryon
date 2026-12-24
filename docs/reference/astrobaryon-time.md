@@ -346,10 +346,11 @@ def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
   another is named.
 - **The Earth orientation table** is the default one, read once at each call, so give many times as one
   `Time` rather than in a loop. A time past the table raises `IERSRangeError`.
-- **Patterns** write the directives of C's `strftime`, with names in English and the flags `%-d`, `%_d`,
-  `%0e` and `%^a`; one that does not exist is written as it stands. `strptime` reads all of
-  Python 3.14's but `%U`, `%W`, `%V`, `%G`, `%u`, `%w` and `%z`, which raise `ValueError`. It reads one
-  text; `strftime` and the other calls take one time or many.
+- **Patterns** write the directives of C's `strftime`, with names in English and the flags `%-d`,
+  `%_d`, `%0e` and `%^a`; one that does not exist is written as it stands, and `%Z` and `%z` write
+  nothing, as in AstroPy, since a `Time` has no time zone. `strptime` reads all of Python 3.14's but
+  `%U`, `%W`, `%V`, `%G`, `%u`, `%w` and `%z`, which raise `ValueError`. It reads one text;
+  `strftime` and the other calls take one time or many.
 
 ## For AstroPy users
 

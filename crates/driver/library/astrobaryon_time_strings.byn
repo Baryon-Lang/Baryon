@@ -99,10 +99,6 @@ def _name(directive: str, day: _Day) -> str:
         return "AM" if day.time.hour < 12 else "PM"
     if directive == "P":
         return "am" if day.time.hour < 12 else "pm"
-    if directive == "Z":
-        return "UTC"
-    if directive == "z":
-        return "+0000"
     if directive == "n":
         return "\n"
     if directive == "t":
@@ -180,6 +176,8 @@ def _written(pattern: str, day: _Day, precision: int) -> str:
             i += 1
         directive = marks[i].copy()
         i += 1
+        if directive == "Z" or directive == "z":  # a `Time` has a scale and no time zone
+            continue
         whole = _made_of(directive)
         if directive == "f":
             text = _field(day.time.fraction, precision, "0", "")
@@ -193,7 +191,7 @@ def _written(pattern: str, day: _Day, precision: int) -> str:
                 text = _week_number(directive, day, flag)
         if text == "":
             text = "".join(marks[start:i])
-        out += text.upper() if flag == "^" else text
+        out += text.upper() if flag == "^" and directive != "P" else text
     return out
 
 
@@ -431,6 +429,8 @@ def read_as(text: str, pattern: str) -> Raises[str, ValueError]:
     year = found.year
     month = found.month
     day = found.day
+    if year == 0:
+        raise ValueError("year 0 is out of range")
     if found.day_of_year == 0 and cal2jd_status(year, month, day)[0] != 0:
         raise ValueError("day is out of range for month")
     if found.day_of_year > 0:
