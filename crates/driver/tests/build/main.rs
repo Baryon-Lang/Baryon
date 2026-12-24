@@ -317,6 +317,7 @@ mod plotting_pdf;
 mod plotting_png;
 mod plotting_tutorial;
 mod png;
+mod polynomial_fit;
 mod position_columns;
 mod powers;
 mod preview_edges;
