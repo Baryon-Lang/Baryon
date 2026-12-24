@@ -356,6 +356,7 @@ mod segmentation;
 mod segments;
 mod sequence_comparisons;
 mod series_tables;
+mod sets;
 mod several_targets;
 mod shapes;
 mod shown_holders;
