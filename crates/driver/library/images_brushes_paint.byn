@@ -11,6 +11,7 @@ from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
 from images_brushes_dabs import Dab, Tip
 from images_brushes_strokes import Dynamic, Touch
+from images_kept import image_holding
 from images_linear import divided, light_of, multiplied, of_light
 from images_mixed import How, mixed
 from images_modes import channels_in, depth_in, mode_name
@@ -49,15 +50,17 @@ def painted(
     width, height = stroke.size
     if width != image.width or height != image.height:
         raise ValueError("images and selection do not match")
-    mask = stroke.to_array()
-    box = box_of(mask)
-    if box[2] == 0:
-        return image.copy()
     paint = Array.zeros((1, 1, 4), f32)
     for k in range(4):
         paint[0, 0, k] = f32(samples[k] / 255.0)
     how = How(False, mode, usual_composite(mode), opacity)
-    part = mixed(image.crop(box), Image.fromarray(paint), part_of(mask, box), how)
+    if image.mode.startswith("RGB"):
+        # `mixed` leaves alone what the stroke does not reach, so there is nothing to cut out.
+        return mixed(image, image_holding(paint), stroke._mask, how)
+    box = box_of(stroke._mask)
+    if box[2] == 0:
+        return image.copy()
+    part = mixed(image.crop(box), image_holding(paint), part_of(stroke._mask, box), how)
     return put_back(image, part, box)
 
 
@@ -76,7 +79,7 @@ def cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
     for row in prange(samples.shape[0]):
         for column in range(columns):
             samples[row, column, 3] *= f32(1.0) - mask[row, column]
-    return put_back(image.convert(mode), Image.fromarray(samples), box)
+    return put_back(image.convert(mode), image_holding(samples), box)
 
 
 def smudged(

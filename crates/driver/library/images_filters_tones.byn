@@ -8,7 +8,9 @@ The maths is in `images_tones`, which names its sources, and is compared there w
 from images import Image
 from images_checks import check_finite, check_share, check_signed, check_three
 from images_colors import encoded, linear
-from images_each import light_changed, numbers_changed, samples_changed
+from images_each import largest_changed, light_changed, numbers_changed, samples_changed
+from images_modes import depth_in
+from images_solid import solid_mode
 from images_tones import Curve, average, curve_through, hsl_lightness, is_between, luminance, mixed
 from images_tones import brightness_contrast as _brightened
 from images_tones import exposure as _exposed
@@ -187,6 +189,8 @@ def threshold(
     check_finite(high)
     if low > high:
         raise ValueError("low must be <= high")
+    if grey == Grey.VALUE and depth_in(solid_mode(image)) == 8:
+        return largest_changed(image, (low, high), _split_number)
     return numbers_changed(image, (low, high, grey), _split)
 
 
@@ -351,9 +355,13 @@ def _value_invert(numbers: _Numbers, nothing: int) -> _Numbers:
 
 def _split(numbers: _Numbers, settings: tuple[f64, f64, Grey]) -> _Numbers:
     """`threshold` on one pixel."""
-    level = lightness_of(numbers, settings[2])
-    white = 1.0 if is_between(level, settings[0], settings[1]) else 0.0
+    white = _split_number(lightness_of(numbers, settings[2]), (settings[0], settings[1]))
     return (white, white, white)
+
+
+def _split_number(level: f64, settings: tuple[f64, f64]) -> f64:
+    """`threshold` on how light a pixel is."""
+    return 1.0 if is_between(level, settings[0], settings[1]) else 0.0
 
 
 def _as_luminance(light: _Numbers, nothing: int) -> _Numbers:

@@ -7,6 +7,7 @@ The maths is in `images_spread`, `images_transfer` and `images_local`, which nam
 
 from images import Image
 from images_checks import check_finite, check_radius
+from images_kept import image_holding
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_solid import solid_mode
@@ -88,9 +89,9 @@ def equalize(image: Image) -> Raises[Image, ValueError]:
     """
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        return Image.fromarray(equalized_whole(image.to_array(u8), 256, from_byte, to_byte))
+        return image_holding(equalized_whole(image.to_array(u8), 256, from_byte, to_byte))
     if depth == 16:
-        return Image.fromarray(equalized_whole(image.to_array(u16), 65536, from_word, to_word))
+        return image_holding(equalized_whole(image.to_array(u16), 65536, from_word, to_word))
     return closed(image, equalized(opened(image, False, 3), 65536), False)
 
 

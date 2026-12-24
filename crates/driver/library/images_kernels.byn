@@ -106,7 +106,7 @@ def _lanczos_weights(
 def _cubic_weights(center: f64, weights: InOut[Array[f64, 1]]) -> tuple[int, int]:
     """`line_weights` for `CUBIC`, the default, where the picture does not shrink and has all four
     pixels: Keys's two cubics worked out for the four at once. They add up to 1 as they are."""
-    left = int(floor(center))
+    left = int(center)
     x = center - f64(left)
     weights[0] = ((-0.5 * x + 1.0) * x - 0.5) * x
     weights[1] = (1.5 * x - 2.5) * x * x + 1.0

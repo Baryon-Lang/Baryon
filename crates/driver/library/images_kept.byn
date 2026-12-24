@@ -1,0 +1,28 @@
+"""Internal file of the image library (roadmap 4.8.38): an image of samples that a tool has made and
+has no more use for. A program cannot import this file.
+
+`Image.fromarray` copies what it is given, since a program may go on to change it. For a tool's own
+result that copy is wasted: for a photo of 24 million pixels it is 72 MB in 8 bits, and 288 MB in
+floats.
+"""
+
+from images import Image
+
+
+def image_holding(samples: Owned[Array[u8, 3]]) -> Image:
+    """The picture that holds the 8-bit `samples`, height by width by 1 to 4 channels, which are
+    moved and not copied."""
+    words: Array[u16, 3] = Array.zeros((0, 0, 0), u16)
+    return Image(samples, words, Array.zeros((0, 0, 0), f32), Array.zeros((0, 0), u8), 8)
+
+
+def image_holding(samples: Owned[Array[u16, 3]]) -> Image:
+    """The same for 16-bit `samples`."""
+    bytes: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Image(bytes, samples, Array.zeros((0, 0, 0), f32), Array.zeros((0, 0), u8), 16)
+
+
+def image_holding(samples: Owned[Array[f32, 3]]) -> Image:
+    """The same for float `samples`."""
+    bytes: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Image(bytes, Array.zeros((0, 0, 0), u16), samples, Array.zeros((0, 0), u8), 32)

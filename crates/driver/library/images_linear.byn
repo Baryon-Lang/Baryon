@@ -5,6 +5,7 @@ import this file."""
 
 from images import Image
 from images_colors import encoded, linear
+from images_kept import image_holding
 from images_solid import solid_mode
 
 
@@ -30,7 +31,7 @@ def of_light(image: Image, light: Array[f64, 3]) -> Raises[Image, ValueError]:
             for channel in range(3):
                 pixels[row, column, channel] = f32(encoded(light[row, column, channel]))
             pixels[row, column, 3] = f32(light[row, column, 3])
-    return Image.fromarray(pixels).convert(solid_mode(image))
+    return image_holding(pixels).convert(solid_mode(image))
 
 
 def multiplied(light: Array[f64, 3]) -> Array[f64, 3]:

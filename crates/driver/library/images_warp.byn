@@ -51,6 +51,10 @@ def warped[T: Number](
     out: Array[T, 3] = Array.zeros((height, width, channels), T)
     outside = store(rules.fill)
     volume = abs(determinant(back))
+    # Without a perspective every new pixel covers as many old ones.
+    is_even = back[2, 0] == 0.0 and back[2, 1] == 0.0
+    even_wide = _widened(_length(back[0, 0], back[0, 1]) / back[2, 2]) if is_even else 1.0
+    even_tall = _widened(_length(back[1, 0], back[1, 1]) / back[2, 2]) if is_even else 1.0
     for row in prange(height):
         across: Array[f64, 1] = Array.zeros(columns)
         down: Array[f64, 1] = Array.zeros(rows)
@@ -64,10 +68,13 @@ def warped[T: Number](
                     out[row, column, channel] = outside
                 continue
             # How many old pixels one step to the next new pixel covers, along x and along y.
-            wide = _length(back[0, 0] - x * back[2, 0], back[0, 1] - x * back[2, 1]) / depth
-            tall = _length(back[1, 0] - y * back[2, 0], back[1, 1] - y * back[2, 1]) / depth
-            left, wide_count = line_weights(rules.kernel, x, _widened(wide), columns, across)
-            top, tall_count = line_weights(rules.kernel, y, _widened(tall), rows, down)
+            wide, tall = even_wide, even_tall
+            if not is_even:
+                far = _length(back[0, 0] - x * back[2, 0], back[0, 1] - x * back[2, 1])
+                high = _length(back[1, 0] - y * back[2, 0], back[1, 1] - y * back[2, 1])
+                wide, tall = _widened(far / depth), _widened(high / depth)
+            left, wide_count = line_weights(rules.kernel, x, wide, columns, across)
+            top, tall_count = line_weights(rules.kernel, y, tall, rows, down)
             area = volume / (depth * depth * depth) if rules.conserve_flux else 1.0
             for channel in range(channels):
                 value = _weighed(
@@ -92,6 +99,17 @@ def _weighed[T: Number](
         low = load(samples[top + 1, left, channel]) * across[0]
         low += load(samples[top + 1, left + 1, channel]) * across[1]
         total = high * down[0] + low * down[1]
+        if isfinite(total):
+            return total
+        total = 0.0
+    if clamp == Clamp.NONE and tall == 4 and wide == 4:
+        # The same for `CUBIC` and `MITCHELL`.
+        for i in range(4):
+            line = load(samples[top + i, left, channel]) * across[0]
+            line += load(samples[top + i, left + 1, channel]) * across[1]
+            line += load(samples[top + i, left + 2, channel]) * across[2]
+            line += load(samples[top + i, left + 3, channel]) * across[3]
+            total += line * down[i]
         if isfinite(total):
             return total
         total = 0.0

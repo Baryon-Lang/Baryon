@@ -10,6 +10,7 @@ from images_areas import boxed, selected
 from images_blur import Block, Border, balance, convolved, pixelized
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_colors import linear
+from images_kept import image_holding
 from images_light import image_of, light_of
 from images_named import color_of
 from images_smooth import curvature_blurred
@@ -54,7 +55,7 @@ def selective_blur(
     check_radius(radius)
     check_share("threshold", threshold)
     numbers = selected(image.to_array(f32), radius, threshold)
-    return Image.fromarray(numbers).convert(solid_mode(image))
+    return image_holding(numbers).convert(solid_mode(image))
 
 
 def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueError]:

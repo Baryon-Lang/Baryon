@@ -18,7 +18,7 @@ class Tables(Struct):
 
     light: Array[f64, 1]  # for each sample
     ends: Array[f64, 1]  # the light from which on the next sample is nearer
-    starts: Array[i64, 1]  # the sample for each 4096th of light
+    starts: Array[u8, 1]  # the sample for each 4096th of light
 
 
 def byte_tables() -> Tables:
@@ -28,22 +28,22 @@ def byte_tables() -> Tables:
         ends[i] = linear((i + 0.5) / 255.0)
     # A 4096th is less than the light between any two samples, so the nearest one is that of the
     # last whole step or the one after it.
-    starts = Array.zeros(4097, int)
+    starts = Array.zeros(4097, u8)
     for i in range(1, 4097):
         starts[i] = starts[i - 1]
-        while starts[i] < 255 and ends[starts[i]] <= i / 4096.0:
+        while starts[i] < 255 and ends[int(starts[i])] <= i / 4096.0:
             starts[i] += 1
     return Tables(_lights(255), ends, starts)
 
 
 def word_tables() -> Tables:
     """The tables for 16-bit samples, from sample to light only."""
-    return Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, int))
+    return Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, u8))
 
 
 def no_tables() -> Tables:
     """For numbers that need none."""
-    return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int))
+    return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, u8))
 
 
 def load_byte(sample: u8, tables: Tables) -> f64:
@@ -63,9 +63,13 @@ def load_float(sample: f32, tables: Tables) -> f64:
 
 def store_byte(light: f64, tables: Tables) -> u8:
     """The 8-bit sample nearest to `light`."""
-    kept = max(0.0, min(light, 1.0))
-    near = tables.starts[int(kept * 4096.0)]
-    return u8(near + int(near < 255 and kept >= tables.ends[near]))
+    if light >= 1.0:
+        return u8(255)
+    if not light > 0.0:
+        return u8(0)
+    # The last of `ends` is past 1, so white is never raised.
+    near = tables.starts[int(light * 4096.0)]
+    return near + u8(light >= tables.ends[int(near)])
 
 
 def store_word(light: f64, tables: Tables) -> u16:

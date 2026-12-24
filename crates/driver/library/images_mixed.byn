@@ -8,6 +8,7 @@ exactly as it was, and no whole copy of it as light is needed.
 
 from images import Image
 from images_blend import Blend, Composite, laid_over
+from images_kept import image_holding
 from images_light import light_of
 from images_modes import channels_in, depth_in
 from images_solid import solid_mode
@@ -21,6 +22,7 @@ from images_tables import (
     load_float,
     load_word,
     no_tables,
+    same_float,
     store_byte,
     store_float,
     store_word,
@@ -51,46 +53,61 @@ def mixed(
 
     None for pictures of one size; `ValueError` is what `convert` lists."""
     depth, channels = depth_in(solid_mode(image)), channels_in(solid_mode(image))
+    if channels >= 3 and depth == 8 and depth_in(solid_mode(above)) == 8 and above.width > 1:
+        # The commonest pair needs no copy of the one above as light.
+        bytes = image.to_array(u8)
+        _mix(
+            bytes, above.to_array(u8), shares, how, 255.0, byte_tables(), from_byte, load_byte,
+            store_byte, to_byte, _light_in_byte, _share_in_byte,
+        )
+        return image_holding(bytes)
     light = light_of(above)
     if channels < 3:
         # The channels can come out different, and are weighed into grey at the end.
         colored = image.convert("RGB;F" if channels == 1 else "RGBA;F").to_array(f32)
         _mix(
             colored, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float,
-            to_float,
+            to_float, same_float, from_float,
         )
-        return Image.fromarray(colored).convert(solid_mode(image))
+        return image_holding(colored).convert(solid_mode(image))
     if depth == 8:
         bytes = image.to_array(u8)
         _mix(
             bytes, light, shares, how, 255.0, byte_tables(), from_byte, load_byte, store_byte,
-            to_byte,
+            to_byte, same_float, from_float,
         )
-        return Image.fromarray(bytes)
+        return image_holding(bytes)
     if depth == 16:
         words = image.to_array(u16)
         _mix(
             words, light, shares, how, 65535.0, word_tables(), from_word, load_word, store_word,
-            to_word,
+            to_word, same_float, from_float,
         )
-        return Image.fromarray(words)
+        return image_holding(words)
     floats = image.to_array(f32)
     _mix(
-        floats, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float, to_float
+        floats, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float,
+        to_float, same_float, from_float,
     )
-    return Image.fromarray(floats)
+    return image_holding(floats)
 
 
-def _mix[T: Number](
-    samples: InOut[Array[T, 3]], light: Array[f32, 3], shares: Array[f32, 2], how: How, white: f64,
+def _mix[T: Number, A: Number](
+    samples: InOut[Array[T, 3]], above: Array[A, 3], shares: Array[f32, 2], how: How, white: f64,
     tables: Tables, number: Callable[[T], f64], load: Callable[[T, Tables], f64],
     store: Callable[[f64, Tables], T], nearest: Callable[[f64], T],
+    light_in: Callable[[A, Tables], f64], share_in: Callable[[A], f64],
 ) -> None:
     """`mixed` for the `samples` of a coloured picture of any number type, whose full scale is
-    `white`, and the `light` of the one above."""
+    `white`, and those `above`: `light_in` gives the light of one, and `share_in` that of an
+    alpha."""
     rows, columns, channels = samples.shape
     has_alpha = channels == 4
-    plain = light.shape[0] == 1 and light.shape[1] == 1
+    plain = above.shape[0] == 1 and above.shape[1] == 1
+    # How far green and blue lie from red above, where a grey stands for all three.
+    step = 1 if above.shape[2] >= 3 else 0
+    last = above.shape[2] - 1
+    is_clear = last % 2 == 1
     for row in prange(rows):
         for column in range(columns):
             share = f64(shares[row, column]) if shares.shape[0] > 0 else 1.0
@@ -99,7 +116,7 @@ def _mix[T: Number](
             if share <= 0.0:
                 continue
             i, j = (0, 0) if plain else (row, column)
-            alpha = f64(light[i, j, 3]) if light.shape[2] == 4 else 1.0
+            alpha = share_in(above[i, j, last]) if is_clear else 1.0
             if alpha <= 0.0 and not how.exchanges:
                 # Neither way of compositing changes what lies below a clear pixel.
                 continue
@@ -109,7 +126,10 @@ def _mix[T: Number](
                 load(samples[row, column, 2], tables),
                 number(samples[row, column, 3]) / white if has_alpha else 1.0,
             )
-            new = (f64(light[i, j, 0]), f64(light[i, j, 1]), f64(light[i, j, 2]), alpha)
+            new = (
+                light_in(above[i, j, 0], tables), light_in(above[i, j, step], tables),
+                light_in(above[i, j, 2 * step], tables), alpha,
+            )
             if how.exchanges:
                 made = _exchanged(old, new, share)
             elif how.mode == Blend.NORMAL and old[3] == 1.0:
@@ -129,6 +149,16 @@ def _mix[T: Number](
             samples[row, column, 2] = store(made[2], tables)
             if has_alpha:
                 samples[row, column, 3] = nearest(made[3] * white)
+
+
+def _light_in_byte(sample: u8, tables: Tables) -> f64:
+    """The light of a sample above, in 32 bits as `light_of` gives it."""
+    return f64(f32(load_byte(sample, tables)))
+
+
+def _share_in_byte(sample: u8) -> f64:
+    """The share that an alpha above stands for, in 32 bits as `light_of` gives it."""
+    return f64(f32(from_byte(sample) / 255.0))
 
 
 def _exchanged(

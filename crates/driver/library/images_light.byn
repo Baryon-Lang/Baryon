@@ -3,6 +3,7 @@ average it, and back. A program cannot import this file.
 """
 
 from images import Image
+from images_kept import image_holding
 from images_modes import channels_in, depth_in
 from images_solid import solid_mode
 from images_tables import (
@@ -45,10 +46,10 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
     `ValueError` when there is no such mode."""
     depth, channels = depth_in(mode), channels_in(mode)
     if channels == light.shape[2] and depth == 8:
-        return Image.fromarray(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
+        return image_holding(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
     if channels == light.shape[2] and depth == 16:
-        return Image.fromarray(_numbered(light, 65535.0, word_tables(), to_word, store_word))
-    fine = Image.fromarray(_numbered(light, 1.0, no_tables(), to_float, store_float))
+        return image_holding(_numbered(light, 65535.0, word_tables(), to_word, store_word))
+    fine = image_holding(_numbered(light, 1.0, no_tables(), to_float, store_float))
     return fine.convert(mode)
 
 

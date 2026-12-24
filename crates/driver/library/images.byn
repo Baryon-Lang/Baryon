@@ -483,6 +483,15 @@ class Image(Struct):
         """
         left, top = box
         self._drop_palette()
+        if mask is None and not im._has_palette() and im.mode == self.mode:
+            # Nothing to convert, so no copy is needed.
+            if self._depth == 8:
+                put(self._bytes, im._bytes, left, top)
+            elif self._depth == 16:
+                put(self._words, im._words, left, top)
+            else:
+                put(self._floats, im._floats, left, top)
+            return
         added = im.convert(self.mode)
         if mask is None:
             if self._depth == 8:

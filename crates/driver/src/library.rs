@@ -300,6 +300,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images.stacking",
     "images.transforms",
     "images_drizzle",
+    "images_kept",
     "images_kernels",
     "images_limit",
     "images_linear",

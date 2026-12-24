@@ -8,6 +8,7 @@ ways go over the picture once, from its own samples and back into samples of the
 
 from images import Image
 from images_colors import encoded, linear
+from images_kept import image_holding
 from images_modes import depth_in
 from images_solid import solid_mode
 from images_tables import (
@@ -64,20 +65,20 @@ def closed(
             _close(bytes, changed, byte_tables(), store_byte, byte_for_number, encoded, linear)
         else:
             _close(bytes, changed, none, byte_for_number, byte_for_number, unchanged, unchanged)
-        return Image.fromarray(bytes)
+        return image_holding(bytes)
     if depth == 16:
         words = image.to_array(u16)
         if in_light:
             _close(words, changed, none, store_word, word_for_number, encoded, linear)
         else:
             _close(words, changed, none, word_for_number, word_for_number, unchanged, unchanged)
-        return Image.fromarray(words)
+        return image_holding(words)
     floats = image.to_array(f32)
     if in_light:
         _close(floats, changed, none, store_float, float_for_number, encoded, linear)
     else:
         _close(floats, changed, none, float_for_number, float_for_number, unchanged, unchanged)
-    return Image.fromarray(floats)
+    return image_holding(floats)
 
 
 def _opened[T: Number](

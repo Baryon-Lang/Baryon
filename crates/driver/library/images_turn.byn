@@ -183,13 +183,19 @@ def _looked_up[T: Number](
             y = -across * right + along * down + top
             if x < 0.0 or x >= f64(columns) or y < 0.0 or y >= f64(rows):
                 continue
-            for channel in range(channels):
-                if filter == Resampling.NEAREST:
+            if filter == Resampling.NEAREST:
+                for channel in range(channels):
                     out[row, column, channel] = samples[int(y), int(x), channel]
-                elif filter == Resampling.BILINEAR:
-                    out[row, column, channel] = store(_bilinear(samples, x, y, channel, load))
+                continue
+            # The pixel whose centre is next to the left and above, and how far on the place is.
+            line, place = _before(y - 0.5), _before(x - 0.5)
+            under, beside = y - 0.5 - f64(line), x - 0.5 - f64(place)
+            for channel in range(channels):
+                if filter == Resampling.BILINEAR:
+                    value = _bilinear(samples, line, place, under, beside, channel, load)
                 else:
-                    out[row, column, channel] = store(_bicubic(samples, x, y, channel, load))
+                    value = _bicubic(samples, line, place, under, beside, channel, load)
+                out[row, column, channel] = store(value)
     return out
 
 
@@ -204,15 +210,18 @@ def _stepped(number: f64) -> f64:
     return f64(floor(number * 65536.0 + 0.5)) / 65536.0
 
 
+def _before(place: f64) -> int:
+    """`floor(place)` for a `place` from -1 up, without the call of a function that `floor` is on
+    most processors."""
+    return int(place) if place >= 0.0 else -1
+
+
 def _bilinear[T: Number](
-    samples: Array[T, 3], x: f64, y: f64, channel: int, load: Callable[[T], f64]
+    samples: Array[T, 3], row: int, column: int, down: f64, right: f64, channel: int,
+    load: Callable[[T], f64],
 ) -> f64:
-    """The mean of the four samples around (`x`, `y`), by how near each is. Past an edge the edge's
-    own sample counts again."""
-    column = int(floor(x - 0.5))
-    row = int(floor(y - 0.5))
-    right = x - 0.5 - f64(column)
-    down = y - 0.5 - f64(row)
+    """The mean of the four samples around the place `down` and `right` of the centre of the pixel
+    at `row` and `column`, by how near each is. Past an edge the edge's own sample counts again."""
     total = 0.0
     for i in range(2):
         old = min(max(row + i, 0), samples.shape[0] - 1)
@@ -224,14 +233,20 @@ def _bilinear[T: Number](
 
 
 def _bicubic[T: Number](
-    samples: Array[T, 3], x: f64, y: f64, channel: int, load: Callable[[T], f64]
+    samples: Array[T, 3], row: int, column: int, down: f64, right: f64, channel: int,
+    load: Callable[[T], f64],
 ) -> f64:
-    """The cubic through the sixteen samples around (`x`, `y`), Keys's with his a = -1, which Pillow
+    """The cubic through the sixteen samples around that place, Keys's with his a = -1, which Pillow
     uses to rotate though it resizes with -1/2. Past an edge the edge's own sample counts again."""
-    column = int(floor(x - 0.5))
-    row = int(floor(y - 0.5))
-    right = x - 0.5 - f64(column)
-    down = y - 0.5 - f64(row)
+    if row >= 1 and row + 2 < samples.shape[0] and column >= 1 and column + 2 < samples.shape[1]:
+        # Away from the edge, written out, which is faster than the loops.
+        return _cubic(
+            _crossed(samples, row - 1, column, channel, right, load),
+            _crossed(samples, row, column, channel, right, load),
+            _crossed(samples, row + 1, column, channel, right, load),
+            _crossed(samples, row + 2, column, channel, right, load),
+            down,
+        )
     lines: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
     for i in range(4):
         old = min(max(row + i - 1, 0), samples.shape[0] - 1)
@@ -239,13 +254,25 @@ def _bicubic[T: Number](
         for j in range(4):
             place = min(max(column + j - 1, 0), samples.shape[1] - 1)
             line[j] = load(samples[old, place, channel])
-        lines[i] = _cubic(line, right)
-    return _cubic(lines, down)
+        lines[i] = _cubic(line[0], line[1], line[2], line[3], right)
+    return _cubic(lines[0], lines[1], lines[2], lines[3], down)
 
 
-def _cubic(values: Fixed[f64, (4,)], at: f64) -> f64:
-    """The cubic through `values`, `at` of the way from the second to the third."""
-    first = values[2] - values[0]
-    second = 2.0 * (values[0] - values[1]) + values[2] - values[3]
-    third = values[1] - values[0] - values[2] + values[3]
-    return values[1] + at * (first + at * (second + at * third))
+def _crossed[T: Number](
+    samples: Array[T, 3], row: int, column: int, channel: int, right: f64,
+    load: Callable[[T], f64],
+) -> f64:
+    """The cubic through the four samples of `row` around `column`, `right` of the way from it to
+    the next."""
+    return _cubic(
+        load(samples[row, column - 1, channel]), load(samples[row, column, channel]),
+        load(samples[row, column + 1, channel]), load(samples[row, column + 2, channel]), right,
+    )
+
+
+def _cubic(before: f64, left: f64, right: f64, after: f64, at: f64) -> f64:
+    """The cubic through four values, `at` of the way from `left` to `right`."""
+    first = right - before
+    second = 2.0 * (before - left) + right - after
+    third = left - before - right + after
+    return left + at * (first + at * (second + at * third))

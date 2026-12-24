@@ -9,6 +9,7 @@ the mode of the picture given, and its alpha.
 
 from images import Image
 from images_colors import encoded, linear
+from images_kept import image_holding
 from images_modes import depth_in
 from images_solid import solid_mode
 from images_tables import (
@@ -41,15 +42,19 @@ def samples_changed[S](
     8 and 16 bits that is done once for each number there is, and the samples are looked up."""
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        bytes = Array.zeros(256, u8)
+        table = Array.zeros(256, u8)
         for i in range(256):
-            bytes[i] = to_byte(255.0 * change(f64(i) / 255.0, settings))
-        return Image.fromarray(_looked_up(image.to_array(u8), bytes, _byte_place))
+            table[i] = to_byte(255.0 * change(f64(i) / 255.0, settings))
+        bytes = image.to_array(u8)
+        _look_up(bytes, table, _byte_place)
+        return image_holding(bytes)
     if depth == 16:
-        words = Array.zeros(65536, u16)
+        fine_table = Array.zeros(65536, u16)
         for i in range(65536):
-            words[i] = to_word(65535.0 * change(f64(i) / 65535.0, settings))
-        return Image.fromarray(_looked_up(image.to_array(u16), words, _word_place))
+            fine_table[i] = to_word(65535.0 * change(f64(i) / 65535.0, settings))
+        words = image.to_array(u16)
+        _look_up(words, fine_table, _word_place)
+        return image_holding(words)
     samples = image.to_array(f32)
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
@@ -58,7 +63,7 @@ def samples_changed[S](
             for channel in range(colors):
                 old = f64(samples[row, column, channel])
                 samples[row, column, channel] = f32(change(old, settings))
-    return Image.fromarray(samples)
+    return image_holding(samples)
 
 
 def numbers_changed[S](
@@ -71,27 +76,45 @@ def numbers_changed[S](
     tables, depth = no_tables(), depth_in(solid_mode(image))
     if depth == 8:
         bytes = image.to_array(u8)
-        return Image.fromarray(
-            _changed(
-                bytes, settings, change, tables, number_in_byte, byte_for_number, unchanged,
-                unchanged,
-            )
+        _change(
+            bytes, settings, change, tables, number_in_byte, byte_for_number, unchanged, unchanged
         )
+        return image_holding(bytes)
     if depth == 16:
         words = image.to_array(u16)
-        return Image.fromarray(
-            _changed(
-                words, settings, change, tables, number_in_word, word_for_number, unchanged,
-                unchanged,
-            )
+        _change(
+            words, settings, change, tables, number_in_word, word_for_number, unchanged, unchanged
         )
+        return image_holding(words)
     floats = image.to_array(f32)
-    return Image.fromarray(
-        _changed(
-            floats, settings, change, tables, number_in_float, float_for_number, unchanged,
-            unchanged,
-        )
+    _change(
+        floats, settings, change, tables, number_in_float, float_for_number, unchanged, unchanged
     )
+    return image_holding(floats)
+
+
+def largest_changed[S](
+    image: Image, settings: S, change: Callable[[f64, S], f64]
+) -> Raises[Image, ValueError]:
+    """The 8-bit `image` with the red, green and blue of each pixel replaced by what `change` makes
+    of the largest of them, an sRGB number from 0 to 1. That is done once for each of the 256
+    numbers there are, and looked up."""
+    table = Array.zeros(256, u8)
+    for i in range(256):
+        table[i] = to_byte(255.0 * change(f64(i) / 255.0, settings))
+    bytes = image.to_array(u8)
+    if bytes.shape[2] < 3:
+        _look_up(bytes, table, _byte_place)
+        return image_holding(bytes)
+    rows, columns, _ = bytes.shape
+    for row in prange(rows):
+        for column in range(columns):
+            largest = max(bytes[row, column, 0], bytes[row, column, 1])
+            made = table[int(max(largest, bytes[row, column, 2]))]
+            bytes[row, column, 0] = made
+            bytes[row, column, 1] = made
+            bytes[row, column, 2] = made
+    return image_holding(bytes)
 
 
 def light_changed[S](
@@ -102,31 +125,27 @@ def light_changed[S](
     depth = depth_in(solid_mode(image))
     if depth == 8:
         bytes, tables = image.to_array(u8), byte_tables()
-        return Image.fromarray(
-            _changed(bytes, settings, change, tables, load_byte, store_byte, encoded, linear)
-        )
+        _change(bytes, settings, change, tables, load_byte, store_byte, encoded, linear)
+        return image_holding(bytes)
     if depth == 16:
         words, tables = image.to_array(u16), word_tables()
-        return Image.fromarray(
-            _changed(words, settings, change, tables, load_word, store_word, encoded, linear)
-        )
+        _change(words, settings, change, tables, load_word, store_word, encoded, linear)
+        return image_holding(words)
     floats, tables = image.to_array(f32), no_tables()
-    return Image.fromarray(
-        _changed(floats, settings, change, tables, load_float, store_float, encoded, linear)
-    )
+    _change(floats, settings, change, tables, load_float, store_float, encoded, linear)
+    return image_holding(floats)
 
 
-def _changed[T: Number, S](
-    samples: Array[T, 3], settings: S,
+def _change[T: Number, S](
+    samples: InOut[Array[T, 3]], settings: S,
     change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]], tables: Tables,
     load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
     to_number: Callable[[f64], f64], from_number: Callable[[f64], f64],
-) -> Array[T, 3]:
+) -> None:
     """The loop of the two functions above for any number type. `load` and `store` change a sample
     into what `change` takes and back. `to_number` and `from_number` do that for an sRGB number,
     which is what a grey is weighed in."""
     rows, columns, channels = samples.shape
-    result = samples.copy()
     for row in prange(rows):
         for column in range(columns):
             if channels >= 3:
@@ -135,31 +154,30 @@ def _changed[T: Number, S](
                     load(samples[row, column, 2], tables),
                 )
                 red, green, blue = change(old, settings)
-                result[row, column, 0] = store(red, tables)
-                result[row, column, 1] = store(green, tables)
-                result[row, column, 2] = store(blue, tables)
+                first = store(red, tables)
+                samples[row, column, 0] = first
+                # Many changes give a grey, which takes one way back and not three.
+                samples[row, column, 1] = first if green == red else store(green, tables)
+                samples[row, column, 2] = first if blue == red else store(blue, tables)
             else:
                 grey = load(samples[row, column, 0], tables)
                 red, green, blue = change((grey, grey, grey), settings)
                 if red != green or green != blue:
                     number = 0.299 * to_number(red) + 0.587 * to_number(green)
                     red = from_number(number + 0.114 * to_number(blue))
-                result[row, column, 0] = store(red, tables)
-    return result
+                samples[row, column, 0] = store(red, tables)
 
 
-def _looked_up[T: Number](
-    samples: Array[T, 3], table: Array[T, 1], place: Callable[[T], int]
-) -> Array[T, 3]:
-    """`samples` with each but an alpha replaced by its entry in `table`, which `place` finds."""
+def _look_up[T: Number](
+    samples: InOut[Array[T, 3]], table: Array[T, 1], place: Callable[[T], int]
+) -> None:
+    """Replaces each of `samples` but an alpha by its entry in `table`, which `place` finds."""
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
-    result = samples.copy()
     for row in prange(rows):
         for column in range(columns):
             for channel in range(colors):
-                result[row, column, channel] = table[place(samples[row, column, channel])]
-    return result
+                samples[row, column, channel] = table[place(samples[row, column, channel])]
 
 
 def _byte_place(sample: u8) -> int:
