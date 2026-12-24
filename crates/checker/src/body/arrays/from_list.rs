@@ -16,6 +16,11 @@
 //! display with such a list inside it, gives an array of the same rank (roadmap 1.14.14);
 //! lowering checks its lengths when the program runs and panics on a ragged one.
 //!
+//! Whole numbers written beside floats are floats, in any order, as in `NumPy`:
+//! `Array([1, 2.5])` and `Array([[1, 2.5], [3, 4]])` hold `f64`s (roadmap 1.14.59). Only number
+//! literals mix: a whole-number variable beside a float is an error, as is a literal that an
+//! `f64` cannot hold exactly.
+//!
 //! A tuple written out, at any depth, is read as the list of its items, as `NumPy` reads
 //! `np.array([(1.5, 2, 3), (4, 5, 6)])`, and a list or tuple of arrays written out,
 //! `Array((a, b))`, is `Array.stack` of them (roadmap 1.14.32).
@@ -25,7 +30,7 @@ use crate::body::calls::Arguments;
 use crate::body::relations;
 use crate::forms::is_copy;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{Float, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `Array(values)`: a rank-1 array with the elements of a list, or an array of rank 2 or
@@ -70,6 +75,7 @@ impl<'db> Body<'db> {
         if self.is_nested_array(*values, expected) {
             return self.nested_array(*values, expected);
         }
+        let wanted = wanted.or_else(|| self.mixed_floats(*values));
         let found = self.expression(*values, wanted);
         match found.kind(self.db) {
             TypeKind::List(element) if is_copy(self.db, *element) => Type::new(
@@ -187,6 +193,50 @@ impl<'db> Body<'db> {
         })
     }
 
+    /// The type that `values`, the argument of `Array(values)`, needs when it is written out in
+    /// whole numbers and floats: a list of `f64`, as deep as its lists go. `None` for any other
+    /// list, one that holds anything but real number literals or a whole number that an `f64`
+    /// does not hold exactly, whose items then keep their own types.
+    fn mixed_floats(&self, values: NodeId) -> Option<Type<'db>> {
+        let mut depth = 0_u32;
+        let mut level = Some(values);
+        while let Some(list) = level.filter(|&list| self.is_list_display(list)) {
+            depth += 1;
+            level = self.tree.children_with(list, Role::Item).next();
+        }
+        let (mut whole, mut fraction) = (false, false);
+        let real = self.all_real_literals(values, &mut whole, &mut fraction);
+        if !(real && whole && fraction) {
+            return None;
+        }
+        let double = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        Some((0..depth).fold(double, |inner, _| Type::new(self.db, TypeKind::List(inner))))
+    }
+
+    /// Whether the list display `node` holds only real number literals, at every depth, that an
+    /// `f64` holds; sets `whole` when one is a whole number and `fraction` when one is a float.
+    fn all_real_literals(&self, node: NodeId, whole: &mut bool, fraction: &mut bool) -> bool {
+        if self.is_list_display(node) {
+            return self
+                .tree
+                .children_with(node, Role::Item)
+                .all(|item| self.all_real_literals(item, whole, fraction));
+        }
+        if !self.is_number_literal(node) || self.is_imaginary(node) {
+            return false;
+        }
+        let mut digits = node;
+        while let Some(value) = self.tree.child(digits, Role::Value) {
+            digits = value;
+        }
+        if self.tree.kind(digits) == SyntaxKind::Integer {
+            *whole = true;
+            return self.lowerer.magnitude(digits).is_some_and(is_exact);
+        }
+        *fraction = true;
+        true
+    }
+
     /// Whether `values`, the argument of `Array(values)`, is a list display with a list
     /// display among its items, or the context needs an array of rank 2 or more: either way the
     /// call builds a nested array. Any other context, such as the rank-1 hint the right side of
@@ -217,7 +267,7 @@ impl<'db> Body<'db> {
                     Type::new(self.db, TypeKind::List(inner))
                 }))
             }
-            _ => None,
+            _ => self.mixed_floats(values),
         };
         let found = self.expression(values, wanted);
         if relations::is_open(self.db, found) {
@@ -322,4 +372,10 @@ fn plural(count: usize) -> String {
     } else {
         format!("{count} items")
     }
+}
+
+/// Whether an `f64` holds the whole number `size` exactly: its digits in base 2, less the zeros at
+/// the end, are 53 or fewer.
+fn is_exact(size: u64) -> bool {
+    size == 0 || size.ilog2() - size.trailing_zeros() < 53
 }

@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="460.8pt" height="345.6pt" viewBox="0 0 460.8 345.6" version="1.1">
 <rect width="460.8" height="345.6" fill="#ffffff"/>
 <clipPath id="axes"><rect x="57.600" y="41.472" width="357.120" height="266.112"/></clipPath>
-<defs><path id="marker1" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.5"/></defs>
+<defs><path id="marker1" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker1" x="73.833" y="281.664"/><use href="#marker1" x="84.305" y="267.840"/><use href="#marker1" x="94.778" y="254.016"/><use href="#marker1" x="105.251" y="240.192"/><use href="#marker1" x="115.724" y="226.368"/><use href="#marker1" x="126.196" y="247.104"/><use href="#marker1" x="136.669" y="233.280"/><use href="#marker1" x="147.142" y="219.456"/><use href="#marker1" x="157.615" y="205.632"/><use href="#marker1" x="168.087" y="191.808"/><use href="#marker1" x="178.560" y="212.544"/><use href="#marker1" x="189.033" y="198.720"/><use href="#marker1" x="199.505" y="184.896"/><use href="#marker1" x="209.978" y="171.072"/><use href="#marker1" x="220.451" y="157.248"/><use href="#marker1" x="230.924" y="177.984"/><use href="#marker1" x="241.396" y="164.160"/><use href="#marker1" x="251.869" y="150.336"/><use href="#marker1" x="262.342" y="136.512"/><use href="#marker1" x="272.815" y="122.688"/><use href="#marker1" x="283.287" y="143.424"/><use href="#marker1" x="293.760" y="129.600"/><use href="#marker1" x="304.233" y="115.776"/><use href="#marker1" x="314.705" y="101.952"/><use href="#marker1" x="325.178" y="88.128"/><use href="#marker1" x="335.651" y="108.864"/><use href="#marker1" x="346.124" y="95.040"/><use href="#marker1" x="356.596" y="81.216"/><use href="#marker1" x="367.069" y="67.392"/><use href="#marker1" x="377.542" y="53.568"/><use href="#marker1" x="388.015" y="74.304"/><use href="#marker1" x="398.487" y="60.480"/></g>
 <rect x="145.047" y="212.544" width="25.135" height="55.296" clip-path="url(#axes)" fill="#ff7f0e"/>
 <rect x="270.720" y="267.840" width="25.135" height="27.648" clip-path="url(#axes)" fill="#ff7f0e"/>
@@ -55,7 +55,7 @@
 <text x="50.600" y="50.455" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">4</text>
 <text x="236.160" y="35.472" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="12.0" text-anchor="middle" fill="#000000">Scatter, line &amp; bars</text>
 <rect x="62.600" y="46.472" width="84.000" height="48.000" fill="#ffffff" fill-opacity="0.8" stroke="#cccccc" stroke-width="1.0" stroke-linejoin="miter"/>
-<defs><path id="marker54" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.5"/></defs>
+<defs><path id="marker54" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
 <g><use href="#marker54" x="76.600" y="55.472"/></g>
 <text x="94.600" y="58.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">measured</text>
 <path d="M66.600 70.472L86.600 70.472" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="5.550,2.400"/>

@@ -466,6 +466,7 @@ mod element_calls;
 mod fused;
 mod lent;
 mod parallel;
+mod reinterpret;
 mod vector;
 
 mod slices;

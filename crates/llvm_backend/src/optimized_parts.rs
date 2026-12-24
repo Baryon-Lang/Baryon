@@ -32,6 +32,7 @@
 //! modules depends on the program alone, never on the machine's cores, so a program is compiled to
 //! the same machine code everywhere.
 
+use crate::library_parts::{gather, library_count, may_part};
 use crate::module::Definition;
 use crate::second_calls::second_calls;
 use crate::{Module, linkage, split};
@@ -46,13 +47,14 @@ const PART: usize = 4_000_000;
 /// must hold [`PART`]: the cores of a small computer. A program that reads a table, groups and
 /// joins it has 6.5 MB of function text, and took 4.6 s to build as one module; as three it takes
 /// 2.0 s.
-const FEW: usize = 4;
+pub(crate) const FEW: usize = 4;
 
 /// The function text each module holds at least, in bytes, while a program has [`FEW`] or fewer:
 /// about a second of `clang -O2`. A program with less than twice this stays whole: it takes about
 /// two seconds as it is, and what LLVM concludes from all calls of a function together is worth
 /// more to a small program. One of 3.9 MB that solves equations with `solve_ivp` took 1 to 7% more
-/// instructions when it was cut in two.
+/// instructions when it was cut in two. One that is mostly the library's code for
+/// tables or FITS files is cut finer (the `library_parts` module).
 const SMALL_PART: usize = 2_000_000;
 
 /// The largest function a module gets a copy of, in bytes of text: about 200 instructions, or five
@@ -64,8 +66,9 @@ impl Module<'_, '_> {
     /// The program as at most `parts` modules that `clang` can optimize at once and link together,
     /// running as fast as one module would (the `optimized_parts` module says how). Each function
     /// is defined in one module, with internal copies of small ones where others call them. A
-    /// program with less than 4 MB of function text comes back as one module, the same text
-    /// [`finish`](Self::finish) writes.
+    /// program with less than 4 MB of function text, and less than 1.5 MB of the library's for
+    /// tables and FITS files, comes back as one module, the same text [`finish`](Self::finish)
+    /// writes.
     ///
     /// Splitting changes no result: each function's text is the same in any module.
     ///
@@ -102,9 +105,20 @@ impl Module<'_, '_> {
             .map(|definition| definition.text.len())
             .collect();
         let total: usize = sizes.iter().sum();
-        let count = module_count(total, parts);
+        let library: Vec<bool> = (self.definitions.iter())
+            .map(|definition| may_part(&definition.symbol))
+            .collect();
+        let shared: usize = (sizes.iter().zip(&library))
+            .filter(|(_, library)| **library)
+            .map(|(size, _)| size)
+            .sum();
+        let whole = module_count(total, parts);
+        let count = library_count(shared, total).min(parts).max(whole);
         let callers = self.only_callers();
-        let units = units(&sizes, &callers, total / count / 2);
+        let mut units = units(&sizes, &callers, total / count / 2);
+        if count > whole {
+            units = gather(units, &library);
+        }
         let mut assigned = runs(&units, &sizes, count);
         if assigned.len() < 2 {
             return self.split(&assigned);
@@ -333,9 +347,9 @@ fn declaration(text: &str) -> Option<String> {
     let line = text.lines().next()?.strip_suffix(" {")?;
     let line = line.strip_prefix("define ")?;
     let line = line.strip_prefix("weak_odr hidden ").unwrap_or(line);
-    let end = line.rfind(')')?;
-    let signature = match line[end..].strip_prefix(") uwtable ") {
-        Some(_) => &line[..=end],
+    // A declaration takes no debug information, which follows the attributes.
+    let signature = match line.split_once(") uwtable") {
+        Some((before, _)) => &line[..=before.len()],
         None => line,
     };
     // The arguments say so already; the slot for a value that is returned does not.
@@ -443,6 +457,9 @@ mod tests {
             format!("define {read} uwtable !dbg !3 {{\nstart:"),
             format!("define weak_odr hidden {read} uwtable !dbg !3 {{\nstart:"),
             format!("define {read} uwtable \"probe-stack\"=\"inline-asm\" !dbg !3 {{\nstart:"),
+            format!(
+                "define {read} uwtable(sync) \"frame-pointer\"=\"non-leaf\" !dbg !3 {{\nstart:"
+            ),
         ] {
             assert_eq!(
                 declaration(&text),

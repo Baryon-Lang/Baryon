@@ -83,8 +83,8 @@ fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
         "photutils-segmentation-errors",
         include_str!("../fixtures/segmentation/errors.byn"),
         "All-zero footprint is not supported.\n\
-         border_width must be smaller than half the array size in any dimension\n\
-         border_width must be a positive integer\n\
+         border must be smaller than half the array size in any dimension\n\
+         border must be a positive integer\n\
          label [4] is invalid\n\
          new_label must be a nonnegative integer\n\
          start_label must be > 0\n\

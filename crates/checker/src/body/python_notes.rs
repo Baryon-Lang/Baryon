@@ -112,6 +112,15 @@ impl<'db> Body<'db> {
                 .to_owned(),
             );
         }
+        let unitless =
+            |unit, plain| matches!(self.quantity_parts(unit), Some((n, _)) if n == plain);
+        if unitless(first, found) || unitless(found, first) {
+            return Some(
+                "a quantity's number alone is its `.value`, and `.to_value(...)` gives it in a \
+                 unit you name"
+                    .to_owned(),
+            );
+        }
         let written = |ty: Type<'db>| {
             matches!(
                 ty.kind(self.db),
@@ -172,9 +181,10 @@ impl<'db> Body<'db> {
     }
 
     /// The note for `item`, a number or text among the operands `items` of `and` or `or` after a
-    /// comparison, as in `color == "red" or "blue"`: the question written whole. After `!=`, `or`
-    /// becomes `and`, since every color is not red or not blue. `None` for `==` under `and`, which
-    /// no value could pass.
+    /// comparison, as in `color == "red" or "blue"`: the question before it written whole. After
+    /// `!=`, `or` becomes `and`, since every color is not red or not blue. `None` for `==` under
+    /// `and`, which no value could pass, and after `in` and `is`, which do not ask for a number or a
+    /// text: `x in 5`.
     pub(super) fn repeated_question(
         &self,
         items: &[NodeId],
@@ -191,11 +201,16 @@ impl<'db> Body<'db> {
             .iter()
             .copied()
             .take_while(|&other| other != item)
-            .find(|&other| self.tree.kind(other) == SyntaxKind::Compare)?;
+            .filter(|&other| self.tree.kind(other) == SyntaxKind::Compare)
+            .last()?;
         let comparator = self.tree.children(question).last()?;
         let compared = self.tree.children(comparator).last()?;
         let asks = self.tree.node(comparator).operator();
-        if and && asks == Operator::Equal {
+        if matches!(
+            asks,
+            Operator::In | Operator::NotIn | Operator::Is | Operator::IsNot
+        ) || and && asks == Operator::Equal
+        {
             return None;
         }
         let written = self.tree.text(question, self.text);

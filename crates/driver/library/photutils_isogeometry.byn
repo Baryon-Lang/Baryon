@@ -12,6 +12,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import asin, atan2, cos, inf, isfinite, isnan, nan, pi, sin, sqrt
 
+from astrobaryon.units import deg as _deg, rad as _rad
 from photutils_isopixels import bilinear
 
 PHI_MIN: Final = 0.05  # the smallest angular width of a sector, radians
@@ -21,26 +22,32 @@ _EPSILON: Final = 2.220446049250313e-16  # the spacing of floats at 1
 _FAR: Final = 1.0e15  # past every pixel, and still held exactly by an int and a float
 
 
-def _anomaly(phi: f64, eps: f64) -> f64:
+def _anomaly(phi: f64, ellipticity: f64) -> f64:
     """The eccentric anomaly of the point at polar angle `phi` of an ellipse of ellipticity
-    `eps`, within half a turn of `phi`, so that it grows with `phi` through every turn."""
-    anomaly = atan2(sin(phi), (1.0 - eps) * cos(phi))
+    `ellipticity`, within half a turn of `phi`, so that it grows with `phi` through every turn."""
+    anomaly = atan2(sin(phi), (1.0 - ellipticity) * cos(phi))
     return phi + (anomaly - phi + pi) % (2.0 * pi) - pi
 
 
 class EllipseGeometry(Struct):
     """An ellipse to sample an image along, as Photutils' `EllipseGeometry`: its centre
-    (`x0`, `y0`) in pixels, semimajor axis `sma` in pixels, ellipticity `eps` (1 less the axis
-    ratio) and position angle `pa` in radians counterclockwise from the x axis; `astep`, the
-    step to the next isophote, in pixels with `linear_growth` and as a fraction otherwise; and
-    which of centre, angle and ellipticity a fit holds fixed."""
+    (`x_center`, `y_center`) and semimajor axis `sma` in pixels, its `ellipticity` (1 less the
+    axis ratio) and its `orientation`, the angle of the major axis counterclockwise from the x
+    axis; `step`, the step to the next isophote, in pixels with `linear_growth` and as a fraction
+    otherwise; and which of centre, orientation and ellipticity a fit holds fixed.
 
-    x0: f64  # the centre's column, pixels
-    y0: f64  # the centre's row, pixels
+    ```
+    geometry = EllipseGeometry(50.0, 50.0, 10.0, 0.3, 30.0 * u.deg)
+    print(geometry.radius(0.0), geometry.orientation)
+    ```
+    """
+
+    x_center: f64  # the centre's column, pixels
+    y_center: f64  # the centre's row, pixels
     sma: f64  # the semimajor axis, pixels
-    eps: f64  # the ellipticity, 1 - b / a
-    pa: f64  # the position angle, radians counterclockwise from the x axis
-    astep: f64  # the step between isophotes
+    ellipticity: f64  # the ellipticity, 1 - b / a
+    _angle: f64  # the orientation, radians
+    step: f64  # the step between isophotes
     centerer_threshold: f64  # `find_center`'s threshold, which `Ellipse` sets
     sector_angular_width: f64  # the next sector's angular width, radians
     initial_polar_angle: f64  # the first sample's polar angle, radians
@@ -49,24 +56,24 @@ class EllipseGeometry(Struct):
     _area_factor: f64  # the ring's width times the sector's inner width
     _phi1: f64  # the last sector's first polar angle
     _phi2: f64  # the last sector's last polar angle
-    fix: list[bool]  # whether a fit holds x0, y0, pa and eps fixed, in that order
-    linear_growth: bool  # whether `astep` is in pixels, else a fraction of `sma`
+    fix: list[bool]  # whether a fit holds x, y, orientation and ellipticity, in order
+    linear_growth: bool  # whether `step` is in pixels, else a fraction of `sma`
 
     def __init__(
-        self, x0: f64, y0: f64, sma: f64, eps: f64, pa: f64, astep: f64 = 0.1,
-        linear_growth: bool = False, fix_center: bool = False, fix_pa: bool = False,
-        fix_eps: bool = False,
+        self, x_center: f64, y_center: f64, sma: f64, ellipticity: f64,
+        orientation: Quantity[_rad], step: f64 = 0.1, linear_growth: bool = False,
+        fix_center: bool = False, fix_orientation: bool = False, fix_ellipticity: bool = False,
     ) -> None:
-        """The ellipse about (`x0`, `y0`) of semimajor axis `sma`, ellipticity `eps` and
-        position angle `pa` radians."""
-        self.x0 = x0
-        self.y0 = y0
+        """The ellipse about (`x_center`, `y_center`) of semimajor axis `sma`, `ellipticity` and
+        `orientation`, an angle in any unit, such as `30.0 * u.deg`."""
+        self.x_center = x_center
+        self.y_center = y_center
         self.sma = sma
-        self.eps = eps
-        self.pa = pa
-        self.astep = astep
+        self.ellipticity = ellipticity
+        self._angle = orientation.value
+        self.step = step
         self.linear_growth = linear_growth
-        self.fix = [fix_center, fix_center, fix_pa, fix_eps]
+        self.fix = [fix_center, fix_center, fix_orientation, fix_ellipticity]
         self.centerer_threshold = 0.1
         self.sector_angular_width = 0.0
         self.initial_polar_angle = 0.0
@@ -75,17 +82,23 @@ class EllipseGeometry(Struct):
         self._area_factor = 0.0
         self._phi1 = 0.0
         self._phi2 = 0.0
-        dependent = _sma_dependent(sma, eps, astep, linear_growth)
+        dependent = _sma_dependent(sma, ellipticity, step, linear_growth)
         self._area_factor = dependent[0]
         if sma > 0.0:
             self.sector_angular_width = dependent[1]
             self.initial_polar_angle = dependent[2]
             self.initial_polar_radius = dependent[3]
 
+    @property
+    def orientation(self) -> Quantity[_deg]:
+        """The angle of the major axis counterclockwise from the x axis, in degrees as in
+        Photutils. To turn an ellipse, make another one."""
+        return (self._angle * _rad).to(_deg)
+
     def _reset_sma_dependent(self: InOut[Self]) -> None:
         """Sets what depends on `sma`, Photutils' `_reset_sma_dependent_attributes`: the area
         factor, and for `sma` above 0 the first sector's width, angle and radius."""
-        dependent = _sma_dependent(self.sma, self.eps, self.astep, self.linear_growth)
+        dependent = _sma_dependent(self.sma, self.ellipticity, self.step, self.linear_growth)
         self._area_factor = dependent[0]
         if self.sma > 0.0:
             self.sector_angular_width = dependent[1]
@@ -94,7 +107,7 @@ class EllipseGeometry(Struct):
 
     def radius(self, angle: f64) -> f64:
         """The ellipse's radius at the polar angle `angle` from its major axis, pixels."""
-        one = 1.0 - self.eps
+        one = 1.0 - self.ellipticity
         return self.sma * one / _norm(one, angle)
 
     def radii(self, angles: Array[f64, 2]) -> Array[f64, 2]:
@@ -108,32 +121,34 @@ class EllipseGeometry(Struct):
     def bounding_ellipses(self) -> tuple[f64, f64]:
         """The semimajor axes of the inner and outer ellipses of the ring about this one, half
         a step each way; the inner one is at least 0."""
-        return ring(self.sma, self.astep, self.linear_growth)
+        return ring(self.sma, self.step, self.linear_growth)
 
     def initialize_sector_geometry(self: InOut[Self], phi: f64) -> tuple[list[f64], list[f64]]:
         """The four corners of the sector of the ring about the polar angle `phi`, as x and y
         lists, Photutils' order; sets the sector's limits and area and the next sector's
         angular width."""
         sma1, sma2 = self.bounding_ellipses()
-        one = 1.0 - self.eps
+        one = 1.0 - self.ellipticity
         self._phi1 = phi - self.sector_angular_width / 2.0
         r1 = sma1 * one / _norm(one, self._phi1)
         r2 = sma2 * one / _norm(one, self._phi1)
         self._phi2 = phi + self.sector_angular_width / 2.0
         r3 = sma2 * one / _norm(one, self._phi2)
         r4 = sma1 * one / _norm(one, self._phi2)
-        turned = _anomaly(self._phi2, self.eps) - _anomaly(self._phi1, self.eps)
+        turned = _anomaly(self._phi2, self.ellipticity) - _anomaly(self._phi1, self.ellipticity)
         self.sector_area = one * (sma2 * sma2 - sma1 * sma1) / 2.0 * turned
         self.sector_angular_width = PHI_MAX
         if r4 != 0.0:
             width = self._area_factor / (r3 - r4) / r4
             self.sector_angular_width = max(min(width, PHI_MAX), PHI_MIN)
-        c1 = cos(self._phi1 + self.pa)
-        c2 = cos(self._phi2 + self.pa)
-        s1 = sin(self._phi1 + self.pa)
-        s2 = sin(self._phi2 + self.pa)
-        xs = [r1 * c1 + self.x0, r2 * c1 + self.x0, r4 * c2 + self.x0, r3 * c2 + self.x0]
-        ys = [r1 * s1 + self.y0, r2 * s1 + self.y0, r4 * s2 + self.y0, r3 * s2 + self.y0]
+        c1 = cos(self._phi1 + self._angle)
+        c2 = cos(self._phi2 + self._angle)
+        s1 = sin(self._phi1 + self._angle)
+        s2 = sin(self._phi2 + self._angle)
+        x = self.x_center
+        y = self.y_center
+        xs = [r1 * c1 + x, r2 * c1 + x, r4 * c2 + x, r3 * c2 + x]
+        ys = [r1 * s1 + y, r2 * s1 + y, r4 * s2 + y, r3 * s2 + y]
         return (xs, ys)
 
     def polar_angle_sector_limits(self) -> tuple[f64, f64]:
@@ -143,7 +158,7 @@ class EllipseGeometry(Struct):
     def to_polar(self, x: f64, y: f64) -> tuple[f64, f64]:
         """The radius and polar angle from the major axis, in [0, 2 pi), of the point (`x`,
         `y`), Photutils' scalar `to_polar`: the centre itself is at radius 0, angle 1."""
-        return _polar(x - self.x0, y - self.y0, self.pa)
+        return _polar(x - self.x_center, y - self.y_center, self._angle)
 
     def find_center(
         self: InOut[Self], image: Array[f64, 2], threshold: f64 = 1.0, verbose: bool = True,
@@ -156,10 +171,10 @@ class EllipseGeometry(Struct):
         the centre. Sets `centerer_threshold`. `verbose` is Photutils' and logs nothing here.
         `ValueError` with Python's message for a centre of NaN."""
         self.centerer_threshold = threshold
-        found, x, y = _centre(image, self.x0, self.y0, threshold)
+        found, x, y = _centre(image, self.x_center, self.y_center, threshold)
         if found:
-            self.x0 = x
-            self.y0 = y
+            self.x_center = x
+            self.y_center = y
 
     def update_sma(self, step: f64) -> f64:
         """The next isophote's semimajor axis outward: `sma + step`, or `sma * (1 + step)`."""
@@ -175,21 +190,21 @@ class EllipseGeometry(Struct):
         return (self.sma * aux, aux - 1.0)
 
 
-def ring(sma: f64, astep: f64, linear_growth: bool) -> tuple[f64, f64]:
+def ring(sma: f64, step: f64, linear_growth: bool) -> tuple[f64, f64]:
     """The semimajor axes of the inner and outer edges of the ring about the ellipse of axis
-    `sma`, half a step `astep` each way; the inner one is at least 0."""
+    `sma`, half a step `step` each way; the inner one is at least 0."""
     if linear_growth:
-        return (max(sma - astep / 2.0, 0.0), sma + astep / 2.0)
-    return (max(sma * (1.0 - astep / 2.0), 0.0), sma * (1.0 + astep / 2.0))
+        return (max(sma - step / 2.0, 0.0), sma + step / 2.0)
+    return (max(sma * (1.0 - step / 2.0), 0.0), sma * (1.0 + step / 2.0))
 
 
 def _sma_dependent(
-    sma: f64, eps: f64, astep: f64, linear_growth: bool,
+    sma: f64, ellipticity: f64, step: f64, linear_growth: bool,
 ) -> tuple[f64, f64, f64, f64]:
     """The area factor, and the first sector's angular width, polar angle and radius, of the
-    ellipse of semimajor axis `sma` and ellipticity `eps` with step `astep`; the last three
+    ellipse of semimajor axis `sma` and ellipticity `ellipticity` with step `step`; the last three
     mean nothing unless `sma` is above 0."""
-    sma1, sma2 = ring(sma, astep, linear_growth)
+    sma1, sma2 = ring(sma, step, linear_growth)
     inner_sma = min(sma2 - sma1, 3.0)
     width = PHI_MAX
     angle = 0.0
@@ -197,7 +212,7 @@ def _sma_dependent(
     if sma > 0.0:
         width = max(min(inner_sma / sma, PHI_MAX), PHI_MIN)
         angle = width / 2.0
-        one = 1.0 - eps
+        one = 1.0 - ellipticity
         radius = sma * one / _norm(one, angle)
     return ((sma2 - sma1) * inner_sma, width, angle, radius)
 
@@ -206,28 +221,32 @@ def usable(geometry: EllipseGeometry) -> bool:
     """Whether an ellipse can be sampled: finite, with an ellipticity below 1. An ellipse of
     ellipticity 1 is a line, and past 1 the radius is negative and the walk round the ellipse
     would go backwards without end."""
-    if not (isfinite(geometry.x0) and isfinite(geometry.y0) and isfinite(geometry.pa)):
+    if not (isfinite(geometry.x_center) and isfinite(geometry.y_center)):
         return False
-    return isfinite(geometry.sma) and isfinite(geometry.eps) and geometry.eps < 1.0
+    if not isfinite(geometry._angle):
+        return False
+    return isfinite(geometry.sma) and isfinite(geometry.ellipticity) and geometry.ellipticity < 1.0
 
 
 def check_usable(geometry: EllipseGeometry) -> Raises[None, ValueError]:
     """`ValueError` for an ellipse that is not `usable`, as Photutils raises while sampling."""
     if usable(geometry):
         return
-    if isfinite(geometry.eps) and geometry.eps >= 1.0:
-        raise ValueError(f"eps must be below 1, got {geometry.eps}")
-    raise ValueError("the ellipse's x0, y0, sma, eps and pa must be finite numbers")
+    if isfinite(geometry.ellipticity) and geometry.ellipticity >= 1.0:
+        raise ValueError(f"ellipticity must be below 1, got {geometry.ellipticity}")
+    raise ValueError(
+        "the ellipse's x_center, y_center, sma, ellipticity and orientation must be finite numbers"
+    )
 
 
 def misses(geometry: EllipseGeometry, image: Array[f64, 2]) -> bool:
     """Whether an ellipse is so large that it is taken to miss `image` without a sample being
     tried: its longest radius above `LARGEST_SMA` and ten times the image's rows and columns
-    together. That radius is the semimajor axis, or `sma * (1 - eps)` for an `eps` below 0. The
+    together. That radius is the semimajor axis, or `sma * (1 - ellipticity)` for one below 0. The
     walk round an ellipse takes about `2 pi` times it in steps, and at 1e16 pixels a step no
     longer changes the angle, so it would never end (roadmap 1.9.1287 and 1.9.1353)."""
     size = f64(image.shape[0]) + f64(image.shape[1])
-    longest = geometry.sma * max(1.0, 1.0 - geometry.eps)
+    longest = geometry.sma * max(1.0, 1.0 - geometry.ellipticity)
     return longest > max(LARGEST_SMA, 10.0 * size)
 
 
@@ -276,8 +295,9 @@ def _polar(x1: f64, y1: f64, pa: f64) -> tuple[f64, f64]:
 def duplicate(geometry: EllipseGeometry) -> EllipseGeometry:
     """A copy of `geometry`, its sector state included, as Python's `copy.deepcopy`."""
     copied = EllipseGeometry(
-        geometry.x0, geometry.y0, geometry.sma, geometry.eps, geometry.pa,
-        astep=geometry.astep, linear_growth=geometry.linear_growth,
+        geometry.x_center, geometry.y_center, geometry.sma, geometry.ellipticity,
+        geometry._angle * _rad,
+        step=geometry.step, linear_growth=geometry.linear_growth,
     )
     copied.fix = geometry.fix.copy()
     copied.centerer_threshold = geometry.centerer_threshold
@@ -292,16 +312,16 @@ def duplicate(geometry: EllipseGeometry) -> EllipseGeometry:
 
 
 def _centre(
-    image: Array[f64, 2], x0: f64, y0: f64, threshold: f64,
+    image: Array[f64, 2], x_center: f64, y_center: f64, threshold: f64,
 ) -> Raises[tuple[bool, f64, f64], ValueError]:
     """Whether `find_center` moves the centre, and where to."""
     rows = image.shape[0]
     columns = image.shape[1]
-    if isnan(x0) or isnan(y0):
+    if isnan(x_center) or isnan(y_center):
         raise ValueError("cannot convert float NaN to integer")
-    cx = x0
-    cy = y0
-    if x0 < 0.0 or x0 >= f64(columns) or y0 < 0.0 or y0 >= f64(rows):
+    cx = x_center
+    cy = y_center
+    if x_center < 0.0 or x_center >= f64(columns) or y_center < 0.0 or y_center >= f64(rows):
         cx = f64(columns) / 2.0
         cy = f64(rows) / 2.0
     best = -inf
@@ -316,7 +336,7 @@ def _centre(
                 best_j = j
     if best > threshold:
         return (True, f64(best_i), f64(best_j))
-    return (False, x0, y0)
+    return (False, x_center, y_center)
 
 
 def _merit(image: Array[f64, 2], x: f64, y: f64) -> f64:

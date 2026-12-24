@@ -116,7 +116,7 @@ impl<'db> Body<'db> {
                     self.show(*element)
                 ))
             }
-            _ => None,
+            _ => self.library_conversion_note(&value, wanted, found),
         }
     }
 
@@ -134,6 +134,53 @@ impl<'db> Body<'db> {
         } else {
             None
         }
+    }
+
+    /// The value `node` written as an `expected`, a number or a tuple of them, when a number that
+    /// belongs there stands alone in a list, a tuple or an array: `1.0` for `[1.0]`, `(1.0,)` and
+    /// `Array([1.0])`, and `(0.0, 5.0)` for `([0.0], [5.0])`. `SciPy` takes such a value for one
+    /// number, as the guess `p0=[1.0]` of a model with one parameter. `None` for anything else.
+    pub(super) fn plain_numbers(&self, node: NodeId, expected: Type<'db>) -> Option<String> {
+        let wanted = match expected.kind(self.db) {
+            TypeKind::Optional(inner) => *inner,
+            _ => expected,
+        };
+        let items: Vec<NodeId> = self.tree.children(node).collect();
+        match (wanted.kind(self.db), self.tree.kind(node)) {
+            (TypeKind::Tuple(types), SyntaxKind::Tuple) if types.len() == items.len() => {
+                let alone = |(&item, &ty)| self.plain_numbers(item, ty);
+                let pairs = || items.iter().zip(types);
+                pairs().find_map(alone)?;
+                let numbers: Vec<String> = pairs()
+                    .map(|pair| alone(pair).or_else(|| self.number_text(*pair.0, *pair.1)))
+                    .collect::<Option<_>>()?;
+                Some(format!("({})", numbers.join(", ")))
+            }
+            (TypeKind::Primitive(Primitive::Float(_)), SyntaxKind::List | SyntaxKind::Tuple) => {
+                let [item] = items[..] else { return None };
+                self.number_text(item, wanted)
+            }
+            (TypeKind::Primitive(Primitive::Float(_)), SyntaxKind::Call) => {
+                let [list] = self.arguments(node).positional[..] else {
+                    return None;
+                };
+                let array = matches!(
+                    self.typed.expression(node)?.kind(self.db),
+                    TypeKind::Array { rank: 1, .. }
+                );
+                (array && self.tree.kind(list) == SyntaxKind::List)
+                    .then(|| self.plain_numbers(list, wanted))?
+            }
+            _ => None,
+        }
+    }
+
+    /// The text of the expression `node` when it is a number a `wanted` parameter takes as it
+    /// stands: a value of that type, or a number written out, `2` for an `f64` included.
+    fn number_text(&self, node: NodeId, wanted: Type<'db>) -> Option<String> {
+        let text = self.quoted(node);
+        let fits = self.typed.expression(node) == Some(wanted) || text.parse::<f64>().is_ok();
+        fits.then_some(text)
     }
 
     /// What to do about an array of type `found` given to a function of the program's own, in

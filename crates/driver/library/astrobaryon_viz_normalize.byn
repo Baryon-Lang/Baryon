@@ -337,8 +337,11 @@ def _draw(
 ) -> Raises[None, ValueError]:
     """Draws `data` normalized by `norm` on `ax`, from 0 to 1 of `cmap`: values below 0, such
     as `invalid`'s -1, take the colormap's first colour, as matplotlib's default under colour
-    does."""
+    does. A `colorbar` then has its ticks at values of `data`, as AstroPy's."""
     ax.imshow(norm(data), cmap, 0.0, 1.0, origin, aspect)
+    low = _limit(norm.vmin)
+    if low < _limit(norm.vmax):
+        ax.images[len(ax.images) - 1].curve = norm.inverse(Array.linspace(0.0, 1.0, 1025))
 
 
 def _filled(

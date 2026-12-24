@@ -5,7 +5,9 @@
 Programs call them as methods, and none can import this file. The checker picks the function by
 the array and the arguments: a function ending in `_axis` takes a matrix and an axis, one in
 `_whole` a matrix alone, which it reads row by row as one long array, and one in `_line` a rank-1
-array and its one axis. `_layers` and `_solid` are `_axis` and `_whole` for three dimensions.
+array and its one axis. Integers narrower than 64 bits go to the functions ending in `_signed` or
+`_unsigned`, which copy them to `int` or `u64` first, so that the running sums fit as NumPy's do
+(decision 0122). `_layers` and `_solid` are `_axis` and `_whole` for three dimensions.
 `arrays.byn` holds the methods of a rank-1 array with no axis.
 """
 
@@ -45,7 +47,7 @@ def cumprod_whole[T: Number](a: Array[T, 2]) -> Array[T, 1]:
 
 def cumsum_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
     """`m.cumsum(axis=k)`: a matrix of `m`'s shape with the running sums down each column for
-    axis 0, and along each row for axis 1. It keeps the element type, as `a.cumsum()` does."""
+    axis 0, and along each row for axis 1."""
     _check_axis(axis, 2)
     rows, columns = a.shape
     result = a.copy()
@@ -62,7 +64,7 @@ def cumsum_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
 
 def cumprod_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
     """`m.cumprod(axis=k)`: a matrix of `m`'s shape with the running products down each column
-    for axis 0, and along each row for axis 1. It keeps the element type."""
+    for axis 0, and along each row for axis 1."""
     _check_axis(axis, 2)
     rows, columns = a.shape
     result = a.copy()
@@ -139,3 +141,133 @@ def cumprod_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
                 for k in range(1, columns):
                     result[i, j, k] *= result[i, j, k - 1]
     return result
+
+
+def _line_as[T: Number, W: Number](a: Array[T, 1], _like: W) -> Array[W, 1]:
+    """`a` as numbers of `_like`'s type. A type parameter's value converts to another type
+    parameter only (decision 0066), so the functions below cannot write `int(a[i])`."""
+    wide: Array[W, 1] = Array.zeros(len(a), W)
+    for i in range(len(a)):
+        wide[i] = W(a[i])
+    return wide
+
+
+def _table_as[T: Number, W: Number](a: Array[T, 2], _like: W) -> Array[W, 2]:
+    """The matrix `a` as numbers of `_like`'s type."""
+    rows, columns = a.shape
+    wide: Array[W, 2] = Array.zeros((rows, columns), W)
+    for i in range(rows):
+        for j in range(columns):
+            wide[i, j] = W(a[i, j])
+    return wide
+
+
+def _solid_as[T: Number, W: Number](a: Array[T, 3], _like: W) -> Array[W, 3]:
+    """The three-dimensional `a` as numbers of `_like`'s type."""
+    layers, rows, columns = a.shape
+    wide: Array[W, 3] = Array.zeros((layers, rows, columns), W)
+    for i in range(layers):
+        for j in range(rows):
+            for k in range(columns):
+                wide[i, j, k] = W(a[i, j, k])
+    return wide
+
+
+def cumsum_line_signed[T: Number](a: Array[T, 1], axis: int) -> Array[int, 1]:
+    """`a.cumsum(axis=0)` of a rank-1 array of signed integers narrower than 64 bits."""
+    return cumsum_line(_line_as(a, 0), axis)
+
+
+def cumsum_whole_signed[T: Number](a: Array[T, 2]) -> Array[int, 1]:
+    """`m.cumsum()` of a matrix of signed integers narrower than 64 bits."""
+    return cumsum_whole(_table_as(a, 0))
+
+
+def cumsum_axis_signed[T: Number](a: Array[T, 2], axis: int) -> Array[int, 2]:
+    """`m.cumsum(axis=k)` of a matrix of signed integers narrower than 64 bits."""
+    return cumsum_axis(_table_as(a, 0), axis)
+
+
+def cumsum_line_unsigned[T: Number](a: Array[T, 1], axis: int) -> Array[u64, 1]:
+    """`a.cumsum(axis=0)` of a rank-1 array of unsigned integers narrower than 64 bits."""
+    return cumsum_line(_line_as(a, u64(0)), axis)
+
+
+def cumsum_whole_unsigned[T: Number](a: Array[T, 2]) -> Array[u64, 1]:
+    """`m.cumsum()` of a matrix of unsigned integers narrower than 64 bits."""
+    return cumsum_whole(_table_as(a, u64(0)))
+
+
+def cumsum_axis_unsigned[T: Number](a: Array[T, 2], axis: int) -> Array[u64, 2]:
+    """`m.cumsum(axis=k)` of a matrix of unsigned integers narrower than 64 bits."""
+    return cumsum_axis(_table_as(a, u64(0)), axis)
+
+
+def cumprod_line_signed[T: Number](a: Array[T, 1], axis: int) -> Array[int, 1]:
+    """`a.cumprod(axis=0)` of a rank-1 array of signed integers narrower than 64 bits."""
+    return cumprod_line(_line_as(a, 0), axis)
+
+
+def cumprod_whole_signed[T: Number](a: Array[T, 2]) -> Array[int, 1]:
+    """`m.cumprod()` of a matrix of signed integers narrower than 64 bits."""
+    return cumprod_whole(_table_as(a, 0))
+
+
+def cumprod_axis_signed[T: Number](a: Array[T, 2], axis: int) -> Array[int, 2]:
+    """`m.cumprod(axis=k)` of a matrix of signed integers narrower than 64 bits."""
+    return cumprod_axis(_table_as(a, 0), axis)
+
+
+def cumprod_line_unsigned[T: Number](a: Array[T, 1], axis: int) -> Array[u64, 1]:
+    """`a.cumprod(axis=0)` of a rank-1 array of unsigned integers narrower than 64 bits."""
+    return cumprod_line(_line_as(a, u64(0)), axis)
+
+
+def cumprod_whole_unsigned[T: Number](a: Array[T, 2]) -> Array[u64, 1]:
+    """`m.cumprod()` of a matrix of unsigned integers narrower than 64 bits."""
+    return cumprod_whole(_table_as(a, u64(0)))
+
+
+def cumprod_axis_unsigned[T: Number](a: Array[T, 2], axis: int) -> Array[u64, 2]:
+    """`m.cumprod(axis=k)` of a matrix of unsigned integers narrower than 64 bits."""
+    return cumprod_axis(_table_as(a, u64(0)), axis)
+
+
+def cumsum_solid_signed[T: Number](a: Array[T, 3]) -> Array[int, 1]:
+    """`c.cumsum()` of three dimensions of signed integers narrower than 64 bits."""
+    return cumsum_solid(_solid_as(a, 0))
+
+
+def cumsum_layers_signed[T: Number](a: Array[T, 3], axis: int) -> Array[int, 3]:
+    """`c.cumsum(axis=k)` of three dimensions of signed integers narrower than 64 bits."""
+    return cumsum_layers(_solid_as(a, 0), axis)
+
+
+def cumsum_solid_unsigned[T: Number](a: Array[T, 3]) -> Array[u64, 1]:
+    """`c.cumsum()` of three dimensions of unsigned integers narrower than 64 bits."""
+    return cumsum_solid(_solid_as(a, u64(0)))
+
+
+def cumsum_layers_unsigned[T: Number](a: Array[T, 3], axis: int) -> Array[u64, 3]:
+    """`c.cumsum(axis=k)` of three dimensions of unsigned integers narrower than 64 bits."""
+    return cumsum_layers(_solid_as(a, u64(0)), axis)
+
+
+def cumprod_solid_signed[T: Number](a: Array[T, 3]) -> Array[int, 1]:
+    """`c.cumprod()` of three dimensions of signed integers narrower than 64 bits."""
+    return cumprod_solid(_solid_as(a, 0))
+
+
+def cumprod_layers_signed[T: Number](a: Array[T, 3], axis: int) -> Array[int, 3]:
+    """`c.cumprod(axis=k)` of three dimensions of signed integers narrower than 64 bits."""
+    return cumprod_layers(_solid_as(a, 0), axis)
+
+
+def cumprod_solid_unsigned[T: Number](a: Array[T, 3]) -> Array[u64, 1]:
+    """`c.cumprod()` of three dimensions of unsigned integers narrower than 64 bits."""
+    return cumprod_solid(_solid_as(a, u64(0)))
+
+
+def cumprod_layers_unsigned[T: Number](a: Array[T, 3], axis: int) -> Array[u64, 3]:
+    """`c.cumprod(axis=k)` of three dimensions of unsigned integers narrower than 64 bits."""
+    return cumprod_layers(_solid_as(a, u64(0)), axis)

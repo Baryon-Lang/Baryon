@@ -3,7 +3,7 @@ with `apply_separation` from `utils/_coords.py`: an image's limiting flux and ma
 the scatter of the flux in circular apertures placed at random on its blank sky. Internal to
 `photutils.utils`, which re-exports it.
 
-The apertures are placed by NumPy's `default_rng(seed)`, as Photutils places them, so a seed gives
+The apertures are placed by NumPy's `default_rng(rng)`, as Photutils places them, so a seed gives
 Photutils' apertures, fluxes and depth.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
@@ -45,7 +45,7 @@ class ImageDepth(Struct):
     ```
     from photutils.utils import ImageDepth
 
-    depth = ImageDepth(3.0, n_sigma=5.0, n_apertures=200, n_iters=5, seed=1, zeropoint=25.0)
+    depth = ImageDepth(3.0, n_sigma=5.0, n_apertures=200, n_iters=5, rng=1, zeropoint=25.0)
     flux_limit, mag_limit = depth(image, sources)
     ```
     """
@@ -56,7 +56,7 @@ class ImageDepth(Struct):
     n_apertures: int  # the apertures in each iteration
     n_iters: int  # the iterations
     overlap: bool  # whether apertures may overlap
-    seed: int | None  # the generator's seed, or None for the system's
+    rng: int | None  # the generator's seed, or None for the system's
     zeropoint: f64  # the magnitude of a flux of 1
     sigma_clip: SigmaClip | None  # the clipper of the fluxes, or None
     dilate_radius: int  # `ceil(aper_radius + mask_pad)`: how far apertures keep clear
@@ -69,7 +69,7 @@ class ImageDepth(Struct):
 
     def __init__(
         self, aper_radius: f64, n_sigma: f64 = 5.0, mask_pad: f64 = 0.0, n_apertures: int = 1000,
-        n_iters: int = 10, overlap: bool = True, seed: int | None = None, zeropoint: f64 = 0.0,
+        n_iters: int = 10, overlap: bool = True, rng: int | None = None, zeropoint: f64 = 0.0,
     ) -> Raises[None, ValueError]:
         """The depth finder with Photutils' default clipper of the fluxes, 3 sigma and at most
         10 passes. Raises `ValueError` with Photutils' messages for a radius not above 0, a
@@ -81,7 +81,7 @@ class ImageDepth(Struct):
         self.n_apertures = n_apertures
         self.n_iters = n_iters
         self.overlap = overlap
-        self.seed = seed
+        self.rng = rng
         self.zeropoint = zeropoint
         self.dilate_radius = int(ceil(aper_radius + mask_pad))
         self.dilate_footprint = circular_footprint(self.dilate_radius)
@@ -95,7 +95,7 @@ class ImageDepth(Struct):
     def __init__(
         self, aper_radius: f64, sigma_clip: Owned[SigmaClip | None], n_sigma: f64 = 5.0,
         mask_pad: f64 = 0.0, n_apertures: int = 1000, n_iters: int = 10, overlap: bool = True,
-        seed: int | None = None, zeropoint: f64 = 0.0,
+        rng: int | None = None, zeropoint: f64 = 0.0,
     ) -> Raises[None, ValueError]:
         """The depth finder clipping the fluxes by `sigma_clip`, or not clipping for None."""
         _checked(aper_radius, mask_pad, n_apertures, n_iters)
@@ -105,7 +105,7 @@ class ImageDepth(Struct):
         self.n_apertures = n_apertures
         self.n_iters = n_iters
         self.overlap = overlap
-        self.seed = seed
+        self.rng = rng
         self.zeropoint = zeropoint
         self.dilate_radius = int(ceil(aper_radius + mask_pad))
         self.dilate_footprint = circular_footprint(self.dilate_radius)
@@ -136,7 +136,7 @@ class ImageDepth(Struct):
         wanted = self.n_apertures
         if not self.overlap:
             wanted = int(min(1.5 * float(self.n_apertures), 0.1 * float(count)))
-        draws = default_rng(self.seed)
+        draws = default_rng(self.rng)
         apertures: list[CircularAperture] = []
         used: Array[int, 1] = Array.zeros(self.n_iters, dtype=int)
         all_fluxes: list[Array[f64, 1]] = []
@@ -232,7 +232,7 @@ class ImageDepth(Struct):
             ("n_apertures", f"{self.n_apertures}"),
             ("n_iters", f"{self.n_iters}"),
             ("overlap", f"{self.overlap}"),
-            ("seed", f"{self.seed}"),
+            ("rng", f"{self.rng}"),
             ("zeropoint", f"{self.zeropoint}"),
             ("sigma_clip", f"{self.sigma_clip!r}"),
         ]

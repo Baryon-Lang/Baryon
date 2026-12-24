@@ -102,7 +102,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self
-            .listed_class(values, node)
+            .reduced_list(values, node)
             .unwrap_or_else(|| self.ty(values));
         if self.is_array(ty) {
             let source = self.borrow(values);

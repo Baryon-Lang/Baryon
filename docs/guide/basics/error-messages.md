@@ -37,8 +37,8 @@ under the message, is the first thing to read.
 | panic: index 3 is out of range ... of length 3 | You asked for an item past the end. The last index is one less than the length | 8 |
 | panic: integer overflow | A whole number grew past nine billion billion. Often a loop that runs too long | 3 |
 | panic: key ... is not in the dict | Ask with `in` first, or use `get` | 9 |
-| error: OSError(... No such file or directory ...) | The file is not there. Is the program running in the folder you think it is? | 13 |
-| error: ValueError(... could not convert string to float ...) | Text that is not a number. Look for spaces, commas and empty cells | 4, 12 |
+| error: OSError: ... No such file or directory: ... | The file is not there. Is the program running in the folder you think it is? | 13 |
+| error: ValueError: could not convert string to float: ... | Text that is not a number. Look for spaces, commas and empty cells | 4, 12 |
 
 If you do not understand a message, copy its first line into a search engine or show it to someone,
 together with the line of code it points to. If you believe that the message itself is wrong or

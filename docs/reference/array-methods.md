@@ -12,7 +12,7 @@ set.
 | Method | Result |
 | --- | --- |
 | `a.copy()` | A new contiguous array with the same elements |
-| `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
+| `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive. The sum of integers is an `int`, or a `u64` for unsigned ones, whatever the elements' own width: see [Sums of integers](#sums-of-integers) |
 | `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`. Cost: one pass over the whole array |
 | `mask.any(axis=k)`, `mask.all(axis=k)` | The same for each line along axis `k`, an array of `bool`s with that axis removed. `axis` can be a tuple and `keepdims=True` keeps the axis. See [Reductions along an axis](#reductions-along-an-axis) |
 | `a.prod()` | The product of every element, multiplied from the first in row-major order as NumPy multiplies, so a float product has NumPy's bits. Of `bool`s it is an `int`, and of an empty array 1. See [Reductions along an axis](#reductions-along-an-axis) |
@@ -24,7 +24,7 @@ set.
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of numbers of the same length |
 | `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of an `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
-| `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
+| `Array.unravel_index(indices, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
 | `Array.where(condition, x, y)` | `x`'s element where `condition` is true and `y`'s where it is not. See [Choosing between two arrays](#choosing-between-two-arrays) |
 | `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 to 3, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
@@ -107,14 +107,13 @@ def main() -> None:
 - **`Array.diff(a)`** is `a[1:] - a[:-1]` as a new array, empty for an array of one element or
   none. NumPy has no `a.diff()` method, so, as for every NumPy function that takes an array,
   it is called through `Array`. For now there is no `n=`, `prepend=` or `append=`.
-- **The result keeps the element type.** NumPy widens the running sums of integers narrower
-  than 64 bits to 64 bits; Baryon does not, as for `a.sum()`. Write `a.astype(int).cumsum()`
-  for NumPy's numbers. A result that does not fit the element type
+- **Integers add and multiply in 64 bits**, as in NumPy: the result holds `int`s, or `u64`s for
+  unsigned elements ([Sums of integers](#sums-of-integers)). A result that does not fit those
   [overflows](types.md#integer-overflow) as any integer arithmetic does.
 - **For now** `diff` takes rank-1 arrays only and has no `axis=`. A view, such as one column
   `grid[:, 0]`, is a rank-1 array.
 - **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
-  of `bool`s is first copied as `i64`s.
+  of `bool`s or of integers narrower than 64 bits is first copied in 64 bits.
 
 ### Running totals along an axis
 
@@ -161,7 +160,7 @@ def main() -> None:
   in the program, and one that the array does not have is a compile error.
 - **Ties and NaNs** follow the rule above, along each line too: the first of equal elements, and
   the first NaN before every number.
-- **`Array.unravel_index(position, shape)`** takes a shape of one, two or three dimensions and
+- **`Array.unravel_index(indices, shape)`** takes a shape of one, two or three dimensions and
   gives a tuple of that many `int`s. With an `Array[int, 1]` of positions and a shape of two it
   gives the rows and the columns, as `image[rows, columns]` takes them in NumPy. A position
   outside the shape panics, where NumPy raises `ValueError`.
@@ -356,6 +355,29 @@ The `0.0` added last is the identity of `+`, so an empty array sums to `0.0`. An
 in `f32` throughout, as NumPy does. Integer sums add one element at a time: integer addition is
 exact, so the order cannot change the result.
 
+### Sums of integers
+
+A camera writes 16-bit counts, and the sum of an image of them does not fit 16 bits. So `sum`,
+`prod`, `cumsum` and `cumprod` of integers, whole or along an axis, add in 64 bits as NumPy's do
+([decision 0122](../decisions/0122-sums-of-narrow-integers.md)): signed elements and `bool`s give
+`int`s, unsigned ones `u64`s. The built-in `sum` of a list, an array or a generator does too, and
+so does `sum()` of an array with [missing values](missing-values.md), as in pandas.
+
+```python
+def main():
+    counts = Array([60000, 60001, 60002]).astype(u16)
+    print(counts.sum(), counts.cumsum())   # 180003 [ 60000 120001 180003]
+    print(sum(counts))                     # 180003
+```
+
+- **To keep a sum in the element type, convert it**: `u16(counts.sum())`, which panics when it
+  does not fit. A generic function that returns its own number type cannot return `values.sum()`
+  for narrow integers; it adds in a loop, `total += value`.
+- **`dot` and `@` keep the element type**, as in NumPy, and so does `a + b`. The dot product of
+  16-bit counts overflows; write `(a.astype(int) * b.astype(int)).sum()`.
+- **Cost**: one pass on one core. Fewer 64-bit numbers fit a vector register, so a 4-megapixel image
+  of `u16` takes 0.8 ms to sum, where NumPy takes 1.5 ms.
+
 A sum of a whole-array expression, such as `(a * b).sum()` or `((u - v) * (u - v)).sum()`,
 adds in the same tree, so it has the same bits as storing the expression and summing it, and as
 `numpy.sum`.
@@ -543,13 +565,12 @@ On a column of a `DataFrame` both need `ddof` written, since pandas's default is
 [Columns](dataframes.md#columns).
 
 `var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
-narrower than 64 bits sums the integers exactly, in `i64`, so a mean of `u8` elements never
-overflows the way their `a.sum()` can, and converts the total to `f64` once, which has NumPy's
-bits while the total stays below 2⁵³. The mean of `i64` or `u64` elements converts each one to
-`f64` and adds them in order, so it never wraps either: nanosecond timestamps average to the
-right size. Each addition rounds once, so for totals past 2⁵³ the last bits can differ from
-NumPy's, which adds the same floats pairwise. `mean` of a complex array is on
-[its own page](array-functions.md#parts-of-a-complex-array).
+narrower than 64 bits sums the integers exactly, in `i64`, as `a.sum()` does, and converts the
+total to `f64` once, which has NumPy's bits while the total stays below 2⁵³. The mean of `i64` or
+`u64` elements converts each one to `f64` and adds them in order, so it never wraps either:
+nanosecond timestamps average to the right size. Each addition rounds once, so for totals past 2⁵³
+the last bits can differ from NumPy's, which adds the same floats pairwise. `mean` of a complex
+array is on [its own page](array-functions.md#parts-of-a-complex-array).
 
 An empty array has no mean: `a.mean()` is NaN, 0 / 0, as NumPy's is, without NumPy's warning.
 When `n - ddof` is 0 or less, the variance divides by 0 and is infinity or NaN, again as NumPy's
@@ -644,7 +665,17 @@ NumPy's lead on large matrices is the fused multiply-add, which rounds a product
 and which not every processor has. Baryon rounds each on its own to give the same bits
 everywhere.
 
-A matrix times a vector, both `f32` or both `f64`, shares its rows among the cores from 200,000
-elements up: 1000 × 1000 takes 0.50 ms on one core and 0.19 on four, and 3000 × 3000 takes 5.1 and
-1.3. A vector times a matrix, `Fixed` matrices, integers and arrays of two element types are
-multiplied by compiled loops on one core.
+A matrix and a vector on either side of it, both `f32` or both `f64`, are multiplied with four rows
+of the matrix read together, and a large matrix is shared among the cores: from 200,000 elements up
+for `m @ v`, from 500,000 for `v @ m`. Each entry still adds its products one at a time from the
+first, so the bits are those of the plain loop. For `f64`:
+
+| Rows × columns | `m @ v`, one core | four cores | `v @ m`, one core | four cores |
+| --- | --- | --- | --- | --- |
+| 100 × 100 | 2.7 µs | the same | 1.5 µs | the same |
+| 300 × 300 | 23 µs | the same | 13 µs | the same |
+| 1000 × 1000 | 0.34 ms | 0.16 ms | 0.42 ms | 0.19 ms |
+| 4000 × 4000 | 6.7 ms | 1.6 ms | 7.0 ms | 1.9 ms |
+
+`Fixed` matrices, integers and arrays of two element types are multiplied by compiled loops on one
+core.

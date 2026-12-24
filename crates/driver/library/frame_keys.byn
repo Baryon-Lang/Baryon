@@ -383,8 +383,15 @@ def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
     picked = Array.zeros(_sample(rows), dtype=i64)
     for at in range(len(picked)):
         row = _picked_row(at, rows)
-        picked[at] = i64(_mixed(_bits(first[row]), _bits(second[row])) >> u64(1))
+        # The first key is mixed by itself, or columns that rise in step would give one hash.
+        both = _mixed(_mixed(u64(0), _bits(first[row])), _bits(second[row]))
+        picked[at] = i64(both >> u64(1))
     return _many_picked(picked, rows // 6)
+
+
+def short_runs(keys: Array[i64, 1]) -> bool:
+    """Whether a sample says that most of the `keys` stand in about eight rows or fewer."""
+    return _too_many(keys, len(keys) // 4)
 
 
 def most_firsts(rows: int) -> int:

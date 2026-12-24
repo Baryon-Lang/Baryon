@@ -74,8 +74,18 @@ little longer than a power of two, 4104 for 4096, walks fastest.
 New pages take long to fill the first time, so on Linux the memory of a freed array of 32 MiB or
 more whose size 1 MiB divides is kept for the next array of exactly that size, 256 MiB in all at
 most. A loop that copies a 4096 by 4096 array of `f64` on each pass takes 19 ms a pass with it and
-38 without. `Array.zeros` always asks the system for new memory, which it clears only where the
-program writes.
+38 without.
+
+Arrays of up to 2.5 MiB get the memory of any that were freed before them: a loop that makes three
+arrays of 300 by 300 on each pass, `b = a + 1.0`, `c = b * a` and `d = c - b`, takes 45 µs a pass
+with it and 138 without. When the arrays of 128 KiB or more take 64 MiB less than they once did, the
+memory that none uses goes back to the system. The block of such an array is 2,560 bytes longer than
+the array, so that a loop never reads and writes at the same place of two pages at once, which makes
+a processor wait.
+
+`Array.zeros` of more than 2.5 MiB always asks the system for new memory, which it clears only where
+the program writes. A smaller one is filled with zeros at once, since several threads that first
+write its small pages would wait for each other.
 
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.
@@ -169,6 +179,19 @@ weights: Array[f64, 2] = Array([[1, 2], [3, 4]])  # whole numbers written, float
 The element type follows the rules of a rank-1 `Array(values)`: the type the lists hold, or the
 type the context needs. The lists are never built: the array is allocated at its shape and each
 element is written into place, one allocation in all.
+
+Whole numbers written beside floats are floats, in any order and at any rank, as in NumPy (roadmap
+1.14.59):
+
+```python
+start = Array([1, 2.5])  # Array[f64, 1]: [1.  2.5]
+grid = Array([[1, 2.5], [3, 4]])  # Array[f64, 2]
+```
+
+This is for numbers written in the call. A whole number held in a variable is converted by hand,
+`Array([f64(n), 2.5])`. A whole number first in the list that no `f64` holds exactly, such as
+`9007199254740993`, is an error where NumPy rounds it, and a plain list `[1, 2.5]` is still an
+error: a list holds one type.
 
 A tuple written out is read as a list, at any level, so rows may be written `(1.5, 2, 3)`. Arrays
 written out are stacked as the rows of a new array, `Array((a, b))`, the same as

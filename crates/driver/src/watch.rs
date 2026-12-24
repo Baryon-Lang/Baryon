@@ -161,6 +161,7 @@ pub(crate) fn watch(
                     break;
                 }
                 Err(message) => {
+                    let message = diagnostics::printable(&message);
                     writeln!(io::stderr(), "baryon: {message}\nwatching for changes")
                         .map_err(|error| error.to_string())?;
                     // No stamps match an empty map, so the next change reads the package again.
@@ -177,7 +178,7 @@ pub(crate) fn watch(
 ///
 /// Fails with a message naming the file when it cannot be read.
 fn read(path: &Path) -> Result<String, String> {
-    fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+    package::read(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// Builds the loaded package into `output`, prints how long it took and how many modules
