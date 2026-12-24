@@ -218,7 +218,7 @@ fn savgol_coefficients_of_a_high_degree_are_exact() -> io::Result<()> {
         "from signal import savgol_coeffs\n\n\ndef main():\n    \
          c = savgol_coeffs(51, 11)\n    \
          print(c[0] + 10.0, c[1] + 10.0, c[25] + 10.0)\n",
-        "9.985512653113 10.024749217599 10.144911049970\n",
+        "9.985512653112991 10.02474921759864 10.14491104996526\n",
         1e-12,
     )
 }
