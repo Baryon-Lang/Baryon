@@ -167,11 +167,12 @@ def main() -> Raises[None, OSError | fits.VerifyError]:
 
 /// Runs `executable` in `directory` where no file may grow past 1 MB, or be written to there:
 /// what lies beyond fails, as on a full disk, or with `killed` ends the program there and then.
+/// The shell counts the limit in blocks of 512 bytes on Linux and of 1,024 on macOS.
 fn limited(executable: &Path, directory: &Path, killed: bool) -> io::Result<Output> {
     let trap = if killed { "" } else { "trap '' XFSZ; " };
     Command::new("sh")
         .arg("-c")
-        .arg(format!("{trap}ulimit -c 0; ulimit -f 2000; exec \"$0\""))
+        .arg(format!("{trap}ulimit -c 0; ulimit -f 1000; exec \"$0\""))
         .arg(executable)
         .current_dir(directory)
         .output()
