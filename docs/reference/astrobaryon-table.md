@@ -149,8 +149,11 @@ tdb 2460690.9166666665
 - **`shots.seen = times` replaces the column**, scale and all.
 - **`print` shows each time in the column's format**, as AstroPy does.
 
-These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, and
-`agg`, `drop_duplicates` and `describe` of one (make a column of numbers first,
+- **`groupby("night").agg(first=("seen", "min"), last=("seen", "max"))`** gives the earliest and the
+  latest time of each group, as columns of times; `first`, `last`, `count` and `size` work too.
+
+These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, the
+other reductions of `agg`, and `drop_duplicates` and `describe` of one (make a column of numbers first,
 `shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
 and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would lose the scale.
 
@@ -456,12 +459,14 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
-- Grouping and joining by a time, reducing a column of times, and times that may be missing.
+- Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
 - Columns with several values in a row, and complex columns.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 
 ## For AstroPy users
+
+[Three AstroPy table programs in Baryon](astropy-table-programs.md) shows whole programs side by side.
 
 | AstroPy | Baryon | Differences |
 | --- | --- | --- |

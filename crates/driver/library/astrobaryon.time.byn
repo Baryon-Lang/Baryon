@@ -36,7 +36,8 @@ from astrobaryon_time_delta import (
 from astrobaryon_time_deltas import from_sec as _from_sec
 from astrobaryon_time_formats import to_iso as _to_iso, to_jd as _to_jd, to_mjd as _to_mjd
 from astrobaryon_time_many import (
-    at_geocentre_many as _convert_many, datetimes as _datetimes, moved_many as _moved_many,
+    at_geocentre_many as _convert_many, datetimes as _datetimes, in_order as _in_order,
+    moved_many as _moved_many,
     numbers_in as _numbers_in, numbers_written as _numbers_written, texts_in as _texts_in,
     texts_written as _texts_written,
 )
@@ -493,6 +494,20 @@ class Time[V](Struct, Copy):
         self.precision = digits
 
     def __init__(
+        self: Time[Array[f64, 1]], val: Array[str, 1], format: str | None = None,
+        scale: str | None = None, precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """Times read from an array of texts, such as a column of a `DataFrame`:
+        `Time(log.date_obs)`. The same as for a list of them, which it is copied to first."""
+        digits = _checked_precision(precision)
+        jd1, jd2, code, kind = _texts_in([text.copy() for text in val], format, scale)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    def __init__(
         self: Time[Array[f64, 1]], val: Array[f64, 1], val2: Array[f64, 1] | None = None,
         format: str | None = None, scale: str | None = None, precision: int = 3,
     ) -> Raises[None, ValueError]:
@@ -637,6 +652,68 @@ class Time[V](Struct, Copy):
     ) -> Time[Array[f64, 1]]:
         """Times of the parts `jd1 + jd2`, in this one's scale, format and precision."""
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
+    def argsort(self: Time[Array[f64, 1]]) -> Array[i64, 1]:
+        """The positions that put the times in order, the earliest first and equal times in the
+        order they have, as AstroPy's `t.argsort()`: `times[times.argsort()]`. To all the digits
+        a `Time` holds."""
+        return _in_order(self.jd1, self.jd2)
+
+    def sort(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The times in order, the earliest first: a new `Time`, as AstroPy's `t.sort()` gives,
+        which leaves these as they are."""
+        return self[self.argsort()]
+
+    def argmin(self: Time[Array[f64, 1]]) -> int:
+        """The position of the earliest time, the first of equal ones.
+
+        # Panics
+
+        Panics when there are no times, as `min` of an empty array does."""
+        return (self._from((self.jd1 + self.jd2).min())).argmin()
+
+    def argmax(self: Time[Array[f64, 1]]) -> int:
+        """The position of the latest time, the first of equal ones.
+
+        # Panics
+
+        Panics when there are no times, as `max` of an empty array does."""
+        return (self._from((self.jd1 + self.jd2).max())).argmax()
+
+    def _from(self: Time[Array[f64, 1]], near: f64) -> Array[f64, 1]:
+        """How far each time is from the Julian date `near`, one of theirs rounded to one `f64`:
+        small numbers, which hold what the sum of the two parts loses."""
+        return (self.jd1 - near) + self.jd2
+
+    def min(self: Time[Array[f64, 1]]) -> Time[f64]:
+        """The earliest time.
+
+        # Panics
+
+        Panics when there are no times, as `min` of an empty array does."""
+        return self.at(self.argmin())
+
+    def max(self: Time[Array[f64, 1]]) -> Time[f64]:
+        """The latest time.
+
+        # Panics
+
+        Panics when there are no times, as `max` of an empty array does."""
+        return self.at(self.argmax())
+
+    def mean(self: Time[Array[f64, 1]]) -> Time[f64]:
+        """The mean of the times, as AstroPy's `t.mean()`: the middle of a set of exposures.
+        UTC times are averaged in TAI, whose days all have the same length, as AstroPy averages
+        them: a leap second between two of them moves their middle by half a second.
+
+        # Panics
+
+        Panics when there are no times."""
+        assert len(self) > 0, "the mean of no times is not a time"
+        if self.scale == "utc":
+            return self.tai.mean().utc
+        first, second = _day_frac_over(self.jd1.sum(), self.jd2.sum(), float(len(self)))
+        return _made(first, second, self.scale_code, self.format_code, self.precision)
 
     def copy(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """A copy of the times, holding arrays of its own, as AstroPy's `t.copy()`."""
