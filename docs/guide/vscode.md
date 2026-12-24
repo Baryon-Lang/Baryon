@@ -219,7 +219,8 @@ $ baryon run pendulum
 1.5 m: simulated 2.458 s, formula 2.457 s
 ```
 
-`baryon run` compiled the package to machine code with `clang` and ran it. For a 0.1 radian swing, the simulation and the formula agree to a millisecond.
+`baryon run` compiled the package to machine code with `clang` and ran it. For a 0.1 radian swing,
+the simulation and the formula agree to a millisecond.
 
 After each edit, save and run `baryon run .` again; the up arrow in the terminal brings the
 command back. To skip even that, leave `baryon watch --run . ./program` running in the

@@ -54,13 +54,13 @@
 //! (decision 0082). The filters go to the program in its `BARYON_WARNINGS` environment
 //! variable, after any it already holds, so the last one given wins, as in Python.
 //!
-//! `baryon run` ([`run`]) builds the package the same way into a scratch directory, runs the program with
-//! the terminal's standard input and output, and keeps a copy that the next run starts at once if
-//! nothing has changed ([`kept`]). It exits with the program's own exit
-//! status: 0 when it ran to its end, 101 when a check failed. A package that does not build
-//! exits as `baryon build` does, with nothing run. Everything after the first `--` goes to the
-//! program as its `sys.argv[1:]`, untouched, so `baryon run tool -- --release` gives the program
-//! `--release` (roadmap 1.7.86).
+//! `baryon run` ([`run`]) builds the package the same way into a scratch directory, runs the
+//! program with the terminal's standard input and output, and keeps a copy that the next run starts
+//! at once if nothing has changed ([`kept`]). It exits with the program's own exit status: 0 when
+//! it ran to its end, 101 when a check failed. A package that does not build exits as `baryon
+//! build` does, with nothing run. Everything after the first `--` goes to the program as its
+//! `sys.argv[1:]`, untouched, so `baryon run tool -- --release` gives the program `--release`
+//! (roadmap 1.7.86).
 //!
 //! `baryon test` builds the package the same way, but as a test program ([`runner`]): it runs
 //! every top-level function decorated `@test`, each in its own process so a failed check ends
@@ -193,6 +193,9 @@ fn println_to_stdout(line: &str) -> Result<ExitCode, String> {
     writeln!(io::stdout(), "{line}").map_err(|error| error.to_string())?;
     Ok(ExitCode::SUCCESS)
 }
+
+/// The text of a package's LLVM modules and the names of its tests, or its errors.
+type Compiled = Result<(Vec<String>, Vec<String>), Vec<Diagnostic>>;
 
 /// How a command that builds was asked to build: the flags `build`, `run`, `test` and `watch`
 /// share.
@@ -334,7 +337,7 @@ fn compile(
     root: &Path,
     output: &Path,
     options: BuildOptions,
-    program: impl FnOnce(&Session, Option<&str>) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>>,
+    program: impl FnOnce(&Session, Option<&str>) -> Compiled,
 ) -> Result<Result<(usize, Vec<String>), ExitCode>, String> {
     let started = Instant::now();
     compile_files(
@@ -359,7 +362,7 @@ fn compile_files(
     root: &Path,
     output: &Path,
     options: BuildOptions,
-    program: impl FnOnce(&Session, Option<&str>) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>>,
+    program: impl FnOnce(&Session, Option<&str>) -> Compiled,
 ) -> Result<Result<(usize, Vec<String>), ExitCode>, String> {
     let (mut session, files, lines) = session(files)?;
     session.set_blas(options.blas);
@@ -396,7 +399,7 @@ pub(crate) fn compile_loaded(
     output: &Path,
     options: BuildOptions,
     kept: Option<&mut link::Objects>,
-    program: impl FnOnce(&Session, Option<&str>) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>>,
+    program: impl FnOnce(&Session, Option<&str>) -> Compiled,
 ) -> Result<Result<(usize, Vec<String>), ExitCode>, String> {
     let (session, files, lines) = (loaded.session, loaded.files, loaded.lines);
     let loaded_at = Instant::now();

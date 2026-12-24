@@ -161,6 +161,43 @@ fn a_link_in_place_of_a_folder_is_not_used() {
     assert!(programs.find(&inputs("a")).is_none());
 }
 
+/// Homes on a cluster's small disk often have `.cache` as a link to a larger one.
+#[test]
+fn the_cache_folder_itself_may_be_a_link() {
+    let home = cache("linked");
+    fs::create_dir(home.join("large")).unwrap();
+    fs::set_permissions(home.join("large"), Permissions::from_mode(0o700)).unwrap();
+    std::os::unix::fs::symlink(home.join("large"), home.join("cache")).unwrap();
+    let programs = Programs::within(&home.join("cache"), 1 << 20).unwrap();
+    keep(&programs, "a", 100, 0);
+    assert!(programs.find(&inputs("a")).is_some());
+    assert!(home.join("large/baryon/run").is_dir());
+}
+
+#[test]
+fn nothing_is_written_where_others_can_write() {
+    let cache = cache("untouched");
+    fs::set_permissions(&cache, Permissions::from_mode(0o777)).unwrap();
+    assert!(Programs::within(&cache, 1 << 20).is_none());
+    assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
+}
+
+/// As when `sudo baryon run` keeps the home of the user who called it.
+#[test]
+fn nothing_is_created_in_a_folder_of_another_user() {
+    let home = cache("root");
+    let other = home.join("other");
+    fs::create_dir(&other).unwrap();
+    // Only root can give a folder away. Anyone else finds root's own.
+    let other = match std::os::unix::fs::chown(&other, Some(12345), None) {
+        Ok(()) => other,
+        Err(_) => PathBuf::from("/usr"),
+    };
+    let cache = other.join("baryon-test-cache");
+    assert!(Programs::within(&cache, 1 << 20).is_none());
+    assert!(!cache.exists());
+}
+
 #[test]
 fn a_cache_folder_that_is_a_file_keeps_nothing() {
     let file = cache("file").join("taken");

@@ -87,31 +87,31 @@ impl Programs {
     }
 
     /// The programs in the cache folder `cache`, which is created if it is missing, keeping at most
-    /// `limit` bytes of them.
+    /// `limit` bytes of them. Nothing is created where the folder to create it in is another
+    /// user's, so `sudo baryon run` leaves nothing of root's in the home of the user who ran it.
     fn within(cache: &Path, limit: u64) -> Option<Self> {
-        let parent = cache.join("baryon");
-        let folder = parent.join("run");
-        if !folder.is_dir() {
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&folder)
-                .ok()?;
+        let user = user()?;
+        let existing = cache.ancestors().find(|folder| folder.exists())?;
+        if fs::metadata(existing).ok()?.uid() != user {
+            return None;
         }
-        // A new file belongs to the user this process acts as, which the standard library has no
-        // other way to say.
-        let probe = folder.join(format!("probe-{}", process::id()));
-        let user = File::create(&probe).and_then(|file| file.metadata());
-        let _ = fs::remove_file(&probe);
+        create(cache)?;
+        // The cache folder may be a link to a larger disk. What counts is where it leads.
+        let cache = fs::canonicalize(cache).ok()?;
+        let parent = cache.join("baryon");
         let programs = Self {
-            folder,
-            user: user.ok()?.uid(),
+            folder: parent.join("run"),
+            user,
             limit,
         };
-        let private = [cache, &parent, &programs.folder]
-            .iter()
-            .all(|folder| programs.is_private(folder));
-        private.then_some(programs)
+        // Each is checked before anything is created in it.
+        for folder in [&cache, &parent, &programs.folder] {
+            create(folder)?;
+            if !programs.is_private(folder) {
+                return None;
+            }
+        }
+        Some(programs)
     }
 
     /// Whether `path` is a file or folder of this user's own, not a link, that no other user may
@@ -156,12 +156,7 @@ impl Programs {
     /// when there are too many. It is copied, about 5 ms, so `built` can run and be removed as if
     /// nothing were kept.
     pub(crate) fn keep(&self, inputs: &Inputs, built: &Path) {
-        // The time tells apart two machines that share a home folder and a process number.
-        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-        let moment = now.map_or(0, |since| since.as_nanos());
-        let writing = self
-            .folder
-            .join(format!("writing-{}-{moment}", process::id()));
+        let writing = self.folder.join(new_name("writing"));
         let place = self.place(inputs);
         let kept = self.write(inputs, built, &writing).is_ok()
             // Another run may have kept the same program first. What is there and cannot be used is
@@ -234,6 +229,35 @@ impl Programs {
             }
         }
     }
+}
+
+/// A name for a new file or folder that no other run uses: `start`, the process's number, and the
+/// time, which tells apart two machines that share a home folder and a process number.
+fn new_name(start: &str) -> String {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let moment = now.map_or(0, |since| since.as_nanos());
+    format!("{start}-{}-{moment}", process::id())
+}
+
+/// The user this process creates files as, which the standard library has no other way to say than
+/// to create one. `create_new` refuses a link that somebody else put in its place.
+fn user() -> Option<u32> {
+    let probe = env::temp_dir().join(new_name("baryon-user"));
+    let created = File::create_new(&probe).ok()?;
+    let _ = fs::remove_file(&probe);
+    Some(created.metadata().ok()?.uid())
+}
+
+/// Creates the folder `path`, and those it is in, for this user alone, unless it is there already.
+fn create(path: &Path) -> Option<()> {
+    if path.is_dir() {
+        return Some(());
+    }
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+        .ok()
 }
 
 /// Removes the kept program in the folder `path` unless a run holds its lock, and says whether it

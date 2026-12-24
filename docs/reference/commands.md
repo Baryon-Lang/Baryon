@@ -269,10 +269,10 @@ baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argum
 
 Builds the package as `build` does and runs it with the terminal's standard input and output. The
 finished program is kept in your cache folder, so the next run of an unchanged package starts at
-once ([The kept program](#the-kept-program)). Once the program has run, `baryon run` exits with the program's
-own status from the table above, so a script can tell a panic (101) from an error (1). A package
-that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it prints
-nothing of its own on success, so the program's output is all you see:
+once ([The kept program](#the-kept-program)). Once the program has run, `baryon run` exits with the
+program's own status from the table above, so a script can tell a panic (101) from an error (1). A
+package that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it
+prints nothing of its own on success, so the program's output is all you see:
 
 ```text
 $ baryon run hello

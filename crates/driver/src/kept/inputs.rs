@@ -49,6 +49,13 @@ const SYSTEM: &[&str] = &[
     "/Library/Developer/CommandLineTools/usr/bin/clang",
 ];
 
+/// Where a `clang` from Fedora, or from Homebrew on either kind of Mac, reads its settings.
+const SETTINGS: &[&str] = &[
+    "/etc/clang",
+    "/opt/homebrew/etc/clang",
+    "/usr/local/etc/clang",
+];
+
 /// Where Linux keeps the C library, for each of the ways a distribution arranges it.
 const LIBRARY_FOLDERS: &[&str] = if cfg!(target_arch = "aarch64") {
     &["/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"]
@@ -60,8 +67,8 @@ const LIBRARY_FOLDERS: &[&str] = if cfg!(target_arch = "aarch64") {
 /// library, and the library itself, which a program built against a newer one does not start with.
 const LIBRARY_FILES: &[&str] = &["Scrt1.o", "crt1.o", "libc.so", "libc.so.6", "libm.so"];
 
-/// The programs a build starts, besides the `clang`s with a version in their names, and the settings
-/// that `clang` reads from beside itself.
+/// The programs a build starts, besides the `clang`s with a version in their names, and the
+/// settings that `clang` reads from beside itself.
 const TOOLS: &[&str] = &["clang", "ld", "ld.lld", "dsymutil", "clang.cfg"];
 
 /// What a program is built from ([module documentation](self)).
@@ -117,9 +124,10 @@ impl Inputs {
         Some(inputs)
     }
 
-    /// Whether the compiler, the tools and the rest of the machine are still as they were when these
-    /// inputs were gathered for `root` and `options`: they may have been updated during the build.
-    /// The source files need no second look, since the build used the very texts that are here.
+    /// Whether the compiler, the tools and the rest of the machine are still as they were when
+    /// these inputs were gathered for `root` and `options`: they may have been updated during the
+    /// build. The source files need no second look, since the build used the very texts that are
+    /// here.
     pub(crate) fn still_hold(&self, root: &Path, options: BuildOptions) -> bool {
         Self::gather(root, &[], options).is_some_and(|now| now.bytes == self.bytes[..self.around])
     }
@@ -163,15 +171,17 @@ impl Inputs {
         }
     }
 
-    /// Adds the stamps of the files of [`SYSTEM`], of Fedora's settings for `clang`, of
+    /// Adds the stamps of the files of [`SYSTEM`], of `clang`'s [`SETTINGS`], of
     /// [`LIBRARY_FILES`], and of what each GCC
     /// installed adds to a program, `/usr/lib/gcc/x86_64-linux-gnu/13/crtbeginS.o`.
     fn add_libraries(&mut self) {
         for path in SYSTEM {
             self.add_file(Path::new(path));
         }
-        for settings in within(Path::new("/etc/clang")) {
-            self.add_file(&settings);
+        for folder in SETTINGS {
+            for settings in within(Path::new(folder)) {
+                self.add_file(&settings);
+            }
         }
         for folder in LIBRARY_FOLDERS {
             for name in LIBRARY_FILES {
@@ -229,8 +239,8 @@ fn within(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// What tells one version of the file at `path` from another without reading it: the disk and place
-/// it is at, its size, and when its content and its record on the disk last changed. The last is set
-/// by the system at every change, and no program can set it back. `None` when there is no file.
+/// it is at, its size, and when its content and its record on the disk last changed. The last is
+/// set by the system at every change, and no program can set it back. `None` when there is no file.
 fn stamp(path: &Path) -> Option<Vec<u8>> {
     let found = fs::metadata(path).ok()?;
     let mut bytes = Vec::with_capacity(48);

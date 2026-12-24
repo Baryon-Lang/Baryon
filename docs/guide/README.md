@@ -80,7 +80,8 @@ Every command in this guide is written that way, so keep the guide's program fol
 program's folder, the same command is `baryon run .`.
 
 `baryon run` compiled the program to machine code and ran it. Run it again without a change and it
-starts at once ([why](../reference/commands.md#the-kept-program)). For an executable of your own, use `baryon build hello hello/program` instead, then run `hello/program`.
+starts at once ([why](../reference/commands.md#the-kept-program)). For an executable of your own,
+use `baryon build hello hello/program` instead, then run `hello/program`.
 
 Both make a *debug build*, which compiles quickly but is not optimized. When a program runs long
 enough to wait for, such as a big simulation, add `--release`: `baryon run --release hello`

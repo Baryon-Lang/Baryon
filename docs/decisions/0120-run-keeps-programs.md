@@ -36,9 +36,12 @@ decides.
    nothing is kept. When in doubt, `baryon run` builds.
 3. The programs take at most 512 MB together. The ones used longest ago go first.
 4. A program is started only when it and its folders belong to the user and nobody else may write
-   to them. Any trouble with the files means a normal build, never an error.
+   to them. The cache folder may itself be a link, as on clusters. Nothing is created in a folder of
+   another user, which matters under `sudo`. Any trouble with the files means a normal build, never
+   an error.
 5. There is no option and no command for it. Deleting the folder is safe at any time.
-6. `baryon build`, `baryon test` and `baryon watch` keep working from nothing, as decision 0050 says.
+6. `baryon build`, `baryon test` and `baryon watch` keep working from nothing, as decision 0050
+   says.
 
 ## Consequences
 
