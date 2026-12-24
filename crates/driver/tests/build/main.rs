@@ -132,6 +132,7 @@ mod fits_compressed;
 mod fits_diff;
 mod fits_edges;
 mod fits_files;
+mod fits_gzip;
 mod fits_header_numbers;
 mod fits_header_place;
 mod fits_headers;

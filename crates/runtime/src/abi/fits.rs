@@ -33,7 +33,8 @@ use std::io::{self, Write};
 /// the FITS file whose path is the `length` bytes at `path`, each 80 characters, `END` and the
 /// blank cards after it left out. Returns `true`, with the error at `error`, when the operating
 /// system refuses, or with the kind `INVALID_DATA` when the file is not FITS or has no HDU
-/// `ext`. A long string's `CONTINUE` cards are written as the file holds them; the standard
+/// `ext`. A gzipped file gives no cards, and the standard library then unzips it (roadmap
+/// 4.2.19.29). A long string's `CONTINUE` cards are written as the file holds them; the standard
 /// library's `fits` module joins them.
 ///
 /// Cost: the headers of the HDUs up to `ext`; the data before it is skipped, not read.
@@ -61,9 +62,9 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 ) -> bool {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    let result = fits::read_hdu(path, ext);
-    let write = |hdu: fits::Hdu| {
-        let cards: Vec<&str> = hdu.cards.iter().map(String::as_str).collect();
+    let result = fits::cards(path, ext);
+    let write = |cards: Vec<String>| {
+        let cards: Vec<&str> = cards.iter().map(String::as_str).collect();
         // SAFETY: the caller guarantees `out` is writable.
         unsafe { write_list(&cards, out) };
     };
@@ -82,7 +83,8 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// A tile-compressed image, a binary table with `ZIMAGE = T` (roadmap 4.2.5.3), is read from
 /// `decoded`, an `Array[u8, 1]` that the standard library's `fits` module decoded from the
 /// table's tiles: the numbers of `ZBITPIX`'s type in the machine's byte order. For any other
-/// HDU `decoded` is empty and the pixels are read from the file. An empty path, which names no
+/// HDU `decoded` is empty and the pixels are read from the file; of a gzipped file it is a FITS
+/// file whose last HDU is the one asked for (roadmap 4.2.19.29). An empty path, which names no
 /// file, says that `decoded` is a FITS file in memory, which is read in the file's place: that
 /// of an HDU the program made (roadmap 4.2.19.4). With an empty path, an `ext` below 0 says that
 /// `decoded` is a FITS header followed by a run's bytes, how far apart two runs start and a path,
@@ -130,7 +132,12 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
     let decoded = unsafe { gather(decoded, 1) };
-    let result = if !path.is_empty() {
+    // The file is looked into only where the pixels given start as a FITS file does.
+    let unzipped = decoded.starts_with(b"SIMPLE  =") && fits::gzipped(path);
+    let result = if unzipped {
+        let source = fits::Source::unzipped(path, &decoded);
+        fits::read_hdu(source, -1).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &[]))
+    } else if !path.is_empty() {
         let source = fits::Source::from(path);
         fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded))
     } else if ext < 0 {

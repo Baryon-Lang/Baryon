@@ -215,6 +215,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
   second hard link, is written through, where AstroPy replaces it.
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
+- **A gzipped file, `.fits.gz`, is read as it is**: see [Gzipped files](#gzipped-files).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
   over the pixels, on every core, converting them from big-endian a chunk of 256 KiB at a time as
   they are copied into the array. Writing makes one pass over the array. An 8,000 by 8,000 image of
@@ -227,6 +228,47 @@ with the header and a new card, as the same lines with `from astropy.io import f
 Tile-compressed images, which `fits.getdata` reads and `fits.CompImageHDU` writes, and the
 `CHECKSUM` and `DATASUM` cards that `checksum=True` writes and checks, have a page of their own:
 [FITS compressed images and checksums](fits-compressed.md).
+
+### Gzipped files
+
+Archives hand out many images as `.fits.gz`. `fits.open`, `fits.getdata`, `fits.getheader`,
+`fits.info`, `fits.getval`, `fits.FITSDiff` and [`Table.read`](astrobaryon-table-fits.md) read one
+without unpacking it first, as AstroPy does (roadmap 4.2.19.29):
+
+```python
+import fits
+import gzip
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    fits.writeto("m31.fits", Array.arange(6).astype(f32).reshape((2, 3)).copy(), overwrite=True)
+    gzip.compress(Array.fromfile("m31.fits", u8)).tofile("m31.fits.gz")
+    image: Array[f32, 2] = fits.getdata("m31.fits.gz")
+    print(image)
+```
+
+It prints:
+
+```text
+[[0. 1. 2.]
+ [3. 4. 5.]]
+```
+
+- **How the file starts counts, not its name**, so a gzipped file named `m31.fits` is read too.
+- **`fits.open` keeps the data of every HDU in memory**, unzipped once, and `hdu.data` and
+  `hdu.section` then read it from there. For one HDU of a large file, `fits.getdata` needs less: it
+  unzips up to that HDU, keeps that one alone and stops. An `ext` below 0 unzips the file twice.
+- **A damaged file raises `OSError`** with the message of Python's `gzip`, such as `CRC check
+  failed`. `fits.open` checks the whole file; `fits.getdata` checks what it reads, and the checksum
+  with the last HDU, as gzip keeps it at the end. A header that claims more data than the file can
+  unzip to, or a header of more than 11 MB, is refused before memory is taken for it.
+- **It is not changed in place**: `mode="update"`, `fits.setval`, `delval`, `append` and `update`
+  raise `OSError`, and so does `checksum=True`. Unpack the file first, with `gunzip`. AstroPy writes
+  it gzipped again. `fits.writeto("m31.fits.gz", image)` writes a plain file under that name, where
+  AstroPy gzips it.
+- **A tile-compressed image inside a gzipped file** gives its header and no pixels: `OSError`.
+- **Cost.** Unzipping: 64 MB of pixels take about 1 second, as in AstroPy. A plain file is read as
+  fast as before.
 
 ### Headers
 

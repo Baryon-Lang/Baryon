@@ -672,6 +672,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.19.5).
 - `integrate.trapezoid` of quantities gives the integral in the product of their units, as NumPy's
   does with AstroPy's ([The rules](docs/reference/integration.md#the-rules), roadmap 4.2.19.24).
+- **Gzipped FITS files**, `.fits.gz`, as archives give them out: `fits.open`, `getdata`,
+  `getheader`, `info` and `Table.read` read one as it is, whatever its name, as AstroPy does. A
+  damaged one is an error ([Gzipped files](docs/reference/data-files.md#gzipped-files), roadmap
+  4.2.19.29).
 
 ### Changed
 
