@@ -111,6 +111,11 @@ Each method costs what its special function costs, from a few nanoseconds for `e
 about a microsecond for `ppf` of `beta`, `gamma` or `f`; `ppf` of `binom` and `poisson` halves a
 range until one number is left, about 20 calls of `cdf`.
 
+## Tests
+
+The tests that use these distributions, from `ttest_ind` to `shapiro`, are in
+[Statistical tests](statistical-tests.md).
+
 ## What is not built yet
 
 The other distributions of `scipy.stats`; arrays for the parameters; `fit` of the distributions with

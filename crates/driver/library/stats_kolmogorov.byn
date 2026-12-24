@@ -1,0 +1,123 @@
+"""The distribution of the two-sided Kolmogorov-Smirnov statistic (roadmap 3.23.2). An internal
+file.
+
+The choice between the methods, and `_pelz_good`, follow SciPy 1.18's `_ksstats.py`, whose license
+is in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import ceil, exp, lgamma, log, pi, sqrt
+
+from special import smirnov
+
+
+def two_sided(n: int, distance: f64) -> f64:
+    """The probability that the distribution function of `n` values and the true one are at least
+    `distance` apart somewhere.
+
+    Exact where it is not tiny and `n` is at most 140, or far out, where it is twice the one-sided
+    probability; between the two and for more values by the series of Pelz and Good (1976), whose
+    error falls as `1 / n**2`."""
+    size = f64(n)
+    t = size * distance
+    if t <= 0.5:
+        return 1.0
+    if distance >= 1.0:
+        return 0.0
+    if t <= 1.0:
+        return 1.0 - exp(lgamma(size + 1.0) + size * log((2.0 * t - 1.0) / size))
+    square = t * distance
+    if distance >= 0.5 or square >= (4.0 if n <= 140 else 2.2):
+        return min(2.0 * smirnov(size, distance), 1.0)
+    if n <= 140 or size * distance * sqrt(distance) <= 1.4 and n <= 100000:
+        return min(max(1.0 - _matrix_power(n, distance), 0.0), 1.0)
+    return min(max(_pelz_good(size, distance), 0.0), 1.0)
+
+
+def _matrix_power(n: int, distance: f64) -> f64:
+    """The probability that the two stay closer than `distance`, by Marsaglia, Tsang and Wang
+    (2003): the middle element of the `n`th power of a matrix of `2 k - 1` rows, where `k` is
+    `n * distance` rounded up. The power is taken by repeated squaring, with powers of ten kept
+    apart so nothing overflows."""
+    t = f64(n) * distance
+    k = ceil(t)
+    if f64(k) == t:
+        k += 1
+    m = 2 * k - 1
+    h = f64(k) - t
+    base = Array.zeros((m, m))
+    for i in range(m):
+        for j in range(m):
+            if i - j + 1 >= 0:
+                base[i, j] = 1.0
+    for i in range(m):
+        base[i, 0] -= h ** f64(i + 1)
+        base[m - 1, i] -= h ** f64(m - i)
+    if 2.0 * h - 1.0 > 0.0:
+        base[m - 1, 0] += (2.0 * h - 1.0) ** f64(m)
+    for i in range(m):
+        for j in range(m):
+            if i - j + 1 > 0:
+                base[i, j] *= exp(-lgamma(f64(i - j + 2)))
+    power = Array.zeros((m, m))
+    for i in range(m):
+        power[i, i] = 1.0
+    tens = 0
+    base_tens = 0
+    left = n
+    while left > 0:
+        if left % 2 == 1:
+            power = power @ base
+            tens += base_tens
+            if power[k - 1, k - 1] > 1.0e140:
+                power *= 1.0e-140
+                tens += 140
+        left //= 2
+        if left > 0:
+            base = base @ base
+            base_tens *= 2
+            if base[k - 1, k - 1] > 1.0e140:
+                base *= 1.0e-140
+                base_tens += 140
+    middle = power[k - 1, k - 1]
+    size = f64(n)
+    return middle * exp(lgamma(size + 1.0) - size * log(size) + f64(tens) * log(10.0))
+
+
+def _pelz_good(n: f64, distance: f64) -> f64:
+    """The probability that the two are at least `distance` apart, by the series of Pelz and Good
+    in powers of `1 / sqrt(n)`."""
+    z = sqrt(n) * distance
+    z2 = z * z
+    z3 = z2 * z
+    z4 = z2 * z2
+    z6 = z4 * z2
+    pi2 = pi * pi
+    q = exp(-pi2 / 8.0 / z2)
+    terms = [0.0, 0.0, 0.0, 0.0]
+    last = ceil(16.0 * z / pi)
+    for k in range(last, 0, -1):
+        m2 = f64((2 * k - 1) * (2 * k - 1))
+        m4 = m2 * m2
+        power = q ** f64(8 * k)
+        two = 6.0 * z6 + 2.0 * z4 + (2.0 * z4 - 5.0 * z2) * pi2 / 4.0 * m2
+        two += pi2 * pi2 * (1.0 - 2.0 * z2) / 16.0 * m4
+        three = -30.0 * z6 - 90.0 * z4 * z4 + pi2 * (135.0 * z4 - 96.0 * z6) / 4.0 * m2
+        three += pi2 * pi2 * (-60.0 * z2 + 212.0 * z4) / 16.0 * m4
+        three += pi2 * pi2 * pi2 * (5.0 - 30.0 * z2) / 64.0 * m4 * m2
+        terms[0] = terms[0] * power + 1.0
+        terms[1] = terms[1] * power - z2 + pi2 / 4.0 * m2
+        terms[2] = terms[2] * power + two
+        terms[3] = terms[3] * power + three
+    root = sqrt(2.0 * pi)
+    terms[0] *= q * root / z
+    terms[1] *= q * root / (6.0 * z4)
+    terms[2] *= q * root / (72.0 * z6 * z)
+    terms[3] *= q * root / (6480.0 * z6 * z4)
+    r = exp(-pi2 / 2.0 / z2)
+    for k in range(last, 0, -1):
+        k2 = f64(k * k)
+        power = r**k2
+        terms[2] -= k2 * power * pi2 * root / (36.0 * z3)
+        terms[3] += (3.0 * z2 - pi2 * k2) * k2 * power * pi2 * root / (216.0 * z6)
+    inside = terms[0] + terms[1] / sqrt(n) + terms[2] / n + terms[3] / (n * sqrt(n))
+    return 1.0 - inside

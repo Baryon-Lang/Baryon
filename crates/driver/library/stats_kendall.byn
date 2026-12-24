@@ -1,0 +1,101 @@
+"""The counting behind `stats.kendalltau` (roadmap 3.23.2). An internal file.
+
+`exact_pvalue` follows SciPy 1.18's `_kendall_p_exact`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+
+def tie_sums(a: Array[f64, 1]) -> tuple[f64, f64, f64]:
+    """For the runs of `c` equal values in `a`, the sums of `c (c - 1) / 2`, the number of tied
+    pairs, of `c (c - 1) (c - 2)` and of `c (c - 1) (2 c + 5)`."""
+    ordered = a[a.argsort()]
+    sums = (0.0, 0.0, 0.0)
+    start = 0
+    for i in range(1, len(ordered) + 1):
+        if i == len(ordered) or ordered[i] != ordered[start]:
+            count = f64(i - start)
+            both = count * (count - 1.0)
+            sums = (
+                sums[0] + both / 2.0,
+                sums[1] + both * (count - 2.0),
+                sums[2] + both * (2.0 * count + 5.0),
+            )
+            start = i
+    return sums
+
+
+def discordant_pairs(x: Array[f64, 1], y: Array[f64, 1]) -> tuple[f64, f64]:
+    """How many pairs of points go up in one of `x` and `y` and down in the other, and how many
+    pairs are equal in both. Counted as Knight does (1966): with the points in order of `x`, then
+    `y`, the first number is how many swaps a merge sort of `y` needs."""
+    n = len(x)
+    by_y = y.argsort()
+    first = x[by_y]
+    by_x = first.argsort()  # keeps the order of `y` among equal `x`
+    a = first[by_x]
+    b = y[by_y][by_x]
+    joint = 0.0
+    start = 0
+    for i in range(1, n + 1):
+        if i == n or a[i] != a[start] or b[i] != b[start]:
+            count = f64(i - start)
+            joint += count * (count - 1.0) / 2.0
+            start = i
+    swaps = 0
+    merged = Array.zeros(n)
+    width = 1
+    while width < n:
+        for low in range(0, n, 2 * width):
+            swaps += _merge(b, merged, low, min(low + width, n), min(low + 2 * width, n))
+        b[:] = merged
+        width *= 2
+    return (f64(swaps), joint)
+
+
+def _merge(
+    values: Array[f64, 1], merged: InOut[Array[f64, 1]], low: int, middle: int, high: int
+) -> int:
+    """Merges the sorted runs of `values` from `low` to `middle` and on to `high` into `merged`,
+    and gives how many pairs were out of order."""
+    left = low
+    right = middle
+    swaps = 0
+    for place in range(low, high):
+        if left < middle and (right >= high or values[left] <= values[right]):
+            merged[place] = values[left]
+            left += 1
+        else:
+            merged[place] = values[right]
+            swaps += middle - left
+            right += 1
+    return swaps
+
+
+def exact_pvalue(n: int, concordant: int, alternative: int) -> f64:
+    """The p-value of `concordant` pairs in the same order among `n` points without ties, from the
+    number of permutations with each count, as fractions of all of them."""
+    pairs = n * (n - 1) // 2
+    in_right_tail = concordant >= pairs - concordant
+    count = min(concordant, pairs - concordant)
+    if n == 2:
+        chance = 1.0
+        here = 0.5
+    else:
+        # ways[k] is the fraction of the permutations of the first j points with k pairs
+        # in the wrong order.
+        ways = Array.zeros(count + 1)
+        ways[0] = 0.5
+        if count > 0:
+            ways[1] = 0.5
+        for j in range(3, n + 1):
+            for k in range(1, count + 1):
+                ways[k] += ways[k - 1]
+            for k in range(count, j - 1, -1):
+                ways[k] -= ways[k - j]
+            ways /= f64(j)
+        chance = 2.0 * ways.sum()
+        here = ways[count]
+    if alternative == 0:
+        return min(chance, 1.0)
+    if in_right_tail == (alternative > 0):
+        return min(chance / 2.0, 1.0)
+    return min(max(1.0 - chance / 2.0 + here, 0.0), 1.0)
