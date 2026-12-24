@@ -5,6 +5,24 @@
 use super::sky_shown::{assert_as_astropy, printed};
 use std::io;
 
+/// Headers of images whose distortion is a table in another part of the file.
+const LOOKUP_TABLES: &str = "\
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError]:
+    for name in [\"CPDIS1\", \"CPDIS2\", \"CQDIS1\"]:
+        header = fits.Header()
+        header[\"CTYPE1\"] = \"RA---TAN\"
+        header[\"CTYPE2\"] = \"DEC--TAN\"
+        header[name] = \"Lookup\"
+        try:
+            print(WCS(header).naxis)
+        except ValueError as error:
+            print(error)
+";
+
 /// A unit given by itself to an angle, a distance, a position and an image, two in a tuple, one
 /// held in a variable, and one that is no angle's (roadmap 4.2.18.28).
 #[test]
@@ -210,5 +228,80 @@ fn the_frames_of_orbits_and_of_galactic_rest_match_astropy() -> io::Result<()> {
         include_str!("../fixtures/sky_guide/fixed_frames.byn"),
     )?;
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fixed_frames.txt"));
+    Ok(())
+}
+
+/// The TPV distortion of survey cameras, by its name and by SCAMP's older one, with every term
+/// and beside SIP cards: positions, the way back, footprints and the header written (roadmap
+/// 4.2.18.47).
+#[test]
+fn a_survey_camera_s_distortion_matches_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-tpv",
+        include_str!("../fixtures/sky_guide/tpv.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tpv.txt"));
+    Ok(())
+}
+
+/// Headers of spectral cubes and radio images, whose image `celestial`, `sub` and `naxis=` take
+/// out, and solar images in every unit of angle (roadmap 4.2.18.48).
+#[test]
+fn cubes_and_solar_images_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-cubes",
+        include_str!("../fixtures/sky_guide/cubes.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/cubes.txt"));
+    Ok(())
+}
+
+/// The points of spectra and cubes, one axis, three or four, by every method that takes them
+/// (roadmap 4.2.18.49).
+#[test]
+fn spectra_and_cubes_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-spectra",
+        include_str!("../fixtures/sky_guide/spectra.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/spectra.txt"));
+    Ok(())
+}
+
+/// Every projection of `astrobaryon_wcs_shapes`, across its map and past the edge, and the whole
+/// sky back (roadmap 4.2.18.50).
+#[test]
+fn all_sky_and_parameterized_projections_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-projections",
+        include_str!("../fixtures/sky_guide/projections.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/projections.txt"));
+    Ok(())
+}
+
+/// Headers with `RA` and `DEC` axes of no projection, more axes than `NAXIS` and pixels off a
+/// `HEALPix` map (roadmap 4.2.18.51, issues #2938 and #2939).
+#[test]
+fn unusual_headers_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-wcs-headers",
+        include_str!("../fixtures/sky_guide/wcs_headers.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_headers.txt"));
+    Ok(())
+}
+
+/// A header whose distortion is a table in the file is refused when it is read, not mapped without
+/// it (roadmap 4.2.18.51, issue #2940).
+#[test]
+fn a_lookup_table_distortion_is_refused() -> io::Result<()> {
+    let ran = printed("sky-guide-wcs-lookup", LOOKUP_TABLES)?;
+    assert_eq!(
+        ran,
+        "the distortion CPDIS1 names, a table in the file, is not built\n\
+         the distortion CPDIS2 names, a table in the file, is not built\n\
+         the distortion CQDIS1 names, a table in the file, is not built\n"
+    );
     Ok(())
 }

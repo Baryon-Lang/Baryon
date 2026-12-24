@@ -238,3 +238,71 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(svg.matches("stroke-opacity=\"0.7\"").count(), 2, "{svg}");
     Ok(())
 }
+
+/// The scales of a cube's pixels, the frequency axis first or last, of systems of one to three axes
+/// off the sky, and of an image whose axes are in arcseconds, whose scales are degrees still, as
+/// `AstroPy` gives them; and a cube shows the positions its image does, where `AstroPy` raises.
+#[test]
+fn a_cubes_pixels_have_the_scales_astropy_gives() -> io::Result<()> {
+    let program = r#"
+import fits
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import is_proj_plane_distorted, non_celestial_pixel_scales
+from astrobaryon.wcs.utils import proj_plane_pixel_area, proj_plane_pixel_scales
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    for names in [["RA---TAN", "DEC--TAN", "FREQ"], ["FREQ", "RA---TAN", "DEC--TAN"]]:
+        w = WCS(naxis=3)
+        w.wcs.ctype = names.copy()
+        w.wcs.crpix = Array([50.0, 40.0, 30.0])
+        w.wcs.crval = Array([150.0, 2.0, 3.0])
+        w.wcs.cdelt = Array([-0.001, 0.002, 0.004])
+        print(proj_plane_pixel_scales(w), f"{proj_plane_pixel_area(w):.12e}")
+        print(f"{w.proj_plane_pixel_area():.12e}", is_proj_plane_distorted(w))
+    for n in [1, 2, 3]:
+        line = WCS(naxis=n)
+        steps: Array[f64, 1] = Array.zeros(n)
+        for i in range(n):
+            steps[i] = -2.0 * f64(i + 1)
+        line.wcs.cdelt = steps.copy()
+        print(proj_plane_pixel_scales(line), non_celestial_pixel_scales(line))
+    sun = WCS(naxis=2)
+    sun.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    sun.wcs.cunit = ["arcsec", "arcsec"]
+    sun.wcs.cdelt = Array([0.6, 0.6])
+    print(sun.proj_plane_pixel_scales()[0], f"{sun.proj_plane_pixel_area():.12e}")
+    header = fits.Header()
+    header["NAXIS"] = 3
+    for axis, name in enumerate(["FREQ", "RA---TAN", "DEC--TAN"]):
+        header[f"NAXIS{axis + 1}"] = 100
+        header[f"CTYPE{axis + 1}"] = name
+        header[f"CRPIX{axis + 1}"] = 50.0
+        header[f"CRVAL{axis + 1}"] = 2.0
+        header[f"CDELT{axis + 1}"] = 0.001
+    cube = WCS(header)
+    print(cube.footprint_contains(SkyCoord(2.0, 2.0, unit="deg")))
+    print(cube.footprint_contains(SkyCoord(Array([2.0, 3.0]), Array([2.0, 2.0]), unit="deg")))
+    try:
+        print(cube.proj_plane_pixel_scales())
+    except ValueError as error:
+        print(error)
+"#;
+    let expected = "\
+[0.001 0.002 0.004] 2.000000000000e-06
+2.000000000000e-06 deg2 True
+[0.001 0.002 0.004] 8.000000000000e-06
+8.000000000000e-06 deg2 True
+[2.] [2.] deg
+[2. 4.] [2. 4.] deg
+[2. 4. 6.] [2. 4. 6.] deg
+0.00016666666666666666 deg 2.777777777778e-08 deg2
+True
+[ True False]
+the axes of a cube have units of their own: take `celestial` first
+";
+    prints("astropy-cube-scales", program, expected)
+}

@@ -1,6 +1,6 @@
 Residuals are not finite in the initial point.
 Must specify valid projection code from list of supported types: AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH
-the HPX projection is not built yet
+the TSC projection is not built yet
 3 x and 1 y pixels cannot be paired with 3 positions
 Could not determine WCS corresponding to the specified coordinate frame.
 WCS should contain celestial component

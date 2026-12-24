@@ -26,7 +26,7 @@ def _tried(case: int) -> Raises[None, ValueError]:
         w.wcs.crval = Array([200.0, 10.0])
         w.wcs.lonpole = 90.0
     elif case == 5:
-        w.wcs.cunit = ["arcsec", "arcsec"]
+        w.wcs.cunit = ["Hz", "Hz"]
     elif case == 6:
         w.wcs.ctype = ["RA---CEA", "DEC--CEA"]
         w.wcs.set_pv([(2, 1, 1.5)])

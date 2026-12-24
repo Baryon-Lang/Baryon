@@ -15,9 +15,10 @@ from coordinates_sky_many import many_latitudes, many_longitudes
 from optimize import least_squares
 
 from astrobaryon_wcs_made import wcs_of_code
-from astrobaryon_wcs_prm import Setup, Wcsprm, copied, setup, to_offsets, to_world
+from astrobaryon_wcs_prm import Wcsprm, copied, setup
 from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees
+from astrobaryon_wcs_steps import Setup, to_offsets, to_world
 from astrobaryon_wcs_wcs import WCS
 
 _LARGEST_PIXEL: Final = 9007199254740992.0  # 2⁵³, past which an `f64` skips whole pixels
