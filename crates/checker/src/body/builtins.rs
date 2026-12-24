@@ -207,6 +207,9 @@ impl<'db> Body<'db> {
             return None;
         };
         let arguments = self.arguments(iterator);
+        if let Some(ty) = self.starred_built_in(name, &arguments) {
+            return Some(ty);
+        }
         let int = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
