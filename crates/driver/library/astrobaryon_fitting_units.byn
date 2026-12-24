@@ -1,0 +1,141 @@
+"""The units a fit by Trust Region Reflective or the dogbox method counts in, for data far from 1
+(roadmap 1.9.2204). SciPy's two methods stop at a derivative below 1e-8 and take steps of one size
+for every parameter, so they are made for numbers near 1: a spectrum near 1e-17 ends where it
+starts, and past some 1e14 a step no longer sees the parameters that are not in the data's unit.
+`AstroPy` returns those starting places as a good fit. Here such data are counted in a unit near
+their largest value, and so are the parameters that are in the data's unit, such as an amplitude.
+Every unit is a power of two, so nothing is rounded, and data between `LEAST` and `MOST` are
+fitted as they are, step for step as SciPy fits them.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` holds the fitters.
+"""
+
+from math import floor, inf, isfinite, log2, sqrt
+
+from astrobaryon_fitting import Points, trf_cov_and_loose
+from astrobaryon_fitting_solvers import Run
+from optimize_least_squares import LeastSquaresResult
+from optimize_trf_bounds import approx_jacobian_2pt
+
+LEAST: Final = 2.0**-20  # about 1e-6; there a fit still agrees with one near 1 to about 1e-4
+MOST: Final = 2.0**40  # about 1e12; there a fit still agrees with one near 1 to rounding
+WIDEST: Final = 2.0**1000  # the largest unit and one over the smallest, so 1 / unit is finite
+
+
+class Units(Struct):
+    """The units of one fit."""
+
+    parameters: Array[f64, 1]  # what 1 is worth in each free parameter
+    residual: f64  # what 1 is worth in the residuals, weights included
+
+
+def plain_units(count: int) -> Units:
+    """The units of a fit of `count` free parameters as they are, 1 for all."""
+    return Units(Array.ones(count), 1.0)
+
+
+def _plain(units: Units) -> bool:
+    """Whether every one of the `units` is 1."""
+    for unit in units.parameters:
+        if unit != 1.0:
+            return False
+    return units.residual == 1.0
+
+
+def _unit(level: f64) -> f64:
+    """The power of two just below `level`, or 1 for a level that SciPy's methods take as it is."""
+    if not (level > 0.0 and isfinite(level)) or (level >= LEAST and level <= MOST):
+        return 1.0
+    return min(max(2.0 ** floor(log2(level)), 1.0 / WIDEST), WIDEST)
+
+
+def _largest(values: Array[f64, 1]) -> f64:
+    """The largest size of a value."""
+    return max(values.max(), -values.min()) if len(values) > 0 else 0.0
+
+
+def units_at[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    free: Array[f64, 1],
+    points: Points,
+    weights: Array[f64, 1] | None,
+    run: Run,
+    args: tuple[*Ts],
+) -> Units:
+    """The units for a fit of `points` from the free parameters `free`. `fun` and `jac` give the
+    unweighted residuals and Jacobian of the parameters as they are, and `weights` the weights.
+    `run` says whether `jac` gives the Jacobian, and the step of the differences where it does not.
+
+    A parameter is in the data's unit when that brings its derivative nearer to 1. Costs nothing
+    but a look at the data unless they are far from 1; then a call of `fun` and one of `jac`."""
+    units = plain_units(len(free))
+    highest = _largest(points.measured)
+    seen = highest if weights is None else _largest(weights * points.measured)
+    if _unit(highest) == 1.0 and _unit(seen) == 1.0:
+        return units
+    start = fun(free, *args)
+    level = max(highest, _largest(start))
+    if level > MOST and _largest(start + points.measured) < sqrt(level):
+        # So far below the data, the model says nothing about which parameters are in their unit.
+        return units
+    unit = _unit(level)
+    units.residual = unit
+    if weights is not None:
+        units.residual = _unit(max(seen, _largest(weights * start)))
+    if unit == 1.0:
+        return units
+    if run.deriving:
+        slopes = jac(free, *args)
+    else:
+        lowest = Array.fill(len(free), -inf)
+        slopes = approx_jacobian_2pt(fun, free, start, lowest, -lowest, False, run.step, args)
+    for k in range(len(free)):
+        steepest = _largest(slopes[:, k].copy())
+        if steepest > 0.0 and (steepest > sqrt(level)) == (level < 1.0):
+            units.parameters[k] = unit
+    return units
+
+
+def weights_in(units: Units, weights: Array[f64, 1] | None, count: int) -> Array[f64, 1] | None:
+    """The weights that give the residuals of `count` points in `units`; None for all 1."""
+    if weights is None:
+        return None if units.residual == 1.0 else Array.fill(count, 1.0 / units.residual)
+    return weights / units.residual
+
+
+def finer(units: Units, than: Units) -> bool:
+    """Whether `units`, those at a fit's end, are far below `than`, those it was made in: it
+    started that far above small data, and is worth going on with in units of what is left."""
+    for k in range(len(units.parameters)):
+        if units.parameters[k] < LEAST * than.parameters[k]:
+            return True
+    return False
+
+
+def in_plain_units(fit: Owned[LeastSquaresResult], units: Units) -> LeastSquaresResult:
+    """The `fit` made in `units` with its numbers in the parameters' and the data's own. The
+    optimality of a fit in units other than 1 is the largest derivative, bounds or none."""
+    if _plain(units):
+        return fit
+    fit.x = fit.x * units.parameters
+    fit.fun = fit.fun * units.residual
+    fit.jac = fit.jac * (units.residual / units.parameters)
+    fit.grad = fit.grad * units.residual * (units.residual / units.parameters)
+    fit.cost = fit.cost * units.residual * units.residual
+    fit.optimality = _largest(fit.grad)
+    return fit
+
+
+def covariance_in(
+    units: Units, jac: Array[f64, 2]
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1]], ValueError]:
+    """`trf_cov_and_loose` of a fit made in `units` that ended with the Jacobian `jac`, with the
+    covariance in the parameters' own units. Which directions count as rounding is judged in
+    `units`: beside an amplitude near 1e-17 the derivatives by a place would all be dropped."""
+    covariance, loose = trf_cov_and_loose(jac)
+    own = units.parameters / units.residual
+    for i in range(len(own)):
+        for j in range(len(own)):
+            covariance[i, j] *= own[i] * own[j]
+    return (covariance, loose)

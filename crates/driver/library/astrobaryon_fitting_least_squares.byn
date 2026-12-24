@@ -11,13 +11,14 @@ import warnings
 from astrobaryon.utils.exceptions import AstropyDeprecationWarning
 from astrobaryon_fitting import (
     DEFAULT_ACC, DEFAULT_EPS, DEFAULT_MAXITER, Limits, NonFiniteValueError, Points, TRFFitInfo,
-    free_bounds, free_values, limits_of,
+    free_values, limits_of,
 )
 from astrobaryon_fitting_runs import (
-    Options, checked_ties, grid_raveled, jacobian_1d, jacobian_2d, points_of, residuals_1d,
-    residuals_2d, trf_checked, trf_done, untied, warn_unsuccessful_trf,
+    Options, bounded_1d, bounded_2d, checked_ties, grid_raveled, jacobian_1d, jacobian_2d,
+    points_of, residuals_1d, residuals_2d, trf_done, untied, warn_unsuccessful_trf,
 )
-from astrobaryon_fitting_solvers import Run, dogbox, levenberg_marquardt
+from astrobaryon_fitting_solvers import Run, levenberg_marquardt
+from astrobaryon_fitting_units import plain_units
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
 
 
@@ -67,7 +68,7 @@ class DogBoxLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_1d(model, points, options, untied[M], False)
+        fitted, info = bounded_1d(model, points, options, untied[M], True)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -85,7 +86,7 @@ class DogBoxLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_1d(model, points, options, tied, False)
+        fitted, info = bounded_1d(model, points, options, tied, True)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -103,7 +104,7 @@ class DogBoxLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, untied[M], False)
+        fitted, info = bounded_2d(model, points, options, untied[M], True)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -121,7 +122,7 @@ class DogBoxLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, tied, False)
+        fitted, info = bounded_2d(model, points, options, tied, True)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -139,7 +140,7 @@ class DogBoxLSQFitter(Struct):
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, untied[M], False)
+        fitted, info = bounded_2d(model, points, options, untied[M], True)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -157,7 +158,7 @@ class DogBoxLSQFitter(Struct):
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, tied, False)
+        fitted, info = bounded_2d(model, points, options, tied, True)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -212,7 +213,7 @@ class LMLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_1d(model, points, options, untied[M], True)
+        fitted, info = _lm_1d(model, points, options, untied[M])
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -230,7 +231,7 @@ class LMLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_1d(model, points, options, tied, True)
+        fitted, info = _lm_1d(model, points, options, tied)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -248,7 +249,7 @@ class LMLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, untied[M], True)
+        fitted, info = _lm_2d(model, points, options, untied[M])
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -266,7 +267,7 @@ class LMLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         length = len(points.measured)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, tied, True)
+        fitted, info = _lm_2d(model, points, options, tied)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -284,7 +285,7 @@ class LMLSQFitter(Struct):
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, untied[M], True)
+        fitted, info = _lm_2d(model, points, options, untied[M])
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -302,64 +303,48 @@ class LMLSQFitter(Struct):
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = _fit_2d(model, points, options, tied, True)
+        fitted, info = _lm_2d(model, points, options, tied)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
 
-def _fit_1d[M: Fittable1DModel](
-    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None],
-    clipping: bool,
+def _lm_1d[M: Fittable1DModel](
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None]
 ) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
-    """`LMLSQFitter`'s fit of the one-input `model` to `points` when `clipping`, else
-    `DogBoxLSQFitter`'s: the fitted model and the fit's `fit_info`. `tie` sets the tied
-    parameters after each step."""
-    limits = limits_of(model.fit_parameters(), clipping)
+    """`LMLSQFitter`'s fit of the one-input `model` to `points`: the fitted model and the fit's
+    `fit_info`. `tie` sets the tied parameters after each step."""
+    limits = limits_of(model.fit_parameters(), True)
     plain = points.weights is None
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, limits.start) is not None
-    if clipping:
-        _checked_lm(limits, points, options)
-    else:
-        trf_checked(limits, points, options)
+    _checked_lm(limits, points, options)
     run = Run(deriving, options.maxiter, options.acc, options.epsilon)
     x0 = free_values(limits)
-    held = limits_of(model.fit_parameters(), clipping)
+    held = limits_of(model.fit_parameters(), True)
     args = (model.with_parameters(limits.start), points, held, tie)
-    if clipping:
-        fit = levenberg_marquardt(residuals_1d[M], jacobian_1d[M], x0, run, args)
-    else:
-        fit = dogbox(residuals_1d[M], jacobian_1d[M], x0, free_bounds(limits), run, args)
-    return trf_done(model, limits, fit, (options, plain), tie)
+    fit = levenberg_marquardt(residuals_1d[M], jacobian_1d[M], x0, run, args)
+    return trf_done(model, limits, (fit, plain_units(len(x0))), (options, plain), tie)
 
 
-def _fit_2d[M: Fittable2DModel](
-    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None],
-    clipping: bool,
+def _lm_2d[M: Fittable2DModel](
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None]
 ) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
-    """`LMLSQFitter`'s fit of the two-input `model` to `points` when `clipping`, else
-    `DogBoxLSQFitter`'s: the fitted model and the fit's `fit_info`. `tie` sets the tied
-    parameters after each step."""
-    limits = limits_of(model.fit_parameters(), clipping)
+    """`LMLSQFitter`'s fit of the two-input `model` to `points`: the fitted model and the fit's
+    `fit_info`. `tie` sets the tied parameters after each step."""
+    limits = limits_of(model.fit_parameters(), True)
     plain = points.weights is None
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
-    if clipping:
-        _checked_lm(limits, points, options)
-    else:
-        trf_checked(limits, points, options)
+    _checked_lm(limits, points, options)
     run = Run(deriving, options.maxiter, options.acc, options.epsilon)
     x0 = free_values(limits)
-    held = limits_of(model.fit_parameters(), clipping)
+    held = limits_of(model.fit_parameters(), True)
     args = (model.with_parameters(limits.start), points, held, tie)
-    if clipping:
-        fit = levenberg_marquardt(residuals_2d[M], jacobian_2d[M], x0, run, args)
-    else:
-        fit = dogbox(residuals_2d[M], jacobian_2d[M], x0, free_bounds(limits), run, args)
-    return trf_done(model, limits, fit, (options, plain), tie)
+    fit = levenberg_marquardt(residuals_2d[M], jacobian_2d[M], x0, run, args)
+    return trf_done(model, limits, (fit, plain_units(len(x0))), (options, plain), tie)
 
 
 def _checked_lm(limits: Limits, points: Points, options: Options) -> Raises[None, ValueError]:

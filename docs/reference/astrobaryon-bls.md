@@ -131,6 +131,7 @@ x86-64 processor has would speed up the divisions alone.
 | `t`, `y` and `dy` broadcast together | `y` and `dy` have one value per time, or one for all; another length raises `ValueError` with AstroBaryon's message |
 | A period with no box that has points both in and out of transit | `power` minus infinity and NaN for the rest; AstroPy's `"fast"` leaves those entries unset and `"slow"` raises `TypeError` |
 | `oversample` as a float | An `int` |
+| Errors `dy` above some 1e7, whose weights `dy**-2` sum to less than 2.2e-16 | `power` minus infinity, as in AstroPy, which takes a box of so little weight for an empty one; give `y` and `dy` in a larger unit |
 | `power` with a NaN or infinite time | `ValueError` with AstroBaryon's message; AstroPy's `"fast"` crashes Python and `"slow"` raises `TypeError` |
 | Times more than 2**52 periods apart | Folded into one period and searched; AstroPy's C may leave entries unset |
 | `compute_stats` with a transit number past the largest `int` | `ValueError` with AstroBaryon's message |

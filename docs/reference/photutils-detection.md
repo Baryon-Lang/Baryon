@@ -348,7 +348,7 @@ every core.
 | `find_peaks(data, 5.0, wcs=w)` | The same | A `DataFrame[SkyPeak]`, or a `DataFrame[CentroidedSkyPeak]` with a `centroid_func`; axes that are not on the sky raise `ValueError` with a message that says so |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` when nothing is found | The same, from `photutils.utils` | `None` is returned, as in Photutils |
-| `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | None: the same stars and measures, to the bit |
+| `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | The same stars and measures. A sum over the kernel that is 0 counts as 0, where Photutils adds its rounding, some 1e-17: a place agrees to about 1e-13 pixels for stars of a height near 0.01, and near 1e-17 Photutils is off by up to 1.4 pixels |
 | `DAOStarFinder(threshold, fwhm, 1.0, 0.0, ...)`, the later arguments by position | By keyword only | Photutils 3 already warns when they are given by position |
 | `min_separation` past the image, `inf` too | The brightest pixel, of any separation that holds the image | Photutils raises `MemoryError`, `ValueError` or `OverflowError` |
 | A kernel past any array: `fwhm=1e20`, `sigma_radius=inf`, `fwhm=inf` | `ValueError`, `Maximum allowed dimension exceeded` | Photutils raises it, or `OverflowError`; for `fwhm=inf` it makes a kernel of NaN |

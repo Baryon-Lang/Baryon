@@ -124,11 +124,11 @@ fn psf_photometry_matches_photutils() -> io::Result<()> {
     )
 }
 
-/// The errors of a fit are the same share of the flux in every unit, from 1e-30 to 1e30, and the
-/// places' errors the same. With a unit factor such as 1e-17 the star was said to have no known
-/// error; Photutils gives errors of 0 there.
+/// A fit finds the same place and the same share of the flux in every unit, from 1e-30 to 1e30,
+/// from a start off the truth, with and without the pixels' errors, and gives the same errors. Near
+/// 1e-17 Photutils gives back the start without errors, and errors of 0 with them.
 #[test]
-fn psf_errors_do_not_depend_on_the_image_s_unit() -> io::Result<()> {
+fn psf_fits_do_not_depend_on_the_image_s_unit() -> io::Result<()> {
     let program = "\
 from astrobaryon.modeling.fitting import NonFiniteValueError
 from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry
@@ -140,16 +140,25 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     for i in range(18):
         for j in range(19):
             image[i, j] = star(f64(j), f64(i))
-    for unit in [1.0, 1.0e-30, 1.0e-17, 1.0e17, 1.0e30]:
-        start = PSFInitParams(Array([9.3]), Array([8.8]), flux=Array([20.0]) * unit)
-        photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
-        found = photometry(image * unit, error=image * 0.0 + 0.02 * unit, init_params=start)
-        if found is not None:
-            errors = f\"{found.x_err[0]:.6f} {found.y_err[0]:.6f} {found.flux_err[0] / unit:.6f}\"
-            print(errors, found.flags[0])
+    image[9, 10] += 0.05
+    for unit in [1.0, 1.0e-30, 1.0e-24, 1.0e-17, 1.0e-9, 1.0e17, 1.0e22, 1.0e30]:
+        for given in [True, False]:
+            start = PSFInitParams(Array([9.0]), Array([9.0]), flux=Array([23.0]) * unit)
+            photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+            errors: Array[f64, 2] | None = None
+            if given:
+                errors = image * 0.0 + 0.02 * unit
+            found = photometry(image * unit, error=errors, init_params=start)
+            if found is not None:
+                place = f\"{found.x_fit[0]:.6f} {found.y_fit[0]:.6f} {found.flux_fit[0] / unit:.6f}\"
+                sure = f\"{found.x_err[0]:.6f} {found.y_err[0]:.6f} {found.flux_err[0] / unit:.6f}\"
+                print(place, sure, found.flags[0])
 ";
-    let line = "0.007133 0.007113 0.084060 0\n";
-    prints("photutils-psf-errors-unit", program, &line.repeat(5))
+    let lines = "\
+9.306009 8.801657 20.083734 0.007104 0.007083 0.084062 0
+9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
+";
+    prints("photutils-psf-unit", program, &lines.repeat(8))
 }
 
 /// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and

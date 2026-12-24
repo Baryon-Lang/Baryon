@@ -14,10 +14,11 @@ from astrobaryon.modeling.fitting import LevMarLSQFitter, TRFLSQFitter
 from astrobaryon_fitting import (
     DEFAULT_ACC, DEFAULT_EPS, Limits, NonFiniteValueError, Points, derivative_values,
     free_bounds, free_values, full_values, levmar_fd, levmar_info, levmar_jac, scaled_cov,
-    trf_cov_and_loose, trf_run_fd, trf_run_jac, weighted,
+    trf_run_fd, trf_run_jac, weighted,
 )
-from astrobaryon_fitting_runs import Options, trf_checked
-from math import floor, isfinite, log2
+from astrobaryon_fitting_runs import Options, copied, trf_checked
+from astrobaryon_fitting_solvers import Run
+from astrobaryon_fitting_units import covariance_in, finer, in_plain_units, units_at, weights_in
 from photutils_psf_profile import PSFModel
 
 LOOSE: Final = 1e-8  # the share of a parameter its pixels may leave open; rounding gives 1e-15
@@ -64,49 +65,40 @@ def solved[M: PSFModel](
         return _by_levmar(own, limits, points, count, plan, (start, counts, plain, deriving))
     options = Options(plan.maxiters, DEFAULT_ACC, DEFAULT_EPS, False, len(points.measured))
     trf_checked(limits, points, options)
-    bounds = free_bounds(limits)
+    weights = copied(points.weights)
+    points.weights = None
+    ones = limits.units.copy()
     args = (own, points, limits, count)
-    if deriving:
-        settings = (options.maxiter, options.acc)
-        fit = trf_run_jac(_residuals[M], _jacobian[M], start, bounds, settings, args)
-    else:
-        settings_fd = (options.maxiter, options.acc, options.epsilon)
-        fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
-    model, used, held, _ = args
-    values = full_values(fit.x, held, False)
-    unscaled, loose = _covariance(fit.jac, values, held.free, (each, plan.places[2]))
+    run = Run(deriving, options.maxiter, options.acc, options.epsilon)
+    units = units_at(_residuals[M], _jacobian[M], start, args[1], weights, run, args)
+    while True:
+        args[1].weights = weights_in(units, weights, counts[0])
+        args[2].units = units.parameters.copy()
+        start = start / units.parameters
+        bounds = free_bounds(args[2])
+        if deriving:
+            settings = (run.maxiter, run.xtol)
+            fit = trf_run_jac(_residuals[M], _jacobian[M], start, bounds, settings, args)
+        else:
+            settings_fd = (run.maxiter, run.xtol, run.step)
+            fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
+        args[1].weights = None
+        args[2].units = ones.copy()
+        start = fit.x * units.parameters
+        ended = units_at(_residuals[M], _jacobian[M], start, args[1], weights, run, args)
+        if not finer(ended, units):
+            break
+        units = ended
+    model, _, held, _ = args
+    values = full_values(start, held, False)
+    unscaled, loose = covariance_in(units, fit.jac)
+    fit = in_plain_units(fit, units)
     covariance = scaled_cov(unscaled, fit.fun, counts, plain)
     found = Solved(
-        values, fit.fun.copy(), used.weights, held, fit.status, fit.message.copy(), covariance,
+        values, fit.fun.copy(), weights, held, fit.status, fit.message.copy(), covariance,
         loose,
     )
     return (model, found)
-
-
-def _covariance(
-    jac: Array[f64, 2], values: Array[f64, 1], free: list[int], flux: tuple[int, int]
-) -> Raises[tuple[Array[f64, 2], Array[f64, 1]], ValueError]:
-    """`trf_cov_and_loose` of a fit that ended at `values`, with the fluxes in units of the
-    brightest one's power of two, so that what the pixels leave open does not depend on the
-    image's unit: with fluxes near 1e-17 the derivatives by the flux are some 1e17 times those by
-    the place, which were then dropped as rounding. `free` holds which values are free, and
-    `flux` how many each star has and which of them is its flux."""
-    each, place = flux
-    brightest = 0.0
-    for i in range(place, len(values), each):
-        brightest = max(brightest, abs(values[i]))
-    if not (brightest > 0.0 and isfinite(brightest)):
-        return trf_cov_and_loose(jac)
-    unit = 2.0 ** floor(log2(brightest))
-    units: Array[f64, 1] = Array.ones(len(free))
-    for k in range(len(free)):
-        if free[k] % each == place:
-            units[k] = unit
-    covariance, loose = trf_cov_and_loose(jac * units)
-    for i in range(len(free)):
-        for j in range(len(free)):
-            covariance[i, j] *= units[i] * units[j]
-    return (covariance, loose)
 
 
 def _by_levmar[M: PSFModel](
@@ -188,7 +180,7 @@ def group_limits(
             free.append(g * count + p)
     return Limits(
         start, free, lower, upper, has_lower, has_upper, shared.has_fixed,
-        shared.has_tied, has_bounds, plan.clipping and has_bounds,
+        shared.has_tied, has_bounds, plan.clipping and has_bounds, Array.ones(len(free)),
     )
 
 
@@ -220,8 +212,9 @@ def _jacobian[M: PSFModel](
             return out
         for c in range(columns):
             row = limits.free[c]
+            unit = limits.units[g * columns + c]
             for p in range(out.shape[0]):
-                out[p, g * columns + c] = rows[row, p]
+                out[p, g * columns + c] = rows[row, p] * unit
     match points.weights:
         case None:
             return out

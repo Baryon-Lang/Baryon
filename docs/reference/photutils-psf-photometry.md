@@ -346,9 +346,10 @@ those directions. For a star that is measured that share is 0 to rounding. The f
 in units of the group's brightest for this, so the errors are the same share of the flux in every
 unit; Photutils gives errors of 0 for the place of a star of flux 1e-17.
 
-The fit itself follows Photutils: without `error=`, an image of values near 1e-17 stops at the
-[starting places](astrobaryon-fitting.md#data-in-small-units). Give the errors, or multiply the
-image by a round number first.
+The fit itself finds the same place and share of the flux in every unit too
+([data in small units](astrobaryon-fitting.md#data-in-small-units)). Without `error=`, Photutils
+gives back the starting places for an image of values near 1e-17, and beyond some 1e-23 or 1e21 it
+does so with errors as well.
 
 ## Images of the fit
 

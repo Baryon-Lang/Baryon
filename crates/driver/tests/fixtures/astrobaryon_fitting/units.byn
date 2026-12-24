@@ -1,0 +1,59 @@
+from math import sqrt
+
+from astrobaryon.modeling.fitting import (
+    DogBoxLSQFitter, NonFiniteValueError, TRFFitInfo, TRFLSQFitter,
+)
+from astrobaryon.modeling.models import Gaussian1D, Gaussian2D
+
+
+def shown(label: str, fit: Gaussian1D, info: TRFFitInfo | None, unit: f64):
+    """Prints a line's fit, and its errors, with the amplitude in `unit`."""
+    values = f"{fit.amplitude.value / unit:.6f} {fit.mean.value:.6f} {fit.stddev.value:.6f}"
+    errors = "no fit_info"
+    if info is not None:
+        match info.param_cov:
+            case None:
+                pass
+            case covariance:
+                errors = f"{sqrt(covariance[0, 0]) / unit:.6f} {sqrt(covariance[1, 1]):.6f}"
+    print(label, values, "+/-", errors)
+
+
+def main() -> Raises[None, ValueError | NonFiniteValueError]:
+    x = Array.linspace(0.0, 20.0, 41)
+    line = Gaussian1D(3.0, 9.3, 1.7)(x)
+    for i in range(41):
+        line[i] += 0.1 * (f64((i * 7919) % 101) / 101.0 - 0.5)
+    y2: Array[f64, 1] = Array.zeros(120)
+    x2: Array[f64, 1] = Array.zeros(120)
+    for i in range(120):
+        y2[i] = f64(i // 12)
+        x2[i] = f64(i % 12)
+    star = Gaussian2D(4.0, 5.2, 4.6, 1.5, 1.9, 0.3)(x2, y2)
+    for unit in [1.0, 1.0e-30, 1.0e-17, 1.0e-9, 1.0e17, 1.0e30]:
+        print("unit", unit)
+        y = line * unit
+        start = Gaussian1D(2.0 * unit, 8.0, 1.0)
+        fitter = TRFLSQFitter()
+        fit = fitter(start, x, y)
+        shown("trf", fit, fitter.fit_info, unit)
+        fit = fitter(start, x, y, estimate_jacobian=True)
+        shown("differences", fit, fitter.fit_info, unit)
+        weights = Array.fill(41, 30.0 / unit)
+        fit = fitter(start, x, y, weights=weights)
+        shown("weights", fit, fitter.fit_info, unit)
+        box = DogBoxLSQFitter()
+        fit = box(start, x, y)
+        shown("dogbox", fit, box.fit_info, unit)
+        bounded = Gaussian1D(2.0 * unit, 8.0, 1.0)
+        bounded.amplitude.max = 2.5 * unit
+        fit = box(bounded, x, y)
+        shown("bound", fit, box.fit_info, unit)
+        if unit < 1.0:
+            fit = fitter(Gaussian1D(1.0, 8.0, 1.0), x, y)
+            shown("far start", fit, fitter.fit_info, unit)
+        found = fitter(Gaussian2D(3.0 * unit, 5.0, 5.0, 1.0, 1.2, 0.1), x2, y2, star * unit)
+        print(
+            f"star {found.amplitude.value / unit:.6f} {found.x_mean.value:.6f}",
+            f"{found.y_mean.value:.6f} {found.x_stddev.value:.6f} {found.theta.value:.6f}",
+        )

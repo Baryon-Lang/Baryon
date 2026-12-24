@@ -32,7 +32,7 @@ from astrobaryon_fitting_outliers import NonlinearFitter as NonlinearFitter
 from astrobaryon_fitting_outliers import NonlinearOutlierRemoval as NonlinearOutlierRemoval
 from astrobaryon_fitting_outliers import OutlierFitInfo as OutlierFitInfo
 from astrobaryon_fitting_runs import (
-    Options, checked_ties, grid_raveled, levmar_1d, levmar_2d, points_of, trf_1d, trf_2d,
+    Options, bounded_1d, bounded_2d, checked_ties, grid_raveled, levmar_1d, levmar_2d, points_of,
     untied, warn_unsuccessful_levmar, warn_unsuccessful_trf,
 )
 from astrobaryon_fitting_simplex import SimplexFitInfo as SimplexFitInfo
@@ -266,7 +266,7 @@ class TRFLSQFitter(Struct):
         checked_ties(model.fit_parameters(), False)
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = trf_1d(model, points, options, untied[M])
+        fitted, info = bounded_1d(model, points, options, untied[M], False)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -288,7 +288,7 @@ class TRFLSQFitter(Struct):
         checked_ties(model.fit_parameters(), True)
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = trf_1d(model, points, options, tied)
+        fitted, info = bounded_1d(model, points, options, tied, False)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -305,7 +305,7 @@ class TRFLSQFitter(Struct):
         arrays = (x.copy(), y.copy(), z.copy())
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = trf_2d(model, points, options, untied[M])
+        fitted, info = bounded_2d(model, points, options, untied[M], False)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -328,7 +328,7 @@ class TRFLSQFitter(Struct):
         arrays = (x.copy(), y.copy(), z.copy())
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = trf_2d(model, points, options, tied)
+        fitted, info = bounded_2d(model, points, options, tied, False)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -347,7 +347,7 @@ class TRFLSQFitter(Struct):
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = trf_2d(model, points, options, untied[M])
+        fitted, info = bounded_2d(model, points, options, untied[M], False)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
@@ -371,7 +371,7 @@ class TRFLSQFitter(Struct):
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = trf_2d(model, points, options, tied)
+        fitted, info = bounded_2d(model, points, options, tied, False)
         warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
