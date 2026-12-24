@@ -27,6 +27,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`data, header = fits.getdata(path, header=True)`**, the image and the header of its HDU in one
+  line, as in AstroPy. `getheader` read the header apart
+  ([page](docs/reference/data-files.md#fits-files), roadmap 4.2.5.10).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

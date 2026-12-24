@@ -351,6 +351,7 @@ mod filled_specs;
 mod finally;
 mod fits;
 mod fits_make;
+mod fits_pair;
 mod fits_section;
 mod fits_table;
 mod fits_update;

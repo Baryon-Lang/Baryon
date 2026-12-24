@@ -8,6 +8,7 @@
 //! the image against them. A FITS image holds integers or floats, so `T` is one of those.
 //! `getval` gives one value of a header, typed by the context (roadmap 4.2.5.8).
 //! `getheader` gives the library's `Header`, whose values the `fits_header` module reads.
+//! `getdata` with `header=True` gives both, which the `fits_pair` module checks.
 //! Where the context needs a `DataFrame`, `getdata` reads a binary table instead, and `writeto`
 //! of a frame writes one, which the `fits_table` module checks (decision 0079, roadmap 4.2.5.2).
 
@@ -16,10 +17,9 @@ use super::calls::Arguments;
 use syntax::{NodeId, SyntaxKind};
 use types::{Call, Callee, Float, Integer, Key, Primitive, Type, TypeKind};
 
-/// `AstroPy`'s keywords of `getdata`, `getheader` and `writeto` that do not apply yet: a
-/// `(data, header)` pair, scaling options, memory maps, and the checksums of `getheader`.
-const NOT_TAKEN: [&str; 10] = [
-    "header",
+/// `AstroPy`'s keywords of `getdata`, `getheader` and `writeto` that do not apply yet: scaling
+/// options, memory maps, and the checksums of `getheader`.
+const NOT_TAKEN: [&str; 9] = [
     "lower",
     "upper",
     "view",
@@ -42,7 +42,10 @@ impl<'db> Body<'db> {
         expected: Option<Type<'db>>,
     ) -> Type<'db> {
         match member {
-            "getdata" => self.fits_getdata(node, arguments, expected),
+            "getdata" => match self.keyword_value(arguments, "header") {
+                Some(written) => self.fits_pair(node, written, arguments, expected),
+                None => self.fits_getdata(node, arguments, expected),
+            },
             "getheader" => self.fits_getheader(node, arguments),
             "getval" => self.fits_getval(node, arguments, expected),
             "writeto" => self.fits_writeto(node, arguments),
@@ -68,7 +71,7 @@ impl<'db> Body<'db> {
 
     /// `fits.getdata(filename, ext=0, *, checksum=False)`. The recorded arguments are the
     /// path, the HDU number and `checksum`, each `None` when left out.
-    fn fits_getdata(
+    pub(super) fn fits_getdata(
         &mut self,
         node: NodeId,
         arguments: &Arguments,
@@ -282,7 +285,7 @@ impl<'db> Body<'db> {
 
     /// Types the path, the HDU number and `checksum` of `getdata` or `getheader`, in the order
     /// they are written.
-    fn fits_path_and_ext(&mut self, given: &[Option<NodeId>]) {
+    pub(super) fn fits_path_and_ext(&mut self, given: &[Option<NodeId>]) {
         for position in self.source_order(given) {
             match (position, given[position]) {
                 (0, Some(path)) => {
@@ -348,8 +351,7 @@ impl<'db> Body<'db> {
                 &message,
                 "not built yet",
                 Some(
-                    "decision 0044 builds images and headers; `(data, header)` pairs, memory \
-                     maps, scaling options and `getheader`'s checksums come later",
+                    "decision 0044 builds images and headers; memory maps, scaling options and `getheader`'s checksums come later",
                 ),
             );
         } else {

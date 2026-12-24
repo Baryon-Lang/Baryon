@@ -77,6 +77,7 @@ mod fits_header;
 mod fits_header_methods;
 mod fits_make;
 mod fits_open;
+mod fits_pair;
 mod fits_section;
 mod fits_table;
 mod fits_update;

@@ -1,6 +1,7 @@
 //! `hdu.section`, a part of a FITS image read without the rest, and `fits.table_to_hdu` (roadmap
 //! 4.2.19.13). The cuts are those `AstroPy` 8.0.3 gives for the same program; it prints whole
 //! numbers, as its arrays keep the file's type, and stops at the section of an HDU made in memory.
+//! `fits.getdata(path, header=True)` too (roadmap 4.2.5.10), with the pixels and cards `AstroPy` gives.
 //! The programs run under Valgrind on Linux.
 
 use super::time_columns::run;
@@ -207,5 +208,16 @@ def main() -> Raises[None, OSError | IndexError | ValueError]:
 fn large_sections_are_read_on_every_core() -> io::Result<()> {
     let (shown, _) = run("fits-section-large", LARGE, &[], &[])?;
     assert_eq!(shown, "True\n".repeat(8));
+    Ok(())
+}
+
+/// `fits.getdata(path, header=True)` gives an image and the header of the HDU it is in, chosen as
+/// `AstroPy` chooses it, of a plain, a second and a compressed HDU, and raises `getdata`'s errors.
+/// Taken apart, kept whole, returned and thrown away, nothing leaks.
+#[test]
+fn an_image_and_its_header_come_as_a_pair() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_pair/pairs.byn");
+    let (shown, _) = run("fits-pair", program, &[], &[])?;
+    assert_eq!(shown, include_str!("../fixtures/fits_pair/pairs.txt"));
     Ok(())
 }
