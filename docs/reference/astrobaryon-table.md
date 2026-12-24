@@ -492,7 +492,7 @@ Built with `--release` on a four-core Linux x86-64 container, a table of 500,000
 and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
 to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
 
-## Not built yet
+## Coming
 
 - Columns of times or positions in tables of text at fixed places. Each is an error that says so.
 - In a table of the CDS, columns whose unit is a logarithm, such as `[cm/s2]`.

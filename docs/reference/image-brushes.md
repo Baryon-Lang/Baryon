@@ -288,7 +288,7 @@ that all marks cover together, so a wide brush with a small `spacing` is the slo
 `paint`, `erase` and `smudge` work on the box around the stroke alone and copy the rest: 0.2 to 0.3
 seconds in all for a stroke 500 pixels long, and 1.5 to 3.5 for one from corner to corner.
 
-## Not built yet
+## Coming
 
 The MyPaint engine (roadmap 4.8.17). Clone, heal, dodge and burn are under
 [Image retouching](image-retouch.md).

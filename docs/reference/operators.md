@@ -241,7 +241,7 @@ Only what the trait lists is allowed: `a - b` in `dot` is an error that says `Ri
 does not have a trait of the program's own; for numbers, bound the parameter by `Number` or `Float`
 ([generics](generics.md)).
 
-## What is not built yet
+## Coming
 
 Truth and hashing on a struct are not built. Indexing, `len`, `in` and loops have
 [a page of their own](class-indexing.md), with the forms of those that are left.

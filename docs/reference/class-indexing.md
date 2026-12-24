@@ -187,7 +187,7 @@ def mean[S: Series](series: S) -> float:
 
 A class has the trait by naming it: `class LightCurve(Struct, Series)`.
 
-## What is not built yet
+## Coming
 
 Each of these is a compile error that names it:
 

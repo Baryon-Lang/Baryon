@@ -149,7 +149,7 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
   one run to the next.
 - **`numbers.dot(q)`**, a plain array times a quantity, keeps the unit, which AstroPy drops.
 
-## Not built yet
+## Coming
 
 - `prod`: its unit depends on how many elements the array holds when the program runs.
 - `find_equivalent_units`, `compose`, `to_system`, `get_converter`, `get_physical_type`, arithmetic

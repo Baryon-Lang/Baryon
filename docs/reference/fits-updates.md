@@ -108,7 +108,7 @@ They keep the old file as safe (roadmap 4.2.19.17):
   a folder where the program may make no file, or is another user's file in a shared folder such as
   `/tmp`. A failure can then leave half a file.
 
-## Not built yet
+## Coming
 
 The modes `"append"` and `"ostream"`, and the arguments `save_backup=` and `output_verify=`.
 `memmap=` is accepted and changes nothing.

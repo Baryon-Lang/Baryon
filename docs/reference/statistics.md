@@ -273,7 +273,7 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
     return corrcoef(x, y)[0, 1]
 ```
 
-## Not built yet
+## Coming
 
 The first version takes rank-1 `f64` arrays. NumPy's `axis=` argument, several quantiles in
 one call, its other quantile methods, and arrays of other element types are not built: they need

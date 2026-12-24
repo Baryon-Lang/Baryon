@@ -515,9 +515,9 @@ lines of points.
 | `SimplexLSQFitter()(model, x, y, maxiter=..., acc=...)` | The same | `fmin`'s other keywords, `ftol`, `maxfun` and `verblevel`, are not taken; every parameter fixed is a `ValueError` |
 | `FittingWithOutlierRemoval(fitter, sigma_clip, niter=3, sigma=3.0)` | `FittingWithOutlierRemoval(fitter, SigmaClip(sigma=3.0), niter=3)` | The clipper with its settings, which AstroPy takes too, not a function and its keywords; the fitter's own keywords but `weights` are not passed on ([dropping outliers](#dropping-outliers)) |
 | `DogBoxLSQFitter()`, `LMLSQFitter()` | The same | A Gaussian's `stddev` starts with a bound, so `LMLSQFitter` warns for it, as in AstroPy |
-| `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Not yet | [Every name](astropy-coverage.md#astropymodeling) |
+| `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Coming | [Every name](astropy-coverage.md#astropymodeling) |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
-| Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |
+| Parameters and data with units | Coming | Units on parameters follow roadmap 4.2.3 |
 | `TRFLSQFitter` and `DogBoxLSQFitter` on data far from 1, such as fluxes near 1e-17 | Fitted in a unit of their own | AstroPy gives back the start ([very small data](#very-small-and-very-large-data)) |
 | `IndexError` from `TRFLSQFitter` on no data | `ValueError`, with the same message | The fitters raise no `IndexError`; every bad input is a `ValueError` |
 | `TypeError` from `LevMarLSQFitter` on fewer points than free parameters | `ValueError`, with `SciPy`'s message | Baryon has no `TypeError` |

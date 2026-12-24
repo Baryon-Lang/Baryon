@@ -489,7 +489,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
 | `AperturePhotometry(data, [a1, a2])` | The same; a list of different shapes is declared `list[AnyPixelAperture]` | None: the same shape of result, to the bit |
 | `AperturePhotometry(..., n_threads=4)` | Nothing to pass | Every core is used, with the same bits |
-| `decode_aperture_flags(flags, return_bit_values=True)` | Not yet built | Test the bits with `&` |
+| `decode_aperture_flags(flags, return_bit_values=True)` | Coming | Test the bits with `&` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
@@ -563,6 +563,6 @@ coordinate system, by every form of `AperturePhotometry` and `ApertureStats` and
 and of apertures and models whose angle has a unit, print the ten digits Photutils prints
 (`tests/fixtures/nddata_photometry/`).
 
-## Not built yet
+## Coming
 
 - `aperture_photometry` with a list of apertures, whose columns are named when the program runs.

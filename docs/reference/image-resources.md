@@ -101,7 +101,7 @@ GIH files that come with GIMP 2.10. All its GBR files are read.
 | A gradient with a piece, or a brush with a choice, that is not built | `ValueError`, which says so |
 | A `foreground` or `background` that is no colour | `ValueError` |
 
-## Not built yet
+## Coming
 
 Saving. Two kinds of brush files are left out. VBR has only the settings of a round brush, in units
 that its description does not state: make a [`Brush`](image-brushes.md) instead. ABR is Photoshop's,
