@@ -66,6 +66,9 @@ AVX-512:
 | `inv`, 2000 × 2000 | 717 | 422 | 400 | 141 |
 | `cholesky`, 1000 × 1000 | 22 | 12 | 19 | 6.7 |
 | `cholesky`, 2000 × 2000 | 128 | 87 | 99 | 48 |
+| `qr`, 1000 × 1000 | 106 | 84 | 95 | 65 |
+| `eigh`, 1000 × 1000 | 777 | 206 | 527 | 97 |
+| `eigvalsh`, 1000 × 1000 | 153 | 93 | 150 | 44 |
 
 The results are as accurate as NumPy's. The residual of 1000 × 1000 systems, relative to the size of
 the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
@@ -76,7 +79,10 @@ the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
 | `inv` | 5.0 | 5.3 | 0.31 | 0.33 |
 | `cholesky` | 1.2 | 0.43 | 1.9 | 0.36 |
 
-`complex128` matrices, `qr`, `eigh`, `svd` and `eig` still run one column at a time.
+`qr` gathers the reflections of 32 columns into matrix products once there are more than 128 of
+them; up to there it applies each on its own. `eigvalsh` leaves out the eigenvectors, and `eigh`
+turns them on every core once there are more than 64, both with the bits of the plain loops.
+`complex128` matrices, `svd` and `eig` still run one column at a time.
 
 ## `linalg.solve`
 
@@ -248,13 +254,13 @@ def eigvalsh(a: Array[complex128, 2]) -> Raises[Array[f64, 1], LinAlgError]: ...
 
 `w, v = eigh(a)` gives the eigenvalues of a symmetric matrix in ascending order and, as the
 columns of `v`, their unit eigenvectors: `a @ v[:, i]` is `w[i] * v[:, i]`. `eigvalsh(a)` gives
-`w` alone. Both read only `a`'s lower triangle, as NumPy does, so a matrix that rounding made
+`w` alone. The two give the same `w`, bit for bit. Both read only `a`'s lower triangle, as NumPy does, so a matrix that rounding made
 slightly unsymmetric is still treated as symmetric. Use them for normal modes, the inertia
 tensor, a Hamiltonian, or a covariance matrix's principal axes.
 
 The algorithm reduces `a` to a tridiagonal matrix with Householder reflections, then finds its
 eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds,
-0.15 s for n = 400 on one core. An eigenvector's sign is not part of the answer, and it can
+0.05 s for n = 400 on one core. `eigvalsh` needs 4n³/3 of them, and a fifth of the time. An eigenvector's sign is not part of the answer, and it can
 differ from NumPy's. Raises `LinAlgError("Eigenvalues did not converge")` if the iteration does
 not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
 A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two first,
@@ -267,7 +273,8 @@ the same QL iteration finishes: about four times the work of a real `eigh`. An e
 phase, a complex number of size 1 it can be multiplied by, is not part of the answer, and it can
 differ from NumPy's. Only the lower triangle and the real parts of the diagonal are read.
 
-Differences from NumPy: no `UPLO="U"` argument; `eigvalsh` costs as much as `eigh`.
+Differences from NumPy: no `UPLO="U"` argument; of a complex matrix, `eigvalsh` costs as much as
+`eigh`.
 
 ## `linalg.svd` and `linalg.svdvals`
 
@@ -447,10 +454,12 @@ for those working on the library. A panic inside a function names the file it is
 | File | Holds |
 | --- | --- |
 | `linalg_common` | `LinAlgError`, and `epsilon`, the machine epsilon of a float type, which the iterations of `eigh` and `svd` stop at; `scaling_power` and `reflection_power`, the powers of two a matrix or a tiny column is divided by first |
-| `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
+| `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv` and `cholesky` |
+| `linalg_qr` | `qr`: Householder reflections, gathered into matrix products for a large matrix |
 | `linalg_blocks` | Factoring and triangular solving in halves, which `linalg_factor` calls for large matrices: `factor_columns`, `solve_lower`, `solve_upper` and `factor_symmetric` |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
-| `linalg_symmetric` | `eigh` and `eigvalsh`: Householder tridiagonalization and the implicit QL iteration, and their Hermitian `complex128` overloads |
+| `linalg_symmetric` | `eigh` and `eigvalsh`, and their Hermitian `complex128` overloads |
+| `linalg_tridiagonal` | The two steps of `eigh`: `tridiagonalize`, by Householder reflections, and `diagonalize`, the implicit QL iteration |
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
