@@ -43,9 +43,9 @@ def main() -> Raises[None, ValueError]:
 It prints:
 
 ```text
-on the trail: 153.5 and 100.2
+on the trail: 153.3 and 99.9
 values used there: 14 of 15
-noise: 4.02 in a frame, 1.03 in the stack
+noise: 4.05 in a frame, 1.07 in the stack
 ```
 
 The result has two fields:
@@ -84,7 +84,7 @@ def main() -> Raises[None, OSError | ValueError]:
 It prints:
 
 ```text
-99.99 from 12 frames
+100.00 from 12 frames
 ```
 
 - **`memory` is how many bytes of the frames are held at once,** 256 MiB unless given. The stack itself
@@ -184,7 +184,7 @@ It prints:
 
 ```text
 sky: 121.0
-on the trail: 123.9 and 121.2
+on the trail: 123.6 and 120.9
 ```
 
 - **Give the frames in the order they were taken,** evenly spaced: the line is over their numbers.
@@ -272,12 +272,12 @@ def main() -> Raises[None, ValueError]:
 It prints:
 
 ```text
-frame 0: scale 1.00, offset 0, weight 0.65
-frame 5: scale 1.00, offset -51, weight 0.83
-frame 6: scale 3.02, offset -383, weight 0.10
-frame 11: scale 3.01, offset -532, weight 0.10
-plain: a star's peak is 1084 times the noise
-levelled: a star's peak is 1201 times the noise
+frame 0: scale 1.00, offset 0, weight 0.73
+frame 5: scale 1.01, offset -51, weight 0.78
+frame 6: scale 3.05, offset -388, weight 0.11
+frame 11: scale 3.04, offset -537, weight 0.10
+plain: a star's peak is 1122 times the noise
+levelled: a star's peak is 1241 times the noise
 ```
 
 **`stars`** has the x and the y of some tens of bright stars, the same for all frames, since they are
