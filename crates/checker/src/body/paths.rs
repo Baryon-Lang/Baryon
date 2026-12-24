@@ -318,39 +318,18 @@ impl<'db> Body<'db> {
         Some(self.raises_os_error(node, result))
     }
 
-    /// Whether `function`, the callee of a call, is a member of `os.path`, such as
-    /// `os.path.getsize`.
-    pub(super) fn os_path_value(&self, function: NodeId) -> bool {
-        let module = (self.tree.kind(function) == SyntaxKind::Attribute)
-            .then(|| self.tree.child(function, Role::Value))
-            .flatten()
-            .filter(|&value| self.tree.kind(value) == SyntaxKind::Attribute)
-            .and_then(|value| self.tree.child(value, Role::Attribute));
-        module
-            .and_then(|name| self.lowerer.definition(name))
-            .is_some_and(|definition| {
-                matches!(
-                    definition,
-                    Definition::Standard { module: "os", member: Some(member) } if member == "path"
-                )
-            })
-    }
-
-    /// `os.path.member(arguments)`, where `function` is `os.path.member`: `getsize(path)` is
-    /// the size of a file in bytes, an `int`, and can fail with `OSError`. Any other member of
-    /// `os.path` is not built.
+    /// `os.path.member(arguments)` for a member the module's own file does not define:
+    /// `getsize(path)` is the size of a file in bytes, an `int`, and can fail with `OSError`. Any
+    /// other is not built.
     pub(super) fn os_path_call(
         &mut self,
         node: NodeId,
-        function: NodeId,
+        member: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let member = self.tree.child(function, Role::Attribute);
-        let member = member.map_or("", |member| self.tree.text(member, self.text));
         if member != "getsize" {
-            let member = format!("path.{member}");
             self.untyped(arguments);
-            return self.not_built(node, "os", &member);
+            return self.not_built(node, "os.path", member);
         }
         let (&[path], true) = (&arguments.positional[..], arguments.keywords.is_empty()) else {
             self.untyped(arguments);

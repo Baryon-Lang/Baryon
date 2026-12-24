@@ -519,6 +519,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "optimize_trust",
     "optimize_zeros",
     "os",
+    "os.path",
     "parquet_lz4",
     "parquet_snappy",
     "patches",

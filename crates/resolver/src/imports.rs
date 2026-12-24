@@ -269,7 +269,7 @@ impl<'a> Importer<'a> {
     /// What `member` of the standard module `module` is: the class or function the standard
     /// library's source file for the module defines (decision 0038), such as `os.ErrorKind`,
     /// or else a member the compiler builds in, such as `os.getenv`. `enum.Enum` is the
-    /// built-in `Enum`.
+    /// built-in `Enum`, and `os.path` the module of that name.
     pub(crate) fn standard_member(&self, module: &'static str, member: &str) -> Definition {
         self.standard_member_at(module, member, 0)
     }
@@ -281,6 +281,13 @@ impl<'a> Importer<'a> {
         // to every later stage (roadmap 1.7.52).
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
+        }
+        // `import os` brings `os.path` with it, as in Python (roadmap 1.7.92).
+        if (module, member) == ("os", "path") {
+            return Definition::Standard {
+                module: "os.path",
+                member: None,
+            };
         }
         self.library_at(module, member, depth)
             .unwrap_or_else(|| Definition::Standard {
