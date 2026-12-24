@@ -187,6 +187,11 @@ impl<'db> Body<'db> {
                         &TypeKind::OptionalArray(element) => {
                             Some(self.filling_note(argument, element))
                         }
+                        TypeKind::Primitive(Primitive::Complex(_)) if member == "exp" => Some(
+                            "with `z` complex, write `exp(z.real) * (cos(z.imag) + sin(z.imag) * \
+                             1j)`"
+                                .to_owned(),
+                        ),
                         _ => None,
                     };
                     return self.lowerer.error(
