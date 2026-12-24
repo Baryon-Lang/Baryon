@@ -231,8 +231,18 @@ impl<'db> Body<'db> {
         self.lowerer.error(node, &message, "not built", Some(built))
     }
 
-    /// `sys.exit()` or `sys.exit(status)`: the status, an `int`, defaults to 0. The call ends
-    /// the program, so its type is `None`.
+    /// Whether `value`, the whole of a statement, is a call of `sys.exit`: the program ends
+    /// there, so control never reaches the next statement, as after `return` (roadmap 1.7.135).
+    pub(super) fn ends_program(&self, value: NodeId) -> bool {
+        matches!(
+            self.typed.calls.get(&Key(value)),
+            Some(Call { callee: Callee::Builtin(name), .. }) if name == "sys.exit"
+        )
+    }
+
+    /// `sys.exit()`, `sys.exit(status)` or `sys.exit(message)`: the status, an `int`, defaults
+    /// to 0, and a `str` is written to standard error before the program ends with status 1, as
+    /// in Python. The call ends the program, so its type is `None`.
     fn exit(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         self.exit_in_loop(node);
         let int = Type::new(
@@ -245,12 +255,14 @@ impl<'db> Body<'db> {
                 node,
                 "`sys.exit` takes one status",
                 "wrong arguments",
-                Some("for example `sys.exit(2)`, an `int` from 0 to 255"),
+                Some("for example `sys.exit(2)`, an `int` from 0 to 255, or `sys.exit(\"no such file\")`"),
             );
         }
         for &status in &arguments.positional {
             let found = self.expression(status, Some(int));
-            self.expect(status, int, found, "an exit status is");
+            if !matches!(found.kind(self.db), TypeKind::Str) {
+                self.expect(status, int, found, "an exit status is");
+            }
         }
         Type::new(self.db, TypeKind::None)
     }

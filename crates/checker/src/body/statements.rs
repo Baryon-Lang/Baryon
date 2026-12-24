@@ -66,6 +66,7 @@ impl Body<'_> {
             SyntaxKind::ExpressionStatement => {
                 if let Some(value) = child(Role::Value) {
                     self.expression(value, None);
+                    return !self.ends_program(value);
                 }
             }
             SyntaxKind::Assign => self.assignment(statement),

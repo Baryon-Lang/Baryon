@@ -429,3 +429,13 @@ Python's names, built from what this record already decides (roadmap 1.7.132):
   asked with `check_returncode`. Each raises `CalledProcessError`, an error of its own beside
   `OSError`, so the type says which can happen. `check=True` stays an error that names them: it would
   change the type of `subprocess.run` by the value of an argument.
+
+## Amendment, 2026-12-24: `sys.exit` ends its path, and takes a message
+
+- A statement that is a call of `sys.exit` ends its path as `return` does, since the program is
+  over there (part 5). A branch, a handler or a function that ends in it needs no value after it,
+  and what the other paths know holds after it: `if value is None: sys.exit(1)` leaves a value that
+  is not `None`. This only accepts more programs; type checkers for Python read `sys.exit`, which
+  returns `NoReturn`, the same way.
+- `sys.exit(message)` with a `str` writes the message to standard error as a line and ends with
+  status 1, as Python's does. Everyday scripts end this way, and the status was the only type taken.

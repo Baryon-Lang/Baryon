@@ -47,6 +47,11 @@ sequence, so reading the arguments never fails.
 open, and everything written to a [file](#text-files) still open, then ends the program at once. Other statuses already have a meaning: 1 is an error that
 reached the end of `main`, and 101 is a [panic](errors.md#panics).
 
+- `sys.exit(message)`, with a `str`, writes the message to standard error as a line and ends with
+  status 1, as in Python: `sys.exit(f"no such file: {path}")`.
+- It ends its path as `return` does. After `if value is None: sys.exit(1)` the value is not `None`,
+  after `except OSError: sys.exit("cannot read it")` the names the `try` body gave are there, and a
+  function whose last statement it is needs no `return` after it.
 - A status outside 0 to 255 panics: `` `sys.exit` status 256 is outside 0 to 255 ``.
 - `sys.exit` cannot run inside a `prange` loop, where other iterations may be writing the files
   it would write out. Written in the body it is a compile error; reached through a call it
