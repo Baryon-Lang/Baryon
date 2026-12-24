@@ -491,6 +491,7 @@ mod temporaries;
 mod tess_search;
 mod testing;
 mod text;
+mod text_accessor;
 mod text_arrays;
 mod text_columns;
 mod text_constants;

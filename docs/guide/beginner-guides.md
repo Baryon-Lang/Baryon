@@ -211,7 +211,7 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `df.agg(lambda x: np.mean(x) * 5.6)` | `df["A"].mean() * 5.6` | One column at a time |
 | `df.transform(lambda x: x * 101.2)` | `df["A"] * 101.2` | One column at a time |
 | `s.value_counts()` | `counted.value_counts("n")` | A method of the frame, given the column's name |
-| `s.str.lower()` | `Array([word.lower() for word in words])` | |
+| `s.str.lower()` | `words.str.lower()` | |
 
 ### Joining and grouping
 

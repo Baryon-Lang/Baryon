@@ -920,6 +920,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `append`, `update` and every `writeto(..., overwrite=True)` left half a file when the disk filled
   up or the program was killed. `fits.setval` in a file of 256 MB now takes 0.5 ms, from 250
   ([reference](docs/reference/fits-updates.md#the-calls-that-write-in-one-step), roadmap 4.2.19.17).
+- **`names.str.lower()`** and pandas's other names for work on a whole column of text: `upper`,
+  `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
+  values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too
+  ([Work on every element](docs/reference/text-arrays.md#work-on-every-element), roadmap 3.13.39).
 
 ### Changed
 

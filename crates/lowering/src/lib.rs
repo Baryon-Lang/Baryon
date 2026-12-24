@@ -452,6 +452,7 @@ mod tests;
 mod text;
 mod text_arrays;
 mod text_choices;
+mod text_columns;
 mod text_methods;
 mod text_searches;
 mod text_stores;

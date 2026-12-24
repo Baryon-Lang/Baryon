@@ -686,6 +686,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "subprocess",
     "sun_files",
     "text_lines",
+    "text_columns",
     "text_repeats",
     "tga_read",
     "tga_write",
