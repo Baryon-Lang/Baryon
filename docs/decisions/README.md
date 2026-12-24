@@ -137,6 +137,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0103. The maths functions of GPU loops are one library file, written in Baryon](0103-maths-functions-for-gpu-loops.md) | Accepted |
 | [0105. A program that builds with 1.0.0 keeps building through every 1.x release](0105-what-1-0-0-promises.md) | Accepted |
 | [0108. A class's `__str__` and `__repr__` say how `print` writes it](0108-a-class-writes-itself.md) | Accepted |
+| [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
 | [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |
 | [0106. Baryon draws its buttons, menus and fields itself](0106-baryon-draws-its-controls.md) | Accepted |
 | [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |

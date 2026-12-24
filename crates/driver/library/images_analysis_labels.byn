@@ -1,0 +1,302 @@
+"""Labelled objects for the `images.analysis` module (roadmap 4.8.43): scikit-image 0.26.0's
+`label`, `clear_border`, `remove_small_objects`, `remove_small_holes`, `watershed`,
+`expand_labels` and `find_boundaries`.
+
+A labelled picture holds 0 for the ground and a number from 1 for each object. The watershed is
+the one `photutils.segmentation` parts touching stars with.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import flat
+from images_analysis_morphology import dilation, erosion
+from ndimage_distance import nearest_background
+from ndimage_label import connected_groups
+from photutils_watershed import watershed as flood
+
+
+def _neighbours(connectivity: int) -> Raises[Array[bool, 2], ValueError]:
+    """Which of the eight pixels about one touch it: the four along its edges for a
+    `connectivity` of 1, all eight for 2. Raises `ValueError` for another."""
+    if connectivity != 1 and connectivity != 2:
+        raise ValueError(f"Connectivity value must be 1 or 2, not {connectivity}")
+    touching: Array[bool, 2] = Array.zeros((3, 3)) == 0.0
+    if connectivity == 1:
+        for k in range(4):
+            touching[2 * (k // 2), 2 * (k % 2)] = False
+    return touching
+
+
+def label(
+    image: Array[bool, 2], connectivity: int = 2,
+) -> Raises[Array[int, 2], ValueError]:
+    """The objects of a mask, numbered from 1 in the order their first pixels come row by row;
+    the ground is 0. Pixels touch along an edge or at a corner, or with a `connectivity` of 1 along
+    an edge only. `labels.max()` is how many there are. (`ndimage.label` is SciPy's, which gives
+    the count too and does not join pixels at corners unless told to.)"""
+    labels, _ = connected_groups(image, _neighbours(connectivity))
+    return labels
+
+
+def label(
+    image: Array[int, 2], connectivity: int = 2,
+) -> Raises[Array[int, 2], ValueError]:
+    """The connected groups of equal numbers in `image`, numbered from 1; pixels of 0 are the
+    ground. Two passes over the picture, and one number held for each pixel."""
+    touching = _neighbours(connectivity)
+    rows = image.shape[0]
+    columns = image.shape[1]
+    parent = Array.arange(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            if image[i, j] == 0:
+                continue
+            here = i * columns + j
+            for k in range(4):
+                # The left neighbour, then the three above.
+                row = i if k == 0 else i - 1
+                column = j - 1 if k == 0 else j + k - 2
+                if row < 0 or column < 0 or column >= columns:
+                    continue
+                if not touching[row - i + 1, column - j + 1]:
+                    continue
+                if image[row, column] == image[i, j]:
+                    _join(parent, here, row * columns + column)
+    labels: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    count = 0
+    for i in range(rows):
+        for j in range(columns):
+            if image[i, j] == 0:
+                continue
+            first = _first(parent, i * columns + j)
+            if first == i * columns + j:
+                count += 1
+                labels[i, j] = count
+            else:
+                labels[i, j] = labels[first // columns, first % columns]
+    return labels
+
+
+def _join(parent: InOut[Array[int, 1]], a: int, b: int):
+    """Makes the groups of pixels `a` and `b` one, led by the earlier of their first pixels."""
+    x = _first(parent, a)
+    y = _first(parent, b)
+    if x < y:
+        parent[y] = x
+    else:
+        parent[x] = y
+
+
+def _first(parent: InOut[Array[int, 1]], pixel: int) -> int:
+    """The first pixel of the group `pixel` is in. Halves the path it follows."""
+    at = pixel
+    while parent[at] != at:
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    return at
+
+
+def _at_the_border(
+    groups: Array[int, 2], buffer_size: int, mask: Array[bool, 2] | None,
+) -> Raises[Array[bool, 1], ValueError]:
+    """For each group's number, whether it has a pixel within `buffer_size` of the picture's
+    edge, or outside `mask` when there is one."""
+    rows = groups.shape[0]
+    columns = groups.shape[1]
+    if mask is None and (buffer_size >= rows or buffer_size >= columns):
+        raise ValueError("buffer size may not be greater than labels size")
+    if mask is not None and (mask.shape[0] != rows or mask.shape[1] != columns):
+        raise ValueError("labels and mask should have the same shape")
+    touches: Array[bool, 1] = Array.zeros(groups.max() + 1) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            outside = min(i, rows - 1 - i) <= buffer_size or min(j, columns - 1 - j) <= buffer_size
+            if mask is not None:
+                outside = not mask[i, j]
+            if outside:
+                touches[groups[i, j]] = True
+    return touches
+
+
+def clear_border(
+    labels: Array[int, 2], buffer_size: int = 0, bgval: int = 0,
+    mask: Array[bool, 2] | None = None,
+) -> Raises[Array[int, 2], ValueError]:
+    """`labels` without the objects that touch the picture's edge, or come within `buffer_size`
+    pixels of it, or with a `mask` lie partly outside it; they become `bgval`. Raises `ValueError`
+    for a buffer as large as the picture and a mask of another shape."""
+    if labels.shape[0] == 0 or labels.shape[1] == 0:
+        return labels.copy()
+    return _cleared(labels, label(labels), buffer_size, bgval, mask)
+
+
+def _cleared(
+    labels: Array[int, 2], groups: Array[int, 2], buffer_size: int, bgval: int,
+    mask: Array[bool, 2] | None,
+) -> Raises[Array[int, 2], ValueError]:
+    """`labels` with `bgval` in those of its connected `groups` that touch the edge."""
+    touches = _at_the_border(groups, buffer_size, mask)
+    result = labels.copy()
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            if touches[groups[i, j]] and (groups[i, j] != 0 or bgval != 0):
+                result[i, j] = bgval
+    return result
+
+
+def clear_border(
+    labels: Array[bool, 2], buffer_size: int = 0, bgval: bool = False,
+    mask: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], ValueError]:
+    """A mask without the objects that touch the picture's edge."""
+    if labels.shape[0] == 0 or labels.shape[1] == 0:
+        return labels.copy()
+    return _cleared(labels.astype(int), label(labels), buffer_size, 1 if bgval else 0, mask) != 0
+
+
+def _sizes(labels: Array[int, 2]) -> Raises[Array[int, 1], ValueError]:
+    """How many pixels have each number from 0 to the largest. Raises `ValueError`
+    for a number below 0."""
+    largest = 0
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            if labels[i, j] < 0:
+                raise ValueError(
+                    "Negative value labels are not supported. Number the objects with `label`."
+                )
+            largest = max(largest, labels[i, j])
+    sizes: Array[int, 1] = Array.zeros(largest + 1, dtype=int)
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            sizes[labels[i, j]] += 1
+    return sizes
+
+
+def remove_small_objects(
+    ar: Array[int, 2], max_size: int = 64, connectivity: int = 1,
+) -> Raises[Array[int, 2], ValueError]:
+    """`ar` without the objects of `max_size` pixels or fewer, an object being every pixel with
+    its number; `connectivity` plays no part. Raises `ValueError` for a number below 0. The
+    numbers left are not changed."""
+    if max_size <= 0:
+        return ar.copy()
+    sizes = _sizes(ar)
+    result = ar.copy()
+    for i in range(ar.shape[0]):
+        for j in range(ar.shape[1]):
+            if sizes[ar[i, j]] <= max_size:
+                result[i, j] = 0
+    return result
+
+
+def remove_small_objects(
+    ar: Array[bool, 2], max_size: int = 64, connectivity: int = 1,
+) -> Raises[Array[bool, 2], ValueError]:
+    """A mask without the objects of `max_size` pixels or fewer. Pixels touch along an edge, or
+    with a `connectivity` of 2 at a corner too."""
+    return remove_small_objects(label(ar, connectivity), max_size) != 0
+
+
+def remove_small_holes(
+    ar: Array[bool, 2], max_size: int = 64, connectivity: int = 1,
+) -> Raises[Array[bool, 2], ValueError]:
+    """A mask with its holes of `max_size` pixels or fewer filled, a hole being a group of False
+    pixels, those at the picture's edge too."""
+    return remove_small_objects(ar == False, max_size, connectivity) == False
+
+
+def watershed(
+    image: Array[f64, 2], markers: Array[int, 2], connectivity: int = 1,
+    mask: Array[bool, 2] | None = None,
+) -> Raises[Array[int, 2], ValueError]:
+    """Parts a picture into the basins around `markers`: water rises from each marker, the numbers
+    of `markers` that are not 0, through the darkest pixels first, and every pixel gets the number
+    of the water that reaches it first. `watershed(sobel(photo), markers)` cuts along the edges of
+    things, and `watershed(-distance, markers, mask=things)` parts round things that touch. Only
+    pixels where `mask` is True are flooded; the rest stay 0. Raises `ValueError` for shapes that
+    differ. Cost: each pixel goes through a heap once."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    if markers.shape[0] != rows or markers.shape[1] != columns:
+        raise ValueError(
+            f"`markers` (shape {markers.shape}) must have same shape as `image` "
+            f"(shape {image.shape})"
+        )
+    touching = _neighbours(connectivity)
+    wet: Array[bool, 1] = Array.zeros(rows * columns) == 0.0
+    basins: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            basins[i * columns + j] = markers[i, j]
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise ValueError(
+                f"`mask` (shape {mask.shape}) must have same shape as `image` "
+                f"(shape {image.shape})"
+            )
+        for i in range(rows):
+            for j in range(columns):
+                if not mask[i, j]:
+                    wet[i * columns + j] = False
+                    basins[i * columns + j] = 0
+    flood(flat(image), wet, basins, rows, columns, touching[0, 0])
+    result: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in prange(rows):
+        for j in range(columns):
+            result[i, j] = basins[i * columns + j]
+    return result
+
+
+def watershed(
+    image: Array[u8, 2], markers: Array[int, 2], connectivity: int = 1,
+    mask: Array[bool, 2] | None = None,
+) -> Raises[Array[int, 2], ValueError]:
+    """The basins of a picture of bytes."""
+    return watershed(image.astype(f64), markers, connectivity, mask)
+
+
+def expand_labels(
+    label_image: Array[int, 2], distance: f64 = 1.0,
+) -> Raises[Array[int, 2], ValueError]:
+    """`label_image` with each object grown by up to `distance` pixels into the ground, without
+    growing over another: a pixel of the ground takes the number of the nearest object. Between two
+    equally near ones the choice is not fixed by scikit-image either, and may differ from its."""
+    rows, columns, apart = nearest_background(label_image == 0)
+    result = label_image.copy()
+    for i in prange(label_image.shape[0]):
+        for j in range(rows.shape[1]):
+            if apart[i, j] <= distance and rows[i, j] >= 0:
+                result[i, j] = label_image[rows[i, j], columns[i, j]]
+    return result
+
+
+def find_boundaries(
+    label_img: Array[int, 2], connectivity: int = 1, mode: str = "thick", background: int = 0,
+) -> Raises[Array[bool, 2], ValueError | RuntimeError]:
+    """The pixels where one object meets another or the ground: with `mode` `"thick"` on both
+    sides of the line, with `"inner"` those inside objects, with `"outer"` those of the ground
+    around objects and those where two objects touch. Raises `ValueError` for another mode."""
+    if mode != "thick" and mode != "inner" and mode != "outer":
+        raise ValueError(f"mode must be 'thick', 'inner' or 'outer', not {mode!r}")
+    numbers = label_img.astype(f64)
+    touching = _neighbours(connectivity)
+    lines: Array[bool, 2] = dilation(numbers, touching) != erosion(numbers, touching)
+    if mode == "thick":
+        return lines
+    ground: Array[bool, 2] = label_img == background
+    if mode == "inner":
+        for i in range(ground.shape[0]):
+            for j in range(ground.shape[1]):
+                lines[i, j] = lines[i, j] and not ground[i, j]
+        return lines
+    around = _neighbours(2)
+    raised = numbers.copy()
+    raised[ground] = 9.0e18
+    largest = dilation(numbers, around)
+    smallest = erosion(raised, around)
+    for i in range(ground.shape[0]):
+        for j in range(ground.shape[1]):
+            lines[i, j] = lines[i, j] and (ground[i, j] or largest[i, j] != smallest[i, j])
+    return lines

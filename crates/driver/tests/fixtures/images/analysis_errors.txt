@@ -1,0 +1,31 @@
+0 the image has no pixels
+1 autodetected range of the image is not finite
+2 the image holds NaN or infinity
+3 the tolerance must be 0 or more
+4 block_size must be odd! Given block_size 4 is even or below 1.
+5 the image has no pixels
+6 `bins` must be positive, when an integer
+7 Too many bins for data range. Cannot create 9223372036854775807 finite-sized bins.
+8 the intensity levels must be finite
+9 the intensity levels must be finite
+10 Gamma should be a non-negative real number.
+11 gamma and gain must be numbers
+12 Image Correction methods work correctly only on images with non-negative values. Use rescale_intensity first.
+13 the gain takes a level outside 0 to 255
+14 Images of type float must be between -1 and 1.
+15 low_threshold should be lower then high_threshold
+16 Quantile thresholds must be between 0 and 1.
+17 the radius must be 0 or more, not -1
+18 Connectivity value must be 1 or 2, not 3
+19 buffer size may not be greater than labels size
+20 Negative value labels are not supported. Number the objects with `label`.
+21 `markers` (shape (6, 7)) must have same shape as `image` (shape (0, 5))
+22 the image has no pixels
+23 Input array must be at least 2x2.
+24 Parameters "fully_connected" must be either "high" or "low".
+25 Label and intensity image shapes must match, except for channel (last) axis.
+26 mode must be 'thick', 'inner' or 'outer', not 'subpixel'
+(0, 5) 0 0
+1.0 1.0 (0, 2)
+5 0
+nan 0.0 1.0
