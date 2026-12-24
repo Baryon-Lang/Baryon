@@ -117,8 +117,8 @@ def _fitted(
             f"{len(world_coords)} positions"
         )
     _check_pixels(xp, yp)
-    lon = many_longitudes(world_coords.position).degree
-    lat = many_latitudes(world_coords.position).degree
+    lon = many_longitudes(world_coords._position).degree
+    lat = many_latitudes(world_coords._position).degree
     fitted = start
     fitted.wcs.cdelt = Array([1.0, 1.0])
     if not fitted.wcs.has_cd():

@@ -13,8 +13,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
-from astrobaryon_frames_dated import Site
-from coordinates_dated import DatedFrame, altaz_frame, cirs_frame, gcrs_frame
+from coordinates_dated import DatedFrame, altaz_frame, cirs_frame, earth_location, gcrs_frame
 from coordinates_dated_rows import Rows, first_time, gcrs_rows, table_rows
 from coordinates_earth import EarthLocation
 from coordinates_frames import CIRS_FRAME, ITRS_FRAME
@@ -27,24 +26,24 @@ class GCRS[V](Struct, Copy):
     deflection and aberration included, on the ICRS axes."""
 
     obstime: Time[V]  # the time of observation, or one per position
-    rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
-    frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
 
     def __init__(self: GCRS[f64], obstime: Time[f64]) -> Raises[None, ValueError]:
         """The frame at `obstime`: `GCRS(obstime=Time("2025-03-01 03:00:00"))`. It needs no
         Earth orientation table. Raises `ValueError` when the settings file names a JPL
         ephemeris that cannot be read or does not cover `obstime`."""
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.frame = gcrs_frame(obstime)
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = gcrs_frame(obstime)
 
     def __init__(
         self: GCRS[Array[f64, 1]], obstime: Time[Array[f64, 1]],
     ) -> Raises[None, ValueError]:
         """The frame at each of `obstime`'s times, one per position of a `SkyCoord` holding as
         many: `GCRS(obstime=times)`. Raises `ValueError` for no times."""
-        self.frame = gcrs_frame(first_time(obstime))
-        self.rows = gcrs_rows(obstime)
+        self._frame = gcrs_frame(first_time(obstime))
+        self._rows = gcrs_rows(obstime)
         self.obstime = obstime.copy()
 
     @property
@@ -63,8 +62,8 @@ class CIRS[V](Struct, Copy):
     `obstime`, seen from the Earth's centre."""
 
     obstime: Time[V]  # the time of observation, or one per position
-    rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
-    frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
 
     def __init__(
         self: CIRS[f64], obstime: Time[f64],
@@ -72,16 +71,16 @@ class CIRS[V](Struct, Copy):
         """The frame at `obstime`, reading the default Earth orientation table: `CIRS(obstime=
         Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.frame = cirs_frame(obstime, earth_orientation_table(), CIRS_FRAME)
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = cirs_frame(obstime, earth_orientation_table(), CIRS_FRAME)
 
     def __init__(
         self: CIRS[f64], obstime: Time[f64], table: IERS_A,
     ) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.frame = cirs_frame(obstime, table, CIRS_FRAME)
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = cirs_frame(obstime, table, CIRS_FRAME)
 
     def __init__(
         self: CIRS[Array[f64, 1]], obstime: Time[Array[f64, 1]],
@@ -90,8 +89,8 @@ class CIRS[V](Struct, Copy):
         many, reading the default Earth orientation table once. Raises as one time's does,
         and `ValueError` for no times."""
         table = earth_orientation_table()
-        self.frame = cirs_frame(first_time(obstime), table, CIRS_FRAME)
-        self.rows = table_rows(obstime, table)
+        self._frame = cirs_frame(first_time(obstime), table, CIRS_FRAME)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
 
     def __init__(
@@ -99,8 +98,8 @@ class CIRS[V](Struct, Copy):
     ) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at each of `obstime`'s times, with UT1 − UTC and polar motion from
         `table`, read once here for every time."""
-        self.frame = cirs_frame(first_time(obstime), table, CIRS_FRAME)
-        self.rows = table_rows(obstime, table)
+        self._frame = cirs_frame(first_time(obstime), table, CIRS_FRAME)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
 
     @property
@@ -110,7 +109,7 @@ class CIRS[V](Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("CIRS", [f"obstime={self.obstime}", place_text(self.frame.place)])
+        return frame_alone("CIRS", [f"obstime={self.obstime}", place_text(self._frame.place)])
 
 
 @default_types(f64)
@@ -119,8 +118,8 @@ class ITRS[V](Struct, Copy):
     turning Earth at `obstime`, a position held as its x, y and z."""
 
     obstime: Time[V]  # the time of observation, or one per position
-    rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
-    frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
 
     def __init__(
         self: ITRS[f64], obstime: Time[f64],
@@ -128,16 +127,16 @@ class ITRS[V](Struct, Copy):
         """The frame at `obstime`, reading the default Earth orientation table: `ITRS(obstime=
         Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.frame = cirs_frame(obstime, earth_orientation_table(), ITRS_FRAME)
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = cirs_frame(obstime, earth_orientation_table(), ITRS_FRAME)
 
     def __init__(
         self: ITRS[f64], obstime: Time[f64], table: IERS_A,
     ) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.frame = cirs_frame(obstime, table, ITRS_FRAME)
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = cirs_frame(obstime, table, ITRS_FRAME)
 
     def __init__(
         self: ITRS[Array[f64, 1]], obstime: Time[Array[f64, 1]],
@@ -146,8 +145,8 @@ class ITRS[V](Struct, Copy):
         many, reading the default Earth orientation table once. Raises as one time's does,
         and `ValueError` for no times."""
         table = earth_orientation_table()
-        self.frame = cirs_frame(first_time(obstime), table, ITRS_FRAME)
-        self.rows = table_rows(obstime, table)
+        self._frame = cirs_frame(first_time(obstime), table, ITRS_FRAME)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
 
     def __init__(
@@ -155,8 +154,8 @@ class ITRS[V](Struct, Copy):
     ) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at each of `obstime`'s times, with UT1 − UTC and polar motion from
         `table`, read once here for every time."""
-        self.frame = cirs_frame(first_time(obstime), table, ITRS_FRAME)
-        self.rows = table_rows(obstime, table)
+        self._frame = cirs_frame(first_time(obstime), table, ITRS_FRAME)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
 
     @property
@@ -166,7 +165,7 @@ class ITRS[V](Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("ITRS", [f"obstime={self.obstime}", place_text(self.frame.place)])
+        return frame_alone("ITRS", [f"obstime={self.obstime}", place_text(self._frame.place)])
 
 
 @default_types(f64)
@@ -179,9 +178,8 @@ class AltAz[V](Struct, Copy):
     AstroPy's `transform_to` merges a frame's attributes with the coordinate's."""
 
     obstime: Time[V]  # the time of observation, or one per position
-    rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
-    location: Site  # the observer's place, geocentric and geodetic
-    frame: DatedFrame  # what a transform needs, made once, the air included; the first time's
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once, the air included; the first time's
 
     def __init__(
         self: AltAz[f64],
@@ -204,11 +202,10 @@ class AltAz[V](Struct, Copy):
         `ValueError` when the table named in the settings file cannot be read, and
         `ValueError` for a place ERFA cannot read back.
         """
-        self.frame = altaz_frame(obstime, location, earth_orientation_table(), pressure,
+        self._frame = altaz_frame(obstime, location, earth_orientation_table(), pressure,
                                  temperature, relative_humidity, obswl)
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.location = self.frame.place
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
 
     def __init__(
         self: AltAz[f64],
@@ -225,11 +222,10 @@ class AltAz[V](Struct, Copy):
         `AltAz(obstime=t, location=site, table=table)`, as `Time.to_scale` takes one (card
         168). Raises `IERSRangeError` for a time outside `table` and `ValueError` for a place
         ERFA cannot read back."""
-        self.frame = altaz_frame(obstime, location, table, pressure, temperature,
+        self._frame = altaz_frame(obstime, location, table, pressure, temperature,
                                  relative_humidity, obswl)
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.location = self.frame.place
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
 
     def __init__(
         self: AltAz[Array[f64, 1]],
@@ -245,11 +241,10 @@ class AltAz[V](Struct, Copy):
         `SkyCoord` holding as many: `AltAz(obstime=times, location=site, table=table)`, with
         UT1 − UTC and polar motion from `table`, read once here for every time. Raises as one
         time's does, and `ValueError` for no times."""
-        self.frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
+        self._frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
                                  relative_humidity, obswl)
-        self.rows = table_rows(obstime, table)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
-        self.location = self.frame.place
 
     def __init__(
         self: AltAz[Array[f64, 1]],
@@ -263,31 +258,35 @@ class AltAz[V](Struct, Copy):
         """The frame at each of `obstime`'s times, reading the default Earth orientation table
         once."""
         table = earth_orientation_table()
-        self.frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
+        self._frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
                                  relative_humidity, obswl)
-        self.rows = table_rows(obstime, table)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
-        self.location = self.frame.place
+
+    @property
+    def location(self) -> EarthLocation:
+        """The observer's place, AstroPy's `location`."""
+        return earth_location(self._frame.place)
 
     @property
     def pressure(self) -> Quantity[u.hPa]:
         """The air's pressure, AstroPy's `pressure`."""
-        return self.frame.air.pressure * u.hPa
+        return self._frame.air.pressure * u.hPa
 
     @property
     def temperature(self) -> Quantity[u.deg_C]:
         """The air's temperature, AstroPy's `temperature`."""
-        return self.frame.air.temperature * u.deg_C
+        return self._frame.air.temperature * u.deg_C
 
     @property
     def relative_humidity(self) -> f64:
         """The air's relative humidity, from 0 to 1."""
-        return self.frame.air.humidity
+        return self._frame.air.humidity
 
     @property
     def obswl(self) -> Quantity[u.micron]:
         """The wavelength of the light, AstroPy's `obswl`."""
-        return self.frame.air.wavelength * u.micron
+        return self._frame.air.wavelength * u.micron
 
     @property
     def name(self) -> str:
@@ -297,5 +296,5 @@ class AltAz[V](Struct, Copy):
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
         return frame_alone("AltAz", [
-            f"obstime={self.obstime}", place_text(self.frame.place), air_text(self.frame.air),
+            f"obstime={self.obstime}", place_text(self._frame.place), air_text(self._frame.air),
         ])

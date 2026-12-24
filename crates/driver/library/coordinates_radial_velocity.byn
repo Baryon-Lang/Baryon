@@ -114,7 +114,7 @@ def observer_at(
 
 def _unit(c: SkyCoord[f64]) -> Vec3:
     """The unit vector toward `c`, in ICRS."""
-    lon, lat = held_radians(c.position)
+    lon, lat = held_radians(c._position)
     return s2c(lon, lat)
 
 
@@ -122,14 +122,14 @@ def target_at(star: SkyCoord[f64], obstime: Time[f64]) -> Raises[Target, ValueEr
     """`star`, in ICRS, as it is at `obstime`: moved there from its own `obstime` when it has one
     and a proper motion. Raises as `apply_space_motion` does."""
     moved = star
-    if has_rates(star.pm_lon_coslat, star.pm_lat) and star.obstime is not None:
+    if has_rates(star._pm_lon_coslat, star._pm_lat) and star.obstime is not None:
         moved = star.apply_space_motion(obstime)
-    distance = held_parsecs(moved.position, moved.position.distance) * METRES_PER_PARSEC
+    distance = held_parsecs(moved._position, moved._position.distance) * METRES_PER_PARSEC
     beta = Vec3.zeros()
-    if not is_direction(star.position):
-        motion = SkyMotion(_or_zero(star.pm_lon_coslat), _or_zero(star.pm_lat),
+    if not is_direction(star._position):
+        motion = SkyMotion(_or_zero(star._pm_lon_coslat), _or_zero(star._pm_lat),
                            _or_zero(star._radial_velocity_km_s))
-        beta = velocity_vector(star.position, motion) * (1000.0 / SPEED_OF_LIGHT)
+        beta = velocity_vector(star._position, motion) * (1000.0 / SPEED_OF_LIGHT)
     return Target(_unit(moved), distance, _unit(star), beta)
 
 
@@ -190,7 +190,7 @@ def timed(given: Time[f64] | None, own: Time[f64] | None) -> Raises[Time[f64], V
 def warn_of_motion(star: SkyCoord[f64], given: bool, heliocentric: bool) -> None:
     """Warns, as AstroPy does, of a star with a velocity but no time it is for, when a time of
     correction was `given`, and of one whose velocity needs a distance."""
-    speeds = has_rates(star.pm_lon_coslat, star.pm_lat) or not isnan(star._radial_velocity_km_s)
+    speeds = has_rates(star._pm_lon_coslat, star._pm_lat) or not isnan(star._radial_velocity_km_s)
     if not speeds:
         return
     if given and star.obstime is None:
@@ -201,7 +201,7 @@ def warn_of_motion(star: SkyCoord[f64], given: bool, heliocentric: bool) -> None
             + "If you wish to apply space motion of the SkyCoord to correct for this, the "
             + "`obstime` attribute of the SkyCoord must be set", AstropyUserWarning,
         )
-    if not heliocentric and is_direction(star.position):
+    if not heliocentric and is_direction(star._position):
         warnings.warn(
             "SkyCoord contains some velocity information, but not enough to calculate the full "
             + "space motion of the source, and so this has been ignored for the purposes of "
