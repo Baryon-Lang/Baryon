@@ -193,6 +193,7 @@ mod list;
 mod literal;
 mod math;
 mod module;
+mod optimized_parts;
 mod padding;
 mod pairwise;
 mod panic;
