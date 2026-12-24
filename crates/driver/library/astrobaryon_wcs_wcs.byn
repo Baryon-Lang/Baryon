@@ -12,6 +12,7 @@ from coordinates_sky import SkyCoord
 from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
+from astrobaryon_wcs_plate import has_plate, plate_sip
 from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
 from astrobaryon_wcs_prm import to_offsets, to_world
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
@@ -47,7 +48,7 @@ class WCS(Struct):
         `NAXIS2`. Raises `KeyError` for a card of the wrong type and `ValueError` for anything
         but two axes."""
         self.wcs = header_wcsprm(header)
-        self.sip = header_sip(header, self.wcs)
+        self.sip = plate_sip(header) if has_plate(header) else header_sip(header, self.wcs)
         named = self.wcs.ctype[0].endswith("-SIP") and self.wcs.ctype[1].endswith("-SIP")
         if self.sip is not None and named and has_scamp(self.wcs):
             # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
