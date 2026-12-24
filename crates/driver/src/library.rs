@@ -681,6 +681,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "pnm_write",
     "qoi_read",
     "qoi_write",
+    "radix_order",
     "random",
     "random_checks",
     "random_choice",
