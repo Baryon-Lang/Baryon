@@ -39,6 +39,27 @@ def main():
     assert_eq!(check_one(program), REFUSED);
 }
 
+/// With the types written in the call, what makes a value is still checked against them.
+#[test]
+fn written_types_are_checked_against_what_makes_a_value() {
+    let program = r#"
+from collections import defaultdict
+
+
+def main():
+    groups = defaultdict[str, list[int]](list)
+    groups["a"].append(1)
+    names = defaultdict[str, set[str]](list)
+"#;
+    let expected = r"error: `defaultdict(list)` makes a `list`, but the values here are `set[str]`
+ --> main.byn:7:40
+  |
+7 |     names = defaultdict[str, set[str]](list)
+  |                                        ^^^^ makes another type
+  = note: name what makes one, such as `defaultdict(lambda: [0, 0])`";
+    assert_eq!(check_one(program), expected);
+}
+
 /// What [`what_a_defaultdict_refuses_says_what_to_write`] reports.
 const REFUSED: &str = r#"error: `d` is a read-only parameter, so it cannot be changed
  --> main.byn:5:16

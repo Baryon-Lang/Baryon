@@ -151,6 +151,7 @@ error: expected `list[str]`, found `str`
   |
 5 |     print(df["name"].isin("one"), df["n"].isin(1, 2))
   |                           ^^^^^ `isin` looks for `list[str]`
+  = note: `list("one")` is the list of its characters, and `["one"]` a list of one text
 
 error: `isin` takes one list or array of values
  --> main.byn:5:35

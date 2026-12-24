@@ -103,9 +103,6 @@ impl<'db> Body<'db> {
         let Some((built, nominal)) = needed else {
             return factory.then(|| self.untyped_default_dict(node, arguments));
         };
-        if factory {
-            self.default_factory(nominal, arguments);
-        }
         let callee = self.show(built);
         Some(self.typed_constructor((node, &callee), (built, nominal), arguments))
     }
@@ -120,6 +117,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let (file, name) = (nominal.file, nominal.name);
+        if self.is_default_dict((file, name)) {
+            self.default_factory(nominal, arguments);
+        }
         if let Some(first) =
             crate::initializers::initializer(self.db, self.lowerer.package, nominal)
         {
