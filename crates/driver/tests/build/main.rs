@@ -275,6 +275,7 @@ mod library_wrong_results;
 mod light_curves;
 mod linalg;
 mod list_choosers;
+mod list_deletes;
 mod list_literals;
 mod list_methods;
 mod list_slices;

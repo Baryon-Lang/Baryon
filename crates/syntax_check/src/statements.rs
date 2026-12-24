@@ -250,12 +250,13 @@ impl Checker<'_> {
             return;
         }
         self.error(
-            "`del` is supported only on a dict entry",
+            "`del` removes only an entry of a dict or elements of a list",
             self.tree.span(id),
             "",
             &[
                 "a value is destroyed when its owner goes out of scope, so nothing else needs `del`",
-                "remove one dict entry with `del d[k]`",
+                "remove one dict entry with `del d[k]`, and list elements with `del xs[i]` or \
+                 `del xs[i:j]`",
             ],
         );
     }

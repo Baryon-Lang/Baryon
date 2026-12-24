@@ -353,6 +353,19 @@ impl Body<'_> {
                     }
                     return;
                 }
+                if kind == SyntaxKind::Delete
+                    && let Some(target) = self.tree.child(node, Role::Target)
+                    && let Some(receiver) = self.tree.child(target, Role::Value)
+                    && let Some(index) = self.tree.child(target, Role::Index)
+                    && parallel.writes.contains(&receiver)
+                    && !parallel.writes.contains(&target)
+                {
+                    // `del xs[i]` writes the list `xs` whole, where `xs[i]` alone would read as
+                    // this iteration's own element (the `deletes` module).
+                    self.collect(receiver, parallel, out);
+                    self.collect(index, parallel, out);
+                    return;
+                }
                 for child in self.tree.children(node).collect::<Vec<_>>() {
                     self.collect(child, parallel, out);
                 }

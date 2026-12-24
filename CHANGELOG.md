@@ -1702,6 +1702,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `list`, `sorted`, `min`, `max` and the `join` of a `str` take a generator,
   `", ".join(str(n) for n in ns)` ([Generators](docs/reference/built-in-functions.md#generators),
   roadmap 1.7.121.1).
+- `del xs[i]` and `del xs[i:j]` take elements out of a list
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
 
 ### Fixed
 
