@@ -234,9 +234,15 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
-            "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
-            | "shuffle" | "sample" | "rand" | "randn" | "normal" | "integers",
-        ) => Some(
+            "random" | "seed" | "uniform" | "randint" | "randrange" | "gauss" | "normalvariate"
+            | "choice" | "choices" | "shuffle" | "sample" | "expovariate" | "triangular"
+            | "getrandbits",
+        ) => Some(format!(
+            "every random number comes from a generator you make with its seed: \
+             `rng = random.Random(42)`, then `rng.{member}(...)` gives Python's numbers for that \
+             seed"
+        )),
+        ("random", "rand" | "randn" | "normal" | "integers") => Some(
             "every random number comes from a generator you make with its seed: \
              `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is \
              the next number from 0 up to 1"

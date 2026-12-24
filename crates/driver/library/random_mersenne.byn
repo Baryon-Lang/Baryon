@@ -1,0 +1,365 @@
+"""Internal file of `random` (decision 0062): `Random`, which draws what Python's `random.Random`
+draws for a seed (roadmap 1.7.124). A program cannot import this file.
+
+The bits come from the Mersenne Twister of Matsumoto and Nishimura (1998), MT19937, with Python's
+way of seeding it, and each method makes of them what CPython 3.13's `random.py` does.
+"""
+
+from math import cos, e, exp, isfinite, log, pi, sin, sqrt
+from random_seed import fresh
+
+_WORDS: Final[int] = 624  # the words of the state
+_AHEAD: Final[int] = 397  # how far ahead the word is that each new one is made with
+_WORD: Final[int] = 0xffffffff  # the 32 bits of a word
+_LOW: Final[int] = 0x7fffffff  # all of them but the highest
+_MIX: Final[int] = 0x9908b0df  # what an odd word is mixed with
+
+
+def _start(number: int) -> Array[int, 1]:
+    """The state that one word gives, from which `_state` begins."""
+    state = Array.zeros(_WORDS, int)
+    state[0] = number
+    for at in range(1, _WORDS):
+        state[at] = (1812433253 * (state[at - 1] ^ (state[at - 1] >> 30)) + at) & _WORD
+    return state
+
+
+def _key(seed: int) -> list[int]:
+    """The 32-bit words of `seed`, the lowest first, without its sign, which Python leaves out."""
+    size = u64(seed) if seed >= 0 else u64(-(seed + 1)) + 1
+    key = [int(size & u64(_WORD))]
+    if size >> 32 != 0:
+        key.append(int(size >> 32))
+    return key
+
+
+def _state(key: list[int]) -> Array[int, 1]:
+    """The state Python starts from for a seed of the words `key`."""
+    state = _start(19650218)
+    at = 1
+    place = 0
+    for _ in range(_WORDS):
+        before = state[at - 1] ^ (state[at - 1] >> 30)
+        state[at] = ((state[at] ^ (before * 1664525 & _WORD)) + key[place] + place) & _WORD
+        at += 1
+        place = (place + 1) % len(key)
+        if at == _WORDS:
+            state[0] = state[_WORDS - 1]
+            at = 1
+    for _ in range(_WORDS - 1):
+        before = state[at - 1] ^ (state[at - 1] >> 30)
+        state[at] = ((state[at] ^ (before * 1566083941 & _WORD)) - at) & _WORD
+        at += 1
+        if at == _WORDS:
+            state[0] = state[_WORDS - 1]
+            at = 1
+    state[0] = 0x80000000
+    return state
+
+
+def _mixed(high: int, low: int, ahead: int) -> int:
+    """A word of the next state: the highest bit of `high`, the rest of `low`, and `ahead`."""
+    joined = (high & ~_LOW) | (low & _LOW)
+    return ahead ^ (joined >> 1) ^ (_MIX if joined & 1 == 1 else 0)
+
+
+def _turn(words: InOut[Array[int, 1]]) -> None:
+    """Makes the next state of `words`."""
+    for at in range(_WORDS - _AHEAD):
+        words[at] = _mixed(words[at], words[at + 1], words[at + _AHEAD])
+    for at in range(_WORDS - _AHEAD, _WORDS - 1):
+        words[at] = _mixed(words[at], words[at + 1], words[at + _AHEAD - _WORDS])
+    words[_WORDS - 1] = _mixed(words[_WORDS - 1], words[0], words[_AHEAD - 1])
+
+
+def _apart(a: int, b: int) -> u64:
+    """How far apart `a` and `b` are, which an `int` may not hold."""
+    low, high = min(a, b), max(a, b)
+    if low >= 0 or high < 0:
+        return u64(high - low)
+    return u64(high) + u64(~low) + 1
+
+
+def _above(start: int, distance: u64) -> int:
+    """`start + distance`, which an `int` holds though it may not hold `distance`."""
+    half = int(distance >> 1)
+    return start + half + half + int(distance & 1)
+
+
+class Random(Struct):
+    """A source of random numbers that draws, for a whole-number seed, what Python's
+    `random.Random(seed)` draws. Each draw changes it, so it is a variable or an `InOut`
+    parameter, and it moves, never copies: two copies would draw the same numbers.
+
+    For arrays of numbers use `default_rng`, which fills one many times faster. Neither is for
+    passwords or keys: who sees enough numbers can work out the next."""
+
+    _words: Array[int, 1]  # the state, `_WORDS` numbers of 32 bits
+    _next: int  # the first of them not yet drawn, `_WORDS` when a new state is due
+    _spare: f64 | None  # the second number of the pair that `gauss` makes
+
+    def __init__(self, seed: int):
+        """The generator for `seed`. As in Python, `-seed` gives the same one."""
+        self._words = _state(_key(seed))
+        self._next = _WORDS
+        self._spare = None
+
+    def __init__(self):
+        """A generator with a seed from the operating system, so each run draws other numbers."""
+        self._words = _state([int(word) for word in fresh()])
+        self._next = _WORDS
+        self._spare = None
+
+    def seed(self: InOut[Self], a: int) -> None:
+        """Starts again, as `Random(a)`."""
+        self._words = _state(_key(a))
+        self._next = _WORDS
+        self._spare = None
+
+    def _word(self: InOut[Self]) -> int:
+        """32 random bits."""
+        if self._next == _WORDS:
+            _turn(self._words)
+            self._next = 0
+        y = self._words[self._next]
+        self._next += 1
+        y ^= y >> 11
+        y ^= (y << 7) & 0x9d2c5680
+        y ^= (y << 15) & 0xefc60000
+        return y ^ (y >> 18)
+
+    def random(self: InOut[Self]) -> f64:
+        """A number from 0 up to but not 1, a multiple of 2**-53."""
+        high = self._word() >> 5
+        low = self._word() >> 6
+        return f64(high * 67108864 + low) * (1.0 / 9007199254740992.0)
+
+    def getrandbits(self: InOut[Self], k: int) -> int:
+        """A whole number of `k` random bits, `k` from 0 to 63. Panics outside them."""
+        assert k >= 0 and k <= 63, "getrandbits takes 0 to 63 bits, as an int holds no more"
+        if k == 0:
+            return 0
+        if k <= 32:
+            return self._word() >> (32 - k)
+        low = self._word()
+        return low | (self._word() >> (64 - k)) << 32
+
+    def _below(self: InOut[Self], n: int) -> int:
+        """A whole number from 0 up to but not `n`, each as likely."""
+        return int(self._up_to(u64(n - 1)))
+
+    def _up_to(self: InOut[Self], last: u64) -> u64:
+        """A whole number from 0 to `last`, each as likely. It draws as many bits as the count of
+        those numbers has, as Python does, until they give one of them."""
+        if last == ~u64(0):
+            # Their count, 2**64, has 65 bits: those of two words and one of a third.
+            while True:
+                found = self._long_word()
+                if self._word() >> 31 == 0:
+                    return found
+        count = last + 1
+        bits = 0
+        while bits < 64 and count >> u64(bits) != 0:
+            bits += 1
+        while True:
+            found = self._long_word() if bits == 64 else u64(self.getrandbits(bits))
+            if found <= last:
+                return found
+
+    def _long_word(self: InOut[Self]) -> u64:
+        """64 random bits."""
+        low = u64(self._word())
+        return low | u64(self._word()) << 32
+
+    def randrange(self: InOut[Self], stop: int) -> int:
+        """One of `range(stop)`. Panics when that is empty."""
+        assert stop > 0, "empty range for randrange()"
+        return self._below(stop)
+
+    def randrange(self: InOut[Self], start: int, stop: int, step: int = 1) -> int:
+        """One of `range(start, stop, step)`. Panics when that is empty."""
+        assert step != 0, "zero step for randrange()"
+        some = start < stop if step > 0 else start > stop
+        assert some, f"empty range in randrange({start}, {stop}, {step})"
+        stride = _apart(0, step)
+        chosen = self._up_to((_apart(start, stop) - 1) // stride) * stride
+        return _above(start, chosen) if step > 0 else ~_above(~start, chosen)
+
+    def randint(self: InOut[Self], a: int, b: int) -> int:
+        """A whole number from `a` to `b`, both included: `rng.randint(1, 6)` rolls a die. Panics
+        when `b` is below `a`."""
+        assert a <= b, f"empty range in randint({a}, {b})"
+        return _above(a, self._up_to(_apart(a, b)))
+
+    def choice[T](self: InOut[Self], seq: list[T]) -> T:
+        """A copy of one of the values of `seq`. Panics when it is empty."""
+        assert len(seq) > 0, "Cannot choose from an empty sequence"
+        return seq[self._below(len(seq))].copy()
+
+    def shuffle[T](self: InOut[Self], x: InOut[list[T]]) -> None:
+        """Puts the values of `x` in a random order."""
+        for at in range(len(x) - 1, 0, -1):
+            other = self._below(at + 1)
+            x[at], x[other] = x[other], x[at]
+
+    def _places(self: InOut[Self], n: int, k: int) -> list[int]:
+        """`k` different numbers below `n`, in the order Python's `sample` picks them."""
+        table = 21
+        if k > 5:
+            power = 1
+            while power < 3 * k:
+                power *= 4
+            table += power
+        found: list[int] = []
+        if n <= table:
+            pool = list(range(n))
+            for i in range(k):
+                j = self._below(n - i)
+                found.append(pool[j])
+                pool[j] = pool[n - i - 1]
+            return found
+        taken: dict[int, bool] = {}
+        for _ in range(k):
+            j = self._below(n)
+            while j in taken:
+                j = self._below(n)
+            taken[j] = True
+            found.append(j)
+        return found
+
+    def sample[T](self: InOut[Self], population: list[T], k: int) -> list[T]:
+        """`k` of the values of `population`, each place once at most. Panics when there are
+        fewer."""
+        assert k >= 0 and k <= len(population), "Sample larger than population or is negative"
+        return [population[at].copy() for at in self._places(len(population), k)]
+
+    def choices[T](
+        self: InOut[Self], population: list[T], weights: list[f64] | None = None, *, k: int = 1
+    ) -> list[T]:
+        """`k` values of `population`, the same one more than once too, each as likely as its
+        weight says. Panics when there is nothing to choose from, or the weights are not one for
+        each value with a sum above 0."""
+        n = len(population)
+        if weights is None:
+            assert n > 0 or k <= 0, "Cannot choose from an empty sequence"
+            return [population[int(self.random() * f64(n))].copy() for _ in range(k)]
+        assert len(weights) == n, "The number of weights does not match the population"
+        sums: list[f64] = []
+        total = 0.0
+        for weight in weights:
+            total += weight
+            sums.append(total)
+        assert total > 0.0, "Total of weights must be greater than zero"
+        assert isfinite(total), "Total of weights must be finite"
+        picked: list[T] = []
+        for _ in range(k):
+            sought = self.random() * total
+            low = 0
+            high = n - 1
+            while low < high:
+                middle = (low + high) // 2
+                if sought < sums[middle]:
+                    high = middle
+                else:
+                    low = middle + 1
+            picked.append(population[low].copy())
+        return picked
+
+    def uniform(self: InOut[Self], a: f64, b: f64) -> f64:
+        """A number between `a` and `b`."""
+        return a + (b - a) * self.random()
+
+    def triangular(
+        self: InOut[Self], low: f64 = 0.0, high: f64 = 1.0, mode: f64 | None = None
+    ) -> f64:
+        """A number between `low` and `high`, most often near `mode`, or near their middle."""
+        u = self.random()
+        c = 0.5
+        if mode is not None:
+            if high == low:
+                return low
+            c = (mode - low) / (high - low)
+        if u > c:
+            return high + (low - high) * sqrt((1.0 - u) * (1.0 - c))
+        return low + (high - low) * sqrt(u * c)
+
+    def gauss(self: InOut[Self], mu: f64 = 0.0, sigma: f64 = 1.0) -> f64:
+        """A number of the normal distribution of mean `mu` and standard deviation `sigma`. It makes
+        them in pairs, so every second one is quick."""
+        z = 0.0
+        spare = self._spare
+        if spare is None:
+            angle = self.random() * (2.0 * pi)
+            radius = sqrt(-2.0 * log(1.0 - self.random()))
+            z = cos(angle) * radius
+            self._spare = sin(angle) * radius
+        else:
+            z = spare
+            self._spare = None
+        return mu + z * sigma
+
+    def normalvariate(self: InOut[Self], mu: f64 = 0.0, sigma: f64 = 1.0) -> f64:
+        """The same distribution as `gauss`, by another method and so with other numbers."""
+        magic = 4.0 * exp(-0.5) / sqrt(2.0)
+        while True:
+            u1 = self.random()
+            u2 = 1.0 - self.random()
+            z = magic * (u1 - 0.5) / u2
+            if z * z / 4.0 <= -log(u2):
+                return mu + z * sigma
+
+    def lognormvariate(self: InOut[Self], mu: f64, sigma: f64) -> f64:
+        """A number whose logarithm has the normal distribution of `mu` and `sigma`."""
+        return exp(self.normalvariate(mu, sigma))
+
+    def expovariate(self: InOut[Self], lambd: f64 = 1.0) -> f64:
+        """A number of the exponential distribution of mean `1 / lambd`: the wait for the next of
+        events that come at the rate `lambd`."""
+        return -log(1.0 - self.random()) / lambd
+
+    def gammavariate(self: InOut[Self], alpha: f64, beta: f64) -> f64:
+        """A number of the gamma distribution of shape `alpha` and scale `beta`, whose mean is
+        `alpha * beta`. Panics unless both are above 0."""
+        assert alpha > 0.0 and beta > 0.0, "gammavariate: alpha and beta must be > 0.0"
+        if alpha == 1.0:
+            return -log(1.0 - self.random()) * beta
+        if alpha > 1.0:
+            return self._cheng(alpha) * beta
+        while True:
+            b = (e + alpha) / e
+            p = b * self.random()
+            x = p ** (1.0 / alpha) if p <= 1.0 else -log((b - p) / alpha)
+            limit = x ** (alpha - 1.0) if p > 1.0 else exp(-x)
+            if self.random() <= limit:
+                return x * beta
+
+    def _cheng(self: InOut[Self], alpha: f64) -> f64:
+        """A number of the gamma distribution of shape `alpha` above 1 and scale 1, by the method of
+        R. C. H. Cheng (1977)."""
+        root = sqrt(2.0 * alpha - 1.0)
+        while True:
+            u1 = self.random()
+            if not 1e-7 < u1 < 0.9999999:
+                continue
+            u2 = 1.0 - self.random()
+            v = log(u1 / (1.0 - u1)) / root
+            x = alpha * exp(v)
+            z = u1 * u1 * u2
+            r = alpha - log(4.0) + (alpha + root) * v - x
+            if r + (1.0 + log(4.5)) - 4.5 * z >= 0.0 or r >= log(z):
+                return x
+
+    def betavariate(self: InOut[Self], alpha: f64, beta: f64) -> f64:
+        """A number from 0 to 1 of the beta distribution. Panics unless both are above 0."""
+        y = self.gammavariate(alpha, 1.0)
+        if y == 0.0:
+            return 0.0
+        return y / (y + self.gammavariate(beta, 1.0))
+
+    def paretovariate(self: InOut[Self], alpha: f64) -> f64:
+        """A number of the Pareto distribution of shape `alpha`, 1 or more."""
+        return (1.0 - self.random()) ** (-1.0 / alpha)
+
+    def weibullvariate(self: InOut[Self], alpha: f64, beta: f64) -> f64:
+        """A number of the Weibull distribution of scale `alpha` and shape `beta`."""
+        return alpha * (-log(1.0 - self.random())) ** (1.0 / beta)
