@@ -1,6 +1,6 @@
-too few 2 5.0
-no end 22 to 37.975
-infinite 6 to 50.625
+too few 1 5.0
+no end 17 to 23.579
+infinite 4 to 22.500
 step step must take sma, 10.0, outward, got 0.0
 linear step must take sma, 10.0, outward, got 0.0
 step step must take sma, 10.0, outward, got -0.1
@@ -9,28 +9,28 @@ step step must take sma, 10.0, outward, got nan
 linear step must take sma, 10.0, outward, got nan
 step step must take sma, 10.0, outward, got 1e-300
 linear step must take sma, 10.0, outward, got 1e-300
-sma0 step must take sma, nan, outward, got 0.1 / step must take sma, -5.0, outward, got 0.1
+sma0 the first sma must be finite and above 0, got nan / the first sma must be finite and above 0, got -5.0
 minsma minsma must not be NaN
-eps eps must be at most 1, got 1.5 / eps must be below 1 with integrmode 'mean' or 'median', got 1.0
-bilinear 13 13 / eps must be at most 1, got 1.5
+eps eps must be below 1, got 1.5 / eps must be below 1, got 1.0
+bilinear eps must be below 1, got 1.0 / eps must be below 1, got 1.5
 0 0 / 0 0
 29 0 / 39 39
-nearest_neighbor 13 13 / eps must be at most 1, got 1.5
+nearest_neighbor eps must be below 1, got 1.0 / eps must be below 1, got 1.5
 0 0 / 0 0
 29 0 / 39 39
-mean eps must be below 1 with integrmode 'mean' or 'median', got 1.0 / eps must be below 1 with integrmode 'mean' or 'median', got 1.5
+mean eps must be below 1, got 1.0 / eps must be below 1, got 1.5
 0 0 / 0 0
 29 0 / 39 39
-median eps must be below 1 with integrmode 'mean' or 'median', got 1.0 / eps must be below 1 with integrmode 'mean' or 'median', got 1.5
+median eps must be below 1, got 1.0 / eps must be below 1, got 1.5
 0 0 / 0 0
 29 0 / 39 39
 sma must be above 0, got nan / sma must be above 0, got -5.0 / the ellipse's x0, y0, sma, eps and pa must be finite numbers
 the ellipse's x0, y0, sma, eps and pa must be finite numbers
 centre cannot convert float NaN to integer
-model (40, 40) 0.0
-model (40, 40) 0.0
-model sma_interval must not be 0
-model arange: cannot compute length
+model (40, 40) 295.4222554206393
+model sma_interval must be finite and above 0, got -1.0
+model sma_interval must be finite and above 0, got 0.0
+model sma_interval must be finite and above 0, got nan
 model Maximum allowed size exceeded
 model shape must not be negative, got (-1, 40)
 closest attempt to get argmin of an empty sequence
