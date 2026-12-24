@@ -377,3 +377,82 @@ fn two_float_keys_with_many_missing_group_right() -> io::Result<()> {
     assert_eq!(printed("frame_keys_missing", MISSING)?, "done\n");
     Ok(())
 }
+
+/// Tables of which a fifth of the rows bring a new key, which a hash table numbers up to about
+/// 30,000 keys. Every group by a float, with zeros of both signs and NaN, and by two whole numbers
+/// gives the sum, count, first, largest and middle value that a dictionary gathers row by row.
+const FIFTH: &str = r#"
+from collections import defaultdict
+from math import nan
+
+
+class Row(Struct):
+    level: f64
+    near: i64
+    far: i64
+    name: str
+    value: f64
+
+
+def table(rows: int) -> DataFrame[Row]:
+    made: list[Row] = []
+    for row in range(rows):
+        group = row * 7919 % 1_000_003 % (rows // 5)
+        level = nan if group == 4 else f64(group - 5) / 4.0
+        if group == 5 and row % 2 == 0:
+            level = -0.0
+        value = f64(row * 31 % 1009) / 2.0
+        made.append(Row(level, group % 7, group * 77_000_000_003, f"g{group}", value))
+    return DataFrame(made)
+
+
+def check(
+    df: DataFrame[Row], names: Array[str, 1], total: Array[f64, 1], count: Array[f64, 1],
+    first: Array[f64, 1], largest: Array[f64, 1], middle: Array[f64, 1],
+):
+    """Whether each named group has its own sum, count, first, largest and middle value."""
+    members: defaultdict[str, list[f64]] = defaultdict(list)
+    for row in range(len(df)):
+        members[df.name[row].copy()].append(df.value[row])
+    for at in range(len(names)):
+        values = Array(members[names[at]])
+        assert total[at] == values.sum(), "sum"
+        assert count[at] == f64(len(values)), "count"
+        assert first[at] == values[0], "first"
+        assert largest[at] == values.max(), "max"
+        assert middle[at] == values.median(), "median"
+
+
+def main():
+    for rows in [900, 6000, 60000]:
+        df = table(rows)
+        one = df.groupby("level").agg(
+            name=("name", "first"), total=("value", "sum"), count=("value", "count"),
+            first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
+        )
+        counts = one["count"].astype(f64)
+        check(df, one.name, one.total, counts, one.first, one.largest, one.middle)
+        two = df.groupby(["near", "far"]).agg(
+            name=("name", "first"), total=("value", "sum"), count=("value", "count"),
+            first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
+        )
+        counts = two["count"].astype(f64)
+        check(df, two.name, two.total, counts, two.first, two.largest, two.middle)
+        for at in range(1, len(one)):
+            assert one.level[at - 1] < one.level[at], "order"
+        kept = df.drop_duplicates(subset=["level"])
+        assert (kept.value[:3] == df.value[:3]).all(), "kept"
+        print(rows, len(one), len(two), len(kept), len(df.level.unique()), len(df.far.unique()))
+"#;
+
+/// The tables of [`FIFTH`] give every group its own values, in the order of the keys.
+#[test]
+fn keys_that_a_fifth_of_the_rows_bring_group_right() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys_fifth", FIFTH)?,
+        "900 179 180 180 180 180\n\
+         6000 1199 1200 1200 1200 1200\n\
+         60000 11999 12000 12000 12000 12000\n"
+    );
+    Ok(())
+}

@@ -11,6 +11,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- Faster: `groupby` by a key of which many values are different, in tables of up to 200,000 rows,
+  with the same results. In 100,000 rows with 20,000 different floats a `mean` takes 2.8 ms on one
+  core, from 4.2, and a `first` 2.3, from 3.9. `drop_duplicates` takes 1.9 ms there, from 2.9, and
+  `unique` 0.9, from 2.3; a `unique` of a million floats, 200,000 of them different, takes 17 ms,
+  from 47 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56).
 - `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
   `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what
