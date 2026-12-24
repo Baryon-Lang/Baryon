@@ -49,6 +49,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   table's `columns` and of one column, a header and a card, and `f"{header!r}"` lists a header's
   cards a line each ([reference](docs/reference/astrobaryon-modeling.md#printing-a-model), roadmap
   4.2.19.11).
+- **`DogBoxLSQFitter` and `LMLSQFitter`** fit models by SciPy's `least_squares` as AstroPy's do, and
+  `FittingWithOutlierRemoval` takes them; `AstropyDeprecationWarning` is there to filter
+  ([reference](docs/reference/astrobaryon-fitting.md#the-fitters), roadmap 4.2.19.14).
 - **`hdu.section`** reads a part of a FITS image and leaves the rest in the file, as in AstroPy:
   `cutout: Array[f32, 2] = hdul[1].section[4000:4100, 4000:4100]`; and `fits.table_to_hdu` makes an
   HDU of a table ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap

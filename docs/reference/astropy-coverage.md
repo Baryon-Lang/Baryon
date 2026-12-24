@@ -360,7 +360,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `Cosine1D` | Mapped | [`Cosine1D`](astrobaryon-modeling.md) |
 | `Cylindrical` | Not yet built | Roadmap 4.2.7: projections as models, which give two values; [`WCS`](astrobaryon-wcs.md) projects meanwhile |
 | `Disk2D` | Mapped | [`Disk2D`](astrobaryon-modeling.md) |
-| `DogBoxLSQFitter` | Not yet built | Roadmap 4.2.7; `TRFLSQFitter` fits the same models meanwhile |
+| `DogBoxLSQFitter` | Mapped | [`DogBoxLSQFitter`](astrobaryon-fitting.md#the-fitters) |
 | `Drude1D` | Mapped | [`Drude1D`](astrobaryon-modeling.md) |
 | `Ellipse2D` | Mapped | [`Ellipse2D`](astrobaryon-modeling.md) |
 | `EulerAngleRotation` | Not yet built | Roadmap 4.2.7.7, with models of several values |
@@ -383,7 +383,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `InverseSIP` | Not yet built | Roadmap 4.2.7.7, with models of several values |
 | `JointFitter` | Not provided | Needs parameters linked by name at run time; fit a model of your own that holds both |
 | `KingProjectedAnalytic1D` | Mapped | [`KingProjectedAnalytic1D`](astrobaryon-modeling.md) |
-| `LMLSQFitter` | Not yet built | Roadmap 4.2.7; `LevMarLSQFitter` runs the same method meanwhile |
+| `LMLSQFitter` | Mapped | [`LMLSQFitter`](astrobaryon-fitting.md#the-fitters) |
 | `Legendre1D` | Mapped | [`Legendre1D`](astrobaryon-modeling.md) |
 | `Legendre2D` | Mapped | [`Legendre2D`](astrobaryon-modeling.md) |
 | `LevMarLSQFitter` | Mapped | [`LevMarLSQFitter`](astrobaryon-fitting.md) |

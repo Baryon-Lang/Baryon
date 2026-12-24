@@ -244,6 +244,7 @@ categories are:
 | --- | --- | --- |
 | `ErfaWarning` | `erfa` | A date or place outside the range a routine is accurate in |
 | `AstropyUserWarning` | `astrobaryon.utils.exceptions` | Values that were left out, changed or not usable, and a fit that may have failed: most warnings of both libraries |
+| `AstropyDeprecationWarning` | `astrobaryon.utils.exceptions` | A use AstroPy means to stop allowing: `LMLSQFitter` on a model with bounds |
 | `NoDetectionsWarning`, `DeblendWarning` | `photutils.utils` | No source or peak found; a source deblended in another mode than the one asked for |
 | `VerifyWarning` | `fits` | A FITS card that does not meet the standard, or was changed to |
 | `IERSDegradedAccuracyWarning` | `astrobaryon.utils.iers` | A time outside the Earth orientation table, when the table's setting is `"warn"` |
