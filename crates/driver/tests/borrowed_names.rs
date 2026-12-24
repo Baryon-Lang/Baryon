@@ -177,14 +177,14 @@ def main() -> None:
   |
 3 |     print(df.loc[df["a"] > 1.0], df.iloc[0], df.index, df.dtypes)
   |           ^^^^^^ not a column
-  = note: rows are chosen by a mask, `df[df["a"] > 1.0]`, columns by a list, `df[["a", "b"]]`, and one value by its column and row: `df["a"][0]`
+  = note: rows are chosen by a mask, `df[df["a"] > 1.0]`, columns by a list, `df[["a", "b"]]`, one column of some rows by both, `df["b"][df["a"] > 1.0]`, and one value by its column and row: `df["a"][0]`
 
 error: `DataFrame[a: f64, b: str]` has no column `iloc`
  --> main.byn:3:34
   |
 3 |     print(df.loc[df["a"] > 1.0], df.iloc[0], df.index, df.dtypes)
   |                                  ^^^^^^^ not a column
-  = note: rows are chosen by a slice, `df[1:3]`, and one value by its column and row: `df["a"][0]`
+  = note: rows are chosen by a slice, `df[1:3]`, with some columns `df[["a", "b"]][1:3]`, and one value by its column and row: `df["a"][0]`
 
 error: `DataFrame[a: f64, b: str]` has no column `index`
  --> main.byn:3:46

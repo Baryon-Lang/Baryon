@@ -88,7 +88,7 @@ def unhandled():
    |
 12 |     trades: DataFrame[Trade] = DataFrame.read_csv("trades.csv", usecols=["price"])
    |                                                                 ^^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=` and `skiprows=`, for a file with a header row
+   = note: the frame's struct says which columns are read, and as what: a field for each
 
 error: `DataFrame.read_csv` needs the frame's type from the context
   --> main.byn:13:15
@@ -333,7 +333,7 @@ error: `DataFrame.read_csv` does not take `na_rep` yet
    |
 18 |     wrong: DataFrame[Trade] = DataFrame.read_csv("trades.csv", na_rep="NA")
    |                                                                ^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=` and `skiprows=`, for a file with a header row"#;
+   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=` and `columns=`, for a file with a header row"#;
     assert_eq!(check_one(program), expected);
 }
 
@@ -453,6 +453,46 @@ error: `DataFrame.read_csv` does not take `header` yet
    |
 16 |     again: DataFrame[Trade] = DataFrame.read_csv("out.csv", header=False)
    |                                                             ^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=` and `skiprows=`, for a file with a header row"#;
+   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=` and `columns=`, for a file with a header row"#;
     assert_eq!(check_one(program), expected);
+}
+
+/// `columns=` of `read_csv` is a dict from the frame's fields, written out: any other form, a
+/// field the frame does not have and a name that is not a `str` are errors at what is wrong.
+#[test]
+fn renamed_columns_are_checked() {
+    let program = r#"
+class Reading(Struct):
+    city: str
+    value: f64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    a: DataFrame[Reading] = DataFrame.read_csv("a.csv", columns={"date": "date.utc"})
+    b: DataFrame[Reading] = DataFrame.read_csv("a.csv", columns=["city"])
+    c: DataFrame[Reading] = DataFrame.read_csv("a.csv", columns={"value": 3})
+    print(len(a), len(b), len(c))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `DataFrame[Reading]` has no column `date`
+ --> main.byn:7:66
+  |
+7 |     a: DataFrame[Reading] = DataFrame.read_csv("a.csv", columns={"date": "date.utc"})
+  |                                                                  ^^^^^^ not a column
+  = note: its columns are `city`, `value`
+
+error: `columns` of `DataFrame.read_csv` is a dict, written out
+ --> main.byn:8:65
+  |
+8 |     b: DataFrame[Reading] = DataFrame.read_csv("a.csv", columns=["city"])
+  |                                                                 ^^^^^^^^ not a dict of names
+  = note: for example `columns={"b_v": "B-V"}`, for a field `b_v`
+
+error: expected `str`, found `i64`
+ --> main.byn:9:75
+  |
+9 |     c: DataFrame[Reading] = DataFrame.read_csv("a.csv", columns={"value": 3})
+  |                                                                           ^ a column's name is `str`"#
+    );
 }
