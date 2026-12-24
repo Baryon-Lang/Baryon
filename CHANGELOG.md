@@ -1776,6 +1776,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `linalg.eigh` gives orthogonal eigenvectors for a matrix of a low rank, one whose rows repeat such
+  as `Array.ones((100, 100))`. Some were far from orthogonal and from length 1, with no error; the
+  eigenvalues were right. In `f32` it happened from about 30 rows on. Other matrices keep every bit
+  ([#3084](https://github.com/Baryon-Lang/Baryon/issues/3084), found by Claude, roadmap 1.9.2219).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
