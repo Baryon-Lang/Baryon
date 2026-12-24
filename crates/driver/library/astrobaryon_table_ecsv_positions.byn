@@ -24,7 +24,7 @@ from math import isnan
 
 
 def _observed(
-    data: Array[u8, 1], bounds: list[int], kind: PositionKind, columns: int, name: str,
+    data: Array[u8, 1], bounds: Array[i64, 2], kind: PositionKind, columns: int, name: str,
 ) -> Raises[Time[Array[f64, 1]] | None, OSError | ValueError]:
     """The times of observation, one for each row, when one column of the file holds them."""
     for at in range(len(kind.parts)):
@@ -34,7 +34,12 @@ def _observed(
 
 
 def ecsv_positions(
-    data: Array[u8, 1], bounds: list[int], kinds: list[str], column: int, columns: int, name: str
+    data: Array[u8, 1],
+    bounds: Array[i64, 2],
+    kinds: list[str],
+    column: int,
+    columns: int,
+    name: str,
 ) -> Raises[SkyCoord[Array[f64, 1]], OSError | ValueError]:
     """The positions of column `column`, named `name`, whose cells `bounds` finds in `data`,
     `columns` to a row, in the frame that `kinds[column]` names. Raises `ValueError`, naming the

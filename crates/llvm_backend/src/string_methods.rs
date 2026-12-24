@@ -14,7 +14,6 @@
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
-use crate::panic::Failure;
 use crate::text::TEXT;
 use mir::{Argument, BlockId, ErrorEdge, Place, TextMethod};
 
@@ -27,8 +26,8 @@ pub(crate) enum Returns {
     Boolean,
     /// An `i64`.
     Integer,
-    /// Nothing: the runtime writes a `list[str]`, or the `Array[u8, 1]` of `encode`, through a
-    /// pointer to the destination, passed last.
+    /// Nothing: the runtime writes a `list[str]`, the `Array[u8, 1]` of `encode` or the
+    /// `tuple[str, str, str]` of `partition` through a pointer to the destination, passed last.
     List,
 }
 
@@ -72,10 +71,7 @@ impl<'db> Function<'_, '_, 'db> {
             TextMethod::Split => {
                 shape(2)?;
                 let text = self.text_value(&arguments[0])?;
-                let (bytes, length) = self.text_argument(&arguments[1])?;
-                let filled = self.emit(&format!("icmp ne i64 {length}, 0"));
-                self.check(&filled, &Failure::Message("empty separator".to_owned()));
-                let separator = format!("ptr {bytes}, i64 {length}");
+                let separator = self.separator(&arguments[1])?;
                 ("baryon_rt_str_split", Returns::List, vec![text, separator])
             }
             TextMethod::SplitWhitespace => {
@@ -138,7 +134,11 @@ impl<'db> Function<'_, '_, 'db> {
                 };
                 (symbol, returns, self.text_values(arguments)?)
             }
-            TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode => {
+            TextMethod::ParseInt
+            | TextMethod::ParseFloat
+            | TextMethod::Decode
+            | TextMethod::Index
+            | TextMethod::IndexLast => {
                 return Err(without_edge(method));
             }
             _ => self.everyday_text(method, arguments)?,
@@ -231,7 +231,10 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// [`text_value`](Self::text_value) of each of `arguments`, every one a `str`.
-    fn text_values(&mut self, arguments: &[Argument<'db>]) -> Result<Vec<String>, Unsupported> {
+    pub(crate) fn text_values(
+        &mut self,
+        arguments: &[Argument<'db>],
+    ) -> Result<Vec<String>, Unsupported> {
         arguments
             .iter()
             .map(|argument| self.text_value(argument))

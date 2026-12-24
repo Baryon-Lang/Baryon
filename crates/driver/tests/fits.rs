@@ -167,21 +167,21 @@ error: reading a header value can fail with `KeyError`, which is not handled her
   |
 7 |     exposure: float = card.value
   |                       ^^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
 
 error: reading a header value can fail with `IndexError`, which is not handled here
  --> main.byn:9:18
   |
 9 |     first: int = header[0]
   |                  ^^^^^^^^^ can fail with `IndexError`
-  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, IndexError]`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
 
 error: reading a header value can fail with `KeyError`, which is not handled here
  --> main.byn:9:18
   |
 9 |     first: int = header[0]
   |                  ^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`"
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`"
     );
 }
 
@@ -436,5 +436,90 @@ warning: `hdul[1].data` reads the file on every pass of the loop
 26 |     print([hdul[1].data[0, x] for x in range(3)])
    |            ^^^^^^^^^^^^ read again here
    = note: name it before the loop, `data = hdul[1].data`, and use `data` in the loop"#
+    );
+}
+
+/// The HDUs a program makes take `AstroPy`'s arguments; `ver` is given by keyword, a frame goes to
+/// `BinTableHDU` and an array of numbers to the others, and a table can fail to be made.
+#[test]
+fn made_hdus_are_checked() {
+    let program = r#"
+import fits
+
+class Star(Struct):
+    ra: f64
+    phase: complex
+
+def main():
+    header = fits.Header()
+    good = fits.HDUList([fits.PrimaryHDU(None, header), fits.ImageHDU(name="SCI", ver=2)])
+    good.append(fits.PrimaryHDU(data=Array.zeros((2, 2)), header=None))
+    stars = DataFrame([Star(1.0, 1j)])
+    fits.ImageHDU(Array.zeros((2, 2)) > 1.0)
+    fits.PrimaryHDU(stars)
+    fits.BinTableHDU(Array.zeros((2, 2)))
+    fits.BinTableHDU()
+    fits.BinTableHDU(None)
+    fits.BinTableHDU(stars)
+    fits.ImageHDU(None, None, "SCI", 2)
+    fits.PrimaryHDU(name="SCI")
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `fits.ImageHDU` takes an `Array` of integers or floats, found `Array[bool, 2]`
+  --> main.byn:12:19
+   |
+12 |     fits.ImageHDU(Array.zeros((2, 2)) > 1.0)
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be a FITS image
+   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
+
+error: `fits.PrimaryHDU` takes an `Array` of integers or floats, found `DataFrame[Star]`
+  --> main.byn:13:21
+   |
+13 |     fits.PrimaryHDU(stars)
+   |                     ^^^^^ cannot be a FITS image
+   = note: a table is a `fits.BinTableHDU(frame)`
+
+error: `fits.BinTableHDU` takes a `DataFrame`, found `Array[f64, 2]`
+  --> main.byn:14:22
+   |
+14 |     fits.BinTableHDU(Array.zeros((2, 2)))
+   |                      ^^^^^^^^^^^^^^^^^^^ cannot be a FITS table
+   = note: an array is a `fits.ImageHDU(image)`
+
+error: `fits.BinTableHDU` takes `data`, `header`, `name`, `ver`
+  --> main.byn:15:5
+   |
+15 |     fits.BinTableHDU()
+   |     ^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `fits.BinTableHDU(data)`
+
+error: `fits.BinTableHDU` needs a frame: a table without columns is not built yet
+  --> main.byn:16:5
+   |
+16 |     fits.BinTableHDU(None)
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no `data`
+   = note: for example `fits.BinTableHDU(stars, name="STARS")`
+
+error: `fits.BinTableHDU` cannot write the column `phase` of type `complex128` to a table
+  --> main.byn:17:5
+   |
+17 |     fits.BinTableHDU(stars)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: a column of floats, of whole numbers, of `bool` or of `str` is written, and one of those that may be `None`
+
+error: `fits.ImageHDU` takes `data`, `header`, `name`, `ver`
+  --> main.byn:18:5
+   |
+18 |     fits.ImageHDU(None, None, "SCI", 2)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `fits.ImageHDU(data)`
+
+error: `fits.PrimaryHDU` takes `data`, `header`
+  --> main.byn:19:5
+   |
+19 |     fits.PrimaryHDU(name="SCI")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `fits.PrimaryHDU(data)`"#
     );
 }

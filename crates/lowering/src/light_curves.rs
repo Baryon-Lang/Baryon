@@ -54,7 +54,8 @@ impl Builder<'_> {
         let part = |field| Place::from(opened).project(Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
         let converted = (checked, part(1), None);
-        let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) else {
+        let Some(built) = self.fits_columns_read(columns, sources, None, Some(&converted), node)
+        else {
             return;
         };
         let ty = self.ty(node);

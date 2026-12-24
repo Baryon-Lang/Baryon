@@ -71,7 +71,7 @@ def single(q: Quantity[Array[f32, 1], u.nm]) -> Raises[Array[f32, 1], u.UnitConv
   |
 6 |     print(wavelength.to(u.THz, equivalencies=u.spectral()))
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `UnitConversionError`
-  = note: catch it with `try:` and `except UnitConversionError:`, or let it pass on by declaring `-> Raises[None, UnitConversionError]`
+  = note: import `UnitConversionError` from the module that raises it, then catch it with `try:` and `except UnitConversionError:`, or let it pass on by declaring `-> Raises[None, UnitConversionError]`
 
 error: `to` takes the unit to convert to
  --> main.byn:7:25

@@ -124,7 +124,7 @@ impl Builder<'_> {
         let length = self.length(&held.place, ty, 0, node);
         self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
             let item = held.part(Projection::Index(indices.to_vec()), element);
-            builder.items_equal(&equal, &sought, &item, node);
+            builder.items_equal(&equal, &item, &sought, node);
             let (add, next) = (builder.new_block(), builder.new_block());
             builder.branch(Operand::Copy(equal.clone()), (add, next), node);
             builder.start(add);
