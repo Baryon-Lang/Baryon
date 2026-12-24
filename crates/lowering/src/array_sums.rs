@@ -233,16 +233,20 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// The type a sum of elements of type `element` adds in: `int` for `bool`, which counts the
-    /// `True` elements as `NumPy` does (roadmap 1.9.36), and `element` itself otherwise.
+    /// The type a sum of elements of type `element` adds in, as the checker's `summed` says:
+    /// `int` for `bool`, which counts the `True` elements (roadmap 1.9.36), and for signed
+    /// integers, `u64` for unsigned ones (decision 0122), and `element` itself otherwise.
     pub(crate) fn summand(&self, element: types::Type<'db>) -> types::Type<'db> {
-        if matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(types::Primitive::Bool)
-        ) {
-            self.int_type()
-        } else {
-            element
+        match element.kind(self.db) {
+            TypeKind::Primitive(types::Primitive::Bool) => self.int_type(),
+            TypeKind::Primitive(types::Primitive::Integer(integer)) if integer.is_signed() => {
+                self.int_type()
+            }
+            TypeKind::Primitive(types::Primitive::Integer(_)) => types::Type::new(
+                self.db,
+                TypeKind::Primitive(types::Primitive::Integer(types::Integer::U64)),
+            ),
+            _ => element,
         }
     }
 
@@ -252,7 +256,7 @@ impl<'db> Builder<'db> {
     /// `u8` or `i32` elements sums them exactly, as the reference says, where adding in the
     /// element type overflowed (roadmap 1.9.178), and `a.mean()` of `i64` or `u64` elements adds
     /// them as floats, as `NumPy` does, where adding in 64 bits wrapped (roadmap 1.9.229);
-    /// `a.sum()` keeps the element type, as documented.
+    /// `a.sum()` adds in the type [`summand`](Self::summand) gives.
     fn summand_for(&self, element: types::Type<'db>, result: types::Type<'db>) -> types::Type<'db> {
         match element.kind(self.db) {
             TypeKind::Primitive(types::Primitive::Integer(integer)) if self.is_float(result) => {
@@ -266,9 +270,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The element at `value`, of type `element`, as a term of a sum: converted to `int`
-    /// through a temporary when it is a `bool`, as [`summand`](Self::summand) says, and read as
-    /// it is otherwise.
+    /// The element at `value`, of type `element`, as a term of a sum: converted through a
+    /// temporary to the type [`summand`](Self::summand) gives, and read as it is when that is
+    /// its own.
     pub(crate) fn as_summand(
         &mut self,
         value: Place,
