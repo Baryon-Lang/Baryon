@@ -3,6 +3,7 @@
 //! them out.
 
 use super::*;
+use std::fs;
 
 /// A path for one test's file, named after it and this process.
 pub(super) fn file(test: &str) -> String {
