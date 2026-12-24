@@ -13,7 +13,8 @@ from coordinates_sky_many import many_latitudes, many_longitudes
 from coordinates_sky_parts import held_latitude, held_longitude
 from math import isnan
 
-from astrobaryon_wcs_prm import Setup, Wcsprm, setup
+from astrobaryon_wcs_prm import Wcsprm, setup, sky_axes
+from astrobaryon_wcs_steps import Setup
 
 
 class CelestialFrame(Struct):
@@ -34,12 +35,12 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
     `ValueError` for a system without celestial axes, and for axes AstroPy finds no frame for,
     such as `SLON` and `SLAT`."""
     ready = setup(prm)
-    if not ready.celestial:
+    if sky_axes(prm)[0] < 0:
         raise ValueError("WCS should contain celestial component")
     lng = prm.ctype[ready.lng].copy()
     lat = prm.ctype[ready.lat].copy()
     system = prm.radesys.copy()
-    equatorial = lng.startswith("RA--") or lng.startswith("ELON") or lng.startswith("HLON")
+    equatorial = lng.startswith("RA") or lng.startswith("ELON") or lng.startswith("HLON")
     if lng.startswith("GLON") and lat.startswith("GLAT"):
         return CelestialFrame(name="galactic", equinox=None)
     if not equatorial:

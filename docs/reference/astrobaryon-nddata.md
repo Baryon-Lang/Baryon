@@ -325,8 +325,8 @@ read. `hdu` may be a name, `CCDData.read("hst.fits", hdu="SCI")`, which raises `
 the file has no such HDU. A blank `BUNIT` is a plain number, `unit=""`; a `BUNIT` that is not a
 unit, or no unit at all, raises AstroPy's `ValueError`.
 
-A world coordinate system that `astrobaryon.wcs` does not build yet, such as a TPV one or SCAMP's
-distortion of TAN, does not stop the read: `wcs` is None and its cards stay in `meta`. So does a
+A world coordinate system that `astrobaryon.wcs` does not build yet, such as a conic
+projection, does not stop the read: `wcs` is None and its cards stay in `meta`. So does a
 file with no such system give None. To tell them apart, look for `CTYPE1` in `meta`, which is there
 only when the file has a system that was not read. `WCS(fits.getheader(filename))` maps no points
 for one, and its `ValueError` says what is not built.
@@ -483,7 +483,7 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `CCDData.read(name, hdu=("SCI", 2))` | Not built | Give the HDU's number, or its name for the first of a name |
 | `ccd.write(name, as_image_hdu=True)` | `to_hdu(as_image_hdu=True)`, then `insert(0, fits.PrimaryHDU())` and `writeto` | |
 | `flags`, `psf`, `hdu_flags`, `hdu_psf` | Not built | They wait for 4.2.15 |
-| `CCDData.read` of a TPV or SCAMP image gives its `wcs` | `wcs` is None | The cards stay in `meta`, `CTYPE1` among them; AstroPy takes them out |
+| `CCDData.read` of an image with a projection not built yet gives its `wcs` | `wcs` is None | The cards stay in `meta`, `CTYPE1` among them; AstroPy takes them out |
 | `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | Every auxiliary card of the system, among them `WCSNAME`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `VELOSYS`, `ZSOURCE`, `TIMESYS`, `DATEREF`, `MJDREFI`, `MJDREFF`, `DATE-BEG`, `DATE-AVG`, `DATE-END`, `MJD-BEG`, `MJD-AVG`, `MJD-END`, `TSTART`, `TSTOP`, `XPOSURE`, `TELAPSE`, `BEPOCH`, `JEPOCH` and `OBSGEO-X`, `-Y` and `-Z`; positions are the same |
 | `CCDData.read` takes a whole `MJDREF` out of `meta`, and `write` writes the reference time its `wcs` holds | An `MJDREF` other than 0, or a 0 beside `MJDREFI`, `MJDREFF` or `DATEREF`, stays in `meta`, and `write` writes `meta`'s cards | A `WCS` does not hold the reference time; `write` adds AstroPy's `MJDREF` of 0 only when `meta` has no `MJDREF`, `MJDREFI`, `MJDREFF` or `DATEREF` |
 | `CCDData.read` takes `BSCALE`, `BZERO` and `BLANK` out of `meta` when the image is scaled, holds signed bytes, or holds unsigned integers with a `BLANK`; it keeps them for other unsigned integers, and `BLANK` for an integer image without `BSCALE` and `BZERO` | They stay in `meta` whenever the file has them | They say how the file stored the pixels, which are scaled already, with NaN for a missing one; `write` leaves them out, so the values are the same after another read. AstroPy's `write` puts a `BLANK` it kept in an image of floats, where the FITS standard forbids it |
