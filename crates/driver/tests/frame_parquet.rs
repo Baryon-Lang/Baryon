@@ -125,14 +125,14 @@ error: `DataFrame.read_parquet` can fail with `OSError`, which is not handled he
    |
 20 |     trades: DataFrame[Trade] = DataFrame.read_parquet("trades.parquet")
    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
 
 error: `DataFrame.read_parquet` can fail with `ValueError`, which is not handled here
   --> main.byn:20:32
    |
 20 |     trades: DataFrame[Trade] = DataFrame.read_parquet("trades.parquet")
    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#;
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
     assert_eq!(check_one(program), expected);
 }
 
