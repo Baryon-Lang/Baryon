@@ -137,6 +137,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Laying plots out](docs/reference/plot-layout.md), roadmap 3.15.14).
 - A tick at the very end of an axis is drawn when rounding puts it a hair outside, and a legend names
   what `bar` and `errorbar` drew after the lines, both as matplotlib does (roadmap 3.15.14).
+- **Plots take lists and whole numbers** where scripts give them most:
+  `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
+  `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between
+  edges you give
+  ([Lists and whole numbers](docs/reference/plotting.md#lists-and-whole-numbers), roadmap 3.15.15).
 - Plots of values over a plane: `quiver` draws arrows, `pcolormesh` colored cells of any sizes, and
   `contour` and `contourf` take the grids `Array.meshgrid` makes, `Z` alone and a number of levels,
   `ax.contourf(X, Y, V, 20)`. `ax.colorbar()` shows the bands of `contourf`

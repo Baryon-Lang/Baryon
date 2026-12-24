@@ -379,6 +379,7 @@ mod plotting_fields;
 mod plotting_figures;
 mod plotting_images;
 mod plotting_layout;
+mod plotting_lists;
 mod plotting_log;
 mod plotting_patches;
 mod plotting_pdf;
