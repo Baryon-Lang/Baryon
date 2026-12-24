@@ -4,7 +4,8 @@
 //! `pandas.DataFrame.to_csv(path, index=False, sep=...)` writes. `na_values=` names more cells
 //! to read as missing, and `na_rep=` is the text written for a missing value. `skiprows=`
 //! passes over lines before the header and `nrows=` stops after so many rows. `header=False`
-//! leaves the header row out of a file written, and `columns=` chooses its columns.
+//! leaves the header row out of a file written, and `columns=` chooses its columns. `columns=`
+//! of `read_csv` says what the file calls a field.
 //!
 //! What each test expects was checked against pandas 3.0.5 on the same bytes.
 
@@ -64,7 +65,7 @@ fn fields_are_split_by_the_separator() {
         String::from_utf8_lossy(&ran.stdout),
         format!(
             "{table}{table}['x;y' 'plain, text']\n\
-             ValueError(message=\"semi.csv: the header has no column 'symbol'\")\n"
+             semi.csv: the header has no column 'symbol'\n"
         )
     );
     let written = |name: &str| std::fs::read_to_string(directory.join("package").join(name));
@@ -379,4 +380,49 @@ fn a_part_of_a_frame_is_written() {
         written("all.csv").unwrap(),
         "name,price,volume\na,1.5,1\n\"b,c\",,2\n,3.0,3\n"
     );
+}
+
+/// The program of `a_field_reads_a_column_of_another_name`.
+const RENAMED: &str = r#"
+class Reading(Struct):
+    city: str
+    date: str
+    value: f64 | None
+
+
+def read(path: str, name: str) -> Raises[DataFrame[Reading], OSError | ValueError]:
+    return DataFrame.read_csv(path, columns={"value": f"Value ({name})", "date": "date.utc"})
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("air.csv", "w") as out:
+        out.write("date.utc,city,Value (kg),value\n")
+        out.write("2019-06-18,Antwerpen,18.5,1\n")
+        out.write("2019-06-17,Paris,,2\n")
+    print(read("air.csv", "kg"))
+    try:
+        print(read("air.csv", "g"))
+    except ValueError as error:
+        print(error)
+"#;
+
+/// `columns=` of `read_csv` reads a field from a column the file calls something else: a name
+/// that no field can have, written out or worked out by the program. A field left out is read
+/// from the column of its own name, and a column the file lacks is named as the file would name
+/// it.
+#[test]
+fn a_field_reads_a_column_of_another_name() {
+    let directory = package("frame_csv_renamed", &[("main.byn", RENAMED)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(directory.join("package"))
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    let expected = "        city        date  value\n\
+0  Antwerpen  2019-06-18   18.5\n\
+1      Paris  2019-06-17   <NA>\n\
+air.csv: the header has no column 'Value (g)'\n";
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
 }

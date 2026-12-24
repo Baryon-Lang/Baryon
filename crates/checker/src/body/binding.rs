@@ -78,10 +78,7 @@ impl<'db> Body<'db> {
                 return;
             }
             self.change(target);
-            if self.array_element_unassignable(target)
-                || self.frame_attribute_assigned(target)
-                || self.device_slice_assigned(target, held)
-            {
+            if self.frame_attribute_assigned(target) || self.device_slice_assigned(target, held) {
                 self.expression(value, None);
                 return;
             }
@@ -92,9 +89,15 @@ impl<'db> Body<'db> {
             self.assigned_complex_part(target);
             self.assigned_state_element(target);
             self.assigned_module_member(target);
+            if self.is_text_array_target(target) && !self.is_chosen_text(target) {
+                // The array takes a copy of the text, so a variable given stays usable.
+                let ty = self.expression(value, Some(held));
+                self.expect(value, held, ty, "the elements hold");
+                return;
+            }
             // A slice takes a number for every element, `a[1:n] = 0.0` (reference, "Slices").
             // So do the elements an array chooses, `a[a < 0.0] = 0.0` (roadmap 3.13.1).
-            let chosen = self.is_selection(target);
+            let chosen = self.is_selection(target) || self.is_chosen_text(target);
             let filled = self.filled_element(target, held, chosen);
             let ty = self.expression(value, Some(filled.unwrap_or(held)));
             if let Some(element) = filled
@@ -146,7 +149,7 @@ impl<'db> Body<'db> {
     }
 
     /// Checks the value assigned to the elements an array chooses, `a[mask] = value`: one
-    /// `element`, set in every chosen element, or, for an array of numbers or `bool`s, an
+    /// `element`, set in every chosen element, or, for an array of numbers, `bool`s or text, an
     /// array of the type `held` that `a` has, or of lower rank, which gives each chosen element
     /// or row its own value, as in `NumPy` (roadmap 1.14.11 and 1.14.20). The array is only
     /// read. `ty` is the value's type.
@@ -156,10 +159,13 @@ impl<'db> Body<'db> {
         (element, held): (Type<'db>, Type<'db>),
         ty: Type<'db>,
     ) {
-        let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
+        let several = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Str
+        );
         if self.is_scalar(ty) || ty == element {
             self.expect(value, element, ty, "each chosen element holds");
-        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
+        } else if several && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
         {
             let message = format!(
                 "the chosen elements take one `{}` or an `{}`, found `{}`",
@@ -176,7 +182,7 @@ impl<'db> Body<'db> {
             };
             self.lowerer
                 .error(value, &message, "neither of them", Some(&note));
-        } else if !numbers && !relations::is_unknown(self.db, ty) {
+        } else if !several && !relations::is_unknown(self.db, ty) {
             let message = format!(
                 "the chosen elements take one `{}`, found `{}`",
                 self.show(element),
@@ -200,7 +206,9 @@ impl<'db> Body<'db> {
         while let TypeKind::List(inner) = *ty.kind(self.db) {
             (ty, rank) = (inner, rank + 1);
         }
-        if rank > 0 {
+        if rank == 1 && matches!(ty.kind(self.db), TypeKind::Str) {
+            ty = Type::new(self.db, TypeKind::TextArray);
+        } else if rank > 0 {
             ty = Type::new(self.db, TypeKind::Array { element: ty, rank });
         }
         match (ty.kind(self.db), held.kind(self.db)) {
@@ -225,6 +233,7 @@ impl<'db> Body<'db> {
             &TypeKind::OptionalArray(element) if chosen => {
                 Some(Type::new(self.db, TypeKind::Optional(element)))
             }
+            TypeKind::TextArray if chosen => Some(Type::new(self.db, TypeKind::Str)),
             _ => None,
         }
     }
@@ -305,8 +314,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        // `words[0] += "!"` writes an element as `words[0] = ...` does, which an array of text
-        // cannot hold yet (roadmap 1.9.892, Neon's issue #1350).
+        // `words[0] += "!"` on an array of text is not built (roadmap 1.9.892, Neon's issue
+        // #1350).
         if self.array_element_unassignable(target) {
             self.expression(value, None);
             return;

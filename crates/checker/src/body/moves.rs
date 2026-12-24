@@ -82,15 +82,18 @@ impl<'db> Body<'db> {
         if !self.moves(ty) || self.initializer_field_moved(node) || self.reads_new_value(node, ty) {
             return;
         }
+        if self.tree.kind(node) == SyntaxKind::Name && self.is_loop_character(node) {
+            return;
+        }
+        // `Array.arange(6).reshape(2, 3)` is the new array itself (decision 0074).
+        if self.reshapes_new_array(node) {
+            return;
+        }
         self.claimed.push((node, false));
         match self.tree.kind(node) {
             // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
             SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
-                let hint = format!(
-                    "a view can be passed to a call or assigned to, \
-                     but to keep it, copy it: `{}.copy()`",
-                    self.tree.text(node, self.text)
-                );
+                let hint = self.kept_view_advice(node);
                 self.lowerer.error(
                     node,
                     "a view of an array cannot be kept",
@@ -175,12 +178,17 @@ impl<'db> Body<'db> {
                 {
                     return true;
                 }
-                // `os.environ["HOME"]` is a new `str`, and an element of an array of text with
-                // missing values is read as a copy, a new `str | None`.
+                // `text[i]` is a new `str` of one character, as in Python: a text holds bytes, so
+                // there is no `str` inside it to move out. `os.environ["HOME"]` is a new `str`,
+                // and an element of an array of text with missing values is read as a copy, a new
+                // `str | None`.
                 let from_copies = self.tree.child(node, Role::Value).is_some_and(|value| {
                     self.is_environ(value)
                         || self.typed.expression(value).is_some_and(|array| {
-                            matches!(array.kind(self.db), TypeKind::OptionalArray(_))
+                            matches!(
+                                array.kind(self.db),
+                                TypeKind::OptionalArray(_) | TypeKind::Str
+                            )
                         })
                 });
                 // A slice of a list is a new list, and of a `str` or a text array a new one of
@@ -380,15 +388,20 @@ impl<'db> Body<'db> {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
             return;
         };
+        if self.captured_by_lambda((site, binding), "moved") {
+            return;
+        }
         let text = self.tree.text(name, self.text);
         match self.modes.get(&binding) {
             Some(Mode::Borrow) => {
                 let message =
                     format!("`{text}` is borrowed from the caller, so it cannot be moved");
-                let hint = format!(
-                    "{}, or take the parameter as `Owned[...]`",
-                    self.copy_advice(site, "move a copy instead")
-                );
+                let copy = self.copy_advice(site, "move a copy instead");
+                let hint = if self.in_lambda() {
+                    copy
+                } else {
+                    format!("{copy}, or take the parameter as `Owned[...]`")
+                };
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
             }

@@ -7,6 +7,6 @@ pick 1
 [15.0, 7.0, 4.5] 2
 y True True True False
 <y>
-missing KeyError(message='nope')
+missing 'nope'
 ['x', 'y', 'z'] 1 X
 [15.0, 7.0, 30.0] ['x', 'y', 'z', 'w=long enough text to be on the heap'] w=long enough text to be on the heap

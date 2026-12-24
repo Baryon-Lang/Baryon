@@ -38,6 +38,15 @@ WRITTEN = [
     "(a|ab)(c|bcd)(d*)", "(?:a+){2}+", "(a?)*?b", "((a)|b)*", r"(?=(a+))a*b\1",
     r"([a-z]+)\s*([+-]?\d+(?:\.\d*)?)(?:e([+-]?\d+))?",
 ]
+# Patterns whose matches all start with some plain text, which the matcher looks for first.
+PLAIN = [
+    "ab", "aab", "abab", "é1", "^ab", r"\Aab", r"\bab", r"\Bab", "(?m:^)ab", "(?=ab)a", "(?=b)ab",
+    "(?!abc)ab", "(?<=a)ab", "(?<!a)ab", "a(?=b)", "a(?!b)", "(?:)ab", "()ab", "(ab)", "(a)b",
+    "a()b", "(?>ab)c", "ab$", r"ab\Z", r"ab\b", "ab+", "ab+?", "a+b", "a{2}b", "a{2,}b", "a?ab",
+    "a*ab", "(?:ab)+", "(?:ab)*", "(?:ab)?c", "ab|b", "a(?:b|c)", "ab[^b]", r"ab\d", "ab.c",
+    r"(ab)\1", "a(?i:B)", "(?i:a)b", "(?i)ab", "(?s)ab.",
+]
+PLAIN_TEXTS = ["", "a", "ab", "b", "aaabab", "cab\nabc ab1", "aé1Abab", "ABaBab\n"]
 WRITTEN_TEXTS = ["", "a", "2026-12-23", "aabab", "abcd é😀\n", "A\nb", "alpha  -12.5e3", "b1\0q{}"]
 FLAGS = [re.IGNORECASE, re.MULTILINE, re.DOTALL, re.VERBOSE, re.ASCII]
 chance = random.Random(326)
@@ -102,6 +111,7 @@ def main():
         subject = "".join(chance.choice(letters) for _ in range(chance.randint(0, 12)))
         mode = chance.choice(["search", "match", "fullmatch"])
         cases.append((text, flags, subject, mode))
+    cases += [(text, 0, subject, "search") for text in PLAIN for subject in PLAIN_TEXTS]
     for text, flags, subject, mode in cases:
         fields = [text, str(flags), subject, mode, result(text, flags, subject, mode)]
         print("\t".join(fields).replace("\n", "␤"))

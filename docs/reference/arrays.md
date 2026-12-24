@@ -16,6 +16,9 @@ array types, chosen by one question: is the shape known when the code is written
 `Fixed[f64, (3, 3)]` a 3 × 3 matrix. The rank (number of dimensions) of an `Array` is part of its
 type; the lengths of its dimensions are not.
 
+A `Fixed` array may have thousands of elements, but it stays on the stack, of which a program has
+8 MB on most machines, and every copy of it copies them all. Keep large data in an `Array`.
+
 ## NumBaryon
 
 NumBaryon is the name of Baryon's array and numerics layer: what NumPy is to Python. It is a name
@@ -23,7 +26,7 @@ for documentation, not a package. Its arrays are built into the language and nee
 `Array`, `Fixed`, slicing, broadcasting, `@` and the array methods in this chapter. Its libraries
 are ordinary standard-library modules, imported under their own names, never under `numbaryon`:
 
-- `math` and `random` for numbers ([random numbers](array-functions.md#random-numbers));
+- `math` and `random` for numbers ([random numbers](random-numbers.md));
 - `stats` for statistics ([Statistics](statistics.md));
 - `linalg` and `fft` for linear algebra and Fourier transforms
   ([Linear algebra and FFT](linear-algebra.md)).
@@ -77,13 +80,14 @@ view can skip elements or pick a column without copying.
 | `Array.zeros(shape)` | Every element zero |
 | `Array.ones(shape)` | Every element one |
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
-| `Array(values)` | A rank-1 array with the elements of the list `values` |
+| `Array(values)` | A rank-1 array with the elements of the list `values`, or of a tuple written out, `Array((2, 3, 4))` |
 | `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
 | `a.copy()` | A new contiguous array with `a`'s elements; one move of memory, or one a row for a part cut out, unless `a` skips elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
 | `Array.linspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` points spaced evenly from `start` to `stop`; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
+| `Array.logspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` numbers from `10 ** start` to `10 ** stop`, evenly spaced in the logarithm; `base=` raises another number |
 | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Arrays joined along an axis they have, or stacked along a new one, `axis=` choosing it; see [Joining arrays](array-ranges.md#joining-arrays) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
@@ -158,6 +162,16 @@ weights: Array[f64, 2] = Array([[1, 2], [3, 4]])  # whole numbers written, float
 The element type follows the rules of a rank-1 `Array(values)`: the type the lists hold, or the
 type the context needs. The lists are never built: the array is allocated at its shape and each
 element is written into place, one allocation in all.
+
+A tuple written out is read as a list, at any level, so rows may be written `(1.5, 2, 3)`. Arrays
+written out are stacked as the rows of a new array, `Array((a, b))`, the same as
+[`Array.stack([a, b])`](array-ranges.md#joining-arrays) (roadmap 1.14.32):
+
+```python
+grid = Array([(1.5, 2, 3), (4, 5, 6)])  # Array[f64, 2], shape (2, 3)
+first = Array((1.0, 2.0))
+both = Array((first, first * 2.0))  # shape (2, 2); `first` is only read
+```
 
 Every list at one depth must have the same length. NumPy raises `ValueError` for a ragged list
 when the program runs; Baryon checks the shape when it compiles:
@@ -303,7 +317,8 @@ the elements of an array in a new shape of 1 to 4 dimensions, in row-major order
 as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
 [Values and references](values-and-references.md#slices): pass one to a function, use it in an
-array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name. An array
+made in the same expression [needs no copy](#keeping-a-new-array-in-another-shape).
 `a.transpose()` is `a.T` by NumPy's other name.
 
 ```python
@@ -326,23 +341,49 @@ lengths panic when the line runs, with both counts, where NumPy raises `ValueErr
 are negative, or whose product does not fit in an `int`, panic saying so, in a release build as
 well: their product is never allowed to wrap round to the array's size.
 
+One length may be written `-1`, and is then worked out from the others, as in NumPy:
+`a.reshape(3, -1)` is three rows of as many columns as it takes, and `a.reshape(-1)` is `a` as one
+row (roadmap 1.14.34). Lengths that do not divide the elements evenly panic:
+`Array.arange(15).reshape(4, -1)` says that an array of size 15 does not fit a shape of 12 elements,
+the 4 by 3 that comes nearest. So does a length of 0 beside the `-1`, since any length would do.
+Only a `-1` written in the call is worked out: a length that the program computes as -1 panics, as
+any negative length does, and two in one call are a compile error.
+
+#### Keeping a new array in another shape
+
+`reshape` of an array made in the same expression, by a call or an operation, gives that array
+itself in its new shape (roadmap 1.14.35). Nothing else holds the array, so it can be kept, returned
+or stored with no `.copy()`, and no element is copied:
+
+```python
+def main():
+    a = Array.arange(15).reshape(3, 5)
+    b = (a * 2).reshape(5, 3)     # a * 2 is a new array
+    b[0, 0] = 99                  # a does not change
+    print(a.shape, b.shape)       # (3, 5) (5, 3)
+    c = a.reshape(5, 3).copy()    # a still holds its array, so c needs a copy
+```
+
+`c = a.reshape(5, 3)` is a compile error: NumPy would let `a` and `c` show the same elements, and a
+Baryon name owns its array alone. The transpose of a new array, `Array.arange(6).reshape(2, 3).T`,
+still needs a copy to be kept, and so does the reshape of a quantity array: reshape first and
+multiply by the unit last, `x = Array.arange(6.0).reshape(2, 3) * u.m`.
+
 Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
 rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
 not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
-`a[1:].copy().reshape(2, 3)`; a length
-written as `-1`, which NumPy works out from the others; an order of axes, `a.transpose((2, 0, 1))`;
-and `order=`.
+`a[1:].copy().reshape(2, 3)`; an order of axes, `a.transpose((2, 0, 1))`; and `order=`.
 
 `a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
 row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
-changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(a.size)`.
+changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(-1)`.
 
 ```python
 def main():
     a = Array([[1, 2, 3], [4, 5, 6]])
     print(a.ndim, a.flatten())    # 2 [1 2 3 4 5 6]
     print(a.T.flatten())          # [1 4 2 5 3 6], column by column
-    a.reshape(a.size)[0] = 9      # writes a[0, 0]
+    a.reshape(-1)[0] = 9          # writes a[0, 0]
 ```
 
 Flattening costs one allocation and one pass over the elements.

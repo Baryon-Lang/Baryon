@@ -1,8 +1,8 @@
 # 0026. A function passed as an argument is a compile-time argument, compiled once per function
 
 Status: Accepted, amended 2026-11-19, by [0077](0077-callable-modes.md) on 2026-12-08, on
-2026-12-20, by [0092](0092-generic-functions-as-values.md) on 2026-12-20, and by
-[0095](0095-functions-handed-on-to-function-values.md) on 2026-12-20
+2026-12-20, by [0092](0092-generic-functions-as-values.md) on 2026-12-20, by
+[0095](0095-functions-handed-on-to-function-values.md) on 2026-12-20, and on 2026-12-23
 Date: 2026-11-08
 Roadmap: 1.9.12
 
@@ -177,3 +177,46 @@ values stay out. Generic functions as arguments are a separate amendment: the ch
 answered card 199 on 2026-12-20 with "Pass generic functions as values", so library code may pass
 a generic function, with its type written out, where a `Callable` is expected
 ([decision 0092](0092-generic-functions-as-values.md), roadmap row 1.7.38).
+
+## Amendment, 2026-12-23: a `lambda` as the argument of a call
+
+The chief designer agreed on 2026-12-23 to add the everyday Python forms that first programs miss,
+on the condition that none slows the language down. This one is built in roadmap row 1.7.95.
+
+`sorted(stars, key=lambda star: star[1])` and `quad(lambda x: a * x, 0.0, 1.0)` are how Python
+programs pass a small function. Version 0 asked for a `def` at the top level of the module, which
+cannot read `a`, so each such call needed a longer way round.
+
+### What is allowed
+
+- A `lambda` is written directly as an argument of a call, by position or by keyword. It is one
+  expression, and its parameters are plain names.
+- It reads the variables of the function around it. It never changes, moves or keeps them.
+- Anywhere else, `f = lambda x: x`, `[lambda x: x]` or `return lambda x: x`, it is an error that
+  shows the call form. Nothing keeps a lambda past the call, so nothing it reads can end before it
+  does, and the rule needs no lifetimes. A later 1.x release may allow more places: that
+  makes programs build which did not, and changes none that did.
+
+### How it is built
+
+- **Its type** is a function's own type, `TypeKind::Function`, named by the lambda's node, with the
+  types of the variables it reads in `captures`. The parameter types come from the `Callable` it is
+  given to, so a generic call reads its other arguments first and its lambdas last.
+- **Its value** is laid out as a tuple of the variables it reads. A number is copied in. A list, a
+  `str` or an array goes in as a second handle, never a copy of its elements, and the value is never
+  dropped. A lambda that reads nothing takes no bytes, like a function's name.
+- **Its body** is a function of its own, which takes the lambda's parameters and then that tuple,
+  borrowed. Monomorphization already compiles a copy of the receiving function for each function
+  passed; there, a call of the parameter becomes a direct call with the tuple as its last argument.
+  The backend's inliner sees it as it sees a named function, so the call costs the same.
+- **Its safety** is the exclusivity check that calls already have: each variable a lambda reads
+  counts as an argument the call borrows. `xs.sort(key=lambda i: xs[i])` is therefore the same error
+  as passing `xs` twice.
+
+### Not added
+
+- A lambda inside a `prange` or `simd` loop, in the default of a parameter or a field, one that
+  reads a variable holding a function, one that reads the struct an `__init__` is building, and one
+  whose own parameter is a function. Each is an error that says it is not built yet.
+- Nested `def`s, closures that change what they read, and stored function values, which need a
+  function value at run time.

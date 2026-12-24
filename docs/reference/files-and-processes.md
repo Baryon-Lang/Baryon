@@ -131,8 +131,8 @@ def settings(error: OSError) -> str:
 Both classes are written in Baryon, in source files the compiler carries
 ([decision 0038](../decisions/0038-standard-library-in-baryon.md)), so they behave exactly like a
 program's own classes: `OSError(...)` builds one, `raise` and `except` work as for any exception,
-and one that leaves `main` is printed in Python's form, such as
-`error: OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='heat.toml')`.
+and one that leaves `main` is printed in Python's form,
+`error: OSError: [Errno 2] No such file or directory: 'heat.toml'`.
 
 ## Text files
 
@@ -295,12 +295,11 @@ removing it would change what a path through a symbolic link names. Each part gi
 CPython 3.13 gives for the same text.
 
 ```python
-import os
 from pathlib import Path
 
 
 def save(root: Path, step: int, energy: float) -> Raises[None, OSError]:
-    os.makedirs(root, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     out = root / f"step_{step}.csv"
     out.write_text(f"{energy}\n")
     print(out, out.name, out.stem, out.suffix, out.parent)
@@ -323,11 +322,17 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `path.parent` | a `Path` |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
+| `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
+| `path.mkdir()`, `path.mkdir(parents=True, exist_ok=True)` | makes the directory; `parents` also makes every missing one above it, and `exist_ok` accepts a directory that is there |
 | `path.read_text()` | the file's text, a `str` |
 | `path.write_text(text)` | the number of characters written; the file is made or emptied first |
 | `str(path)`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
+
+`sorted(paths)` and `paths.sort()` order a list of paths part by part, as Python does, so `a/b`
+comes before `a-b`. A slice of such a list, `paths[:10]`, copies the paths it takes, as a slice of
+a list of `str`s does.
 
 The directory functions of `os` take a path as a `str` or a `Path`, as everything that takes a
 path does, `open` included:
@@ -340,10 +345,38 @@ path does, `open` included:
 | `os.remove(path)` | removes a file |
 | `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
 | `os.getcwd()` | the directory the program runs in, a `str` |
-| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names |
 
-`os.path.getsize` is the only function of `os.path` so far: a `Path` answers what the others
-do, as `path.exists()`, `path.name` and `path.parent`.
+### `os.path`
+
+`import os` brings `os.path`, whose functions answer what a `Path` does, for programs written with
+them. Each takes a `str` or a `Path`, and a part of a path is a new `str`:
+
+```python
+import os
+
+folder = "runs"
+file = os.path.join(folder, "night-3.csv")      # runs/night-3.csv
+if os.path.exists(file):
+    print(os.path.getsize(file))
+name, extension = os.path.splitext(os.path.basename(file))
+print(name, extension)                          # night-3 .csv
+```
+
+| Python | What it gives |
+| --- | --- |
+| `os.path.join(path, name)`, up to four parts | the parts with `/` between them; a part that starts with `/` replaces what came before |
+| `os.path.split(path)` | `(dirname, basename)` |
+| `os.path.basename(path)`, `os.path.dirname(path)` | what comes after the last `/`, and before it |
+| `os.path.splitext(path)` | the path without its extension, and the extension with its dot |
+| `os.path.normpath(path)` | the path with `.`, a doubled `/` and `name/..` taken out |
+| `os.path.abspath(path)` | the path from the root, starting at the directory the program runs in; it can fail with `OSError` |
+| `os.path.isabs(path)` | whether the path starts with `/` |
+| `os.path.expanduser(path)` | the path with a `~` at its start replaced by `HOME` |
+| `os.path.exists(path)`, `os.path.isfile(path)`, `os.path.isdir(path)` | a `bool`, following symbolic links |
+| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names; it can fail with `OSError` |
+
+`~ada`, another user's home directory, is left as it is, and so is `~` when `HOME` is not set.
+Another function of `os.path`, such as `realpath` or `getmtime`, is a compile error that names it.
 
 Everything that reads or changes the file system but `exists`, `is_file` and `is_dir` can fail,
 with an `OSError` that carries Python's `errno`, text and file name:
@@ -354,8 +387,47 @@ with an `OSError` that carries Python's `errno`, text and file name:
 Three things differ from Python. `iterdir()` gives a list rather than an iterator, so `len` works
 on it. A `Path` inside a list, a tuple, a `dict` or a struct cannot be printed yet, where Python
 shows `PosixPath('runs')`: print each path on its own, or keep `str(path)`. Paths compare with
-`==` and `!=` only; Python orders them part by part, which is not built. A part cannot be
-assigned, `path.name = "x"`, as in Python: make a new path, `path.parent / "x"`.
+`==` and `!=` only; `<` between two, which Python has, is not built, though a list of them sorts. A
+part cannot be assigned, `path.name = "x"`, as in Python: make a new path, `path.parent / "x"`.
+
+### Finding files by a pattern
+
+`path.glob(pattern)` gives every file and directory below `path` whose path from there matches.
+Most programs that work through a folder of images start with it:
+
+```python
+from pathlib import Path
+
+
+def main() -> Raises[None, OSError]:
+    out = Path("calibrated")
+    out.mkdir(parents=True, exist_ok=True)
+    for path in Path("raw").glob("*.fits"):
+        print(path, "goes to", out / path.name)
+```
+
+| In a pattern | What it matches |
+| --- | --- |
+| `*` | any characters of one name, none included, and a `.` at its start too |
+| `?` | any one character |
+| `[abc]`, `[a-z]`, `[!0-9]` | one character of those, of that range, or of any other |
+| `**` as a whole part, `**/*.fits` | any number of directories, none included; symbolic links to directories are not followed |
+| `/` at the end, `*/` | only directories |
+
+What matches is what Python 3.13 matches, with two differences:
+
+- **The paths are sorted**, part by part as `sorted(paths)` sorts them, and each is given once.
+  Python gives them in the order the system lists files in, which differs from one machine to the
+  next, and gives a path twice when a pattern such as `**/a/**/b` reaches it two ways. Sorted, a
+  program that stacks images gives the same result on every machine. A program that writes
+  `sorted(path.glob("*.fits"))`, as it should in Python, does the same in both.
+- **It is a list** rather than an iterator, as from `iterdir()`, so `len(path.glob("*.fits"))` works
+  where the error is caught or passed on.
+
+A directory that is missing or cannot be read holds nothing, as in Python, so a misspelt folder
+gives an empty list, not an error. `glob` raises an `OSError` only when a path that matches is not
+UTF-8. An empty pattern, or one that starts with `/`, stops the program. The search reads each
+directory it reaches, and `**` reaches every one below.
 
 ## Running a program
 
@@ -449,5 +521,5 @@ NumPy's text mode, `sep=`, is not in Baryon: an array file is binary, and text i
 Every part of decision 0036 now builds. A name the decision leaves for later is reported by
 name: `` `sys.path` is not in Baryon yet ``. Idea I.39 lists what comes later,
 `subprocess.run(check=True)` and a keyword of `subprocess.run` given a value that may be `None`
-among them. The rest of `os` and `pathlib`, such as `os.chdir`, `Path.unlink` and `Path.glob`,
+among them. The rest of `os` and `pathlib`, such as `os.chdir`, `Path.unlink` and `Path.rglob`,
 is not part of decision 0036 and is reported the same way.

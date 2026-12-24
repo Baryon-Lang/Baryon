@@ -79,7 +79,7 @@ keywords are Photutils':
 NaN and infinite data are left out of every property, as if masked, and flagged. A catalog
 measures everything when it is made, so reading a property again costs only a copy.
 
-`decode_segmentation_flags(flags)` turns a flag value, or an array of them, into Photutils'
+`decode_segmentation_flags(flags)` turns a flag value, or a list or an array of them, into Photutils'
 flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label.
 
 ## Properties

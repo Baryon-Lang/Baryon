@@ -1,0 +1,270 @@
+"""The uniform distribution of the `stats` module, `scipy.stats.uniform` (roadmap 3.23.1).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. An internal file: a program imports `uniform` from `stats`.
+"""
+
+from math import inf, isnan, log, nan, sqrt
+from random import Generator
+
+from stats_densities import log_of, positive
+
+
+@elementwise
+def _pdf(z: f64) -> f64:
+    """The standard density: 1 from 0 to 1, and 0 elsewhere."""
+    if isnan(z):
+        return nan
+    return 1.0 if z >= 0.0 and z <= 1.0 else 0.0
+
+
+@elementwise
+def _logpdf(z: f64) -> f64:
+    """The logarithm of the standard density."""
+    if isnan(z):
+        return nan
+    return 0.0 if z >= 0.0 and z <= 1.0 else -inf
+
+
+@elementwise
+def _cdf(z: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    if z <= 0.0:
+        return 0.0
+    return 1.0 if z >= 1.0 else z
+
+
+@elementwise
+def _sf(z: f64) -> f64:
+    """The probability of a standard value above `z`."""
+    if z <= 0.0:
+        return 1.0
+    return 0.0 if z >= 1.0 else 1.0 - z
+
+
+@elementwise
+def _ppf(q: f64) -> f64:
+    """The standard value whose `_cdf` is `q`."""
+    return q if q >= 0.0 and q <= 1.0 else nan
+
+
+@elementwise
+def _isf(q: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    return 1.0 - q if q >= 0.0 and q <= 1.0 else nan
+
+
+class uniform(Struct, Copy):
+    """The uniform distribution between `loc` and `loc + scale`.
+
+    `uniform(loc, scale)` fixes the parameters, and its methods take what is left, `uniform(loc,
+    scale).cdf(x)`. Each method can also be called on the class with the parameters after its own
+    argument, as in SciPy: `uniform.cdf(x, loc, scale)`. A number gives a number and an array gives
+    an array, element by element. A parameter outside its range gives NaN.
+    """
+
+    loc: f64 = 0.0
+    """The lower end."""
+    scale: f64 = 1.0
+    """The width of the range, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.uniform.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale)) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale)) / self.scale
+
+    def pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `uniform.pdf(x, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale)) / scale
+
+    def pdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale)) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.uniform.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale)) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale)) - log(self.scale)
+
+    def logpdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters given in the call: `uniform.logpdf(x, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale)) - log(scale)
+
+    def logpdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale)) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.uniform.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale))
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale))
+
+    def cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `uniform.cdf(x, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale))
+
+    def cdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale))
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.uniform.logcdf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_cdf(z), _sf(z))
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_cdf(z), _sf(z))
+
+    def logcdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters given in the call: `uniform.logcdf(x, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return log_of(_cdf(z), _sf(z))
+
+    def logcdf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return log_of(_cdf(z), _sf(z))
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.uniform.sf`."""
+        return _sf((x - self.loc) / positive(self.scale))
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale))
+
+    def sf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `uniform.sf(x, loc, scale)`."""
+        return _sf((x - loc) / positive(scale))
+
+    def sf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale))
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.uniform.logsf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_sf(z), _cdf(z))
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_sf(z), _cdf(z))
+
+    def logsf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `uniform.logsf(x, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return log_of(_sf(z), _cdf(z))
+
+    def logsf(x: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return log_of(_sf(z), _cdf(z))
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.uniform.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q)
+
+    def ppf(q: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `uniform.ppf(q, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q)
+
+    def ppf(q: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.uniform.isf`."""
+        return self.loc + positive(self.scale) * _isf(q)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q)
+
+    def isf(q: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `uniform.isf(q, loc, scale)`."""
+        return loc + positive(scale) * _isf(q)
+
+    def isf(q: Array[f64, 1], loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.uniform.mean`."""
+        return self.loc + self.scale * 0.5
+
+    def mean(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return uniform(loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.uniform.var`."""
+        return positive(self.scale) * self.scale * (1.0 / 12.0)
+
+    def var(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return uniform(loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.uniform.std`."""
+        return sqrt(self.var())
+
+    def std(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return uniform(loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.uniform.median`."""
+        return self.ppf(0.5)
+
+    def median(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return uniform(loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.uniform.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return uniform(loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return uniform(loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: the numbers SciPy draws from the same generator."""
+        return self.loc + positive(self.scale) * random_state.random(size)
+
+    def rvs(
+        loc: f64 = 0.0, scale: f64 = 1.0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return uniform(loc, scale).rvs(size, random_state)
+
+    def fit(data: Array[f64, 1]) -> tuple[f64, f64]:
+        """The `loc` and `scale` under which `data` is most likely, as `scipy.stats.uniform.fit`:
+        its minimum and its range. Panics for an empty array."""
+        return (data.min(), data.max() - data.min())

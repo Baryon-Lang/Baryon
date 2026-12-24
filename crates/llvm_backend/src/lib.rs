@@ -83,7 +83,7 @@
 //!   `complex` module).
 //!
 //! - **A `str` is its bytes and a length** (decision 0022). A literal's bytes are a constant
-//!   that is never copied; the top bit of its length says so, and a drop frees only a string
+//!   that is never copied; the top bit of its length word says so, and a drop frees only a string
 //!   whose bit is clear.
 //!
 //! The backend so far (roadmap 1.10.1 to 1.10.10, and 1.10.13) covers numbers, complex numbers
@@ -184,6 +184,7 @@ mod function;
 mod functions_of_eight;
 mod helpers;
 mod independent;
+mod large_fixed;
 mod late_checks;
 mod late_loops;
 mod late_narrowing;
@@ -193,6 +194,7 @@ mod list;
 mod literal;
 mod math;
 mod module;
+mod optimized_parts;
 mod padding;
 mod pairwise;
 mod panic;
@@ -200,6 +202,7 @@ mod parallel;
 mod parallel_chunk;
 mod parts;
 mod paths;
+mod plain_text;
 mod print;
 mod print_array;
 mod print_collections;
@@ -225,6 +228,7 @@ mod unchanging;
 mod unions;
 mod view;
 mod warnings;
+mod wide;
 mod written;
 
 use source::Span;
@@ -257,6 +261,9 @@ pub struct ClassNames {
     pub class: String,
     /// A struct's field names, or an enum's member names, in declaration order.
     pub members: Vec<String>,
+    /// The position of the field that `print` writes in place of the value, unquoted: the message
+    /// of an error whose class has no `__str__` (decision 0108).
+    pub message: Option<usize>,
 }
 
 /// The `__del__` of a struct's class, which a drop of the struct calls before it drops the

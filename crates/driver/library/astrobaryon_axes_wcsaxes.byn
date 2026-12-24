@@ -33,10 +33,10 @@ class CoordinateHelper(Struct):
 
     locator: Locator  # where its ticks go and how they are written
     label: str  # what its edge is called; "" for none
-    grid_on: bool  # whether its grid lines are drawn
-    grid_color: str  # their color, as SVG's `#rrggbb`
-    grid_linestyle: str  # their style, as `Axes.plot` takes it
-    grid_linewidth: f64  # their width, in points
+    _grid_on: bool  # whether its grid lines are drawn
+    _grid_color: str  # their color, as SVG's `#rrggbb`
+    _grid_linestyle: str  # their style, as `Axes.plot` takes it
+    _grid_linewidth: f64  # their width, in points
 
     def set_ticks(self: InOut[Self], *, number: int) -> None:
         """Puts about `number` ticks on the coordinate, at round steps, 5 unless set; 0 for none.
@@ -67,10 +67,10 @@ class CoordinateHelper(Struct):
     ) -> None:
         """Draws the lines on which this coordinate takes each tick's value, or stops drawing
         them. `color`, `linestyle` and `linewidth` are `Axes.plot`'s."""
-        self.grid_on = draw_grid
-        self.grid_color = to_hex(color)
-        self.grid_linestyle = linestyle.copy()
-        self.grid_linewidth = drawn_size(linewidth)
+        self._grid_on = draw_grid
+        self._grid_color = to_hex(color)
+        self._grid_linestyle = linestyle.copy()
+        self._grid_linewidth = drawn_size(linewidth)
 
 
 class WCSAxes(Struct):
@@ -115,9 +115,12 @@ class WCSAxes(Struct):
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, aspect: str = "equal", alpha: f64 = 1.0,
+        origin: str = "lower",
     ) -> None:
         """Draws `X` as `Axes.imshow` does, row 0 at the bottom, as AstroPy's `WCSAxes` always
-        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from."""
+        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from. `origin` is
+        `"lower"`; any other panics with AstroPy's message, where AstroPy raises `ValueError`."""
+        assert origin == "lower", "Cannot use images with origin='upper' in WCSAxes."
         self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha)
 
     def grid(
@@ -187,7 +190,7 @@ class WCSAxes(Struct):
         marks = _Marks(0, self.axes.xlim, self.axes.ylim, False, False, False, False)
         lines: list[Artist] = []
         for axis in range(2):
-            if not self.coords[axis].grid_on:
+            if not self.coords[axis]._grid_on:
                 continue
             for tick in first.copy() if axis == 0 else second.copy():
                 x, y = grid_line(self.wcs, ranges, axis, tick, self.longitude)
@@ -290,12 +293,12 @@ def _line(
 ) -> Artist:
     """The grid line through `points`, drawn as `helper` says."""
     x, y = points
-    width = 0.0 if helper.grid_linestyle in ["", "None"] else helper.grid_linewidth
+    width = 0.0 if helper._grid_linestyle in ["", "None"] else helper._grid_linewidth
     pattern: list[f64] = []
     if width > 0.0:
-        pattern = dashes(helper.grid_linestyle, width)
+        pattern = dashes(helper._grid_linestyle, width)
     return Artist(
-        Kind.CONTOUR, x, y, Array.zeros(0), helper.grid_color.copy(), width, pattern, "", 0.0, "",
+        Kind.CONTOUR, x, y, Array.zeros(0), helper._grid_color.copy(), width, pattern, "", 0.0, "",
         1.0,
     )
 

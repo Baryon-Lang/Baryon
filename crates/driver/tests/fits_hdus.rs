@@ -302,3 +302,56 @@ error: setting an HDU's `data` can fail with `ValueError`, which is not handled 
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`"#
     );
 }
+
+/// `fits.BinTableHDU.from_columns` is `AstroPy`'s one class method here: its errors name it, and
+/// another method, of another class or without a call, is not in Baryon.
+#[test]
+fn a_table_of_columns_names_its_errors() {
+    let program = r#"
+import fits
+from fits import BinTableHDU
+
+def main() -> Raises[None, OSError]:
+    fits.BinTableHDU.from_rows([1])
+    fits.ImageHDU.from_columns([1])
+    BinTableHDU.from_columns([1])
+    BinTableHDU.from_columns([fits.Column("x", "D")])
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `fits.BinTableHDU` is not a value in Baryon
+ --> main.byn:5:10
+  |
+5 |     fits.BinTableHDU.from_rows([1])
+  |          ^^^^^^^^^^^ not a constant
+  = note: only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `fits` has
+
+error: `fits.ImageHDU` is not a value in Baryon
+ --> main.byn:6:10
+  |
+6 |     fits.ImageHDU.from_columns([1])
+  |          ^^^^^^^^ not a constant
+  = note: only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `fits` has
+
+error: no overload of `fits.BinTableHDU.from_columns` takes these arguments
+ --> main.byn:7:5
+  |
+7 |     BinTableHDU.from_columns([1])
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+  = note: the overloads are `def from_columns(columns: list[Column], header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`, `def from_columns(columns: ColDefs, header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`
+
+error: `fits.Column` can fail with `ValueError`, which is not handled here
+ --> main.byn:8:31
+  |
+8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
+  |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`
+
+error: `fits.Column` can fail with `VerifyError`, which is not handled here
+ --> main.byn:8:31
+  |
+8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
+  |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `VerifyError`
+  = note: import `VerifyError` from the module that raises it, then catch it with `try:` and `except VerifyError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`"#
+    );
+}

@@ -99,13 +99,7 @@ impl<'db> Builder<'db> {
             builder.assign(Place::from(ran_out), cleared, statement);
             builder.terminate(TerminatorKind::Goto(end), statement);
         };
-        if self.is_range(iterator) || self.simd_range(iterator).is_some() {
-            self.range_loop(statement, target, iterator, pass);
-        } else if self.is_dict_loop(iterator) {
-            self.dict_loop(statement, target, iterator, pass);
-        } else if !self.user_loop(statement, target, iterator, pass) {
-            self.collection_loop(statement, target, iterator, pass);
-        }
+        self.loop_over(statement, target, iterator, pass);
         if let Some(ran_out) = ran_out {
             let (otherwise, after) = (self.new_block(), self.new_block());
             let test = Operand::Copy(Place::from(ran_out));

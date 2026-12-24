@@ -259,10 +259,19 @@ def is_noble(element: str) -> bool:
 `"Ångström"[5]` is `"r"`. The rules are a list's: a negative literal counts from the end,
 `text[-1]` is the last character, and an index or a bound outside the text panics, where Python
 would raise `IndexError` or cut the slice short
-([differences from Python](differences-from-python.md)). UTF-8 stores characters in one to four
-bytes, so finding position `i` reads the text from its start: indexing costs time in proportion
-to the length, not constant time. A loop that visits every character should be `for c in text`,
-which reads the text once.
+([differences from Python](differences-from-python.md)).
+
+Because each is a new text, it can be kept as it is, with no `.copy()`: `c = text[i]`,
+`kept.append(text[i])` and `return text[2:5]` all work. An element of a `list[str]` or of an array
+of text is part of its owner, so keeping one still takes `words[i].copy()`.
+
+In text that is ASCII alone, `text[i]`, `text[i:j]` and `len(text)` take the same time however long
+the text is and wherever `i` is, and `text[i]` asks for no memory. UTF-8 stores any other character
+in two to four bytes, so in a text that holds one, finding position `i` reads the text from its
+start and costs time in proportion to the length: one `é` in a text of a million characters makes
+`text[i]` near its end read a million bytes. Two ways stay fast for such a text. `for c in text`
+visits every character and reads the text once. `letters = list(text)` makes a list of the
+characters, and then `letters[i]` takes the same time anywhere.
 
 These methods work as Python's do. Each reads the text and returns a new value; none changes it.
 

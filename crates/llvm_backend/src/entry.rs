@@ -4,9 +4,9 @@
 //!
 //! A `main` that cannot fail returns 0. A `main` that can fail (the reference, "Errors") is
 //! passed an error value to write into, like any fallible call; when it fails, the C `main`
-//! reads which error it holds and prints it to standard error as `error: ParseError(position=-3)`:
-//! the error as `print` writes a struct, each field by name with its value as Python's `repr`
-//! writes it, so a `str` is quoted, then returns 1. Status 1 differs from a panic's 101, so a
+//! reads which error it holds and prints it to standard error as `error: ValueError: no such
+//! mass`, as Python's report ends, or as `error: ParseError(position=-3)` for an error whose text
+//! would leave out a field, then returns 1. Status 1 differs from a panic's 101, so a
 //! script can tell a reported failure from a bug. Before any return, the C `main` has the
 //! runtime write out a line `print(..., end="")` left unended, since returning from C skips the
 //! clean-up that would.
@@ -15,7 +15,6 @@ use crate::Unsupported;
 use crate::debug::FRAME;
 use crate::function::Function;
 use crate::literal::global;
-use crate::print::{Form, STDERR};
 use mir::Body;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -173,15 +172,12 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Prints the error of type `ty` at `address` to standard error, as
-    /// `error: Name(first=1, second='text')` and a line end.
+    /// `error: ValueError: no such mass` and a line end.
     fn report(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         let value = self
             .load(address, ty)?
             .ok_or_else(|| Unsupported::new("printing an error with no value"))?;
-        self.print_text(STDERR, b"error: ");
-        self.print_value(STDERR, &value, ty, Form::Repr)?;
-        self.print_text(STDERR, b"\n");
-        Ok(())
+        self.print_report(&value, ty)
     }
 }
 

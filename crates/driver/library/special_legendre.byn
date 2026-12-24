@@ -1,0 +1,218 @@
+"""Legendre's functions of a whole degree for `special` (roadmap 3.18.10): the polynomial
+`eval_legendre`, the associated function `lpmv` and the spherical harmonic `sph_harm_y`, each by a
+three-term recurrence in the degree, as the polynomials of `special_orthogonal`.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import cos, fmod, isfinite, isinf, isnan, nan, pi, sin, sqrt
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, scaled_pair, times_power_of_two
+from special_orthogonal import MOST_DEGREE, polynomial_at_infinity
+
+_WHOLE: Final = 160  # to this degree k! and its products stay in the range of an `f64`
+
+
+def _legendre_whole(n: int, x: f64) -> f64:
+    """Pₙ(x) for `n` from 1 to `_WHOLE` and |x| at most 1, from Qₖ = k! Pₖ, whose recurrences have
+    no division: the one by n! comes last.
+
+    Below 0.7 it is Qₖ₊₁ = (2k + 1) x Qₖ − k² Qₖ₋₁, which keeps the digits near 0, where an odd
+    degree is exactly 0. From there it runs at |x| with Gₖ = k! (Pₖ − Pₖ₋₁), by
+    Gₖ₊₁ = k Gₖ + (2k + 1)(|x| − 1) Qₖ and Qₖ₊₁ = (k + 1) Qₖ + Gₖ₊₁. Near ±1, where the first adds
+    up its rounding, |x| − 1 is exact, and Pₙ(±1) is ±1."""
+    value = 1.0
+    factorial = 1.0
+    degree = 0.0
+    if abs(x) < 0.7:
+        previous = 0.0
+        for _ in range(n):
+            following = (2.0 * degree + 1.0) * x * value - degree * degree * previous
+            previous = value
+            value = following
+            degree += 1.0
+            factorial *= degree
+        return value / factorial
+    past = abs(x) - 1.0
+    rise = 0.0
+    for _ in range(n):
+        rise = degree * rise + (2.0 * degree + 1.0) * past * value
+        degree += 1.0
+        value = degree * value + rise
+        factorial *= degree
+    if x < 0.0 and n % 2 == 1:
+        return -value / factorial
+    return value / factorial
+
+
+def eval_legendre(n: int, x: f64) -> f64:
+    """The Legendre polynomial Pₙ(x), as `scipy.special.eval_legendre` for a whole degree, by
+    (k + 1) Pₖ₊₁ = (2k + 1) x Pₖ − k Pₖ₋₁. A negative degree is P₋ₙ₋₁ = Pₙ, as SciPy gives.
+
+    ```python
+    from special import eval_legendre
+
+    print(eval_legendre(3, 0.5))  # -0.4375, which is (5x³ − 3x)/2
+    ```
+
+    At x = ±∞ it is ±∞ to the power n, as SciPy gives, where the recurrence would subtract
+    infinities.
+    """
+    if n < 0:
+        n = -(n + 1)
+    if n == 0:
+        return 1.0
+    if isinf(x):
+        return polynomial_at_infinity(n, x)
+    if n > MOST_DEGREE:
+        return nan
+    if n <= _WHOLE and abs(x) <= 1.0:
+        return _legendre_whole(n, x)
+    previous = 1.0
+    current = x
+    shift = 0
+    for k in range(1, n):
+        following = ((2 * k + 1) * x * current - k * previous) / (k + 1)
+        if not isfinite(following) and abs(x) > 1.0:
+            # Past ±1, beyond every zero, the value has overflowed with the sign of xⁿ; the
+            # recurrence would go on to ∞ − ∞ (roadmap 1.9.242).
+            return polynomial_at_infinity(n, x)
+        previous, current, up = scaled_pair(current, following)
+        shift += up
+    return times_power_of_two(current, 600 * shift)
+
+
+def lpmv(m: int, v: f64, x: f64) -> f64:
+    """The associated Legendre function Pᵥᵐ(x) of order `m` and degree `v`, with the
+    Condon–Shortley phase (−1)ᵐ, as `scipy.special.lpmv`, for a whole degree `v` and x in
+    [−1, 1]. Pᵥ^(−m) = (−1)ᵐ (v − m)!/(v + m)! Pᵥᵐ, a negative degree is P₋ᵥ₋₁ = Pᵥ, and
+    `m` above `v` gives 0 and below −v NaN, as SciPy gives. NaN for |x| above 1, as SciPy
+    gives, for a degree past 1e9 in size, and for a degree that is not a whole number, which
+    comes with the hypergeometric functions (3.18.8).
+
+    From Pₘᵐ = (−1)ᵐ (2m − 1)!! (1 − x²)^(m/2) up the degree by
+    (l − m + 1) Pₗ₊₁ᵐ = (2l + 1) x Pₗᵐ − (l + m) Pₗ₋₁ᵐ.
+
+    ```python
+    from special import lpmv
+
+    print(lpmv(1, 2.0, 0.5))  # -1.299038105676658, which is −3x√(1 − x²)
+    ```
+    """
+    if isnan(v) or isnan(x) or abs(x) > 1.0 or abs(v) > 1e9 or fmod(v, 1.0) != 0.0:
+        return nan
+    degree = int(v)
+    if degree < 0:
+        degree = -degree - 1
+    # Compared before negating, since −m overflows at the least `int` (roadmap 1.9.265).
+    if m < -degree:
+        return nan
+    if m > degree:
+        return 0.0
+    order = m
+    if order < 0:
+        order = -order
+    value, power = _associated_legendre(order, degree, x, m < 0)
+    if m < 0 and order % 2 == 1:
+        value = -value
+    return times_power_of_two(value, power)
+
+
+def _associated_legendre(m: int, degree: int, x: f64, ratio: bool) -> tuple[f64, int]:
+    """Pₗᵐ(x) for whole 0 ≤ m ≤ l = `degree` and x in [−1, 1], by the recurrence in `lpmv`, as a
+    value and the power of 2 it is carried under; with `ratio`, times (l − m)!/(l + m)!, which
+    makes it Pₗ^(−m) but for the sign. (1 − x²) is formed as (1 − x)(1 + x), which keeps its
+    digits near ±1. From l + m of about 172 the start (2m − 1)!! sinᵐθ and the ratio each leave
+    the `f64` range while their product need not, and past order 140 the value itself can: so
+    the start takes the factors 1/k of the ratio one at a time beside its own, and the pair is
+    carried under 2^(600k) (roadmap 1.9.348, 1.9.349)."""
+    sine = sqrt((1.0 - x) * (1.0 + x))
+    current = 1.0
+    shift = 0
+    for k in range(1, m + 1):
+        current *= -(2.0 * k - 1.0) * sine
+        if ratio:
+            # The 2m factors 1/k of (l − m)!/(l + m)!, k from l − m + 1 to l + m, two a step.
+            current /= (degree - m + 2 * k - 1.0) * (degree - m + 2.0 * k)
+        if current != 0.0 and abs(current) < 1.0e-150:
+            current *= TWO_TO_600
+            shift -= 1
+        elif abs(current) > 1.0e150:
+            current *= TWO_TO_MINUS_600
+            shift += 1
+    if degree == m:
+        return current, 600 * shift
+    previous = current
+    current = (2.0 * m + 1.0) * x * previous
+    for k in range(m + 1, degree):
+        following = ((2.0 * k + 1.0) * x * current - (k + m) * previous) / (k - m + 1)
+        previous, current, up = scaled_pair(current, following)
+        shift += up
+    return current, 600 * shift
+
+
+def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
+    """The spherical harmonic Yₙᵐ(θ, φ), with polar angle `theta` and azimuth `phi`, as
+    `scipy.special.sph_harm_y`: √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ) e^(imφ), with the
+    Condon–Shortley phase. Yₙ^(−m) = (−1)ᵐ conj(Yₙᵐ), and |m| above n gives 0. θ runs from 0 to
+    π; any other counts through cos θ alone, as in SciPy.
+
+    The normalized functions are carried through their own recurrence, from
+    P̄ₘᵐ = (−1)ᵐ √((2m + 1)!!/((2m)!! 4π)) sinᵐθ, with a power of 2 beside them, so no factorial is
+    ever formed, and at a degree of many thousand none leaves the `f64` range before the value.
+
+    ```python
+    from special import sph_harm_y
+
+    print(sph_harm_y(1, 0, 0.0, 0.0))  # (0.48860251190291987+0j), which is √(3/(4π))
+    ```
+    """
+    if n < 0 or m > n or m < -n:
+        return complex(0.0, 0.0)
+    if n > MOST_DEGREE:
+        return complex(nan, nan)
+    order = m
+    if order < 0:
+        order = -order
+    value = _normalized_legendre(order, n, theta)
+    angle = order * phi
+    real = value * cos(angle)
+    imaginary = value * sin(angle)
+    if m < 0:
+        imaginary = -imaginary
+        if order % 2 == 1:
+            real = -real
+            imaginary = -imaginary
+    return complex(real, imaginary)
+
+
+def _normalized_legendre(m: int, degree: int, theta: f64) -> f64:
+    """√((2l + 1)/(4π) (l − m)!/(l + m)!) Pₗᵐ(cos θ) for whole 0 ≤ m ≤ l = `degree`, by
+    P̄ₗ = aₗ (cos θ P̄ₗ₋₁ − P̄ₗ₋₂ / aₗ₋₁) with aₗ = √((4l² − 1)/(l² − m²)). The start holds sinᵐθ,
+    which underflows where P̄ₗ can grow back to about 1 up the degree and was then 0, so the
+    pair is carried under 2^(600k) (roadmap 1.9.2152). For θ outside 0 to π the sine counts
+    without its sign, as Pₗᵐ holds (1 − x²)^(m/2), which is never negative (issue #2377)."""
+    sine = abs(sin(theta))
+    cosine = cos(theta)
+    current = sqrt(0.25 / pi)
+    shift = 0
+    # The loops count from below their first k, so that neither bound is l + 1 or m + 1, which
+    # overflow at the largest `int`; so do k + m and k − m in `int` (roadmap 1.9.265).
+    for j in range(m):
+        k = j + 1.0
+        current *= -sqrt((2.0 * k + 1.0) / (2.0 * k)) * sine
+        if abs(current) < 1.0e-150 and current != 0.0:
+            current *= TWO_TO_600
+            shift -= 1
+    if degree == m:
+        return times_power_of_two(current, 600 * shift)
+    previous = current
+    factor = sqrt(2.0 * m + 3.0)
+    current = factor * cosine * previous
+    for j in range(m + 1, degree):
+        k = j + 1.0
+        following_factor = sqrt((4.0 * k * k - 1.0) / ((k - float(m)) * (k + float(m))))
+        following = following_factor * (cosine * current - previous / factor)
+        previous, current, up = scaled_pair(current, following)
+        shift += up
+        factor = following_factor
+    return times_power_of_two(current, 600 * shift)

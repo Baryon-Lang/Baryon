@@ -1,0 +1,47 @@
+"""Changing the shape of a frame, written in Baryon (roadmap 3.13.39): `df.melt(...)`, which puts
+several columns end to end in one, and `df.groupby(k).head(n)` and `tail(n)`, the first and last
+rows of each group.
+
+The compiler calls these functions; a program cannot import this file.
+"""
+
+
+def melted_rows(count: int, times: int) -> Array[i64, 1]:
+    """The positions of `count` rows, in order, `times` times over: which row each row of a melted
+    frame takes its other columns from. Cost: one pass and 8 bytes for each row of the result."""
+    rows = Array.fill((count * times,), 0)
+    for at in range(count * times):
+        rows[at] = at % count
+    return rows
+
+
+def melted_names(names: list[str], count: int) -> Array[str, 1]:
+    """Each of `names`, the columns put end to end, `count` times: the column that says which
+    column a value came from. Cost: one copy of a name for each row of the result."""
+    return Array([name.copy() for name in names for _ in range(count)])
+
+
+def every_there(count: int) -> Array[u8, 1]:
+    """The validity bitmap of a column of `count` elements with no `None`: every bit 1."""
+    return Array.fill(((count + 7) // 8,), u8(255))
+
+
+def edge_rows(
+    order: Array[i64, 1], starts: Array[i64, 1], count: int, rows: int, last: bool
+) -> Array[i64, 1]:
+    """The positions of the first `rows` rows of each group, or with `last` the last ones, in the
+    order the frame of `count` rows has them, as pandas gives them: group `g` is the positions
+    `order[starts[g]]` to `order[starts[g + 1]]`. A negative `rows` leaves out that many rows
+    instead, from the other end. Cost: one pass over the rows and a `bool` for each."""
+    kept = Array.fill((count,), False)
+    for group in range(len(starts) - 1):
+        first = starts[group]
+        after = starts[group + 1]
+        # Counted from the group's size, so that no `rows` can pass the largest `int`.
+        size = after - first
+        taken = min(rows, size) if rows >= 0 else size + max(rows, -size)
+        if last:
+            first = after - taken
+        for at in range(first, first + taken):
+            kept[order[at]] = True
+    return Array([at for at in range(count) if kept[at]])

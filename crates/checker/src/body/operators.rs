@@ -15,11 +15,13 @@ impl<'db> Body<'db> {
         ) else {
             return self.lowerer.unknown();
         };
-        let (left_type, right_type) = self.operands((left, right), expected);
+        let operator = self.tree.node(node).operator();
+        let (left_type, right_type) = self
+            .listed_operands(operator, (left, right), expected)
+            .unwrap_or_else(|| self.operands((left, right), expected));
         if self.maybe_none(left, left_type) | self.maybe_none(right, right_type) {
             return self.lowerer.unknown();
         }
-        let operator = self.tree.node(node).operator();
         let sides = ((left, left_type), (right, right_type));
         if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
             return result;
@@ -391,6 +393,11 @@ impl<'db> Body<'db> {
                 }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
+            }
+            if count == 1
+                && let Some(answer) = self.units_equal(node, operator, sides.0, sides.1)
+            {
+                return answer;
             }
             // Two quantities compare as their numbers, once the right one is in the left
             // one's unit; the next link of a chain sees the right one as that quantity.

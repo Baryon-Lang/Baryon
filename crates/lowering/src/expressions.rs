@@ -40,7 +40,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
-            _ if self.is_literal(node) => {
+            _ if self.is_literal(node) || self.is_array_view(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
             }
@@ -103,6 +103,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
             SyntaxKind::Call if self.is_element_call(node) => self.elementwise(place, node),
             SyntaxKind::Call => self.call(place, node),
+            SyntaxKind::Lambda => self.lambda(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
             SyntaxKind::FormattedString
             | SyntaxKind::FormatSpecification
@@ -145,12 +146,18 @@ impl<'db> Builder<'db> {
             && let Some(place) = self.place(node)
         {
             if place.is_view() {
+                if let Some(array) = self.reshaped_array(node, &place) {
+                    return array;
+                }
                 // A view is a borrow: where a value is needed, its elements are copied.
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
             }
             if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
                 self.unsupported(node, "lending a conditional expression here");
+            }
+            if self.characters.contains(&place.local) && matches!(ty.kind(self.db), TypeKind::Str) {
+                return self.element_copy(place, ty, node);
             }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
@@ -387,7 +394,8 @@ impl<'db> Builder<'db> {
         while self.tree.kind(root) == SyntaxKind::Attribute {
             root = self.tree.child(root, Role::Value)?;
         }
-        if root == node || self.tree.kind(root) != SyntaxKind::Name {
+        // A value the read computes, `u.m.physical_type`, is a field of nothing.
+        if root == node || self.tree.kind(root) != SyntaxKind::Name || self.is_computed(node) {
             return None;
         }
         let unwrapped = self.place(root)?;

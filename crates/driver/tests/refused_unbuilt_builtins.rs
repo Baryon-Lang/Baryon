@@ -135,25 +135,12 @@ fn built_in_calls_that_build_pass_the_check() {
         "print(len(xs), len(d), len(\"abc\"), len(df), len(grid))",
         "for x in Countdown(len([y for y in xs])):\n            print(x)",
         "for i, y in enumerate([y for y in xs]):\n            print(i, y)",
-    ];
-    assert_eq!(check_one(&program(&statements)), "");
-}
-
-/// A comprehension over an iterator class is an error wherever it stands, also inside the
-/// iterator of a `for` statement, whose own iterator may be such a class.
-#[test]
-fn a_comprehension_over_an_iterator_class_in_a_loop_header_is_an_error() {
-    let loops = [
         "for x in [y for y in Countdown(3)]:\n            print(x)",
         "for x in {y: 1 for y in Countdown(3)}:\n            print(x)",
         "for x in reversed([y for y in Countdown(3)]):\n            print(x)",
-        "for x in range(len([y for y in Countdown(3)])):\n            print(x)",
         "for x in Countdown(len([y for y in Countdown(3)])):\n            print(x)",
     ];
-    assert_eq!(
-        messages(&check_one(&program(&loops))),
-        ["a comprehension over a class with `__next__` or `__iter__` is not built yet"; 5]
-    );
+    assert_eq!(check_one(&program(&statements)), "");
 }
 
 /// The whole text of the reports, with what to write instead.

@@ -139,7 +139,7 @@ print(seen.shape)
 | Function | Gives |
 | --- | --- |
 | `make_model_image(shape, model, params)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box |
-| `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
+| `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` pixels, one number or `(rows, columns)`, from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
 | `make_random_models_table(n_sources, param_ranges)` | A table of values drawn evenly between the limits of each name, places included |
 | `params_table_to_models(params, model)` | A list with a copy of the model for each source |
 
@@ -213,27 +213,25 @@ When no more sources fit, the table has fewer than asked, with an `AstropyUserWa
 | --- | --- | --- |
 | `from photutils.datasets import make_4gaussians_image` | The same | None |
 | `make_4gaussians_image(noise=False)`, `make_100gaussians_image(noise=False)` | The same | None: the same image to within 1e-14 |
-| `make_4gaussians_image()`, `make_100gaussians_image()` | The same | Other noise of the same distribution (below) |
-| `make_noise_image((100, 200), distribution="gaussian", mean=5.0, stddev=2.0, seed=1)` | The same | Other draws of the same distribution |
-| `make_noise_image(..., distribution="poisson", mean=5.0)` | The same | Counts come back as `f64`, where Photutils gives integers |
-| `apply_poisson_noise(data, seed=1)` | The same | Other draws; `data` is an `Array[f64, 2]` |
+| `make_4gaussians_image()`, `make_100gaussians_image()` | The same | None: the same noise too |
+| `make_noise_image((100, 200), distribution="gaussian", mean=5.0, stddev=2.0, seed=1)` | The same | None: the same numbers for a seed |
+| `make_noise_image(..., distribution="poisson", mean=5.0)` | The same | The same counts as `f64`, where Photutils gives integers |
+| `apply_poisson_noise(data, seed=1)` | The same | The same counts for a seed; `data` is an `Array[f64, 2]` |
 | `make_wcs(shape, galactic=False)` | The same | None |
 | `QTable({"x_0": x, "flux": flux})` for the functions below | `{"x_0": x, "flux": flux}` | A `dict` of arrays, without units; tables made at random have no `id` column |
 | `make_model_image(shape, model, table)` | `make_model_image(shape, model, params)`, with `model_shape=` or `bbox_factor=` as in Photutils | `model_shape` is a pair; `bbox_factor` with a model whose box takes none is a compile error, where Photutils ignores it; no `progress_bar` |
 | A column `model_shape` in the table | `model_shapes=[(25, 25), (9, 11)]` | A `dict` of numbers cannot hold pairs |
-| `make_model_params(shape, n, flux=(100, 500))` | `make_model_params(shape, n, {"flux": (100.0, 500.0)})` | The ranges in a `dict`; other draws of the same distribution |
-| `make_random_models_table(n, ranges)` | The same | Other draws of the same distribution |
+| `make_model_params(shape, n, flux=(100, 500))` | `make_model_params(shape, n, {"flux": (100.0, 500.0)})` | The ranges in a `dict`; the same sources for a seed |
+| `make_random_models_table(n, ranges)` | The same | None: the same numbers for a seed |
 | `params_table_to_models(table, model)` | `params_table_to_models(params, model)` | A `name` column is not read |
 | `make_psf_model_image(shape, model, n, flux=(100, 500))` of `photutils.psf` | `make_psf_model_image(shape, model, n, {"flux": (100.0, 500.0)})` | As for `make_model_params` |
 | `load_spitzer_image`, `load_star_image` and the other loaders, `get_path` | Not provided | They download files whose licences do not allow copying; use the generated images |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
 
-**The noise is not Photutils' noise.** Photutils draws from NumPy's `default_rng(seed)`, a PCG64
-generator; Baryon draws from its own `Philox` ([random numbers](array-functions.md#random-numbers)),
-normal numbers by Marsaglia's polar method and Poisson counts by NumPy's own two methods. A
-seed gives the same distribution in both, not the same numbers, so a statistic of a noisy image
-agrees with Photutils' to within its noise, not to the digit. To compare a result with
-Photutils' to the digit, run both on the noiseless image.
+**A seed gives Photutils' own numbers.** The noise, the random sources and their separations are
+drawn by NumPy's `default_rng(seed)`, as in Photutils ([random numbers](random-numbers.md)), so a
+noisy image and everything measured on it can be compared with Photutils' to the digit. Baryon
+1.0.0 brought this: before it, a seed gave other draws of the same distribution.
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every one of Photutils' public names
 and what Baryon has for it.
@@ -273,15 +271,11 @@ can round a pixel's last bit differently.
 The noise is checked for its distribution: the mean and standard deviation of 200,000 normal
 draws, the mean and variance of 200,000 Poisson counts at seven means from 0 to 400 across both
 of NumPy's methods, that the same seed repeats and another does not, and Photutils' four error
-messages.
+messages. `tests/fixtures/photutils/seeded.byn` then prints noise, noisy images, random sources and
+random tables for several seeds, and every digit is what Photutils 3.1.1 prints.
 
 `tests/build/photutils_model_images.rs` checks 12 images that
 `tests/fixtures/model_images/record.py` recorded with Photutils 3.1.1, of five models, each way of
 making a pixel and of choosing the boxes, sources off the edges and with missing values, and columns under other names:
 every pixel agrees to 1e-14 of the largest. The random tables are checked for their limits,
 separations and seeds, and the messages of the errors are Photutils'.
-
-## Not built yet
-
-- Noise that is Photutils' own number for number, which needs NumPy's PCG64 generator and its
-  normal and Poisson samplers ported.

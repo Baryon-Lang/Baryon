@@ -1,0 +1,26 @@
+# Every function of `os.path` that answers with text or a `bool`, over paths with every mix of `/`,
+# `.` and `..`. `paths.txt` holds what CPython 3.13 prints for the same program.
+import os
+from os.path import exists, join
+
+
+def show(path: str) -> None:
+    print([path.copy(), os.path.basename(path), os.path.dirname(path), os.path.normpath(path)])
+    print(os.path.split(path), os.path.splitext(path), os.path.isabs(path))
+    print(exists(path), os.path.isfile(path), os.path.isdir(path), os.path.expanduser(path))
+    print([join(path, "x"), join(path, ""), join(path, "/x"), join("a", path, "b")])
+    print(join("a", "b", path, "c"))
+
+
+def main() -> Raises[None, OSError]:
+    os.makedirs("here", exist_ok=True)
+    with open("here/a.csv", "w") as file:
+        file.write("1,2\n")
+    paths = [
+        "", "/", "//", "///", "a", "a/", "a//", "/a", "//a/b", "///a/b", "a/b.c", "a/b/", "a/.b",
+        "a/..b.c", "a.b/c", ".", "..", "../a", "a/..", "a/../..", "/..", "/../a", "a/./b/..//c",
+        "here", "here/", "here/a.csv", "here//a.csv", "here/a.csv/", "here/none", "a~", "~ada",
+        "a/~", "x.tar.gz", "...", "a...", "é/ñ.txt", "a b/c d.e f",
+    ]
+    for path in paths:
+        show(path)

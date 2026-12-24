@@ -1,0 +1,209 @@
+"""Peaks for the `images.analysis` module (roadmap 4.8.43): scikit-image 0.26.0's
+`peak_local_max`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_measure import find_objects
+from ndimage_rank import maximum_filter
+
+
+def _peak_places(
+    image: Array[f64, 2], width: int, threshold: f64, inside: Array[bool, 2],
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """The pixels above `threshold` that no pixel in the `width` by `width` box about them is
+    brighter than; none when that holds everywhere `inside` is True, as in an even picture."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    peaks = image > threshold
+    if width == 1 or rows * columns == 1:
+        return peaks
+    brightest = maximum_filter(image, width, mode="nearest")
+    even = True
+    for i in range(rows):
+        for j in range(columns):
+            highest = image[i, j] == brightest[i, j]
+            even = even and (highest or not inside[i, j])
+            peaks[i, j] = peaks[i, j] and highest
+    if even:
+        return image != image
+    return peaks
+
+
+def _spaced(
+    rows: Array[int, 1], columns: Array[int, 1], apart: int, most: int | None,
+) -> list[int]:
+    """Which of the places to keep, in their order, so that no two are closer than `apart` along
+    both axes: each one kept drops the later ones about it. Stops after `most` when it is given.
+    A grid of squares of side `apart` holds at most one kept place each, so each place is compared
+    with nine at most."""
+    kept: list[int] = []
+    if len(rows) == 0:
+        return kept
+    height = rows.max() // apart + 3
+    width = columns.max() // apart + 3
+    holder: Array[int, 2] = Array.zeros((height, width), dtype=int) - 1
+    for k in range(len(rows)):
+        if most is not None and len(kept) >= most:
+            break
+        down = rows[k] // apart + 1
+        along = columns[k] // apart + 1
+        free = True
+        for near in range(9):
+            other = holder[down - 1 + near // 3, along - 1 + near % 3]
+            if other >= 0:
+                close = max(abs(rows[k] - rows[other]), abs(columns[k] - columns[other])) < apart
+                free = free and not close
+        if free:
+            holder[down, along] = k
+            kept.append(k)
+    return kept
+
+
+def _brightest_first(
+    image: Array[f64, 2], peaks: Array[bool, 2], min_distance: int, most: int | None,
+) -> list[tuple[int, int]]:
+    """The places of `peaks`, the brightest first and equal ones row by row, at least
+    `min_distance` apart, `most` of them at most."""
+    (rows, columns) = peaks.nonzero()
+    dimness = image[peaks] * -1.0
+    order = dimness.argsort()
+    rows = rows[order]
+    columns = columns[order]
+    places: list[tuple[int, int]] = []
+    if min_distance > 1:
+        for k in _spaced(rows, columns, min_distance, most):
+            places.append((rows[k], columns[k]))
+        return places
+    for k in range(len(rows)):
+        if most is not None and k >= most:
+            break
+        places.append((rows[k], columns[k]))
+    return places
+
+
+def peak_local_max(
+    image: Array[f64, 2], min_distance: int = 1, threshold_abs: f64 | None = None,
+    threshold_rel: f64 | None = None, exclude_border: bool = True, num_peaks: int | None = None,
+    labels: Array[int, 2] | None = None, num_peaks_per_label: int | None = None,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The row and column of each peak, a row for each, the brightest first: the pixels no other
+    within `min_distance` rows and columns is brighter than, and no two of them closer than that.
+    A peak must be brighter than `threshold_abs`, by default the darkest pixel, and than
+    `threshold_rel` times the brightest one. Peaks within `min_distance` of the picture's edge are
+    left out unless `exclude_border` is False. `num_peaks` keeps the brightest ones only.
+
+    With `labels`, a labelled picture, each object is searched by itself, its peaks coming object
+    by object, `num_peaks_per_label` of each at most. Raises `ValueError` for a `min_distance`
+    below 0, a picture without a pixel and labels of another shape."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    if rows == 0 or columns == 0:
+        raise ValueError("the image has no pixels")
+    if min_distance < 0:
+        raise ValueError(f"min_distance must be 0 or more, not {min_distance}")
+    threshold = image.min() if threshold_abs is None else threshold_abs
+    if threshold_rel is not None:
+        threshold = max(threshold, threshold_rel * image.max())
+    border = min_distance if exclude_border else 0
+    places: list[tuple[int, int]] = []
+    if labels is None:
+        peaks = _peak_places(image, 2 * min_distance + 1, threshold, image == image)
+        for i in range(rows):
+            for j in range(columns):
+                if min(i, rows - 1 - i) < border or min(j, columns - 1 - j) < border:
+                    peaks[i, j] = False
+        places = _brightest_first(image, peaks, min_distance, num_peaks)
+    else:
+        if labels.shape[0] != rows or labels.shape[1] != columns:
+            raise ValueError("the labels must have the shape of the image")
+        kept = labels.copy()
+        for i in range(rows):
+            for j in range(columns):
+                if min(i, rows - 1 - i) < border or min(j, columns - 1 - j) < border:
+                    kept[i, j] = 0
+        places = _peaks_of_each(image, labels, kept, min_distance, threshold, num_peaks_per_label)
+        if num_peaks is not None and len(places) > num_peaks:
+            chosen: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+            for row, column in places:
+                chosen[row, column] = True
+            places = _brightest_first(image, chosen, min_distance, num_peaks)
+    result: Array[int, 2] = Array.zeros((len(places), 2), dtype=int)
+    for k in range(len(places)):
+        row, column = places[k]
+        result[k, 0] = row
+        result[k, 1] = column
+    return result
+
+
+def _peaks_of_each(
+    image: Array[f64, 2], labels: Array[int, 2], kept: Array[int, 2], min_distance: int,
+    threshold: f64, most: int | None,
+) -> Raises[list[tuple[int, int]], RuntimeError | ValueError]:
+    """The peaks of each object of `labels` searched alone, inside the box its pixels in `kept`,
+    the labels without the picture's border, take up."""
+    places: list[tuple[int, int]] = []
+    found = find_objects(kept)
+    for number in range(len(found)):
+        box = found[number]
+        if box is None:
+            continue
+        top = box.row_start
+        left = box.column_start
+        height = box.row_stop - top
+        width = box.column_stop - left
+        light: Array[f64, 2] = Array.zeros((height, width)) - 1.7976931348623157e308
+        inside: Array[bool, 2] = Array.zeros((height, width)) != 0.0
+        for i in range(height):
+            for j in range(width):
+                if labels[top + i, left + j] == number + 1:
+                    inside[i, j] = True
+                    light[i, j] = image[top + i, left + j]
+        peaks = _peak_places(light, 2 * min_distance + 1, threshold, inside)
+        if not peaks.any():
+            peaks = _lone_pixels(light, inside, 2 * min_distance + 1, threshold)
+        for row, column in _brightest_first(light, peaks, min_distance, most):
+            places.append((top + row, left + column))
+    return places
+
+
+def _lone_pixels(
+    light: Array[f64, 2], inside: Array[bool, 2], width: int, threshold: f64,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """In an object as bright everywhere, the pixels above `threshold` that no plus of five of its
+    pixels covers: the peaks scikit-image gives a speck of one pixel."""
+    rows = light.shape[0]
+    columns = light.shape[1]
+    lone: Array[bool, 2] = light != light
+    if width == 1 or rows * columns == 1:
+        return light > threshold
+    brightest = maximum_filter(light, width, mode="nearest")
+    for i in range(rows):
+        for j in range(columns):
+            if inside[i, j] and light[i, j] != brightest[i, j]:
+                return lone
+    covered: Array[bool, 2] = light != light
+    for i in range(1, rows - 1):
+        for j in range(1, columns - 1):
+            plus = inside[i - 1, j] and inside[i + 1, j] and inside[i, j - 1] and inside[i, j + 1]
+            if plus and inside[i, j]:
+                for near in [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)]:
+                    covered[i + near[0], j + near[1]] = True
+    for i in range(rows):
+        for j in range(columns):
+            lone[i, j] = inside[i, j] and not covered[i, j] and light[i, j] > threshold
+    return lone
+
+
+def peak_local_max(
+    image: Array[u8, 2], min_distance: int = 1, threshold_abs: f64 | None = None,
+    threshold_rel: f64 | None = None, exclude_border: bool = True, num_peaks: int | None = None,
+    labels: Array[int, 2] | None = None, num_peaks_per_label: int | None = None,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The peaks of a picture of bytes, `threshold_abs` counting from 0 to 255."""
+    return peak_local_max(
+        image.astype(f64), min_distance, threshold_abs, threshold_rel, exclude_border, num_peaks,
+        labels, num_peaks_per_label,
+    )

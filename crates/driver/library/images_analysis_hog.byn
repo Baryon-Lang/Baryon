@@ -1,0 +1,317 @@
+"""Histograms of directions for the `images.analysis` module (roadmap 4.8.55): scikit-image
+0.26.0's `hog`, after Dalal and Triggs, "Histograms of Oriented Gradients for Human Detection",
+IEEE Conference on Computer Vision and Pattern Recognition, 2005.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, degrees, pi, sin, sqrt
+
+from images_analysis_levels import check_room
+
+# What keeps a block without an edge from a division by 0.
+_LEAST: Final = 1.0e-5
+
+# The brightest a pixel may be, so that the square of an edge is still a number.
+_BRIGHTEST: Final = 1.0e150
+
+
+class _Cells(Struct):
+    """How `hog` cuts a picture up: the directions, the rows and columns of pixels in a cell, and
+    those of cells in a block and in the picture."""
+
+    orientations: int
+    high: int
+    wide: int
+    block_rows: int
+    block_columns: int
+    rows: int
+    columns: int
+
+
+def hog(
+    image: Array[f64, 3], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys",
+    visualize: Literal[False] = False, transform_sqrt: bool = False,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The histogram of oriented gradients of a picture, a list of numbers that tells shapes such as
+    people apart for a program that learns. The picture is cut into cells of `pixels_per_cell` rows
+    and columns; the edges in a cell vote, each with its strength, for one of `orientations`
+    directions over half a turn. Then each block of `cells_per_block` cells is divided by its size,
+    which takes the lighting out. In a colour picture a pixel's strongest channel votes.
+
+    The numbers go by block row, block column, cell row and column in the block, and direction. With
+    `visualize=True` a picture of the cells' directions comes second. `block_norm` is `"L1"`,
+    `"L1-sqrt"`, `"L2"` or `"L2-Hys"`, which also holds each number to 0.2 and divides again.
+    `transform_sqrt` takes the square root of the picture first. Cost: one pass over the pixels, and
+    one over the cells for each cell of a block.
+
+    Raises `ValueError` for an unknown `block_norm`, a pixel that is not a number up to 1e150 or
+    with `transform_sqrt` one below 0, a count below 1, a picture smaller than a block, and for so
+    many directions that the numbers would take more than 8 GB."""
+    cells = _checked(
+        image, orientations, pixels_per_cell, cells_per_block, block_norm, transform_sqrt,
+    )
+    return _blocks(_votes(image, cells, transform_sqrt), cells, block_norm)
+
+
+def hog(
+    image: Array[f64, 3], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys", *,
+    visualize: Literal[True], transform_sqrt: bool = False,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The same with a picture of the size of `image` second: in each cell a line along each
+    direction that an edge has, as bright as the votes for it."""
+    cells = _checked(
+        image, orientations, pixels_per_cell, cells_per_block, block_norm, transform_sqrt,
+    )
+    votes = _votes(image, cells, transform_sqrt)
+    drawn = _drawn(votes, cells, image.shape[0], image.shape[1])
+    return (_blocks(votes, cells, block_norm), drawn)
+
+
+def hog(
+    image: Array[u8, 3], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys",
+    visualize: Literal[False] = False, transform_sqrt: bool = False,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The same for a colour picture of bytes, whose levels stay 0 to 255."""
+    return hog(
+        image.astype(f64), orientations, pixels_per_cell, cells_per_block, block_norm,
+        transform_sqrt=transform_sqrt,
+    )
+
+
+def hog(
+    image: Array[u8, 3], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys", *,
+    visualize: Literal[True], transform_sqrt: bool = False,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The same for a colour picture of bytes, with the picture of the directions."""
+    return hog(
+        image.astype(f64), orientations, pixels_per_cell, cells_per_block, block_norm,
+        visualize=True, transform_sqrt=transform_sqrt,
+    )
+
+
+def hog(
+    image: Array[f64, 2], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys",
+    visualize: Literal[False] = False, transform_sqrt: bool = False,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The same for a grey picture."""
+    return hog(
+        _channel(image), orientations, pixels_per_cell, cells_per_block, block_norm,
+        transform_sqrt=transform_sqrt,
+    )
+
+
+def hog(
+    image: Array[f64, 2], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys", *,
+    visualize: Literal[True], transform_sqrt: bool = False,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The same for a grey picture, with the picture of the directions."""
+    return hog(
+        _channel(image), orientations, pixels_per_cell, cells_per_block, block_norm,
+        visualize=True, transform_sqrt=transform_sqrt,
+    )
+
+
+def hog(
+    image: Array[u8, 2], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys",
+    visualize: Literal[False] = False, transform_sqrt: bool = False,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The same for a grey picture of bytes, whose levels stay 0 to 255."""
+    return hog(
+        _channel(image.astype(f64)), orientations, pixels_per_cell, cells_per_block, block_norm,
+        transform_sqrt=transform_sqrt,
+    )
+
+
+def hog(
+    image: Array[u8, 2], orientations: int = 9, pixels_per_cell: tuple[int, int] = (8, 8),
+    cells_per_block: tuple[int, int] = (3, 3), block_norm: str = "L2-Hys", *,
+    visualize: Literal[True], transform_sqrt: bool = False,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The same for a grey picture of bytes, with the picture of the directions."""
+    return hog(
+        _channel(image.astype(f64)), orientations, pixels_per_cell, cells_per_block, block_norm,
+        visualize=True, transform_sqrt=transform_sqrt,
+    )
+
+
+def _channel(image: Array[f64, 2]) -> Array[f64, 3]:
+    """A grey picture as one of a single channel."""
+    result: Array[f64, 3] = Array.zeros((image.shape[0], image.shape[1], 1))
+    result[:, :, 0] = image
+    return result
+
+
+def _checked(
+    image: Array[f64, 3], orientations: int, pixels_per_cell: tuple[int, int],
+    cells_per_block: tuple[int, int], block_norm: str, transform_sqrt: bool,
+) -> Raises[_Cells, ValueError]:
+    """How the picture is cut up; raises as `hog` says."""
+    high, wide = pixels_per_cell
+    down, across = cells_per_block
+    if min(high, wide) < 1 or min(down, across) < 1 or orientations < 1:
+        raise ValueError("orientations, pixels_per_cell and cells_per_block must be 1 or more")
+    if block_norm not in ["L1", "L1-sqrt", "L2", "L2-Hys"]:
+        raise ValueError("Selected block normalization method is invalid.")
+    rows, columns = image.shape[0] // high, image.shape[1] // wide
+    if rows < down or columns < across or image.shape[2] < 1:
+        raise ValueError(
+            "The input image is too small given the values of pixels_per_cell and cells_per_block: "
+            + f"it needs {down} by {across} cells of {high} by {wide} pixels",
+        )
+    check_room(orientations, 2 * rows * columns, f"the votes for {orientations} directions")
+    blocks = (rows - down + 1) * (columns - across + 1)
+    check_room(orientations * down * across, 2 * blocks, f"the numbers of {blocks} blocks")
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            for k in range(image.shape[2]):
+                if not abs(image[i, j, k]) <= _BRIGHTEST:
+                    raise ValueError(f"pixels must be at most 1e150, not {image[i, j, k]}")
+                if transform_sqrt and image[i, j, k] < 0.0:
+                    raise ValueError(
+                        f"transform_sqrt needs pixels of 0 or more, not {image[i, j, k]}",
+                    )
+    return _Cells(orientations, high, wide, down, across, rows, columns)
+
+
+def _votes(image: Array[f64, 3], cells: _Cells, transform_sqrt: bool) -> Array[f64, 3]:
+    """The mean strength of the edges along each direction in each cell."""
+    picture = image.copy()
+    if transform_sqrt:
+        for i in prange(image.shape[0]):
+            for j in range(image.shape[1]):
+                for k in range(image.shape[2]):
+                    picture[i, j, k] = sqrt(picture[i, j, k])
+    result: Array[f64, 3] = Array.zeros((cells.rows, cells.columns, cells.orientations))
+    for row in prange(cells.rows):
+        result[row, :, :] = _row_of_votes(picture, cells, row)
+    return result
+
+
+def _row_of_votes(picture: Array[f64, 3], cells: _Cells, row: int) -> Array[f64, 2]:
+    """The votes of one row of cells."""
+    votes: Array[f64, 2] = Array.zeros((cells.columns, cells.orientations))
+    share = 180.0 / f64(cells.orientations)
+    size = f64(cells.high * cells.wide)
+    for i in range(row * cells.high, (row + 1) * cells.high):
+        for j in range(cells.columns * cells.wide):
+            strength, down, across = _edge(picture, i, j)
+            if strength == 0.0:
+                continue
+            angle = degrees(atan2(down, across)) % 180.0
+            votes[j // cells.wide, _direction(angle, share, cells.orientations)] += strength / size
+    return votes
+
+
+def _edge(picture: Array[f64, 3], i: int, j: int) -> tuple[f64, f64, f64]:
+    """The strength of the edge at a pixel in its strongest channel, and how fast the brightness
+    grows down and across; none across the picture's own edge."""
+    best, down, across = -1.0, 0.0, 0.0
+    for k in range(picture.shape[2]):
+        rise, run = 0.0, 0.0
+        if 0 < i < picture.shape[0] - 1:
+            rise = picture[i + 1, j, k] - picture[i - 1, j, k]
+        if 0 < j < picture.shape[1] - 1:
+            run = picture[i, j + 1, k] - picture[i, j - 1, k]
+        square = rise * rise + run * run
+        if square > best:
+            best, down, across = square, rise, run
+    return (sqrt(best), down, across)
+
+
+def _direction(angle: f64, share: f64, count: int) -> int:
+    """Which of `count` directions of `share` degrees each an angle of 0 to 180 falls in."""
+    place = int(angle / share)
+    if angle < share * f64(place):
+        place -= 1
+    elif angle >= share * f64(place + 1):
+        place += 1
+    return place % count
+
+
+def _blocks(votes: Array[f64, 3], cells: _Cells, block_norm: str) -> Array[f64, 1]:
+    """The votes of every block, each block divided by its size, in one list."""
+    down = cells.rows - cells.block_rows + 1
+    across = cells.columns - cells.block_columns + 1
+    width = cells.block_rows * cells.block_columns * cells.orientations
+    blocks: Array[f64, 2] = Array.zeros((down, across * width))
+    for row in prange(down):
+        line: Array[f64, 1] = Array.zeros(across * width)
+        for column in range(across):
+            block = votes[
+                row:row + cells.block_rows, column:column + cells.block_columns, :
+            ].copy().reshape(width).copy()
+            line[column * width:(column + 1) * width] = _divided(block, block_norm)
+        blocks[row, :] = line
+    return blocks.reshape(down * across * width).copy()
+
+
+def _divided(block: Array[f64, 1], block_norm: str) -> Array[f64, 1]:
+    """A block divided by its size, as `block_norm` measures it."""
+    if block_norm == "L1":
+        return block / (block.sum() + _LEAST)
+    if block_norm == "L1-sqrt":
+        shares = block / (block.sum() + _LEAST)
+        for k in range(len(shares)):
+            shares[k] = sqrt(shares[k])
+        return shares
+    result = block / sqrt((block * block).sum() + _LEAST * _LEAST)
+    if block_norm == "L2":
+        return result
+    for k in range(len(result)):
+        result[k] = min(result[k], 0.2)
+    return result / sqrt((result * result).sum() + _LEAST * _LEAST)
+
+
+def _drawn(votes: Array[f64, 3], cells: _Cells, rows: int, columns: int) -> Array[f64, 2]:
+    """The picture of the votes: lines through the middle of each cell."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    radius = f64(min(cells.high, cells.wide) // 2 - 1)
+    for k in range(cells.orientations):
+        middle = pi * (f64(k) + 0.5) / f64(cells.orientations)
+        rise, run = radius * sin(middle), radius * cos(middle)
+        for row in range(cells.rows):
+            for column in range(cells.columns):
+                i = f64(row * cells.high + cells.high // 2)
+                j = f64(column * cells.wide + cells.wide // 2)
+                ends = (int(i - run), int(j + rise), int(i + run), int(j - rise))
+                _draw_line(result, ends, votes[row, column, k])
+    return result
+
+
+def _draw_line(
+    picture: InOut[Array[f64, 2]], ends: tuple[int, int, int, int], level: f64,
+) -> None:
+    """Adds `level` to the pixels of a line between two pixels, each given by row and column, by
+    Bresenham's method; those outside the picture are left out."""
+    from_row, from_column, to_row, to_column = ends
+    down, across = abs(to_row - from_row), abs(to_column - from_column)
+    steep = down > across
+    long, short = (down, across) if steep else (across, down)
+    row_step = 1 if to_row > from_row else -1
+    column_step = 1 if to_column > from_column else -1
+    row, column = from_row, from_column
+    error = 2 * short - long
+    for _ in range(long + 1):
+        if 0 <= row < picture.shape[0] and 0 <= column < picture.shape[1]:
+            picture[row, column] += level
+        while error >= 0 and long > 0:
+            if steep:
+                column += column_step
+            else:
+                row += row_step
+            error -= 2 * long
+        if steep:
+            row += row_step
+        else:
+            column += column_step
+        error += 2 * short

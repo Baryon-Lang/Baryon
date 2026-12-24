@@ -250,7 +250,7 @@ class Trade(Struct):
 def building(name: str, grid: Array[f64, 2], column: Array[f64, 1]):
     a = DataFrame(column.copy())
     b = DataFrame({name: column.copy()})
-    c = DataFrame({"a": grid.copy(), "b": [1.0]})
+    c = DataFrame({"a": grid.copy(), "b": (1.0, 2.0)})
     d = DataFrame({"a": column.copy(), "a": column.copy()})
     e = DataFrame({})
     f: DataFrame[Trade] = DataFrame({"price": column.copy()})
@@ -272,17 +272,19 @@ error: a column's name is written as a string literal
   |                    ^^^^ not a string literal
   = note: a `DataFrame`'s type lists its columns, so each name must be known when compiling
 
-error: a column is an array of rank 1, found `Array[f64, 2]`
+error: a column is an array of rank 1, a list or one value for every row, found `Array[f64, 2]`
  --> main.byn:9:25
   |
-9 |     c = DataFrame({"a": grid.copy(), "b": [1.0]})
+9 |     c = DataFrame({"a": grid.copy(), "b": (1.0, 2.0)})
   |                         ^^^^^^^^^^^ not a column
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
-error: a column is an array of rank 1, found `list[f64]`
+error: a column is an array of rank 1, a list or one value for every row, found `tuple[f64, f64]`
  --> main.byn:9:43
   |
-9 |     c = DataFrame({"a": grid.copy(), "b": [1.0]})
-  |                                           ^^^^^ not a column
+9 |     c = DataFrame({"a": grid.copy(), "b": (1.0, 2.0)})
+  |                                           ^^^^^^^^^^ not a column
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: the column `a` is given twice
   --> main.byn:10:40

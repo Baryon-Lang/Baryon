@@ -1,0 +1,70 @@
+"""The four tools of Pillow's `ImageEnhance` (roadmap 4.8.39), with Pillow's results:
+
+```python
+from images import Image, ImageEnhance
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    ImageEnhance.Contrast(photo).enhance(1.3).save("strong.png")
+```
+
+Each is made from a picture, and `enhance(factor)` gives a changed one: 1 is the picture as it was,
+0 takes the property away, and above 1 there is more of it. The sum is over the samples as they are,
+the sRGB numbers of the file, and the alpha stays. `images.filters` has finer tools for the same.
+"""
+
+from images import Image
+from images_modes import depth_in, mode_name
+from images_solid import solid_mode
+
+
+class Enhancer(Struct):
+    """What the four functions make: a picture, and the one that lacks the property."""
+
+    image: Image
+    degenerate: Image
+
+    def enhance(self, factor: f64) -> Raises[Image, ValueError]:
+        """The picture with `factor` times the property. `ValueError` for a factor that is not
+        finite."""
+        return Image.blend(self.degenerate, self.image, factor)
+
+
+def Color(image: Image) -> Raises[Enhancer, ValueError]:
+    """Changes how strong the colours are: 0 gives greys."""
+    solid = image.convert(solid_mode(image))
+    grey = solid.convert(mode_name(depth_in(solid.mode), 2 if "A" in solid.mode else 1))
+    return Enhancer(solid, grey.convert(solid.mode))
+
+
+def Contrast(image: Image) -> Raises[Enhancer, ValueError]:
+    """Changes how far apart light and dark are: 0 gives the mean grey everywhere."""
+    solid = image.convert(solid_mode(image))
+    counts = solid.convert("L").histogram()
+    total, pixels = 0, 0
+    for value, count in enumerate(counts):
+        total += value * count
+        pixels += count
+    mean = 0 if pixels == 0 else int(f64(total) / f64(pixels) + 0.5)
+    grey = Image.new(solid.mode, solid.size, f"rgb({mean}, {mean}, {mean})")
+    return Enhancer(solid, _with_alpha_of(grey, solid))
+
+
+def Brightness(image: Image) -> Raises[Enhancer, ValueError]:
+    """Changes how light the picture is: 0 gives black."""
+    solid = image.convert(solid_mode(image))
+    return Enhancer(solid, _with_alpha_of(Image.new(solid.mode, solid.size), solid))
+
+
+def Sharpness(image: Image) -> Raises[Enhancer, ValueError]:
+    """Changes how sharp the picture is: 0 gives one that is lightly blurred, 2 a sharpened one."""
+    solid = image.convert(solid_mode(image))
+    return Enhancer(solid, _with_alpha_of(solid.filter("SMOOTH"), solid))
+
+
+def _with_alpha_of(changed: Owned[Image], image: Image) -> Raises[Image, ValueError]:
+    """`changed` with the alpha of `image`, if it has one."""
+    if "A" in image.mode:
+        changed.putalpha(image.getchannel("A"))
+    return changed

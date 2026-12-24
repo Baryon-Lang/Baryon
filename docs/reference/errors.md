@@ -56,6 +56,30 @@ def positive(mass: f64) -> Raises[f64, ValueError]:
 A module that declares its own class of the same name uses its own, since the library never
 hides a program's names.
 
+### What an error prints
+
+`print(error)`, `str(error)` and `f"{error}"` write what they write in Python: the error's message.
+
+```python
+def main() -> None:
+    try:
+        mass = float("heavy")
+    except ValueError as error:
+        print(error)          # could not convert string to float: 'heavy'
+        print(f"{error!r}")   # ValueError("could not convert string to float: 'heavy'")
+```
+
+| Error | Written as | `{error!r}` |
+| --- | --- | --- |
+| `ValueError`, `IndexError`, `AttributeError`, `RuntimeError` | Its message | `ValueError('no such mass')` |
+| `KeyError` | Its message in quotes, `'MASS'`, as Python writes the key | `KeyError('MASS')` |
+| `OSError` | `[Errno 2] No such file or directory: 'heat.toml'`, without the number or the path when there is none, and with the path once when the message starts with it | `OSError(2, 'No such file or directory')` |
+| `EOFError`, `StopIteration` | Nothing | `EOFError()` |
+| A class of a program or a library | What its [`__str__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns; without one, its `message`, when it has a field `message: str`; without that, its fields, `ConfigError(line=3, path='heat.toml')` | What its `__repr__` returns, or its fields |
+
+An error with a `message` and other fields prints the message alone. To show the others, define
+`__str__`, or print them: `print(error, error.iterations)`.
+
 ## Functions that can fail
 
 A function that can fail says so in its return type with `Raises[T, E]`: it returns a `T`, or fails
@@ -208,9 +232,15 @@ one branch to each way out. A program without `finally` is unchanged.
 ## `main`
 
 `main` may fail: `def main() -> Raises[None, ConfigError]`. An error that reaches the end of `main`
-prints to standard error as [`print`](syntax.md#what-print-writes-for-each-value) writes a struct,
-its type and each field by name, a `str` quoted as Python's `repr` writes it, and ends the program
-with exit status 1:
+prints its class and [its text](#what-an-error-prints) to standard error, as the last line of Python's
+report does, and ends the program with exit status 1:
+
+```text
+error: ValueError: could not convert string to float: 'heavy'
+```
+
+An error whose text would leave out a field, one with more than a `message` and no `__str__`, is
+printed with all its fields instead:
 
 ```text
 error: ConfigError(line=3, strict=True, path='heat.toml')

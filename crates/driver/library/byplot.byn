@@ -32,14 +32,14 @@ from contour import contour_set
 from figure import Figure as Figure
 from figure import save_axes
 from figure import subplots as subplots
-from image import equal_aspect, make_image
+from image import equal_aspect, first_color, make_image, make_point_values
 from legend import location_code
 from patches import Circle as Circle
 from patches import Ellipse as Ellipse
 from patches import Patch as Patch
 from patches import Polygon as Polygon
 from patches import Rectangle as Rectangle
-from stats import histogram
+from stats import histogram, histogram2d
 from transforms import nonsingular
 
 
@@ -55,10 +55,10 @@ class Axes(Struct):
     """
 
     base: Embed[AxesBase]  # what is drawn, and the titles, ranges, scales and ticks
-    legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
+    _legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
     images: list[Image]  # every image, in the order drawn
-    colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
-    aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
+    _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
+    _aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
 
     def plot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
@@ -154,27 +154,45 @@ class Axes(Struct):
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
-        marker: str = "o", label: str = "", alpha: f64 = 1.0,
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
     ) -> None:
         """Draws a marker at each point `(x[i], y[i])`, as matplotlib's `scatter`: `s` is the
         marker's area in points squared, so `s=36.0` is 6 points across, and `color`, `marker`
         and `alpha` are `plot`'s. An `s` that is negative, NaN or infinite draws nothing, where
-        matplotlib raises. Copies `x` and `y`. Panics as `plot` does."""
+        matplotlib raises.
+
+        `c`, a value for each point, colors the markers instead, by the colormap `cmap` from
+        `vmin` to `vmax`, as `imshow` colors an image, and `colorbar` then shows them; a point
+        whose `c` is NaN or infinite is not drawn. Without `c` the last three do nothing.
+        Copies `x`, `y` and `c`. Panics as `plot` does, when `c` is not one value a point, and
+        when both `c` and `color` are given."""
         assert len(x) == len(y), "scatter needs x and y of the same length"
         check_alpha(alpha)
+        across = x.copy()
+        hue = ""
+        mapped = -1
+        if c is None:
+            hue = self._color(color, False)
+        else:
+            assert color == "", "Supply a 'c' argument or a 'color' argument but not both"
+            mapped = len(self.images)
+            self.images.append(make_point_values(across, y, c, cmap, vmin, vmax, alpha))
+            hue = first_color(self.images[mapped])
         self.artists.append(
             Artist(
-                Kind.MARKERS, x.copy(), y.copy(), Array.zeros(0), self._color(color, False), 0.0,
-                [], marker.copy(), drawn_size(s) ** 0.5, label.copy(), alpha,
+                Kind.MARKERS, across, y.copy(), Array.zeros(0), hue, 0.0, [], marker.copy(),
+                drawn_size(s) ** 0.5, label.copy(), alpha, mapped,
             )
         )
 
     def scatter(
         self: InOut[Self], x: list[str], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
-        marker: str = "o", label: str = "", alpha: f64 = 1.0,
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
     ) -> None:
         """`scatter` over named categories, as `bar` places them."""
-        self.scatter(self._places(x), y, s, color, marker, label, alpha)
+        self.scatter(self._places(x), y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
 
     def bar(
         self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
@@ -335,6 +353,32 @@ class Axes(Struct):
         check_alpha(alpha)
         contour_set(x, y, Z, levels, True, "", cmap, 0.0, alpha, self.artists)
 
+    def hist2d(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: int = 10,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+        """Draws how many of the points `(x[i], y[i])` fall in each of `bins` by `bins` cells, as
+        matplotlib's `hist2d`: each cell colored by its count as `imshow` colors an element, the
+        axes fitted to the grid, and `colorbar` then showing the counts. Returns
+        `stats.histogram2d(x, y, bins)`: the counts, x along the rows, and the edges in x and in
+        y. Panics as `histogram2d` and `imshow` do."""
+        return self.hist2d(x, y, (bins, bins), cmap, vmin, vmax, alpha)
+
+    def hist2d(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: tuple[int, int],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+        """`hist2d` with `bins[0]` cells across and `bins[1]` up."""
+        counts, xedges, yedges = histogram2d(x, y, bins)
+        self.set_xlim(xedges[0], xedges[bins[0]])
+        self.set_ylim(yedges[0], yedges[bins[1]])
+        place = (xedges[0], xedges[bins[0]], yedges[0], yedges[bins[1]])
+        across = counts.T.copy()
+        self.images.append(make_image(across, get_cmap(cmap), vmin, vmax, "lower", place, alpha))
+        return counts, xedges, yedges
+
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
@@ -351,7 +395,7 @@ class Axes(Struct):
         Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
         `ValueError` for."""
         self.images.append(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha))
-        self.aspect_equal = equal_aspect(aspect)
+        self._aspect_equal = equal_aspect(aspect)
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
@@ -362,26 +406,29 @@ class Axes(Struct):
         1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
         `vmax`, each over an equal part of the range between."""
         self.images.append(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha))
-        self.aspect_equal = equal_aspect(aspect)
+        self._aspect_equal = equal_aspect(aspect)
 
     def colorbar(
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
         ticklabels: list[str] = [],
     ) -> None:
-        """Draws a colorbar of the last image beside the axes, as matplotlib's
-        `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes' width on the right, after a
-        gap of 5%, and `label` is written beside its ticks. `ticks` places the ticks and
+        """Draws a colorbar of the last image, or `scatter` with `c`, beside the axes, as
+        matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes' width on the right,
+        after a gap of 5%, and `label` is written beside its ticks. `ticks` places the ticks and
         `ticklabels` names each, as `set_yticklabels` does. An image whose `vmin` equals its
         `vmax`, as when its values are all the same, gets a range a tenth wider on each side, so
-        the bar has ticks. Panics when there is no image yet or `ticklabels` is not one per tick,
+        the bar has ticks. Panics when there is neither yet or `ticklabels` is not one per tick,
         where matplotlib raises."""
-        assert len(self.images) > 0, "colorbar needs an image: call imshow first"
+        assert len(self.images) > 0, "colorbar needs an image: call imshow first, or scatter with c"
         last = len(self.images) - 1
         if self.images[last].vmin <= self.images[last].vmax:
             low, high = nonsingular(self.images[last].vmin, self.images[last].vmax, 0.1, 1e-15)
             self.images[last].vmin = low
             self.images[last].vmax = high
-        self.colorbars.append(make_colorbar(label, ticks, ticklabels))
+            for i in range(len(self.artists)):
+                if self.artists[i].mapped == last:
+                    self.artists[i].color = first_color(self.images[last])
+        self._colorbars.append(make_colorbar(label, ticks, ticklabels))
 
     def legend(self: InOut[Self], loc: str = "best") -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
@@ -394,7 +441,7 @@ class Axes(Struct):
         other `loc`.
         """
         assert location_code(loc) >= 0, "legend's loc must be 'best' or one of matplotlib's places"
-        self.legend_loc = loc.copy()
+        self._legend_loc = loc.copy()
 
     def legend(self: InOut[Self], labels: list[str], loc: str = "best") -> None:
         """`legend` naming what is drawn so far by `labels`, in the order drawn, as matplotlib's

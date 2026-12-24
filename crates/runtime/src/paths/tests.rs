@@ -251,6 +251,35 @@ fn makes_one_directory_or_every_missing_one() {
     fs::remove_dir_all(&directory).unwrap();
 }
 
+/// `mkdir(exist_ok=True)` forgives a directory, never a file or a missing parent.
+#[test]
+fn makes_a_directory_that_may_exist() {
+    let directory = scratch("missing");
+    let new = join(&directory, "new");
+    make_missing_directory(&new).unwrap();
+    make_missing_directory(&new).unwrap();
+    let file = join(&directory, "file");
+    fs::write(&file, "").unwrap();
+    let failure = make_missing_directory(&file).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::FileExists);
+    let failure = make_missing_directory(&join(&directory, "a/b")).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::FileNotFound);
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+/// The order CPython 3.13 sorts the same `Path`s in.
+#[test]
+fn paths_are_ordered_part_by_part() {
+    let mut paths = [
+        "a-b", "a/c", "a", "B", "a/b/c", "/a", "..", "a b", "é", "a.fits",
+    ];
+    paths.sort_by(|a, b| order(a.as_bytes(), b.as_bytes()));
+    let expected = [
+        "/a", "..", "B", "a", "a/b/c", "a/c", "a b", "a-b", "a.fits", "é",
+    ];
+    assert_eq!(paths, expected);
+}
+
 #[test]
 fn gives_the_current_directory() {
     let expected = std::env::current_dir().unwrap();

@@ -15,7 +15,7 @@ firstchild 0 of 1
 two
 threechild 0 of 1
 3 the title threechild 0 of 1
-key KeyError(message='no zz')
+key 'no zz'
 changed in place, long enough child 1 of 3
 child 1 of 3node number 1
 node number 2

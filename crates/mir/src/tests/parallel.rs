@@ -193,6 +193,41 @@ fn parallel_for_rules_are_reported() {
     );
 }
 
+/// An outlined body that runs a chunk of iterations takes the chunk's end as its last parameter:
+/// not another one, not without saying so, and not on a device, which runs one iteration at a time.
+#[test]
+fn the_end_of_a_chunk_is_the_last_parameter() {
+    let database = Database::default();
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = summing(&database);
+    let last = LocalKind::Parameter {
+        name: "last".into(),
+        mode: Mode::Owned,
+    };
+    let last = body.outlined[0].push_local(i64, last, span());
+    let wrong = vec![Invalid::OutlinedParameters(BlockId::ENTRY)];
+    assert_eq!(body.validate(&database), wrong);
+    body.outlined[0].chunk_end = Some(Local::new(1));
+    assert_eq!(body.validate(&database), wrong);
+    body.outlined[0].chunk_end = Some(last);
+    assert_eq!(body.validate(&database), Vec::new());
+
+    let raised = Type::new(
+        &database,
+        TypeKind::Fallible {
+            value: Type::new(&database, TypeKind::None),
+            errors: Vec::new(),
+        },
+    );
+    let error = body.push_local(raised, LocalKind::Temporary, span());
+    let target = body.push_block(end(TerminatorKind::Unreachable));
+    let TerminatorKind::ParallelFor { device, .. } = &mut body.blocks[0].terminator.kind else {
+        unreachable!("the entry block runs the loop");
+    };
+    *device = Some(ErrorEdge { error, target });
+    assert_eq!(body.validate(&database), wrong);
+}
+
 /// The loop of `def count(bins: InOut[Array[i64, 1]], n: i64)`:
 ///
 /// ```python

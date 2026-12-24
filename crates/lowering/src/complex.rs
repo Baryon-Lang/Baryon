@@ -14,10 +14,10 @@ use syntax::NodeId;
 use types::{Primitive, Type, TypeKind};
 
 /// The field of a complex number that holds its real part.
-const REAL: u32 = 0;
+pub(crate) const REAL: u32 = 0;
 
 /// The field of a complex number that holds its imaginary part.
-const IMAGINARY: u32 = 1;
+pub(crate) const IMAGINARY: u32 = 1;
 
 impl<'db> Builder<'db> {
     /// Whether `ty` is `complex64` or `complex128`.
@@ -36,7 +36,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The float type of the parts of the complex type `ty`.
-    fn part_type(&self, ty: Type<'db>) -> Type<'db> {
+    pub(crate) fn part_type(&self, ty: Type<'db>) -> Type<'db> {
         match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(complex)) => Type::new(
                 self.db,

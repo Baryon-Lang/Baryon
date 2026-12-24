@@ -42,21 +42,22 @@ def unit_name(code: int) -> str:
 
 
 def held_longitude(h: Held[f64]) -> Longitude[f64]:
-    """The held longitude as a `Longitude`, in the unit it is held in. A held longitude is
-    always a number `Longitude` takes, so its `ValueError` cannot happen."""
+    """The held longitude as a `Longitude` in degrees, the unit AstroPy gives a frame's angles
+    in, whatever a transform left it in (roadmap 4.2.18.40). A held longitude is always a number
+    `Longitude` takes, so its `ValueError` cannot happen."""
     try:
-        return Longitude(h.lon, unit_name(h.unit_code))
+        return Longitude(angle_to(h.lon, unit_name(h.unit_code), "deg"), "deg")
     except ValueError as error:
         assert False, error.message
     return Longitude(nan * u.deg)
 
 
 def held_latitude(h: Held[f64]) -> Latitude[f64]:
-    """The held latitude as a `Latitude`, in the unit it is held in. A held latitude is
+    """The held latitude as a `Latitude` in degrees, as `held_longitude`. A held latitude is
     always within ±90°, so `Latitude`'s `ValueError` cannot happen."""
     latitude: Latitude[f64] | None = None
     try:
-        latitude = Latitude(h.lat, unit_name(h.unit_code))
+        latitude = Latitude(angle_to(h.lat, unit_name(h.unit_code), "deg"), "deg")
     except ValueError as error:
         assert False, error.message
     assert latitude is not None
@@ -308,8 +309,8 @@ def moved_place(
     message when `pmsafe` fails."""
     if start is None:
         raise ValueError(
-            "This object has no associated `obstime`. apply_space_motion() must receive "
-            + "an obstime"
+            "This object has no associated `obstime`. apply_space_motion() must "
+            + "receive a time difference, `dt`, and not a new obstime."
         )
     if not has_rates(pm_lon_coslat, pm_lat) or moved:
         raise ValueError("SkyCoord requires velocity data to evolve the position.")

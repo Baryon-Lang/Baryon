@@ -16,7 +16,8 @@ Each name is one of:
 
 Photutils-Baryon keeps Photutils' module, class, function and argument names (the chief
 designer, 2026-12-09); [the plan](../design/photutils-roadmap.md) says how each part maps onto
-Baryon and in what order the rows are built.
+Baryon and in what order the rows are built. [Photutils' user
+guide, in Baryon](photutils-user-guide.md) goes through its examples page by page.
 
 
 ## `photutils`
@@ -95,12 +96,12 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CentroidQuadratic` | Mapped | [`CentroidQuadratic`](photutils-centroids.md#the-centroids); `centroid_sources` takes a function in its place |
+| `CentroidQuadratic` | Mapped | [`CentroidQuadratic`](photutils-centroids.md#the-centroids) |
 | `centroid_1dg` | Mapped | [`centroid_1dg`](photutils-centroids.md#the-centroids); within 1e-12 pixels |
 | `centroid_2dg` | Mapped | [`centroid_2dg`](photutils-centroids.md#the-centroids); within 1e-12 pixels |
 | `centroid_com` | Mapped | [`centroid_com`](photutils-centroids.md#the-centroids); images only |
 | `centroid_quadratic` | Mapped | [`centroid_quadratic`](photutils-centroids.md#the-centroids); one side for both axes, within 1e-13 pixels |
-| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` is a function of the image and the mask, or of the image, its errors and the mask |
+| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` is a function of the image and the mask, or of the image, its errors and the mask, or a `CentroidQuadratic` |
 | `centroid_symmetry` | Mapped | [`centroid_symmetry`](photutils-centroids.md#the-centroids) |
 
 ## `photutils.converters`
@@ -276,10 +277,10 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy |
 | `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
-| `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
+| `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
 | `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of |
-| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
+| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
 | `compute_pixel_area_map` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); the same warning for a step cut down |

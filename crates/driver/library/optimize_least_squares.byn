@@ -71,7 +71,7 @@ def _jacobian[*Ts](
             state.fjac[i, j] = (values[i] - state.fvec[i]) / dx
 
 
-def _status(info: int) -> int:
+def common_status(info: int) -> int:
     """SciPy's `status` for MINPACK's `info`."""
     if info == 0:
         return -1
@@ -82,7 +82,7 @@ def _status(info: int) -> int:
     return info + 1
 
 
-def _message(status: int) -> str:
+def reason(status: int) -> str:
     """SciPy's `message` for `status`."""
     if status == -3:
         return "Stopped because no finite trial point near `x` gave finite residuals."
@@ -175,7 +175,7 @@ def least_squares[*Ts](
     if n == 0:
         state.nfev = 0
     else:
-        status = _status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
+        status = common_status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
     _jacobian(fun, state, args, diff_step)
     grad: Array[f64, 1] = Array.zeros(n)
     optimality = 0.0
@@ -195,7 +195,7 @@ def least_squares[*Ts](
         state.fjac.copy(),
         grad,
         Array.zeros(n),
-        _message(status),
+        reason(status),
         0.5 * total,
         optimality,
         state.nfev,
@@ -213,7 +213,7 @@ def _from_trf_outcome(outcome: Owned[TrfOutcome]) -> LeastSquaresResult:
         outcome.jac,
         outcome.grad,
         outcome.active_mask,
-        _message(outcome.status),
+        reason(outcome.status),
         outcome.cost,
         outcome.optimality,
         outcome.nfev,

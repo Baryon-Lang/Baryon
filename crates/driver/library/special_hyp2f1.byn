@@ -77,14 +77,26 @@ def _near_one_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int) -> f64:
             term *= step(a, k - 1.0) * step(b, k - 1.0) * w / (k * (k - m + 0.0))
             finite += term
     lead = gamma_at(c) * rgamma_at(a) * rgamma_at(b) * rgamma(m + 1.0)
-    total = 0.0
-    term = 1.0
     logarithm = log(w)
-    for k in range(TERMS):
-        if k > 0:
-            term *= step(first, k - 1.0) * step(second, k - 1.0) * w / (k * (k + m + 0.0))
-        bracket = logarithm - psi(k + 1.0) - psi(k + m + 1.0)
-        bracket += psi(step(first, k + 0.0)) + psi(step(second, k + 0.0))
+    left = step(first, 0.0)
+    right = step(second, 0.0)
+    bracket = logarithm - psi(1.0) - psi(m + 1.0) + (psi(left) + psi(right))
+    term = 1.0
+    total = bracket
+    for k in range(1, TERMS):
+        above = left * right
+        below = k * (k + m + 0.0)
+        term *= above * w / below
+        lowest = min(left, right)
+        both = left + right
+        left = step(first, k + 0.0)
+        right = step(second, k + 0.0)
+        if lowest >= 1.0:
+            # ψ(y + 1) = ψ(y) + 1/y for all four, the fractions of each two over one denominator.
+            bracket += both / above - (2 * k + m) / below
+        else:
+            # A y near 0 or below may be next to a pole of ψ, so each value is taken afresh.
+            bracket = logarithm - psi(k + 1.0) - psi(k + m + 1.0) + (psi(left) + psi(right))
         piece = term * bracket
         total += piece
         if fabs(piece) <= EPSILON * fabs(total) and k > 2:

@@ -41,20 +41,27 @@ impl<'db> Body<'db> {
     pub(super) fn open(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let mut mode = arguments.positional.get(1).copied();
         let mut wrong = arguments.positional.len() > 2 || arguments.positional.is_empty();
+        let mut newline = false;
         for &(name, value) in &arguments.keywords {
             match self.tree.text(name, self.text) {
                 "mode" if mode.is_none() => mode = Some(value),
                 "encoding" => self.encoding(value),
+                "newline" => (wrong, newline) = (true, true),
                 _ => wrong = true,
             }
         }
         if wrong {
             self.untyped(arguments);
+            let hint = if newline {
+                "leave `newline` out: every line end is read as `\\n`, and `\\n` is written as it is"
+            } else {
+                "for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"
+            };
             return self.lowerer.error(
                 node,
                 "`open` takes a path and an optional mode",
                 "wrong arguments",
-                Some("for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"),
+                Some(hint),
             );
         }
         self.path_like(arguments.positional[0]);

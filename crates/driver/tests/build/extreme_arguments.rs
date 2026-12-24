@@ -72,8 +72,7 @@ fn library_functions_answer_for_huge_arguments() {
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "[nan nan] [nan nan] [nan nan] [1.234   inf]\n\
-         OSError: OSError(kind=ErrorKind.INVALID_DATA, errno=0, strerror='Error -2 while \
-         preparing to decompress data: inconsistent stream state', filename='')\n\
+         OSError: Error -2 while preparing to decompress data: inconsistent stream state\n\
          2\n\
          inf nan\n\
          (nan, nan)\n\

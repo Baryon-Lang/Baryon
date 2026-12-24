@@ -94,7 +94,7 @@ take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by 
 | `laplace(input, mode="reflect", cval=0.0)` | The second differences along both axes, added |
 | `gaussian_laplace(input, sigma, mode="reflect", cval=0.0, truncate=4.0, radius=None)`, `gaussian_gradient_magnitude(...)` | The Laplacian, or the steepness, of the image smoothed by a Gaussian first |
 | `generic_filter(input, function, size, ...)` | `function`, a function of a line of the neighbours' values in the box or under `footprint`, called for each pixel |
-| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change |
+| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change. Here and in the three below, `structure` is a mask, or whole numbers whose nonzero ones count |
 | `binary_erosion(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask shrunk by `structure`: a pixel stays True where every neighbour the structure names is True |
 | `binary_opening(input, structure, iterations=1, origin=0, mask=None, border_value=0)`, `binary_closing(...)` | Erosion then dilation, which drops small patches, or dilation then erosion, which closes small gaps |
 | `binary_fill_holes(input, structure, origin=0)` | A mask with the False patches that do not reach the image's edge turned True |
@@ -113,6 +113,10 @@ take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by 
 | `affine_transform(input, matrix, offset=0.0, output_shape=None, order=3, ...)` | The image sampled at `matrix @ pixel + offset` for each output pixel; `matrix` is a diagonal line, a 2 by 2 matrix, or a 2 by 3 or 3 by 3 one with the offset in it |
 | `shift(input, shift, order=3, mode="constant", cval=0.0, prefilter=True)` | The image moved down and right by `(rows, columns)` pixels, or by one number on both axes, fractions included |
 | `rotate(input, angle, axes=(1, 0), reshape=True, order=3, ...)` | The image turned counterclockwise by `angle` degrees, enlarged to hold every corner unless `reshape=False` |
+
+A long line is filtered a stretch of 4,096 values at a time, and it and an image's lines are
+shared among the cores: `convolve1d` of a million values with 101 weights takes 20 ms on one core of
+a 2.3 GHz Xeon and 11 ms on four, where SciPy takes 42 ms on its one.
 
 `origin` moves a filter's centre: positive values move it towards the start of each axis. The
 interpolation's `order` is 0 (the nearest pixel) to 5; above 1 the image goes through

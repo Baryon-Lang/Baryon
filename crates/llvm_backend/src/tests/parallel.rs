@@ -216,6 +216,44 @@ fn a_prange_loop_runs_chunks_and_combines_partials_in_order() {
     assert_eq!(module(&database, &[("total", total(&database))]), TOTAL);
 }
 
+/// A body that runs a chunk of iterations gets both ends of the chunk in one call: here one that
+/// adds `last - first` for the whole chunk, so ten iterations over five chunks add ten.
+#[test]
+fn a_body_that_runs_a_chunk_is_called_once_for_it() {
+    let database = Database::default();
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = total(&database);
+    let outlined = &mut body.outlined[0];
+    let last = outlined.push_local(i64, parameter("last", Mode::Owned), span());
+    outlined.chunk_end = Some(last);
+    let (first, sum) = (Local::new(1), Local::new(3));
+    let add = |operator, right| {
+        assign(
+            sum,
+            Rvalue::Binary(operator, Operand::Copy(sum.into()), right),
+        )
+    };
+    outlined.blocks[0].statements = vec![
+        add(BinaryOperator::Add, Operand::Copy(last.into())),
+        add(BinaryOperator::Subtract, Operand::Copy(first.into())),
+    ];
+    assert_eq!(body.validate(&database), Vec::new());
+    let text = module(&database, &[("total", body)]);
+    let chunk = "  call void @total.body0(i64 %first, i64 %v0, ptr %r0, i64 %last)\n  %f0 = load";
+    assert!(text.contains(chunk), "{text}");
+    let main = r#"
+        #include <stdint.h>
+        #include <stdio.h>
+        int64_t total(int64_t, int64_t);
+        int main(void) {
+            printf("%lld\n", (long long)total(10, 0));
+            return 0;
+        }
+    "#;
+    let executable = build("parallel-chunk", &text, &format!("{main}{POOL}"));
+    assert_eq!(run(&executable, &[]), Ok(format!("{FREED_SIX}10\n")));
+}
+
 /// The loop sums `step` once per iteration across the chunks; a loop of no iterations leaves
 /// `total` as it was, and a sum that overflows only when the partials combine still panics.
 #[test]

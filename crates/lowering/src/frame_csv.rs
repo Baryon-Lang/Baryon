@@ -1,7 +1,8 @@
 //! CSV files read into a frame and written from one (decision 0045, roadmap 3.14.4):
 //! `DataFrame.read_csv(path)` and `df.to_csv(path)`, each with `sep=` for the character
 //! between fields, with `na_values=` and `na_rep=` for how a missing value is spelled,
-//! `read_csv` with `skiprows=` and `nrows=` for the part of the file to read, and `to_csv`
+//! `read_csv` with `skiprows=` and `nrows=` for the part of the file to read and with
+//! `columns=` for a column whose name in the file is not its field's, and `to_csv`
 //! with `header=` and `columns=` for the part of the frame to write (roadmap 3.14.4.2).
 //!
 //! The reader is Baryon code in `<std>/frame_csv.byn`, which knows nothing of the schema, so
@@ -66,15 +67,16 @@ impl<'db> Builder<'db> {
         let text = Type::new(self.db, TypeKind::Str);
         let int = self.int_type();
         let list = |item| Type::new(self.db, TypeKind::List(item));
-        let name = |name: &str| {
-            Operand::Constant(Constant {
-                ty: text,
-                value: ConstantValue::Str(name.to_owned()),
-            })
-        };
         let names = self.temporary(list(text), node);
         self.drop_later(names);
-        let written = columns.iter().map(|column| name(&column.name)).collect();
+        let renamed = self.renamed_columns(node);
+        let mut written = Vec::with_capacity(columns.len());
+        for column in columns {
+            let Some(name) = self.name_in_file(column, &renamed, node) else {
+                return;
+            };
+            written.push(name);
+        }
         let written = Rvalue::Aggregate(list(text), written);
         self.assign(Place::from(names), written, node);
         let found = vec![self.bitmap_type(), self.csv_bounds_type()];

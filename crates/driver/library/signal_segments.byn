@@ -1,0 +1,259 @@
+"""Spectra of a signal cut into windowed segments: what `welch`, `spectrogram`, `stft` and the rest
+share (roadmap 3.36.3). An internal file.
+
+The steps follow `_spectral_helper` and `csd` of SciPy 1.18's `_spectral_py.py`, whose license is in
+THIRD-PARTY-NOTICES.md.
+"""
+
+from fft import fftfreq, rfft, rfftfreq
+from math import nan, sqrt
+from signal_windows import get_window
+
+
+class Segments(Struct):
+    """How a signal is cut and weighed."""
+
+    window: Array[f64, 1]
+    """The weights of a segment, one for each of its samples."""
+    step: int
+    """Samples from the start of one segment to the start of the next."""
+    transform: int
+    """The length of the Fourier transform: a longer one than the segment pads it with zeros."""
+    detrend: str | None
+    """"constant" or "linear" for the trend taken from each segment, or None."""
+
+    def count(self, n: int) -> int:
+        """How many whole segments a signal of `n` samples has."""
+        return max((n - len(self.window)) // self.step + 1, 0)
+
+    def transformed(self, x: Array[f64, 1], segment: int) -> Array[complex128, 1]:
+        """The transform of a segment of `x`, from frequency 0 to half the sampling rate."""
+        size = len(self.window)
+        start = segment * self.step
+        part = x[start : start + size].copy()
+        if self.detrend is not None:
+            _without_trend(part, self.detrend == "linear")
+        longer = Array.zeros(self.transform)
+        for k in range(size):
+            longer[k] = part[k] * self.window[k]
+        return rfft(longer)
+
+
+def _without_trend(part: InOut[Array[f64, 1]], linear: bool):
+    """Takes the mean, or the line of least squares, from `part`."""
+    n = len(part)
+    mean = part.mean()
+    slope = 0.0
+    middle = f64(n - 1) / 2.0
+    if linear and n > 1:
+        for k in range(n):
+            slope += (f64(k) - middle) * (part[k] - mean)
+        slope /= f64(n) * (f64(n) * f64(n) - 1.0) / 12.0
+    for k in range(n):
+        part[k] -= mean + slope * (f64(k) - middle)
+
+
+def detrend(data: Array[f64, 1], *, type: str = "linear", bp: int = 0) -> Array[f64, 1]:
+    """`data` without its trend, as `scipy.signal.detrend`: the line of least squares, or for `type`
+    "constant" the mean. `bp` is a place where one line ends and another starts."""
+    result = data.copy()
+    if type == "constant" or type == "c":
+        _without_trend(result, False)
+        return result
+    assert type == "linear" or type == "l", "Trend type must be 'linear' or 'constant'."
+    assert bp >= 0 and bp <= len(data), "Breakpoints must be less than length of data"
+    if bp > 0 and bp < len(data):
+        first = result[0:bp].copy()
+        second = result[bp : len(data)].copy()
+        _without_trend(first, True)
+        _without_trend(second, True)
+        result[0:bp] = first
+        result[bp : len(data)] = second
+        return result
+    _without_trend(result, True)
+    return result
+
+
+def cut(
+    window: Array[f64, 1], noverlap: int | None, default: int, nfft: int | None, trend: str | None
+) -> Segments:
+    """The segments for a window, with `default` samples shared by neighbours unless `noverlap` is
+    given."""
+    size = len(window)
+    shared = default
+    if noverlap is not None:
+        shared = noverlap
+    assert shared < size, "noverlap must be less than nperseg."
+    length = size
+    if nfft is not None:
+        length = nfft
+    assert length >= size, "nfft must be greater than or equal to nperseg."
+    if trend is not None:
+        assert trend == "constant" or trend == "linear", _TREND
+        return Segments(window.copy(), size - shared, length, trend.copy())
+    return Segments(window.copy(), size - shared, length, None)
+
+
+_TREND: Final = "Trend type must be 'linear' or 'constant'."
+"""SciPy's message for another trend."""
+
+
+def segment_length(n: int, nperseg: int | None) -> int:
+    """How long a segment of a signal of `n` samples is: 256 unless given, and no longer than the
+    signal."""
+    size = 256
+    if nperseg is not None:
+        size = nperseg
+    assert size >= 1, "nperseg must be a positive integer"
+    return min(size, n)
+
+
+def power_scale(window: Array[f64, 1], fs: f64, scaling: str) -> f64:
+    """What the squares of a transform are multiplied by: for power in each unit of frequency, or
+    for `scaling` "spectrum" the power of a line."""
+    if scaling == "density" or scaling == "psd":
+        return 1.0 / (fs * (window * window).sum())
+    assert scaling == "spectrum", "scaling must be 'density' or 'spectrum'"
+    return 1.0 / (window.sum() * window.sum())
+
+
+def frequencies(length: int, fs: f64, onesided: bool) -> Array[f64, 1]:
+    """The frequencies of a transform of `length` samples taken at the rate `fs`."""
+    return rfftfreq(length, 1.0 / fs) if onesided else fftfreq(length, 1.0 / fs)
+
+
+def _shown(value: complex128) -> complex128:
+    """A value of a one-sided spectrum's mirror half: its conjugate."""
+    return value.conjugate()
+
+
+def spectra(
+    x: Array[f64, 1], segments: Segments, onesided: bool
+) -> Array[complex128, 2]:
+    """The transform of each segment of `x`, a column for each segment and a row for each
+    frequency."""
+    count = segments.count(len(x))
+    half = segments.transform // 2 + 1
+    rows = half if onesided else segments.transform
+    result = Array.fill((rows, count), complex(0.0, 0.0))
+    for segment in range(count):
+        values = segments.transformed(x, segment)
+        for k in range(half):
+            result[k, segment] = values[k]
+        for k in range(half, rows):
+            result[k, segment] = _shown(values[segments.transform - k])
+    return result
+
+
+def averaged(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    fs: f64,
+    segments: Segments,
+    onesided: bool,
+    scaling: str,
+    average: str,
+) -> Array[complex128, 1]:
+    """The average over all segments of the transform of `y` times the conjugate of that of `x`,
+    scaled to power."""
+    n = max(len(x), len(y))
+    first = x.copy()
+    second = y.copy()
+    if len(x) != len(y):
+        first = _lengthened(x, n)
+        second = _lengthened(y, n)
+    count = segments.count(n)
+    scale = power_scale(segments.window, fs, scaling)
+    half = segments.transform // 2 + 1
+    products = Array.fill((half, count), complex(0.0, 0.0))
+    for segment in range(count):
+        one = segments.transformed(first, segment)
+        other = segments.transformed(second, segment)
+        for k in range(half):
+            products[k, segment] = one[k].conjugate() * other[k] * scale
+    total = Array.fill(half if onesided else segments.transform, complex(nan, nan))
+    for k in range(half):
+        middle = _average(products[k, :], average) if count > 0 else complex(nan, nan)
+        # Half of the power is at the negative frequencies, but for 0 and the highest.
+        alone = k == 0 or segments.transform % 2 == 0 and k == half - 1
+        if onesided and not alone:
+            middle = middle * 2.0
+        total[k] = middle
+        if not onesided and not alone:
+            total[segments.transform - k] = _shown(middle)
+    return total
+
+
+def _lengthened(x: Array[f64, 1], n: int) -> Array[f64, 1]:
+    """`x` with zeros after it, up to `n` values."""
+    longer = Array.zeros(n)
+    longer[0 : len(x)] = x
+    return longer
+
+
+def _average(values: Array[complex128, 1], average: str) -> complex128:
+    """The mean of the segments' values, or their median over its bias for noise."""
+    n = len(values)
+    if average == "mean" or n == 1:
+        assert average == "mean" or average == "median", _AVERAGE
+        total = complex(0.0, 0.0)
+        for value in values:
+            total += value
+        return total / f64(n)
+    assert average == "median", _AVERAGE
+    bias = 1.0
+    for k in range(1, (n - 1) // 2 + 1):
+        bias += 1.0 / f64(2 * k + 1) - 1.0 / f64(2 * k)
+    real = sorted([value.real for value in values])
+    imaginary = sorted([value.imag for value in values])
+    upper = n // 2
+    lower = (n - 1) // 2
+    middle = complex((real[lower] + real[upper]) / 2.0, (imaginary[lower] + imaginary[upper]) / 2.0)
+    return middle / bias
+
+
+_AVERAGE: Final = "average must be 'median' or 'mean'"
+"""The message for another `average`."""
+
+
+def edged(x: Array[f64, 1], edge: int, boundary: str) -> Array[f64, 1]:
+    """`x` with `edge` more values at each end, which `boundary` names."""
+    n = len(x)
+    assert boundary == "zeros" or edge < n, "the signal is too short for this boundary"
+    longer = Array.zeros(n + 2 * edge)
+    longer[edge : edge + n] = x
+    if boundary == "zeros":
+        return longer
+    for k in range(1, edge + 1):
+        before = x[0]
+        after = x[n - 1]
+        if boundary == "odd":
+            before = 2.0 * x[0] - x[k]
+            after = 2.0 * x[n - 1] - x[n - 1 - k]
+        elif boundary == "even":
+            before = x[k]
+            after = x[n - 1 - k]
+        else:
+            assert boundary == "constant", _BOUNDARY
+        longer[edge - k] = before
+        longer[edge + n - 1 + k] = after
+    return longer
+
+
+_BOUNDARY: Final = "boundary must be 'even', 'odd', 'constant', 'zeros' or None"
+"""The message for another `boundary`."""
+
+
+def rooted(scale: f64) -> f64:
+    """The factor for amplitudes that goes with `scale` for power."""
+    return sqrt(scale)
+
+
+def named(window: str, size: int) -> Array[f64, 1]:
+    """The periodic window called `window`, for a segment of `size` samples."""
+    return get_window(window, size)
+
+
+def named(window: tuple[str, f64], size: int) -> Array[f64, 1]:
+    """The periodic window with a parameter."""
+    return get_window(window, size)

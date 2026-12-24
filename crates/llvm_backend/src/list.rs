@@ -98,10 +98,11 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(), Unsupported> {
         for (position, operand) in elements.iter().enumerate() {
             let (value, element) = self.value(operand)?;
+            let from = self.large_address(&value, element)?;
             let at = self.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {data}, i64 {position}"
             ));
-            self.line(&format!("store {llvm} {value}, ptr {at}"));
+            self.store_from(&at, (element, llvm), &value, from.as_deref())?;
             self.zero_padding(&at, element)?;
         }
         Ok(())
@@ -120,6 +121,8 @@ impl<'db> Function<'_, '_, 'db> {
         let (element, layout) = self.list(ty)?;
         let llvm = self.types.value(element)?;
         let (value, _) = self.value(value)?;
+        // The value may be an element of this list, whose buffer is freed when it grows.
+        let from = self.large_copied(&value, element)?;
         let length_at = self.emit(&format!(
             "getelementptr inbounds {HEADER}, ptr {header}, i32 0, i32 1"
         ));
@@ -157,7 +160,7 @@ impl<'db> Function<'_, '_, 'db> {
         let at = self.emit(&format!(
             "getelementptr inbounds {llvm}, ptr {data}, i64 {length}"
         ));
-        self.line(&format!("store {llvm} {value}, ptr {at}"));
+        self.store_from(&at, (element, &llvm), &value, from.as_deref())?;
         self.zero_padding(&at, element)?;
         let longer = self.emit(&format!("add i64 {length}, 1"));
         self.line(&format!("store i64 {longer}, ptr {length_at}"));
@@ -191,8 +194,9 @@ impl<'db> Function<'_, '_, 'db> {
             "getelementptr inbounds {llvm}, ptr {data}, i64 {shorter}"
         ));
         if let Some(value) = self.load(&at, element)? {
+            let from = self.large_address(&value, element)?;
             let (address, _) = self.place(destination)?;
-            self.line(&format!("store {llvm} {value}, ptr {address}"));
+            self.store_from(&address, (element, &llvm), &value, from.as_deref())?;
             self.zero_padding(&address, element)?;
         }
         self.line(&format!("store i64 {shorter}, ptr {length_at}"));

@@ -279,11 +279,12 @@ def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:
     ]
 
 
-def cells(positions: SkyCoord[Array[f64, 1]]) -> list[str]:
-    """Each position of the rows that `print` shows, as AstroPy prints a column of a table: its
-    longitude and latitude in degrees, and its distance when any row has one, with commas."""
+def cells(positions: SkyCoord[Array[f64, 1]], whole: bool) -> list[str]:
+    """Each position of the rows written, every one when `whole`, as AstroPy prints a column of
+    a table: its longitude and latitude in degrees, and its distance when any row has one, with
+    commas."""
     far = _has_distances(positions)
-    chosen = positions[Array(shown(len(positions)))]
+    chosen = positions[Array(shown(len(positions), whole))]
     parts = _parts(chosen.position, far and _is_vector(positions))
     written: list[str] = []
     for row in range(len(chosen)):

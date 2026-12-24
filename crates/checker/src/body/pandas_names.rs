@@ -20,17 +20,47 @@ const NO_INDEX: &str = "a frame has no index: rows are numbered from 0, and a co
                         index's place, as in `df.sort_values(\"date\")` and \
                         `df[df[\"date\"] == day]`";
 
+/// How to draw a frame, for `df.plot()`, `df.plot.scatter()` and `df.hist()`.
+const PLOT: &str = "draw the columns with `byplot`: `import byplot as plt`, `ax = plt.axes()`, \
+                    then `ax.plot(df[\"x\"], df[\"y\"])`";
+
+/// `DataFrame.read_csv(..., name=...)`.
+const READ_CSV: &Notes = &[
+    (
+        &["usecols", "dtype"],
+        "the frame's struct says which columns are read, and as what: a field for each",
+    ),
+    (
+        &["index_col"],
+        "a frame has no index: give the column a field in the frame's struct",
+    ),
+    (
+        &["parse_dates", "date_format", "dayfirst"],
+        "dates are not built yet: read the column as `str`, whose ISO dates sort by time",
+    ),
+    (
+        &["delimiter"],
+        "write `sep=`: `DataFrame.read_csv(path, sep=\";\")`",
+    ),
+    (
+        &["names"],
+        "to read a column under another name, write `columns={\"b_v\": \"B-V\"}`, for a field \
+         `b_v`; a file with no header row is not read yet",
+    ),
+];
+
 /// `df.name`, read without a call.
 const ATTRIBUTES: &Notes = &[
     (
         &["loc"],
         "rows are chosen by a mask, `df[df[\"a\"] > 1.0]`, columns by a list, \
-         `df[[\"a\", \"b\"]]`, and one value by its column and row: `df[\"a\"][0]`",
+         `df[[\"a\", \"b\"]]`, one column of some rows by both, `df[\"b\"][df[\"a\"] > 1.0]`, and \
+         one value by its column and row: `df[\"a\"][0]`",
     ),
     (
         &["iloc"],
-        "rows are chosen by a slice, `df[1:3]`, and one value by its column and row: \
-         `df[\"a\"][0]`",
+        "rows are chosen by a slice, `df[1:3]`, with some columns `df[[\"a\", \"b\"]][1:3]`, and \
+         one value by its column and row: `df[\"a\"][0]`",
     ),
     (
         &["at", "iat"],
@@ -42,6 +72,7 @@ const ATTRIBUTES: &Notes = &[
          the names",
     ),
     (&["index"], NO_INDEX),
+    (&["plot"], PLOT),
     (&["T", "values"], MATRIX),
     (&["empty"], "write `len(df) == 0`"),
     (&["size"], "write `len(df) * len(df.columns)`"),
@@ -60,8 +91,8 @@ const METHODS: &Notes = &[
          `df[\"a\"].isna()` for a column that may hold `None`",
     ),
     (
-        &["info"],
-        "print what you need: `df.shape`, `df.columns`, `df.head()` and `df.describe()`",
+        &["memory_usage"],
+        "a column of numbers takes the size of its type for each row, 8 bytes for an `f64`",
     ),
     (
         &["nlargest"],
@@ -71,19 +102,29 @@ const METHODS: &Notes = &[
         &["nsmallest"],
         "sort and take the first rows: `df.sort_values(\"a\").head(3)`",
     ),
+    (&["plot", "hist"], PLOT),
     (
-        &["plot", "hist"],
-        "draw the columns with `byplot`: `import byplot as plt`, `ax = plt.axes()`, then \
-         `ax.plot(df[\"x\"], df[\"y\"])`",
+        &["agg", "aggregate"],
+        "reduce one column, `df[\"a\"].min()`, every column, `df.min()`, or every column in \
+         eight ways, `df.describe()`; `agg` is for groups: `df.groupby(\"key\").agg(...)`",
     ),
     (
         &["query", "where"],
         "choose rows with a mask: `df[df[\"a\"] > 1.0]`",
     ),
     (
-        &["pivot_table", "pivot", "stack", "unstack"],
+        &["resample", "rolling"],
+        "dates are not built yet: group by a column that holds the day or the month, as in \
+         `df.groupby(\"month\")[\"a\"].max()`",
+    ),
+    (
+        &["stack", "wide_to_long"],
+        "to turn columns into rows, write `df.melt(id_vars=[\"a\"], value_vars=[\"b\", \"c\"])`",
+    ),
+    (
+        &["unstack"],
         "group by both keys, which gives one row for each pair: \
-         `df.groupby([\"a\", \"b\"])[[\"c\"]].mean()`",
+         `df.groupby([\"a\", \"b\"])[\"c\"].mean()`",
     ),
     (
         &["apply", "map", "applymap", "transform", "pipe"],
@@ -161,6 +202,11 @@ pub(super) fn function_note(name: &str) -> Option<&'static str> {
     listed(FUNCTIONS, name)
 }
 
+/// The note for `DataFrame.read_csv(..., name=...)`, a keyword it does not take.
+pub(super) fn read_csv_note(name: &str) -> Option<&'static str> {
+    listed(READ_CSV, name)
+}
+
 impl<'db> Body<'db> {
     /// Reports `left symbol right` at `node` when either side is a `DataFrame`, such as
     /// `df * 2.0` or `df > 0.0`, which pandas works out for every column: a frame's columns have
@@ -225,7 +271,7 @@ mod tests {
     /// name has none.
     #[test]
     fn a_name_has_one_note() {
-        for notes in [ATTRIBUTES, METHODS, FUNCTIONS] {
+        for notes in [ATTRIBUTES, METHODS, FUNCTIONS, READ_CSV] {
             let mut names: Vec<&str> = notes
                 .iter()
                 .flat_map(|(names, _)| *names)

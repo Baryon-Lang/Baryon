@@ -163,6 +163,15 @@ def _refused(specification: str) -> ValueError:
     )
 
 
+def _digits(text: str) -> Raises[int, ValueError]:
+    """The whole number that `text` writes in the digits 0 to 9 alone: `int` takes a sign, spaces
+    and underscores too, which Python's formats do not. Raises a `ValueError` for another."""
+    for character in text:
+        if character < "0" or character > "9":
+            raise ValueError(f"not a number: {text!r}")
+    return int(text)
+
+
 def _number_text(value: f64, specification: str) -> Raises[str, ValueError]:
     """`value` as Python's `format(value, specification)` writes it, for the specifications
     `_refused` names. Raises that error for another."""
@@ -173,14 +182,16 @@ def _number_text(value: f64, specification: str) -> Raises[str, ValueError]:
     front = specification[: len(specification) - 1]
     point = front.find(".")
     if point >= 0:
-        digits = int(front[point + 1 :])
+        digits = _digits(front[point + 1 :])
         front = front[:point]
-    front = front.lstrip(">")
+    aligned = front.startswith(">")
+    if aligned:
+        front = front[1:]
     signed = front.startswith("+")
-    if signed:
+    if signed or front.startswith("-"):
         front = front[1:]
     zeros = front.startswith("0")
-    width = int(front) if front != "" else 0
+    width = _digits(front) if front != "" else 0
     text = fixed_text(value, digits) if kind == "f" else _exponent_text(value, digits)
     sign = ""
     if text.startswith("-"):
@@ -189,9 +200,9 @@ def _number_text(value: f64, specification: str) -> Raises[str, ValueError]:
     elif signed:
         sign = "+"
     padding = max(width - len(sign) - len(text), 0)
-    if zeros:
+    if zeros and not aligned:
         return sign + "0" * padding + text
-    return " " * padding + sign + text
+    return ("0" if zeros else " ") * padding + sign + text
 
 
 def unit_text(value: f64, unit: str, specification: str) -> str:

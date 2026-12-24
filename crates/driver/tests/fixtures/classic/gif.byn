@@ -3,7 +3,7 @@
 """
 
 from checks import check_damaged, check_hurt, check_pictures, picture
-from gif_read import gif_parts, read_gif
+from gif_read import GifImage, gif_parts, read_gif, read_gif_frames
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -17,6 +17,8 @@ def told(data: Array[u8, 1]) -> Raises[str, OSError]:
     than a million pixels."""
     file = gif_parts(data)
     shown = read_gif(data, file, len(file.parts) - 1, 1000000)
+    if not _is_last(shown, data):
+        return "not what the list of all pictures ends with"
     if len(shown.palette) == 0:
         return picture(shown.pixels)
     rows, columns, _ = shown.pixels.shape
@@ -28,3 +30,15 @@ def told(data: Array[u8, 1]) -> Raises[str, OSError]:
             for channel in range(channels):
                 colors[row, column, channel] = shown.palette[index, channel]
     return picture(colors)
+
+
+def _is_last(shown: GifImage, data: Array[u8, 1]) -> bool:
+    """Whether `read_gif_frames` ends with `shown`. A picture before it may be damaged, which stops
+    the list alone."""
+    try:
+        last = read_gif_frames(data, gif_parts(data), 1000000).pop()
+        same_pixels = last.pixels.tobytes() == shown.pixels.tobytes()
+        same_colors = last.palette.tobytes() == shown.palette.tobytes()
+        return bool(same_pixels.all()) and bool(same_colors.all())
+    except OSError:
+        return True

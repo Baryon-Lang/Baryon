@@ -70,7 +70,7 @@ def main():
         try:
             search(limit)
         except NotConverged as error:
-            print(error)
+            print(error, error.iterations)
     print(Grid([1.5]), Grid[int]([2], count=3))
     p = Point()
     q = p
@@ -94,8 +94,8 @@ Options(image='m42.fits', radius=3.0, steps=2, scale=2.5, name='m31', tags=['a']
 default steps\n\
 default first\n\
 ['a', 'b'] ['a']\n\
-NotConverged(message='did not converge', iterations=3)\n\
-NotConverged(message='did not converge', iterations=100)\n\
+did not converge 3\n\
+did not converge 100\n\
 Grid(values=[1.5], step=1.0, count=8, label='grid') Grid(values=[2], step=1, count=3, label='grid')\n\
 Point(x=1.5, y=0.0) Point(x=1.5, y=0.0) Point(x=1.5, y=2.0)\n\
 ",

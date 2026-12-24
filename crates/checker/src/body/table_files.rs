@@ -221,7 +221,7 @@ impl<'db> Body<'db> {
     /// out, from a field's name, a string literal, to the name its column has in the file,
     /// which may be any text, one worked out when the program runs included. Adds each name to
     /// `given`. False after reporting a mistake.
-    fn renamed_columns(
+    pub(super) fn renamed_columns(
         &mut self,
         value: NodeId,
         frame: Type<'db>,

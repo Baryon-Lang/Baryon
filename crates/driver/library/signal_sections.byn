@@ -1,0 +1,197 @@
+"""Second-order sections: which poles and zeros share one (roadmap 3.36.1). An internal file: a
+program imports from `signal`.
+
+The pairing follows `zpk2sos` of SciPy 1.18's `_filter_design.py`, whose license is in
+THIRD-PARTY-NOTICES.md.
+"""
+
+from math import inf
+from signal_transfer import Zpk, held, polynomials, zeros_and_poles
+
+_UNPAIRED: Final = "Array contains complex value with no matching conjugate."
+"""SciPy's message for a complex zero or pole without its conjugate."""
+
+
+def _halves(roots: list[complex128]) -> list[complex128]:
+    """One of each conjugate pair of `roots`, by growing real part, then the real ones."""
+    order = sorted([(root.real, abs(root.imag), root.imag) for root in roots])
+    above: list[tuple[f64, f64]] = []
+    below: list[tuple[f64, f64]] = []
+    alone: list[f64] = []
+    for real, size, imaginary in order:
+        if size <= 100.0 * 2.0**-52 * abs(complex(real, imaginary)):
+            alone.append(real)
+        elif imaginary > 0.0:
+            above.append((real, size))
+        else:
+            below.append((real, size))
+    assert len(above) == len(below), _UNPAIRED
+    start = 0
+    while start < len(above):
+        # Roots whose real parts differ by rounding alone are ordered by their imaginary parts.
+        stop = start + 1
+        while stop < len(above) and _near(above[stop - 1], above[stop]):
+            stop += 1
+        _by_size(above, start, stop)
+        _by_size(below, start, stop)
+        start = stop
+    found: list[complex128] = []
+    for k in range(len(above)):
+        up = complex(above[k][0], above[k][1])
+        down = complex(below[k][0], below[k][1])
+        assert abs(up - down) <= 100.0 * 2.0**-52 * abs(down), _UNPAIRED
+        found.append((up + down) / 2.0)
+    for real in alone:
+        found.append(complex(real, 0.0))
+    return found
+
+
+def _near(one: tuple[f64, f64], next: tuple[f64, f64]) -> bool:
+    """Whether two roots' real parts differ by rounding alone."""
+    return next[0] - one[0] <= 100.0 * 2.0**-52 * abs(complex(one[0], one[1]))
+
+
+def _by_size(roots: InOut[list[tuple[f64, f64]]], start: int, stop: int):
+    """Orders `roots[start:stop]` by their imaginary parts, the second of each."""
+    for i in range(start + 1, stop):
+        j = i
+        while j > start and roots[j][1] < roots[j - 1][1]:
+            moved = roots[j]
+            roots[j] = roots[j - 1]
+            roots[j - 1] = moved
+            j -= 1
+
+
+def _reals(roots: list[complex128]) -> int:
+    """How many of `roots` are real."""
+    return sum([1 for root in roots if root.imag == 0.0])
+
+
+def _worst(poles: list[complex128], analog: bool, real: bool) -> int:
+    """The pole nearest the edge of stability, the unit circle or, for an `analog` filter, the
+    imaginary axis: among the real ones alone where `real`."""
+    best = -1
+    smallest = inf
+    for k in range(len(poles)):
+        distance = abs(poles[k].real) if analog else abs(1.0 - abs(poles[k]))
+        if (not real or poles[k].imag == 0.0) and (best < 0 or distance < smallest):
+            best = k
+            smallest = distance
+    return best
+
+
+def _nearest(roots: list[complex128], pole: complex128, real: bool, complex_only: bool) -> int:
+    """The one of `roots` nearest `pole`: of the real ones alone, the complex ones, or all."""
+    best = -1
+    smallest = inf
+    for k in range(len(roots)):
+        fits = roots[k].imag == 0.0 if real else (not complex_only or roots[k].imag != 0.0)
+        distance = abs(roots[k] - pole)
+        if fits and (best < 0 or distance < smallest):
+            best = k
+            smallest = distance
+    return best
+
+
+def _section(zeros: list[complex128], poles: list[complex128]) -> Array[f64, 1]:
+    """The six coefficients of a section with these zeros and poles, two of each at most."""
+    b, a = polynomials(Zpk(zeros.copy(), poles.copy(), 1.0))
+    section = Array.zeros(6)
+    section[3 - len(b) : 3] = b
+    section[6 - len(a) : 6] = a
+    return section
+
+
+def sections(filter: Zpk, analog: bool, pairing: str) -> Array[f64, 2]:
+    """The second-order sections of `filter`. Each takes the pole nearest the edge of stability
+    that is left, its conjugate or another real pole, and the zeros nearest to it; the first found
+    goes last, where the signal is already small."""
+    assert pairing == "nearest" or pairing == "keep_odd" or pairing == "minimal", _PAIRINGS
+    assert not analog or pairing == "minimal", _ANALOG
+    zeros = filter.zeros.copy()
+    poles = filter.poles.copy()
+    if len(zeros) == 0 and len(poles) == 0:
+        whole = Array.zeros((1, 6))
+        whole[0, 2 if analog else 0] = filter.gain
+        whole[0, 5 if analog else 3] = 1.0
+        return whole
+    if pairing == "minimal":
+        assert len(poles) >= len(zeros), _IMPROPER
+    else:
+        while len(poles) < len(zeros):
+            poles.append(complex(0.0, 0.0))
+        while len(zeros) < len(poles):
+            zeros.append(complex(0.0, 0.0))
+        if len(poles) % 2 == 1 and pairing == "nearest":
+            poles.append(complex(0.0, 0.0))
+            zeros.append(complex(0.0, 0.0))
+    count = (len(poles) + 1) // 2
+    zeros = _halves(zeros)
+    poles = _halves(poles)
+    result = Array.zeros((count, 6))
+    for row in range(count - 1, -1, -1):
+        first = poles.pop(_worst(poles, analog, False))
+        of_poles = [first]
+        of_zeros: list[complex128] = []
+        if first.imag == 0.0 and _reals(poles) == 0:
+            # The last real pole has a section of its own.
+            if len(zeros) > 0:
+                of_zeros.append(zeros.pop(_nearest(zeros, first, True, False)))
+            if pairing != "minimal":
+                of_zeros.append(complex(0.0, 0.0))
+                of_poles.append(complex(0.0, 0.0))
+        else:
+            # One real pole and one real zero left belong together, so neither is taken here.
+            keep = first.imag != 0.0 and len(poles) + 1 == len(zeros)
+            keep = keep and _reals(poles) == 1 and _reals(zeros) == 1
+            if first.imag != 0.0:
+                of_poles.append(first.conjugate())
+            else:
+                of_poles.append(poles.pop(_worst(poles, analog, True)))
+            if len(zeros) > 0:
+                near = zeros.pop(_nearest(zeros, first, False, keep))
+                of_zeros.append(near)
+                if near.imag != 0.0:
+                    of_zeros.append(near.conjugate())
+                elif len(zeros) > 0:
+                    of_zeros.append(zeros.pop(_nearest(zeros, first, True, False)))
+        result[row, :] = _section(of_zeros, of_poles)
+    for k in range(3):
+        result[0, k] *= filter.gain
+    return result
+
+
+_PAIRINGS: Final = "pairing must be 'nearest', 'keep_odd' or 'minimal'"
+"""The message for another `pairing`."""
+_ANALOG: Final = 'for analog zpk2sos conversion, pairing must be "minimal"'
+"""SciPy's message for another pairing of an analog filter."""
+_IMPROPER: Final = "for analog zpk2sos conversion, must have len(p)>=len(z)"
+"""SciPy's message for more zeros than poles."""
+
+
+def zpk2sos(
+    z: Array[complex128, 1],
+    p: Array[complex128, 1],
+    k: f64,
+    pairing: str | None = None,
+    *,
+    analog: bool = False,
+) -> Array[f64, 2]:
+    """The second-order sections of a filter given by zeros, poles and gain, as
+    `scipy.signal.zpk2sos`. `pairing` is "nearest", or for an `analog` filter "minimal", when it is
+    left out; "keep_odd" leaves an odd filter one section of first order."""
+    chosen = "minimal" if analog else "nearest"
+    if pairing is not None:
+        chosen = pairing.copy()
+    return sections(held(z, p, k), analog, chosen)
+
+
+def tf2sos(
+    b: Array[f64, 1], a: Array[f64, 1], pairing: str | None = None, *, analog: bool = False
+) -> Array[f64, 2]:
+    """The second-order sections of the filter `(b, a)`, as `scipy.signal.tf2sos`. Design a
+    filter as sections where you can: one of high order has lost digits once it is `(b, a)`."""
+    chosen = "minimal" if analog else "nearest"
+    if pairing is not None:
+        chosen = pairing.copy()
+    return sections(zeros_and_poles(b, a), analog, chosen)

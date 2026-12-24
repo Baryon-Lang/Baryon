@@ -184,26 +184,39 @@ impl<'db> Builder<'db> {
         let Some((by, chosen, masked)) = self.store_chooser(index, &destination, &length) else {
             return;
         };
-        let (int, boolean) = (self.int_type(), self.boolean_type());
         let count = if masked {
-            let count = self.temporary(int, target);
-            let zero = Operand::Constant(Constant::integer(int, 0));
-            self.assign(Place::from(count), Rvalue::Use(zero), target);
-            self.loop_nest(
-                &[chosen],
-                &mut Vec::new(),
-                target,
-                &mut |builder, indices| {
-                    builder.where_set(&by, indices, target, &mut |builder| {
-                        builder.increment(count, target);
-                    });
-                },
-            );
-            Operand::Copy(Place::from(count))
+            self.count_set(&by, chosen, target)
         } else {
             chosen
         };
         let given = self.length(&values, array_type, 0, value);
+        self.one_or_each(count, given, value);
+        self.put(destination, array_type, (by, masked), values, target);
+    }
+
+    /// How many of the `length` elements of the mask at `mask` are `True`. Cost: one pass.
+    pub(crate) fn count_set(
+        &mut self,
+        mask: &Place,
+        length: Operand<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
+        let int = self.int_type();
+        let count = self.temporary(int, node);
+        let zero = Operand::Constant(Constant::integer(int, 0));
+        self.assign(Place::from(count), Rvalue::Use(zero), node);
+        self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
+            builder.where_set(mask, indices, node, &mut |builder| {
+                builder.increment(count, node);
+            });
+        });
+        Operand::Copy(Place::from(count))
+    }
+
+    /// Panics unless the `given` elements of the value `value` are one for each of the `count`
+    /// elements chosen, or one for all of them, which `NumPy` broadcasts.
+    pub(crate) fn one_or_each(&mut self, count: Operand<'db>, given: Operand<'db>, value: NodeId) {
+        let (int, boolean) = (self.int_type(), self.boolean_type());
         let one = Operand::Constant(Constant::integer(int, 1));
         let (each, single, fits) = (
             self.temporary(boolean, value),
@@ -230,7 +243,6 @@ impl<'db> Builder<'db> {
             },
             target,
         });
-        self.put(destination, array_type, (by, masked), values, target);
     }
 
     /// `a[mask] op= value` or `a[positions] op= value` (roadmap 1.14.11), as `NumPy` does

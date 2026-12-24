@@ -1,0 +1,268 @@
+"""SciPy's `least_squares` as `AstroPy`'s `DogBoxLSQFitter` and `LMLSQFitter` run it (roadmap
+4.2.19.14): Powell's dogleg method within a rectangular trust region, SciPy 1.18.1's
+`scipy/optimize/_lsq/dogbox.py`, and MINPACK's Levenberg-Marquardt as `least_squares` drives it.
+Both raise `AstroPy`'s error at the first residual that is not finite, as its fitters do.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` holds the fitters.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license, and
+SciPy (c) 2001-2002 Enthought, Inc., 2003 SciPy Developers, under the same; the full notices are
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import math
+
+from astrobaryon_fitting import NonFiniteValueError, checked, finite, non_finite
+from optimize_least_squares import LeastSquaresResult, common_status, reason
+from optimize_trf_bounds import approx_jacobian_2pt, in_bounds, step_size_to_bound
+from optimize_trf_factor import step_factor
+from optimize_trf_subproblem import (
+    build_quadratic_1d, check_termination, dot, evaluate_quadratic, mat_t_vec,
+    minimize_quadratic_1d, norm2, norm_inf, update_tr_radius,
+)
+from optimize_trust import Trust, factored, judged, proposed, trust
+
+
+FTOL: Final = 1e-08  # `least_squares`'s relative reduction of the cost that ends a fit
+GTOL: Final = 1e-08  # `least_squares`'s largest gradient of a fit that has converged
+RANK: Final = 1.1102230246251565e-16  # the singular values LAPACK's `gelsd` drops, over the largest
+
+
+class Run(Struct, Copy):
+    """How `least_squares` runs one fit."""
+
+    deriving: bool  # whether the model's derivatives are used, or differences
+    maxiter: int  # the calls of the model a fit may make
+    xtol: f64  # the relative change of the parameters that ends a fit
+    step: f64  # the relative step of a difference
+
+
+def _slopes[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    x: Array[f64, 1],
+    f: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None,
+    run: Run,
+    args: tuple[*Ts],
+) -> Raises[Array[f64, 2], NonFiniteValueError]:
+    """The Jacobian at the parameters `x`, whose residuals are `f`: `jac`'s, or by differences
+    that stay within `bounds`."""
+    if run.deriving:
+        return jac(x, *args)
+    if bounds is None:
+        n = len(x)
+        lowest = Array.fill(n, -math.inf)
+        highest = Array.fill(n, math.inf)
+        found = approx_jacobian_2pt(fun, x, f, lowest, highest, False, run.step, args)
+    else:
+        found = approx_jacobian_2pt(fun, x, f, bounds[0], bounds[1], True, run.step, args)
+    if not math.isfinite(found).all():
+        raise non_finite()
+    return found
+
+
+def dogbox[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    x0: Array[f64, 1],
+    bounds: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
+    run: Run,
+    args: tuple[*Ts],
+) -> Raises[LeastSquaresResult, NonFiniteValueError | ValueError]:
+    """The parameters within `bounds` that minimize half the sum of squares of `fun(x, *args)`,
+    from `x0`, as `least_squares(..., method="dogbox")` with its other settings left alone."""
+    n = len(x0)
+    x = x0.copy()
+    f = checked(fun(x, *args))
+    slopes = _slopes(fun, jac, x, f, bounds, run, args)
+    nfev = 1
+    njev = 1
+    cost = 0.5 * dot(f, f)
+    gradient = mat_t_vec(slopes, f)
+    radius = norm_inf(x)
+    if radius == 0.0:
+        radius = 1.0
+    on_bound: Array[int, 1] = Array.zeros(n, int)
+    for i in range(n):
+        if x[i] == bounds[0][i]:
+            on_bound[i] = -1
+        if x[i] == bounds[1][i]:
+            on_bound[i] = 1
+    status: int | None = None
+    optimality = 0.0
+    while True:
+        free: list[int] = []
+        for i in range(n):
+            if not (f64(on_bound[i]) * gradient[i] < 0.0):
+                free.append(i)
+        g = _picked(gradient, free)
+        optimality = norm_inf(g)
+        if optimality < GTOL:
+            status = 1
+        if status is not None or nfev == run.maxiter:
+            break
+        columns = _columns(slopes, free)
+        newton = _newton(columns, f)
+        a, b, _ = build_quadratic_1d(columns, g, -g, None, None)
+        below = _picked(bounds[0], free) - _picked(x, free)
+        above = _picked(bounds[1], free) - _picked(x, free)
+        gained = -1.0
+        while gained <= 0.0 and nfev < run.maxiter:
+            step, hits, at_edge = _dogleg(newton, g, (a, b), below, above, radius)
+            predicted = -evaluate_quadratic(columns, g, step, None)
+            trial = x.copy()
+            for k in range(len(free)):
+                i = free[k]
+                trial[i] = min(max(x[i] + step[k], bounds[0][i]), bounds[1][i])
+            found = checked(fun(trial, *args))
+            nfev += 1
+            cost_found = 0.5 * dot(found, found)
+            gained = cost - cost_found
+            radius, ratio = update_tr_radius(radius, gained, predicted, norm_inf(step), at_edge)
+            status = check_termination(gained, cost, norm2(step), norm2(x), ratio, FTOL, run.xtol)
+            if gained > 0.0:
+                for k in range(len(free)):
+                    i = free[k]
+                    on_bound[i] = hits[k]
+                    if hits[k] != 0:
+                        trial[i] = bounds[0][i] if hits[k] < 0 else bounds[1][i]
+                x = trial
+                f = found
+                cost = cost_found
+            if status is not None:
+                break
+        if gained > 0.0:
+            slopes = _slopes(fun, jac, x, f, bounds, run, args)
+            njev += 1
+            gradient = mat_t_vec(slopes, f)
+    ended = 0 if status is None else status
+    return LeastSquaresResult(
+        x, f, slopes, gradient, on_bound, reason(ended), cost, optimality, nfev, njev, ended,
+        ended > 0,
+    )
+
+
+def _picked(values: Array[f64, 1], positions: list[int]) -> Array[f64, 1]:
+    """The elements of `values` at `positions`, in order."""
+    out: Array[f64, 1] = Array.zeros(len(positions))
+    for k in range(len(positions)):
+        out[k] = values[positions[k]]
+    return out
+
+
+def _columns(matrix: Array[f64, 2], positions: list[int]) -> Array[f64, 2]:
+    """The columns of `matrix` at `positions`, in order."""
+    rows = matrix.shape[0]
+    out: Array[f64, 2] = Array.zeros((rows, len(positions)))
+    for i in range(rows):
+        for k in range(len(positions)):
+            out[i, k] = matrix[i, positions[k]]
+    return out
+
+
+def _newton(slopes: Array[f64, 2], residuals: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """The shortest Gauss-Newton step, NumPy's `lstsq(slopes, -residuals, rcond=-1)`."""
+    along, s, vt = step_factor(slopes, Array.zeros(0), residuals)
+    n = vt.shape[1]
+    out: Array[f64, 1] = Array.zeros(n)
+    for k in range(len(s)):
+        if s[k] > RANK * s[0]:
+            for i in range(n):
+                out[i] -= along[k] / s[k] * vt[k, i]
+    return out
+
+
+def _dogleg(
+    newton: Array[f64, 1],
+    gradient: Array[f64, 1],
+    quadratic: tuple[f64, f64],
+    below: Array[f64, 1],
+    above: Array[f64, 1],
+    radius: f64,
+) -> tuple[Array[f64, 1], Array[int, 1], bool]:
+    """SciPy's `dogleg_step`: the step towards the least of the `quadratic` along the `gradient`
+    and on towards the `newton` step, as far as the bounds, `below` and `above` from here, and the
+    trust region's `radius` let it go. With it, which bound each variable
+    ends on, and whether the step ends on the region's edge."""
+    n = len(newton)
+    lower: Array[f64, 1] = Array.zeros(n)
+    upper: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        lower[i] = max(below[i], -radius)
+        upper[i] = min(above[i], radius)
+    bound_hits: Array[int, 1] = Array.zeros(n, int)
+    if in_bounds(newton, lower, upper):
+        return (newton.copy(), bound_hits, False)
+    farthest, _ = step_size_to_bound(Array.zeros(n), -gradient, lower, upper)
+    a, b = quadratic
+    length = minimize_quadratic_1d(a, b, 0.0, farthest)[0]
+    cauchy = -length * gradient
+    rest = newton - cauchy
+    size, hits = step_size_to_bound(cauchy, rest, lower, upper)
+    at_edge = False
+    for i in range(n):
+        if hits[i] < 0:
+            if lower[i] == below[i]:
+                bound_hits[i] = -1
+            at_edge = at_edge or lower[i] == -radius
+        if hits[i] > 0:
+            if upper[i] == above[i]:
+                bound_hits[i] = 1
+            at_edge = at_edge or upper[i] == radius
+    return (cauchy + size * rest, bound_hits, at_edge)
+
+
+def levenberg_marquardt[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    x0: Array[f64, 1],
+    run: Run,
+    args: tuple[*Ts],
+) -> Raises[LeastSquaresResult, NonFiniteValueError | ValueError]:
+    """The parameters that minimize half the sum of squares of `fun(x, *args)`, from `x0`, as
+    `least_squares(..., method="lm")` with its other settings left alone. Raises SciPy's
+    `ValueError` when there are fewer residuals than parameters."""
+    state = trust(x0, checked(fun(x0, *args)))
+    n = len(x0)
+    m = len(state.fvec)
+    if m < n:
+        raise ValueError(
+            "Method 'lm' doesn't work when the number of residuals is less than the number of "
+            + "variables."
+        )
+    njev = 0
+    info = 0
+    while info == 0:
+        _fill(state, _slopes(fun, jac, state.x, state.fvec, None, run, args))
+        njev += 1
+        if factored(state, 100.0) <= GTOL:
+            info = 4
+        ratio = 0.0
+        while info == 0 and ratio < 0.0001:
+            pnorm = proposed(state)
+            trial = checked(fun(state.wa2, *args))
+            for i in range(m):
+                state.wa4[i] = trial[i]
+            state.nfev += 1
+            ratio, info = judged(state, pnorm, (FTOL, run.xtol), run.maxiter)
+    slopes = _slopes(fun, jac, state.x, state.fvec, None, run, args)
+    gradient = mat_t_vec(slopes, state.fvec)
+    # SciPy's `np.dot(f, f)`, which its BLAS sums with fused multiply-adds in this order.
+    total = 0.0
+    for i in range(m):
+        total = math.fma(state.fvec[i], state.fvec[i], total)
+    status = common_status(info)
+    calls: int | None = None
+    if run.deriving:
+        calls = njev
+    return LeastSquaresResult(
+        state.x.copy(), state.fvec.copy(), slopes, gradient, Array.zeros(n, int), reason(status),
+        0.5 * total, norm_inf(gradient), state.nfev, calls, status, status > 0,
+    )
+
+
+def _fill(state: InOut[Trust], slopes: Array[f64, 2]):
+    """Sets the Jacobian that `state` factors to `slopes`."""
+    for i in range(slopes.shape[0]):
+        for j in range(slopes.shape[1]):
+            state.fjac[i, j] = slopes[i, j]

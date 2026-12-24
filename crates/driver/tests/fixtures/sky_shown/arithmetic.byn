@@ -1,0 +1,814 @@
+# Arithmetic on angles and distances: every line is what AstroPy 8.0.3 prints for the same line.
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Distance, Latitude, Longitude
+
+
+def quotients() -> Raises[None, ValueError]:
+    """One distance over another in a different unit, as a plain number. A quantity is turned into
+    parsecs before Baryon divides, so its last digits can differ and ten are compared."""
+    d = Distance(10.1, "kpc")
+    p = Distance(700.7, "pc")
+    c = Distance(3.3, "lyr")
+    s = Distance(1.7, "AU")
+    many = Distance(Array([1.1, 2.2, 3.3]), "Mpc")
+    print("d / d", (d / d).to_value(u.one))
+    print("d / p", (d / p).to_value(u.one))
+    print("d / c", (d / c).to_value(u.one))
+    print("d / s", (d / s).to_value(u.one))
+    print("d / (2.5 * u.pc)", (d / (2.5 * u.pc)).to_value(u.one))
+    print("d / (2.5 * u.kpc)", f"{(d / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("d / (2.5 * u.lyr)", f"{(d / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("d / (2.5 * u.AU)", f"{(d / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("d / (2.5e6 * u.km)", f"{(d / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("p / d", (p / d).to_value(u.one))
+    print("p / p", (p / p).to_value(u.one))
+    print("p / c", (p / c).to_value(u.one))
+    print("p / s", (p / s).to_value(u.one))
+    print("p / (2.5 * u.pc)", (p / (2.5 * u.pc)).to_value(u.one))
+    print("p / (2.5 * u.kpc)", f"{(p / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("p / (2.5 * u.lyr)", f"{(p / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("p / (2.5 * u.AU)", f"{(p / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("p / (2.5e6 * u.km)", f"{(p / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("c / d", (c / d).to_value(u.one))
+    print("c / p", (c / p).to_value(u.one))
+    print("c / c", (c / c).to_value(u.one))
+    print("c / s", (c / s).to_value(u.one))
+    print("c / (2.5 * u.pc)", (c / (2.5 * u.pc)).to_value(u.one))
+    print("c / (2.5 * u.kpc)", f"{(c / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("c / (2.5 * u.lyr)", f"{(c / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("c / (2.5 * u.AU)", f"{(c / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("c / (2.5e6 * u.km)", f"{(c / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("s / d", (s / d).to_value(u.one))
+    print("s / p", (s / p).to_value(u.one))
+    print("s / c", (s / c).to_value(u.one))
+    print("s / s", (s / s).to_value(u.one))
+    print("s / (2.5 * u.pc)", (s / (2.5 * u.pc)).to_value(u.one))
+    print("s / (2.5 * u.kpc)", f"{(s / (2.5 * u.kpc)).to_value(u.one):.10e}")
+    print("s / (2.5 * u.lyr)", f"{(s / (2.5 * u.lyr)).to_value(u.one):.10e}")
+    print("s / (2.5 * u.AU)", f"{(s / (2.5 * u.AU)).to_value(u.one):.10e}")
+    print("s / (2.5e6 * u.km)", f"{(s / (2.5e6 * u.km)).to_value(u.one):.10e}")
+    print("many / d", (many / d).to_value(u.one))
+    print("many / p", (many / p).to_value(u.one))
+    print("many / c", (many / c).to_value(u.one))
+    print("many / s", (many / s).to_value(u.one))
+    print("many / (2.5 * u.pc)", (many / (2.5 * u.pc)).to_value(u.one))
+    print("many / (2.5 * u.kpc)", (many / (2.5 * u.kpc)).to_value(u.one))
+    print("many / (2.5 * u.lyr)", (many / (2.5 * u.lyr)).to_value(u.one))
+    print("many / (2.5 * u.AU)", (many / (2.5 * u.AU)).to_value(u.one))
+    print("many / (2.5e6 * u.km)", (many / (2.5e6 * u.km)).to_value(u.one))
+
+
+def main() -> Raises[None, ValueError]:
+    a = Angle(10.123456789, "deg")
+    b = Angle(1.7, "hourangle")
+    r = Angle(0.3, "rad")
+    lon = Longitude(350.25, "deg")
+    ra = Longitude(23.5, "hourangle")
+    lat = Latitude(80.1, "deg")
+    many = Angle(Array([1.1, 2.2, -3.3]), "deg")
+    hours = Angle(Array([0.1, 0.2, 0.3]), "hourangle")
+    lons = Longitude(Array([359.9, 0.1, 12.0]), "deg")
+    lats = Latitude(Array([-89.0, 0.1, 45.0]), "deg")
+    offsets = Array([1.0, 2.0, 3.0]) * u.deg
+    x0 = a + a
+    print("a + a", x0.value, x0.unit, x0)
+    x1 = a - a
+    print("a - a", x1.value, x1.unit, x1)
+    x2 = a + b
+    print("a + b", x2.value, x2.unit, x2)
+    x3 = a - b
+    print("a - b", x3.value, x3.unit, x3)
+    x4 = a + r
+    print("a + r", x4.value, x4.unit, x4)
+    x5 = a - r
+    print("a - r", x5.value, x5.unit, x5)
+    x6 = a + lon
+    print("a + lon", x6.value, x6.unit, x6)
+    x7 = a - lon
+    print("a - lon", x7.value, x7.unit, x7)
+    x8 = a + lat
+    print("a + lat", x8.value, x8.unit, x8)
+    x9 = a - lat
+    print("a - lat", x9.value, x9.unit, x9)
+    x10 = a + 3.0 * u.deg
+    print("a + 3.0 * u.deg", x10.value, x10.unit, x10)
+    x11 = a - 3.0 * u.deg
+    print("a - 3.0 * u.deg", x11.value, x11.unit, x11)
+    x12 = a + many
+    print("a + many", x12.value, x12.unit, x12)
+    x13 = a - many
+    print("a - many", x13.value, x13.unit, x13)
+    x14 = a + hours
+    print("a + hours", x14.value, x14.unit, x14)
+    x15 = a - hours
+    print("a - hours", x15.value, x15.unit, x15)
+    x16 = b + a
+    print("b + a", x16.value, x16.unit, x16)
+    x17 = b - a
+    print("b - a", x17.value, x17.unit, x17)
+    x18 = b + b
+    print("b + b", x18.value, x18.unit, x18)
+    x19 = b - b
+    print("b - b", x19.value, x19.unit, x19)
+    x20 = b + r
+    print("b + r", x20.value, x20.unit, x20)
+    x21 = b - r
+    print("b - r", x21.value, x21.unit, x21)
+    x22 = b + lon
+    print("b + lon", x22.value, x22.unit, x22)
+    x23 = b - lon
+    print("b - lon", x23.value, x23.unit, x23)
+    x24 = b + lat
+    print("b + lat", x24.value, x24.unit, x24)
+    x25 = b - lat
+    print("b - lat", x25.value, x25.unit, x25)
+    x26 = b + 3.0 * u.deg
+    print("b + 3.0 * u.deg", x26.value, x26.unit, x26)
+    x27 = b - 3.0 * u.deg
+    print("b - 3.0 * u.deg", x27.value, x27.unit, x27)
+    x28 = b + many
+    print("b + many", x28.value, x28.unit, x28)
+    x29 = b - many
+    print("b - many", x29.value, x29.unit, x29)
+    x30 = b + hours
+    print("b + hours", x30.value, x30.unit, x30)
+    x31 = b - hours
+    print("b - hours", x31.value, x31.unit, x31)
+    x32 = r + a
+    print("r + a", x32.value, x32.unit, x32)
+    x33 = r - a
+    print("r - a", x33.value, x33.unit, x33)
+    x34 = r + b
+    print("r + b", x34.value, x34.unit, x34)
+    x35 = r - b
+    print("r - b", x35.value, x35.unit, x35)
+    x36 = r + r
+    print("r + r", x36.value, x36.unit, x36)
+    x37 = r - r
+    print("r - r", x37.value, x37.unit, x37)
+    x38 = r + lon
+    print("r + lon", x38.value, x38.unit, x38)
+    x39 = r - lon
+    print("r - lon", x39.value, x39.unit, x39)
+    x40 = r + lat
+    print("r + lat", x40.value, x40.unit, x40)
+    x41 = r - lat
+    print("r - lat", x41.value, x41.unit, x41)
+    x42 = r + 3.0 * u.deg
+    print("r + 3.0 * u.deg", x42.value, x42.unit, x42)
+    x43 = r - 3.0 * u.deg
+    print("r - 3.0 * u.deg", x43.value, x43.unit, x43)
+    x44 = r + many
+    print("r + many", x44.value, x44.unit, x44)
+    x45 = r - many
+    print("r - many", x45.value, x45.unit, x45)
+    x46 = r + hours
+    print("r + hours", x46.value, x46.unit, x46)
+    x47 = r - hours
+    print("r - hours", x47.value, x47.unit, x47)
+    x48 = lon + a
+    print("lon + a", x48.value, x48.unit, x48)
+    x49 = lon - a
+    print("lon - a", x49.value, x49.unit, x49)
+    x50 = lon + r
+    print("lon + r", x50.value, x50.unit, x50)
+    x51 = lon - r
+    print("lon - r", x51.value, x51.unit, x51)
+    x52 = lon + lon
+    print("lon + lon", x52.value, x52.unit, x52)
+    x53 = lon - lon
+    print("lon - lon", x53.value, x53.unit, x53)
+    x54 = lon + ra
+    print("lon + ra", x54.value, x54.unit, x54)
+    x55 = lon - ra
+    print("lon - ra", x55.value, x55.unit, x55)
+    x56 = lon + 2.0 * u.deg
+    print("lon + 2.0 * u.deg", x56.value, x56.unit, x56)
+    x57 = lon - 2.0 * u.deg
+    print("lon - 2.0 * u.deg", x57.value, x57.unit, x57)
+    x58 = lon + many
+    print("lon + many", x58.value, x58.unit, x58)
+    x59 = lon - many
+    print("lon - many", x59.value, x59.unit, x59)
+    x60 = ra + a
+    print("ra + a", x60.value, x60.unit, x60)
+    x61 = ra - a
+    print("ra - a", x61.value, x61.unit, x61)
+    x62 = ra + r
+    print("ra + r", x62.value, x62.unit, x62)
+    x63 = ra - r
+    print("ra - r", x63.value, x63.unit, x63)
+    x64 = ra + lon
+    print("ra + lon", x64.value, x64.unit, x64)
+    x65 = ra - lon
+    print("ra - lon", x65.value, x65.unit, x65)
+    x66 = ra + ra
+    print("ra + ra", x66.value, x66.unit, x66)
+    x67 = ra - ra
+    print("ra - ra", x67.value, x67.unit, x67)
+    x68 = ra + 2.0 * u.deg
+    print("ra + 2.0 * u.deg", x68.value, x68.unit, x68)
+    x69 = ra - 2.0 * u.deg
+    print("ra - 2.0 * u.deg", x69.value, x69.unit, x69)
+    x70 = ra + many
+    print("ra + many", x70.value, x70.unit, x70)
+    x71 = ra - many
+    print("ra - many", x71.value, x71.unit, x71)
+    x72 = lat + a
+    print("lat + a", x72.value, x72.unit, x72)
+    x73 = lat - a
+    print("lat - a", x73.value, x73.unit, x73)
+    x74 = lat + lat
+    print("lat + lat", x74.value, x74.unit, x74)
+    x75 = lat - lat
+    print("lat - lat", x75.value, x75.unit, x75)
+    x76 = lat + r
+    print("lat + r", x76.value, x76.unit, x76)
+    x77 = lat - r
+    print("lat - r", x77.value, x77.unit, x77)
+    x78 = lat + 2.0 * u.deg
+    print("lat + 2.0 * u.deg", x78.value, x78.unit, x78)
+    x79 = lat - 2.0 * u.deg
+    print("lat - 2.0 * u.deg", x79.value, x79.unit, x79)
+    x80 = lat + many
+    print("lat + many", x80.value, x80.unit, x80)
+    x81 = lat - many
+    print("lat - many", x81.value, x81.unit, x81)
+    x82 = many + a
+    print("many + a", x82.value, x82.unit, x82)
+    x83 = many - a
+    print("many - a", x83.value, x83.unit, x83)
+    x84 = many + b
+    print("many + b", x84.value, x84.unit, x84)
+    x85 = many - b
+    print("many - b", x85.value, x85.unit, x85)
+    x86 = many + hours
+    print("many + hours", x86.value, x86.unit, x86)
+    x87 = many - hours
+    print("many - hours", x87.value, x87.unit, x87)
+    x88 = many + many
+    print("many + many", x88.value, x88.unit, x88)
+    x89 = many - many
+    print("many - many", x89.value, x89.unit, x89)
+    x90 = many + 2.0 * u.deg
+    print("many + 2.0 * u.deg", x90.value, x90.unit, x90)
+    x91 = many - 2.0 * u.deg
+    print("many - 2.0 * u.deg", x91.value, x91.unit, x91)
+    x92 = many + offsets
+    print("many + offsets", x92.value, x92.unit, x92)
+    x93 = many - offsets
+    print("many - offsets", x93.value, x93.unit, x93)
+    x94 = many + lon
+    print("many + lon", x94.value, x94.unit, x94)
+    x95 = many - lon
+    print("many - lon", x95.value, x95.unit, x95)
+    x96 = many + lat
+    print("many + lat", x96.value, x96.unit, x96)
+    x97 = many - lat
+    print("many - lat", x97.value, x97.unit, x97)
+    x98 = many + lons
+    print("many + lons", x98.value, x98.unit, x98)
+    x99 = many - lons
+    print("many - lons", x99.value, x99.unit, x99)
+    x100 = hours + a
+    print("hours + a", x100.value, x100.unit, x100)
+    x101 = hours - a
+    print("hours - a", x101.value, x101.unit, x101)
+    x102 = hours + many
+    print("hours + many", x102.value, x102.unit, x102)
+    x103 = hours - many
+    print("hours - many", x103.value, x103.unit, x103)
+    x104 = hours + offsets
+    print("hours + offsets", x104.value, x104.unit, x104)
+    x105 = hours - offsets
+    print("hours - offsets", x105.value, x105.unit, x105)
+    x106 = lons + a
+    print("lons + a", x106.value, x106.unit, x106)
+    x107 = lons - a
+    print("lons - a", x107.value, x107.unit, x107)
+    x108 = lons + many
+    print("lons + many", x108.value, x108.unit, x108)
+    x109 = lons - many
+    print("lons - many", x109.value, x109.unit, x109)
+    x110 = lons + ra
+    print("lons + ra", x110.value, x110.unit, x110)
+    x111 = lons - ra
+    print("lons - ra", x111.value, x111.unit, x111)
+    x112 = lons + lons
+    print("lons + lons", x112.value, x112.unit, x112)
+    x113 = lons - lons
+    print("lons - lons", x113.value, x113.unit, x113)
+    x114 = lons + 2.0 * u.deg
+    print("lons + 2.0 * u.deg", x114.value, x114.unit, x114)
+    x115 = lons - 2.0 * u.deg
+    print("lons - 2.0 * u.deg", x115.value, x115.unit, x115)
+    x116 = lons + offsets
+    print("lons + offsets", x116.value, x116.unit, x116)
+    x117 = lons - offsets
+    print("lons - offsets", x117.value, x117.unit, x117)
+    x118 = lats + a
+    print("lats + a", x118.value, x118.unit, x118)
+    x119 = lats - a
+    print("lats - a", x119.value, x119.unit, x119)
+    x120 = lats + many
+    print("lats + many", x120.value, x120.unit, x120)
+    x121 = lats - many
+    print("lats - many", x121.value, x121.unit, x121)
+    x122 = lats + lat
+    print("lats + lat", x122.value, x122.unit, x122)
+    x123 = lats - lat
+    print("lats - lat", x123.value, x123.unit, x123)
+    x124 = lats + lats
+    print("lats + lats", x124.value, x124.unit, x124)
+    x125 = lats - lats
+    print("lats - lats", x125.value, x125.unit, x125)
+    x126 = lats + 2.0 * u.deg
+    print("lats + 2.0 * u.deg", x126.value, x126.unit, x126)
+    x127 = lats - 2.0 * u.deg
+    print("lats - 2.0 * u.deg", x127.value, x127.unit, x127)
+    x128 = lats + offsets
+    print("lats + offsets", x128.value, x128.unit, x128)
+    x129 = lats - offsets
+    print("lats - offsets", x129.value, x129.unit, x129)
+    x130 = a * 3.0
+    print("a * 3.0", x130.value, x130.unit, x130)
+    x131 = 0.7 * a
+    print("0.7 * a", x131.value, x131.unit, x131)
+    x132 = a / 7.0
+    print("a / 7.0", x132.value, x132.unit, x132)
+    x133 = -a
+    print("-a", x133.value, x133.unit, x133)
+    x134 = abs(a)
+    print("abs(a)", x134.value, x134.unit, x134)
+    x135 = b * 3.0
+    print("b * 3.0", x135.value, x135.unit, x135)
+    x136 = 0.7 * b
+    print("0.7 * b", x136.value, x136.unit, x136)
+    x137 = b / 7.0
+    print("b / 7.0", x137.value, x137.unit, x137)
+    x138 = -b
+    print("-b", x138.value, x138.unit, x138)
+    x139 = abs(b)
+    print("abs(b)", x139.value, x139.unit, x139)
+    x140 = r * 3.0
+    print("r * 3.0", x140.value, x140.unit, x140)
+    x141 = 0.7 * r
+    print("0.7 * r", x141.value, x141.unit, x141)
+    x142 = r / 7.0
+    print("r / 7.0", x142.value, x142.unit, x142)
+    x143 = -r
+    print("-r", x143.value, x143.unit, x143)
+    x144 = abs(r)
+    print("abs(r)", x144.value, x144.unit, x144)
+    x145 = lon * 3.0
+    print("lon * 3.0", x145.value, x145.unit, x145)
+    x146 = 0.7 * lon
+    print("0.7 * lon", x146.value, x146.unit, x146)
+    x147 = lon / 7.0
+    print("lon / 7.0", x147.value, x147.unit, x147)
+    x148 = -lon
+    print("-lon", x148.value, x148.unit, x148)
+    x149 = abs(lon)
+    print("abs(lon)", x149.value, x149.unit, x149)
+    x150 = ra * 3.0
+    print("ra * 3.0", x150.value, x150.unit, x150)
+    x151 = 0.7 * ra
+    print("0.7 * ra", x151.value, x151.unit, x151)
+    x152 = ra / 7.0
+    print("ra / 7.0", x152.value, x152.unit, x152)
+    x153 = -ra
+    print("-ra", x153.value, x153.unit, x153)
+    x154 = abs(ra)
+    print("abs(ra)", x154.value, x154.unit, x154)
+    x155 = lat * 3.0
+    print("lat * 3.0", x155.value, x155.unit, x155)
+    x156 = 0.7 * lat
+    print("0.7 * lat", x156.value, x156.unit, x156)
+    x157 = lat / 7.0
+    print("lat / 7.0", x157.value, x157.unit, x157)
+    x158 = -lat
+    print("-lat", x158.value, x158.unit, x158)
+    x159 = abs(lat)
+    print("abs(lat)", x159.value, x159.unit, x159)
+    x160 = many * 3.0
+    print("many * 3.0", x160.value, x160.unit, x160)
+    x161 = 0.7 * many
+    print("0.7 * many", x161.value, x161.unit, x161)
+    x162 = many / 7.0
+    print("many / 7.0", x162.value, x162.unit, x162)
+    x163 = -many
+    print("-many", x163.value, x163.unit, x163)
+    x164 = abs(many)
+    print("abs(many)", x164.value, x164.unit, x164)
+    x165 = hours * 3.0
+    print("hours * 3.0", x165.value, x165.unit, x165)
+    x166 = 0.7 * hours
+    print("0.7 * hours", x166.value, x166.unit, x166)
+    x167 = hours / 7.0
+    print("hours / 7.0", x167.value, x167.unit, x167)
+    x168 = -hours
+    print("-hours", x168.value, x168.unit, x168)
+    x169 = abs(hours)
+    print("abs(hours)", x169.value, x169.unit, x169)
+    x170 = lons * 3.0
+    print("lons * 3.0", x170.value, x170.unit, x170)
+    x171 = 0.7 * lons
+    print("0.7 * lons", x171.value, x171.unit, x171)
+    x172 = lons / 7.0
+    print("lons / 7.0", x172.value, x172.unit, x172)
+    x173 = -lons
+    print("-lons", x173.value, x173.unit, x173)
+    x174 = abs(lons)
+    print("abs(lons)", x174.value, x174.unit, x174)
+    x175 = lats * 3.0
+    print("lats * 3.0", x175.value, x175.unit, x175)
+    x176 = 0.7 * lats
+    print("0.7 * lats", x176.value, x176.unit, x176)
+    x177 = lats / 7.0
+    print("lats / 7.0", x177.value, x177.unit, x177)
+    x178 = -lats
+    print("-lats", x178.value, x178.unit, x178)
+    x179 = abs(lats)
+    print("abs(lats)", x179.value, x179.unit, x179)
+    x180 = 30.0 * u.deg + a
+    print("30.0 * u.deg + a", x180.value, x180.unit, x180)
+    x181 = 30.0 * u.deg - a
+    print("30.0 * u.deg - a", x181.value, x181.unit, x181)
+    x182 = 30.0 * u.deg + lon
+    print("30.0 * u.deg + lon", x182.value, x182.unit, x182)
+    x183 = 30.0 * u.deg - lon
+    print("30.0 * u.deg - lon", x183.value, x183.unit, x183)
+    x184 = 30.0 * u.deg + lat
+    print("30.0 * u.deg + lat", x184.value, x184.unit, x184)
+    x185 = 30.0 * u.deg - lat
+    print("30.0 * u.deg - lat", x185.value, x185.unit, x185)
+    x186 = 30.0 * u.deg + many
+    print("30.0 * u.deg + many", x186.value, x186.unit, x186)
+    x187 = 30.0 * u.deg - many
+    print("30.0 * u.deg - many", x187.value, x187.unit, x187)
+    x188 = 30.0 * u.deg + lons
+    print("30.0 * u.deg + lons", x188.value, x188.unit, x188)
+    x189 = 30.0 * u.deg - lons
+    print("30.0 * u.deg - lons", x189.value, x189.unit, x189)
+    x190 = 30.0 * u.deg + lats
+    print("30.0 * u.deg + lats", x190.value, x190.unit, x190)
+    x191 = 30.0 * u.deg - lats
+    print("30.0 * u.deg - lats", x191.value, x191.unit, x191)
+    print(a / Angle(3.0, "deg"), a / (0.5 * u.deg), many / Angle(3.0, "deg"), lon / (90.0 * u.deg))
+    print(lon < ra, lon < lon, lons < lon, lons < lons[1], lat < lat, lats < lat)
+    print(lon <= ra, lon <= lon, lons <= lon, lons <= lons[1], lat <= lat, lats <= lat)
+    print(lon > ra, lon > lon, lons > lon, lons > lons[1], lat > lat, lats > lat)
+    print(lon >= ra, lon >= lon, lons >= lon, lons >= lons[1], lat >= lat, lats >= lat)
+    print(lon == ra, lon == lon, lons == lon, lons == lons[1], lat == lat, lats == lat)
+    print(lon != ra, lon != lon, lons != lon, lons != lons[1], lat != lat, lats != lat)
+    far()
+    left_sides()
+    quotients()
+
+
+def far() -> Raises[None, ValueError]:
+    d = Distance(10.1, "kpc")
+    p = Distance(700.7, "pc")
+    c = Distance(3.3, "lyr")
+    many = Distance(Array([1.1, 2.2, 3.3]), "Mpc")
+    near = Distance(Array([1.5, 2.5, 3.5]), "pc")
+    lengths = Array([1.0, 2.0, 3.0]) * u.pc
+    x0 = d + d
+    print("d + d", x0.value, x0.unit, x0)
+    x1 = d - d
+    print("d - d", x1.value, x1.unit, x1)
+    x2 = d + p
+    print("d + p", x2.value, x2.unit, x2)
+    x3 = d - p
+    print("d - p", x3.value, x3.unit, x3)
+    x4 = d + c
+    print("d + c", x4.value, x4.unit, x4)
+    x5 = d - c
+    print("d - c", x5.value, x5.unit, x5)
+    x6 = d + 3.0 * u.pc
+    print("d + 3.0 * u.pc", x6.value, x6.unit, x6)
+    x7 = d - 3.0 * u.pc
+    print("d - 3.0 * u.pc", x7.value, x7.unit, x7)
+    x8 = d + many
+    print("d + many", x8.value, x8.unit, x8)
+    x9 = d - many
+    print("d - many", x9.value, x9.unit, x9)
+    x10 = d + near
+    print("d + near", x10.value, x10.unit, x10)
+    x11 = d - near
+    print("d - near", x11.value, x11.unit, x11)
+    x12 = p + d
+    print("p + d", x12.value, x12.unit, x12)
+    x13 = p - d
+    print("p - d", x13.value, x13.unit, x13)
+    x14 = p + p
+    print("p + p", x14.value, x14.unit, x14)
+    x15 = p - p
+    print("p - p", x15.value, x15.unit, x15)
+    x16 = p + c
+    print("p + c", x16.value, x16.unit, x16)
+    x17 = p - c
+    print("p - c", x17.value, x17.unit, x17)
+    x18 = p + 3.0 * u.pc
+    print("p + 3.0 * u.pc", x18.value, x18.unit, x18)
+    x19 = p - 3.0 * u.pc
+    print("p - 3.0 * u.pc", x19.value, x19.unit, x19)
+    x20 = p + many
+    print("p + many", x20.value, x20.unit, x20)
+    x21 = p - many
+    print("p - many", x21.value, x21.unit, x21)
+    x22 = p + near
+    print("p + near", x22.value, x22.unit, x22)
+    x23 = p - near
+    print("p - near", x23.value, x23.unit, x23)
+    x24 = c + d
+    print("c + d", x24.value, x24.unit, x24)
+    x25 = c - d
+    print("c - d", x25.value, x25.unit, x25)
+    x26 = c + p
+    print("c + p", x26.value, x26.unit, x26)
+    x27 = c - p
+    print("c - p", x27.value, x27.unit, x27)
+    x28 = c + c
+    print("c + c", x28.value, x28.unit, x28)
+    x29 = c - c
+    print("c - c", x29.value, x29.unit, x29)
+    x30 = c + 3.0 * u.pc
+    print("c + 3.0 * u.pc", x30.value, x30.unit, x30)
+    x31 = c - 3.0 * u.pc
+    print("c - 3.0 * u.pc", x31.value, x31.unit, x31)
+    x32 = c + many
+    print("c + many", x32.value, x32.unit, x32)
+    x33 = c - many
+    print("c - many", x33.value, x33.unit, x33)
+    x34 = c + near
+    print("c + near", x34.value, x34.unit, x34)
+    x35 = c - near
+    print("c - near", x35.value, x35.unit, x35)
+    x36 = many + d
+    print("many + d", x36.value, x36.unit, x36)
+    x37 = many - d
+    print("many - d", x37.value, x37.unit, x37)
+    x38 = many + near
+    print("many + near", x38.value, x38.unit, x38)
+    x39 = many - near
+    print("many - near", x39.value, x39.unit, x39)
+    x40 = many + many
+    print("many + many", x40.value, x40.unit, x40)
+    x41 = many - many
+    print("many - many", x41.value, x41.unit, x41)
+    x42 = many + 3.0 * u.pc
+    print("many + 3.0 * u.pc", x42.value, x42.unit, x42)
+    x43 = many - 3.0 * u.pc
+    print("many - 3.0 * u.pc", x43.value, x43.unit, x43)
+    x44 = many + lengths
+    print("many + lengths", x44.value, x44.unit, x44)
+    x45 = many - lengths
+    print("many - lengths", x45.value, x45.unit, x45)
+    x46 = near + p
+    print("near + p", x46.value, x46.unit, x46)
+    x47 = near - p
+    print("near - p", x47.value, x47.unit, x47)
+    x48 = near + many
+    print("near + many", x48.value, x48.unit, x48)
+    x49 = near - many
+    print("near - many", x49.value, x49.unit, x49)
+    x50 = near + near
+    print("near + near", x50.value, x50.unit, x50)
+    x51 = near - near
+    print("near - near", x51.value, x51.unit, x51)
+    x52 = near + lengths
+    print("near + lengths", x52.value, x52.unit, x52)
+    x53 = near - lengths
+    print("near - lengths", x53.value, x53.unit, x53)
+    x54 = d * 3.0
+    print("d * 3.0", x54.value, x54.unit, x54)
+    x55 = 0.7 * d
+    print("0.7 * d", x55.value, x55.unit, x55)
+    x56 = d / 7.0
+    print("d / 7.0", x56.value, x56.unit, x56)
+    x57 = -d
+    print("-d", x57.value, x57.unit, x57)
+    x58 = abs(d)
+    print("abs(d)", x58.value, x58.unit, x58)
+    x59 = p * 3.0
+    print("p * 3.0", x59.value, x59.unit, x59)
+    x60 = 0.7 * p
+    print("0.7 * p", x60.value, x60.unit, x60)
+    x61 = p / 7.0
+    print("p / 7.0", x61.value, x61.unit, x61)
+    x62 = -p
+    print("-p", x62.value, x62.unit, x62)
+    x63 = abs(p)
+    print("abs(p)", x63.value, x63.unit, x63)
+    x64 = c * 3.0
+    print("c * 3.0", x64.value, x64.unit, x64)
+    x65 = 0.7 * c
+    print("0.7 * c", x65.value, x65.unit, x65)
+    x66 = c / 7.0
+    print("c / 7.0", x66.value, x66.unit, x66)
+    x67 = -c
+    print("-c", x67.value, x67.unit, x67)
+    x68 = abs(c)
+    print("abs(c)", x68.value, x68.unit, x68)
+    x69 = many * 3.0
+    print("many * 3.0", x69.value, x69.unit, x69)
+    x70 = 0.7 * many
+    print("0.7 * many", x70.value, x70.unit, x70)
+    x71 = many / 7.0
+    print("many / 7.0", x71.value, x71.unit, x71)
+    x72 = -many
+    print("-many", x72.value, x72.unit, x72)
+    x73 = abs(many)
+    print("abs(many)", x73.value, x73.unit, x73)
+    x74 = near * 3.0
+    print("near * 3.0", x74.value, x74.unit, x74)
+    x75 = 0.7 * near
+    print("0.7 * near", x75.value, x75.unit, x75)
+    x76 = near / 7.0
+    print("near / 7.0", x76.value, x76.unit, x76)
+    x77 = -near
+    print("-near", x77.value, x77.unit, x77)
+    x78 = abs(near)
+    print("abs(near)", x78.value, x78.unit, x78)
+    x79 = 30.0 * u.pc + p
+    print("30.0 * u.pc + p", x79.value, x79.unit, x79)
+    x80 = 30.0 * u.pc - p
+    print("30.0 * u.pc - p", x80.value, x80.unit, x80)
+    x81 = 30.0 * u.pc + near
+    print("30.0 * u.pc + near", x81.value, x81.unit, x81)
+    x82 = 30.0 * u.pc - near
+    print("30.0 * u.pc - near", x82.value, x82.unit, x82)
+    print(p / Distance(3.0, "pc"), near / Distance(3.0, "pc"), near / (0.5 * u.pc))
+    print(d < p, p < p, many < d, near < near[1], d < 3.0 * u.kpc, near < 2.5 * u.pc)
+    print(d <= p, p <= p, many <= d, near <= near[1], d <= 3.0 * u.kpc, near <= 2.5 * u.pc)
+    print(d > p, p > p, many > d, near > near[1], d > 3.0 * u.kpc, near > 2.5 * u.pc)
+    print(d >= p, p >= p, many >= d, near >= near[1], d >= 3.0 * u.kpc, near >= 2.5 * u.pc)
+    print(d == p, p == p, many == d, near == near[1], d == 3.0 * u.kpc, near == 2.5 * u.pc)
+    print(d != p, p != p, many != d, near != near[1], d != 3.0 * u.kpc, near != 2.5 * u.pc)
+
+
+def left_sides() -> Raises[None, ValueError]:
+    """A quantity on the left keeps its unit, as in AstroPy."""
+    a = Angle(10.123456789, "deg")
+    b = Angle(1.7, "hourangle")
+    r = Angle(0.3, "rad")
+    lon = Longitude(23.5, "hourangle")
+    lat = Latitude(80.1, "deg")
+    hours = Angle(Array([0.1, 0.2, 0.3]), "hourangle")
+    lons = Longitude(Array([359.9, 0.1, 12.0]), "deg")
+    lats = Latitude(Array([-89.0, 0.1, 45.0]), "deg")
+    d = Distance(10.1, "kpc")
+    near = Distance(Array([1.5, 2.5, 3.5]), "pc")
+    y0 = 30.0 * u.deg + a
+    print("30.0 * u.deg + a", y0.value, y0.unit, y0)
+    y1 = 30.0 * u.deg - a
+    print("30.0 * u.deg - a", y1.value, y1.unit, y1)
+    y2 = 30.0 * u.deg + b
+    print("30.0 * u.deg + b", y2.value, y2.unit, y2)
+    y3 = 30.0 * u.deg - b
+    print("30.0 * u.deg - b", y3.value, y3.unit, y3)
+    y4 = 30.0 * u.deg + r
+    print("30.0 * u.deg + r", y4.value, y4.unit, y4)
+    y5 = 30.0 * u.deg - r
+    print("30.0 * u.deg - r", y5.value, y5.unit, y5)
+    y6 = 30.0 * u.deg + lon
+    print("30.0 * u.deg + lon", y6.value, y6.unit, y6)
+    y7 = 30.0 * u.deg - lon
+    print("30.0 * u.deg - lon", y7.value, y7.unit, y7)
+    y8 = 30.0 * u.deg + lat
+    print("30.0 * u.deg + lat", y8.value, y8.unit, y8)
+    y9 = 30.0 * u.deg - lat
+    print("30.0 * u.deg - lat", y9.value, y9.unit, y9)
+    y10 = 30.0 * u.deg + hours
+    print("30.0 * u.deg + hours", y10.value, y10.unit, y10)
+    y11 = 30.0 * u.deg - hours
+    print("30.0 * u.deg - hours", y11.value, y11.unit, y11)
+    y12 = 30.0 * u.deg + lons
+    print("30.0 * u.deg + lons", y12.value, y12.unit, y12)
+    y13 = 30.0 * u.deg - lons
+    print("30.0 * u.deg - lons", y13.value, y13.unit, y13)
+    y14 = 30.0 * u.deg + lats
+    print("30.0 * u.deg + lats", y14.value, y14.unit, y14)
+    y15 = 30.0 * u.deg - lats
+    print("30.0 * u.deg - lats", y15.value, y15.unit, y15)
+    y16 = 1.5 * u.hourangle + a
+    print("1.5 * u.hourangle + a", y16.value, y16.unit, y16)
+    y17 = 1.5 * u.hourangle - a
+    print("1.5 * u.hourangle - a", y17.value, y17.unit, y17)
+    y18 = 1.5 * u.hourangle + b
+    print("1.5 * u.hourangle + b", y18.value, y18.unit, y18)
+    y19 = 1.5 * u.hourangle - b
+    print("1.5 * u.hourangle - b", y19.value, y19.unit, y19)
+    y20 = 1.5 * u.hourangle + r
+    print("1.5 * u.hourangle + r", y20.value, y20.unit, y20)
+    y21 = 1.5 * u.hourangle - r
+    print("1.5 * u.hourangle - r", y21.value, y21.unit, y21)
+    y22 = 1.5 * u.hourangle + lon
+    print("1.5 * u.hourangle + lon", y22.value, y22.unit, y22)
+    y23 = 1.5 * u.hourangle - lon
+    print("1.5 * u.hourangle - lon", y23.value, y23.unit, y23)
+    y24 = 1.5 * u.hourangle + lat
+    print("1.5 * u.hourangle + lat", y24.value, y24.unit, y24)
+    y25 = 1.5 * u.hourangle - lat
+    print("1.5 * u.hourangle - lat", y25.value, y25.unit, y25)
+    y26 = 1.5 * u.hourangle + hours
+    print("1.5 * u.hourangle + hours", y26.value, y26.unit, y26)
+    y27 = 1.5 * u.hourangle - hours
+    print("1.5 * u.hourangle - hours", y27.value, y27.unit, y27)
+    y28 = 1.5 * u.hourangle + lons
+    print("1.5 * u.hourangle + lons", y28.value, y28.unit, y28)
+    y29 = 1.5 * u.hourangle - lons
+    print("1.5 * u.hourangle - lons", y29.value, y29.unit, y29)
+    y30 = 1.5 * u.hourangle + lats
+    print("1.5 * u.hourangle + lats", y30.value, y30.unit, y30)
+    y31 = 1.5 * u.hourangle - lats
+    print("1.5 * u.hourangle - lats", y31.value, y31.unit, y31)
+    y32 = 0.2 * u.rad + a
+    print("0.2 * u.rad + a", y32.value, y32.unit, y32)
+    y33 = 0.2 * u.rad - a
+    print("0.2 * u.rad - a", y33.value, y33.unit, y33)
+    y34 = 0.2 * u.rad + b
+    print("0.2 * u.rad + b", y34.value, y34.unit, y34)
+    y35 = 0.2 * u.rad - b
+    print("0.2 * u.rad - b", y35.value, y35.unit, y35)
+    y36 = 0.2 * u.rad + r
+    print("0.2 * u.rad + r", y36.value, y36.unit, y36)
+    y37 = 0.2 * u.rad - r
+    print("0.2 * u.rad - r", y37.value, y37.unit, y37)
+    y38 = 0.2 * u.rad + lon
+    print("0.2 * u.rad + lon", y38.value, y38.unit, y38)
+    y39 = 0.2 * u.rad - lon
+    print("0.2 * u.rad - lon", y39.value, y39.unit, y39)
+    y40 = 0.2 * u.rad + lat
+    print("0.2 * u.rad + lat", y40.value, y40.unit, y40)
+    y41 = 0.2 * u.rad - lat
+    print("0.2 * u.rad - lat", y41.value, y41.unit, y41)
+    y42 = 0.2 * u.rad + hours
+    print("0.2 * u.rad + hours", y42.value, y42.unit, y42)
+    y43 = 0.2 * u.rad - hours
+    print("0.2 * u.rad - hours", y43.value, y43.unit, y43)
+    y44 = 0.2 * u.rad + lons
+    print("0.2 * u.rad + lons", y44.value, y44.unit, y44)
+    y45 = 0.2 * u.rad - lons
+    print("0.2 * u.rad - lons", y45.value, y45.unit, y45)
+    y46 = 0.2 * u.rad + lats
+    print("0.2 * u.rad + lats", y46.value, y46.unit, y46)
+    y47 = 0.2 * u.rad - lats
+    print("0.2 * u.rad - lats", y47.value, y47.unit, y47)
+    y48 = 30.0 * u.pc + d
+    print("30.0 * u.pc + d", y48.value, y48.unit, y48)
+    y49 = 30.0 * u.pc - d
+    print("30.0 * u.pc - d", y49.value, y49.unit, y49)
+    y50 = 30.0 * u.pc + near
+    print("30.0 * u.pc + near", y50.value, y50.unit, y50)
+    y51 = 30.0 * u.pc - near
+    print("30.0 * u.pc - near", y51.value, y51.unit, y51)
+    y52 = 30.0 * u.kpc + d
+    print("30.0 * u.kpc + d", y52.value, y52.unit, y52)
+    y53 = 30.0 * u.kpc - d
+    print("30.0 * u.kpc - d", y53.value, y53.unit, y53)
+    y54 = 30.0 * u.kpc + near
+    print("30.0 * u.kpc + near", y54.value, y54.unit, y54)
+    y55 = 30.0 * u.kpc - near
+    print("30.0 * u.kpc - near", y55.value, y55.unit, y55)
+    y56 = 0.3 * u.Mpc + d
+    print("0.3 * u.Mpc + d", y56.value, y56.unit, y56)
+    y57 = 0.3 * u.Mpc - d
+    print("0.3 * u.Mpc - d", y57.value, y57.unit, y57)
+    y58 = 0.3 * u.Mpc + near
+    print("0.3 * u.Mpc + near", y58.value, y58.unit, y58)
+    y59 = 0.3 * u.Mpc - near
+    print("0.3 * u.Mpc - near", y59.value, y59.unit, y59)
+    y60 = 30.0 * u.lyr + d
+    print("30.0 * u.lyr + d", y60.value, y60.unit, y60)
+    y61 = 30.0 * u.lyr - d
+    print("30.0 * u.lyr - d", y61.value, y61.unit, y61)
+    y62 = 30.0 * u.lyr + near
+    print("30.0 * u.lyr + near", y62.value, y62.unit, y62)
+    y63 = 30.0 * u.lyr - near
+    print("30.0 * u.lyr - near", y63.value, y63.unit, y63)
+    y64 = 3.0 * u.AU + d
+    print("3.0 * u.AU + d", y64.value, y64.unit, y64)
+    y65 = 3.0 * u.AU - d
+    print("3.0 * u.AU - d", y65.value, y65.unit, y65)
+    y66 = 3.0 * u.AU + near
+    print("3.0 * u.AU + near", y66.value, y66.unit, y66)
+    y67 = 3.0 * u.AU - near
+    print("3.0 * u.AU - near", y67.value, y67.unit, y67)
+    y68 = 3.0e14 * u.km + d
+    print("3.0e14 * u.km + d", y68.value, y68.unit, y68)
+    y69 = 3.0e14 * u.km - d
+    print("3.0e14 * u.km - d", y69.value, y69.unit, y69)
+    y70 = 3.0e14 * u.km + near
+    print("3.0e14 * u.km + near", y70.value, y70.unit, y70)
+    y71 = 3.0e14 * u.km - near
+    print("3.0e14 * u.km - near", y71.value, y71.unit, y71)
+    y72 = 3.0e17 * u.m + d
+    print("3.0e17 * u.m + d", y72.value, y72.unit, y72)
+    y73 = 3.0e17 * u.m - d
+    print("3.0e17 * u.m - d", y73.value, y73.unit, y73)
+    y74 = 3.0e17 * u.m + near
+    print("3.0e17 * u.m + near", y74.value, y74.unit, y74)
+    y75 = 3.0e17 * u.m - near
+    print("3.0e17 * u.m - near", y75.value, y75.unit, y75)

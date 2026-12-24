@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -38,6 +39,10 @@ class Exponential1D(Struct, Fittable1DModel):
         assert tau != 0.0, "0 is not an allowed value for tau"
         self.amplitude = Parameter("amplitude", amplitude)
         self.tau = Parameter("tau", tau)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Exponential1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -158,6 +163,10 @@ class Logarithmic1D(Struct, Fittable1DModel):
         self.amplitude = Parameter("amplitude", amplitude)
         self.tau = Parameter("tau", tau)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Logarithmic1D", self.fit_parameters())
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, in `AstroPy`'s order."""
@@ -272,6 +281,10 @@ class RedshiftScaleFactor(Struct, Fittable1DModel):
     def __init__(self, z: f64 = 0.0):
         """A redshift of 0, `AstroPy`'s default, unless `z` is given."""
         self.z = Parameter("z", z)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("RedshiftScaleFactor", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

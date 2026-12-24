@@ -47,6 +47,18 @@ class Parameter(Struct):
         self.max = max
         self.tied = tied
 
+    def __repr__(self) -> str:
+        """What `print` shows, `AstroPy`'s text: the name, the value and each constraint that is
+        set, such as `Parameter('stddev', value=0.1, bounds=(0.0, None))`."""
+        text = f"Parameter('{self.name}', value={self.value}"
+        if self.fixed:
+            text += ", fixed=True"
+        if self.tied:
+            text += ", tied=True"
+        if self.min is not None or self.max is not None:
+            text += f", bounds={self.bounds}"
+        return text + ")"
+
     @property
     def bounds(self) -> tuple[f64 | None, f64 | None]:
         """The lower and upper bounds, as `AstroPy`'s `bounds`."""

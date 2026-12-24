@@ -55,7 +55,7 @@ class EllipseSample(Struct):
         if geometry is not None:
             copied = duplicate(geometry)
             copied.sma = sma
-            copied.reset_sma_dependent()
+            copied._reset_sma_dependent()
             self.state = sampling(copied, sclip, n_clip, integrmode)
         else:
             cx = f64(image.shape[1]) / 2.0
