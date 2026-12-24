@@ -122,6 +122,8 @@ from math import nan
 def frame() -> Raises[CCDData, ValueError | KeyError]:
     data: Array[f64, 2] = Array.arange(24.0).reshape(4, 6).copy()
     header = fits.Header()
+    header[\"NAXIS1\"] = 6
+    header[\"NAXIS2\"] = 4
     header[\"CTYPE1\"] = \"RA---TAN\"
     header[\"CTYPE2\"] = \"DEC--TAN\"
     header[\"CRPIX1\"] = 3.0
@@ -137,7 +139,7 @@ def frame() -> Raises[CCDData, ValueError | KeyError]:
 
 def described(error: Uncertainty | None, mask: Array[bool, 2] | None, wcs: WCS | None):
     if error is not None and mask is not None and wcs is not None:
-        print(error.uncertainty_type, error.array[0, 0], mask.sum(), wcs.wcs.crpix)
+        print(error.uncertainty_type, error.array[0, 0], mask.sum(), wcs.wcs.crpix, wcs.pixel_shape)
 ";
 
 /// A slice keeps the uncertainty, the mask, the cards and each pixel's place on the sky, and is a
@@ -153,6 +155,8 @@ def main() -> Raises[None, ValueError | KeyError]:
     print(part.shape, part.unit, band, part.data[0, 0])
     described(part.uncertainty, part.mask, part.wcs)
     part.data[0, 0] = -1.0
+    outer = ccd[-3:-1, 4:]
+    described(outer.uncertainty, outer.mask, outer.wcs)
     print(ccd.data[1, 2], ccd[2:2, :].shape, ccd[:, -2:].data[0, 0], ccd[:, 4:].shape)
     try:
         print(ccd[::2, :].shape)
@@ -164,7 +168,7 @@ def main() -> Raises[None, ValueError | KeyError]:
     prints(
         "ccdproc-slice",
         &format!("{FRAME}{main}"),
-        "(3, 3) adu r 8.0\nstd 4.0 2 [1. 1.]\n8.0 (0, 6) 4.0 (4, 2)\n\
+        "(3, 3) adu r 8.0\nstd 4.0 2 [1. 1.] (3, 3)\nstd 5.0 0 [-1.  1.] (2, 2)\n8.0 (0, 6) 4.0 (4, 2)\n\
          a frame with a WCS cannot be sliced with a step: set its wcs to None first\n17.0\n",
     )
 }
