@@ -2,11 +2,9 @@
 //! that grows where it is.
 
 use super::text::OwnedText;
+use crate::length_word::{NOT_OWNED, byte_count, grown_word};
 use crate::memory;
 use crate::panic::panic;
-
-/// The top bit of a length word, set when the bytes are not owned (decision 0022).
-const NOT_OWNED: u64 = 1 << 63;
 
 /// Appends the `length` bytes of UTF-8 at `added` to the `str` that `target` points to, for
 /// `text += piece`. The text grows where it is when its memory has room, and otherwise moves to
@@ -51,7 +49,7 @@ pub unsafe extern "C" fn baryon_rt_text_append(
     }
     // SAFETY: the caller guarantees `target` points to a `str` nothing else uses.
     let target = unsafe { &mut *target };
-    let before = usize::try_from(target.length & !NOT_OWNED).unwrap_or(usize::MAX);
+    let before = byte_count(target.length);
     let after = before.saturating_add(length);
     let old = target.bytes;
     let is_owned = target.length & NOT_OWNED == 0 && before > 0;
@@ -81,7 +79,9 @@ pub unsafe extern "C" fn baryon_rt_text_append(
     // SAFETY: `length` bytes fit at the end, and the piece, wherever it is, lies before them.
     unsafe { std::ptr::copy_nonoverlapping(added, end, length) };
     target.bytes = bytes;
-    target.length = u64::try_from(after).unwrap_or(u64::MAX);
+    // SAFETY: the text's `before` bytes and the piece's `length` fill the first `after` bytes.
+    let text = unsafe { std::slice::from_raw_parts(bytes, after) };
+    target.length = grown_word(target.length, before, text);
 }
 
 /// The memory a text of `length` bytes that is being added to gets: up to an eighth more, in
@@ -95,11 +95,12 @@ fn roomy(length: usize) -> usize {
 mod tests {
     use super::{NOT_OWNED, OwnedText, baryon_rt_text_append, roomy};
     use crate::baryon_rt_deallocate;
+    use crate::length_word::byte_count;
 
     /// The characters of `text`.
     #[allow(unsafe_code, reason = "reads a text under test")]
     fn read(text: &OwnedText) -> &str {
-        let length = usize::try_from(text.length & !NOT_OWNED).unwrap();
+        let length = byte_count(text.length);
         // SAFETY: the text points to as many readable bytes as it says.
         str::from_utf8(unsafe { std::slice::from_raw_parts(text.bytes, length) }).unwrap()
     }

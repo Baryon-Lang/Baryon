@@ -797,6 +797,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   thousand additions take under 1 ms, where they took 1,026
   ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
 - `text.copy()` copies in one step, where it built the text as an f-string does (roadmap 1.13.38).
+- `text[i]`, `text[i:j]` and `len(text)` take the same time wherever they are in ASCII text, where
+  each searched the text from its start: counting the pieces of a sequence of a million letters
+  takes 0.36 s, where it took over 10 ([Strings](docs/reference/types.md#strings), roadmap 1.13.39).
 - `re` finds a pattern that starts with plain text faster, since it looks for that text first
   (roadmap 3.26.1).
 

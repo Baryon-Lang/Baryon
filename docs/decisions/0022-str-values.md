@@ -1,6 +1,6 @@
 # 0022. A `str` is a pointer and a length, and a literal is never copied
 
-Status: Accepted
+Status: Accepted, amended 2026-12-24
 Date: 2026-11-07
 Roadmap: 1.10.8
 
@@ -58,3 +58,28 @@ machine form, and that is hard to change once the backend, the runtime and the p
   under the same two words, since the flag already separates "free me" from "do not".
 - The runtime gains a small string builder and number formatting with Python's format specs,
   the start of the standard library's `io` (roadmap 1.13).
+
+## Amendment, 2026-12-24: a second flag marks ASCII text
+
+`text[i]` searched a text from its start, since UTF-8 characters take one to four bytes, so a loop
+over the positions of a text took time growing as the square of its length: a program that read
+20 MB of JSON by position did not end in 20 s, where CPython took 1.3 s. CPython takes the same
+time at any position.
+
+- **The bit below the top one says the text is ASCII alone.** There the character at position `i`
+  is the byte at position `i`, so `text[i]`, `text[i:j]` and `len(text)` need no search. The byte
+  count is the low 62 bits, and a text is at most 2^62 bytes long, which no machine reaches.
+- **Clear means not known, never "not ASCII".** Code that makes a text may leave the bit clear, and
+  the result is right, only slower to index.
+- **Who sets it.** The compiler, for a literal. The runtime, for a new text of 64 bytes or more:
+  looking through it costs less than the copy that made it. A shorter text is left unmarked, since
+  a search through it is quick and most texts are never indexed. A slice of a marked text is
+  marked. A text that grows by `+=` stays marked while each piece is ASCII, and only the piece is
+  read.
+- **One ASCII character is never allocated.** `text[i]` and a copy of a one-character text point
+  into a constant table of the 128 characters, flagged as not owned, as a literal is.
+- **Both flags are masked off in one place on each side:** `text_length` in the backend and
+  `byte_count` in the runtime's `length_word`.
+
+Nothing a program can see changes but the time. Long text with a character outside ASCII keeps the
+search; roadmap idea I.107 holds what could be done for it.

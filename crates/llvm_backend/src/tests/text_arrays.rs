@@ -79,14 +79,14 @@ bb0:
   %t0 = load { ptr, i64 }, ptr %a1
   %t1 = extractvalue { ptr, i64 } %t0, 0
   %t2 = extractvalue { ptr, i64 } %t0, 1
-  %t3 = and i64 %t2, 9223372036854775807
+  %t3 = and i64 %t2, 4611686018427387903
   store i64 %t3, ptr %_3
   br label %bb1
 bb1:
   %t4 = load { ptr, i64 }, ptr %a1
   %t5 = extractvalue { ptr, i64 } %t4, 0
   %t6 = extractvalue { ptr, i64 } %t4, 1
-  %t7 = and i64 %t6, 9223372036854775807
+  %t7 = and i64 %t6, 4611686018427387903
   %t8 = load ptr, ptr %a2
   %t9 = getelementptr inbounds i8, ptr %t8, i64 0
   call void @llvm.memcpy.p0.p0.i64(ptr %t9, ptr %t5, i64 %t7, i1 false)
