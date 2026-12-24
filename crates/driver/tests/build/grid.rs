@@ -119,17 +119,17 @@ const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), \"foo\")((1.5, 1.5)))",
         "panic: assertion failed: Method 'foo' is not defined\n  \
-         --> <std>/interpolate_grid.byn:149:5\n",
+         --> <std>/interpolate_grid.byn:200:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), \"cubic\")((1.5, 1.5)))",
         "panic: assertion failed: `method='cubic'` is not built yet\n  \
-         --> <std>/interpolate_grid.byn:150:5\n",
+         --> <std>/interpolate_grid.byn:201:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 1.0])), Array.zeros((2, 2)))((1.5, 1.5)))",
         "panic: assertion failed: The points in dimension 1 must be strictly ascending or descending\n  \
-         --> <std>/interpolate_grid.byn:176:9\n",
+         --> <std>/interpolate_grid.byn:227:9\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((3, 2)))((1.5, 1.5)))",
@@ -144,32 +144,32 @@ const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)))((3.0, 1.5)))",
         "panic: assertion failed: One of the requested xi is out of bounds in dimension 0\n  \
-         --> <std>/interpolate_grid.byn:192:5\n",
+         --> <std>/interpolate_grid.byn:243:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)))((1.5, 0.5)))",
         "panic: assertion failed: One of the requested xi is out of bounds in dimension 1\n  \
-         --> <std>/interpolate_grid.byn:192:5\n",
+         --> <std>/interpolate_grid.byn:243:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)))((1.5, 1.5), \"quad\"))",
         "panic: assertion failed: Method 'quad' is not defined\n  \
-         --> <std>/interpolate_grid.byn:149:5\n",
+         --> <std>/interpolate_grid.byn:200:5\n",
     ),
     (
         "print(interpn((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), (1.5, 1.5), \"spline\"))",
         "panic: assertion failed: interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', 'quintic', 'pchip', and 'splinef2d'. You provided spline.\n  \
-         --> <std>/interpolate_grid.byn:135:5\n",
+         --> <std>/interpolate_grid.byn:189:5\n",
     ),
     (
         "print(interpn((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), (1.5, 1.5), \"splinef2d\"))",
         "panic: assertion failed: `method='splinef2d'` is not built yet\n  \
-         --> <std>/interpolate_grid.byn:139:5\n",
+         --> <std>/interpolate_grid.byn:193:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array.zeros(0), Array([1.0, 2.0])), Array.zeros((0, 2)))((1.5, 1.5)))",
         "panic: assertion failed: There are no points in dimension 0\n  \
-         --> <std>/interpolate_grid.byn:169:5\n",
+         --> <std>/interpolate_grid.byn:220:5\n",
     ),
 ];
 

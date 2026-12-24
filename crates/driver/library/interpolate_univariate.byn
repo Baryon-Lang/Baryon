@@ -17,7 +17,7 @@ from interpolate_bspline import antiderivative_parts, derivative_parts, splint
 from interpolate_curfit import curfit
 from interpolate_fitpack import fpchec
 from interpolate_spalde import spalde, sproot
-from interpolate_splrep import evaluate_tck
+from interpolate_splrep import evaluate_tck, evaluate_tck_many
 
 
 class FitpackSpline(Struct):
@@ -62,6 +62,16 @@ class FitpackSpline(Struct):
             assert 0 <= ext and ext <= 3, f"Unknown extrapolation mode {ext}."
             mode = ext
         return evaluate_tck(self.t, self.c, self.k, x, nu, mode)
+
+    def __call__(self, x: Array[f64, 1], nu: int = 0, ext: int | None = None) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as the call on one point gives
+        it, in a new array. A long `x` is evaluated on every core. With `ext=2`, any point outside
+        the knots panics."""
+        mode = self.ext
+        if ext is not None:
+            assert 0 <= ext and ext <= 3, f"Unknown extrapolation mode {ext}."
+            mode = ext
+        return evaluate_tck_many(self.t, self.c, self.k, x, nu, mode)
 
     def get_knots(self) -> Array[f64, 1]:
         """The knots from `t[k]` to `t[n - k - 1]`: the ends of the interval and the interior
@@ -265,6 +275,10 @@ class UnivariateSpline(Struct):
         """The spline's `nu`-th derivative at `x`, as `FitpackSpline.__call__`."""
         return self.spline(x, nu, ext)
 
+    def __call__(self, x: Array[f64, 1], nu: int = 0, ext: int | None = None) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as `FitpackSpline.__call__`."""
+        return self.spline(x, nu, ext)
+
     def __init__(
         self,
         x: Array[f64, 1],
@@ -358,6 +372,10 @@ class InterpolatedUnivariateSpline(Struct):
         """The spline's `nu`-th derivative at `x`, as `FitpackSpline.__call__`."""
         return self.spline(x, nu, ext)
 
+    def __call__(self, x: Array[f64, 1], nu: int = 0, ext: int | None = None) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as `FitpackSpline.__call__`."""
+        return self.spline(x, nu, ext)
+
     def __init__(
         self,
         x: Array[f64, 1],
@@ -407,6 +425,10 @@ class LSQUnivariateSpline(Struct):
 
     def __call__(self, x: f64, nu: int = 0, ext: int | None = None) -> f64:
         """The spline's `nu`-th derivative at `x`, as `FitpackSpline.__call__`."""
+        return self.spline(x, nu, ext)
+
+    def __call__(self, x: Array[f64, 1], nu: int = 0, ext: int | None = None) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as `FitpackSpline.__call__`."""
         return self.spline(x, nu, ext)
 
     def __init__(
