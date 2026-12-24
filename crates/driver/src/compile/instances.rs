@@ -341,19 +341,23 @@ pub(crate) fn ready<'db>(
         };
         // Each `Callable` parameter is an implicit type parameter after the written ones
         // (decision 0026).
-        let parameters: Vec<types::Type<'db>> = class_parameters(db, function)
-            .into_iter()
-            .chain(signature.type_parameters.iter().copied())
-            .chain(
-                signature
-                    .parameters
-                    .iter()
-                    .map(|parameter| parameter.ty)
-                    .filter(|ty| {
-                        around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
-                    }),
-            )
-            .collect();
+        let parameters: Vec<types::Type<'db>> =
+            class_parameters(db, function)
+                .into_iter()
+                .chain(signature.type_parameters.iter().copied())
+                .chain(
+                    signature
+                        .parameters
+                        .iter()
+                        .map(|parameter| parameter.ty)
+                        .filter(|ty| {
+                            around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                        }),
+                )
+                .chain(around.into_iter().flat_map(|function| {
+                    super::functions::callables_read(db, function, instance.item)
+                }))
+                .collect();
         if parameters.len() != instance.arguments.len() {
             return Err(vec![
                 Diagnostic::error("this call's type arguments do not match the function's")
