@@ -16,8 +16,8 @@ use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 /// What a `Path` has, for the hint of an error about something it does not have.
 const HAS: &str = "a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, \
-                   `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text` and `copy` \
-                   (decision 0036)";
+                   `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, \
+                   `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)";
 
 /// The methods of a `Path`, which are called: `path.exists()`.
 const METHODS: [&str; 9] = [
@@ -31,6 +31,10 @@ const METHODS: [&str; 9] = [
     "read_text",
     "write_text",
 ];
+
+/// The methods of a `Path` that the library's `pathlib` file writes in Baryon, since they only
+/// make text from text. They are checked and called as any struct's methods are.
+const WRITTEN: [&str; 3] = ["with_name", "with_stem", "with_suffix"];
 
 impl<'db> Body<'db> {
     /// The type `pathlib.Path`, when the package has the library's `pathlib` file, as every
@@ -188,7 +192,7 @@ impl<'db> Body<'db> {
         match name {
             "name" | "stem" | "suffix" => Type::new(self.db, TypeKind::Str),
             "parent" => self.path_type().unwrap_or_else(|| self.lowerer.unknown()),
-            _ if METHODS.contains(&name) => {
+            _ if METHODS.contains(&name) || WRITTEN.contains(&name) => {
                 let message = format!("`Path.{name}` is a method");
                 let hint = format!("call it: `path.{name}()`");
                 self.lowerer
@@ -204,7 +208,8 @@ impl<'db> Body<'db> {
     /// `path.method(arguments)` on the `Path` `value`: `exists()`, `is_file()` and `is_dir()`
     /// give a `bool`; `iterdir()` and `glob(pattern)` a `list[Path]`, `read_text()` a `str` and `write_text(text)`
     /// the number of characters written, each of which can fail with `OSError`; `copy()` gives
-    /// a new `Path` with the same text. Returns `None` only when the library has no `Path`.
+    /// a new `Path` with the same text. Returns `None` for a method the library
+    /// writes in Baryon ([`WRITTEN`]) and when the library has no `Path`.
     pub(super) fn path_method(
         &mut self,
         node: NodeId,
@@ -212,6 +217,9 @@ impl<'db> Body<'db> {
         method: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        if WRITTEN.contains(&method) {
+            return None;
+        }
         if method == "mkdir" {
             return Some(self.path_mkdir(node, value, arguments));
         }
