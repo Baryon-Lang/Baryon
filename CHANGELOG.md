@@ -1611,6 +1611,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`glob` and `fnmatch`**: `glob`, `iglob` and `escape`, with `recursive=True` for `**`, and
   `fnmatch`, `fnmatchcase` and `filter`
   ([`glob` and `fnmatch`](docs/reference/python-modules.md#glob-and-fnmatch), roadmap 1.7.127).
+- `c.cumsum()` and `c.cumprod()` of arrays of three dimensions, whole or with `axis=`, as in
+  NumPy.
 
 ### Fixed
 

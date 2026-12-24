@@ -50,25 +50,25 @@ def main() -> None:
     m = Array([[1, 2], [3, 4]])
     a = Array([1, 2])
     print((m > 2).cumsum(axis=0))
-    print(Array.zeros((2, 2, 2)).cumsum(axis=0))
+    print(Array.zeros((2, 2, 2, 2)).cumsum(axis=0))
     print(m.cumsum(axis=0, keepdims=True))
     print(Array.column_stack((a, a), axis=1))
 ";
     assert_eq!(
         check_one(program),
-        r"error: `cumsum` of a matrix or along an axis takes an array of numbers of rank 1 or 2, found `Array[bool, 2]`
+        r"error: `cumsum` of a matrix or along an axis takes an array of numbers of rank 1 to 3, found `Array[bool, 2]`
  --> main.byn:4:11
   |
 4 |     print((m > 2).cumsum(axis=0))
   |           ^^^^^^^^^^^^^^^^^^^^^^ not built yet
   = note: convert it first: `a.astype(int).cumsum(axis=0)`
 
-error: `cumsum` of a matrix or along an axis takes an array of numbers of rank 1 or 2, found `Array[f64, 3]`
+error: `cumsum` of a matrix or along an axis takes an array of numbers of rank 1 to 3, found `Array[f64, 4]`
  --> main.byn:5:11
   |
-5 |     print(Array.zeros((2, 2, 2)).cumsum(axis=0))
-  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-  = note: take a matrix of it first, as in `a[0, :, :].cumsum(axis=0)`
+5 |     print(Array.zeros((2, 2, 2, 2)).cumsum(axis=0))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: take three dimensions of it first: `a[0, :, :, :].cumsum(axis=0)`
 
 error: `cumsum` has no parameter `keepdims`
  --> main.byn:6:28
