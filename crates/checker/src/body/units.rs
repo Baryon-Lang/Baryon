@@ -87,6 +87,9 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
+        if let Some(listed) = self.listed_quantity(node, operator, left, right) {
+            return Some(listed);
+        }
         let sides = (self.side(left.1), self.side(right.1));
         if !matches!(sides.0, Side::Unit(_) | Side::Quantity(..))
             && !matches!(sides.1, Side::Unit(_) | Side::Quantity(..))
@@ -195,7 +198,12 @@ impl<'db> Body<'db> {
 
     /// The quantity type of `value` in `unit`. A value that is not a float or an array of
     /// floats, and a unit that could not be computed, are reported.
-    fn quantity_type(&mut self, node: NodeId, value: Type<'db>, unit: Option<Unit>) -> Type<'db> {
+    pub(super) fn quantity_type(
+        &mut self,
+        node: NodeId,
+        value: Type<'db>,
+        unit: Option<Unit>,
+    ) -> Type<'db> {
         let Some(unit) = unit else {
             return self.unit_out_of_range(node);
         };

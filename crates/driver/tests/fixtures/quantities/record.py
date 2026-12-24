@@ -1,8 +1,9 @@
-"""Records what AstroPy prints for `scalars.byn`, `arrays.byn` and `constants.byn`.
+"""Records what AstroPy prints for `scalars.byn`, `arrays.byn`, `constants.byn` and `lists.byn`.
 
 Run with AstroPy 8.0.3: `python record.py scalars > scalars.expected`,
 `python record.py arrays > arrays.expected`, `python record.py constants >
-constants.expected` and `python record.py dimensionless > dimensionless.expected`. Baryon converts a quantity to the unit an
+constants.expected`, `python record.py dimensionless > dimensionless.expected` and
+`python record.py lists > lists.expected`. Baryon converts a quantity to the unit an
 annotation names (decision 0078, point 4); AstroPy does not, so each such place is written
 out here with `.to(...)`.
 """
@@ -80,6 +81,33 @@ def dimensionless():
     print(total, total.value)
 
 
+def total_of(q):
+    return q.to(u.m).sum()
+
+
+def made(n):
+    if n > 1:
+        raise ValueError("too many")
+    return ([0.5, 0.5, 3] * u.km).to(u.km)
+
+
+def lists():
+    print(([180, 90] * u.deg).to(u.rad), total_of([1, 2] * u.km), total_of([1.5] * u.cm * 2.0))
+    print(made(1))
+    try:
+        print(made(2))
+    except ValueError as e:
+        print(e)
+    print([[0, 0, 0], [0, 1, 2]] * u.s, [1, np.nan] * u.m)
+    print([np.float32(0.5), np.float32(0.5)] * u.m)
+    print([i for i in range(5)] * u.m, [[1, 2]] * u.m)
+    for p in [[1, 2] * u.m, [3, 4] * u.m]:
+        print(p[1], p.shape)
+    small = [1, 2]
+    print(small * u.m, small, ([1, 2] * u.m)[0], ([1, 2] * u.m > 1.5 * u.m))
+    print([1, 2] * u.m)
+
+
 G = 6.6743e-11 * u.m ** 3 / (u.kg * u.s ** 2)
 c = 299792.458 * u.km / u.s
 M_sun = 1.988409870698051e30 * u.kg
@@ -107,4 +135,5 @@ if __name__ == "__main__":
         "arrays": arrays,
         "constants": constants,
         "dimensionless": dimensionless,
+        "lists": lists,
     }[sys.argv[1]]()

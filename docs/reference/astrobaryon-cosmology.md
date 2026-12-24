@@ -168,7 +168,7 @@ method, and `Tcmb0` carries its unit.
 | `from astropy.cosmology import FlatLambdaCDM, Planck18` | `from astrobaryon.cosmology import FlatLambdaCDM, Planck18` |
 | `FlatLambdaCDM(H0=70, Om0=0.3)` | The same; `H0` may also be `70 * u.km / u.s / u.Mpc` |
 | `FlatLambdaCDM(..., Tcmb0=2.725)` | `Tcmb0=2.725 * u.K`: a temperature is a `Quantity` |
-| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | `m_nu=masses * u.eV` with `masses` an `Array` |
+| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | The same |
 | `Planck18.luminosity_distance(z)` | `Planck18().luminosity_distance(z)` |
 | `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |

@@ -17,6 +17,18 @@ fn a_unit_given_by_itself_is_taken_as_in_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Lists times and divided by a unit, written in place, held in a variable, from a function and
+/// two deep, and the positions they make (roadmap 4.2.18.29).
+#[test]
+fn a_list_times_a_unit_is_an_array_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-lists",
+        include_str!("../fixtures/sky_guide/lists.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/lists.txt"));
+    Ok(())
+}
+
 /// Distances in space across every pair of frames, `==` and `!=` with what each refuses, a star
 /// moved for a span of time, and the point halfway between two (roadmap 4.2.18.30).
 #[test]

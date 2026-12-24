@@ -525,3 +525,85 @@ error: no overload of `SkyCoord` takes these arguments
    = note: `frame` takes `str` or `SkyOffsetFrame` or `AltAz[f64] | HADec[f64]` or 10 more, found `Unit[deg]`"#
     );
 }
+
+/// A list beside a unit holds numbers and has one length at each depth, and only `*` and
+/// `list / unit` make an array of it (decision 0112).
+#[test]
+fn a_list_beside_a_unit_holds_numbers() {
+    let program = r#"
+import units as u
+
+
+def main():
+    names = ["a"]
+    print(names * u.m, [1.0, None] * u.m, [True] * u.m)
+    print([[1, 2], [3]] * u.m, [] * u.m)
+    print(u.m / [1, 2], [1, 2] * (3.0 * u.m), (1, 2) * u.m)
+    xs = [1.0, 2.0]
+    xs *= u.m
+    print([1, 2] * 2, xs)
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: a list beside a unit holds numbers, found `str`
+ --> main.byn:6:11
+  |
+6 |     print(names * u.m, [1.0, None] * u.m, [True] * u.m)
+  |           ^^^^^ not a list of numbers
+
+error: a list beside a unit holds numbers, found `None`
+ --> main.byn:6:24
+  |
+6 |     print(names * u.m, [1.0, None] * u.m, [True] * u.m)
+  |                        ^^^^^^^^^^^ not a list of numbers
+  = note: write a missing number as `nan`, from `math`
+
+error: a list beside a unit holds numbers, found `bool`
+ --> main.byn:6:43
+  |
+6 |     print(names * u.m, [1.0, None] * u.m, [True] * u.m)
+  |                                           ^^^^^^ not a list of numbers
+
+error: the lists that make an array must all have the same length at each depth: this one has 1 item, the first at its depth has 2
+ --> main.byn:7:20
+  |
+7 |     print([[1, 2], [3]] * u.m, [] * u.m)
+  |                    ^^^ expected 2 items
+  = note: `NumPy` raises `ValueError` for a ragged list when the program runs; Baryon checks the shape when it compiles
+
+error: an empty list needs its type written
+ --> main.byn:7:32
+  |
+7 |     print([[1, 2], [3]] * u.m, [] * u.m)
+  |                                ^^ the item type is unknown
+  = note: for example `values: list[f64] = []`
+
+error: `/` does not combine `Unit[m]` and `list[f64]`
+ --> main.byn:8:11
+  |
+8 |     print(u.m / [1, 2], [1, 2] * (3.0 * u.m), (1, 2) * u.m)
+  |           ^^^^^^^^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `*` does not combine `list[i64]` and `Quantity[f64, m]`
+ --> main.byn:8:25
+  |
+8 |     print(u.m / [1, 2], [1, 2] * (3.0 * u.m), (1, 2) * u.m)
+  |                         ^^^^^^^^^^^^^^^^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `*` does not combine `tuple[i64, i64]` and `Unit[m]`
+ --> main.byn:8:47
+  |
+8 |     print(u.m / [1, 2], [1, 2] * (3.0 * u.m), (1, 2) * u.m)
+  |                                               ^^^^^^^^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `*=` gives `Quantity[Array[f64, 1], m]`, but the target has type `list[f64]`
+  --> main.byn:10:5
+   |
+10 |     xs *= u.m
+   |     ^^^^^^^^^ would change the target's type
+   = note: a variable keeps one type for its whole scope; convert the value, or use a new name"
+    );
+}

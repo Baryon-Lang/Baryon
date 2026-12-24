@@ -91,8 +91,8 @@ from astrobaryon.coordinates import SkyCoord, concatenate
 
 
 def main() -> Raises[None, ValueError]:
-    first = SkyCoord(ra=Array([10.0, 11.0]) * u.deg, dec=Array([41.0, 41.5]) * u.deg)
-    second = SkyCoord(ra=Array([83.0]) * u.deg, dec=Array([-5.0]) * u.deg)
+    first = SkyCoord(ra=[10.0, 11.0] * u.deg, dec=[41.0, 41.5] * u.deg)
+    second = SkyCoord(ra=[83.0] * u.deg, dec=[-5.0] * u.deg)
     print(len(concatenate([first, second])))   # 3
 ```
 

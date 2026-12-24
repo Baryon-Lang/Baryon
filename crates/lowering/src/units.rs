@@ -13,8 +13,11 @@ use mir::TerminatorKind;
 use mir::{
     BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
 };
-use syntax::NodeId;
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind, UnitStep};
+
+/// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
+const WRITTEN_NUMBERS: usize = 32;
 
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
@@ -25,6 +28,49 @@ impl<'db> Builder<'db> {
             TypeKind::Unit(_) => Some(Operand::Constant(float_constant(self.ty(node), 1.0))),
             _ => None,
         }
+    }
+
+    /// The list of `node` when it is a list times or divided by a unit, `[1, 2] * u.deg`, which
+    /// gives an array (decision 0112).
+    pub(crate) fn listed_quantity(&self, node: NodeId) -> Option<NodeId> {
+        if self.tree.kind(node) != SyntaxKind::BinaryOperation {
+            return None;
+        }
+        let of = |role| {
+            let side = self.tree.child(node, role)?;
+            Some((side, self.typed.expression(side)?.kind(self.db)))
+        };
+        match (of(Role::Left)?, of(Role::Right)?) {
+            ((list, TypeKind::List(_)), (_, TypeKind::Unit(_)))
+            | ((_, TypeKind::Unit(_)), (list, TypeKind::List(_))) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// The array of `node`, the numbers of `list` with a unit, into `place`. A unit is the number
+    /// one, so nothing is multiplied: the numbers are written into the array as `Array(list)`
+    /// would hold them, those of a short list written out with no list in between. A long one,
+    /// past [`WRITTEN_NUMBERS`], is kept as data and copied, which is quicker to compile.
+    ///
+    /// Cost: one allocation and one store for each number, and the list when it is a long one.
+    pub(crate) fn quantity_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
+        let rank = self.rank(self.ty(node));
+        if self.written_out(list, rank) && self.numbers_written(list) <= WRITTEN_NUMBERS {
+            self.array_from_nested_lists(place, list, node);
+        } else {
+            self.array_from_held_lists(place, list, node);
+        }
+    }
+
+    /// How many numbers the list display `list` holds, in the lists inside it too.
+    fn numbers_written(&self, list: NodeId) -> usize {
+        self.tree
+            .children_with(list, Role::Item)
+            .map(|item| match self.tree.kind(item) {
+                SyntaxKind::List => self.numbers_written(item),
+                _ => 1,
+            })
+            .sum()
     }
 
     /// The name of the unit `node`, or the names of the units of a tuple with commas between,

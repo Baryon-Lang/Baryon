@@ -1,0 +1,26 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+def numbers(n: int) -> list[f64]:
+    return [f64(i) / 2.0 for i in range(n)]
+
+
+def main() -> Raises[None, ValueError]:
+    print([1, 2] * u.deg, [1, 2.5] * u.deg, u.deg * [1, 2], [1, 2] / u.s, [1.5, 2] * u.km / u.s)
+    print([[1, 2], [3, 4.5]] * u.m)
+    xs = [1, 2, 3]
+    ys = numbers(4)
+    print(xs * u.kpc, ys * u.m, numbers(3) * u.s, xs * 2, [1, 2] * 3)
+    n = 4
+    x = 0.5
+    print([n, x] * u.m, [n, n + 1] * u.m, [x, x * 2] * u.m)
+    rows = [[1, 2], [3, 4]]
+    print(rows * u.m)
+    q = [1, 2] * u.deg + [3, 4] * u.arcmin
+    print(q, ([1, 2] * u.m).to(u.cm), ([1, 2] * u.m).value, (xs * u.m).sum())
+    sc1 = SkyCoord([1, 2] * u.deg, [3, 4] * u.deg)
+    sc2 = SkyCoord([1, 20] * u.deg, [3, 4] * u.deg)
+    print(sc1 == sc2, sc1)
+    unit = u.km / u.s
+    print([220, 230] * unit, [220, 230] * (u.km / u.s), [-1, 2] * u.m)
