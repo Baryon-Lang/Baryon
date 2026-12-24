@@ -2274,6 +2274,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
+- A function with several forms takes a list of whole numbers and floats in any order, as one with a
+  single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
+  ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap
+  1.9.2231).
 - A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
   dict whose type argument is `None`; the build stopped inside the compiler
   ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
