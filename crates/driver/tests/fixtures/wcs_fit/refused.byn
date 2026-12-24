@@ -8,6 +8,7 @@ from astrobaryon.wcs.utils import (
     celestial_frame_to_wcs, fit_wcs_from_points, is_proj_plane_distorted,
     non_celestial_pixel_scales,
 )
+from math import inf, nan
 
 
 def tried(case: int) -> Raises[None, ValueError]:
@@ -36,6 +37,21 @@ def tried(case: int) -> Raises[None, ValueError]:
         w = celestial_frame_to_wcs(ICRS())
         w.wcs.cdelt = Array([0.0, 1.0])
         print(is_proj_plane_distorted(w))
+    elif case == 9:
+        fit_wcs_from_points((Array([90.0, nan, 90.0]), y), stars)
+    elif case == 10:
+        fit_wcs_from_points((x, Array([10.0, 10.0, -inf])), stars)
+    elif case == 11:
+        fit_wcs_from_points((Array([90.0, 1e300, 90.0]), y), stars)
+    elif case == 12:
+        fit_wcs_from_points((Array([90.0]), Array([10.0])), stars[:1])
+    elif case == 13:
+        fit_wcs_from_points((x, Array([10.0, 10.0, 10.0])), stars)
+    elif case == 14:
+        fit_wcs_from_points((Array([10.0, 10.0, 10.0]), y), stars)
+    elif case == 15:
+        lost = SkyCoord(ra=Array([10.0, nan, 10.0]) * u.deg, dec=Array([0.0, 0.0, 0.1]) * u.deg)
+        fit_wcs_from_points((x, y), lost)
     else:
         none: Array[f64, 1] = Array.zeros(0)
         nothing = SkyCoord(ra=none.copy() * u.deg, dec=none.copy() * u.deg)
@@ -44,7 +60,7 @@ def tried(case: int) -> Raises[None, ValueError]:
 
 def main():
     """Prints each error."""
-    for case in range(10):
+    for case in range(17):
         try:
             tried(case)
         except ValueError as error:

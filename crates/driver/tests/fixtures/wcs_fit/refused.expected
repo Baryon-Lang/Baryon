@@ -7,4 +7,11 @@ WCS should contain celestial component
 WCS is celestial, use celestial_pixel_scales instead
 WCS is rotated, cannot determine consistent pixel scales
 WCS should contain celestial component
+cannot convert float NaN to integer
+cannot convert float infinity to integer
+the pixel 1e+300 is too far from the image to fit
+Initial guess is outside of provided bounds
+Initial guess is outside of provided bounds
+Initial guess is outside of provided bounds
+Ill-conditioned coordinate transformation parameters
 a fit needs at least one point

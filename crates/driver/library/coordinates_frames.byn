@@ -12,6 +12,7 @@ frame a program defines itself waits for dynamic dispatch (roadmap 3.5).
     equinox1, equinox2 = equinox_parts("B1975")   # a Besselian equinox, as a TT Julian date
 """
 
+from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_frames_more import B1950_TT1, B1950_TT2
 from astrobaryon_time_arithmetic import day_frac
@@ -226,6 +227,13 @@ class FK5(Struct, Copy):
         self.equinox2 = parts[1]
         self.has_equinox = equinox is not None
 
+    def __init__(self, equinox: Time[f64]):
+        """The frame at the time `equinox`:
+        `FK5(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
+
     @property
     def name(self) -> str:
         """The frame's name, `"fk5"`."""
@@ -249,6 +257,13 @@ class BarycentricMeanEcliptic(Struct, Copy):
         self.equinox1 = parts[0]
         self.equinox2 = parts[1]
         self.has_equinox = equinox is not None
+
+    def __init__(self, equinox: Time[f64]):
+        """The frame at the time `equinox`:
+        `BarycentricMeanEcliptic(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
 
     @property
     def name(self) -> str:
@@ -283,6 +298,13 @@ class BarycentricTrueEcliptic(Struct, Copy):
         self.equinox1 = parts[0]
         self.equinox2 = parts[1]
         self.has_equinox = equinox is not None
+
+    def __init__(self, equinox: Time[f64]):
+        """The frame at the time `equinox`:
+        `BarycentricTrueEcliptic(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
 
     @property
     def name(self) -> str:
