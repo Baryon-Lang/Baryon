@@ -536,6 +536,7 @@ mod time_tools;
 mod timings;
 mod traits;
 mod transposes;
+mod try_else;
 mod union_members;
 mod union_with_none;
 mod unions;
