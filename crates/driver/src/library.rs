@@ -246,6 +246,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_header_ops",
     "fits_header_place",
     "fits_header_values",
+    "fits_image_header",
     "fits_images_write",
     "fits_info",
     "fits_made",
