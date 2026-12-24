@@ -39,6 +39,11 @@ impl<'db> Body<'db> {
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
             SyntaxKind::Lambda => self.lambda(node, expected),
+            SyntaxKind::Tuple | SyntaxKind::List | SyntaxKind::Dictionary
+                if self.typed.is_cell_row(node) =>
+            {
+                self.cell_row(node)
+            }
             SyntaxKind::Tuple if self.listed_tuples.contains(&node) => {
                 self.list(node, self.inside_optional(expected))
             }

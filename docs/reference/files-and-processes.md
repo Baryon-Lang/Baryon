@@ -202,7 +202,9 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
 - **Text is UTF-8.** `encoding="utf-8"` may be written and changes nothing; any other encoding is
   an error. Reading text that is not UTF-8 raises `OSError` with the kind `INVALID_DATA`.
 - **Line ends are universal.** Reading turns `"\r\n"` and `"\r"` into `"\n"`, as Python does.
-  Writing writes text as it is.
+  Writing writes text as it is. `open(path, newline="")` reads line ends as they are, and changes
+  nothing in writing: Python programs open a file so for the
+  [`csv` module](csv-files.md#rows-as-text-the-csv-module). No other `newline=` is built.
 - **Writes are buffered.** A file holds what is written, 64 KiB at a time, and writes it out when
   it fills, at `flush()`, at `close()`, and when the program calls `sys.exit`.
 - **A file has one owner.** Reading or writing changes the file, as `append` changes a list, so a
