@@ -159,7 +159,8 @@ def main() -> Raises[None, OSError | ValueError]:
 A list written in the call holds whole numbers or numbers with a point, as above. A name such as
 `steps = [10, 100]` is a `list[int]`, which these do not take: write `steps = [10.0, 100.0]`. For
 every other argument, `Array(values)` makes an array of a `list[f64]` and `counts.astype(f64)` one
-of whole numbers.
+of whole numbers. `[]` has no type of its own, so `ax.set_xticks(Array.zeros(0))` hides an axis's
+ticks.
 
 A bar or a text whose place, height or width is NaN or infinite is left out, as matplotlib does.
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
