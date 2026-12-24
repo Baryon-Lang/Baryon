@@ -320,6 +320,8 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `path / other` | the two joined; `other` is a `Path` or a `str`, and one that starts with `/` replaces `path` |
 | `path.name`, `path.stem`, `path.suffix` | a `str` |
 | `path.parent` | a `Path` |
+| `path.with_suffix(".png")` | a `Path` with another suffix, `raw/m31.png` for `raw/m31.fits`; `""` removes it |
+| `path.with_name("m42.fits")`, `path.with_stem("m42")` | a `Path` with another name, or another name before the same suffix |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
 | `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
@@ -329,6 +331,24 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `str(path)`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
+
+`with_name`, `with_stem` and `with_suffix` make a new path from text alone: the file keeps its name
+until `os.rename` moves it. They raise a `ValueError`, with Python's message, when the result
+would not be a name: a suffix without its `.` (`with_suffix("png")`), a name that is empty or
+holds a `/`, or a path without a name, such as `/`. The function that calls them catches it or
+declares it:
+
+```python
+from pathlib import Path
+
+
+def main() -> Raises[None, ValueError]:
+    source = Path("raw/m31.fits")
+    print(source.with_suffix(".png"))
+    print(source.with_stem("m31_flat"))
+```
+
+prints `raw/m31.png` and `raw/m31_flat.fits`.
 
 `sorted(paths)` and `paths.sort()` order a list of paths part by part, as Python does, so `a/b`
 comes before `a-b`. A slice of such a list, `paths[:10]`, copies the paths it takes, as a slice of

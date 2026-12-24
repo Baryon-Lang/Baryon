@@ -69,7 +69,7 @@ error: `Path` has no method `unlink`
    |
 19 |     path.unlink()
    |     ^^^^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)
 
 error: `exists` takes no arguments
   --> main.byn:20:5
@@ -160,7 +160,7 @@ error: `Path` has no attribute `_text`
    |
 14 |     return path._text
    |            ^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)
 
 error: `path.read_text` can fail with `OSError`, which is not handled here
   --> main.byn:18:5

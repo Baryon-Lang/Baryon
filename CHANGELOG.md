@@ -99,6 +99,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   its paths sorted, where Python gives the system's order
   ([Finding files](docs/reference/files-and-processes.md#finding-files-by-a-pattern), roadmap
   1.7.107).
+- **`Path.with_name`, `Path.with_stem` and `Path.with_suffix`**, as in
+  `Path("m31.fits").with_suffix(".png")`, with Python's `ValueError`s
+  ([Paths](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.128).
 - `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
   `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).

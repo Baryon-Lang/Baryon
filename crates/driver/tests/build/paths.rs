@@ -191,6 +191,18 @@ fn folders_are_searched_and_made() {
     .unwrap();
 }
 
+/// `with_name`, `with_stem` and `with_suffix` give the paths, and the `ValueError`s, that Python's
+/// `pathlib` gives, for odd names and odd replacements too (roadmap 1.7.128).
+#[test]
+fn a_part_of_a_path_is_replaced() {
+    prints(
+        "renamed",
+        include_str!("../fixtures/paths/renamed.byn"),
+        include_str!("../fixtures/paths/renamed.txt"),
+    )
+    .unwrap();
+}
+
 /// `glob` gives its paths sorted and each once without `sorted`, where Python follows the
 /// system's order and gives `a/a/b` twice here. An empty pattern stops the program at its line.
 #[test]
