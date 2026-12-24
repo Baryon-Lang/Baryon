@@ -328,6 +328,7 @@ mod npz;
 mod number_built_ins;
 mod number_constants;
 mod numbered_loops;
+mod numpy_functions;
 mod numpy_methods;
 mod numpy_quickstart;
 mod one_pass;

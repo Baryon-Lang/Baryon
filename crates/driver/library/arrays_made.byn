@@ -1,0 +1,220 @@
+"""NumPy's functions that make an array from another or from a size: `Array.zeros_like`,
+`Array.ones_like`, `Array.full_like`, `Array.eye`, `Array.identity`, `Array.diag`,
+`Array.fill_diagonal`, `Array.trace`, `Array.triu`, `Array.tril`, `Array.outer`, `Array.kron`,
+`Array.tile` and `Array.repeat` (roadmap 1.14.47).
+
+Programs call them through `Array`, as every NumPy function on arrays is called (decision 0043),
+and none can import this file. The checker picks the function by the rank of the array given and
+by whether the call names a `dtype`, as the ends of the names say.
+"""
+
+
+def zeros_like[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`Array.zeros_like(a)`: zeros of the type and the length of `a`, as `numpy.zeros_like`."""
+    return Array.zeros(len(a), T)
+
+
+def zeros_like_matrix[T: Number](a: Array[T, 2]) -> Array[T, 2]:
+    """`zeros_like` of an array of two dimensions."""
+    return Array.zeros(a.shape, T)
+
+
+def zeros_like_stack[T: Number](a: Array[T, 3]) -> Array[T, 3]:
+    """`zeros_like` of an array of three dimensions."""
+    return Array.zeros(a.shape, T)
+
+
+def zeros_like_typed[S: Copy, T: Number](a: Array[S, 1], dtype: type[T]) -> Array[T, 1]:
+    """`Array.zeros_like(a, dtype=T)`: zeros of type `T`, whatever `a` holds."""
+    return Array.zeros(len(a), T)
+
+
+def zeros_like_matrix_typed[S: Copy, T: Number](a: Array[S, 2], dtype: type[T]) -> Array[T, 2]:
+    """`zeros_like` of an array of two dimensions, with elements of type `T`."""
+    return Array.zeros(a.shape, T)
+
+
+def zeros_like_stack_typed[S: Copy, T: Number](a: Array[S, 3], dtype: type[T]) -> Array[T, 3]:
+    """`zeros_like` of an array of three dimensions, with elements of type `T`."""
+    return Array.zeros(a.shape, T)
+
+
+def ones_like[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`Array.ones_like(a)`: ones of the type and the length of `a`, as `numpy.ones_like`."""
+    return Array.ones(len(a), T)
+
+
+def ones_like_matrix[T: Number](a: Array[T, 2]) -> Array[T, 2]:
+    """`ones_like` of an array of two dimensions."""
+    return Array.ones(a.shape, T)
+
+
+def ones_like_stack[T: Number](a: Array[T, 3]) -> Array[T, 3]:
+    """`ones_like` of an array of three dimensions."""
+    return Array.ones(a.shape, T)
+
+
+def ones_like_typed[S: Copy, T: Number](a: Array[S, 1], dtype: type[T]) -> Array[T, 1]:
+    """`Array.ones_like(a, dtype=T)`: ones of type `T`, whatever `a` holds."""
+    return Array.ones(len(a), T)
+
+
+def ones_like_matrix_typed[S: Copy, T: Number](a: Array[S, 2], dtype: type[T]) -> Array[T, 2]:
+    """`ones_like` of an array of two dimensions, with elements of type `T`."""
+    return Array.ones(a.shape, T)
+
+
+def ones_like_stack_typed[S: Copy, T: Number](a: Array[S, 3], dtype: type[T]) -> Array[T, 3]:
+    """`ones_like` of an array of three dimensions, with elements of type `T`."""
+    return Array.ones(a.shape, T)
+
+
+def full_like[T: Copy](a: Array[T, 1], fill_value: T) -> Array[T, 1]:
+    """`Array.full_like(a, value)`: an array of the type and the length of `a` that holds
+    `fill_value` everywhere, as `numpy.full_like`."""
+    return Array.fill(len(a), fill_value)
+
+
+def full_like_matrix[T: Copy](a: Array[T, 2], fill_value: T) -> Array[T, 2]:
+    """`full_like` of an array of two dimensions."""
+    return Array.fill(a.shape, fill_value)
+
+
+def full_like_stack[T: Copy](a: Array[T, 3], fill_value: T) -> Array[T, 3]:
+    """`full_like` of an array of three dimensions."""
+    return Array.fill(a.shape, fill_value)
+
+
+def eye(N: int, M: int | None = None, k: int = 0) -> Array[f64, 2]:
+    """`Array.eye(N, M, k)`: the matrix of `N` rows and `M` columns, `N` when it is left out, with
+    ones on its diagonal `k` and zeros elsewhere, as `numpy.eye`: `k` above 0 counts diagonals to
+    the right of the main one, below 0 those under it."""
+    return eye_typed(N, M, k, dtype=f64)
+
+
+def eye_typed[T: Number](
+    N: int, M: int | None = None, k: int = 0, *, dtype: type[T],
+) -> Array[T, 2]:
+    """`eye` with elements of type `T`."""
+    columns = N if M is None else M
+    result = Array.zeros((N, columns), T)
+    for i in range(max(0, -k), min(N, columns - k)):
+        result[i, i + k] = T(1)
+    return result
+
+
+def identity(n: int) -> Array[f64, 2]:
+    """`Array.identity(n)`: the identity matrix of `n` rows, as `numpy.identity`."""
+    return eye(n)
+
+
+def identity_typed[T: Number](n: int, dtype: type[T]) -> Array[T, 2]:
+    """`identity` with elements of type `T`."""
+    result = Array.zeros((n, n), T)
+    fill_diagonal(result, T(1))
+    return result
+
+
+def diag[T: Number](v: Array[T, 1], k: int = 0) -> Array[T, 2]:
+    """`Array.diag(v, k)` of an array of one dimension: the square matrix with `v` on its diagonal
+    `k` and zeros elsewhere, as `numpy.diag`."""
+    size = len(v) + abs(k)
+    result = Array.zeros((size, size), T)
+    for i in range(len(v)):
+        result[i + max(0, -k), i + max(0, k)] = v[i]
+    return result
+
+
+def diag_matrix[T: Number](v: Array[T, 2], k: int = 0) -> Array[T, 1]:
+    """`Array.diag(m, k)` of a matrix: a new array of the elements on its diagonal `k`, where
+    `numpy.diag` gives a view that cannot be written to."""
+    rows, columns = v.shape
+    first = max(0, -k)
+    result = Array.zeros(max(0, min(rows, columns - k) - first), T)
+    for i in range(len(result)):
+        result[i] = v[first + i, first + i + k]
+    return result
+
+
+def fill_diagonal[T: Copy](a: InOut[Array[T, 2]], val: T) -> None:
+    """`Array.fill_diagonal(a, val)`: writes `val` at each element on the main diagonal of the
+    matrix `a`, in place, as `numpy.fill_diagonal`."""
+    for i in range(min(a.shape[0], a.shape[1])):
+        a[i, i] = val
+
+
+def trace[T: Number](a: Array[T, 2], offset: int = 0) -> T:
+    """`Array.trace(m)`: the sum of the elements on the diagonal `offset`, as `numpy.trace`."""
+    return diag_matrix(a, offset).sum()
+
+
+def triu[T: Number](m: Array[T, 2], k: int = 0) -> Array[T, 2]:
+    """`Array.triu(m, k)`: a copy of `m` with zeros below its diagonal `k`, as `numpy.triu`."""
+    result = m.copy()
+    for i in range(m.shape[0]):
+        for j in range(min(m.shape[1], i + k)):
+            result[i, j] = T(0)
+    return result
+
+
+def tril[T: Number](m: Array[T, 2], k: int = 0) -> Array[T, 2]:
+    """`Array.tril(m, k)`: a copy of `m` with zeros above its diagonal `k`, as `numpy.tril`."""
+    result = m.copy()
+    for i in range(m.shape[0]):
+        for j in range(max(0, i + k + 1), m.shape[1]):
+            result[i, j] = T(0)
+    return result
+
+
+def outer[T: Number](a: Array[T, 1], b: Array[T, 1]) -> Array[T, 2]:
+    """`Array.outer(a, b)`: the matrix of `a[i] * b[j]`, as `numpy.outer`. `a[:, None] * b[None, :]`
+    is the same numbers inside a longer expression, with no array of their own."""
+    result = Array.zeros((len(a), len(b)), T)
+    for i in range(len(a)):
+        for j in range(len(b)):
+            result[i, j] = a[i] * b[j]
+    return result
+
+
+def kron[T: Number](a: Array[T, 1], b: Array[T, 1]) -> Array[T, 1]:
+    """`Array.kron(a, b)` of two arrays of one dimension: `b` times each element of `a` in turn, as
+    `numpy.kron`."""
+    result = Array.zeros(len(a) * len(b), T)
+    for i in range(len(a)):
+        for j in range(len(b)):
+            result[i * len(b) + j] = a[i] * b[j]
+    return result
+
+
+def kron_matrix[T: Number](a: Array[T, 2], b: Array[T, 2]) -> Array[T, 2]:
+    """`Array.kron(a, b)` of two matrices: their Kronecker product, a block `a[i, j] * b` for each
+    element of `a`, as an operator on two coupled spins is made."""
+    rows, columns = b.shape
+    result = Array.zeros((a.shape[0] * rows, a.shape[1] * columns), T)
+    for i in range(a.shape[0]):
+        for p in range(rows):
+            for j in range(a.shape[1]):
+                for q in range(columns):
+                    result[i * rows + p, j * columns + q] = a[i, j] * b[p, q]
+    return result
+
+
+def tile[T: Number](A: Array[T, 1], reps: int) -> Array[T, 1]:
+    """`Array.tile(a, reps)`: the elements of `a` over and over, `reps` times, as `numpy.tile`;
+    none when `reps` is below 1."""
+    size = len(A)
+    result = Array.zeros(size * max(0, reps), T)
+    for k in range(max(0, reps)):
+        result[k * size:(k + 1) * size] = A
+    return result
+
+
+def repeat[T: Number](a: Array[T, 1], repeats: int) -> Array[T, 1]:
+    """`Array.repeat(a, repeats)`: each element of `a` that many times in a row, as
+    `numpy.repeat`. A count below 0 panics, where NumPy raises `ValueError`."""
+    assert repeats >= 0, "repeats may not contain negative values."
+    result = Array.zeros(len(a) * repeats, T)
+    for i in range(len(a)):
+        for k in range(repeats):
+            result[i * repeats + k] = a[i]
+    return result
