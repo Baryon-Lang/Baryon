@@ -51,7 +51,7 @@
 //! | [`baryon_rt_panic_key`] | End the program for `d[k]` of a key that is not in the `dict` |
 //! | [`baryon_rt_panic_element`] | End the program for `s.remove(x)` of an element that is not in the `set` |
 //! | [`baryon_rt_argument_count`], [`baryon_rt_argument`], [`baryon_rt_environment_get`], [`baryon_rt_exit`] | Read the command-line arguments and an environment variable as owned `str`s, and end the program with an exit status, for `sys.argv`, `os.environ` and `sys.exit` (decision 0036) |
-//! | [`baryon_rt_file_open`], [`baryon_rt_file_read`], [`baryon_rt_file_read_line`], [`baryon_rt_file_read_lines`], [`baryon_rt_file_write`], [`baryon_rt_file_flush`], [`baryon_rt_file_close`], [`baryon_rt_file_drop`] | Open a text file and read, write, flush and close it, each failure written as an `OSError` the way a compiled function raises one (decision 0036) |
+//! | [`baryon_rt_file_open`], [`baryon_rt_file_read`], [`baryon_rt_file_read_line`], [`baryon_rt_file_read_lines`], [`baryon_rt_file_write`], [`baryon_rt_file_flush`], [`baryon_rt_file_close`], [`baryon_rt_file_drop`], [`baryon_rt_file_share`] | Open a text file and read, write, flush and close it, or give a second handle on it, each failure written as an `OSError` the way a compiled function raises one (decision 0036) |
 //! | [`baryon_rt_environment_entries`] | List every environment variable's name and value, for `os.environ.copy()` |
 //! | [`baryon_rt_path_part`], [`baryon_rt_path_join`], [`baryon_rt_path_is`] | The parts of a `pathlib.Path` as CPython's `pathlib` gives them, joining with `/`, and whether a path names a file or a directory (decision 0036) |
 //! | [`baryon_rt_path_list`], [`baryon_rt_path_glob`], [`baryon_rt_path_remove`], [`baryon_rt_path_rename`], [`baryon_rt_path_make_directory`], [`baryon_rt_path_size`], [`baryon_rt_current_directory`] | List a directory, find the paths that match a pattern, remove and rename a file, make directories, read a file's size and read the current directory, each failure written as an `OSError` |
@@ -161,25 +161,25 @@ pub use abi::{
     baryon_rt_environment_entries, baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32,
     baryon_rt_exp_f64, baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop,
     baryon_rt_file_flush, baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read,
-    baryon_rt_file_read_line, baryon_rt_file_read_lines, baryon_rt_file_standard,
-    baryon_rt_file_write, baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify,
-    baryon_rt_fits_write, baryon_rt_flush, baryon_rt_format_filled, baryon_rt_format_spec,
-    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
-    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
-    baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
-    baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64,
-    baryon_rt_hypot_f64x8, baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64,
-    baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64,
-    baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock,
-    baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks,
-    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
-    baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
-    baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
-    baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
-    baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
-    baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack, baryon_rt_parallel_for,
-    baryon_rt_path_glob, baryon_rt_path_is, baryon_rt_path_join, baryon_rt_path_list,
-    baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
+    baryon_rt_file_read_line, baryon_rt_file_read_lines, baryon_rt_file_share,
+    baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards, baryon_rt_fits_read,
+    baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush, baryon_rt_format_filled,
+    baryon_rt_format_spec, baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy,
+    baryon_rt_gpu_device, baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run,
+    baryon_rt_gpu_write, baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create,
+    baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32,
+    baryon_rt_hypot_f64, baryon_rt_hypot_f64x8, baryon_rt_input, baryon_rt_log_f32,
+    baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32,
+    baryon_rt_log10_f64, baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64,
+    baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64,
+    baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
+    baryon_rt_netcdf_write, baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64,
+    baryon_rt_pairwise_leaf_end, baryon_rt_pairwise_leaves, baryon_rt_panic,
+    baryon_rt_panic_element, baryon_rt_panic_exponent, baryon_rt_panic_index, baryon_rt_panic_item,
+    baryon_rt_panic_key, baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape,
+    baryon_rt_panic_slice, baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack,
+    baryon_rt_parallel_for, baryon_rt_path_glob, baryon_rt_path_is, baryon_rt_path_join,
+    baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
     baryon_rt_path_rename, baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform,
     baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_pow_f64x8, baryon_rt_power_complex64,
     baryon_rt_power_complex128, baryon_rt_print_array, baryon_rt_print_bool,
