@@ -156,6 +156,7 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod astropy_names;
 mod bases;
 mod body;
 mod builtin_functions;
@@ -183,6 +184,7 @@ mod initializers;
 mod instances;
 mod literals;
 mod lower;
+mod matplotlib_names;
 mod method_overloads;
 mod named_units;
 mod outline;
