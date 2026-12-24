@@ -36,7 +36,7 @@ A number literal takes the type its context needs
 
 ### Number mixing
 
-These rules apply to `+ - * / // % **` and to comparisons.
+These rules apply to `+ - * / // % **`, and they say which numbers can be compared.
 
 1. If both operands have the same type, the result has that type, except that `/` on two integers
    gives an `f64`.
@@ -46,6 +46,21 @@ These rules apply to `+ - * / // % **` and to comparisons.
    type of matching width.
 4. Any other mix is a compile error: two floats of different widths, two integers of different
    widths, or a signed integer with an unsigned one. The message suggests a conversion.
+
+**An `f32` keeps about seven digits, and rule 2 keeps the `f32`**, for arrays as for single numbers.
+NumPy gives an `f64` for an array of 32- or 64-bit integers with an array of `f32`. The difference
+shows with whole numbers past 2²⁴ = 16777216, such as times in seconds: `t - start` with a `t: i32`
+of 1700000001 and a `start: f32` of 1700000000.0 is `0.0` here and `1.0` from NumPy's arrays. Write
+`f64(t) - f64(start)`, or `t.astype(f64)` for an array. `complex64` works the same way.
+
+**A comparison does not round to `f32`.** A 32- or 64-bit integer is compared with an `f32` in
+`f64`, and with a `complex64` in `complex128`, so 16777217 is not equal to an `f32` of 16777216.0
+(roadmap 1.9.2217). An `f64` holds every whole number up to 2⁵³ = 9007199254740992. Past it, an
+`i64` or a `u64` is rounded to the nearest `f64` before it is compared, for arrays and for single
+numbers alike. That is what NumPy does; Python compares an `int` and a `float` exactly, so
+`9007199254740993 == 9007199254740992.0` is `False` in Python and `True` here. A number literal
+takes the type of the number beside it, as always. In a GPU loop such a comparison needs a processor
+with `f64`; write `f32(n)` for one without.
 
 `x in xs` and `x not in xs` on a list or an array are the exception: they compare by value, as
 Python and NumPy do, so numbers of any two types may meet there. A number literal on the left takes
@@ -359,6 +374,12 @@ sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an ex
 lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)). Only
 `int` and `float` read text; `f32(text)` is an error.
 
+A number written out as a literal cannot fail, so `float("nan")`, `float("-inf")` and `int("42")` need
+no `try` and no `Raises`. The compiler reads the literal and stores the number, so it can be a
+constant too, `BEST: Final = float("inf")`. It reads digits, a sign, a point, an exponent, and `inf`,
+`infinity` and `nan` in any case; a literal with spaces, underscores or anything else, such as
+`float("abc")`, is read as the program runs and needs a `try`.
+
 ```python
 def total(line: str) -> Raises[float, ValueError]:
     """`"1.5, 2.5,3"` gives `7.0`; `"1.5,x"` raises `ValueError`."""
@@ -523,8 +544,8 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
-`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic,
+`math.sqrt` and a number written as text, `float("inf")`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
 Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
 array.
 

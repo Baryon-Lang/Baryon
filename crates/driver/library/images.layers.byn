@@ -106,8 +106,9 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
 
     # Errors
 
-    `ValueError` when the size is not positive, an opacity is outside 0 to 1, or a mask is not as
-    large as its layer, or for a group as the picture.
+    `ValueError` when the size is not positive, an opacity is outside 0 to 1, a layer lies further
+    than 2147483647 pixels away, or a mask is not as large as its layer, or for a group as the
+    picture.
     """
     deepest = _deepest(layers)
     mode = "RGBA" if deepest == 8 else "RGBA;16" if deepest == 16 else "RGBA;F"

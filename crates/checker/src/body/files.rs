@@ -36,32 +36,27 @@ impl<'db> Body<'db> {
         self.raises_library_error(node, value, "OSError")
     }
 
-    /// `open(path)` or `open(path, mode)`, the path a `str` or a `Path`, the mode positional or by keyword, with an optional
-    /// `encoding="utf-8"`. The mode is a literal: `"r"`, `"w"`, `"a"` or `"x"`.
+    /// `open(path)` or `open(path, mode)`, the path a `str` or a `Path`, the mode positional or by
+    /// keyword, with an optional `encoding="utf-8"` and `newline=""`. The mode is a literal:
+    /// `"r"`, `"w"`, `"a"` or `"x"`.
     pub(super) fn open(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let mut mode = arguments.positional.get(1).copied();
         let mut wrong = arguments.positional.len() > 2 || arguments.positional.is_empty();
-        let mut newline = false;
         for &(name, value) in &arguments.keywords {
             match self.tree.text(name, self.text) {
                 "mode" if mode.is_none() => mode = Some(value),
                 "encoding" => self.encoding(value),
-                "newline" => (wrong, newline) = (true, true),
+                "newline" => self.newline(value),
                 _ => wrong = true,
             }
         }
         if wrong {
             self.untyped(arguments);
-            let hint = if newline {
-                "leave `newline` out: every line end is read as `\\n`, and `\\n` is written as it is"
-            } else {
-                "for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"
-            };
             return self.lowerer.error(
                 node,
                 "`open` takes a path and an optional mode",
                 "wrong arguments",
-                Some(hint),
+                Some("for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"),
             );
         }
         self.path_like(arguments.positional[0]);
@@ -149,8 +144,34 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Checks `newline=`: `""` leaves every line end as it is, as Python programs open a file for
+    /// the `csv` module, and `None` is the same as leaving it out.
+    fn newline(&mut self, newline: NodeId) {
+        if self.tree.kind(newline) == SyntaxKind::None {
+            self.expression(newline, None);
+            return;
+        }
+        let str = Type::new(self.db, TypeKind::Str);
+        let found = self.expression(newline, Some(str));
+        self.expect(newline, str, found, "a line end is");
+        let plain =
+            literal(self.tree, self.text, newline).is_some_and(|written| written.is_empty());
+        if !plain && !matches!(found.kind(self.db), TypeKind::Unknown) {
+            self.lowerer.error(
+                newline,
+                "`newline` is `\"\"` or left out",
+                "not built",
+                Some(
+                    "left out, every line end is read as `\\n`, and `\\n` is written as it is; \
+                     with `newline=\"\"` line ends are read as they are",
+                ),
+            );
+        }
+    }
+
     /// `file.method(arguments)` on a `File`: `read()`, `readline()` and `readlines()` give text,
-    /// `write(text)` gives the number of characters, `flush()` and `close()` give `None`.
+    /// `write(text)` gives the number of characters, `flush()` and `close()` give `None`. The
+    /// standard library may also call `_share()`, a second handle that writes to the same file.
     pub(super) fn file_method(
         &mut self,
         node: NodeId,
@@ -163,6 +184,9 @@ impl<'db> Body<'db> {
             "read" | "readline" => Some(str),
             "readlines" => Some(Type::new(self.db, TypeKind::List(str))),
             "flush" | "close" => Some(nothing),
+            "_share" if self.in_library() => {
+                Some(Type::new(self.db, TypeKind::Standard(StandardType::File)))
+            }
             "write" => None,
             _ => {
                 self.untyped(arguments);
@@ -184,7 +208,11 @@ impl<'db> Body<'db> {
             Some(_) => {
                 self.untyped(arguments);
                 let message = format!("`{method}` takes no arguments");
-                return self.lowerer.error(node, &message, "wrong arguments", None);
+                let hint = (method == "read").then_some(
+                    "`f.read()` gives the whole file; to hold less of it at once, loop over its \
+                     lines: `for line in f:`",
+                );
+                return self.lowerer.error(node, &message, "wrong arguments", hint);
             }
             None if given == 1 && arguments.keywords.is_empty() => {
                 let text = arguments.positional[0];
@@ -206,6 +234,26 @@ impl<'db> Body<'db> {
             }
         };
         self.raises_os_error(node, value)
+    }
+
+    /// Reports the attribute `name` of a `File`, which has methods alone, and returns the unknown
+    /// type. Before, `f.name` had no type and the build stopped in lowering, which showed nothing
+    /// to write instead (roadmap 1.7.137).
+    pub(super) fn file_attribute(&mut self, node: NodeId, name: &str) -> Type<'db> {
+        let message = format!("`File` has no attribute `{name}`");
+        let hint = match name {
+            "name" => {
+                "the name is the path the file was opened with; keep that in a variable: \
+                 `path = \"notes.txt\"`, then `with open(path) as f:`"
+            }
+            "closed" => {
+                "a closed file cannot be used, which the compiler checks, so there is nothing to \
+                 ask"
+            }
+            _ => "a `File` has `read`, `readline`, `readlines`, `write`, `flush` and `close`",
+        };
+        self.lowerer
+            .error(node, &message, "not defined", Some(hint))
     }
 
     /// `for line in file:` or a comprehension's `for line in file`, where `statement` is the

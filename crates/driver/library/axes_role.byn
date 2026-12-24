@@ -1,0 +1,26 @@
+"""The `axes_role` library file: whether an axes stands alone or is one of several that `twinx` and
+`twiny` drew over each other (decision 0046).
+
+It is internal to the standard library: `byplot` and `axes_draw` import it, and a program cannot,
+so a program's own `axes_role.byn` is never hidden by it.
+
+Each role is a struct of its own, and not a flag, for the sake of programs with no second axis: the
+compiler leaves out the arm of a `match` for a struct that nothing makes, and all it calls.
+"""
+
+
+class Alone(Struct):
+    """The role of axes with nothing attached, as `axes()` makes them."""
+
+
+class First(Struct):
+    """The role of axes that others are attached to."""
+
+
+class Second(Struct):
+    """The role of axes attached to others."""
+
+    on_top: bool  # whether their own axis is x, along the top edge; if not it is y, at the right
+
+
+Role = Alone | First | Second

@@ -17,9 +17,49 @@ pub(crate) fn module(file: FileId, text: &str, module: &ast::ModModule) -> Synta
     lowerer
         .builder
         .open(SyntaxKind::Module, Role::Root, 0, end_of(text));
-    lowerer.statements(&module.body, Role::Body);
+    let body = match module.body.split_last() {
+        Some((last, before)) if starts_main(last) => before,
+        _ => &module.body,
+    };
+    lowerer.statements(body, Role::Body);
     lowerer.builder.close();
     lowerer.builder.finish()
+}
+
+/// Whether `statement` is Python's `if __name__ == "__main__": main()`, in just that shape (roadmap
+/// 1.7.121.5).
+///
+/// At the end of a file it says what a Baryon program does anyway, start at `main`, so the tree
+/// leaves it out and no later stage has to know it. Any other body would be code that runs
+/// beside `main`, which `syntax_check` reports as it does all top-level code.
+fn starts_main(statement: &ast::Stmt) -> bool {
+    let ast::Stmt::If(condition) = statement else {
+        return false;
+    };
+    let ast::Expr::Compare(comparison) = &*condition.test else {
+        return false;
+    };
+    let ([ast::CmpOp::Eq], [name, ast::Expr::StringLiteral(text)]) =
+        (&*comparison.ops, &*comparison.operands)
+    else {
+        return false;
+    };
+    let [ast::Stmt::Expr(body)] = &*condition.body else {
+        return false;
+    };
+    let ast::Expr::Call(call) = &*body.value else {
+        return false;
+    };
+    is_name(name, "__name__")
+        && text.value.to_str() == "__main__"
+        && is_name(&call.func, "main")
+        && call.arguments.is_empty()
+        && condition.elif_else_clauses.is_empty()
+}
+
+/// Whether `expression` is the name `name`.
+fn is_name(expression: &ast::Expr, name: &str) -> bool {
+    matches!(expression, ast::Expr::Name(found) if found.id.as_str() == name)
 }
 
 /// A tree holding only a module node that spans all of `text`.
@@ -40,6 +80,9 @@ pub(crate) struct Lowerer<'a> {
     pub(crate) builder: TreeBuilder,
     /// The source text, for the few nodes whose range Ruff does not record.
     pub(crate) text: &'a str,
+    /// The range of the generator expression that the call being added reads whole, until that
+    /// argument is added.
+    pub(crate) whole_generator: Option<TextRange>,
 }
 
 impl<'a> Lowerer<'a> {
@@ -48,6 +91,7 @@ impl<'a> Lowerer<'a> {
         Self {
             builder: TreeBuilder::new(file),
             text,
+            whole_generator: None,
         }
     }
 

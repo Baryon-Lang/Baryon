@@ -164,6 +164,7 @@ panic: index 3 is out of range for dimension 0 of length 3
   --> main.byn:4:22
 backtrace, most recent call last:
   ...
+note: the indices go from 0 to 2
 ```
 
 The message says which index was asked for, how long the list is, and where in the program it
@@ -278,9 +279,10 @@ Denali
 Aconcagua
 ```
 
-`name, height = peak` takes the tuple apart. A tuple cannot grow, and it is the natural shape for a
-function that returns two answers, as in chapter 7. When a group has more than two or three parts,
-or you find yourself wondering what the second part was, give the parts names. Chapter 10 shows how.
+`name, height = peak` takes the tuple apart. A tuple cannot grow or change, and it is the natural
+shape for a function that returns two answers, as in chapter 7. When a group has more than two or
+three parts, or you find yourself wondering what the second part was, give the parts names. Chapter
+10 shows how.
 
 ## A list has one name
 
@@ -308,7 +310,7 @@ error: `monday` was moved
   |
 3 |     tuesday = monday
   |               ------ `monday` moved here
-  = note: to keep both, move a copy: `monday.copy()`
+  = note: a value has one owner, so once it is moved `monday` no longer holds it; to keep both, move a copy: `tuesday = monday.copy()`
 
 checked 1 file(s): 1 error(s)
 ```

@@ -1,5 +1,5 @@
-nearest_neighbor 76 4.565789473684211
+nearest_neighbor 76 5.065789473684211
 bilinear 76 4.9445948700605475
-mean 32 4.905522586122058
-median 32 5.230710158965881
+mean 31 5.010003451623729
+median 31 5.152132559075417
 sma intens int_err eps ellip_err pa pa_err x0 x0_err y0 y0_err rms pix_stddev grad gradient_err gradient_rel_err sarea n_data n_flag n_iter valid stop_code tflux_e tflux_c npix_e npix_c a3 b3 a4 b4 a3_err b3_err a4_err b4_err

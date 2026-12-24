@@ -1,0 +1,80 @@
+"""What the samples of a picture add up to, with the names of Pillow's `ImageStat` (roadmap
+4.8.59):
+
+```python
+from images import Image, ImageStat
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    stat = ImageStat.Stat(photo)
+    print(stat.mean, stat.stddev, stat.extrema)
+```
+
+Every list has one entry for each channel, in the order of the mode. The numbers are those of the
+samples, 0 to 255, or to 65535 in 16 bits. A picture in mode `"P"` counts by its colours. For a
+float picture take the array: `photo.to_array(f32).mean()`.
+"""
+
+from math import sqrt
+
+from images import Image
+
+
+class Statistics(Struct):
+    """The sums, means and spreads of a picture's channels, which `Stat` works out."""
+
+    count: list[int]  # how many pixels were counted
+    sum: list[int]  # the sum of their samples
+    sum2: list[int]  # the sum of the squares
+    mean: list[f64]  # the sum divided by the count
+    median: list[int]  # the middle sample in order, the upper one of two
+    rms: list[f64]  # the square root of the mean of the squares
+    var: list[f64]  # the mean square of the distance from the mean
+    stddev: list[f64]  # the square root of that
+    extrema: list[tuple[int, int]]  # the smallest and the largest sample
+
+
+def Stat(image: Image, mask: Image | None = None) -> Raises[Statistics, ValueError]:
+    """Measures `image`. With `mask`, a grey picture of the same size, only the pixels count where
+    it is not black. The cost is that of one `histogram`.
+
+    # Errors
+
+    `ValueError` for a float picture, a mask of another size or mode, and when no pixel counts.
+    """
+    counts = image.histogram(mask)
+    values = 65536 if image.mode.endswith(";16") else 256
+    out = Statistics([], [], [], [], [], [], [], [], [])
+    for band in range(len(counts) // values):
+        _measure(counts[band * values : (band + 1) * values], out)
+    return out
+
+
+def _measure(counts: list[int], out: InOut[Statistics]) -> Raises[None, ValueError]:
+    """Adds a channel to `out`, in which `counts[i]` pixels have the sample `i`."""
+    count, total, squares = 0, 0, 0
+    smallest, largest = -1, 0
+    for value, pixels in enumerate(counts):
+        if pixels > 0:
+            count += pixels
+            total += pixels * value
+            squares += pixels * value * value
+            smallest = value if smallest < 0 else smallest
+            largest = value
+    if count == 0:
+        raise ValueError("there is no pixel to measure")
+    middle, seen = smallest, counts[smallest]
+    while seen <= count // 2:
+        middle += 1
+        seen += counts[middle]
+    variance = (float(squares) - float(total) * float(total) / float(count)) / float(count)
+    out.count.append(count)
+    out.sum.append(total)
+    out.sum2.append(squares)
+    out.mean.append(float(total) / float(count))
+    out.median.append(middle)
+    out.rms.append(sqrt(float(squares) / float(count)))
+    out.var.append(variance)
+    out.stddev.append(sqrt(max(variance, 0.0)))
+    out.extrema.append((smallest, largest))

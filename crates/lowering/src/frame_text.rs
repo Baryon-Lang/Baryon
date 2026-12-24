@@ -11,6 +11,7 @@
 use crate::builder::Builder;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
+use crate::text_arrays::{BYTES, OFFSETS};
 use mir::{Argument, Callee, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
 use mir::{Local, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -283,13 +284,29 @@ impl<'db> Builder<'db> {
 
     /// The column of `str` at `column` as whole numbers that stand for its text in keys:
     /// equal texts have one number, and a text that comes first by `<` has the smaller one
-    /// (the library's `text_codes`). A sort, `drop_duplicates` and the like then work on the
+    /// (the library's `text_numbers`). A sort, `drop_duplicates` and the like then work on the
     /// numbers as on any column of `i64`. The new array is dropped when the statement ends.
-    /// Cost: a sort of the column, comparing text, and the array of 8 bytes for each row.
+    /// Cost: a few passes over the column, a sort of its distinct texts and the array of 8 bytes for
+    /// each row.
     /// `None` after a report when the library is missing.
     pub(crate) fn text_codes(&mut self, column: Place, node: NodeId) -> Option<Place> {
+        self.text_numbers(column, true, node)
+    }
+
+    /// [`Builder::text_codes`], whose numbers are in the order of the texts only when `sort` asks
+    /// for it: a join needs to know no more than which texts are equal.
+    pub(crate) fn text_numbers(
+        &mut self,
+        column: Place,
+        sort: bool,
+        node: NodeId,
+    ) -> Option<Place> {
         let positions = self.positions_type();
-        let codes = self.frame_call("text_codes", Vec::new(), vec![column], positions, node)?;
+        let sort = Place::from(self.held_flag(sort, node));
+        let bytes = column.clone().project(Projection::Field(BYTES));
+        let offsets = column.project(Projection::Field(OFFSETS));
+        let arguments = vec![bytes, offsets, sort];
+        let codes = self.frame_call("text_numbers", Vec::new(), arguments, positions, node)?;
         self.drop_later(codes);
         Some(Place::from(codes))
     }
@@ -433,12 +450,14 @@ impl<'db> Builder<'db> {
     /// `<std>/astrobaryon_table_ecsv_positions.byn`,
     /// `<std>/astrobaryon_table_fits.byn`, `<std>/astrobaryon_table_fits_times.byn`,
     /// `<std>/astrobaryon_table_fits_positions.byn`, `<std>/frame_choice.byn`,
-    /// `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
+    /// `<std>/frame_csv.byn`, `<std>/frame_csv_marks.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_lookup.byn`,
     /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
     /// `<std>/frame_order.byn`, `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`,
     /// `<std>/frame_groups.byn`, `<std>/frame_info.byn`, `<std>/frame_members.byn`,
-    /// `<std>/frame_middles.byn`, `<std>/frame_reshape.byn`, `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of
+    /// `<std>/frame_middles.byn`, `<std>/frame_reshape.byn`, `<std>/frame_gaps.byn`,
+    /// `<std>/frame_pairs.byn`,
+    /// `<std>/frame_keys.byn`, `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of
     /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
@@ -462,12 +481,14 @@ impl<'db> Builder<'db> {
             "frame_choice",
             "frame_everyday",
             "frame_csv",
+            "frame_csv_marks",
             "frame_csv_types",
             "frame_csv_write",
             "frame_info",
             "frame_joins",
             "frame_lookup",
             "frame_missing",
+            "frame_numbers",
             "frame_outer",
             "frame_masks",
             "frame_order",
@@ -493,8 +514,14 @@ impl<'db> Builder<'db> {
             "frame_members",
             "frame_middles",
             "frame_reshape",
+            "frame_forms",
+            "frame_gaps",
+            "frame_pairs",
+            "frame_keys",
             "frame_sums",
+            "frame_walks",
             "frame_whole",
+            "frame_windows",
             "arrays",
         ]
         .into_iter()

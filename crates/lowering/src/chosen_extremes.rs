@@ -15,7 +15,7 @@ use mir::{
     BinaryOperator, BlockId, Constant, Local, Operand, Place, Projection, Rvalue, StatementKind,
     TerminatorKind,
 };
-use syntax::NodeId;
+use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -24,16 +24,53 @@ impl<'db> Builder<'db> {
     pub(crate) fn chooses_by_order(&self, values: NodeId, node: NodeId) -> bool {
         self.keyword_of(node, "key").is_some()
             || self.keyword_of(node, "default").is_some()
-            || self.lists_texts_or_tuples(values)
+            || self.lists_texts_or_tuples(values, node)
     }
 
-    /// Whether `values` is a list of `str`s or of tuples.
-    fn lists_texts_or_tuples(&self, values: NodeId) -> bool {
+    /// The type of the list that `values`, an argument of the call `node`, stands for in `min` and
+    /// `max`: the keys of a `dict`, the characters of a `str` or what a loop over a class gives.
+    /// `None` when `values` is the sequence itself.
+    fn listed_keys(&self, (values, node): (NodeId, NodeId)) -> Option<Type<'db>> {
+        let element = match self.ty(values).kind(self.db) {
+            TypeKind::Dict { key, .. } => *key,
+            TypeKind::Str => self.ty(values),
+            _ => return self.listed_class(values, node),
+        };
+        Some(Type::new(self.db, TypeKind::List(element)))
+    }
+
+    /// The type of the list the call `node` makes of what a loop over `values`, a value of a
+    /// class, gives; `None` for any other value. The checker recorded it at the call's arguments.
+    pub(crate) fn listed_class(&self, values: NodeId, node: NodeId) -> Option<Type<'db>> {
+        matches!(self.ty(values).kind(self.db), TypeKind::Struct(_))
+            .then(|| self.tree.child(node, Role::Arguments))
+            .flatten()
+            .map(|arguments| self.ty(arguments))
+    }
+
+    /// The sequence `values` of the call `node`, of `min`, `max`, `sum`, `any` or `all`, borrowed,
+    /// and its type: a new list of the keys of a `dict`, the characters of a `str` or what a loop
+    /// over a class gives.
+    pub(crate) fn reduced_sequence(&mut self, values: NodeId, node: NodeId) -> Compared<'db> {
+        let Some(ty) = self.listed_keys((values, node)) else {
+            let ty = self.ty(values);
+            let place = self.borrow(values);
+            return Compared { place, ty };
+        };
+        let place = Place::from(self.temporary(ty, values));
+        self.new_list(&place, values, ty, node);
+        self.drop_later(place.local);
+        Compared { place, ty }
+    }
+
+    /// Whether `values` is a list of `str`s or of tuples, or a `dict` or a `str`, whose keys and
+    /// characters are listed first.
+    fn lists_texts_or_tuples(&self, values: NodeId, node: NodeId) -> bool {
         match self.ty(values).kind(self.db) {
             TypeKind::List(element) => {
                 matches!(element.kind(self.db), TypeKind::Str | TypeKind::Tuple(_))
             }
-            _ => false,
+            _ => self.listed_keys((values, node)).is_some(),
         }
     }
 
@@ -46,16 +83,23 @@ impl<'db> Builder<'db> {
         values: NodeId,
         node: NodeId,
     ) {
-        let ty = self.ty(values);
-        let element = match ty.kind(self.db) {
+        let list = self.reduced_sequence(values, node);
+        let element = match list.ty.kind(self.db) {
             TypeKind::List(element) => *element,
-            _ => self.element(ty),
+            _ => self.element(list.ty),
         };
+        // The element of a list this call makes, as of `d.items()`, is copied whatever it owns.
+        let name = if smallest { "min" } else { "max" };
+        let made = self.is_loop_call(values) || self.listed_keys((values, node)).is_some();
+        let numbers =
+            self.keyword_of(node, "key").is_none() && !self.lists_texts_or_tuples(values, node);
+        if !made && !numbers && !self.copyable_elements(list.ty, name, node) {
+            return;
+        }
         let Some(default) = self.keyword_of(node, "default") else {
-            return self.extreme_element(place, (smallest, element), values, node);
+            return self.extreme_element(place, (smallest, element), (&list, numbers), node);
         };
-        let source = self.borrow(values);
-        let length = self.length(&source, ty, 0, node);
+        let length = self.length(&list.place, list.ty, 0, node);
         let some = self.temporary(self.boolean_type(), node);
         let zero = Operand::Constant(Constant::integer(self.int_type(), 0));
         let test = Rvalue::Binary(BinaryOperator::Greater, length, zero);
@@ -63,7 +107,7 @@ impl<'db> Builder<'db> {
         let (found, empty, join) = (self.new_block(), self.new_block(), self.new_block());
         self.branch(Operand::Copy(Place::from(some)), (found, empty), node);
         self.start(found);
-        self.extreme_element(place, (smallest, element), values, node);
+        self.extreme_element(place, (smallest, element), (&list, numbers), node);
         self.jump(&mut Some(join), node);
         self.start(empty);
         let result = self.ty(node);
@@ -83,40 +127,36 @@ impl<'db> Builder<'db> {
         self.start(join);
     }
 
-    /// The smallest or largest element of `values`, which is not empty or panics, into `place`,
-    /// converted to its type: the call's, `element` or `element | None`.
+    /// The smallest or largest element of `list`, which is not empty or panics, into `place`,
+    /// converted to its type: the call's, `element` or `element | None`. `numbers` says that the
+    /// elements are numbers compared without a `key=`, which one pass finds by itself.
     fn extreme_element(
         &mut self,
         place: &Place,
         (smallest, element): (bool, Type<'db>),
-        values: NodeId,
+        (list, numbers): (&Compared<'db>, bool),
         node: NodeId,
     ) {
         let result = self.ty(node);
-        let key = self.keyword_of(node, "key");
-        if key.is_none() && !self.lists_texts_or_tuples(values) {
+        if numbers {
             let best = Place::from(self.temporary(element, node));
-            self.array_extreme(best.clone(), smallest, values, node);
+            let source = (list.place.clone(), list.ty);
+            self.extreme_in(best.clone(), smallest, source, node);
             let rvalue = self.coerce(Operand::Copy(best), element, result);
             return self.assign(place.clone(), rvalue, node);
         }
-        let ty = self.ty(values);
-        if !self.copyable_elements(ty, if smallest { "min" } else { "max" }, node) {
-            return;
-        }
-        let source = self.borrow(values);
-        let length = self.length(&source, ty, 0, node);
+        let key = self.keyword_of(node, "key");
+        let length = self.length(&list.place, list.ty, 0, node);
         self.not_empty(&[length], true, node);
-        let list = Compared { place: source, ty };
         let best = match key {
-            Some(key) => self.best_by_key(&list, element, key, smallest, node),
-            None => self.best_by_order(&list, element, smallest, node),
+            Some(key) => self.best_by_key(list, element, key, smallest, node),
+            None => self.best_by_order(list, element, smallest, node),
         };
         let Some(best) = best else {
             return;
         };
-        let from = list.place.project(Projection::Index(vec![best]));
-        let chosen = self.element_copy(from, element, node);
+        let from = list.place.clone().project(Projection::Index(vec![best]));
+        let chosen = self.copied_part(from, element, node);
         let rvalue = self.coerce(chosen, element, result);
         self.assign(place.clone(), rvalue, node);
     }

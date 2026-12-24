@@ -81,6 +81,8 @@ def reject(
             buffer[there] = values[k]
             there += 1
     if there == 0:
+        for k in range(count):
+            out[k] = True  # what is left is infinite or NaN, which a sigma clip never keeps
         return
     lower, upper = buffer_bounds(buffer, there, rejection.clipping)
     for k in range(count):
@@ -140,9 +142,14 @@ def combined(
     used = f64(there)
     if recipe.method == Method.MEDIAN:
         middle = median_of(buffer, there)
+        apart = 0
         for i in range(there):
-            buffer[i] = abs(buffer[i] - middle)
-        return middle, median_of(buffer, there) * MAD_TO_STD / sqrt(used), there
+            distance = abs(buffer[i] - middle)
+            if not isnan(distance):  # as that of an infinite value from an infinite median is
+                buffer[apart] = distance
+                apart += 1
+        spread = median_of(buffer, apart) * MAD_TO_STD if apart > 0 else nan
+        return middle, spread / sqrt(used), there
     mean = total / used
     spread = 0.0
     for i in range(there):

@@ -110,6 +110,9 @@ or `print`, moves nothing: it lends whichever branch runs, in place. A branch ma
 a part of one, or a part of a new value, which is dropped when the statement ends:
 
 ```python
+import sys
+
+
 def longest(first: str, second: str) -> int:
     print(first if len(first) > len(second) else second)
     print(first, second)            # both are still there
@@ -150,7 +153,7 @@ error: `a` was moved
    |
 11 |     b = a
    |         - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `b = a.copy()`
 ```
 
 A variable moved on only one branch of an `if` counts as moved after it, and so does one moved in a
@@ -186,15 +189,17 @@ error: `u` is borrowed from the caller, so it cannot be moved
    |
 23 |     return u
    |            ^ moved here
-   = note: move a copy instead: `u.copy()`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return u.copy()`, or take it over with `u: Owned[Array[f64, 1]]`
 ```
 
 The copy a note suggests is one that compiles. A tuple has no `copy` method yet, so for a tuple
 the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a `T | None`
 variable it copies the value only where there is one: `o.copy() if o is not None else None`.
 That conditional needs an expected type, so assigned to a name it needs an annotation,
-`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. For a value
-that has no copy, such as one that holds a file, the note says that instead
+`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. A `T | None`
+in a field or an element that owns memory is read where it is, since giving it a name would move
+it out: the note shows the `match`, with `case None:` and `case value:`, and `value.copy()` inside
+it makes a copy. For a value that has no copy, such as one that holds a file, the note says that instead
 ([What `.copy()` makes](copy-types.md#what-copy-makes)).
 
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error
@@ -214,12 +219,12 @@ A character of a text is no such element: `text[i]` makes a new `str`, so `c = t
 ([Strings](types.md#indexing-slicing-and-methods)).
 
 ```text
-error: a value cannot be moved out of an element
+error: `people[0].name` belongs to `people`, so it cannot be moved out
  --> main.byn:7:13
   |
 7 |     first = people[0].name
   |             ^^^^^^^^^^^^^^ moved out of an element
-  = note: move a copy instead: `people[0].name.copy()`
+  = note: move a copy instead: `first = people[0].name.copy()`
 ```
 
 ### Tuple assignment
@@ -318,7 +323,7 @@ error: `values` is a read-only parameter, so it cannot be changed
   |
 3 |     values.append(0.0)
   |     ^^^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = values.copy()`
+  = note: to change the caller's value, declare `values: InOut[list[f64]]`; to change a copy, start with `work = values.copy()`
 ```
 
 ## Methods
@@ -444,7 +449,8 @@ What counts as a use is any other appearance of an overlapping place: a read, an
 even one passed to a call that changes it, an argument the call around it borrows, or an assignment
 target with steps, such as `xs[0]` or `box.data`. A plain variable that the statement assigns, as in
 `x = step(x)` or `xs = consume(xs)`, is not a use: it is bound after every call in the statement has
-run.
+run. Each item of a `with` counts as a statement of its own, so a later one may read what an earlier
+one opened: `with open(p) as a, open(a.readline().strip()) as b:`.
 
 Common Python idioms the rule rejects, each with a rewrite that keeps Python's meaning:
 
@@ -497,7 +503,7 @@ error: `values` cannot be changed while a loop goes over it
   |
 2 |     for v in values:
   |              ------ the loop goes over `values` here
-  = note: loop over the indices instead: `for i in range(len(values)):`
+  = note: loop over a copy instead: `for v in values.copy():`
 ```
 
 A loop variable that borrows a non-copy element cannot be changed or moved either; keep a copy,

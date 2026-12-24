@@ -1,0 +1,266 @@
+"""`CloughTocher2DInterpolator` of the `interpolate` module (roadmap 3.21.13): a smooth surface over
+the triangles between scattered points. An internal file: a program imports from `interpolate`.
+
+Each triangle is cut in three about its middle, with a cubic on each part that meets its neighbours
+without a crease (Alfeld 1984, Farin 1986). The slopes at the points are those that bend the surface
+least (Nielson 1983, Renka and Cline 1984). The steps are those of SciPy 1.18's `_interpnd.pyx`,
+copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan, sqrt
+
+from interpolate_triangles import BLOCK, Net, net_of, unblocked
+from spatial_mesh import GHOST, held_by, is_ghost, shares
+
+
+class CloughTocher2DInterpolator(Struct):
+    """The smooth surface through values at points in the plane.
+
+    ```python
+    from interpolate import CloughTocher2DInterpolator
+
+    points = Array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+    surface = CloughTocher2DInterpolator(points, Array([0.0, 1.0, 2.0, 3.0]))
+    print(surface(Array([[0.5, 0.25], [2.0, 2.0]])))  # [1. nan]
+    ```
+    """
+
+    net: Net
+    """The triangles and the values at their corners."""
+    slopes: Array[f64, 2]
+    """The surface's two slopes at each point, in the mesh's order."""
+    fill_value: f64
+    """The value outside the triangles."""
+
+    def __init__(
+        self, points: Array[f64, 2], values: Array[f64, 1], fill_value: f64 = nan,
+        tol: f64 = 1e-6, maxiter: int = 400, rescale: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The surface through `values` at `points`, one to a row, over the triangles of
+        `spatial.Delaunay`. The slopes are improved until none moves by more than `tol`, or
+        `maxiter` times. `rescale` brings both coordinates to one size first. Raises `ValueError`
+        as `Delaunay` does and for as many values as there are not points."""
+        self.net = net_of(points, values, rescale)
+        self.slopes = _slopes(self.net, tol, maxiter)
+        self.fill_value = fill_value
+
+    def __call__(self, xi: Array[f64, 2]) -> Array[f64, 1]:
+        """The surface at each row of `xi`, on every core. Panics unless `xi` has two columns."""
+        assert xi.shape[1] == 2, "number of dimensions in xi does not match x"
+        blocks = (xi.shape[0] + BLOCK - 1) // BLOCK
+        table = Array.zeros((blocks, BLOCK))
+        for block in prange(blocks):
+            _smooth(table[block, :], self.net, self.slopes, xi, block * BLOCK, self.fill_value)
+        return unblocked(table, xi.shape[0])
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The surface at each place of a grid, such as `meshgrid` gives."""
+        assert x.shape == y.shape, "x and y must have one shape"
+        places = Array.zeros((x.shape[0] * x.shape[1], 2))
+        row = 0
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                places[row, 0] = x[i, j]
+                places[row, 1] = y[i, j]
+                row += 1
+        return self(places).reshape(x.shape[0], x.shape[1]).copy()
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The surface at each `(x[i], y[i])`."""
+        assert len(x) == len(y), "x and y must have one length"
+        places = Array.zeros((len(x), 2))
+        places[:, 0] = x
+        places[:, 1] = y
+        return self(places)
+
+
+def _slopes(net: Net, tol: f64, maxiter: int) -> Array[f64, 2]:
+    """The slopes at the points that bend the surface least, by passes over the points that set each
+    to the best for its neighbours (Gauss-Seidel)."""
+    n = len(net.values)
+    slopes = Array.zeros((n, 2))
+    starts, beside = _neighbours(net)
+    # SciPy's passes go through the points as they were given.
+    turns = net.mesh.order.argsort()
+    for _ in range(maxiter):
+        error = 0.0
+        for i in range(n):
+            p = turns[i]
+            if starts[p + 1] > starts[p]:
+                error = max(error, _relax(net, slopes, p, starts, beside))
+        if error < tol:
+            break
+    return slopes
+
+
+def _neighbours(net: Net) -> tuple[Array[int, 1], Array[int, 1]]:
+    """The points beside each point: `beside[starts[p] : starts[p + 1]]`."""
+    corners = net.mesh.corners.copy()
+    starts = Array.zeros(len(net.values) + 1, dtype=int)
+    for side in range(3 * net.mesh.count):
+        a = corners[side]
+        b = corners[side - 2 if side % 3 == 2 else side + 1]
+        if a != GHOST and b != GHOST:
+            starts[a + 1] += 1
+    for p in range(len(net.values)):
+        starts[p + 1] += starts[p]
+    beside = Array.zeros(starts[len(net.values)], dtype=int)
+    filled = starts.copy()
+    for side in range(3 * net.mesh.count):
+        a = corners[side]
+        b = corners[side - 2 if side % 3 == 2 else side + 1]
+        if a != GHOST and b != GHOST:
+            beside[filled[a]] = b
+            filled[a] += 1
+    return starts, beside
+
+
+def _relax(
+    net: Net, slopes: InOut[Array[f64, 2]], p: int, starts: Array[int, 1], beside: Array[int, 1]
+) -> f64:
+    """Moves the slopes at point `p` to the best for those of its neighbours, and gives how far they
+    moved."""
+    xx = 0.0
+    xy = 0.0
+    yy = 0.0
+    sx = 0.0
+    sy = 0.0
+    for place in range(starts[p], starts[p + 1]):
+        q = beside[place]
+        ex = net.mesh.x[q] - net.mesh.x[p]
+        ey = net.mesh.y[q] - net.mesh.y[p]
+        length = sqrt(ex * ex + ey * ey)
+        cubed = length * length * length
+        bend = -ex * slopes[q, 0] - ey * slopes[q, 1]
+        rise = 6.0 * (net.values[p] - net.values[q]) - 2.0 * bend
+        xx += 4.0 * ex * ex / cubed
+        xy += 4.0 * ex * ey / cubed
+        yy += 4.0 * ey * ey / cubed
+        sx += rise * ex / cubed
+        sy += rise * ey / cubed
+    whole = xx * yy - xy * xy
+    slope_x = -(yy * sx - xy * sy) / whole
+    slope_y = -(-xy * sx + xx * sy) / whole
+    change = max(abs(slopes[p, 0] - slope_x), abs(slopes[p, 1] - slope_y))
+    slopes[p, 0] = slope_x
+    slopes[p, 1] = slope_y
+    return change / max(1.0, max(abs(slope_x), abs(slope_y)))
+
+
+def _smooth(
+    out: InOut[Array[f64, 1]], net: Net, slopes: Array[f64, 2], xi: Array[f64, 2], start: int,
+    fill_value: f64,
+):
+    """The surface at up to `BLOCK` rows of `xi` from `start` on."""
+    t = 0
+    built = -1
+    terms = Array.zeros(19)
+    for i in range(min(BLOCK, xi.shape[0] - start)):
+        x = (xi[start + i, 0] - net.shift_x) / net.scale_x
+        y = (xi[start + i, 1] - net.shift_y) / net.scale_y
+        out[i] = fill_value
+        if not isfinite(x) or not isfinite(y):
+            continue
+        t = held_by(net.mesh, x, y, t)
+        if is_ghost(net.mesh, t):
+            continue
+        if t != built:
+            _build(terms, net, slopes, t)
+            built = t
+        out[i] = _at(terms, shares(net.mesh, t, x, y))
+
+
+def _at(terms: Array[f64, 1], corners: tuple[f64, f64, f64]) -> f64:
+    """The surface where the corners of its triangle weigh `corners`: the cubic of the third that
+    holds the place, in the weights left once the middle has its share."""
+    least = min(corners[0], min(corners[1], corners[2]))
+    p = corners[0] - least
+    q = corners[1] - least
+    r = corners[2] - least
+    s = 3.0 * least
+    return (
+        p**3 * terms[0] + p**2 * q * terms[1] + p**2 * r * terms[2] + p**2 * s * terms[3]
+        + p * q**2 * terms[4] + p * q * s * terms[5] + p * r**2 * terms[6]
+        + p * r * s * terms[7] + p * s**2 * terms[8] + q**3 * terms[9] + q**2 * r * terms[10]
+        + q**2 * s * terms[11] + q * r**2 * terms[12] + q * r * s * terms[13]
+        + q * s**2 * terms[14] + r**3 * terms[15] + r**2 * s * terms[16] + r * s**2 * terms[17]
+        + s**3 * terms[18]
+    )
+
+
+def _build(terms: InOut[Array[f64, 1]], net: Net, slopes: Array[f64, 2], t: int):
+    """The surface over triangle `t`: its control values times their binomial factors. `cabcd`
+    weighs the corners by the powers `a`, `b` and `c` and the middle by `d`."""
+    a = net.mesh.corners[3 * t]
+    b = net.mesh.corners[3 * t + 1]
+    c = net.mesh.corners[3 * t + 2]
+    c3000 = net.values[a]
+    c0300 = net.values[b]
+    c0030 = net.values[c]
+    # The control values a third of the way along each side, from the slope at its start.
+    c2100 = _toward(net, slopes, a, b)
+    c2010 = _toward(net, slopes, a, c)
+    c1200 = _toward(net, slopes, b, a)
+    c0210 = _toward(net, slopes, b, c)
+    c1020 = _toward(net, slopes, c, a)
+    c0120 = _toward(net, slopes, c, b)
+    c2001 = (c2100 + c2010 + c3000) / 3.0
+    c0201 = (c1200 + c0300 + c0210) / 3.0
+    c0021 = (c1020 + c0120 + c0030) / 3.0
+    # Across each side, the line to the middle of the triangle beyond.
+    g0 = _crossing(net, t, 0)
+    g1 = _crossing(net, t, 1)
+    g2 = _crossing(net, t, 2)
+    c0111 = g0 * (-c0300 + 3.0 * c0210 - 3.0 * c0120 + c0030)
+    c0111 = (c0111 + (-c0300 + 2.0 * c0210 - c0120 + c0021 + c0201)) / 2.0
+    c1011 = g1 * (-c0030 + 3.0 * c1020 - 3.0 * c2010 + c3000)
+    c1011 = (c1011 + (-c0030 + 2.0 * c1020 - c2010 + c2001 + c0021)) / 2.0
+    c1101 = g2 * (-c3000 + 3.0 * c2100 - 3.0 * c1200 + c0300)
+    c1101 = (c1101 + (-c3000 + 2.0 * c2100 - c1200 + c2001 + c0201)) / 2.0
+    c1002 = (c1101 + c1011 + c2001) / 3.0
+    c0102 = (c1101 + c0111 + c0201) / 3.0
+    c0012 = (c1011 + c0111 + c0021) / 3.0
+    terms[0] = c3000
+    terms[1] = 3.0 * c2100
+    terms[2] = 3.0 * c2010
+    terms[3] = 3.0 * c2001
+    terms[4] = 3.0 * c1200
+    terms[5] = 6.0 * c1101
+    terms[6] = 3.0 * c1020
+    terms[7] = 6.0 * c1011
+    terms[8] = 3.0 * c1002
+    terms[9] = c0300
+    terms[10] = 3.0 * c0210
+    terms[11] = 3.0 * c0201
+    terms[12] = 3.0 * c0120
+    terms[13] = 6.0 * c0111
+    terms[14] = 3.0 * c0102
+    terms[15] = c0030
+    terms[16] = 3.0 * c0021
+    terms[17] = 3.0 * c0012
+    terms[18] = (c1002 + c0102 + c0012) / 3.0
+
+
+def _toward(net: Net, slopes: Array[f64, 2], start: int, end: int) -> f64:
+    """The control value a third of the way from one point to another."""
+    along = slopes[start, 0] * (net.mesh.x[end] - net.mesh.x[start])
+    along += slopes[start, 1] * (net.mesh.y[end] - net.mesh.y[start])
+    return (along + 3.0 * net.values[start]) / 3.0
+
+
+def _crossing(net: Net, t: int, corner: int) -> f64:
+    """Where the line between the middles of triangle `t` and the one that faces `corner` meets the
+    side between them, as SciPy's `g`; -1/2, the side's middle, at the outline."""
+    u = net.mesh.across[3 * t + corner]
+    if is_ghost(net.mesh, u):
+        return -0.5
+    x = 0.0
+    y = 0.0
+    for k in range(3):
+        x += net.mesh.x[net.mesh.corners[3 * u + k]]
+        y += net.mesh.y[net.mesh.corners[3 * u + k]]
+    weights = shares(net.mesh, t, x / 3.0, y / 3.0)
+    following = weights[1] if corner == 0 else weights[2] if corner == 1 else weights[0]
+    last = weights[2] if corner == 0 else weights[0] if corner == 1 else weights[1]
+    return (2.0 * last + following - 1.0) / (2.0 - 3.0 * last - 3.0 * following)

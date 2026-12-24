@@ -77,6 +77,7 @@ def _worst(poles: list[complex128], analog: bool, real: bool) -> int:
         if (not real or poles[k].imag == 0.0) and (best < 0 or distance < smallest):
             best = k
             smallest = distance
+    assert best >= 0, _RUN_OUT
     return best
 
 
@@ -167,6 +168,8 @@ _ANALOG: Final = 'for analog zpk2sos conversion, pairing must be "minimal"'
 """SciPy's message for another pairing of an analog filter."""
 _IMPROPER: Final = "for analog zpk2sos conversion, must have len(p)>=len(z)"
 """SciPy's message for more zeros than poles."""
+_RUN_OUT: Final = 'the zeros cannot be paired with the poles; use output="zpk" or output="ba"'
+"""The message for an analog filter whose zeros run out, where SciPy raises `IndexError`."""
 
 
 def zpk2sos(

@@ -45,7 +45,7 @@ fn transposes_and_reshapes_are_views() {
     let database = Database::default();
     let mut body = grid(&database);
     let f64 = primitive(&database, Primitive::Float(Float::F64));
-    let transpose = Place::from(Local::new(1)).project(Projection::Transpose);
+    let transpose = Place::from(Local::new(1)).project(Projection::Transpose(vec![1, 0]));
     let reshape =
         Place::from(Local::new(1)).project(Projection::Reshape(vec![Local::new(2), Local::new(3)]));
     assert!(transpose.is_view());
@@ -67,6 +67,24 @@ fn transposes_and_reshapes_are_views() {
     assert!(text.contains("_1.T = elementwise Add(copy _1.reshape(_2, _3), 1.0_f64);"));
 }
 
+/// A transpose that turns every dimension round is written `.T`, whatever the rank, and any
+/// other order with its dimensions, so the text form tells them apart.
+#[test]
+fn a_transpose_is_written_with_its_order() {
+    let database = Database::default();
+    let text = |order: Vec<u32>| {
+        let mut body = grid(&database);
+        let entry = body.push_block(end(TerminatorKind::Return));
+        let transpose = Place::from(Local::new(1)).project(Projection::Transpose(order));
+        body.blocks[entry.index()].statements =
+            vec![assign(Local::new(2), Rvalue::Length(transpose, 0))];
+        body.display(&database).to_string()
+    };
+    assert!(text(vec![1, 0]).contains("_1.T"));
+    assert!(text(vec![2, 1, 0]).contains("_1.T"));
+    assert!(text(vec![1, 2, 0]).contains("_1.transpose(1, 2, 0)"));
+}
+
 /// Copying a transpose whole, or naming a length local that does not exist, is reported.
 #[test]
 fn a_transpose_is_never_a_whole_value() {
@@ -81,7 +99,7 @@ fn a_transpose_is_never_a_whole_value() {
             kind: StatementKind::Assign(
                 copy.into(),
                 Rvalue::Use(Operand::Copy(
-                    Place::from(Local::new(1)).project(Projection::Transpose),
+                    Place::from(Local::new(1)).project(Projection::Transpose(vec![1, 0])),
                 )),
             ),
             span: span(),

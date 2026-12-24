@@ -19,6 +19,7 @@ from math import isfinite, log10
 from ndimage_filters import convolve
 from photutils_daostats import DAOMeasures, dao_measures
 from photutils_exceptions import NoDetectionsWarning
+from photutils_shown import brief_text, given_text, long_text
 from photutils_starkernel import (
     Positions, StarKernel, cutout, round_half_away, star_kernel, star_peaks,
 )
@@ -285,6 +286,32 @@ class DAOStarFinder(Struct):
             limit = _threshold_at(self.threshold, self.thresholds, x, y, scale)
             rows_out.append(_star(i + 1, kept[order[i]], x, y, size, limit))
         return DataFrame(rows_out)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("threshold", given_text(self.thresholds, f"{self.threshold}")),
+            ("fwhm", f"{self.fwhm}"),
+            ("ratio", f"{self.ratio}"),
+            ("theta", f"{self.theta}"),
+            ("sigma_radius", f"{self.sigma_radius}"),
+            ("sharpness_range", f"{self.ranges.sharpness}"),
+            ("roundness_range", f"{self.ranges.roundness}"),
+            ("exclude_border", f"{self.exclude_border}"),
+            ("n_brightest", f"{self.ranges.n_brightest}"),
+            ("peak_max", f"{self.ranges.peak_max}"),
+            ("xycoords", given_text(self.xycoords, "None")),
+            ("min_separation", f"{self.min_separation}"),
+            ("scale_threshold", f"{self.scale_threshold}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.detection.daofinder.DAOStarFinder", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("DAOStarFinder", self._words())
 
 
 def candidates(

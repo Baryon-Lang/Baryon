@@ -141,6 +141,9 @@ fn main() -> ExitCode {
     let watching = arguments.first().is_some_and(|command| command == "watch");
     let run_each = take_flag(&mut arguments, watching, RUN);
     let outcome = match arguments.as_slice() {
+        [command, flag] if let Some(help) = usage::help_of(command, flag) => {
+            println_to_stdout(&help)
+        }
         [command, directory] if command == "check" => check(Path::new(directory)),
         [command, directory, output] if command == "build" => {
             build(Path::new(directory), Path::new(output), options)
@@ -425,6 +428,8 @@ pub(crate) fn compile_loaded(
             return Ok(Err(ExitCode::FAILURE));
         }
     }
+    // `kept` remembers the `clang` of the last build.
+    let search = kept.is_none().then(link::Search::start);
     let (modules, tests) = match program(session, Some(&directory.to_string_lossy())) {
         Ok(compiled) => compiled,
         Err(problems) => {
@@ -440,7 +445,7 @@ pub(crate) fn compile_loaded(
     };
     let compiled = Instant::now();
     let optimize = options.profile == Profile::Release;
-    let linked = link::link(&modules, output, optimize, session.blas(), kept)?;
+    let linked = link::link(&modules, output, optimize, session.blas(), kept, search)?;
     if options.timings {
         let report = Timings {
             files,

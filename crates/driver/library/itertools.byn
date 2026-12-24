@@ -1,0 +1,368 @@
+"""The `itertools` module: loops over combinations, products and runs of values, with Python's names
+and answers (roadmap 1.7.111).
+
+Where Python takes any iterable, these take a list and whatever `list` makes one of: a `range`, a
+`str`, an array, a tuple, a `dict` and its views, `zip` and `enumerate`. What is lazy in Python for
+the size of its result, or because it never ends, is an iterator here too: `product`,
+`combinations`, `permutations`, `count`, `cycle` and `repeat`. The rest give a new list, which a
+loop goes over the same way and which has a length besides.
+
+Every value given is a copy of the one it comes from.
+"""
+
+from itertools_choices import (
+    COMBINATIONS, PERMUTATIONS, PRODUCT, REPEATED, Choices, Choices1, Choices2, Choices3, Choices4,
+    Positions, Product2, Product3,
+)
+
+
+def combinations[T](iterable: list[T], r: int) -> Choices[T]:
+    """Every choice of `r` items of `iterable`, in the order of their positions, where no item is
+    chosen twice. Each is a tuple when `r` is written out as `1`, `2`, `3` or `4`, and a list for
+    any other `r`."""
+    return Choices(iterable.copy(), Positions(COMBINATIONS, len(iterable), r))
+
+
+def combinations_with_replacement[T](iterable: list[T], r: int) -> Choices[T]:
+    """Every choice of `r` items of `iterable`, in the order of their positions, where an item may
+    be chosen again. Each is a tuple or a list, as for `combinations`."""
+    return Choices(iterable.copy(), Positions(REPEATED, len(iterable), r))
+
+
+def permutations[T](iterable: list[T], r: int | None = None) -> Choices[T]:
+    """Every order of `r` items of `iterable`, or of all of them. Each is a tuple or a list, as for
+    `combinations`."""
+    length = len(iterable) if r is None else r
+    return Choices(iterable.copy(), Positions(PERMUTATIONS, len(iterable), length))
+
+
+def _combinations_1[T](iterable: list[T], r: int) -> Choices1[T]:
+    """`combinations` where `r` is written `1`."""
+    return Choices1(Choices(iterable.copy(), Positions(COMBINATIONS, len(iterable), r)))
+
+
+def _combinations_2[T](iterable: list[T], r: int) -> Choices2[T]:
+    """`combinations` where `r` is written `2`."""
+    return Choices2(Choices(iterable.copy(), Positions(COMBINATIONS, len(iterable), r)))
+
+
+def _combinations_3[T](iterable: list[T], r: int) -> Choices3[T]:
+    """`combinations` where `r` is written `3`."""
+    return Choices3(Choices(iterable.copy(), Positions(COMBINATIONS, len(iterable), r)))
+
+
+def _combinations_4[T](iterable: list[T], r: int) -> Choices4[T]:
+    """`combinations` where `r` is written `4`."""
+    return Choices4(Choices(iterable.copy(), Positions(COMBINATIONS, len(iterable), r)))
+
+
+def _combinations_with_replacement_1[T](iterable: list[T], r: int) -> Choices1[T]:
+    """`combinations_with_replacement` where `r` is written `1`."""
+    return Choices1(Choices(iterable.copy(), Positions(REPEATED, len(iterable), r)))
+
+
+def _combinations_with_replacement_2[T](iterable: list[T], r: int) -> Choices2[T]:
+    """`combinations_with_replacement` where `r` is written `2`."""
+    return Choices2(Choices(iterable.copy(), Positions(REPEATED, len(iterable), r)))
+
+
+def _combinations_with_replacement_3[T](iterable: list[T], r: int) -> Choices3[T]:
+    """`combinations_with_replacement` where `r` is written `3`."""
+    return Choices3(Choices(iterable.copy(), Positions(REPEATED, len(iterable), r)))
+
+
+def _combinations_with_replacement_4[T](iterable: list[T], r: int) -> Choices4[T]:
+    """`combinations_with_replacement` where `r` is written `4`."""
+    return Choices4(Choices(iterable.copy(), Positions(REPEATED, len(iterable), r)))
+
+
+def _permutations_1[T](iterable: list[T], r: int) -> Choices1[T]:
+    """`permutations` where `r` is written `1`."""
+    return Choices1(Choices(iterable.copy(), Positions(PERMUTATIONS, len(iterable), r)))
+
+
+def _permutations_2[T](iterable: list[T], r: int) -> Choices2[T]:
+    """`permutations` where `r` is written `2`."""
+    return Choices2(Choices(iterable.copy(), Positions(PERMUTATIONS, len(iterable), r)))
+
+
+def _permutations_3[T](iterable: list[T], r: int) -> Choices3[T]:
+    """`permutations` where `r` is written `3`."""
+    return Choices3(Choices(iterable.copy(), Positions(PERMUTATIONS, len(iterable), r)))
+
+
+def _permutations_4[T](iterable: list[T], r: int) -> Choices4[T]:
+    """`permutations` where `r` is written `4`."""
+    return Choices4(Choices(iterable.copy(), Positions(PERMUTATIONS, len(iterable), r)))
+
+
+def _product_1[T](iterable: list[T], *, repeat: int) -> Choices1[T]:
+    """`product` where `repeat` is written `1`."""
+    return Choices1(Choices(iterable.copy(), Positions(PRODUCT, len(iterable), repeat)))
+
+
+def _product_2[T](iterable: list[T], *, repeat: int) -> Choices2[T]:
+    """`product` where `repeat` is written `2`."""
+    return Choices2(Choices(iterable.copy(), Positions(PRODUCT, len(iterable), repeat)))
+
+
+def _product_3[T](iterable: list[T], *, repeat: int) -> Choices3[T]:
+    """`product` where `repeat` is written `3`."""
+    return Choices3(Choices(iterable.copy(), Positions(PRODUCT, len(iterable), repeat)))
+
+
+def _product_4[T](iterable: list[T], *, repeat: int) -> Choices4[T]:
+    """`product` where `repeat` is written `4`."""
+    return Choices4(Choices(iterable.copy(), Positions(PRODUCT, len(iterable), repeat)))
+
+
+def product[T](iterable: list[T], *, repeat: int) -> Choices[T]:
+    """Every tuple of `repeat` items of `iterable`, the last place changing fastest. Each is a tuple
+    or a list, as for `combinations`."""
+    return Choices(iterable.copy(), Positions(PRODUCT, len(iterable), repeat))
+
+
+def _product_pairs[A, B](first: list[A], second: list[B]) -> Product2[A, B]:
+    """Every pair of an item of each, as two loops give them, the second the inner one."""
+    return Product2(first.copy(), second.copy(), 0)
+
+
+def _product_triples[A, B, C](
+    first: list[A], second: list[B], third: list[C]
+) -> Product3[A, B, C]:
+    """Every triple of an item of each, as three loops give them, the third the innermost."""
+    return Product3(first.copy(), second.copy(), third.copy(), 0)
+
+
+class _Count[T: Number](Struct):
+    """The iterator `count` gives, which never ends."""
+
+    # The number last given, the first one before that, and the distance to the next.
+    _value: T
+    _step: T
+    # Whether a number has been given.
+    _begun: bool
+
+    def __next__(self: InOut[Self]) -> Raises[T, StopIteration]:
+        """The next number: the last one and the step, added as Python adds them, so the eighth
+        of `count(0.1, 0.1)` is 0.7999999999999999."""
+        if self._begun:
+            self._value += self._step
+        self._begun = True
+        return self._value
+
+
+def count[T: Number](start: T = 0, step: T = 1) -> _Count[T]:
+    """`start`, `start + step` and so on without end, so the loop needs a `break`."""
+    return _Count(start, step, False)
+
+
+class _Cycle[T](Struct):
+    """The iterator `cycle` gives, which never ends unless there is nothing to give."""
+
+    # What is given again and again.
+    _items: list[T]
+    # The position of the next.
+    _next: int
+
+    def __next__(self: InOut[Self]) -> Raises[T, StopIteration]:
+        """The next item, the first one after the last."""
+        if len(self._items) == 0:
+            raise StopIteration()
+        i = self._next
+        self._next = 0 if i + 1 == len(self._items) else i + 1
+        return self._items[i].copy()
+
+
+def cycle[T](iterable: list[T]) -> _Cycle[T]:
+    """The items of `iterable` again and again without end, so the loop needs a `break`."""
+    return _Cycle(iterable.copy(), 0)
+
+
+class _Repeat[T](Struct):
+    """The iterator `repeat` gives."""
+
+    # What is given each time.
+    _value: T
+    # How many times are left, or `None` for no end.
+    _left: int | None
+
+    def __next__(self: InOut[Self]) -> Raises[T, StopIteration]:
+        """The value again. Raises `StopIteration` after the last time."""
+        left = self._left
+        if left is not None:
+            if left <= 0:
+                raise StopIteration()
+            self._left = left - 1
+        return self._value.copy()
+
+
+def repeat[T](object: T, times: int | None = None) -> _Repeat[T]:
+    """`object` given `times` times, or without end."""
+    return _Repeat(object.copy(), times)
+
+
+def chain[T](first: list[T], second: list[T]) -> list[T]:
+    """The items of `first`, then those of `second`."""
+    items = first.copy()
+    for x in second:
+        items.append(x.copy())
+    return items
+
+
+def _chain_3[T](first: list[T], second: list[T], third: list[T]) -> list[T]:
+    """The items of each list, one list after another."""
+    return chain(chain(first, second), third)
+
+
+def _chain_4[T](
+    first: list[T], second: list[T], third: list[T], fourth: list[T]
+) -> list[T]:
+    """The items of each list, one list after another."""
+    return _chain_3(chain(first, second), third, fourth)
+
+
+def accumulate[T: Number](iterable: list[T], *, initial: T | None = None) -> list[T]:
+    """The sum of the items up to each one, with `initial` before the first when it is given."""
+    sums: list[T] = [] if initial is None else [initial]
+    for x in iterable:
+        sums.append(x if len(sums) == 0 else sums[-1] + x)
+    return sums
+
+
+def _accumulate_by[T](iterable: list[T], func: Callable[[T, T], T]) -> list[T]:
+    """The first item, then `func` of each result and the next item."""
+    results: list[T] = []
+    for x in iterable:
+        results.append(x.copy() if len(results) == 0 else func(results[-1], x))
+    return results
+
+
+def _accumulate_from[T](
+    iterable: list[T], func: Callable[[T, T], T], *, initial: T
+) -> list[T]:
+    """`initial`, then `func` of each result and the next item."""
+    results = [initial.copy()]
+    for x in iterable:
+        results.append(func(results[-1], x))
+    return results
+
+
+def pairwise[T](iterable: list[T]) -> list[tuple[T, T]]:
+    """Each item with the one after it."""
+    return [(iterable[i].copy(), iterable[i + 1].copy()) for i in range(len(iterable) - 1)]
+
+
+def batched[T](iterable: list[T], n: int) -> list[list[T]]:
+    """The items in groups of `n`, each a list, the last with those left over."""
+    assert n >= 1, "n must be at least one"
+    return [_islice_range(iterable, start, start + n) for start in range(0, len(iterable), n)]
+
+
+def islice[T](iterable: list[T], stop: int | None) -> list[T]:
+    """The first `stop` items, or all of them."""
+    return _islice_range(iterable, 0, stop)
+
+
+def _islice_range[T](
+    iterable: list[T], start: int | None, stop: int | None, step: int | None = None
+) -> list[T]:
+    """Every item from position `start` up to `stop`, or each one `step` further on. None of the
+    three may be negative, as in Python."""
+    first = 0 if start is None else start
+    end = len(iterable) if stop is None else min(stop, len(iterable))
+    stride = 1 if step is None else step
+    assert first >= 0 and end >= 0, "the start and stop of `islice` cannot be negative"
+    assert stride >= 1, "the step of `islice` must be at least 1"
+    return [iterable[i].copy() for i in range(first, end, stride)]
+
+
+def islice(iterable: InOut[File], stop: int) -> Raises[list[str], OSError]:
+    """The next `stop` lines of a file, or as many as there are. The file goes on after them."""
+    assert stop >= 0, "the stop of `islice` cannot be negative"
+    lines: list[str] = []
+    while len(lines) < stop:
+        line = iterable.readline()
+        if line == "":
+            break
+        lines.append(line)
+    return lines
+
+
+def takewhile[T](predicate: Callable[[T], bool], iterable: list[T]) -> list[T]:
+    """The items before the first that does not pass `predicate`."""
+    taken: list[T] = []
+    for x in iterable:
+        if not predicate(x):
+            break
+        taken.append(x.copy())
+    return taken
+
+
+def dropwhile[T](predicate: Callable[[T], bool], iterable: list[T]) -> list[T]:
+    """The items from the first that does not pass `predicate` on."""
+    kept: list[T] = []
+    for x in iterable:
+        if len(kept) > 0 or not predicate(x):
+            kept.append(x.copy())
+    return kept
+
+
+def filterfalse[T](predicate: Callable[[T], bool], iterable: list[T]) -> list[T]:
+    """The items that do not pass `predicate`."""
+    return [x.copy() for x in iterable if not predicate(x)]
+
+
+def compress[T](data: list[T], selectors: list[bool]) -> list[T]:
+    """The items of `data` whose place in `selectors` holds `True`."""
+    return [x.copy() for x, chosen in zip(data, selectors) if chosen]
+
+
+def starmap[A, B, R](function: Callable[[A, B], R], iterable: list[tuple[A, B]]) -> list[R]:
+    """`function` of the two parts of each pair."""
+    return [function(a, b) for a, b in iterable]
+
+
+def zip_longest[A, B](first: list[A], second: list[B]) -> list[tuple[A | None, B | None]]:
+    """The pairs of `zip`, going on to the end of the longer list with `None` for the other."""
+    pairs: list[tuple[A | None, B | None]] = []
+    for i in range(max(len(first), len(second))):
+        a: A | None = first[i].copy() if i < len(first) else None
+        b: B | None = second[i].copy() if i < len(second) else None
+        pairs.append((a, b))
+    return pairs
+
+
+def _zip_longest_filled[T](
+    first: list[T], second: list[T], *, fillvalue: T
+) -> list[tuple[T, T]]:
+    """The pairs of `zip`, going on to the end of the longer list with `fillvalue` for the other."""
+    pairs: list[tuple[T, T]] = []
+    for i in range(max(len(first), len(second))):
+        a = first[i].copy() if i < len(first) else fillvalue.copy()
+        b = second[i].copy() if i < len(second) else fillvalue.copy()
+        pairs.append((a, b))
+    return pairs
+
+
+def groupby[T: Hashable](iterable: list[T]) -> list[tuple[T, list[T]]]:
+    """Each run of equal items, as the item and the list of the run."""
+    return _groupby_key(iterable, lambda x: x.copy())
+
+
+def _groupby_key[T, K: Hashable](
+    iterable: list[T], key: Callable[[T], K]
+) -> list[tuple[K, list[T]]]:
+    """Each run of items with the same `key`, as the key and the list of the run. Sort the items by
+    the key first to have one group for each key."""
+    groups: list[tuple[K, list[T]]] = []
+    # The key of the last group: a `dict` compares its keys, whatever their type.
+    last: dict[K, bool] = {}
+    for x in iterable:
+        found = key(x)
+        if found not in last:
+            last.clear()
+            last[found] = True
+            groups.append((found, []))
+        groups[-1][1].append(x.copy())
+    return groups

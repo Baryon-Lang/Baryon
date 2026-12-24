@@ -1,7 +1,9 @@
 """Internal file of `re` (roadmap 3.26): the text that `sub` puts in place of a match, in which
 `\\1` and `\\g<name>` stand for groups. A program cannot import this file.
 
-The messages, and the places they name, are Python 3.13's.
+It is derived from Python 3.13's `re/_parser.py`, copyright (c) 1998-2001 by Secret Labs AB, under
+CNRI's license for Python 1.6.1: `THIRD-PARTY-NOTICES.md` holds both and says what changed.
+The messages, and the places they name, are Python's.
 """
 
 from argparse_text import quoted

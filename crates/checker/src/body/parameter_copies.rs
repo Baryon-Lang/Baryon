@@ -6,7 +6,9 @@
 //! that gives one: a `str`, a list, an array, a `dict`, a frame or a struct (roadmap 1.9.428 and
 //! idea I.76). A tuple and a `T | None` have no `copy` method, so they are errors here too, and
 //! so is a value with no copy, such as one that holds a file (the [`copies`](crate::copies)
-//! module).
+//! module). A function of the standard library copies those two part by part, so that
+//! `itertools.islice(d.items(), 3)` takes the pairs of a `dict` (roadmap 1.7.111), and one that
+//! calls another with its own type parameter leaves the question to each instance.
 //!
 //! The test of the callee is syntactic, as the test of a value shown through a type parameter
 //! is (roadmap 1.9.67), so reading its body never needs its checked body, which a recursive
@@ -27,7 +29,7 @@ use super::methods::copy_signature;
 use crate::copies::{NoCopy, no_copy};
 use crate::forms::is_copy;
 use crate::outline::outline;
-use database::Definition;
+use database::{Definition, library_module};
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Callee, Item, Signature, Type, TypeDb, TypeKind};
 
@@ -88,6 +90,11 @@ impl<'db> Body<'db> {
         self.copied_through_parameters(node, callee, target, signature, type_arguments);
     }
 
+    /// Whether `ty` is or holds a value that has no copy.
+    fn no_copy_at_all(&self, ty: Type<'db>) -> bool {
+        no_copy(self.db, self.lowerer.package, ty).is_some()
+    }
+
     /// Reports the call at `node` of `target`, named `callee`, when one of `type_arguments`,
     /// the types the call gives the type parameters of `signature`, is a type the compiler
     /// cannot copy through a type parameter and `target` calls `.copy()` on a value of that
@@ -103,8 +110,13 @@ impl<'db> Body<'db> {
         let (Callee::Function(item) | Callee::Method(item)) = *target else {
             return;
         };
+        let library = library_module(item.file(self.db).source(self.db).name()).is_some();
         for (&parameter, &argument) in signature.type_parameters.iter().zip(type_arguments) {
-            let copyable = copyable(self.db, self.lowerer.package, argument);
+            let copyable = if library && !self.no_copy_at_all(argument) {
+                Copyable::Built
+            } else {
+                copyable(self.db, self.lowerer.package, argument)
+            };
             if matches!(copyable, Copyable::Built) || !copies(self.db, item, signature, parameter) {
                 continue;
             }

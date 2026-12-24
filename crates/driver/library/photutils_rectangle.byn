@@ -69,7 +69,15 @@ def rectangle_overlap_subpixel(
     sin_theta: f64, subpixels: int,
 ) -> f64:
     """The share of `subpixels` by `subpixels` points spread over the pixel inside the
-    rectangle."""
+    rectangle. One point, the pixel's centre, is asked for without a division."""
+    if subpixels == 1:
+        width = x1 - x0
+        height = y1 - y0
+        x_centre = x0 - 0.5 * width + width
+        y_centre = y0 - 0.5 * height + height
+        x_turned = y_centre * sin_theta + x_centre * cos_theta
+        y_turned = y_centre * cos_theta - x_centre * sin_theta
+        return 1.0 if abs(x_turned) < half_width and abs(y_turned) < half_height else 0.0
     count = 0.0
     dx = (x1 - x0) / float(subpixels)
     dy = (y1 - y0) / float(subpixels)

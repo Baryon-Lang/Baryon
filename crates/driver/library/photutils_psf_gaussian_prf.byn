@@ -16,6 +16,7 @@ from photutils_psf_profile import (
     DEGREE, GAUSSIAN_FWHM_TO_SIGMA, BoundingRectangle, PSFModel, at_point, on_grid,
     point_slopes, point_values, square, turned_rectangle,
 )
+from photutils_shown import model_brief
 
 
 class GaussianPRF(Struct, PSFModel):
@@ -172,6 +173,10 @@ class GaussianPRF(Struct, PSFModel):
             self.bbox_factor * (values[4] * GAUSSIAN_FWHM_TO_SIGMA), values[5] * DEGREE,
         )
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("GaussianPRF", self.param_names, self.parameters)
+
 
 class CircularGaussianPRF(Struct, PSFModel):
     """`CircularGaussianPSF` averaged over each pixel, as Photutils' `CircularGaussianPRF`: the
@@ -295,6 +300,10 @@ class CircularGaussianPRF(Struct, PSFModel):
         sigma = values[3] * GAUSSIAN_FWHM_TO_SIGMA
         return square(values[1], values[2], self.bbox_factor * sigma)
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("CircularGaussianPRF", self.param_names, self.parameters)
+
 
 class CircularGaussianSigmaPRF(Struct, PSFModel):
     """`CircularGaussianPRF` with its width given as the standard deviation `sigma`, as
@@ -409,3 +418,7 @@ class CircularGaussianSigmaPRF(Struct, PSFModel):
         """`bounding_box` of the model of the parameter `values`, for a function that draws any
         `PSFModel`."""
         return square(values[1], values[2], self.bbox_factor * values[3])
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("CircularGaussianSigmaPRF", self.param_names, self.parameters)

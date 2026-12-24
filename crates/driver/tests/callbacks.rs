@@ -359,7 +359,7 @@ error: `s` was moved
    |
 31 |     return f(s) + f(s)
    |              - `s` moved here
-   = note: to keep both, move a copy: `s.copy()`
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `return f(s.copy()) + f(s)`
 
 error: `s` is moved by a call in this statement and is also used in it
   --> main.byn:31:14
@@ -392,7 +392,7 @@ error: `s` was moved
    |
 40 |     print(h(s))
    |             - `s` moved here
-   = note: to keep both, move a copy: `s.copy()`
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `print(h(s.copy()))`
 
 error: `f` has type `Callable[[list[i64]], i64]`, found `Callable[[InOut[list[i64]]], i64]`
   --> main.byn:43:15
@@ -420,7 +420,7 @@ error: `zs` cannot be changed while a loop goes over it
    |
 48 |     for x in zs:
    |              -- the loop goes over `zs` here
-   = note: loop over the indices instead: `for i in range(len(zs)):`"
+   = note: loop over a copy instead: `for x in zs.copy():`"
     );
 }
 

@@ -502,7 +502,15 @@ fn place_text(place: &Place) -> String {
                 });
                 write!(text, "[{}]", dimensions.collect::<Vec<_>>().join(", "))
             }
-            Projection::Transpose => write!(text, ".T"),
+            Projection::Transpose(order)
+                if order.iter().rev().copied().eq((0..).take(order.len())) =>
+            {
+                write!(text, ".T")
+            }
+            Projection::Transpose(order) => {
+                let order = order.iter().map(u32::to_string);
+                write!(text, ".transpose({})", order.collect::<Vec<_>>().join(", "))
+            }
             Projection::Reshape(lengths) => {
                 let lengths = lengths.iter().map(|local| format!("_{}", local.index()));
                 write!(text, ".reshape({})", lengths.collect::<Vec<_>>().join(", "))

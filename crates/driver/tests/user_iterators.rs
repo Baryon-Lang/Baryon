@@ -128,7 +128,7 @@ error: `__next__` can fail with `Broken`, which is not handled here
     );
 }
 
-/// `next` on what is no iterator, and with Python's second argument, each with what to write.
+/// `next` on what is no iterator, with and without a default, each with what to write.
 #[test]
 fn next_of_another_value_is_explained() {
     let program = r#"def main() -> Raises[None, OSError]:
@@ -154,11 +154,11 @@ error: `next` cannot take a value from `File`
   |                    ^ not an iterator
   = note: read one line with `f.readline()`, which gives `""` at the end of the file
 
-error: `next` takes one argument, an iterator
- --> main.byn:6:15
+error: `next` cannot take a value from `File`
+ --> main.byn:6:20
   |
 6 |         print(next(f, ""))
-  |               ^^^^^^^^^^^ one iterator
-  = note: for a value at the end of the iterator, catch the error: `try:` around `x = next(it)`, then `except StopIteration:`"#
+  |                    ^ not an iterator
+  = note: read one line with `f.readline()`, which gives `""` at the end of the file"#
     );
 }

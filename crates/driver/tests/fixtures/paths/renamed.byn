@@ -1,0 +1,23 @@
+from pathlib import Path
+
+
+def tried(path: Path, method: str, text: str) -> str:
+    try:
+        if method == "name":
+            return str(path.with_name(text))
+        if method == "stem":
+            return str(path.with_stem(text))
+        return str(path.with_suffix(text))
+    except ValueError as error:
+        return f"[{error.message}]"
+
+
+def main() -> Raises[None, ValueError]:
+    source = Path("raw") / "m31.fits"
+    print(source.with_suffix(".png"), source.with_name("m42.fits").name, source.with_stem("m31_flat"))
+    print(Path("out") / source.with_suffix(".tar.gz").name, source)
+    texts = ["n", "", ".", "..", ".x", ".x.y", "x.", "a/b", ".a/b", "/", " ", "é", "it's/"]
+    for text in ["a/b.txt", "b", ".b", "a/b.", "a/b.tar.gz", ".", "/", "//x", "..", "a/..", "a/..b"]:
+        path = Path(text)
+        for method in ["name", "stem", "suffix"]:
+            print(text, method, " ".join([tried(path, method, given) for given in texts]))

@@ -156,7 +156,7 @@ macro_rules! fast_steps {
             const THIRD: (f64, f64) = (0.480_898_346_962_986_3, 1.524_089_891_568_024_2e-15);
 
             let (exponent, entry, mantissa) = split(x);
-            let (reciprocal, entry) = look_up_logarithm(entry);
+            let (reciprocal, entry) = look_up_logarithm(&LOGARITHMS2, entry);
             let u = multiply_add(reciprocal, mantissa, splat(-1.0));
             let second = product(u, splat(FIRST.0 / -2.0));
             let leading = sum(splat(FIRST.0), second.0);
@@ -201,15 +201,13 @@ macro_rules! fast_steps {
                 std::f64::consts::LN_2 / 64.0,
                 2.319_046_813_846_299_6e-17 / 64.0,
             );
-            /// The largest float that is not normal.
-            const TINY: f64 = f64::from_bits(0x000f_ffff_ffff_ffff);
             // Between these the exponent of the result, in steps of 1/64, is added to its bits.
             const RANGE: (f64, f64) = (-1.0, 64.0 * 1021.0);
 
             let exponent = size(y);
             let ordinary = all_of(
-                less(splat(TINY), x),
-                less(x, splat(f64::INFINITY)),
+                less(splat(NORMAL.0), x),
+                less(x, splat(NORMAL.1)),
                 less(splat(power_of_two(-65)), exponent),
             );
             let logarithm = binary_logarithm(x);

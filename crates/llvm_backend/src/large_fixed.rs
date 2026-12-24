@@ -58,8 +58,9 @@ impl<'db> Types<'_, 'db> {
                 }),
             TypeKind::Optional(_) if self.boxed(ty) => 1,
             TypeKind::Optional(value) => self.numbers(*value).saturating_add(1),
-            TypeKind::Tuple(_) | TypeKind::Struct(_) | TypeKind::Function { .. } => (0..)
-                .map_while(|position| self.field(ty, position).ok())
+            TypeKind::Tuple(_) | TypeKind::Struct(_) | TypeKind::Function { .. } => self
+                .fields(ty)
+                .into_iter()
                 .fold(0, |total, field| total.saturating_add(self.numbers(field))),
             TypeKind::Union(_) => types::layout(self.db, ty, self.declared)
                 .map_or(1, |layout| layout.size() / layout.align().max(1)),

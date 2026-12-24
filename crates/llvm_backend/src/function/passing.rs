@@ -9,6 +9,13 @@
 //! `readonly` the store was undefined behaviour that let LLVM read a loop's condition once
 //! (roadmap 1.9.161). A parameter this module finds changed is copied into a slot of its own on
 //! entry instead; one the body only reads keeps the caller's pointer and costs no copy.
+//!
+//! Both pointers are `nocapture`: no function keeps the address of what it borrows, since a
+//! reference cannot be stored, and a method that hands out a `Borrow[T]` returns the element's
+//! position, not its address (decision 0101). LLVM works that out for most functions, but not for
+//! one that calls itself (the [`cycles`](crate::cycles) module). There it took every element
+//! stored for a possible change of the array's own header, read the header again for each element,
+//! and computed one element at a time (roadmap 2.34).
 
 use super::Function;
 use crate::Unsupported;
@@ -79,7 +86,9 @@ impl Function<'_, '_, '_> {
             match mode {
                 Mode::Borrow if !self.types.by_value(local.ty) => {
                     let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
+                    parameters.push(format!(
+                        "ptr noalias nocapture readonly{pointee} {argument}"
+                    ));
                     self.passing[index] = if changed[index] {
                         // `%copied`, not `%c`: blocks are labelled `c0`, `c1`, ... and share
                         // the namespace (roadmap 1.9.1033, issues #1428 and #1313).
@@ -99,7 +108,7 @@ impl Function<'_, '_, '_> {
                 }
                 Mode::InOut => {
                     let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias{pointee} {argument}"));
+                    parameters.push(format!("ptr noalias nocapture{pointee} {argument}"));
                     self.passing[index] = Passing::Pointer;
                 }
                 Mode::Borrow | Mode::Owned => {

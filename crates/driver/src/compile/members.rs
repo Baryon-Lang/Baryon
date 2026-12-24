@@ -388,7 +388,7 @@ impl<'db> Places<'_, 'db> {
                 (Projection::Index(_), TypeKind::Dict { key, value }) => {
                     Type::new(self.db, TypeKind::Tuple(vec![*key, *value]))
                 }
-                (Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_), _) => ty,
+                (Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_), _) => ty,
                 (Projection::Value, TypeKind::Optional(value)) => *value,
                 (Projection::Error(position), TypeKind::Fallible { errors, .. }) => {
                     *errors.get(*position as usize)?

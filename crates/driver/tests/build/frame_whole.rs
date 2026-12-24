@@ -195,3 +195,26 @@ def main():
     assert!(report.starts_with(expected), "{report}");
     Ok(())
 }
+
+/// Which reductions of an `f32` column are an `f64`: a group's mean alone, as in pandas 3.1. A
+/// group's median, and the mean and median of a whole frame and of one column, stay `f32`
+/// (roadmap 1.9.2217). The mean of 8388608 and 8388609 needs one digit more than an `f32` has.
+#[test]
+fn the_mean_of_a_group_of_f32_is_an_f64() -> io::Result<()> {
+    let program = "\
+def main() -> None:
+    a = Array([8388608.0, 8388609.0]).astype(f32)
+    df = DataFrame({\"k\": Array([1, 1]), \"a\": a})
+    grouped: f64 = df.groupby(\"k\").mean().a[0]
+    middle: f32 = df.groupby(\"k\").median().a[0]
+    whole: f32 = df[[\"a\"]].mean().a[0]
+    whole_middle: f32 = df[[\"a\"]].median().a[0]
+    column: f32 = df.a.mean()
+    print(grouped, f64(middle), f64(whole), f64(whole_middle), f64(column))
+";
+    prints(
+        "the_mean_of_a_group_of_f32_is_an_f64",
+        program,
+        "8388608.5 8388608.0 8388608.0 8388608.0 8388608.0\n",
+    )
+}

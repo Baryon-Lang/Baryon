@@ -45,7 +45,7 @@ impl<'db> Builder<'db> {
     /// The place of a new array holding how many different values each group of `groups`
     /// holds in `read`, a column's place and its column: the `nunique` of `agg`. A `None`
     /// leaves its group first, as for any reduction of a column that may hold `None`, and
-    /// the library skips a NaN. Text is counted by the whole numbers `text_codes` gives it, a
+    /// the library skips a NaN. Text is counted by the whole numbers `text_numbers` gives it, a
     /// `bool` as 0 or 1, a `u64` by its number among the column's sorted values
     /// ([`Builder::key_ids`]), and any other column as `f64` or `i64`, which tell the values of
     /// every shorter type apart. Cost: a few passes over the rows, on every core, and a copy of
@@ -58,11 +58,16 @@ impl<'db> Builder<'db> {
     ) -> Option<Place> {
         let int = self.int_type();
         let (values, element, there) = match column.element.kind(self.db) {
-            &TypeKind::Optional(element) => {
+            // Only floats are counted here without a sort (`needs_no_sort`).
+            TypeKind::Optional(element) if groups.firsts => {
+                let float = self.float_type();
+                (self.nan_for_gaps(&stored, *element, node)?, float, None)
+            }
+            TypeKind::Optional(element) => {
                 let bits = stored.clone().project(Projection::Field(VALIDITY));
                 let there = self.present_groups(groups, bits, node)?;
                 let values = stored.project(Projection::Field(VALUES));
-                (values, element, Some(there))
+                (values, *element, Some(there))
             }
             _ => (stored, column.element, None),
         };
@@ -75,10 +80,10 @@ impl<'db> Builder<'db> {
             _ => ("different_integers", int),
         };
         let values = match element.kind(self.db) {
-            TypeKind::Str => self.text_codes(values, node)?,
+            TypeKind::Str => self.text_numbers(values, false, node)?,
             // No signed number tells every `u64` apart, so the values are numbered by a sort.
             TypeKind::Primitive(Primitive::Integer(Integer::U64)) => {
-                Place::from(self.key_ids(&[(values, element)], node)?)
+                self.key_ids(&[(values, element)], node)?
             }
             _ => self.converted(values, element, through, node),
         };

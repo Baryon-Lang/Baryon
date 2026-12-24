@@ -180,7 +180,7 @@ def seconds_toward(
     """`Time.light_travel_time` of one time toward one position, in seconds."""
     site = location_checked(kind, location)
     place = site_place(site, obstime, earth_orientation_table(), configured_ephemeris())
-    return light_seconds(place, skycoord.icrs.position)
+    return light_seconds(place, skycoord.icrs._position)
 
 
 def seconds_toward_many(
@@ -191,7 +191,7 @@ def seconds_toward_many(
     once."""
     site = location_checked(kind, location)
     place = site_place(site, obstime, earth_orientation_table(), configured_ephemeris())
-    return light_seconds_many(place, skycoord.icrs.position)
+    return light_seconds_many(place, skycoord.icrs._position)
 
 
 def seconds_at_times(
@@ -201,7 +201,7 @@ def seconds_at_times(
     """`Time.light_travel_time` of many times toward as many positions, row by row, in
     seconds: the place found once per distinct time."""
     site = location_checked(kind, location)
-    return light_seconds_at_times(site, obstime, skycoord.icrs.position)
+    return light_seconds_at_times(site, obstime, skycoord.icrs._position)
 
 
 def seconds_through(
@@ -210,7 +210,7 @@ def seconds_through(
 ) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
     """`Time.light_travel_time` of many times toward one position, in seconds: a light curve's."""
     places = _places_at(location_checked(kind, location), obstime)
-    source = skycoord.icrs.position
+    source = skycoord.icrs._position
     n = obstime.jd1.shape[0]
     out = Array.zeros(n)
     for i in prange(n):

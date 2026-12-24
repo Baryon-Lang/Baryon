@@ -21,6 +21,7 @@ from special_common import odd_hermite_near_zero, scaled_pair, times_power_of_tw
 MOST_DEGREE: Final = 1000000000  # 1e9: past this degree the recurrences give NaN
 
 
+@elementwise
 def eval_chebyt(n: int, x: f64) -> f64:
     """The Chebyshev polynomial of the first kind Tₙ(x), cos(n acos x) on [−1, 1], as
     `scipy.special.eval_chebyt` for a whole degree, by Tₖ₊₁ = 2x Tₖ − Tₖ₋₁. T₋ₙ = Tₙ.
@@ -61,6 +62,7 @@ def eval_chebyt(n: int, x: f64) -> f64:
     return times_power_of_two(current, 600 * shift)
 
 
+@elementwise
 def eval_chebyu(n: int, x: f64) -> f64:
     """The Chebyshev polynomial of the second kind Uₙ(x), sin((n + 1)θ)/sin θ at x = cos θ, as
     `scipy.special.eval_chebyu` for a whole degree, by Uₖ₊₁ = 2x Uₖ − Uₖ₋₁. U₋₁ = 0 and
@@ -94,6 +96,7 @@ def eval_chebyu(n: int, x: f64) -> f64:
     return times_power_of_two(current, 600 * shift)
 
 
+@elementwise
 def eval_hermite(n: int, x: f64) -> f64:
     """The physicists' Hermite polynomial Hₙ(x), orthogonal with weight e^(−x²), as
     `scipy.special.eval_hermite`, by Hₖ₊₁ = 2x Hₖ − 2k Hₖ₋₁. NaN for a negative degree.
@@ -130,6 +133,7 @@ def _leading_sign(n: int, x: f64) -> f64:
     return 1.0
 
 
+@elementwise
 def eval_hermitenorm(n: int, x: f64) -> f64:
     """The probabilists' Hermite polynomial Heₙ(x), orthogonal with weight e^(−x²/2), as
     `scipy.special.eval_hermitenorm`, by Heₖ₊₁ = x Heₖ − k Heₖ₋₁. NaN for a negative degree.
@@ -159,6 +163,7 @@ def eval_hermitenorm(n: int, x: f64) -> f64:
     return times_power_of_two(current, 600 * shift)
 
 
+@elementwise
 def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
     """The generalized Laguerre polynomial Lₙ^(α)(x), orthogonal with weight xᵅ e⁻ˣ on
     [0, ∞), as `scipy.special.eval_genlaguerre` for a whole degree, by
@@ -198,6 +203,7 @@ def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
     return times_power_of_two(current, 600 * shift)
 
 
+@elementwise
 def eval_laguerre(n: int, x: f64) -> f64:
     """The Laguerre polynomial Lₙ(x), orthogonal with weight e⁻ˣ on [0, ∞), as
     `scipy.special.eval_laguerre` for a whole degree: `eval_genlaguerre` at α = 0. 0 for a
@@ -212,6 +218,7 @@ def eval_laguerre(n: int, x: f64) -> f64:
     return eval_genlaguerre(n, 0.0, x)
 
 
+@elementwise
 def eval_jacobi(n: int, alpha: f64, beta: f64, x: f64) -> f64:
     """The Jacobi polynomial Pₙ^(α,β)(x), orthogonal with weight (1 − x)ᵅ (1 + x)ᵝ on
     [−1, 1], as `scipy.special.eval_jacobi` for a whole degree, by the recurrence of DLMF
@@ -250,6 +257,7 @@ def eval_jacobi(n: int, alpha: f64, beta: f64, x: f64) -> f64:
     return times_power_of_two(current, 600 * shift)
 
 
+@elementwise
 def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
     """The Gegenbauer polynomial Cₙ^(α)(x), orthogonal with weight (1 − x²)^(α − ½) on
     [−1, 1], as `scipy.special.eval_gegenbauer` for a whole degree, by

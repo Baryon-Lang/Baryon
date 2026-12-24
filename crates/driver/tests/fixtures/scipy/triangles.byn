@@ -1,0 +1,103 @@
+"""`Delaunay`, `ConvexHull` and `Voronoi` of `spatial` (roadmap 3.22.9). `record.py` records SciPy's
+lines. SciPy numbers triangles and corners in another order, so the lines are sorted, and where a
+triangle starts does not count."""
+
+from random import default_rng
+from spatial import ConvexHull, Delaunay, Voronoi
+
+
+def text(values: list[int]) -> str:
+    """Numbers in rising order."""
+    return " ".join([str(value) for value in sorted(values)])
+
+
+def place(x: f64, y: f64) -> str:
+    """A place to nine decimals."""
+    return f"{x + 1000.0:.9f} {y + 1000.0:.9f}"
+
+
+def show_mesh(points: Array[f64, 2], queries: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Every triangle with the points beyond its sides, the outline and the triangles of places."""
+    mesh = Delaunay(points)
+    lines: list[str] = []
+    for t in range(len(mesh.simplices)):
+        corners = [int(mesh.simplices[t, k]) for k in range(3)]
+        beyond: list[str] = []
+        for k in range(3):
+            u = int(mesh.neighbors[t, k])
+            if u < 0:
+                beyond.append(f"{corners[k]}:none")
+                continue
+            total = sum([int(mesh.simplices[u, j]) for j in range(3)])
+            beyond.append(f"{corners[k]}:{total - sum(corners) + corners[k]}")
+        lines.append(text(corners) + " | " + " ".join(sorted(beyond)))
+    for line in sorted(lines):
+        print(line)
+    outline = mesh.convex_hull.copy()
+    sides = [text([int(outline[k, 0]), int(outline[k, 1])]) for k in range(outline.shape[0])]
+    print(len(sides), ", ".join(sorted(sides)))
+    found = mesh.find_simplex(queries)
+    names: list[str] = []
+    for t in found:
+        if int(t) < 0:
+            names.append("-")
+        else:
+            names.append(text([int(mesh.simplices[int(t), k]) for k in range(3)]))
+    print(", ".join(names))
+
+
+def show_hull(points: Array[f64, 2]) -> Raises[None, ValueError]:
+    """The outline."""
+    hull = ConvexHull(points)
+    print(text([int(i) for i in hull.vertices]))
+    print(f"{hull.area:.9f} {hull.volume:.9f}", len(hull.simplices))
+    lines: list[str] = []
+    for k in range(len(hull.simplices)):
+        side = text([int(hull.simplices[k, 0]), int(hull.simplices[k, 1])])
+        lines.append(f"{side} {place(hull.equations[k, 0], hull.equations[k, 1])}")
+    for line in sorted(lines):
+        print(line)
+    print(hull.min_bound[0], hull.max_bound[1])
+
+
+def show_cells(points: Array[f64, 2]) -> Raises[None, ValueError]:
+    """The cells by the places of their corners."""
+    cells = Voronoi(points)
+    corners = cells.vertices.copy()
+    names = [place(corners[k, 0], corners[k, 1]) for k in range(corners.shape[0])]
+    for name in sorted(names):
+        print(name)
+    lines: list[str] = []
+    for k in range(len(cells.ridge_points)):
+        ends = sorted(["open" if i < 0 else f"{names[i]}" for i in cells.ridge_vertices[k]])
+        pair = text([int(cells.ridge_points[k, 0]), int(cells.ridge_points[k, 1])])
+        lines.append(pair + " | " + ", ".join(ends))
+    for line in sorted(lines):
+        print(line)
+    for i in range(len(points)):
+        cell = cells.regions[int(cells.point_region[i])].copy()
+        print(i, ", ".join(sorted(["open" if j < 0 else f"{names[j]}" for j in cell])))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(8)
+    show_mesh(Array([[0.0, 0.0], [0.0, 1.1], [1.0, 0.0], [1.0, 1.0]]), Array([[0.5, 0.6]]))
+    for n in [3, 4, 12, 60, 400]:
+        points = rng.random((n, 2)) * 10.0
+        show_mesh(points, rng.random((20, 2)) * 12.0 - 1.0)
+        show_hull(points)
+        show_cells(points)
+    far = rng.standard_normal((50, 2)) + 1.0e3
+    show_mesh(far, 0.5 * far[0:3, :] + 0.5 * far[3:6, :])
+    show_hull(far)
+    grid = Array.zeros((9, 2))
+    tenths = Array.zeros((30, 2))
+    for i in range(9):
+        grid[i, 0] = f64(i // 3)
+        grid[i, 1] = f64(i % 3)
+    for i in range(30):
+        tenths[i, 0] = 0.1 * f64(i // 6)
+        tenths[i, 1] = 0.1 * f64(i % 6)
+    show_hull(grid)
+    show_cells(grid)
+    show_cells(tenths)

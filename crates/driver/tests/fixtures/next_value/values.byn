@@ -1,0 +1,63 @@
+import csv
+
+
+class Star(Struct):
+    name: str
+    flux: float
+
+
+class Down(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration | ValueError]:
+        if self.left == 0:
+            raise StopIteration()
+        if self.left == 5:
+            raise ValueError("five")
+        self.left -= 1
+        return f"left {self.left}"
+
+
+class Quiet(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return f"left {self.left}"
+
+
+def late(xs: list[int]) -> int:
+    return next((x for x in xs if x > 2), -1)
+
+
+def fails() -> Raises[None, ValueError]:
+    d = Down(5)
+    print(next(d, "unused default".upper()))
+
+
+def main():
+    rows = csv.reader(["name,flux\n", "Vega,1.5\n"])
+    next(rows, None)
+    row = next(rows, None)
+    if row is not None:
+        print(row)
+    print(next(rows, None))
+    print(next(rows, ["none", "at all"]))
+    d = Quiet(1)
+    print(next(d, "end"), next(d, "end"))
+    print(late([1, 2, 3, 4]), late([1]))
+    stars = [Star("Vega", 0.03), Star("Sirius", -1.46), Star("Deneb", 1.25)]
+    print(next((s.name.copy() for s in stars if s.flux < 0), None))
+    print(next((s.name.copy() for s in stars if s.flux < -5), None))
+    print(next((s.name.copy() for s in stars if s.flux > 5), "none"))
+    print(next((s.name.copy() for s in stars if s.flux > 1), "none".upper()))
+    print(next(((i, j) for i in range(5) for j in range(5) if i * j == 6), None))
+    found = next((s.copy() for s in stars if s.name == "Deneb"), None)
+    if found is not None:
+        print(found.flux)
+    try:
+        fails()
+    except ValueError as e:
+        print("caught", e.message)

@@ -1,0 +1,33 @@
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : '' ''
+CUNIT : '' ''
+CRVAL : 0.0 0.0
+CRPIX : 0.0 0.0
+PC1_1 PC1_2  : 1.0 0.0
+PC2_1 PC2_2  : 0.0 1.0
+CDELT : 1.0 1.0
+NAXIS : 0  0
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'RA---TAN' 'DEC--TAN'
+CUNIT : 'deg' 'deg'
+CRVAL : 10.5 41.2
+CRPIX : 512.0 512.5
+PC1_1 PC1_2  : 1.0 0.0
+PC2_1 PC2_2  : 0.0 1.0
+CDELT : -5e-05 5e-05
+NAXIS : 1024  512
+True (512, 1024)
+WCS Keywords
+
+Number of WCS axes: 2
+CTYPE : 'RA---TAN' 'DEC--TAN'
+CUNIT : 'deg' 'deg'
+CRVAL : 1.0 1e-07
+CRPIX : 50.0 25.0
+CD1_1 CD1_2  : -0.0001 0.0
+CD2_1 CD2_2  : 0.0 0.0001
+NAXIS : 100  50

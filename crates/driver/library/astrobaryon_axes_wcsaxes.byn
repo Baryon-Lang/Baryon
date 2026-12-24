@@ -19,11 +19,11 @@ from astrobaryon_axes_ticks import (
 )
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_wcs import WCS
+from axes_draw import shown_range
 from axis import make_ticks
 from byplot import Axes, axes
 from colors import to_hex
 from coordinates_sky import SkyCoord
-from figure import shown_range
 
 
 class CoordinateHelper(Struct):
@@ -62,8 +62,8 @@ class CoordinateHelper(Struct):
         self.label = text.copy()
 
     def grid(
-        self: InOut[Self], draw_grid: bool = True, color: str = "#b0b0b0", linestyle: str = "-",
-        linewidth: f64 = 0.8,
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
     ) -> None:
         """Draws the lines on which this coordinate takes each tick's value, or stops drawing
         them. `color`, `linestyle` and `linewidth` are `Axes.plot`'s."""
@@ -124,13 +124,13 @@ class WCSAxes(Struct):
         self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha)
 
     def grid(
-        self: InOut[Self], draw_grid: bool = True, color: str = "#b0b0b0", linestyle: str = "-",
-        linewidth: f64 = 0.8,
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
     ) -> None:
         """Draws the grid of both coordinates, over images and markers and under lines, as
         AstroPy's `ax.grid()` and `ax.coords.grid()`."""
-        self.coords[0].grid(draw_grid, color, linestyle, linewidth)
-        self.coords[1].grid(draw_grid, color, linestyle, linewidth)
+        self.coords[0].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
+        self.coords[1].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
 
     def scatter_coord(
         self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",

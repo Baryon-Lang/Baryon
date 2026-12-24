@@ -1,4 +1,4 @@
-"""`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.1.1 recorded in
+"""`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.2.0 recorded in
 `sample.txt` (see `record.py`): every sample, mean and gradient within the first bound in
 `tolerance.txt`, relative, and every harmonic fit within the second, scaled as `_fit_matches` says;
 both 0, the last bit; NaN meeting NaN and None meeting None. Prints `done`, or each case that
@@ -20,9 +20,10 @@ def _same(got: f64, want: str, bound: f64) -> Raises[bool, ValueError]:
 
 
 def _optional(got: f64 | None, want: str, bound: f64) -> Raises[bool, ValueError]:
-    """Whether `got` is the recorded float within `bound` or, for `None`, missing."""
+    """Whether `got` is the recorded float within `bound`, or both are missing: None here, and
+    None or NaN in Photutils, which gives NaN for most missing numbers since 3.2.0."""
     if got is None:
-        return want == "None"
+        return want == "None" or want == "nan"
     if want == "None":
         return False
     return _same(got, want, bound)

@@ -1,0 +1,195 @@
+Aperture: CircularAperture
+positions: [[ 50.  ,  50.  ],
+            [ 20.25, 110.  ]]
+r: 5.0
+[<CircularAperture([[ 50.  ,  50.  ],
+                 [ 20.25, 110.  ]], r=5.0)>]
+Aperture: CircularAperture
+positions: [[   0.  ,  100.25],
+            [   1.5 ,   99.25],
+            [   3.  ,   98.25],
+            ...,
+            [ 895.5 , -496.75],
+            [ 897.  , -497.75],
+            [ 898.5 , -498.75]]
+r: 5.0
+Aperture: CircularAnnulus
+positions: [[ 50.  ,  50.  ],
+            [ 20.25, 110.  ]]
+r_in: 3.0
+r_out: 4.0
+Aperture: EllipticalAperture
+positions: [[ 50.  ,  50.  ],
+            [ 20.25, 110.  ]]
+a: 3.0
+b: 2.0
+theta: 0.5 rad
+Aperture: EllipticalAnnulus
+positions: [[ 50.  ,  50.  ],
+            [ 20.25, 110.  ]]
+a_in: 3.0
+a_out: 4.0
+b_in: 1.5
+b_out: 2.0
+theta: 0.0 rad
+Aperture: RectangularAperture
+positions: [[ 50.  ,  50.  ],
+            [ 20.25, 110.  ]]
+w: 3.0
+h: 4.0
+theta: 0.1 rad
+[<RectangularAnnulus([[ 50.  ,  50.  ],
+                   [ 20.25, 110.  ]], w_in=3.0, w_out=4.0, h_in=1.5, h_out=2.0, theta=0.0 rad)>]
+Aperture: PolygonAperture
+positions: [[ 50.  ,  50.  ],
+            [ 20.25, 110.  ]]
+vertex_offsets: [[-1. -1.]
+ [ 1. -1.]
+ [ 0.  2.]]
+Aperture: SkyCircularAperture
+positions: <SkyCoord (ICRS): (ra, dec) in deg
+    (150.1, 2.2)>
+r: 1.5 arcsec
+Aperture: SkyCircularAperture
+positions: <SkyCoord (ICRS): (ra, dec) in deg
+    [(150.1, 2.2 ), (150.2, 2.25)]>
+r: 1.5 arcsec
+[<SkyCircularAnnulus(<SkyCoord (ICRS): (ra, dec) in deg
+    [(150.1, 2.2 ), (150.2, 2.25)]>, r_in=1.5 arcsec, r_out=2.0 arcsec)>]
+Aperture: SkyEllipticalAperture
+positions: <SkyCoord (ICRS): (ra, dec) in deg
+    (150.1, 2.2)>
+a: 2.5 arcsec
+b: 1.5 arcsec
+theta: 10.0 deg
+Aperture: SkyEllipticalAnnulus
+positions: <SkyCoord (ICRS): (ra, dec) in deg
+    (150.1, 2.2)>
+a_in: 1.5 arcsec
+a_out: 2.5 arcsec
+b_in: 1.2 arcsec
+b_out: 2.0 arcsec
+theta: 0.0 deg
+Aperture: SkyRectangularAperture
+positions: <SkyCoord (ICRS): (ra, dec) in deg
+    (150.1, 2.2)>
+w: 2.5 arcsec
+h: 1.5 arcsec
+theta: 0.0 deg
+Aperture: SkyRectangularAnnulus
+positions: <SkyCoord (ICRS): (ra, dec) in deg
+    (150.1, 2.2)>
+w_in: 1.5 arcsec
+w_out: 2.5 arcsec
+h_in: 1.2 arcsec
+h_out: 2.0 arcsec
+theta: 0.0 deg
+[<SkyPolygonAperture(<SkyCoord (ICRS): (ra, dec) in deg
+    (150.1, 2.2)>, vertex_offsets=[[-1.  -1. ]
+ [ 1.  -1. ]
+ [ 0.   2.5]] arcsec)>]
+<photutils.aperture.photometry.AperturePhotometry>
+method: 'exact'
+subpixels: 5
+mask_method: 'none'
+[AperturePhotometry(method='exact', subpixels=5, mask_method='none')]
+<photutils.aperture.stats.ApertureStats>
+Length: 2
+<photutils.segmentation.core.SegmentationImage>
+shape: (40, 60)
+n_labels: 10
+labels: [ 1  2  3  4  5  6  7  8  9 10]
+[<photutils.segmentation.core.SegmentationImage>
+shape: (40, 60)
+n_labels: 10
+labels: [ 1  2  3  4  5  6  7  8  9 10]]
+<photutils.segmentation.core.Segment>
+label: 3
+slices: (slice(20, 21, None), slice(10, 14, None))
+area: 4
+<photutils.segmentation.catalog.SourceCatalog>
+Length: 10
+labels: [ 1  2  3  4  5  6  7  8  9 10]
+<photutils.segmentation.core.SegmentationImage>
+shape: (4, 300)
+n_labels: 299
+labels: [  31234567   62469134   93703701  124938268  156172835 ... 9214197265
+ 9245431832 9276666399 9307900966 9339135533]
+<photutils.utils.cutouts.CutoutImage>
+Shape: (5, 7)
+[CutoutImage(position=(20.0, 20.0), shape=(5, 7))]
+RadialProfile(xycen=(20.0, 20.0), n_radii=9, normalized=False)
+CurveOfGrowth(xycen=(20.0, 20.0), n_radii=9, normalized=False)
+EllipticalCurveOfGrowth(xycen=(20.0, 20.0), n_radii=9, axis_ratio=0.5, theta=0.2, normalized=False)
+EnsquaredCurveOfGrowth(xycen=(20.0, 20.0), n_half_sizes=9, normalized=True)
+<photutils.background.background_2d.Background2D>
+data: '<array; shape=(40, 60)>'
+box_size: (10, 12)
+fill_value: 0.0
+exclude_percentile: 10.0
+filter_size: (3, 3)
+filter_threshold: None
+[Background2D(data='<array; shape=(40, 60)>', box_size=(10, 12), fill_value=0.0, exclude_percentile=10.0, filter_size=(3, 3), filter_threshold=None)]
+<photutils.detection.daofinder.DAOStarFinder>
+threshold: 5.0
+fwhm: 3.0
+ratio: 1.0
+theta: 0.0
+sigma_radius: 1.5
+sharpness_range: (0.2, 1.0)
+roundness_range: (-1.0, 1.0)
+exclude_border: False
+n_brightest: None
+peak_max: None
+xycoords: None
+min_separation: 7.5
+scale_threshold: True
+[DAOStarFinder(threshold=5.0, fwhm=3.0, ratio=1.0, theta=0.0, sigma_radius=1.5, sharpness_range=(0.2, 1.0), roundness_range=None, exclude_border=False, n_brightest=4, peak_max=None, xycoords=None, min_separation=7.5, scale_threshold=True)]
+<photutils.detection.daofinder.DAOStarFinder>
+threshold: '<array; shape=(40, 60)>'
+fwhm: 3.0
+ratio: 1.0
+theta: 0.0
+sigma_radius: 1.5
+sharpness_range: (0.2, 1.0)
+roundness_range: (-1.0, 1.0)
+exclude_border: False
+n_brightest: None
+peak_max: None
+xycoords: '<array; shape=(2, 2)>'
+min_separation: 7.5
+scale_threshold: True
+<photutils.detection.irafstarfinder.IRAFStarFinder>
+threshold: 5.0
+fwhm: 3.0
+sigma_radius: 1.5
+sharpness_range: (0.5, 2.0)
+roundness_range: (0.0, 0.2)
+exclude_border: False
+n_brightest: None
+peak_max: None
+xycoords: None
+min_separation: 7.5
+min_n_pixels: 5
+<photutils.detection.starfinder.StarFinder>
+threshold: 5.0
+kernel: '<array; shape=(5, 7)>'
+min_separation: 5.0
+exclude_border: False
+n_brightest: None
+peak_max: None
+SourceFinder(n_pixels=(10, 10), deblend=True, connectivity=8, n_levels=32, contrast=0.001, contrast_method=None, mode='exponential', relabel=True)
+LocalBackground(inner_radius=5.0, outer_radius=10.0, bkg_estimator=MedianBackground(sigma_clip=None))
+LocalBackground(inner_radius=5.0, outer_radius=10.0, bkg_estimator=StdBackgroundRMS(sigma_clip=None))
+ImageDepth(aper_radius=4.0, n_sigma=5.0, mask_pad=0.0, n_apertures=1000, n_iters=10, overlap=True, seed=None, zeropoint=0.0, sigma_clip=None)
+[<CircularGaussianPRF(flux=1., x_0=0., y_0=0., fwhm=2.7)>]
+[<GaussianPSF(flux=0.33333333, x_0=0., y_0=0., x_fwhm=2., y_fwhm=3., theta=10.)>]
+[<MoffatPSF(flux=71.5, x_0=0., y_0=0., alpha=3.2, beta=1.5)>]
+[<AiryDiskPSF(flux=1., x_0=0., y_0=0., radius=5.)>]
+[<ImagePSF(flux=1., x_0=0., y_0=0., origin=[29.5, 19.5], oversampling=[2, 1], fill_value=None)>]
+[<GriddedPSFModel(flux=1., x_0=0., y_0=0., oversampling=[4, 4], fill_value=0.0)>]
+PSFPhotometry(psf_model=<CircularGaussianPRF(flux=1., x_0=0., y_0=0., fwhm=2.7)>, fit_shape=(5, 7), finder=None, grouper=None, fitter_maxiters=100, xy_bounds=(None, None), aperture_radius=4.0, local_bkg_estimator=None, group_warning_threshold=25)
+IterativePSFPhotometry(psf_model=<CircularGaussianPRF(flux=1., x_0=0., y_0=0., fwhm=2.7)>, fit_shape=(5, 7), finder=DAOStarFinder(threshold=5.0, fwhm=3.0, ratio=1.0, theta=0.0, sigma_radius=1.5, sharpness_range=(0.2, 1.0), roundness_range=(-1.0, 1.0), exclude_border=False, n_brightest=None, peak_max=None, xycoords=None, min_separation=7.5, scale_threshold=True), grouper=None, fitter_maxiters=100, xy_bounds=(None, None), maxiters=3, mode='new', local_bkg_estimator=None, aperture_radius=4.0, group_warning_threshold=25, sub_shape=None)
+<SourceGroups(n_sources=3, n_groups=2)>
+HanningWindow() TukeyWindow(alpha=0.4) CosineBellWindow(alpha=0.3)
+SplitCosineBellWindow(alpha=0.4, beta=0.3) TopHatWindow(beta=0.4)

@@ -10,7 +10,8 @@
 //! `c: Final[Quantity[u.m / u.s]] = 299792.458 * u.km / u.s`, is converted to that unit.
 //!
 //! The expression is built from number literals and constants, unit constants, and other
-//! quantity constants, with `*`, `/`, `**` by a number and `-`. A quantity is never a plain
+//! quantity constants, with `*`, `/`, `**` by a number and `-`, and `Quantity(21.1, u.cm)` or
+//! `Quantity("21.1 cm")` makes one (roadmap 3.35.9). A quantity is never a plain
 //! number in a constant expression: `G + 1.0` or `def_unit("x", G * u.m)` is reported.
 
 use crate::lower::Lowerer;
@@ -118,9 +119,67 @@ impl<'db> Lowerer<'db> {
                     Part::Unit(_) => None,
                 }
             }
+            SyntaxKind::Call if self.calls_quantity(node) => self.quantity_part(node),
             SyntaxKind::Call => self.unit(node).map(Part::Unit),
             _ => self.number_part(node),
         }
+    }
+
+    /// Whether the call `node` is one of `Quantity`.
+    fn calls_quantity(&self, node: NodeId) -> bool {
+        self.tree
+            .child(node, Role::Function)
+            .is_some_and(|function| {
+                matches!(
+                    self.definition(function),
+                    Some(Definition::Builtin("Quantity"))
+                )
+            })
+    }
+
+    /// The quantity the call `node` gives, `Quantity("21.1 cm")` or `Quantity(21.1, u.cm)`, where
+    /// the unit may be text too: the number, in the unit named second when there is one.
+    fn quantity_part(&mut self, node: NodeId) -> Option<Part> {
+        let arguments: Vec<NodeId> = self
+            .tree
+            .child(node, Role::Arguments)
+            .map(|arguments| self.tree.children(arguments).collect())
+            .unwrap_or_default();
+        let (value, unit) = match *arguments.as_slice() {
+            [value] => (value, None),
+            [value, unit] => (value, Some(unit)),
+            _ => return None,
+        };
+        let (number, held) = if self.tree.kind(value) == SyntaxKind::StringLiteral {
+            let (number, unit) = self.quantity_in_text(value)?;
+            (number, Some(unit))
+        } else {
+            match self.part(value)? {
+                Part::Number(number) => (number, None),
+                Part::Quantity(number, unit) => (number, Some(unit)),
+                Part::Unit(_) => return None,
+            }
+        };
+        let target = match unit {
+            Some(unit) if self.tree.kind(unit) == SyntaxKind::StringLiteral => {
+                Some(self.text_unit(unit)?)
+            }
+            Some(unit) => Some(self.unit(unit)?),
+            None => None,
+        };
+        let Some(held) = held else {
+            let unit = target.unwrap_or_else(Unit::number);
+            return Some(Part::Quantity(number, unit));
+        };
+        let Some(target) = target else {
+            return Some(Part::Quantity(number, held));
+        };
+        let Ok(factor) = held.conversion_factor(&target) else {
+            let message = format!("`{held}` and `{target}` are different kinds of unit");
+            self.error(node, &message, "cannot be converted", None);
+            return None;
+        };
+        Some(Part::Quantity(number * factor, target))
     }
 
     /// A name or attribute in a constant expression: a unit or quantity constant, or a number

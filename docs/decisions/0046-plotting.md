@@ -151,3 +151,36 @@ separate class instead, `astrobaryon.visualization.wcsaxes.WCSAxes`, built aroun
 program makes one by its name, `ax = WCSAxes(wcs)`. `byplot` therefore knows nothing of astronomy:
 no function or class of it takes or names a `WCS`. AstroPy's line, `plt.axes(projection=wcs)`, is
 left out; it can be added later without breaking a program.
+
+## Amendment, 2026-12-24: a second axis is drawn, then attached
+
+The chief designer chose this form on 2026-12-24 (the option "Draw it, then attach it").
+
+A second x or y axis is a second `Axes`, which the program draws and then gives to the first:
+
+```python
+top = plt.axes()
+top.plot(freq, flux)
+top.set_xlabel("Frequency")
+ax.twiny(top)
+```
+
+`ax.twinx(right)` works the same way. matplotlib writes `top = ax.twiny()` and goes on drawing on
+`top`, which its figure holds too; a value in Baryon has one owner, so that line cannot be. The
+method keeps matplotlib's name and takes the axes as `Owned`, so drawing on `top` after attaching it
+is a compile error, never a line missing from the plot. `top = ax.twiny()` is an error that writes
+the form above.
+
+The alternative was that the figure holds the second axes and the program reaches them through it,
+as it does for `subplots`: `ax.twiny()`, then `ax.twins[0].plot(freq, flux)`. It needs no second
+value, but every line then names a place in a list instead of an axis.
+
+What is drawn is matplotlib's: the shared axis shows the data of both, the own axis has its ticks
+and label on the far edge, the second axes have no background and start the color cycle again, and
+a title and `tight_layout` leave room. [Second axes](../reference/plot-second-axes.md) lists what
+differs.
+
+A program with no second axis does not pay for this. Whether an axes stands alone, has others
+attached or is attached itself is a union of three structs (`axes_role.byn`), and the compiler
+leaves out the arm of a `match` for a struct that the program never makes, so the code that draws a
+second axis is compiled only into programs that call `twinx` or `twiny`.

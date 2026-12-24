@@ -51,7 +51,7 @@ its own:
 | `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from |
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
-| `ax.grid(draw_grid, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
+| `ax.grid(draw_grid, *, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
 | `ax.savefig(fname, dpi=100.0)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
 | `ax.finished()` | The plot as plain `Axes`, for a figure of several |
 
@@ -66,7 +66,7 @@ second. Each decides how it is ticked, labelled and gridded:
 | `set_ticks(spacing=2.0 * u.arcmin)` | A tick at every whole multiple of the step |
 | `set_major_formatter(formatter)` | How labels are written, from the table below. `ValueError` for anything else |
 | `set_axislabel(text)` | What the edge is called; `pos.eq.ra` and the like, AstroPy's names, unless set |
-| `grid(draw_grid, color, linestyle, linewidth)` | The lines on which this coordinate takes each tick's value |
+| `grid(draw_grid, *, color, linestyle, linewidth)` | The lines on which this coordinate takes each tick's value |
 
 | Formatter | A label |
 | --- | --- |

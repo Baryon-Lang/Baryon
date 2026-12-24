@@ -58,10 +58,9 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   apart. It is `"first"` or `"last"`, written out.
 - **A column of `str` is sorted by code point**, the order of Python's `<` on `str`, as in
   pandas: `"Zed"` comes before `"apple"`, and the empty text comes first. The text is
-  turned into whole numbers in that order first. In a table of 256 rows or more where at most one
-  row in 32 brings a new text, as in a column of names, that costs one pass over the column, which
-  finds the distinct texts, and a sort of those alone; otherwise it costs a sort of the whole
-  column, comparing text. Either way it makes one array of `n` integers or two.
+  turned into whole numbers in that order first: a few passes over the column, most of them on
+  every core, find the distinct texts with a hash table, and only those are sorted. It makes two
+  arrays of `n` integers and the table.
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
@@ -115,9 +114,9 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | `"count"` | How many values there are | `i64` |
 | `"size"` | How many rows the group has, a row whose value is NaN or `None` too | `i64` |
 | `"nunique"` | How many different values there are | `i64` |
-| `"mean"` | The mean | `f64`; `f32` for an `f32` column |
-| `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same |
-| `"median"` | The middle value, or the mean of the two middle values | The same |
+| `"mean"` | The mean | `f64` |
+| `"median"` | The middle value, or the mean of the two middle values | `f64`; `f32` for an `f32` column |
+| `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same as `"median"` |
 
 - **The result's columns** are the key columns, in the order given to `groupby`, then the
   new columns, in the order given to `agg`. The keys are ordinary columns, since a frame has
@@ -159,16 +158,19 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   already, and a complex column can be neither a key nor a value.
 - **The result is a new frame**, with no struct for its rows until it meets one, as for
   [`assign`](dataframes.md#choosing-and-changing-columns).
-- **Cost:** for `n` rows, a sort for each key column, which costs what it does in
-  [`sort_values`](#sorting), then one pass over a column for each argument of `agg`. A
-  column that is not `f64` or `i64` is converted to one of them first, which copies it.
-  A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
-  order they are stored when the keys lie close together, which whole numbers counted from
-  a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text and
-  cannot be `None`, and no reduction is the `min`, `max`, `first` or `last` of text, or any but
-  `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
-  part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
-  also copies its column, to put the values of each group side by side.
+- **Cost:** for `n` rows, a few passes over each key column, which make the keys one column of whole
+  numbers, then one pass over a column for each argument of `agg`, on every core. Only the different
+  keys are sorted, not the rows, whatever the keys are and however many columns they take. Three
+  things cost a sort of the `n` rows more: the `min`, `max`, `first` or `last` of a column of text,
+  the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, and one key of
+  whole numbers that lie far apart, such as long identifiers, when more than one row in 64 brings a
+  new one. A column that is not `f64` or `i64` is converted to one of them first, which copies it,
+  and one that may hold `None` is copied once more. A `median` or a `nunique` also copies its column,
+  to put the values of each group side by side. The digits do not depend on how many cores there
+  are.
+- **The types are pandas'**, with two exceptions. A `sum` of unsigned integers is a `u64` there and an
+  `i64` here, where a value past the largest `i64` panics. The `median` of an `f32` column is always
+  an `f32` here; pandas gives a `float64` when the mean of two middle values needs more digits.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
@@ -229,6 +231,8 @@ trades.groupby("symbol").agg("max")  # trades.groupby("symbol").max()
 names, which a frame here does not have. Name each new column, as the first form of `agg`
 does.
 
+- **A value for every row**, not one for each group, comes from `transform`, `shift`, `rank` and
+  the other [methods inside each group](column-methods.md#inside-each-group).
 - **The result is always a frame**, with the keys as columns. pandas gives this with
   `as_index=False`; without it pandas makes the keys the index, and
   `df.groupby("symbol")["price"].mean()` a Series.
@@ -256,7 +260,8 @@ largest = trades.sort_values("price", ascending=False).groupby("symbol").head(2)
 
 `largest` has the two highest-priced rows of each symbol. `n` is 5 when left out, and a negative
 `n` leaves out that many rows of each group: `head(-1)` is every row but the group's last. A row
-whose key is missing is in no group. Cost: the grouping's sort, then one pass over the rows.
+whose key is missing is in no group. Cost: a sort of the rows by the
+numbers that stand for their keys, then one pass over them.
 
 ## Reducing every column
 
@@ -281,7 +286,8 @@ print(df.mean()["b"][0], df["b"].mean())
 
 - **The numbers are pandas's, the shape is not.** pandas gives a `Series`, one value under
   another, with the names of the columns as its index. A frame here has no index, and a frame of
-  one row lets each column keep its own type. So `df.mean()["b"]` is a column of one value, an
+  one row lets each column keep its own type, with the types of a grouping, except that the
+  mean of an `f32` column is an `f32`, as in pandas. So `df.mean()["b"]` is a column of one value, an
   `Array[f64, 1]`, where pandas gives the number. For the number, reduce the column:
   `df["b"].mean()`.
 - **The rules are those of a [grouping](#reductions-as-methods)** with every row in one group.
@@ -346,8 +352,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **`None` joins `None`** in a key that
   [may hold `None`](missing-values.md#in-a-dataframe), and no number.
 - **A key of `str` joins texts that are exactly equal**: `"IBM"` and `"ibm"` are no
-  partners. It costs one copy of the key's text from both frames, put in order as for a
-  [sort](#sorting).
+  partners. It costs one copy of the key's text from both frames, whose distinct texts are found
+  with a hash table.
 - **Both frames are read, not taken**, and the result is a new frame, with no struct for
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
@@ -357,9 +363,11 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
-  `n`, and through a hash of them otherwise. A key of `str`, a key that may hold `None`, several
-  keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
-  any number of cores.
+  `n`, and through a hash of them otherwise. A key of numbers that may hold `None` is copied first,
+  with a number that is no key in place of each `None`. A key of `str`, several keys and
+  `how="outer"` first copy the key columns of the two frames end to end and make them one column of
+  whole numbers in a few passes, and `how="outer"` sorts the different keys. The result is the same
+  on any number of cores.
 
 ### Left, right and outer joins
 
@@ -440,8 +448,9 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
   error, where pandas raises `ValueError`. pandas's `inplace=` and `ignore_index=` are not
   built.
-- **Cost:** for `n` rows, a sort of `n` row positions for each column compared, then one
-  pass and one copy of the rows kept.
+- **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
+  with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
+  far apart, of which more than about a twelfth of the rows are different cost a sort of the rows.
 
 ## Counting values
 
@@ -486,8 +495,73 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   `dropna=False` a column that may hold `None` and holds a NaN too has a row for each,
   where pandas, which has one missing value, has one row
   ([Missing values in a DataFrame](missing-values-in-frames.md)).
-- **Cost:** for `n` rows, a sort of `n` row positions for each column counted by, one more
-  sort for a column of `str`, then one pass and a sort of the distinct values by count.
+- **Cost:** for `n` rows, what [`drop_duplicates`](#rows-that-repeat) costs for the columns
+  counted by, then one pass and a sort of the distinct values by count.
+
+## pandas's short forms
+
+Forms that pandas programs use for what a sort, a count or a stack does ([roadmap](../../ROADMAP.md)
+3.13.47):
+
+```python
+class Sale(Struct):
+    shop: str
+    sold: int
+    price: f64
+
+
+def main() -> None:
+    days = [
+        DataFrame([Sale("north", 3, 2.5), Sale("south", 9, 1.0)]),
+        DataFrame([Sale("north", 5, 2.0), Sale("east", 9, 1.5)]),
+    ]
+    sales = concat(days, ignore_index=True)
+    print(sales.nlargest(2, "sold"))
+    print(sales.nsmallest(1, ["price", "sold"]))
+    print(sales.duplicated("shop"))
+    print(sales["shop"].value_counts())
+    print(sales.groupby("shop").size().reset_index(name="days"))
+    print(sales["sold"].idxmax(), sales["sold"].corr(sales["price"]))
+    print((sales["price"] > 1.0).mean())
+```
+
+```text
+    shop  sold  price
+0  south     9    1.0
+1   east     9    1.5
+    shop  sold  price
+0  south     9    1.0
+[False False  True False]
+    shop  count
+0  north      2
+1  south      1
+2   east      1
+    shop  days
+0   east     1
+1  north     2
+2  south     1
+1 -0.9467292624062575
+0.75
+```
+
+| Form | Gives |
+| --- | --- |
+| `df.nlargest(n, "a")`, `df.nsmallest(n, "a")` | The `n` rows with the largest or smallest values of a column of numbers, in order; for a list of columns, those that follow break ties. Rows with equal values keep their order, and rows whose value is missing come last |
+| `df.duplicated()`, `df.duplicated("a", keep="last")` | A mask: whether each row is one that [`drop_duplicates`](#rows-that-repeat) with the same arguments leaves out |
+| `df["a"].value_counts()`, `df.a.value_counts()` | The frame [`df.value_counts("a")`](#counting-values) gives, with the same arguments |
+| `df.reset_index(drop=True)` | A copy of the frame, whose rows are numbered from 0 already |
+| `df.groupby("k").size().reset_index(name="n")` | The grouping's own frame, with its last column named `n`; without `name=` it changes nothing, since the keys are columns already |
+| `a.idxmax()`, `a.idxmin()` | The row of the first largest or smallest value of a column, missing values passed over, as `argmax` and `argmin` of a column do. Panics on a column with no value |
+| `a.corr(b)` | Pearson's correlation of two columns, from the rows where both have a value |
+| `(a > 1.0).mean()` | The share of the rows where a mask is true |
+| `concat(frames)` | The rows of every frame of a list the program made; see [Stacking frames](#stacking-frames) |
+
+- **Differences from pandas:** the rows of `nlargest` are numbered anew. With a list of columns,
+  pandas can give fewer than `n` rows when a value is missing, and here there are `n` while the
+  frame has them. `keep=` of `nlargest`, `method=` of `corr`, and `reset_index()` that would make a
+  column of row numbers are not built.
+- **Cost:** `nlargest` and `nsmallest` sort the columns compared, then copy the `n` rows. `corr`
+  takes two passes, and `idxmax` one.
 
 ## Describing columns
 
@@ -521,8 +595,9 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
   not a number. A frame with no column of numbers is a compile error, and so is a column
   of numbers named `statistic`.
 - **NaN is left out**, as in pandas. `std` divides by one less than the count, so one value
-  has none and gives NaN. A column's own `std()` divides by the count unless given `ddof=1`
-  ([Columns](dataframes.md#columns)). A column with no values has the count 0 and NaN for the rest.
+  has none and gives NaN. A column's own `std` asks which of the two you mean, `ddof=1` or
+  `ddof=0` ([Columns](dataframes.md#columns)). A column with no values has the count 0 and
+  NaN for the rest.
 - **A quartile between two values is taken on the line between them**, as pandas and
   NumPy's `percentile` take it.
 - **A column holding both `0.0` and `-0.0` may print a zero with the other sign** in
@@ -545,7 +620,7 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
 
 `concat([first, second])` gives a new frame with the rows of `first`, then those of
 `second`. `concat` is a built-in name, as `DataFrame` is, and takes any number of frames,
-written out in a list.
+written out in a list, or a list the program made: `concat([read(path) for path in paths])`.
 
 ```python
 week = concat([monday, tuesday])
@@ -565,8 +640,11 @@ This prints `True`.
   row index to keep. `ignore_index=` and `axis=0` may be written, and change nothing.
 - **pandas's `keys=` is not built.** To say which frame a row came from, give each frame a column
   that says so first, with `assign`.
-- **Cost:** each frame after the first copies the rows stacked so far, so stack many
-  frames with care. One frame alone is copied once.
+- **A list the program made** is read too, and panics when it holds no frame, where pandas raises
+  `ValueError`. It takes no `join=` or `axis=1`, and a column of times or positions in it is a
+  compile error.
+- **Cost:** of frames written out, each after the first copies the rows stacked so far. Of a list
+  the program made, every row is copied once, however many frames there are.
 
 ### Stacking frames with other columns
 

@@ -75,7 +75,7 @@ error: `trades` is borrowed from the caller, so it cannot be moved
    |
 20 |     m = trades.drop(columns=["symbol"])
    |         ^^^^^^ moved here
-   = note: move a copy instead: `trades.copy()`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `m = trades.copy().drop(columns=["symbol"])`, or take it over with `trades: Owned[DataFrame[Trade]]`
 
 error: a column is an array of rank 1, a list or one value for every row, found `tuple[i64, i64]`
   --> main.byn:23:27
@@ -89,7 +89,7 @@ error: `+` is not built for an array of `str` yet
    |
 24 |     p = trades.symbol + more.symbol
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `DataFrame[Trade]` has no column `x`
   --> main.byn:25:16

@@ -32,14 +32,19 @@ where a float is NaN and where a text is empty, as AstroPy's `Table.read` masks 
 missing value is `None` in a field that may be `None`. In one that may not, it is NaN in a
 float, an empty text in a `str`, and a `ValueError` anywhere else.
 
+A gzipped file's rows are unzipped into memory first.
+
 Cost: `fits_table_read` reads the table's rows once, in chunks of about 256 KiB, and copies
 every planned column out of each chunk, so a table bigger than memory is never held whole. A
 `D` or an `E` column lands straight in its array; the bytes of any other column are kept until
 its function makes its values from them.
 """
 
+from fits_gzip import gzip_data
 from frame_fits import fits_codes
 from math import isnan, nan
+
+_LEAST: Final = -9223372036854775807 - 1  # -2**63, how a `u64` column stores 0
 
 
 def fits_at(plan: list[int], column: int, item: int) -> int:
@@ -58,6 +63,10 @@ FitsRead = tuple[list[Array[f64, 1]], list[Array[f32, 1]], list[Array[u8, 1]]]
 
 def fits_table_read(plan: list[int], path: str) -> Raises[FitsRead, OSError | ValueError]:
     """Reads the columns `plan` names from the table of the file `path`."""
+    if plan[2] < 0:
+        unzipped = plan.copy()
+        unzipped[2] = 0
+        return fits_table_held(unzipped, path, gzip_data(path, -plan[2], plan[0] * plan[1]))
     return fits_table_held(plan, path, Array.zeros(0, u8))
 
 
@@ -204,12 +213,24 @@ def fits_stored(plan: list[int], column: int, read: InOut[FitsRead]) -> Array[i6
 
 
 def fits_nulls(plan: list[int], column: int, stored: Array[i64, 1]) -> Array[bool, 1]:
-    """Which of the `stored` whole numbers equal the column's `TNULL`."""
+    """Which of the `stored` whole numbers are missing: those equal to the column's `TNULL`.
+
+    `TNULL` is a stored number in the standard. AstroPy marks the missing values of an unsigned
+    column, one stored shifted by half its type's range, by the number they stand for instead, so
+    in such a column the number stored for that is missing too, as AstroPy reads it."""
     missing = Array.fill((len(stored),), False)
     if fits_at(plan, column, 4) == 1:
         null = fits_at(plan, column, 5)
+        shifted = null
+        code = fits_code(plan, column)
+        if fits_at(plan, column, 6) == 2:
+            shifted = null ^ _LEAST
+        elif fits_at(plan, column, 6) == 1:
+            offset = fits_at(plan, column, 7)
+            if (code == "I" and offset == 32768) or (code == "J" and offset == 2147483648):
+                shifted = null - offset
         for row in range(len(stored)):
-            missing[row] = stored[row] == null
+            missing[row] = stored[row] == null or stored[row] == shifted
     return missing
 
 

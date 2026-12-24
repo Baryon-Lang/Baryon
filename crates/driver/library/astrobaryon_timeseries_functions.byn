@@ -80,7 +80,7 @@ def _moved(
         jd1[i] = moved.jd1
         jd2[i] = moved.jd2
     out = Time(jd1, jd2, format="jd", scale=times.scale)
-    out.format_code = times.format_code
+    out._format_code = times._format_code
     out.precision = times.precision
     return out
 
@@ -97,7 +97,7 @@ def _made(
     except ValueError as error:
         assert False, error.message
     assert made is not None
-    made.format_code = format
+    made._format_code = format
     made.precision = precision
     return made
 
@@ -191,7 +191,7 @@ def _rising(
     order = rests.argsort()
     order = order[sums[order].argsort()]
     times = _made(
-        time.jd1[order], time.jd2[order], time.scale, time.format_code, time.precision
+        time.jd1[order], time.jd2[order], time.scale, time._format_code, time.precision
     )
     return (times, values[order])
 
@@ -297,7 +297,7 @@ def aggregate_downsample(
         offsets[k + 1] = total
     starts = _made(
         Array.fill(count, start.jd1), Array.fill(count, start.jd2), start.scale,
-        start.format_code, start.precision,
+        start._format_code, start.precision,
     )
     return _downsampled(times, column, _moved(starts, offsets), sizes, aggregate_func)
 

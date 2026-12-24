@@ -1,0 +1,23 @@
+2024-04-05 12:34:56.789124 2024 12 789124 datetime.datetime(2024, 4, 5, 12, 34, 56, 789124)
+2024-04-05 12:35:33.789124 2024-04-05 12:36:05.974764 05 Apr 2024 4
+4 True
+2024-04-05 05:34:56.789124-07:00 2024-04-05 12:34:56.789124+00:00
+2025-01-01 00:00:00
+1999-12-31 23:59:59.999999
+0001-01-01 00:00:00
+2026-06-01 12:00:00 datetime utc 2461193.0 2026-06-01 12:00:00.000 2026-06-01 13:30:00
+2026-05-31 23:30:00.250000 tt 2026-05-31T23:30:00.3 2461192.0 0.4791695601851852
+2026-06-01 06:00:00 1721425.5
+2000
+[2461192.5  2461222.75] utc 2
+2026-06-01 00:00:30
+2026-07-01 06:00:30
+2026-06-01 01:00:00+01:00
+2026-07-01 07:00:00+01:00
+2017-01-01 00:00:00.500000
+2017-01-01 00:00:00.500000+00:00
+Time 2017-01-01 00:00:00.500000 is within a leap second but `datetime` does not support leap seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` method with value of 'raise', 'warn', or 'silent' to control how leap seconds are handled.
+leap_second_strict must be 'raise', 'warn', or 'silent', not 'quiet'
+Time 2017-01-01 00:00:00 is within a leap second but `datetime` does not support leap seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` method with value of 'raise', 'warn', or 'silent' to control how leap seconds are handled.
+scale is tt, must be 'utc' when timezone is supplied.
+year -1975 is out of range

@@ -1,5 +1,6 @@
-"""`CCDData.read` reads an image whose world coordinate system is not built yet, a TPV one and a
-TAN one with SCAMP's distortion: `wcs` is None, and the cards stay in `meta`."""
+"""`CCDData.read` reads an image whose world coordinate system is not built, a TPV one and a TAN
+one with SCAMP's distortion, both without `PVi_1`: `wcs` is None, and the cards stay in `meta`. With
+those two cards `wcs` is there, and its cards leave `meta`."""
 
 import fits
 
@@ -13,11 +14,16 @@ def shown(code: str) -> Raises[None, OSError | ValueError | KeyError]:
     meta["CTYPE2"] = f"DEC--{code}"
     meta["PV1_5"] = 0.01
     image: Array[f64, 2] = Array.ones((2, 3))
-    CCDData(image, meta=meta, unit="adu").write(f"{code}.fits", overwrite=True)
+    CCDData(image.copy(), meta=meta.copy(), unit="adu").write(f"{code}.fits", overwrite=True)
     read = CCDData.read(f"{code}.fits")
     kept: str = read.meta["CTYPE1"]
     term: float = read.meta["PV1_5"]
     print(kept, term, read.data.sum(), read.wcs is None)
+    meta["PV1_1"] = 1.0
+    meta["PV2_1"] = 1.0
+    CCDData(image, meta=meta, unit="adu").write(f"{code}.fits", overwrite=True)
+    built = CCDData.read(f"{code}.fits")
+    print(built.wcs is None, "CTYPE1" in built.meta, "PV1_5" in built.meta)
 
 
 def main() -> Raises[None, OSError | ValueError | KeyError]:

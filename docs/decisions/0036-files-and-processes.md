@@ -395,3 +395,47 @@ None of the three built, so each such program stopped at its first lines (roadma
 - `path.mkdir(parents=False, exist_ok=False)` is Python's without `mode`.
 - `sorted` and `sort` order a list of paths part by part, as Python orders two paths. `<` between
   two paths is not built.
+- `path.with_name(name)`, `path.with_stem(stem)` and `path.with_suffix(suffix)` give what Python's
+  give, and their `ValueError`s are values a caller handles, as every error is (roadmap 1.7.128).
+
+## Amendment, 2026-12-24: `newline=""`, and a library value that writes to a file
+
+Rows of a CSV file are written through `csv.writer` (roadmap 1.7.110), and Python programs open the
+file for it with `newline=""`.
+
+- **`open(path, newline="")`** is taken, and `newline=None`, which is the same as leaving it out.
+  Reading with `""` leaves every line end as it is, where a line still ends at `\n`, `\r` or `\r\n`,
+  as in Python. Writing does not change, since `\n` is written as it is anyway. Any other value is
+  a compile error.
+- **A `csv.writer` holds a second handle on the program's file.** A struct cannot hold a borrowed
+  file, and taking the file from the program would end its `with`. So the runtime gives the
+  library, and nobody else, a handle that writes into the open file's buffer. It does not keep the
+  file open: the program closes the file as before, and a write after that raises `OSError` with
+  the words of Python's `ValueError`, "I/O operation on closed file". The runtime finds the file by
+  a number given when it was opened, so a later file at the same address is never written to.
+  Python shares the file object instead, which keeps it open for as long as the writer lives.
+
+A program that uses neither compiles as before.
+
+## Amendment, 2026-12-24: names everyday scripts use
+
+Python's names, built from what this record already decides (roadmap 1.7.132):
+
+- `Path.rename`, `replace`, `unlink`, `touch`, `rglob`, `joinpath`, `relative_to`, `is_absolute`,
+  `read_bytes` and `write_bytes`. Bytes are an `Array[u8, 1]`, as everywhere there is no `bytes`.
+- **`os.walk` gives a list**, sorted, and reads the whole tree first, for the reasons `glob` does. A
+  folder it cannot read counts as empty, as in Python; a name that is not UTF-8 raises.
+- **A program that must succeed** is run with `subprocess.check_output` or `check_call`, or its result
+  asked with `check_returncode`. Each raises `CalledProcessError`, an error of its own beside
+  `OSError`, so the type says which can happen. `check=True` stays an error that names them: it would
+  change the type of `subprocess.run` by the value of an argument.
+
+## Amendment, 2026-12-24: `sys.exit` ends its path, and takes a message
+
+- A statement that is a call of `sys.exit` ends its path as `return` does, since the program is
+  over there (part 5). A branch, a handler or a function that ends in it needs no value after it,
+  and what the other paths know holds after it: `if value is None: sys.exit(1)` leaves a value that
+  is not `None`. This only accepts more programs; type checkers for Python read `sys.exit`, which
+  returns `NoReturn`, the same way.
+- `sys.exit(message)` with a `str` writes the message to standard error as a line and ends with
+  status 1, as Python's does. Everyday scripts end this way, and the status was the only type taken.

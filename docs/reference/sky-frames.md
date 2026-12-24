@@ -5,7 +5,11 @@ with `transform_to` by object or by name, a property of the same name, and the s
 many positions: four fixed frames here, six frames centred on the Sun or the Earth
 [below](#frames-centred-on-the-sun-or-the-earth), and
 [Galactocentric](#the-galactocentric-frame). Roadmap 4.2.18.15 adds three
-[at rest among the stars](#at-rest-among-the-stars).
+[at rest among the stars](#at-rest-among-the-stars). `print` writes a frame as AstroPy does,
+`<FK4 Frame (equinox=B1975.000, obstime=B1975.000)>` ([the text](printing-sky-values.md)), and
+`frame.equinox` and `frame.obstime` are its equinox and its time, each a `Time`, with AstroPy's
+default for one not given: `HCRS().obstime` is J2000. The `location` of an `AltAz`, `HADec` or
+`TETE` frame is an `EarthLocation`.
 
 - **`FK4(equinox="B1950", obstime=None)`**, the fourth Fundamental Katalog, whose positions
   carry the E-terms of aberration, the part of the annual aberration the Earth's elliptical
@@ -77,10 +81,14 @@ carries one, as AstroPy's `SkyCoord` merges them:
   are the same turned onto the ecliptic of the equinox, with `lon` and `lat`, the true one with
   nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`, or the
   [JPL file](jpl-ephemeris.md) the settings file names.
+- **`HeliocentricEclipticIAU76(obstime=None)`**, the ecliptic of J2000 seen from the Sun, by the
+  obliquity of the IAU 1976 system, the axes in which JPL Horizons and the Minor Planet Center
+  give orbits. It has no equinox to choose.
 - **`GeocentricMeanEcliptic`** and **`GeocentricTrueEcliptic`**`(equinox, obstime)`, the GCRS at
   `obstime`, seen from the Earth's centre, turned onto the ecliptic, with `lon` and `lat`.
 - **`PrecessedGeocentric(equinox, obstime)`**, the GCRS turned onto the mean equator of the
-  equinox, with `ra` and `dec`.
+  equinox, with `ra` and `dec`. A position [`get_body`](sky-bodies.md) found from a place keeps
+  that observer, as it does into GCRS.
 
 ```python
 from astrobaryon import units as u
@@ -191,6 +199,7 @@ Sun are at rest on average. AstroPy has a frame for each value of the Sun's velo
   declination 30° of 1900 (Gordon 1975).
 - **`LSRD()`**, the dynamical one: (9, 12, 7) km/s along the Galactic axes (Delhaye 1965).
 - **`LSR()`**, the value of Schönrich et al. (2010): (11.1, 12.24, 7.25) km/s.
+- **`GalacticLSR()`**, the same value with Galactic axes, so its angles are `l` and `b`.
 
 ```python
 from astrobaryon import units as u
@@ -211,14 +220,14 @@ def main() -> Raises[None, ValueError]:
 8886.644339 5389.735226
 ```
 
-Their axes and origin are those of ICRS, so a position keeps its right ascension and declination
-and only its velocity changes. `star.lsrk`, `star.lsrd` and `star.lsr` are the same three, as
-properties. That takes all of a velocity: a proper motion, a radial velocity and
-the distance that makes the first a speed. Give zeros for a motion you leave out on purpose,
-`pm_ra_cosdec=0 * u.mas / u.yr`. A direction, or a proper motion or a radial velocity alone, stops
-the program, where AstroPy raises `TypeError`. AstroPy's `LSR(v_bary=...)`, another velocity of the
-Sun, and `GalacticLSR` are not built. A position with a distance and no velocity goes in and comes
-out as it is.
+The axes and origin of the first three are those of ICRS, and `GalacticLSR`'s are those of
+`Galactic`, so a position keeps its angles and only its velocity changes. `star.lsrk`, `star.lsrd`,
+`star.lsr` and `star.galacticlsr` are the same four, as properties. That takes all of a velocity: a
+proper motion, a radial velocity and the distance that makes the first a speed. Give zeros for a
+motion you leave out on purpose, `pm_ra_cosdec=0 * u.mas / u.yr`. A direction, or a proper motion or
+a radial velocity alone, stops the program, where AstroPy raises `TypeError`. AstroPy's
+`LSR(v_bary=...)`, another velocity of the Sun, is not built. A position with a distance and no
+velocity goes in and comes out as it is.
 
 ## Validation
 
@@ -266,7 +275,8 @@ here a turn leaves it as it was given.
 - Velocities carried into the frames centred on the Sun or the Earth.
 - These six frames at many times at once, as `GCRS` can be: positions that carry different
   times of observation stop the program on the way into one.
-- `obsgeoloc` and `obsgeovel` of `PrecessedGeocentric`, which stay at the Earth's centre.
+- `obsgeoloc=` and `obsgeovel=` of `PrecessedGeocentric`, whose observer is the Earth's centre or
+  that of a position from `get_body`.
 - From ITRS into FK4 given another `obstime`, AstroPy steps through the CIRS at that time, which
   needs the Earth orientation table; here the step goes through the CIRS at the ITRS time, so
   the result can differ from AstroPy's in its last bits, about 10⁻¹³ degrees.
@@ -275,4 +285,4 @@ here a turn leaves it as it was given.
 - A coordinate made in Galactocentric by name, which stops the program; give `SkyCoord` x, y and z
   and `frame=Galactocentric()` instead.
 - AstroPy's `galactocentric_frame_defaults`, which switches to the `"pre-v4.0"` parameter set.
-- AstroPy's other frames: `GalacticLSR` and the rest.
+- AstroPy's `CustomBarycentricEcliptic`, an ecliptic of an obliquity you give.

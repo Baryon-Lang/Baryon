@@ -43,7 +43,8 @@ impl<'db> Body<'db> {
     /// such a call on a frame; the unknown type after a mistake in the keys is reported.
     pub(super) fn grouping_iteration(&mut self, iterator: NodeId) -> Option<Type<'db>> {
         let receiver = self.groupby_receiver(iterator)?;
-        let base = self.expression(receiver, None);
+        // `itertools.groupby(...)` is a function of a module.
+        let base = self.before_dot(receiver, None);
         if !matches!(base.kind(self.db), TypeKind::DataFrame { .. }) {
             return None;
         }

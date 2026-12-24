@@ -22,9 +22,9 @@ from astrobaryon_frames import (
     mean_ecliptic_to_icrs, precession_matrix, rotate, wrap_longitude,
 )
 from coordinates_frames import (
-    ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME, ICRS_FRAME,
-    SUPERGALACTIC_FRAME, TRUE_ECLIPTIC_FRAME, default_equinox, frame_has_equinox, is_fk4,
-    is_rest,
+    ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME, GALACTIC_LSR_FRAME,
+    ICRS_FRAME, SUPERGALACTIC_FRAME, TRUE_ECLIPTIC_FRAME, default_equinox, frame_has_equinox,
+    is_fk4, is_rest,
 )
 from coordinates_frames_lsr import solar_velocity
 from coordinates_frames_more import (
@@ -66,8 +66,8 @@ class Node(Struct, Copy):
     `obstime`, both two-part Julian dates; the `obstime` matters only to FK4NoETerms."""
 
     code: int  # the frame
-    equinox1: f64
-    equinox2: f64
+    _equinox1: f64
+    _equinox2: f64
     obstime1: f64
     obstime2: f64
 
@@ -88,7 +88,7 @@ def _parent(code: int) -> int:
         return FK5_FRAME
     if code == FK4_FRAME:
         return FK4_NO_E_FRAME
-    if code == SUPERGALACTIC_FRAME:
+    if code == SUPERGALACTIC_FRAME or code == GALACTIC_LSR_FRAME:
         return GALACTIC_FRAME
     if code == ICRS_FRAME:
         return -1
@@ -164,14 +164,14 @@ def path_nodes(
         out.append(Node(code, here[0], here[1], seen[0], seen[1]))
     out[0] = Node(ends.source, ends.source1, ends.source2, source_obstime[0], source_obstime[1])
     last = len(out) - 1
-    out[last].equinox1 = ends.target1
-    out[last].equinox2 = ends.target2
+    out[last]._equinox1 = ends.target1
+    out[last]._equinox2 = ends.target2
     return out
 
 
 def _same(a: Node, b: Node) -> bool:
     """Whether two frames on a path share their equinox, as AstroPy compares `Time`s."""
-    return a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
+    return a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
 
 
 def edge_steps(a: Node, b: Node) -> list[FrameStep]:
@@ -183,46 +183,47 @@ def edge_steps(a: Node, b: Node) -> list[FrameStep]:
         return [FrameStep(BOOST, Mat3.zeros(), -solar_velocity(a.code))]
     if a.code == ICRS_FRAME:
         if b.code == FK5_FRAME:
-            return [_rotation(icrs_to_fk5(b.equinox1, b.equinox2))]
+            return [_rotation(icrs_to_fk5(b._equinox1, b._equinox2))]
         if b.code == ECLIPTIC_FRAME:
-            return [_rotation(icrs_to_mean_ecliptic(b.equinox1, b.equinox2))]
-        return [_rotation(icrs_to_true_ecliptic(b.equinox1, b.equinox2))]
+            return [_rotation(icrs_to_mean_ecliptic(b._equinox1, b._equinox2))]
+        return [_rotation(icrs_to_true_ecliptic(b._equinox1, b._equinox2))]
     if b.code == ICRS_FRAME:
         if a.code == FK5_FRAME:
-            return [_rotation(fk5_to_icrs(a.equinox1, a.equinox2))]
+            return [_rotation(fk5_to_icrs(a._equinox1, a._equinox2))]
         if a.code == ECLIPTIC_FRAME:
-            return [_rotation(mean_ecliptic_to_icrs(a.equinox1, a.equinox2))]
-        return [_rotation(tr(icrs_to_true_ecliptic(a.equinox1, a.equinox2)))]
+            return [_rotation(mean_ecliptic_to_icrs(a._equinox1, a._equinox2))]
+        return [_rotation(tr(icrs_to_true_ecliptic(a._equinox1, a._equinox2)))]
     if a.code == FK5_FRAME and b.code == GALACTIC_FRAME:
-        return [_rotation(fk5_to_galactic(a.equinox1, a.equinox2))]
+        return [_rotation(fk5_to_galactic(a._equinox1, a._equinox2))]
     if a.code == GALACTIC_FRAME and b.code == FK5_FRAME:
-        return [_rotation(galactic_to_fk5(b.equinox1, b.equinox2))]
+        return [_rotation(galactic_to_fk5(b._equinox1, b._equinox2))]
     if a.code == FK5_FRAME:
         return [_rotation(fk5_to_fk4_no_e(
-            a.equinox1, a.equinox2, b.equinox1, b.equinox2, b.obstime1, b.obstime2,
+            a._equinox1, a._equinox2, b._equinox1, b._equinox2, b.obstime1, b.obstime2,
         ))]
     if a.code == FK4_NO_E_FRAME and b.code == FK5_FRAME:
         return [_rotation(fk4_no_e_to_fk5(
-            a.equinox1, a.equinox2, a.obstime1, a.obstime2, b.equinox1, b.equinox2,
+            a._equinox1, a._equinox2, a.obstime1, a.obstime2, b._equinox1, b._equinox2,
         ))]
     if a.code == FK4_NO_E_FRAME and b.code == GALACTIC_FRAME:
-        return [_rotation(fk4_no_e_to_galactic(a.equinox1, a.equinox2))]
+        return [_rotation(fk4_no_e_to_galactic(a._equinox1, a._equinox2))]
     if a.code == GALACTIC_FRAME and b.code == FK4_NO_E_FRAME:
-        return [_rotation(tr(fk4_no_e_to_galactic(b.equinox1, b.equinox2)))]
+        return [_rotation(tr(fk4_no_e_to_galactic(b._equinox1, b._equinox2)))]
     if a.code == GALACTIC_FRAME:
         return [_rotation(galactic_to_supergalactic())]
     if a.code == SUPERGALACTIC_FRAME:
         return [_rotation(tr(galactic_to_supergalactic()))]
     if a.code == FK4_FRAME:
-        out = [_e_terms_step(REMOVE_E_TERMS, a.equinox1, a.equinox2)]
+        out = [_e_terms_step(REMOVE_E_TERMS, a._equinox1, a._equinox2)]
         if not _same(a, b):
-            out.append(_rotation(fk4_precession(a.equinox1, a.equinox2, b.equinox1, b.equinox2)))
+            turn = fk4_precession(a._equinox1, a._equinox2, b._equinox1, b._equinox2)
+            out.append(_rotation(turn))
         return out
     out: list[FrameStep] = []
     if not _same(a, b):
-        turn = fk4_precession(a.equinox1, a.equinox2, b.equinox1, b.equinox2)
+        turn = fk4_precession(a._equinox1, a._equinox2, b._equinox1, b._equinox2)
         out.append(FrameStep(PRECESS, turn, Vec3.zeros()))
-    out.append(_e_terms_step(ADD_E_TERMS, b.equinox1, b.equinox2))
+    out.append(_e_terms_step(ADD_E_TERMS, b._equinox1, b._equinox2))
     return out
 
 

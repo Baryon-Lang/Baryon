@@ -20,11 +20,11 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
-from astrobaryon_frames_dated import Site
-from coordinates_dated import DatedFrame, altaz_frame
+from coordinates_dated import DatedFrame, altaz_frame, earth_location
 from coordinates_dated_rows import Rows, first_time, table_rows
 from coordinates_earth import EarthLocation
 from coordinates_frames import HADEC_FRAME
+from coordinates_frames_shown import air_text, frame_alone, place_text
 
 
 @default_types(f64)
@@ -37,9 +37,8 @@ class HADec[V](Struct, Copy):
     coordinate came through, as AstroPy's `transform_to` merges them."""
 
     obstime: Time[V]  # the time of observation, or one per position
-    rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
-    location: Site  # the observer's place, geocentric and geodetic
-    frame: DatedFrame  # what a transform needs, made once, the air included; the first time's
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once, the air included; the first time's
 
     def __init__(
         self: HADec[f64],
@@ -62,11 +61,10 @@ class HADec[V](Struct, Copy):
         `ValueError` when the table named in the settings file cannot be read, and
         `ValueError` for a place ERFA cannot read back.
         """
-        self.frame = altaz_frame(obstime, location, earth_orientation_table(), pressure,
+        self._frame = altaz_frame(obstime, location, earth_orientation_table(), pressure,
                                  temperature, relative_humidity, obswl, HADEC_FRAME)
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.location = self.frame.place
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
 
     def __init__(
         self: HADec[f64],
@@ -83,11 +81,10 @@ class HADec[V](Struct, Copy):
         `HADec(obstime=t, location=site, table=table)`, as `Time.to_scale` takes one (card
         168). Raises `IERSRangeError` for a time outside `table` and `ValueError` for a place
         ERFA cannot read back."""
-        self.frame = altaz_frame(obstime, location, table, pressure, temperature,
+        self._frame = altaz_frame(obstime, location, table, pressure, temperature,
                                  relative_humidity, obswl, HADEC_FRAME)
         self.obstime = obstime
-        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
-        self.location = self.frame.place
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
 
     def __init__(
         self: HADec[Array[f64, 1]],
@@ -103,11 +100,10 @@ class HADec[V](Struct, Copy):
         `SkyCoord` holding as many: `HADec(obstime=times, location=site, table=table)`, with
         UT1 − UTC and polar motion from `table`, read once here for every time. Raises as one
         time's does, and `ValueError` for no times."""
-        self.frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
+        self._frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
                                  relative_humidity, obswl, HADEC_FRAME)
-        self.rows = table_rows(obstime, table)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
-        self.location = self.frame.place
 
     def __init__(
         self: HADec[Array[f64, 1]],
@@ -121,33 +117,43 @@ class HADec[V](Struct, Copy):
         """The frame at each of `obstime`'s times, reading the default Earth orientation table
         once."""
         table = earth_orientation_table()
-        self.frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
+        self._frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
                                  relative_humidity, obswl, HADEC_FRAME)
-        self.rows = table_rows(obstime, table)
+        self._rows = table_rows(obstime, table)
         self.obstime = obstime.copy()
-        self.location = self.frame.place
+
+    @property
+    def location(self) -> EarthLocation:
+        """The observer's place, AstroPy's `location`."""
+        return earth_location(self._frame.place)
 
     @property
     def pressure(self) -> Quantity[u.hPa]:
         """The air's pressure, AstroPy's `pressure`."""
-        return self.frame.air.pressure * u.hPa
+        return self._frame.air.pressure * u.hPa
 
     @property
     def temperature(self) -> Quantity[u.deg_C]:
         """The air's temperature, AstroPy's `temperature`."""
-        return self.frame.air.temperature * u.deg_C
+        return self._frame.air.temperature * u.deg_C
 
     @property
     def relative_humidity(self) -> f64:
         """The air's relative humidity, from 0 to 1."""
-        return self.frame.air.humidity
+        return self._frame.air.humidity
 
     @property
     def obswl(self) -> Quantity[u.micron]:
         """The wavelength of the light, AstroPy's `obswl`."""
-        return self.frame.air.wavelength * u.micron
+        return self._frame.air.wavelength * u.micron
 
     @property
     def name(self) -> str:
         """AstroPy's name of the frame, `"hadec"`."""
         return "hadec"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("HADec", [
+            f"obstime={self.obstime}", place_text(self._frame.place), air_text(self._frame.air),
+        ])

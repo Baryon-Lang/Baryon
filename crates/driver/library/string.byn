@@ -1,0 +1,33 @@
+"""The `string` module: Python's named sets of ASCII characters, and `capwords`.
+
+`letter in string.ascii_letters` tests one character, and a loop over `string.ascii_lowercase` goes
+through the alphabet. Tests that know every script, such as `text.isalpha()`, are methods of `str`.
+A template's job, `Template("Dear $name").substitute(name=name)`, is an f-string's:
+`f"Dear {name}"`.
+"""
+
+ascii_lowercase: Final[str] = "abcdefghijklmnopqrstuvwxyz"
+ascii_uppercase: Final[str] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+ascii_letters: Final[str] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+digits: Final[str] = "0123456789"
+hexdigits: Final[str] = "0123456789abcdefABCDEF"
+octdigits: Final[str] = "01234567"
+# Every ASCII mark that is not a letter, a digit or a space.
+punctuation: Final[str] = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+whitespace: Final[str] = " \t\n\r\x0b\x0c"
+# The digits, letters, marks and spaces, in that order.
+printable: Final[str] = (
+    "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ \t\n\r\x0b\x0c"
+)
+
+
+def capwords(s: str) -> str:
+    """`s` with the first letter of each word a capital and the rest small, one space between words
+    and none at the ends: `"the  END"` gives `"The End"`."""
+    return " ".join([word.capitalize() for word in s.split()])
+
+
+def capwords(s: str, sep: str) -> str:
+    """`s` with the first letter of each part between two `sep`s a capital and the rest small."""
+    return sep.join([word.capitalize() for word in s.split(sep)])

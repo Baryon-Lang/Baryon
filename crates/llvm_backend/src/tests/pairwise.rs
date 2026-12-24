@@ -144,8 +144,7 @@ fn sums_along_an_axis_are_left_to_array_expansion() {
             .define("along", &body, &[])
             .map_err(|error| error.to_string()),
         Err(
-            "the LLVM backend does not compile a sum along an axis left by array expansion yet"
-                .to_owned()
+            "the compiler cannot handle a sum along an axis left by array expansion yet".to_owned()
         )
     );
 }
@@ -180,7 +179,7 @@ fn extremes_of_an_expression_are_left_to_array_expansion() {
                 .define("extreme", &body, &[])
                 .map_err(|error| error.to_string()),
             Err(
-                "the LLVM backend does not compile a smallest or largest element left by array \
+                "the compiler cannot handle a smallest or largest element left by array \
                  expansion yet"
                     .to_owned()
             )
