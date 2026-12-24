@@ -71,6 +71,12 @@ class CubicSpline(Struct):
         constant on each interval, and a fourth or higher is 0."""
         return self.poly(x, nu, extrapolate)
 
+    def __call__(
+        self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as `PPoly.__call__` on an array."""
+        return self.poly(x, nu, extrapolate)
+
 
 def check_points(x: Array[f64, 1], y: Array[f64, 1]):
     """SciPy's `prepare_input` checks for one-dimensional `x` and `y`: panics with its message

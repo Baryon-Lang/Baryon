@@ -106,32 +106,32 @@ const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(BSpline(Array([0.0, 1.0]), Array([1.0]), -1)(0.5))",
         "panic: assertion failed: Spline order cannot be negative.\n  \
-         --> <std>/interpolate_bspline.byn:56:9\n",
+         --> <std>/interpolate_bspline.byn:57:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
         "panic: assertion failed: Need at least 4 knots for degree 1\n  \
-         --> <std>/interpolate_bspline.byn:59:9\n",
+         --> <std>/interpolate_bspline.byn:60:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 0.5, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
         "panic: assertion failed: Knots must be in a non-decreasing order.\n  \
-         --> <std>/interpolate_bspline.byn:62:13\n",
+         --> <std>/interpolate_bspline.byn:63:13\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0]), 1)(0.5))",
         "panic: assertion failed: Knots, coefficients and degree are inconsistent.\n  \
-         --> <std>/interpolate_bspline.byn:66:9\n",
+         --> <std>/interpolate_bspline.byn:67:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1)(0.5, -1))",
         "panic: assertion failed: Cannot do derivative order nu= -1\n  \
-         --> <std>/interpolate_bspline.byn:82:9\n",
+         --> <std>/interpolate_bspline.byn:83:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1).derivative(2)(0.5))",
         "panic: assertion failed: Order of derivative (n = 2) must be <= order of spline (k = 1)\n  \
-         --> <std>/interpolate_bspline.byn:181:5\n",
+         --> <std>/interpolate_bspline.byn:220:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), bc_type=\"cubic\")(0.5))",

@@ -32,6 +32,22 @@ def eval_spline(
     return evaluate_spline(raw_knots, y, order, x_new, 0, True)
 
 
+def eval_spline_many(
+    spl: BSpline | None,
+    raw_knots: Array[f64, 1],
+    y: Array[f64, 1],
+    order: int,
+    x_new: Array[f64, 1],
+) -> Array[f64, 1]:
+    """`eval_spline` at each point of `x_new`."""
+    if spl is not None:
+        return spl(x_new)
+    values: Array[f64, 1] = Array.zeros(len(x_new))
+    for i in range(len(x_new)):
+        values[i] = evaluate_spline(raw_knots, y, order, x_new[i], 0, True)
+    return values
+
+
 def build_interp1d(
     x: Array[f64, 1],
     y: Array[f64, 1],
