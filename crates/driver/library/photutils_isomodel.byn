@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `build_ellipse_model` (roadmap 4.7.13), as Photutils 3.1.1's
+"""Photutils-Baryon's `build_ellipse_model` (roadmap 4.7.13), as Photutils 3.2.0's
 `isophote/model.py` and its kernel `_ellipse_model.pyx`: a model image of a galaxy drawn from
 its fitted isophotes. Internal to the standard library: `photutils.isophote` re-exports it.
 
@@ -6,7 +6,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, cos, isnan, pi, sin, sqrt
+from math import ceil, cos, floor, isfinite, isnan, pi, sin, sqrt
 
 from interpolate import LSQUnivariateSpline
 from photutils_isolist import IsophoteList
@@ -22,13 +22,16 @@ def build_ellipse_model(
     semimajor axis, as Photutils' `build_ellipse_model`: the intensity, ellipticity, position
     angle and centre, smoothed by least-squares cubic splines with knots at the semimajor axes
     of all but the first and last two isophotes, are drawn every `sma_interval` pixels of
-    semimajor axis, each ellipse spread bilinearly over the pixels it crosses and averaged by
-    weight. `high_harmonics` adds the third and fourth harmonic deviations. Pixels no ellipse
-    reaches are `fill`.
+    semimajor axis and at the last isophote's, each ellipse spread bilinearly over the pixels it
+    crosses and averaged by weight. The angles are followed through half turns, so a galaxy near
+    0 or 180 degrees does not swing round between isophotes. `high_harmonics` adds the third and
+    fourth harmonic deviations, 0 where there are none. The central pixel takes the central
+    isophote's intensity. Pixels no ellipse reaches are `fill`. Isophotes whose intensity is not
+    finite are left out.
 
-    `ValueError` for an empty list, a negative number of rows or columns, or an `sma_interval` of
-    0, NaN or too small to count the ellipses. Panics with SciPy's message where the isophotes are
-    too few or too close for the splines, where SciPy raises `ValueError`. Costs about the pixels
+    `ValueError` for fewer than 4 isophotes, semimajor axes that do not increase, a negative
+    number of rows or columns, an `sma_interval` that is not above 0 or is too small to count the
+    ellipses, or `high_harmonics` with a gradient that is not finite. Costs about the pixels
     inside the largest ellipse times its semimajor axis over `sma_interval`, over `0.75 * pi`.
 
     ```
@@ -36,31 +39,50 @@ def build_ellipse_model(
     residual = image - model
     ```
     """
-    count = len(isolist.isophotes)
-    if count == 0:
-        raise ValueError("isolist must not be empty")
     if shape[0] < 0 or shape[1] < 0:
         raise ValueError(f"shape must not be negative, got ({shape[0]}, {shape[1]})")
-    sma = isolist.sma
-    smas = _arange(sma[0], sma[count - 1], sma_interval)
-    nodes: Array[f64, 1] = Array.zeros(count - 4 if count > 4 else 0)
-    for k in range(nodes.shape[0]):
-        nodes[k] = sma[k + 2]
-    intens = _smoothed(sma, isolist.intens, nodes, smas)
-    eps = _smoothed(sma, isolist.eps, nodes, smas)
-    pa = _smoothed(sma, isolist.pa, nodes, smas)
-    x0 = _smoothed(sma, isolist.x0, nodes, smas)
-    y0 = _smoothed(sma, isolist.y0, nodes, smas)
-    grad = _smoothed(sma, isolist.grad, nodes, smas)
+    if not (sma_interval > 0.0 and isfinite(sma_interval)):
+        raise ValueError(f"sma_interval must be finite and above 0, got {sma_interval}")
+    if len(isolist.isophotes) == 0:
+        raise ValueError("isolist must not be empty")
+    kept = _drawable(isolist)
+    count = len(kept)
+    if count < 4:
+        raise ValueError("isolist must contain at least 4 isophotes with a finite intensity")
+    sma = _taken(isolist.sma, kept)
+    for k in range(1, count):
+        if not sma[k] > sma[k - 1]:
+            raise ValueError(
+                "The isophotes in isolist must be sorted by strictly increasing semimajor axis "
+                + "length"
+            )
+    smas = _spaced(sma[0], sma[count - 1], sma_interval)
+    nodes: Array[f64, 1] = sma[2:count - 2].copy()
+    intens = _smoothed(sma, _taken(isolist.intens, kept), nodes, smas)
+    eps = _smoothed(sma, _taken(isolist.eps, kept), nodes, smas)
+    angles = _taken(isolist.pa, kept)
+    turned = _unwrapped(angles)
+    pa = _smoothed(sma, turned, nodes, smas)
+    x0 = _smoothed(sma, _taken(isolist.x0, kept), nodes, smas)
+    y0 = _smoothed(sma, _taken(isolist.y0, kept), nodes, smas)
     size = smas.shape[0]
     harmonics: Array[f64, 2] = Array.zeros((4, size))
     if high_harmonics:
-        a3 = _smoothed(sma, isolist.a3, nodes, smas)
-        b3 = _smoothed(sma, isolist.b3, nodes, smas)
-        a4 = _smoothed(sma, isolist.a4, nodes, smas)
-        b4 = _smoothed(sma, isolist.b4, nodes, smas)
+        gradients = _taken(isolist.grad, kept)
+        signs: Array[f64, 1] = Array.zeros(count) + 1.0
+        for k in range(count):
+            if not isfinite(gradients[k]):
+                raise ValueError("high_harmonics needs isophotes with a finite grad")
+            # Half a turn on, the third harmonic's crests are its troughs.
+            if int(abs(turned[k] - angles[k]) / pi + 0.5) % 2 == 1:
+                signs[k] = -1.0
+        grad = _smoothed(sma, gradients, nodes, smas)
+        a3 = _smoothed(sma, _present(isolist.a3, kept) * signs, nodes, smas)
+        b3 = _smoothed(sma, _present(isolist.b3, kept) * signs, nodes, smas)
+        a4 = _smoothed(sma, _present(isolist.a4, kept), nodes, smas)
+        b4 = _smoothed(sma, _present(isolist.b4, kept), nodes, smas)
         for k in range(size):
-            grad_sma = -grad[k] * smas[k]
+            grad_sma = abs(grad[k]) * smas[k]
             harmonics[0, k] = a3[k] * grad_sma
             harmonics[1, k] = b3[k] * grad_sma
             harmonics[2, k] = a4[k] * grad_sma
@@ -80,38 +102,72 @@ def build_ellipse_model(
     for j in range(rows):
         for i in range(columns):
             if weight[j, i] <= 0.0:
-                weight[j, i] = 1.0
-            result[j, i] = result[j, i] / weight[j, i]
-            if result[j, i] == 0.0:
                 result[j, i] = fill
+            else:
+                result[j, i] = result[j, i] / weight[j, i]
+    if sma[0] == 0.0:
+        centre = isolist.isophotes[kept[0]].state.geometry.x0 + 0.5
+        middle = isolist.isophotes[kept[0]].state.geometry.y0 + 0.5
+        if centre >= 0.0 and centre < f64(columns) and middle >= 0.0 and middle < f64(rows):
+            result[int(middle), int(centre)] = isolist.isophotes[kept[0]].intens
     return result
 
 
-def _arange(start: f64, stop: f64, step: f64) -> Raises[Array[f64, 1], ValueError]:
-    """NumPy's `arange(start, stop, step)` of floats: `ceil((stop - start) / step)` values, the
-    `i`-th `start + i * delta` with `delta` the difference of the first two, as NumPy fills
-    them. `ValueError` for a step of 0, where Python raises `ZeroDivisionError`, and with
-    NumPy's messages for a step of NaN and for more values than an array holds."""
-    length = 0
-    if step == 0.0:
-        raise ValueError("sma_interval must not be 0")
+def _drawable(isolist: IsophoteList) -> list[int]:
+    """Which isophotes have a finite intensity."""
+    kept: list[int] = []
+    for k in range(len(isolist.isophotes)):
+        if isfinite(isolist.isophotes[k].intens):
+            kept.append(k)
+    return kept
+
+
+def _taken(values: Array[f64, 1], kept: list[int]) -> Array[f64, 1]:
+    """The values at `kept`."""
+    out: Array[f64, 1] = Array.zeros(len(kept))
+    for k in range(len(kept)):
+        out[k] = values[kept[k]]
+    return out
+
+
+def _present(values: Array[f64, 1], kept: list[int]) -> Array[f64, 1]:
+    """The values at `kept`, 0 for NaN."""
+    out = _taken(values, kept)
+    for k in range(len(kept)):
+        if isnan(out[k]):
+            out[k] = 0.0
+    return out
+
+
+def _unwrapped(angles: Array[f64, 1]) -> Array[f64, 1]:
+    """The angles with half turns added so that none is more than a quarter turn from the one
+    before, as `numpy.unwrap` with a period of pi: an ellipse is the same half a turn on."""
+    out = angles.copy()
+    added = 0.0
+    for k in range(1, angles.shape[0]):
+        step = angles[k] - angles[k - 1]
+        nearest = (step + pi / 2.0) % pi - pi / 2.0
+        if nearest == -pi / 2.0 and step > 0.0:
+            nearest = pi / 2.0
+        if abs(step) >= pi / 2.0:
+            added += nearest - step
+        out[k] = angles[k] + added
+    return out
+
+
+def _spaced(start: f64, stop: f64, step: f64) -> Raises[Array[f64, 1], ValueError]:
+    """The semimajor axes drawn: NumPy's `arange(start, stop, step)`, whose `i`-th value is
+    `start + i * delta` with `delta` the difference of the first two, then `stop`. `ValueError`
+    with NumPy's message for more values than an array holds."""
     span = (stop - start) / step
-    if isnan(span):
-        raise ValueError("arange: cannot compute length")
     if span >= _MOST:
         raise ValueError("Maximum allowed size exceeded")
-    if span > 0.0:
-        length = ceil(span)
-    out: Array[f64, 1] = Array.zeros(length)
-    if length == 0:
-        return out
-    out[0] = start
-    if length == 1:
-        return out
-    out[1] = start + step
-    delta = out[1] - start
-    for i in range(2, length):
+    length = ceil(span)
+    out: Array[f64, 1] = Array.zeros(length + 1)
+    delta = start + step - start
+    for i in range(length):
         out[i] = start + f64(i) * delta
+    out[length] = stop
     return out
 
 
@@ -142,13 +198,9 @@ def _draw(
     while phi <= 2.0 * pi:
         x = r * cos(phi + pa) + x0
         y = r * sin(phi + pa) + y0
-        i = int(x)
-        if x < 0.0:
-            i -= 1
-        j = int(y)
-        if y < 0.0:
-            j -= 1
-        if -1 <= i and i <= i_max and -1 <= j and j <= j_max:
+        if x > -1.0 and x < f64(columns) and y > -1.0 and y < f64(rows):
+            i = floor(x)
+            j = floor(y)
             fx = x - f64(i)
             fy = y - f64(j)
             intens = intens0
@@ -170,8 +222,6 @@ def _draw(
                 if i + 1 <= i_max:
                     _add(result, weight, j + 1, i + 1, intens, fy * fx)
         phi = phi + 0.75 / r
-        if phi < 0.0:
-            phi = 0.0
         across = q * cos(phi)
         along = sin(phi)
         r = sma * q / sqrt(across * across + along * along)

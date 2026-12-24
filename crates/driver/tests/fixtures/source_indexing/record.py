@@ -2,7 +2,7 @@
 `SourceCatalog`, `ApertureStats`, `IsophoteList`, `EPSFStars` and `SegmentationImage` (roadmap
 4.7.20).
 
-Run with Python 3.13, NumPy 2, AstroPy 8.0.3 and Photutils 3.1.1: `python record.py >
+Run with Python 3.13, NumPy 2, AstroPy 8.0.3 and Photutils 3.2.0: `python record.py >
 indexing.txt`, with the variables that `../rounded/README.md` sets.
 """
 
