@@ -17,6 +17,7 @@ a place among the ten that fill it and the two sides may take different ones.
 import argparse
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,7 @@ CASES = {
     "catalog": 1e-9,
     "catalog_all": 1e-9,
     "apertures": 1e-9,
+    "rectangles": 1e-9,
     "psf_alone": 1e-9,
     "psf_groups": 1e-6,
 }
@@ -82,7 +84,11 @@ def main():
     cores = os.cpu_count()
     program = HERE.parents[1] / "target" / "bench" / "photutils"
     program.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([arguments.baryon, "build", "--release", HERE, program], check=True)
+    # `HERE` also holds the survey's and the galaxies' programs, and one package has one `main.byn`,
+    # so this one is built from a copy that is alone in its folder.
+    with tempfile.TemporaryDirectory() as alone:
+        shutil.copy(HERE / "main.byn", alone)
+        subprocess.run([arguments.baryon, "build", "--release", alone, program], check=True)
     failed = False
     with tempfile.TemporaryDirectory() as temporary:
         directory = pathlib.Path(temporary)

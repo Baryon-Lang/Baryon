@@ -38,7 +38,11 @@ pub struct RaisedValueError {
 ///
 /// `out` points to a writable `T`, and `error` to a writable [`RaisedValueError`].
 #[allow(unsafe_code, reason = "writes results compiled code owns")]
-unsafe fn finish<T>(parsed: Result<T, String>, out: *mut T, error: *mut RaisedValueError) -> bool {
+pub(super) unsafe fn finish<T>(
+    parsed: Result<T, String>,
+    out: *mut T,
+    error: *mut RaisedValueError,
+) -> bool {
     match parsed {
         Ok(value) => {
             // SAFETY: the caller guarantees `out` is writable.

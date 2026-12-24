@@ -146,9 +146,12 @@ impl<'db> Builder<'db> {
         if !self.copyable_elements(ty, "*", node) {
             return;
         }
+        let length = self.length(source, ty, 0, node);
+        let Some(count) = self.repeats_with_room(length.clone(), count, ty, node) else {
+            return;
+        };
         let result = Place::from(self.temporary(ty, node));
         self.assign(result.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        let length = self.length(source, ty, 0, node);
         self.loop_nest(
             &[count, length],
             &mut Vec::new(),
@@ -159,6 +162,31 @@ impl<'db> Builder<'db> {
             },
         );
         self.assign(place, Rvalue::Use(Operand::Move(result)), node);
+    }
+
+    /// How many times to go over a list of type `list` and `length` elements to repeat it `count`
+    /// times: 0 when nothing would come of it. Calls `repeats` of `<std>/text_repeats.byn`, which
+    /// stops the program when the memory has no room for the result. `None` after a report.
+    fn repeats_with_room(
+        &mut self,
+        length: Operand<'db>,
+        count: Operand<'db>,
+        list: Type<'db>,
+        node: NodeId,
+    ) -> Option<Operand<'db>> {
+        let int = self.int_type();
+        // The bytes an element takes in the list, or fewer where only a later stage knows.
+        let size = match self.list_element(list, node)?.kind(self.db) {
+            TypeKind::Primitive(primitive) => i64::try_from(primitive.size()).unwrap_or(1),
+            TypeKind::Str | TypeKind::List(_) | TypeKind::Dict { .. } => 8,
+            _ => 1,
+        };
+        let size = Operand::Constant(self.number_constant(int, size));
+        let arguments = [length, size, count]
+            .map(|value| Place::from(self.held(int, value, node)))
+            .to_vec();
+        let repeats = self.frame_call("repeats", Vec::new(), arguments, int, node)?;
+        Some(Operand::Copy(Place::from(repeats)))
     }
 
     /// Adds the elements of the list at `source`, the value of the given node, to the end of the

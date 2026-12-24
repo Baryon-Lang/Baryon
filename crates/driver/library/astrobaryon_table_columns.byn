@@ -39,6 +39,22 @@ class TableColumns(Struct):
     """The table's notes, AstroPy's `meta`: mappings, each of one name or more."""
 
 
+def _mark_plain(header: InOut[TableColumns], name: str, stored: YamlNode) -> None:
+    """Marks the column `name` as one with a unit when `stored`, how AstroPy stored it, says that it
+    is a quantity in the unit `''`, a plain number's. AstroPy leaves that unit out of the list of
+    columns, where it writes every other."""
+    at = stored.find("unit")
+    if at < 0:
+        return
+    unit = stored.items[at].copied()
+    inner = unit.find("unit")
+    if inner < 0 or unit.items[inner].text != "":
+        return
+    for index in range(len(header.names)):
+        if header.names[index] == name:
+            header.marked[index] = True
+
+
 def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
     """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
     stored each column that is more than numbers or text. A quantity or an angle in one column is
@@ -55,6 +71,7 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
             header.placed.append(objects.items[at].copied())
             header.placed.append(stored.copied())
         if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            _mark_plain(header, name, stored)
             continue
         for index in range(len(header.names)):
             if header.names[index] in columns or header.names[index] == name:

@@ -2,6 +2,13 @@
 //! each chunk of iterations, which unpacks the loop's context, gives each reduction a private
 //! copy, and calls the outlined body once per iteration. It is plain LLVM text, written apart
 //! from the [`parallel`](crate::parallel) module that emits the loop itself.
+//!
+//! When an argument is a pointer, the calls stand in a function of their own, `f.loop0`, whose
+//! pointers are `noalias` as the outlined body's are. A write to an element then cannot change
+//! where the shared arrays lie, for all the iterations of the chunk and not for one alone, so LLVM
+//! reads each array's address and length once. Pointers loaded from the context carry no such
+//! promise: LLVM read them again for each element, and a loop of one load and one store took up to
+//! twice as long as the same loop with `range` (roadmap 1.13.32).
 
 use crate::accumulate;
 use crate::literal::global;
@@ -14,28 +21,31 @@ pub(crate) enum Passed {
     /// already names it (decision 0026). The outlined body has no LLVM parameter for it, as no
     /// function does, so its context slot is left unwritten and never read.
     Nothing,
-    /// As a pointer: an `InOut` argument, or a borrow of a value passed by reference.
-    Pointer,
+    /// As a pointer with these LLVM attributes: an `InOut` argument, or a borrow of a value passed
+    /// by reference. They hold for all of a chunk's iterations as they do for one: iterations may
+    /// not write what another reads or writes, which the check of `prange` loops refuses.
+    Pointer(String),
     /// As a value of this LLVM type, loaded once per chunk.
     Value(String),
 }
 
-/// The chunk function `symbol` the runtime calls with `(context, chunk, first, last)`: it
-/// loads each argument from the context as `passed` says, starts each reduction's private copy
-/// at its identity, calls `body` for iterations `first..last` in order, and stores each copy
-/// in the chunk's place among the reduction's partials. `reductions` holds each reduced
-/// value's LLVM type and identity, and `accumulated` each accumulated array's header type: the
-/// body gets a view of each array, and the runtime hears when the chunk is done.
+/// The chunk function `symbol`, which the runtime calls with `(context, chunk, first, last)`: it
+/// loads each argument from the context as `passed` says, starts each reduction's private copy at
+/// its identity, calls `body` for iterations `first..last` in order, and stores each copy in the
+/// chunk's place among the reduction's partials. `reductions` holds each reduced value's LLVM type
+/// and identity, and `accumulated` each accumulated array's header type: the body gets a view of
+/// each array, and the runtime hears when the chunk is done. For a loop that shares an array the
+/// calls stand in the function `looped`, whose text comes first.
 pub(crate) fn chunk_function(
-    symbol: &str,
-    body: &str,
+    [symbol, looped, body]: [&str; 3],
     passed: &[Passed],
     reductions: &[(String, String)],
     accumulated: &[String],
 ) -> String {
     let slots = passed.len() + reductions.len() + 2 * accumulated.len();
     let mut entry = String::new();
-    let mut arguments = vec!["i64 %iteration".to_owned()];
+    let mut arguments = Vec::new();
+    let mut parameters = Vec::new();
     let slot = |entry: &mut String, position: usize| {
         let _ = writeln!(
             entry,
@@ -50,10 +60,14 @@ pub(crate) fn chunk_function(
         slot(&mut entry, position);
         match how {
             Passed::Nothing => {}
-            Passed::Pointer => arguments.push(format!("ptr %p{position}")),
+            Passed::Pointer(attributes) => {
+                arguments.push(format!("ptr %p{position}"));
+                parameters.push(format!("ptr {attributes} %p{position}"));
+            }
             Passed::Value(llvm) => {
                 let _ = writeln!(entry, "  %v{position} = load {llvm}, ptr %p{position}");
                 arguments.push(format!("{llvm} %v{position}"));
+                parameters.push(format!("{llvm} %v{position}"));
             }
         }
     }
@@ -66,6 +80,7 @@ pub(crate) fn chunk_function(
             "  %r{index} = alloca {llvm}\n  store {llvm} {identity}, ptr %r{index}"
         );
         arguments.push(format!("ptr %r{index}"));
+        parameters.push(format!("ptr noalias %r{index}"));
         let _ = writeln!(
             finish,
             "  %f{index} = load {llvm}, ptr %r{index}\n  \
@@ -73,22 +88,88 @@ pub(crate) fn chunk_function(
              store {llvm} %f{index}, ptr %e{index}"
         );
     }
-    let [views, viewed, done] =
+    let (views, viewed, done) =
         accumulate::chunk_views(accumulated, passed.len() + reductions.len(), slots);
     entry.push_str(&views);
-    if !viewed.is_empty() {
-        arguments.push(viewed);
+    for view in viewed {
+        arguments.push(format!("ptr {view}"));
+        parameters.push(format!("ptr noalias {view}"));
     }
     finish.push_str(&done);
-    format!(
-        "define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last) {{\n\
-         entry:\n{entry}  br label %test\n\
+    let handed = arguments.iter().map(|argument| format!(", {argument}"));
+    let handed: String = handed.collect();
+    let calls = format!(
+        "  br label %test\n\
          test:\n  %iteration = phi i64 [ %first, %entry ], [ %next, %step ]\n  \
          %more = icmp slt i64 %iteration, %last\n  br i1 %more, label %step, label %done\n\
-         step:\n  call void {}({})\n  %next = add i64 %iteration, 1\n  br label %test\n\
-         done:\n{finish}  ret void\n}}\n",
-        global(symbol),
+         step:\n  call void {}(i64 %iteration{handed})\n  %next = add i64 %iteration, 1\n  \
+         br label %test\n\
+         done:\n",
         global(body),
-        arguments.join(", ")
+    );
+    let shared = passed.iter().any(|how| matches!(how, Passed::Pointer(_)));
+    if shared || !accumulated.is_empty() {
+        return format!(
+            "define internal void {looped}(i64 %first, i64 %last, {}) {{\n\
+             entry:\n{calls}  ret void\n}}\n\n\
+             define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last) {{\n\
+             entry:\n{entry}  call void {looped}(i64 %first, i64 %last{handed})\n\
+             {finish}  ret void\n}}\n",
+            parameters.join(", "),
+            global(symbol),
+            looped = global(looped),
+        );
+    }
+    format!(
+        "define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last) {{\n\
+         entry:\n{entry}{calls}{finish}  ret void\n}}\n",
+        global(symbol),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The calls of a loop that shares arrays stand in a function whose pointers alias nothing for
+    /// the whole chunk, and a value is passed on as it was loaded.
+    #[test]
+    fn a_shared_array_aliases_nothing_for_the_whole_chunk() {
+        let passed = [
+            Passed::Pointer("noalias align 8 dereferenceable(24)".to_owned()),
+            Passed::Nothing,
+            Passed::Value("double".to_owned()),
+        ];
+        let text = chunk_function(["f.chunk0", "f.loop0", "f.body0"], &passed, &[], &[]);
+        assert_eq!(
+            text,
+            "define internal void @f.loop0(i64 %first, i64 %last, \
+             ptr noalias align 8 dereferenceable(24) %p0, double %v2) {
+entry:
+  br label %test
+test:
+  %iteration = phi i64 [ %first, %entry ], [ %next, %step ]
+  %more = icmp slt i64 %iteration, %last
+  br i1 %more, label %step, label %done
+step:
+  call void @f.body0(i64 %iteration, ptr %p0, double %v2)
+  %next = add i64 %iteration, 1
+  br label %test
+done:
+  ret void
+}
+
+define internal void @f.chunk0(ptr %context, i64 %chunk, i64 %first, i64 %last) {
+entry:
+  %s0 = getelementptr inbounds [3 x ptr], ptr %context, i64 0, i64 0
+  %p0 = load ptr, ptr %s0
+  %s2 = getelementptr inbounds [3 x ptr], ptr %context, i64 0, i64 2
+  %p2 = load ptr, ptr %s2
+  %v2 = load double, ptr %p2
+  call void @f.loop0(i64 %first, i64 %last, ptr %p0, double %v2)
+  ret void
+}
+"
+        );
+    }
 }

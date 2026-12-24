@@ -1,0 +1,220 @@
+"""Many ICRS directions into `AltAz`, in blocks (roadmap 4.2.17.2): the same steps as `from_icrs` of
+`<std>/coordinates_dated_paths.byn` takes for one position, one step at a time for up to 64
+positions that share a frame, instead of every step for one position at a time.
+
+The compiler runs the loops of a step eight positions at a time, sines and cosines included
+(roadmap 1.13.26), and each position gets the bits it gets alone: every number is made by the same
+operations in the same order. Arctangents still run one at a time.
+
+The compiler reads this file for the other files of the library; a program cannot import it.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
+from astrobaryon_frames_dated import HALF_PI
+from coordinates_dated import DatedFrame
+from coordinates_dated_paths import Held
+from coordinates_frames import ALTAZ_FRAME
+from erfa import Astrom, anp
+from erfa_common import SRS
+from math import atan2, cos, isnan, nan, sin, sqrt
+
+_BLOCK: Final = 64  # how many positions take a step together
+_Numbers = Fixed[f64, (64,)]  # one number for each of those positions
+_CELMIN: Final = 1e-6  # the smallest horizontal distance `atioq` divides by
+_SELMIN: Final = 0.05  # the smallest sine of altitude refraction is computed at
+
+
+class _Vectors(Struct):
+    """One vector for each position of a block."""
+
+    x: _Numbers
+    y: _Numbers
+    z: _Numbers
+
+
+def _no_vectors() -> _Vectors:
+    """A block of zero vectors."""
+    return _Vectors(_Numbers.zeros(), _Numbers.zeros(), _Numbers.zeros())
+
+
+def _directions(lon: _Numbers, lat: _Numbers, count: int, out: InOut[_Vectors]):
+    """The unit vectors at longitudes `lon` and latitudes `lat`, in radians, as `s2c` makes one."""
+    cos_lon = _Numbers.zeros()
+    sin_lon = _Numbers.zeros()
+    cos_lat = _Numbers.zeros()
+    for k in range(count):
+        cos_lon[k] = cos(lon[k])
+    for k in range(count):
+        sin_lon[k] = sin(lon[k])
+    for k in range(count):
+        cos_lat[k] = cos(lat[k])
+    for k in range(count):
+        out.z[k] = sin(lat[k])
+    for k in range(count):
+        out.x[k] = cos_lon[k] * cos_lat[k]
+        out.y[k] = sin_lon[k] * cos_lat[k]
+
+
+def _apparent(p: InOut[_Vectors], count: int, astrom: Astrom):
+    """The ICRS directions `p` carried by `astrom` into CIRS, as `atciqz` of
+    `<std>/astrobaryon_frames_dated.byn` carries one: light deflection by the Sun (`ld`), aberration
+    (`ab`), then the frame's rotation (`rxp`)."""
+    e0, e1, e2 = astrom.eh
+    v0, v1, v2 = astrom.v
+    bm1 = astrom.bm1
+    m = astrom.bpn
+    m00, m01, m02 = (m[0, 0], m[0, 1], m[0, 2])
+    m10, m11, m12 = (m[1, 0], m[1, 1], m[1, 2])
+    m20, m21, m22 = (m[2, 0], m[2, 1], m[2, 2])
+    bending = 1.0 * SRS / astrom.em
+    gravity = SRS / astrom.em
+    slowed = 1.0 + bm1
+    for k in range(count):
+        x = p.x[k]
+        y = p.y[k]
+        z = p.z[k]
+        toward = x * (x + e0) + y * (y + e1) + z * (z + e2)
+        w = bending / (toward if toward > 1e-6 else 1e-6)
+        c0 = e1 * z - e2 * y
+        c1 = e2 * x - e0 * z
+        c2 = e0 * y - e1 * x
+        n0 = x + w * (y * c2 - z * c1)
+        n1 = y + w * (z * c0 - x * c2)
+        n2 = z + w * (x * c1 - y * c0)
+        pdv = n0 * v0 + n1 * v1 + n2 * v2
+        w1 = 1.0 + pdv / slowed
+        a0 = n0 * bm1 + w1 * v0 + gravity * (v0 - pdv * n0)
+        a1 = n1 * bm1 + w1 * v1 + gravity * (v1 - pdv * n1)
+        a2 = n2 * bm1 + w1 * v2 + gravity * (v2 - pdv * n2)
+        r = sqrt(0.0 + a0 * a0 + a1 * a1 + a2 * a2)
+        a0 = a0 / r
+        a1 = a1 / r
+        a2 = a2 / r
+        p.x[k] = 0.0 + m00 * a0 + m01 * a1 + m02 * a2
+        p.y[k] = 0.0 + m10 * a0 + m11 * a1 + m12 * a2
+        p.z[k] = 0.0 + m20 * a0 + m21 * a1 + m22 * a2
+
+
+def _refracted(p: _Vectors, count: int, astrom: Astrom, before: InOut[_Vectors],
+               after: InOut[_Vectors]):
+    """The directions `p`, from the local Earth rotation angle, on the horizon, as `_refracted` of
+    `<std>/erfa_observed.byn` finds one: `before` refraction, x and y alone, and `after`."""
+    sx = sin(astrom.xpl)
+    cx = cos(astrom.xpl)
+    sy = sin(astrom.ypl)
+    cy = cos(astrom.ypl)
+    sphi = astrom.sphi
+    cphi = astrom.cphi
+    diurab = astrom.diurab
+    refa = astrom.refa
+    refb = astrom.refb
+    for k in range(count):
+        x = p.x[k]
+        y = p.y[k]
+        z = p.z[k]
+        xhd = cx * x + sx * z
+        yhd = sx * sy * x + cy * y - cx * sy * z
+        zhd = -sx * cy * x + sy * y + cx * cy * z
+        f = 1.0 - diurab * yhd
+        xhdt = f * xhd
+        yhdt = f * (yhd + diurab)
+        zhdt = f * zhd
+        xaet = sphi * xhdt - cphi * zhdt
+        zaet = cphi * xhdt + sphi * zhdt
+        r = sqrt(xaet * xaet + yhdt * yhdt)
+        r = r if r > _CELMIN else _CELMIN
+        up = zaet if zaet > _SELMIN else _SELMIN
+        tz = r / up
+        w = refb * tz * tz
+        delta = (refa + w) * tz / (1.0 + (refa + 3.0 * w) / (up * up))
+        cosdel = 1.0 - delta * delta / 2.0
+        f = cosdel - delta * up / r
+        before.x[k] = xaet
+        before.y[k] = yhdt
+        after.x[k] = xaet * f
+        after.y[k] = yhdt * f
+        after.z[k] = cosdel * zaet + delta * r
+
+
+def _block(
+    h: Held[Array[f64, 1]], begin: int, count: int, astrom: Astrom, at: int,
+    out_lon: InOut[Array[f64, 1]], out_lat: InOut[Array[f64, 1]],
+):
+    """Positions `begin` to `begin + count` of `h`, at most 64, in the `AltAz` frame of `astrom`:
+    azimuth and altitude in radians into `out_lon` and `out_lat` from `at` on."""
+    lon = _Numbers.zeros()
+    lat = _Numbers.zeros()
+    if h.unit_code == 0:
+        for k in range(count):
+            lon[k] = h.lon[begin + k] * DEG_TO_RAD
+            lat[k] = h.lat[begin + k] * DEG_TO_RAD
+    else:
+        for k in range(count):
+            lon[k] = (h.lon[begin + k] * RAD_TO_DEG) * DEG_TO_RAD
+            lat[k] = (h.lat[begin + k] * RAD_TO_DEG) * DEG_TO_RAD
+    p = _no_vectors()
+    _directions(lon, lat, count, p)
+    _apparent(p, count, astrom)
+    for k in range(count):
+        d2 = p.x[k] * p.x[k] + p.y[k] * p.y[k]
+        theta = 0.0 if d2 == 0.0 else atan2(p.y[k], p.x[k])
+        lon[k] = anp(theta) - astrom.eral
+        lat[k] = 0.0 if p.z[k] == 0.0 else atan2(p.z[k], sqrt(d2))
+    _directions(lon, lat, count, p)
+    before = _no_vectors()
+    after = _no_vectors()
+    _refracted(p, count, astrom, before, after)
+    for k in range(count):
+        x = before.x[k]
+        y = before.y[k]
+        azimuth = atan2(y, -x) if x != 0.0 or y != 0.0 else 0.0
+        out_lon[at + k] = wrap_longitude(anp(azimuth))
+        level = sqrt(after.x[k] * after.x[k] + after.y[k] * after.y[k])
+        out_lat[at + k] = HALF_PI - atan2(level, after.z[k])
+
+
+def in_blocks(
+    h: Held[Array[f64, 1]], group: Array[i64, 1], frames: list[DatedFrame],
+) -> bool:
+    """Whether `altaz_in_blocks` moves `h`, position `i` into `frames[group[i]]`: every frame is
+    `AltAz`, no position has a distance, and positions of one frame lie together, eight or more on
+    average, since a block of one position costs more than the position alone. Cost: one pass."""
+    n = h.lon.shape[0]
+    for frame in frames:
+        if frame.code != ALTAZ_FRAME:
+            return False
+    runs = 0
+    placed = 0
+    for i in range(n):
+        if i == 0 or group[i] != group[i - 1]:
+            runs += 1
+        if not isnan(h.distance[i]):
+            placed += 1
+    return placed == 0 and n > 0 and runs * 8 <= n
+
+
+def altaz_in_blocks(
+    h: Held[Array[f64, 1]], group: Array[i64, 1], frames: list[DatedFrame],
+) -> Held[Array[f64, 1]]:
+    """Every ICRS direction of `h` in its `AltAz` frame, `frames[group[i]]` for position `i`, with
+    the bits `from_icrs` gives each, in parallel. `in_blocks` must hold."""
+    n = h.lon.shape[0]
+    blocks = (n + _BLOCK - 1) // _BLOCK
+    lon = Array.zeros((blocks, _BLOCK))
+    lat = Array.zeros((blocks, _BLOCK))
+    for b in prange(blocks):
+        begin = b * _BLOCK
+        end = min(begin + _BLOCK, n)
+        at = begin
+        while at < end:
+            stop = at + 1
+            while stop < end and group[stop] == group[at]:
+                stop += 1
+            _block(
+                h, at, stop - at, frames[int(group[at])].astrom, at - begin, lon[b, :], lat[b, :]
+            )
+            at = stop
+    return Held(
+        lon.reshape(blocks * _BLOCK)[:n].copy(), lat.reshape(blocks * _BLOCK)[:n].copy(), 2,
+        Array.fill((n,), nan), h.length_unit, False, Array.zeros(n), Array.zeros(n), Array.zeros(n),
+    )
