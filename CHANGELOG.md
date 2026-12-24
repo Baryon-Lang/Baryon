@@ -1632,6 +1632,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`collections.defaultdict` and `collections.deque`**, with Python's names:
   `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
   ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
+- **`argparse.parse_args(Options, args)`** reads a list of arguments instead of the command line, as
+  Python's does, so a tool can have several commands
+  ([Command-line tools](docs/reference/command-line-tools.md), roadmap 1.7.142).
 - **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
   characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
 - **`functools.reduce`**, with and without `initial`
