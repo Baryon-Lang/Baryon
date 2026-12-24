@@ -1,0 +1,464 @@
+"""Dierckx's `surfit` for `interpolate`'s `bisplrep` and `SmoothBivariateSpline` (roadmap
+3.21.11): the smooth surface through values at scattered points, ported from `surfit`, `fpsurf`
+and `fporde` of SciPy 1.18's `dfitpack.c` operation for operation, so that the knots and
+coefficients have SciPy's bits.
+
+A surface is a sum of products of a B-spline in `x` and one in `y`. Given points
+`(x[i], y[i], z[i])` with weights `w[i]` and a smoothing factor `s`, `surfit` looks for the surface
+with few knots that keeps `fp = sum((w[i] * (z[i] - S(x[i], y[i])))**2)` at most `s`, as `curfit`
+does for a curve (`interpolate_curfit`):
+
+1. Starting from no inner knots, it fits the least-squares surface, and while `fp` is above `s` it
+   adds one knot, in `x` or in `y`, in the strip of the plane that fits worst.
+2. Then it keeps the knots and looks for the surface that jumps least across them with `fp = s`.
+
+The equations have one unknown for each pair of B-splines and are banded; `x` and `y` change places
+where that makes the band narrower. Points can leave a pair of B-splines without data, which
+`interpolate_surfit_solve` deals with. The matrices are stored by rows, where FITPACK stores them by
+columns, which changes no result and reads memory in order.
+
+The compiler reads this file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from math import sqrt
+from interpolate_bspline import de_boor
+from interpolate_fitpack import fpdisc, fpgivs, fprati, fprota
+from interpolate_surfit_solve import rotate_row, solve_triangle
+
+
+class Surface(Struct):
+    """What `surfit` finds: the knots along `x` and `y`, the coefficients, one row of the knots
+    along `y` after another, the residual `fp`, and FITPACK's flag."""
+
+    # The knots along `x`.
+    tx: Array[f64, 1]
+    # The knots along `y`.
+    ty: Array[f64, 1]
+    # The coefficients: that of B-spline `i` in `x` and `j` in `y` is at `i * (ny - ky - 1) + j`.
+    c: Array[f64, 1]
+    # The weighted sum of squared residuals.
+    fp: f64
+    # 0 when `fp` is `s` to a thousandth, -1 for a surface through every point, -2 for a
+    # polynomial, below that minus the rank where some coefficients had no data, 1 to 5 where the
+    # fit is not the one asked for, and 10 for bad input.
+    ier: int
+
+
+class Axis(Struct):
+    """One of the two directions: the points' coordinates and the knots along it."""
+
+    # The coordinate of each point.
+    at: Array[f64, 1]
+    # The knots, of which the first `n` count.
+    t: Array[f64, 1]
+    # How many knots there are.
+    n: int
+    # How many there may be.
+    most: int
+    # The degree.
+    k: int
+    # Where the surface starts.
+    low: f64
+    # Where it ends.
+    high: f64
+    # The B-splines not zero at each point, `k + 1` to a row.
+    basis: Array[f64, 2]
+
+    def inner(self) -> int:
+        """The number of knot intervals."""
+        return self.n - 2 * self.k - 1
+
+    def count(self) -> int:
+        """The number of B-splines."""
+        return self.n - self.k - 1
+
+    def interval(self, x: f64) -> int:
+        """The knot interval that holds `x`, counted from 0."""
+        l = self.k
+        while x >= self.t[l + 1] and l + 1 != self.count():
+            l += 1
+        return l - self.k
+
+    def add_knot(self: InOut[Self], interval: int, knot: f64) -> bool:
+        """Puts `knot` in the given interval, unless it is ten times nearer one end than the
+        other. Whether it did."""
+        place = interval + self.k + 1
+        above = self.t[place] - knot
+        below = knot - self.t[place - 1]
+        if above > 10.0 * below or below > 10.0 * above:
+            return False
+        for i in range(self.n, place, -1):
+            self.t[i] = self.t[i - 1]
+        self.t[place] = knot
+        self.n += 1
+        return True
+
+
+def axis(at: Array[f64, 1], knots: Array[f64, 1], most: int, k: int, low: f64, high: f64) -> Axis:
+    """A direction before the fit, with the program's `knots` or none."""
+    t: Array[f64, 1] = Array.zeros(max(most, len(knots)))
+    t[: len(knots)] = knots
+    n = len(knots) if len(knots) > 0 else 2 * k + 2
+    return Axis(at.copy(), t, n, max(most, len(knots)), k, low, high, Array.zeros((len(at), k + 1)))
+
+
+def surfit(
+    iopt: int,
+    along: Owned[Axis],
+    across: Owned[Axis],
+    z: Array[f64, 1],
+    w: Array[f64, 1],
+    s: f64,
+    eps: f64,
+) -> Surface:
+    """The surface through the values `z` at the points of the axes `along` `x` and `across`
+    `y`, with `iopt` 0 to choose knots or -1 to fit once on the axes' own. `eps` tells how small a
+    diagonal means no data. Costs, for each knot added, about `len(z)` times the square of the
+    band, which is about the degree times the number of knots along the shorter side."""
+    if not _fits(iopt, along, across, w, s, eps):
+        none: Array[f64, 1] = Array.zeros(0)
+        return Surface(along.t[: along.n].copy(), across.t[: across.n].copy(), none, 0.0, 10)
+    m = len(z)
+    acc = 0.001 * s
+    ier = 0 if iopt < 0 else -2
+    turned = False
+    fp = 0.0
+    fp0 = 0.0
+    order: list[int] = []
+    a: Array[f64, 2] = Array.zeros((0, 0))
+    f: Array[f64, 1] = Array.zeros(0)
+    c: Array[f64, 1] = Array.zeros(0)
+    done = False
+    for _ in range(m):
+        _set_ends(along)
+        _set_ends(across)
+        if along.k * across.count() + across.k > across.k * along.count() + along.k:
+            along, across = _changed_places(along, across)
+            turned = not turned
+        band = along.k * across.count() + across.k + 1
+        count = along.count() * across.count()
+        order = _by_panel(along, across)
+        a = Array.zeros((count, band))
+        f = Array.zeros(count)
+        fp = _observe(along, across, z, w, order, a, f)
+        triangle = a.copy()
+        right = f.copy()
+        c, rank, lost = solve_triangle(triangle, right, sqrt(eps))
+        fp = fp + lost
+        if ier == -2:
+            fp0 = fp
+        done = True
+        over = fp - s
+        if iopt < 0:
+            ier = ier if rank == count else -rank
+            break
+        if abs(over) <= acc:
+            if fp <= 0.0:
+                ier = -1
+                fp = 0.0
+            ier = ier if rank == count else -rank
+            break
+        if over < 0.0:
+            done = ier == -2
+            break
+        if count > m:
+            ier = 4
+            break
+        ier = _add_knot(along, across, z, w, c, order)
+        if ier != 0:
+            break
+        done = False
+    if not done:
+        c, fp, ier = _smooth(along, across, z, w, order, a, f, s, fp0, fp, eps)
+    if turned:
+        c = _turned(c, along.count(), across.count())
+        along, across = _changed_places(along, across)
+    return Surface(along.t[: along.n].copy(), across.t[: across.n].copy(), c, fp, ier)
+
+
+def _fits(iopt: int, along: Axis, across: Axis, w: Array[f64, 1], s: f64, eps: f64) -> bool:
+    """`surfit`'s checks of its input."""
+    m = len(w)
+    if eps <= 0.0 or eps >= 1.0 or m < (along.k + 1) * (across.k + 1):
+        return False
+    if along.most < 2 * along.k + 2 or across.most < 2 * across.k + 2:
+        return False
+    if along.low >= along.high or across.low >= across.high:
+        return False
+    for i in range(m):
+        if w[i] <= 0.0:
+            return False
+        if along.at[i] < along.low or along.at[i] > along.high:
+            return False
+        if across.at[i] < across.low or across.at[i] > across.high:
+            return False
+    if iopt >= 0:
+        return s >= 0.0
+    return _rises(along) and _rises(across)
+
+
+def _rises(side: Axis) -> bool:
+    """Whether the program's knots increase strictly from one end of the surface to the other."""
+    before = side.low
+    for i in range(side.k + 1, side.count() + 1):
+        knot = side.high if i == side.count() else side.t[i]
+        if knot <= before:
+            return False
+        before = knot
+    return True
+
+
+def _set_ends(side: InOut[Axis]):
+    """Puts the ends of the surface at the first and last `k + 1` knots."""
+    for i in range(side.k + 1):
+        side.t[i] = side.low
+        side.t[side.n - 1 - i] = side.high
+
+
+def _changed_places(one: Owned[Axis], other: Owned[Axis]) -> tuple[Axis, Axis]:
+    """The two directions the other way round."""
+    return (other, one)
+
+
+def _turned(c: Array[f64, 1], rows: int, columns: int) -> Array[f64, 1]:
+    """The coefficients, `rows` rows of `columns`, with rows and columns changed over."""
+    result: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            result[j * rows + i] = c[i * columns + j]
+    return result
+
+
+def _by_panel(along: Axis, across: Axis) -> list[int]:
+    """The points in the order `fpsurf` takes them, FITPACK's `fporde`: panel by panel, a panel
+    being where a knot interval of one direction crosses one of the other, and in each from the
+    last point to the first."""
+    wide = across.inner()
+    first = [-1 for _ in range(along.inner() * wide)]
+    after: list[int] = []
+    for i in range(len(along.at)):
+        panel = along.interval(along.at[i]) * wide + across.interval(across.at[i])
+        after.append(first[panel])
+        first[panel] = i
+    order: list[int] = []
+    for start in first:
+        i = start
+        while i >= 0:
+            order.append(i)
+            i = after[i]
+    return order
+
+
+def _observe(
+    along: InOut[Axis],
+    across: InOut[Axis],
+    z: Array[f64, 1],
+    w: Array[f64, 1],
+    order: list[int],
+    a: InOut[Array[f64, 2]],
+    f: InOut[Array[f64, 1]],
+) -> f64:
+    """Turns the equation of each point into the triangle `a` and the right-hand side `f`, and
+    keeps its B-splines in the axes. The weighted sum of squares that no surface on these knots can
+    fit."""
+    band = a.shape[1]
+    columns = across.count()
+    hx: Array[f64, 1] = Array.zeros(2 * along.k + 2)
+    hy: Array[f64, 1] = Array.zeros(2 * across.k + 2)
+    h: Array[f64, 1] = Array.zeros(band)
+    fp = 0.0
+    for i in order:
+        weight = w[i]
+        l = along.interval(along.at[i])
+        r = across.interval(across.at[i])
+        de_boor(along.t, along.at[i], along.k, l + along.k, 0, hx)
+        de_boor(across.t, across.at[i], across.k, r + across.k, 0, hy)
+        for j in range(along.k + 1):
+            along.basis[i, j] = hx[j]
+        for j in range(across.k + 1):
+            across.basis[i, j] = hy[j]
+        for j in range(band):
+            h[j] = 0.0
+        for j in range(along.k + 1):
+            for q in range(across.k + 1):
+                h[j * columns + q] = hx[j] * hy[q] * weight
+        value = z[i] * weight
+        first = l * columns + r
+        for j in range(band):
+            pivot = h[j]
+            if pivot == 0.0:
+                continue
+            row = first + j
+            diagonal, cosine, sine = fpgivs(pivot, a[row, 0])
+            a[row, 0] = diagonal
+            value, f[row] = fprota(cosine, sine, value, f[row])
+            for q in range(1, band - j):
+                h[j + q], a[row, q] = fprota(cosine, sine, h[j + q], a[row, q])
+        fp = fp + value * value
+    return fp
+
+
+def _off(
+    along: Axis, across: Axis, c: Array[f64, 1], z: Array[f64, 1], w: Array[f64, 1], i: int
+) -> f64:
+    """The weighted squared residual of point `i`."""
+    columns = across.count()
+    first = along.interval(along.at[i]) * columns + across.interval(across.at[i])
+    value = 0.0
+    for j in range(along.k + 1):
+        for q in range(across.k + 1):
+            value = value + along.basis[i, j] * across.basis[i, q] * c[first + j * columns + q]
+    off = w[i] * (z[i] - value)
+    return off * off
+
+
+def _add_knot(
+    along: InOut[Axis],
+    across: InOut[Axis],
+    z: Array[f64, 1],
+    w: Array[f64, 1],
+    c: Array[f64, 1],
+    order: list[int],
+) -> int:
+    """Adds a knot in the knot interval, of either direction, whose strip has the largest residual,
+    at the mean position of the points there weighted by their residuals. 0, or FITPACK's flag
+    where there is no room, 1, or no interval left to divide, 5."""
+    strips = along.inner()
+    residual: Array[f64, 1] = Array.zeros(strips + across.inner())
+    moment: Array[f64, 1] = Array.zeros(strips + across.inner())
+    for i in order:
+        off = _off(along, across, c, z, w, i)
+        l = along.interval(along.at[i])
+        r = strips + across.interval(across.at[i])
+        residual[l] += off
+        moment[l] += off * along.at[i]
+        residual[r] += off
+        moment[r] += off * across.at[i]
+    first = strips if along.n == along.most else 0
+    last = strips if across.n == across.most else len(residual)
+    if first >= last:
+        return 1
+    while True:
+        worst = -1
+        largest = 0.0
+        for i in range(first, last):
+            if largest < residual[i]:
+                worst = i
+                largest = residual[i]
+        if worst < 0:
+            return 5
+        knot = moment[worst] / residual[worst]
+        residual[worst] = 0.0
+        if worst < strips:
+            if along.add_knot(worst, knot):
+                return 0
+        elif across.add_knot(worst - strips, knot):
+            return 0
+
+
+def _smooth(
+    along: Axis,
+    across: Axis,
+    z: Array[f64, 1],
+    w: Array[f64, 1],
+    order: list[int],
+    a: Array[f64, 2],
+    f: Array[f64, 1],
+    s: f64,
+    fp0: f64,
+    fp_least: f64,
+    eps: f64,
+) -> tuple[Array[f64, 1], f64, int]:
+    """Part 2 of `fpsurf`: the surface on the knots found with `fp = s`, by iterating on the
+    weight `1/p` of the jumps across the knots, as `smooth` in `interpolate_curfit_solve`. The
+    coefficients, `fp` and the flag."""
+    acc = 0.001 * s
+    count = len(f)
+    columns = across.count()
+    band = a.shape[1]
+    wide = (along.k + 1) * columns + 1
+    jumps_along = _jumps(along)
+    jumps_across = _jumps(across)
+    p1 = 0.0
+    f1 = fp0 - s
+    p3 = -1.0
+    f3 = fp_least - s
+    p = 0.0
+    for i in range(count):
+        p = p + a[i, 0]
+    p = f64(count) / p
+    ich1 = 0
+    ich3 = 0
+    h: Array[f64, 1] = Array.zeros(wide)
+    c: Array[f64, 1] = Array.zeros(count)
+    fp = fp_least
+    for iteration in range(1, 21):
+        pinv = 1.0 / p
+        right = f.copy()
+        q: Array[f64, 2] = Array.zeros((count, wide))
+        q[:, :band] = a
+        for i in range(jumps_across.shape[0]):
+            for j in range(along.count()):
+                for l in range(band):
+                    h[l] = 0.0
+                for l in range(across.k + 2):
+                    h[l] = jumps_across[i, l] * pinv
+                rotate_row(q, right, h, j * columns + i, band)
+        for i in range(jumps_along.shape[0]):
+            for j in range(columns):
+                for l in range(wide):
+                    h[l] = 0.0
+                for l in range(along.k + 2):
+                    h[l * columns] = jumps_along[i, l] * pinv
+                rotate_row(q, right, h, i * columns + j, wide)
+        c, rank, lost = solve_triangle(q, right, sqrt(eps))
+        fp = 0.0
+        for i in order:
+            fp = fp + _off(along, across, c, z, w, i)
+        fpms = fp - s
+        if abs(fpms) <= acc:
+            return (c, fp, 0 if rank == count else -rank)
+        if iteration == 20:
+            return (c, fp, 3)
+        p2 = p
+        f2 = fpms
+        if ich3 == 0:
+            if f2 - f3 > acc:
+                if f2 < 0.0:
+                    ich3 = 1
+            else:
+                p3 = p2
+                f3 = f2
+                p = p * 0.04
+                if p <= p1:
+                    p = p1 * 0.9 + p2 * 0.1
+                continue
+        if ich1 == 0:
+            if f1 - f2 > acc:
+                if f2 > 0.0:
+                    ich1 = 1
+            else:
+                p1 = p2
+                f1 = f2
+                p = p / 0.04
+                if p3 >= 0.0 and p >= p3:
+                    p = p2 * 0.1 + p3 * 0.9
+                continue
+        if f2 >= f1 or f2 <= f3:
+            return (c, fp, 2)
+        p, p1, f1, p3, f3 = fprati(p1, f1, p2, f2, p3, f3)
+    return (c, fp, 0)
+
+
+def _jumps(side: Axis) -> Array[f64, 2]:
+    """The jump of the `k`-th derivative of each B-spline at each inner knot, `k + 2` to a row."""
+    rows = side.count() - side.k - 1
+    jumps: Array[f64, 2] = Array.zeros((rows, side.k + 2))
+    if rows == 0:
+        return jumps
+    b: Array[f64, 1] = Array.zeros(side.n * (side.k + 2))
+    fpdisc(side.t, side.n, side.k + 2, side.n, b)
+    for i in range(rows):
+        for j in range(side.k + 2):
+            jumps[i, j] = b[i + j * side.n]
+    return jumps
