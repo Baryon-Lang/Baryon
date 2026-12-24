@@ -8,7 +8,7 @@ from math import inf, isnan, lgamma, log, nan, sqrt
 from random import Generator
 
 from special import gammainc, gammaincc, gammainccinv, gammaincinv
-from stats_densities import log_of, poisson_logarithm, poisson_probability, positive
+from stats_densities import log_of, poisson_logarithm, poisson_probability, positive, squared_scale
 from stats_draws import open_uniforms
 
 
@@ -232,7 +232,7 @@ class chi2(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, as `scipy.stats.chi2.mean`."""
-        return self.loc + self.scale * positive(self.df)
+        return self.loc + positive(self.scale) * positive(self.df)
 
     def mean(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The mean with the parameters given in the call."""
@@ -240,7 +240,7 @@ class chi2(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, as `scipy.stats.chi2.var`."""
-        return positive(self.scale) * self.scale * 2.0 * positive(self.df)
+        return squared_scale(self.loc, self.scale) * 2.0 * positive(self.df)
 
     def var(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""

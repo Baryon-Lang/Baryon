@@ -7,7 +7,7 @@ class shifts and scales them. An internal file: a program imports `uniform` from
 from math import inf, isnan, log, nan, sqrt
 from random import Generator
 
-from stats_densities import log_of, positive
+from stats_densities import log_of, positive, squared_scale
 
 
 @elementwise
@@ -207,7 +207,7 @@ class uniform(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, as `scipy.stats.uniform.mean`."""
-        return self.loc + self.scale * 0.5
+        return self.loc + positive(self.scale) * 0.5
 
     def mean(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The mean with the parameters given in the call."""
@@ -215,7 +215,7 @@ class uniform(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, as `scipy.stats.uniform.var`."""
-        return positive(self.scale) * self.scale * (1.0 / 12.0)
+        return squared_scale(self.loc, self.scale) * (1.0 / 12.0)
 
     def var(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""

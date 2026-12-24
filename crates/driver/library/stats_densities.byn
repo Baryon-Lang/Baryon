@@ -17,6 +17,12 @@ def positive(scale: f64) -> f64:
     return scale if scale > 0.0 else nan
 
 
+def squared_scale(loc: f64, scale: f64) -> f64:
+    """`scale * scale`, what a variance is multiplied by, and NaN where `scale` is not above 0 or
+    `loc` is NaN, as in SciPy."""
+    return nan if isnan(loc) else positive(scale) * scale
+
+
 def stirling_error(n: f64) -> f64:
     """`log(n!) - log(sqrt(2 pi n) (n / e)**n)` for `n > 0`: what Stirling's formula leaves out,
     about `1 / (12 n)`. The series from 16 up is exact to rounding; below, the difference itself is
