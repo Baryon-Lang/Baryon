@@ -30,6 +30,29 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The new list of type `to` a library function that takes any iterable is given for
+    /// `argument`, a `str`, an array, a tuple or a `dict`. `None` when `argument` is passed as
+    /// it is: the checker lets these types stand for a list in no other call.
+    pub(crate) fn list_of_iterable(&mut self, argument: NodeId, to: Type<'db>) -> Option<Place> {
+        let iterable = matches!(
+            self.ty(argument).kind(self.db),
+            TypeKind::Str
+                | TypeKind::Dict { .. }
+                | TypeKind::Array { .. }
+                | TypeKind::Fixed { .. }
+                | TypeKind::Tuple(_)
+                | TypeKind::TextArray
+                | TypeKind::OptionalArray(_)
+        );
+        if !iterable || !matches!(to.kind(self.db), TypeKind::List(_)) {
+            return None;
+        }
+        let made = self.temporary(to, argument);
+        self.new_list(&Place::from(made), argument, to, argument);
+        self.drop_later(made);
+        Some(Place::from(made))
+    }
+
     /// A new list of type `ty` of a copy of each element of `source`, in the order a `for` loop
     /// gives them, into `place`, for the call `node`.
     ///

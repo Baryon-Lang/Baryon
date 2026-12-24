@@ -116,6 +116,7 @@ mod keyword_overloads;
 mod lambdas;
 mod lent;
 mod library;
+mod library_forms;
 mod list_copies;
 mod list_methods;
 mod literal_overloads;
@@ -349,10 +350,12 @@ struct Body<'db> {
     /// The `for` statements and comprehension clauses over a class that gives a new value on
     /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
-    /// The sequences of `min`, `max`, `sum`, `any` and `all` checked so far, where a call that only
-    /// a loop reads, `range(3)`, stands for a new list of what it gives (the `iterable_lists`
-    /// module).
+    /// The arguments of library functions checked so far, where a call that only a loop reads,
+    /// `range(3)`, stands for a new list of what it gives (the `iterable_lists` module).
     listed: BTreeSet<NodeId>,
+    /// The arguments checked so far of the library functions that take any iterable where they
+    /// name a list, whose type is that of the list made of them (the `iterable_lists` module).
+    iterables: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
     /// error edge leaves from the loop's start, the end of its body and each `continue`

@@ -7,8 +7,12 @@
 use super::calls::Arguments;
 use super::dicts::key_error;
 use super::{Body, relations};
+use database::{File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
+
+/// The standard modules whose functions take any iterable where they name a list, as Python's do.
+const ITERABLES: [&str; 1] = ["itertools"];
 
 impl<'db> Body<'db> {
     /// The types of `all` the arguments of the call `node` of the built-in `name`, the positional
@@ -121,6 +125,46 @@ impl<'db> Body<'db> {
         let list = self.list_of(element?);
         self.typed.expressions.insert(types::Key(place), list);
         Some(list)
+    }
+
+    /// Marks the arguments of a call of the function `name` of `file` that stand for a list, when
+    /// that is a file of the library: where a program's own function is given `list(range(3))`, the
+    /// library's take the call as it is, as Python's take any iterable, and get a new list of what
+    /// it gives.
+    ///
+    /// Every module takes a call that only a loop reads, such as `range(3)`, `d.items()` or
+    /// `zip(xs, ys)`. Those of [`ITERABLES`] take a `str`, an array, a tuple or a `dict` too; in
+    /// any other, text given for a list of texts is more likely a mistake than its characters. The
+    /// first argument of `itertools.repeat` is one value, whatever it is.
+    pub(super) fn take_iterables(&mut self, (file, name): (File, NodeId), arguments: &Arguments) {
+        let source = file.source(self.db);
+        let Some(module) = library_module(source.name()) else {
+            return;
+        };
+        let function = self.db.parse(file).tree().text(name, source.text());
+        if (module, function) == ("itertools", "repeat") {
+            return;
+        }
+        let sequence = |name: &str| name != "fillvalue";
+        let keywords = arguments.keywords.iter();
+        let keywords = keywords.filter(|(name, _)| sequence(self.tree.text(*name, self.text)));
+        let positional = arguments.positional.iter().copied();
+        let all: Vec<NodeId> = positional
+            .chain(keywords.map(|&(_, value)| value))
+            .collect();
+        if ITERABLES.contains(&module) {
+            self.iterables.extend(all.iter().copied());
+        }
+        self.listed.extend(all);
+    }
+
+    /// The type a function that takes any iterable sees for `argument`, of type `ty`: the list
+    /// made of a `str`, an array, a tuple or a `dict`, and `ty` for anything else.
+    pub(super) fn taken_as_list(&mut self, argument: NodeId, ty: Type<'db>) -> Type<'db> {
+        match ty.kind(self.db) {
+            TypeKind::List(_) => ty,
+            _ => self.made_from(argument, ty).unwrap_or(ty),
+        }
     }
 
     /// The type of the call `list(values)`, whose arguments have `types`; `None` for any other
