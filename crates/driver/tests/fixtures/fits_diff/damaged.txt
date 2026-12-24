@@ -1,0 +1,5 @@
+bytes after the pixels: True
+a column far outside the rows: damaged.fits: the column 2 is not inside the table's rows
+a cell of 10^27 values: False
+a heap before the table: damaged.fits: the heap starts at byte -1 of a table's data
+a heap after the table: damaged.fits: the heap starts at byte 9000000000000000000 of a table's data

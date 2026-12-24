@@ -39,7 +39,7 @@ def table_report(
         out.append(f" Table rows differ:\n  a: {first.rows}\n  b: {second.rows}\n")
         out.append(" No further data comparison performed.\n")
         return (True, indented("".join(out), level))
-    if first.rows == 0:
+    if first.rows == 0 or first.stride == 0 and second.stride == 0:  # there is no cell to compare
         return (differs, indented("".join(out), level))
     common = _common(first, second, ignored)
     data: list[str] = []
