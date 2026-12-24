@@ -408,6 +408,7 @@ mod named_constants;
 mod nested_arrays;
 mod netcdf;
 mod number_builtins;
+mod numbered_loops;
 mod numpy_methods;
 mod object_columns;
 mod operators;

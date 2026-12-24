@@ -225,8 +225,8 @@ def main():
     print(s[0])
     s[0] = 1
     del s[1]
-    for i, x in enumerate(s):
-        print(i, x)
+    for x, y in zip(s, s):
+        print(x, y)
 ";
     let expected = r"error: `set[i64]` has no method `union` taking these arguments
  --> main.byn:3:5
@@ -270,11 +270,18 @@ error: `del` removes a dict entry, not an element of a set
   |         ^^^^ not a dict
   = note: remove an element with `s.remove(x)`
 
-error: `enumerate` of a `set` is not built yet
- --> main.byn:9:27
+error: `zip` of a `set` is not built yet
+ --> main.byn:9:21
   |
-9 |     for i, x in enumerate(s):
-  |                           ^ not built yet
+9 |     for x, y in zip(s, s):
+  |                     ^ not built yet
+  = note: put its elements in a list first: `sorted(s)`, or `list(s)` in the order they were added
+
+error: `zip` of a `set` is not built yet
+ --> main.byn:9:24
+  |
+9 |     for x, y in zip(s, s):
+  |                        ^ not built yet
   = note: put its elements in a list first: `sorted(s)`, or `list(s)` in the order they were added";
     assert_eq!(check_one(program), expected);
 }
