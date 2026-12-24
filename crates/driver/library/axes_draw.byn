@@ -22,6 +22,7 @@ from colorbar import draw_colorbar
 from image import draw_image, point_colors
 from legend import draw_legend
 from math import isfinite
+from quiver import Arrows, draw_arrows
 from transforms import autoscale
 
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
@@ -234,6 +235,12 @@ def _draw_one[R: RendererBase](
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
         elif artist.kind == Kind.PATCH:
             renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
+    for extra in ax._extras:
+        match extra:
+            case Arrows() as arrows:
+                draw_arrows(arrows, ax.images, view, renderer)
+            case _:
+                pass
     xaxis = XAxis(x0, x1, left, right, bottom, view.log_x, copied_ticks(ax.xticks))
     yaxis = YAxis(y0, y1, bottom, top, left, view.log_y, copied_ticks(ax.yticks))
     if _keeps(ax, True):

@@ -1,0 +1,112 @@
+"""The `mesh` library file: a plane of colored cells, as matplotlib's `pcolormesh` draws one
+(decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `mesh.byn` is never hidden by it.
+
+The cells lie in straight rows and columns, so they are drawn as an image, which takes less of a
+file than a rectangle a cell. Rows or columns of unequal sizes are first laid out on a fine even
+grid. """
+
+from artist import Image
+from cm import get_cmap
+from image import make_image
+
+FINE: Final = 1200  # the cells of the even grid that uneven rows or columns are laid out on
+
+
+def mesh_image(
+    x: Array[f64, 1], y: Array[f64, 1], c: Array[f64, 2], cmap: str, vmin: f64 | None,
+    vmax: f64 | None, alpha: f64,
+) -> Image:
+    """The `Image` of the cells of `c`, whose columns lie across at `x` and whose rows lie up at
+    `y`: the edges of the cells, one more than there are cells, or their middles, as many, and then
+    an edge is halfway between two of them. Costs a pass over `c`, and a million and a half elements
+    when the cells are of unequal sizes both ways.
+
+    Panics when `x` and `y` are neither, when either does not run one way, or as `imshow`."""
+    rows = c.shape[0]
+    columns = c.shape[1]
+    middles = len(x) == columns and len(y) == rows
+    assert middles or (len(x) == columns + 1 and len(y) == rows + 1), (
+        "pcolormesh needs an x and a y for each column and row of C, or for each edge: "
+        + f"C is {rows} by {columns}, X has {len(x)} and Y has {len(y)}"
+    )
+    across = _edges(x, middles)
+    up = _edges(y, middles)
+    whole = make_image(c, get_cmap(cmap), vmin, vmax, "lower", None, alpha)
+    if rows == 0 or columns == 0:
+        return whole
+    left = min(across[0], across[columns])
+    right = max(across[0], across[columns])
+    bottom = min(up[0], up[rows])
+    top = max(up[0], up[rows])
+    column = _cells(across, left, right)
+    row = _cells(up, bottom, top)
+    laid: Array[f64, 2] = Array.zeros((len(row), len(column)))
+    for i in range(len(row)):
+        for j in range(len(column)):
+            laid[i, j] = c[row[i], column[j]]
+    place = (left, right, bottom, top)
+    return make_image(laid, get_cmap(cmap), whole.vmin, whole.vmax, "lower", place, alpha)
+
+
+def line_of(grid: Array[f64, 2], along_rows: bool, name: str) -> Array[f64, 1]:
+    """The one row, when `along_rows` is set, or column that all of `grid` repeats, as
+    `Array.meshgrid` makes them. Panics when they differ: cells that are not rectangles are not
+    built yet."""
+    line = grid[0, :].copy() if along_rows else grid[:, 0].copy()
+    for i in range(grid.shape[0]):
+        for j in range(grid.shape[1]):
+            same = grid[i, j] == (line[j] if along_rows else line[i])
+            assert same, (
+                f"pcolormesh draws straight rows and columns: make {name} with Array.meshgrid"
+            )
+    return line
+
+
+def _edges(at: Array[f64, 1], middles: bool) -> Array[f64, 1]:
+    """The edges of the cells at `at`: `at` itself, or, when it holds their `middles`, the points
+    halfway between them and one as far beyond each end, as matplotlib's `_interp_grid` places them.
+    Panics when they do not run one way."""
+    n = len(at)
+    for k in range(1, n):
+        rising = at[k] > at[k - 1]
+        assert rising == (at[1] > at[0]) and at[k] != at[k - 1], (
+            "pcolormesh needs X and Y that rise, or fall, all the way"
+        )
+    if not middles or n == 0:
+        return at.copy()
+    edges = Array.zeros(n + 1)
+    if n == 1:
+        edges[0] = at[0] - 0.5
+        edges[1] = at[0] + 0.5
+        return edges
+    edges[0] = at[0] - 0.5 * (at[1] - at[0])
+    for k in range(1, n):
+        edges[k] = at[k - 1] + 0.5 * (at[k] - at[k - 1])
+    edges[n] = at[n - 1] + 0.5 * (at[n - 1] - at[n - 2])
+    return edges
+
+
+def _cells(edges: Array[f64, 1], low: f64, high: f64) -> list[int]:
+    """Which cell between `edges` lies at each place of an even grid from `low` to `high`: the cells
+    themselves when they are all of one size, to a millionth, or else `FINE` places."""
+    n = len(edges) - 1
+    size = (high - low) / f64(n)
+    falling = edges[n] < edges[0]
+    even = True
+    for k in range(n):
+        even = even and abs(abs(edges[k + 1] - edges[k]) - size) <= 1e-6 * size
+    if even:
+        return [n - 1 - k if falling else k for k in range(n)]
+    cells: list[int] = []
+    cell = n - 1 if falling else 0
+    for k in range(FINE):
+        at = low + (f64(k) + 0.5) * (high - low) / f64(FINE)
+        while falling and cell > 0 and at > edges[cell]:
+            cell -= 1
+        while not falling and cell < n - 1 and at > edges[cell + 1]:
+            cell += 1
+        cells.append(cell)
+    return cells

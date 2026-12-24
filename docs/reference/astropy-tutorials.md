@@ -36,7 +36,7 @@ compared.
 | Using quantities for astrophysical calculations | Runs, its cube filled by a loop | `meshgrid` of quantities |
 | Astronomical coordinates 1 to 4 | All four run, with the files that come with them | `aitoff` maps, lookups by name and address |
 | Celestial coordinates of an image, WCS | Runs | `print` of a `WCS`, `get_coords_overlay` |
-| Synthetic images from simulations | Runs | `quiver`, for the arrows |
+| Synthetic images from simulations | Runs | — |
 | Reading and plotting a catalog | Runs | `mollweide` maps |
 | Visualizing Gaia's stars | No | `aitoff` maps, `hexbin`, plots in three dimensions, animations |
 | Spectral cubes, cube reprojection, position-velocity diagrams | No | The packages `spectral-cube`, `reproject` and `pvextractor` |

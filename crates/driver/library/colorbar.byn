@@ -12,6 +12,7 @@ from artist import Colorbar, Image
 from axis import YAxis
 from backend_bases import RendererBase
 from image import colormap_strip
+from ticker import ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # the label, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the label, in points
@@ -23,6 +24,45 @@ def make_colorbar(label: str, ticks: Array[f64, 1], ticklabels: list[str]) -> Co
     matched = len(ticklabels) == 0 or len(ticklabels) == len(ticks)
     assert matched, f"colorbar has {len(ticks)} ticks but {len(ticklabels)} ticklabels"
     return Colorbar(label.copy(), ticks.copy(), ticklabels.copy())
+
+
+def band_colorbar(
+    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str]
+) -> Colorbar:
+    """`make_colorbar` of the bands of `contourf` that `image` holds: with ticks at the levels, or
+    at every second, third and so on when there are more than ten, as matplotlib's colorbar has
+    them, where `ticks` is empty."""
+    levels = image.levels.copy()
+    chosen = ticks.copy()
+    if len(ticks) == 0:
+        step = max((len(levels) + 9) // 10, 1)
+        first = 0
+        for start in range(step):
+            if _nearest_zero(levels, start, step) < _nearest_zero(levels, first, step):
+                first = start
+        chosen = levels[first::step].copy()
+    names = ticklabels.copy()
+    if image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
+        return make_colorbar(label, chosen, names)
+    places = Array.zeros(len(chosen))
+    for k in range(len(chosen)):
+        band = 0
+        while band < len(levels) - 2 and chosen[k] > levels[band + 1]:
+            band += 1
+        part = (chosen[k] - levels[band]) / (levels[band + 1] - levels[band])
+        places[k] = f64(band) + part
+    if len(names) == 0:
+        shown = ScalarFormatter(levels[0], levels[len(levels) - 1])
+        names = shown.format_ticks([tick for tick in chosen])
+    return make_colorbar(label, places, names)
+
+
+def _nearest_zero(levels: Array[f64, 1], start: int, step: int) -> f64:
+    """How far from 0 the nearest of every `step`th of `levels` from `start` is."""
+    least = abs(levels[start])
+    for k in range(start, len(levels), step):
+        least = min(least, abs(levels[k]))
+    return least
 
 
 def draw_colorbar[R: RendererBase](

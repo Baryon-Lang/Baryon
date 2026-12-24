@@ -21,28 +21,24 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 """
 
 from artist import (
-    Artist, Colorbar, Image, Kind, check_alpha, dashes, drawn_size, error_bars, filled,
+    Artist, Kind, check_alpha, dashes, drawn_size, error_bars, filled,
     histogram_bars, plot_format, takes_label,
 )
-from axes_base import AxesBase, axes_base
 from axes_draw import copied_ticks
+from axes_fields import AxesFields, axes_fields
 from axes_role import Alone, First, Role, Second
-from cm import get_cmap, listed
-from colorbar import make_colorbar
 from colors import to_hex
-from contour import contour_set
 from figure import Figure as Figure
 from figure import save_axes
 from figure import subplots as subplots
-from image import equal_aspect, first_color, make_image, make_point_values
+from image import first_color, make_point_values
 from legend import location_code
 from patches import Circle as Circle
 from patches import Ellipse as Ellipse
 from patches import Patch as Patch
 from patches import Polygon as Polygon
 from patches import Rectangle as Rectangle
-from stats import histogram, histogram2d
-from transforms import nonsingular
+from stats import histogram
 
 
 class Axes(Struct):
@@ -57,12 +53,9 @@ class Axes(Struct):
     which it embeds.
     """
 
-    base: Embed[AxesBase]  # what is drawn, and the titles, ranges, scales and ticks
+    base: Embed[AxesFields]  # what is drawn, and the titles, ranges, scales and ticks
     _legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
-    images: list[Image]  # every image, in the order drawn
-    _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
     _twins: list[Axes]  # the axes `twinx` and `twiny` attached, in the order attached
-    _aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
     _role: Role  # whether it stands alone, has others attached, or is attached itself
 
     def scatter(
@@ -234,128 +227,6 @@ class Axes(Struct):
         area.label = label.copy()
         self.artists.append(area)
 
-    def contour(
-        self: InOut[Self],
-        x: Array[f64, 1],
-        y: Array[f64, 1],
-        Z: Array[f64, 2],
-        levels: Array[f64, 1] = Array.zeros(0),
-        colors: str = "",
-        cmap: str = "viridis",
-        linewidths: f64 = 1.5,
-    ) -> None:
-        """Draws the contour lines of `Z[i, j]`, given at `(x[j], y[i])`, as matplotlib's
-        `contour(x, y, Z)`: one line wherever `Z` crosses each of `levels`, or, when `levels` is
-        empty, at about seven levels matplotlib would choose. Lines are `linewidths` points wide
-        and colored by `cmap` from the first level to the last, or all in `colors`, and then a
-        line at a negative level is dashed. The range shown fits the grid exactly.
-
-        Panics when `x` or `y` does not match `Z`'s columns or rows, or the levels do not rise,
-        where matplotlib raises `TypeError` or `ValueError`.
-        """
-        hue = "" if colors == "" else to_hex(colors)
-        contour_set(x, y, Z, levels, False, hue, cmap, linewidths, 1.0, self.artists)
-
-    def contourf(
-        self: InOut[Self],
-        x: Array[f64, 1],
-        y: Array[f64, 1],
-        Z: Array[f64, 2],
-        levels: Array[f64, 1] = Array.zeros(0),
-        cmap: str = "viridis",
-        alpha: f64 = 1.0,
-    ) -> None:
-        """Fills the bands between neighbouring `levels` of `Z`, as matplotlib's
-        `contourf(x, y, Z)`: each band in `cmap`'s color at its middle value, at opacity `alpha`,
-        with no edge; a band holds its top level, and the lowest its bottom level too. Picks the
-        levels and panics as `contour` does, and also with fewer than 2 levels or an `alpha`
-        outside 0 to 1."""
-        check_alpha(alpha)
-        contour_set(x, y, Z, levels, True, "", cmap, 0.0, alpha, self.artists)
-
-    def hist2d(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: int = 10,
-        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
-        alpha: f64 = 1.0,
-    ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
-        """Draws how many of the points `(x[i], y[i])` fall in each of `bins` by `bins` cells, as
-        matplotlib's `hist2d`: each cell colored by its count as `imshow` colors an element, the
-        axes fitted to the grid, and `colorbar` then showing the counts. Returns
-        `stats.histogram2d(x, y, bins)`: the counts, x along the rows, and the edges in x and in
-        y. Panics as `histogram2d` and `imshow` do."""
-        return self.hist2d(x, y, (bins, bins), cmap, vmin, vmax, alpha)
-
-    def hist2d(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: tuple[int, int],
-        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
-        alpha: f64 = 1.0,
-    ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
-        """`hist2d` with `bins[0]` cells across and `bins[1]` up."""
-        counts, xedges, yedges = histogram2d(x, y, bins)
-        self.set_xlim(xedges[0], xedges[bins[0]])
-        self.set_ylim(yedges[0], yedges[bins[1]])
-        place = (xedges[0], xedges[bins[0]], yedges[0], yedges[bins[1]])
-        across = counts.T.copy()
-        self.images.append(make_image(across, get_cmap(cmap), vmin, vmax, "lower", place, alpha))
-        return counts, xedges, yedges
-
-    def imshow(
-        self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
-        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
-    ) -> None:
-        """Draws `X` as an image, as matplotlib's `imshow`: element `X[i, j]` is a cell centred
-        on x = `j` and y = `i`, colored by the colormap `cmap`, a name `cm.get_cmap` knows,
-        from `vmin` to `vmax`, which default to the smallest and largest finite element, at
-        opacity `alpha`. A NaN element is left transparent. `origin="upper"` puts row 0 at the
-        top, as matplotlib does, and `"lower"` at the bottom. `extent=(left, right, bottom,
-        top)` stretches the image over that rectangle of data coordinates instead.
-        `aspect="equal"` keeps a unit of x and of y the same length by narrowing the axes, and
-        `"auto"` lets the image fill the axes. An `X` with no rows or no columns draws no image.
-        Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
-        `ValueError` for."""
-        self._place_image(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha), aspect)
-
-    def imshow(
-        self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
-        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
-    ) -> None:
-        """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
-        1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
-        `vmax`, each over an equal part of the range between."""
-        self._place_image(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha), aspect)
-
-    def _place_image(self: InOut[Self], image: Owned[Image], aspect: str) -> None:
-        """Adds `image`, whose extent now says which way round the axes run, and takes its
-        `aspect`."""
-        self.images.append(image)
-        self._turned_x = False
-        self._turned_y = False
-        self._aspect_equal = equal_aspect(aspect)
-
-    def colorbar(
-        self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
-        ticklabels: list[str] = [],
-    ) -> None:
-        """Draws a colorbar of the last image, or `scatter` with `c`, beside the axes, as
-        matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes' width on the right,
-        after a gap of 5%, and `label` is written beside its ticks. `ticks` places the ticks and
-        `ticklabels` names each, as `set_yticklabels` does. An image whose `vmin` equals its
-        `vmax`, as when its values are all the same, gets a range a tenth wider on each side, so
-        the bar has ticks. Panics when there is neither yet or `ticklabels` is not one per tick,
-        where matplotlib raises."""
-        assert len(self.images) > 0, "colorbar needs an image: call imshow first, or scatter with c"
-        last = len(self.images) - 1
-        if self.images[last].vmin <= self.images[last].vmax:
-            low, high = nonsingular(self.images[last].vmin, self.images[last].vmax, 0.1, 1e-15)
-            self.images[last].vmin = low
-            self.images[last].vmax = high
-            for i in range(len(self.artists)):
-                if self.artists[i].mapped == last:
-                    self.artists[i].color = first_color(self.images[last])
-        self._colorbars.append(make_colorbar(label, ticks, ticklabels))
-
     def legend(self: InOut[Self], loc: str = "best") -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
         each beside its label, in the order drawn, in a white box inside the axes.
@@ -491,7 +362,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_base(), "", [], [], [], False, Alone())
+    return Axes(axes_fields(), "", [], Alone())
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:

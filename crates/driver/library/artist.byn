@@ -28,6 +28,7 @@ class Kind(Enum):
     PATCH = 7  # the edge of a patch: closed loops through the points, NaN between them
     ACROSS = 8  # a line from `axhline`, whose x are fractions of the axes' width
     UPRIGHT = 9  # a line from `axvline`, whose y are fractions of the axes' height
+    UNSEEN = 10  # nothing: points the range shown holds, such as the tails of `quiver`'s arrows
 
 
 class Artist(Struct):
@@ -83,6 +84,7 @@ class Image(Struct):
     # for a scatter's values, which only color its markers
     upper: bool  # row 0 at the top edge, matplotlib's default `origin="upper"`; else the bottom
     alpha: f64  # the opacity each color's own is multiplied by, from 0 to 1
+    levels: Array[f64, 1] = Array.zeros(0)  # `contourf`'s levels, whose bands it colors; else none
 
 
 class Colorbar(Struct):

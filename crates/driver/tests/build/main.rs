@@ -375,6 +375,7 @@ mod plotting;
 mod plotting_colors;
 mod plotting_contour;
 mod plotting_edges;
+mod plotting_fields;
 mod plotting_figures;
 mod plotting_images;
 mod plotting_log;
