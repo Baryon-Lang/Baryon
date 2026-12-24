@@ -256,6 +256,10 @@ def main() -> None:
   fit panics before anything is written, naming the dimension. A row repeated among the
   positions keeps the last row written to it, and `m[rows] op= x` changes it once, as in
   NumPy.
+- For now an array chooses along the first axis only. Columns are the rows of the transpose,
+  `m.T[columns].T`, where NumPy also writes `m[:, columns]`, and one element for each pair of
+  positions is `Array([m[r, c] for r, c in zip(rows, columns)])`; the errors say so (roadmap
+  1.14.36).
 - For now a mask of a rank between 1 and the array's, which NumPy takes for the leading axes,
   is an error, and so is a `Fixed` array.
 

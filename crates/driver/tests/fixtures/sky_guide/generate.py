@@ -22,10 +22,11 @@ iers.earth_orientation_table.set(iers.IERS_A.open(iers.IERS_A_FILE))
 here = pathlib.Path(__file__).parent
 for path in sorted(here.glob("*.byn")):
     text = path.read_text().replace("astrobaryon", "astropy")
+    text = text.replace("\nimport fits\n", "\nfrom astropy.io import fits\n")
     # AstroPy raises errors of its own for a wrong unit, `ValueError`s among them but not all.
     text = text.replace("except ValueError", "except (ValueError, units.UnitsError, TypeError)")
     text = re.sub(r"-> Raises\[.*\]:", ":", text)
-    names = {"Array": np.array, "units": units}
+    names = {"Array": np.array, "f64": float, "units": units}
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         exec(compile(text + "\nmain()\n", path.name, "exec"), names)

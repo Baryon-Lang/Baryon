@@ -263,7 +263,13 @@ fn a_missing_pixel_reads_as_nan() {
 
 #[test]
 fn what_is_not_fits_is_invalid_data() {
-    let cases: [(&str, Vec<u8>, &str); 9] = [
+    let cases: [(&str, Vec<u8>, &str); 11] = [
+        ("zipped", vec![0x1f, 0x8b, 8, 0], ZIPPED),
+        (
+            "zipped whole",
+            [&[0x1f, 0x8b][..], &[8; BLOCK]].concat(),
+            ZIPPED,
+        ),
         (
             "text",
             b"1.5 2.5\n".to_vec(),

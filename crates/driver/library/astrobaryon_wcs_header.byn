@@ -8,13 +8,15 @@ SCAMP's distortion among them, so that one no projection takes is refused, not l
 with `CDi_j` uses it in place of `PCi_j` and `CDELTi`; one with the `CROTAi` of its latitude axis
 and no `PCi_j` turns the rotation into a `PC` matrix as paper II's appendix does. The steps and
 reference values of celestial axes in arcseconds or another angle are turned into degrees, as
-wcslib turns them.
+wcslib turns them. The plate solution of a Digitized Sky Survey image (`astrobaryon_wcs_plate`)
+comes before all of these but the frame's and the date's.
 """
 
 import fits
 from math import isnan, nan, pi
 
 from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
+from astrobaryon_wcs_plate import has_plate, plate_wcsprm
 from astrobaryon_wcs_prm import Wcsprm, latitude_axis, reference_frame, takes_frame
 from astrobaryon_wcs_trig import cosd, sind
 
@@ -53,6 +55,11 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             if f"PV{i}_{m}" in header:
                 value: f64 = header[f"PV{i}_{m}"]
                 prm.pv.append((i, m, value))
+    if latitude_axis(prm) >= 0:
+        # A longitude and a latitude are in degrees when no card says so, as in AstroPy.
+        for i in range(2):
+            if prm.cunit[i] == "":
+                prm.cunit[i] = "deg"
     if has_cd and not has_pc:
         for i in range(1, 3):
             for j in range(1, 3):
@@ -69,6 +76,8 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             _rotate(prm, lat, header[f"CROTA{lat + 1}"])
     prm.lonpole = header.get("LONPOLE", nan)
     prm.latpole = header.get("LATPOLE", 90.0)
+    if has_plate(header):
+        prm = plate_wcsprm(header)
     _dated(prm, header)
     if takes_frame(prm):
         prm.radesys = _frame_name(header)

@@ -32,7 +32,7 @@ impl<'db> Body<'db> {
         member: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        let library = database::library_module(self.lowerer.file.source(self.db).name()).is_some();
+        let library = self.in_library();
         if member == "_warn_counted" && library {
             return Some(self.counted_warning(node, arguments));
         }

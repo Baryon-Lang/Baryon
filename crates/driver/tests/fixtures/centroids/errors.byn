@@ -122,4 +122,8 @@ def main() -> Raises[None, ValueError | RuntimeError]:
         centroid_2dg(pixel)
     except ValueError as error:
         print(error.message)
+    try:
+        centroid_1dg(pixel[4:5, :].copy())  # one row: its sums are told before the columns' fit
+    except ValueError as error:
+        print(error.message)
     print(centroid_2dg(image, error=image * 0.0 - 1.0))

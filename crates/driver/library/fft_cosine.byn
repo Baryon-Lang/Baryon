@@ -1,0 +1,257 @@
+"""The cosine and sine transforms of `fft`, `dct`, `idct`, `dst` and `idst`, with those over both
+axes of a matrix (roadmap 3.36.4), re-exported by `fft.byn` (decision 0062).
+
+All eight kinds are one sum, `x[j] * exp(-πi (j + a)(k + b) / m)` over `j`, of which a cosine
+transform keeps the real part and a sine transform the imaginary one; `a`, `b` and `m` make the
+kind. `(j + a)(k + b)` is `jk` and terms with `j` or `k` alone, so the sum is a Fourier transform of
+2m points between two turns.
+"""
+
+from fft_long import transform
+from math import cos, pi, sin, sqrt
+
+
+def _turn(product: f64, half: f64) -> complex128:
+    """`exp(-πi product / half)`."""
+    angle = pi * (product % (2.0 * half)) / half
+    return complex(cos(angle), -sin(angle))
+
+
+def _waves(x: Array[f64, 1], a: f64, b: f64, half: int, sine: bool) -> Array[f64, 1]:
+    """Twice the sum of `x[j]` times the cosine or sine of `π (j + a)(k + b) / half`."""
+    n = len(x)
+    turned = Array.zeros(2 * half, complex128)
+    for j in range(n):
+        turned[j] = _turn(j * b, 1.0 * half) * complex(x[j], 0.0)
+    spectrum = transform(turned, -1.0)
+    result = Array.zeros(n)
+    for k in range(n):
+        value = spectrum[k] * _turn(a * (k + b), 1.0 * half)
+        result[k] = -2.0 * value.imag if sine else 2.0 * value.real
+    return result
+
+
+def _half(n: int, kind: int, sine: bool) -> int:
+    """Half the length after which a transform's waves repeat: `2 * _half` is what a transform and
+    its inverse multiply by."""
+    if kind == 1:
+        return n + 1 if sine else n - 1
+    return n
+
+
+def _transformed(x: Array[f64, 1], kind: int, sine: bool, ortho: bool) -> Array[f64, 1]:
+    """The transform of one kind, not scaled, or an orthogonal matrix times `x`."""
+    n = len(x)
+    assert 1 <= kind and kind <= 4, "invalid type for a cosine or sine transform: it is 1 to 4"
+    least = 2 if kind == 1 and not sine else 1
+    assert n >= least, "a cosine or sine transform needs at least one point, and `dct` type 1 two"
+    half = _half(n, kind, sine)
+    whole = 1.0 if sine else 0.0
+    root = sqrt(2.0)
+    given = x.copy()
+    # The wave that is not halved like the others: the first for a cosine, the last for a sine.
+    end = n - 1 if sine else 0
+    if kind == 1 and not sine:
+        for j in [0, n - 1]:
+            given[j] *= root if ortho else 1.0
+            given[j] *= 0.5
+    if kind == 3:
+        given[end] *= 0.5 * (root if ortho else 1.0)
+    a = 0.5 if kind == 2 or kind == 4 else whole
+    b = 0.5 if kind == 3 or kind == 4 else whole
+    result = _waves(given, a, b, half, sine)
+    if ortho:
+        result *= sqrt(0.5 / half)
+        if kind == 2:
+            result[end] /= root
+        if kind == 1 and not sine:
+            result[0] /= root
+            result[n - 1] /= root
+    return result
+
+
+def _resized(x: Array[f64, 1], n: int | None) -> Array[f64, 1]:
+    """`x` cut to `n` values, or made that long with zeros."""
+    if n is None or n == len(x):
+        return x.copy()
+    result = Array.zeros(n)
+    for j in range(min(n, len(x))):
+        result[j] = x[j]
+    return result
+
+
+def _checked(norm: str | None) -> str:
+    """The name of a scale."""
+    if norm is None:
+        return "backward"
+    assert norm in ["backward", "ortho", "forward"], (
+        f'invalid norm value {norm}; should be "backward", "ortho" or "forward"'
+    )
+    return norm.copy()
+
+
+def _scaled(
+    x: Array[f64, 1], kind: int, sine: bool, norm: str, inverse: bool
+) -> Array[f64, 1]:
+    """A transform or its inverse, scaled as `norm` says."""
+    # Kinds 2 and 3 undo each other; 1 and 4 undo themselves.
+    used = 5 - kind if inverse and (kind == 2 or kind == 3) else kind
+    result = _transformed(x, used, sine, norm == "ortho")
+    if norm == ("backward" if inverse else "forward"):
+        result /= 2.0 * _half(len(x), kind, sine)
+    return result
+
+
+def _along(
+    x: Array[f64, 2], axis: int, kind: int, sine: bool, norm: str, inverse: bool
+) -> Array[f64, 2]:
+    """Every row, or with `axis` 0 every column, transformed."""
+    assert -2 <= axis and axis < 2, "`axis` is 0 for columns or 1 for rows"
+    result = Array.zeros(x.shape)
+    if axis % 2 == 1:
+        for i in prange(x.shape[0]):
+            result[i, :] = _scaled(x[i, :], kind, sine, norm, inverse)
+    else:
+        turned = x.T.copy()
+        lines = _along(turned, 1, kind, sine, norm, inverse)
+        result = lines.T.copy()
+    return result
+
+
+def dct(
+    x: Array[f64, 1], type: int = 2, n: int | None = None, *, norm: str | None = None
+) -> Array[f64, 1]:
+    """The discrete cosine transform of `x`, as `scipy.fft.dct`: how much of each cosine wave is in
+    it. `type` is 1 to 4; 2, the usual one, gives `2 * sum(x[j] * cos(π k (2j + 1) / 2n))`. A smooth
+    signal has nearly all of itself in the first few values, which is why pictures and sound are
+    stored this way. `n` cuts `x` or adds zeros. `norm="ortho"` scales the values so that the sum
+    of their squares is that of `x`. Costs a Fourier transform of `2 * len(x)` points.
+
+    # Panics
+
+    Panics for another `type` or `norm`, or if `x` is empty.
+
+    # Examples
+
+    ```python
+    from fft import dct, idct
+
+
+    def main():
+        y = dct(Array([4.0, 3.0, 5.0, 10.0]))
+        assert abs(y[0] - 44.0) < 1e-12
+        assert abs(idct(y)[3] - 10.0) < 1e-12
+    ```
+    """
+    return _scaled(_resized(x, n), type, False, _checked(norm), False)
+
+
+def dct(
+    x: Array[f64, 2], type: int = 2, *, axis: int = -1, norm: str | None = None
+) -> Array[f64, 2]:
+    """`dct` of every row of a matrix, or of every column with `axis=0`."""
+    return _along(x, axis, type, False, _checked(norm), False)
+
+
+def idct(
+    x: Array[f64, 1], type: int = 2, n: int | None = None, *, norm: str | None = None
+) -> Array[f64, 1]:
+    """The inverse of `dct` with the same `type` and `norm`, as `scipy.fft.idct`: `idct(dct(x))` is
+    `x` up to rounding.
+
+    # Panics
+
+    Panics as `dct` does."""
+    return _scaled(_resized(x, n), type, False, _checked(norm), True)
+
+
+def idct(
+    x: Array[f64, 2], type: int = 2, *, axis: int = -1, norm: str | None = None
+) -> Array[f64, 2]:
+    """`idct` of every row of a matrix, or of every column with `axis=0`."""
+    return _along(x, axis, type, False, _checked(norm), True)
+
+
+def dst(
+    x: Array[f64, 1], type: int = 2, n: int | None = None, *, norm: str | None = None
+) -> Array[f64, 1]:
+    """The discrete sine transform of `x`, as `scipy.fft.dst`, with `dct`'s arguments. It suits a
+    signal that is zero at both ends.
+
+    # Panics
+
+    Panics as `dct` does.
+
+    # Examples
+
+    ```python
+    from fft import dst
+
+
+    def main():
+        y = dst(Array([1.0, 2.0, 1.0]), type=1)
+        assert abs(y[1]) < 1e-12
+    ```
+    """
+    return _scaled(_resized(x, n), type, True, _checked(norm), False)
+
+
+def dst(
+    x: Array[f64, 2], type: int = 2, *, axis: int = -1, norm: str | None = None
+) -> Array[f64, 2]:
+    """`dst` of every row of a matrix, or of every column with `axis=0`."""
+    return _along(x, axis, type, True, _checked(norm), False)
+
+
+def idst(
+    x: Array[f64, 1], type: int = 2, n: int | None = None, *, norm: str | None = None
+) -> Array[f64, 1]:
+    """The inverse of `dst` with the same `type` and `norm`, as `scipy.fft.idst`.
+
+    # Panics
+
+    Panics as `dct` does."""
+    return _scaled(_resized(x, n), type, True, _checked(norm), True)
+
+
+def idst(
+    x: Array[f64, 2], type: int = 2, *, axis: int = -1, norm: str | None = None
+) -> Array[f64, 2]:
+    """`idst` of every row of a matrix, or of every column with `axis=0`."""
+    return _along(x, axis, type, True, _checked(norm), True)
+
+
+def dctn(x: Array[f64, 2], type: int = 2, *, norm: str | None = None) -> Array[f64, 2]:
+    """`dct` along both axes of a matrix, as `scipy.fft.dctn`: what a picture is stored as.
+
+    # Panics
+
+    Panics as `dct` does.
+
+    # Examples
+
+    ```python
+    from fft import dctn, idctn
+
+
+    def main():
+        x = Array([[1.0, 2.0], [3.0, 4.0]])
+        assert abs(idctn(dctn(x))[1, 0] - 3.0) < 1e-12
+    ```
+    """
+    return dct(dct(x, type, norm=norm), type, axis=0, norm=norm)
+
+
+def idctn(x: Array[f64, 2], type: int = 2, *, norm: str | None = None) -> Array[f64, 2]:
+    """The inverse of `dctn`, as `scipy.fft.idctn`."""
+    return idct(idct(x, type, norm=norm), type, axis=0, norm=norm)
+
+
+def dstn(x: Array[f64, 2], type: int = 2, *, norm: str | None = None) -> Array[f64, 2]:
+    """`dst` along both axes of a matrix, as `scipy.fft.dstn`."""
+    return dst(dst(x, type, norm=norm), type, axis=0, norm=norm)
+
+
+def idstn(x: Array[f64, 2], type: int = 2, *, norm: str | None = None) -> Array[f64, 2]:
+    """The inverse of `dstn`, as `scipy.fft.idstn`."""
+    return idst(idst(x, type, norm=norm), type, axis=0, norm=norm)

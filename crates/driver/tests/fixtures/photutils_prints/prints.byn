@@ -1,0 +1,141 @@
+"""What `print` writes for Photutils-Baryon's classes, one of each (roadmap 4.7.62)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.nddata import NoOverlapError, PartialOverlapError
+from photutils.aperture import (
+    AperturePhotometry, ApertureStats, CircularAnnulus, CircularAperture, EllipticalAnnulus,
+    EllipticalAperture, PolygonAperture, RectangularAnnulus, RectangularAperture,
+    SkyCircularAnnulus, SkyCircularAperture, SkyEllipticalAnnulus, SkyEllipticalAperture,
+    SkyPolygonAperture, SkyRectangularAnnulus, SkyRectangularAperture,
+)
+from photutils.background import Background2D, LocalBackground, MedianBackground, StdBackgroundRMS
+from photutils.detection import DAOStarFinder, IRAFStarFinder, StarFinder
+from photutils.profiles import (
+    CurveOfGrowth, EllipticalCurveOfGrowth, EnsquaredCurveOfGrowth, RadialProfile,
+)
+from photutils.psf import (
+    AiryDiskPSF, CircularGaussianPRF, GaussianPSF, GriddedPSFModel, ImagePSF,
+    IterativePSFPhotometry, MoffatPSF, PSFPhotometry, SourceGrouper, SourceGroups,
+)
+from photutils.psf_matching import (
+    CosineBellWindow, HanningWindow, SplitCosineBellWindow, TopHatWindow, TukeyWindow,
+)
+from photutils.segmentation import SegmentationImage, SourceCatalog, SourceFinder
+from photutils.utils import CutoutImage, ImageDepth
+
+
+def on_pixels() -> Raises[None, ValueError]:
+    """Apertures on pixels, by `print` and in a list, and more of them than are shown."""
+    many: Array[f64, 2] = Array.zeros((600, 2))
+    for i in range(600):
+        many[i, 0] = f64(i) * 1.5
+        many[i, 1] = 100.25 - f64(i)
+    pair = [(50.0, 50.0), (20.25, 110.0)]
+    print(CircularAperture(pair, 5.0))
+    print([CircularAperture(pair, 5.0)])
+    print(CircularAperture(many, 5.0))
+    print(CircularAnnulus(pair, 3.0, 4.0))
+    print(EllipticalAperture(pair, 3.0, 2.0, theta=0.5))
+    print(EllipticalAnnulus(pair, 3.0, 4.0, 2.0))
+    print(RectangularAperture(pair, 3.0, 4.0, theta=0.1))
+    print([RectangularAnnulus(pair, 3.0, 4.0, 2.0)])
+    print(PolygonAperture(pair, [(-1.0, -1.0), (1.0, -1.0), (0.0, 2.0)]))
+
+
+def on_the_sky() -> Raises[None, ValueError]:
+    """Apertures on the sky, about one star and about two."""
+    star = SkyCoord(ra=150.1 * u.deg, dec=2.2 * u.deg)
+    stars = SkyCoord(ra=Array([150.1, 150.2]) * u.deg, dec=Array([2.2, 2.25]) * u.deg)
+    print(SkyCircularAperture(star, r=1.5 * u.arcsec))
+    print(SkyCircularAperture(stars, r=1.5 * u.arcsec))
+    print([SkyCircularAnnulus(stars, r_in=1.5 * u.arcsec, r_out=2.0 * u.arcsec)])
+    short = 1.5 * u.arcsec
+    wide = 2.5 * u.arcsec
+    print(SkyEllipticalAperture(star, a=wide, b=short, theta=10.0 * u.deg))
+    print(SkyEllipticalAnnulus(star, a_in=short, a_out=wide, b_out=2.0 * u.arcsec))
+    print(SkyRectangularAperture(star, w=wide, h=short))
+    print(SkyRectangularAnnulus(star, w_in=short, w_out=wide, h_out=2.0 * u.arcsec))
+    print([SkyPolygonAperture(star, Array([[-1.0, -1.0], [1.0, -1.0], [0.0, 2.5]]) * u.arcsec)])
+
+
+def on_an_image(data: Array[f64, 2], labels: Array[int, 2]) -> Raises[
+    None, ValueError | NoOverlapError | PartialOverlapError,
+]:
+    """What is measured on an image, and what measures it."""
+    places = CircularAperture([(20.0, 20.0), (30.0, 20.0)], 5.0)
+    print(AperturePhotometry(data, places))
+    print([AperturePhotometry(data, places)])
+    print(ApertureStats(data, places))
+    segm = SegmentationImage(labels.copy())
+    print(segm)
+    print([segm.copy()])
+    print(segm.segments[2])
+    print(SourceCatalog(data, segm))
+    many: Array[int, 2] = Array.zeros((4, 300), int)
+    for j in range(300):
+        many[1, j] = 31234567 * j
+    print(SegmentationImage(many))
+    print(CutoutImage(data, (20, 20), (5, 7)))
+    print([CutoutImage(data, (20, 20), (5, 7))])
+    radii = Array.arange(1.0, 10.0)
+    centre = (20.0, 20.0)
+    print(RadialProfile(data, centre, radii))
+    print(CurveOfGrowth(data, centre, radii))
+    print(EllipticalCurveOfGrowth(data, centre, radii, axis_ratio=0.5, theta=0.2))
+    grown = EnsquaredCurveOfGrowth(data, centre, radii)
+    grown.normalize()
+    print(grown)
+    print(Background2D(data, (10, 12), sigma_clip=None))
+    print([Background2D(data, (10, 12), sigma_clip=None)])
+
+
+def finders(data: Array[f64, 2]) -> Raises[None, ValueError]:
+    """What finds stars and sources, and their settings."""
+    print(DAOStarFinder(threshold=5.0, fwhm=3.0))
+    print([DAOStarFinder(threshold=5.0, fwhm=3.0, n_brightest=4, roundness_range=None)])
+    print(DAOStarFinder(threshold=data.copy(), fwhm=3.0, xycoords=Array([[1.0, 2.0], [3.0, 4.0]])))
+    print(IRAFStarFinder(threshold=5.0, fwhm=3.0))
+    kernel: Array[f64, 2] = Array.ones((5, 7))
+    kernel[2, 3] = 2.0
+    print(StarFinder(5.0, kernel))
+    print(SourceFinder(10))
+    print(LocalBackground(5.0, 10.0, MedianBackground(sigma_clip=None)))
+    print(LocalBackground(5.0, 10.0, StdBackgroundRMS(sigma_clip=None)))
+    print(ImageDepth(4.0, sigma_clip=None))
+
+
+def stars(data: Array[f64, 2]) -> Raises[None, ValueError]:
+    """PSF models as a list shows them, their photometry, and windows."""
+    print([CircularGaussianPRF(fwhm=2.7)])
+    print([GaussianPSF(flux=1.0 / 3.0, x_fwhm=2.0, y_fwhm=3.0, theta=10.0)])
+    print([MoffatPSF(flux=71.5, alpha=3.2, beta=1.5)])
+    print([AiryDiskPSF(radius=5.0)])
+    print([ImagePSF(data, oversampling=(2, 1), fill_value=None)])
+    stack: Array[f64, 3] = Array.ones((4, 5, 5))
+    corners = Array([[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [10.0, 10.0]])
+    print([GriddedPSFModel(stack, corners, oversampling=4)])
+    finder = DAOStarFinder(threshold=5.0, fwhm=3.0)
+    model = CircularGaussianPRF(fwhm=2.7)
+    print(PSFPhotometry(model, (5, 7), aperture_radius=4.0))
+    print(IterativePSFPhotometry(model, (5, 7), finder, aperture_radius=4.0))
+    x = Array([1.0, 2.0, 50.0])
+    grouper = SourceGrouper(min_separation=10.0)
+    print(SourceGroups(x, x, grouper(x, x)))
+    print(HanningWindow(), TukeyWindow(alpha=0.4), CosineBellWindow(alpha=0.3))
+    print(SplitCosineBellWindow(alpha=0.4, beta=0.3), TopHatWindow(beta=0.4))
+
+
+def main() -> Raises[None, ValueError | NoOverlapError | PartialOverlapError]:
+    """Ten short rows of bright pixels on a flat image, and everything above on it."""
+    data: Array[f64, 2] = Array.ones((40, 60))
+    labels: Array[int, 2] = Array.zeros((40, 60), int)
+    for i in range(10):
+        for k in range(4):
+            data[20, 5 * i + k] = 50.0 + f64(i)
+            labels[20, 5 * i + k] = i + 1
+    on_pixels()
+    on_the_sky()
+    on_an_image(data, labels)
+    finders(data)
+    stars(data)

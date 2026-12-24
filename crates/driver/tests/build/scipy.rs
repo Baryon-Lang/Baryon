@@ -2,6 +2,7 @@
 //! is a Python program too: `record.py` ran it with `SciPy` and wrote `<name>.txt`, the output it
 //! must have here.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -136,17 +137,29 @@ fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
     )
 }
 
-/// Runs the first program of a reference page, which prints what the page shows under it.
+/// Runs each program of a reference page, which prints what the page shows under it.
 ///
 /// # Errors
 ///
-/// When writing the package or starting `baryon` or the program fails.
+/// When writing a package or starting `baryon` or a program fails.
 fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
-    let block = |fence: &str| {
-        let start = page.split(fence).nth(1).unwrap_or_default();
-        start.split("```").next().unwrap_or_default().to_owned()
+    let blocks = |fence: &str| -> Vec<String> {
+        let shown = page.split(fence).skip(1);
+        shown
+            .map(|start| start.split("```").next().unwrap_or_default().to_owned())
+            .collect()
     };
-    matches_scipy(name, &block("```python\n"), &block("```text\n"), 0.0)
+    let programs = blocks("```python\n");
+    let outputs = blocks("```text\n");
+    assert_eq!(
+        programs.len(),
+        outputs.len(),
+        "a program without its output"
+    );
+    for (index, (program, output)) in programs.iter().zip(&outputs).enumerate() {
+        matches_scipy(&format!("{name}-{index}"), program, output, 0.0)?;
+    }
+    Ok(())
 }
 
 /// Filters designed by `butter`, `cheby1`, `cheby2`, `ellip` and `iirfilter` for every kind of
@@ -247,5 +260,264 @@ fn savgol_coefficients_of_a_high_degree_are_exact() -> io::Result<()> {
          print(c[0] + 10.0, c[1] + 10.0, c[25] + 10.0)\n",
         "9.985512653112991 10.02474921759864 10.14491104996526\n",
         1e-12,
+    )
+}
+
+/// `minimize` by BFGS, conjugate gradients and Newton-CG, with and without derivatives, and every
+/// way a search can end. The counts are exact; the points are printed to 5 decimals.
+#[test]
+fn gradient_methods_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "gradients",
+        include_str!("../fixtures/scipy/gradients.byn"),
+        include_str!("../fixtures/scipy/gradients.txt"),
+        1e-11,
+    )
+}
+
+/// Systems of equations with and without a Jacobian, every way a search can end, and assignments of
+/// real and equal costs.
+#[test]
+fn roots_and_assignments_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "roots",
+        include_str!("../fixtures/scipy/roots.byn"),
+        include_str!("../fixtures/scipy/roots.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the page on gradients prints what the page shows.
+#[test]
+fn the_gradients_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "gradients-page",
+        include_str!("../../../../docs/reference/optimize-methods.md"),
+    )
+}
+
+/// Cosine and sine transforms of every type, scale and length, along either axis, and the lengths
+/// and scales of Fourier transforms.
+#[test]
+fn cosine_transforms_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "cosines",
+        include_str!("../fixtures/scipy/cosines.byn"),
+        include_str!("../fixtures/scipy/cosines.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the page on cosine transforms prints what the page shows.
+#[test]
+fn the_transforms_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "transforms-page",
+        include_str!("../../../../docs/reference/fourier-transforms.md"),
+    )
+}
+
+/// SLSQP with inequalities, equalities, bounds and none of them, with and without derivatives, and
+/// `nnls`. The counts are exact; the points are printed to 5 decimals.
+#[test]
+fn constraints_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "constraints",
+        include_str!("../fixtures/scipy/constraints.byn"),
+        include_str!("../fixtures/scipy/constraints.txt"),
+        1e-11,
+    )
+}
+
+/// Linear programs from the guide, from Beale and drawn at random, with every limit's worth, and
+/// programs in whole numbers. The points are printed to 8 decimals.
+#[test]
+fn linear_programs_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "programs",
+        include_str!("../fixtures/scipy/programs.byn"),
+        include_str!("../fixtures/scipy/programs.txt"),
+        1e-10,
+    )
+}
+
+/// The program of the page on linear programs prints what the page shows.
+#[test]
+fn the_programs_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "programs-page",
+        include_str!("../../../../docs/reference/optimize-programs.md"),
+    )
+}
+
+/// Differential evolution by every strategy, annealing, basin hopping by every method and grids.
+/// With the same seeds the counts are exact; the points are printed to 3 decimals.
+#[test]
+fn searches_of_a_box_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "searches",
+        include_str!("../fixtures/scipy/searches.byn"),
+        include_str!("../fixtures/scipy/searches.txt"),
+        1e-9,
+    )
+}
+
+/// The program of the page on searches prints what the page shows.
+#[test]
+fn the_searches_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "searches-page",
+        include_str!("../../../../docs/reference/optimize-global.md"),
+    )
+}
+
+/// `bootstrap`, `permutation_test` and `monte_carlo_test` with every method, type and alternative,
+/// and the same seeds; densities in one, two and three dimensions; and odds ratios.
+#[test]
+fn resampling_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "resampling",
+        include_str!("../fixtures/scipy/resampling.byn"),
+        include_str!("../fixtures/scipy/resampling.txt"),
+        1e-10,
+    )
+}
+
+/// The program of the page on resampling prints what the page shows.
+#[test]
+fn the_resampling_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "resampling-page",
+        include_str!("../../../../docs/reference/statistical-resampling.md"),
+    )
+}
+
+/// Triangles, outlines and cells of random points, of grids and of a cloud far from 0.
+#[test]
+fn triangles_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "triangles",
+        include_str!("../fixtures/scipy/triangles.byn"),
+        include_str!("../fixtures/scipy/triangles.txt"),
+        1e-9,
+    )
+}
+
+/// Every measure of `spatial.distance`, of two points, of two arrays and of pairs of rows.
+#[test]
+fn distances_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "distances",
+        include_str!("../fixtures/scipy/distances.byn"),
+        include_str!("../fixtures/scipy/distances.txt"),
+        1e-12,
+    )
+}
+
+/// The program of the page on triangles and distances prints what the page shows.
+#[test]
+fn the_triangles_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "triangles-page",
+        include_str!("../../../../docs/reference/spatial-triangles.md"),
+    )
+}
+
+/// Points nearly on one line, whole numbers, and doubled points, where rounding errors would leave
+/// holes: the triangles cover the outline, turn left and hold each place once. Points that have no
+/// triangles are errors.
+#[test]
+fn points_nearly_in_line_have_whole_triangulations() -> io::Result<()> {
+    prints(
+        "spatial-near",
+        include_str!("../fixtures/scipy/near_lines.byn"),
+        "\
+line 1 0
+whole 1 31
+tenths 1 31
+near 1 0
+the points are all on one line, so they have no triangles
+a triangulation needs at least 3 points
+only points in the plane, rows of 2, can be triangulated
+Points cannot contain NaN
+the points are all on one line, so they have no ConvexHull
+",
+    )
+}
+
+/// `griddata` by its three methods on a grid and on places in rows, and the interpolators over
+/// triangles, `rescale` and places on the outline among them.
+#[test]
+fn scattered_interpolation_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "scattered",
+        include_str!("../fixtures/scipy/scattered.byn"),
+        include_str!("../fixtures/scipy/scattered.txt"),
+        1e-10,
+    )
+}
+
+/// The programs of the page on scattered points print what the page shows.
+#[test]
+fn the_scattered_page_s_examples_run() -> io::Result<()> {
+    page_example_runs(
+        "scattered-page",
+        include_str!("../../../../docs/reference/scattered-interpolation.md"),
+    )
+}
+
+/// `odeint` on a pendulum, stiff equations, bands and single numbers, with and without a Jacobian.
+#[test]
+fn odeint_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "older-equations",
+        include_str!("../fixtures/scipy/older_equations.byn"),
+        include_str!("../fixtures/scipy/older_equations.txt"),
+        1e-8,
+    )
+}
+
+/// A solution that runs off to infinity stops there with `SciPy`'s warning, and the rows after are
+/// not numbers. Times that turn round are an error.
+#[test]
+fn odeint_warns_when_it_stops() -> io::Result<()> {
+    let program = "\
+from integrate import odeint
+
+
+def blow_up(y: f64, t: f64) -> f64:
+    return y * y
+
+
+def main() -> Raises[None, ValueError]:
+    sol = odeint(blow_up, 1.0, Array([0.0, 0.5, 2.0, 3.0]))
+    print(f\"{sol[1, 0]:.5f} {sol[2, 0] > 1.0e6} {sol[3, 0]}\")
+    try:
+        odeint(blow_up, 1.0, Array([0.0, 2.0, 1.0]))
+    except ValueError as error:
+        print(error.message)
+";
+    let directory = package("scipy-odeint-stops", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "\
+2.00000 True nan
+The values in t must be monotonically increasing or monotonically decreasing; repeated values are \
+         allowed.
+"
+    );
+    assert!(stderr(&ran).contains("ODEintWarning: Excess work done on this call"));
+    Ok(())
+}
+
+/// The programs of the page on `odeint` print what the page shows.
+#[test]
+fn the_odeint_page_s_examples_run() -> io::Result<()> {
+    page_example_runs(
+        "odeint-page",
+        include_str!("../../../../docs/reference/odeint.md"),
     )
 }

@@ -267,7 +267,7 @@ fn(_1: f64, _2: i32) -> f64 {
 fn a_string_converted_to_a_number_is_a_call_that_can_fail() {
     let program = "\
         def parse() -> Raises[f64, ValueError]:\n\
-        \x20   return float(\"nan\")\n";
+        \x20   return float(\"x\")\n";
     assert_eq!(
         lower(program, "parse"),
         "\
@@ -277,7 +277,7 @@ fn() -> f64 {
     let _2: Raises[None, ValueError];
 
     bb0: {
-        _1 = \"nan\";
+        _1 = \"x\";
         _0 = call float(_1) -> [return: bb2, error _2: bb1];
     }
 

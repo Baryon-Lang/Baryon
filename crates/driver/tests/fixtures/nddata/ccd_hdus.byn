@@ -1,0 +1,47 @@
+"""`CCDData.to_hdu`, `header`, `size`, `ndim` and the names `write` and `read` take, against
+AstroPy 8.0.3 (roadmap 4.2.19.30): prints what `ccd_hdus.py` records in `ccd_hdus.txt`, each file
+by its SHA-256, so a file equals AstroPy's byte for byte.
+"""
+
+from astrobaryon.nddata import CCDData
+import fits
+import hashlib
+
+
+def digest(hdul: fits.HDUList) -> Raises[str, OSError | ValueError | fits.VerifyError]:
+    """The SHA-256 of the file `hdul` is written as."""
+    hdul.writeto("ours.fits", overwrite=True)
+    raw = Array.fromfile("ours.fits", u8)
+    return hashlib.sha256(raw.tobytes()).hexdigest()
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    for name in ["written_1", "written_2", "written_3", "read_3", "read_6", "read_7", "read_9"]:
+        ccd = CCDData.read(f"{name}.fits")
+        print(name, len(ccd.header), ccd.size, ccd.ndim)
+        print(digest(ccd.to_hdu()))
+        print(digest(ccd.to_hdu(hdu_mask=None, hdu_uncertainty="")))
+        print(digest(ccd.to_hdu("DQ", "ERR", key_uncertainty_type="KIND")))
+        extension = ccd.to_hdu(as_image_hdu=True)
+        extension.insert(0, fits.PrimaryHDU())
+        print(digest(extension))
+    placed = CCDData.read("read_1.fits").to_hdu()
+    print(" ".join(placed[0].header.keys()))
+    print(" ".join([hdu.name for hdu in placed]))
+    first = CCDData.read("written_1.fits")
+    first.write("kind.fits", hdu_uncertainty="ERR", key_uncertainty_type="KIND")
+    for key in ["KIND", "UTYPE"]:
+        again = CCDData.read("kind.fits", hdu_uncertainty="ERR", key_uncertainty_type=key)
+        masked = again.mask is None
+        spread = again.uncertainty
+        if spread is not None:
+            print(spread.uncertainty_type, masked)
+    bare = CCDData.read("kind.fits", hdu_uncertainty=None, hdu_mask=None)
+    print(bare.uncertainty is None, bare.mask is None)
+    named = CCDData.read("kind.fits", hdu="err", unit="adu")
+    extension_name: str = named.header["EXTNAME"]
+    print(named.data.sum(), extension_name)
+    try:
+        CCDData.read("kind.fits", hdu="sci")
+    except KeyError as error:
+        print(error.message)

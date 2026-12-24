@@ -193,8 +193,10 @@ The copy a note suggests is one that compiles. A tuple has no `copy` method yet,
 the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a `T | None`
 variable it copies the value only where there is one: `o.copy() if o is not None else None`.
 That conditional needs an expected type, so assigned to a name it needs an annotation,
-`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. For a value
-that has no copy, such as one that holds a file, the note says that instead
+`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. A `T | None`
+in a field or an element that owns memory is read where it is, since giving it a name would move
+it out: the note shows the `match`, with `case None:` and `case value:`, and `value.copy()` inside
+it makes a copy. For a value that has no copy, such as one that holds a file, the note says that instead
 ([What `.copy()` makes](copy-types.md#what-copy-makes)).
 
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error

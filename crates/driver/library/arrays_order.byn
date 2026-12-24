@@ -4,8 +4,9 @@
 
 Programs call them through `Array`, as every NumPy function on arrays is called (decision 0043),
 and none can import this file. The checker picks the function by the arrays given: `sort_axis`
-and `flip_axis` take a matrix, `searchsorted_many` an array of numbers to look up, and the
-functions `unique_...` give what `return_index`, `return_inverse` and `return_counts` ask for.
+and `flip_axis` take a matrix, `flip_stack` an array of rank 3, `searchsorted_many` an array of
+numbers to look up, and the functions `unique_...` give what `return_index`, `return_inverse` and
+`return_counts` ask for.
 
 A NaN stands after every number, and one NaN equals another, as in NumPy.
 """
@@ -59,6 +60,20 @@ def flip_axis[T: Copy](a: Array[T, 2], axis: int | None = None) -> Array[T, 2]:
     if axis == 0 or axis == -2:
         return a[::-1, :].copy()
     return a[:, ::-1].copy()
+
+
+def flip_stack[T: Copy](a: Array[T, 3], axis: int | None = None) -> Array[T, 3]:
+    """`Array.flip(a, axis=k)` of an array of rank 3, such as an image with its colours or a stack
+    of images: a new array with the order of axis `axis` reversed, and that of all three with no
+    axis. Any other axis panics, where NumPy raises `AxisError`."""
+    if axis is None:
+        return a[::-1, ::-1, ::-1].copy()
+    assert -3 <= axis and axis < 3, f"axis {axis} is out of bounds for array of dimension 3"
+    if axis == 0 or axis == -3:
+        return a[::-1, :, :].copy()
+    if axis == 1 or axis == -2:
+        return a[:, ::-1, :].copy()
+    return a[:, :, ::-1].copy()
 
 
 def _less[T: Number](x: T, y: T) -> bool:

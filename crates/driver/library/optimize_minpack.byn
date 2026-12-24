@@ -1,7 +1,7 @@
 """MINPACK's linear algebra for `optimize`'s Levenberg-Marquardt fits (roadmap 3.20.2):
 `enorm`, `qrfac`, `qrsolv` and `lmpar`, translated step for step from SciPy 1.18's C
-(`scipy/optimize/src/minpack.c`, itself from the public-domain Fortran of Moré, Garbow and
-Hillstrom, 1980), so a fit has SciPy's bits.
+(`scipy/optimize/src/minpack.c`, itself from the Fortran of Moré, Garbow and Hillstrom, 1980), so
+a fit has SciPy's bits. MINPACK's notice is in THIRD-PARTY-NOTICES.md.
 
 Matrices are `Array[f64, 2]` indexed `[row, column]`, where the C indexes a column-major
 buffer as `a[row + lda*column]`. Indices count from 0, as in SciPy's C. C's `fmax` and `fmin`
@@ -93,12 +93,13 @@ def qrfac(
     ipvt: InOut[list[int]],
     rdiag: InOut[Array[f64, 1]],
     acnorm: InOut[Array[f64, 1]],
+    pivot: bool = True,
 ):
-    """MINPACK's `qrfac` with column pivoting: the Householder QR factorization of the m × n
-    matrix `a`, in place. On return the upper triangle of `a` holds R but for its diagonal,
-    which is in `rdiag`, the lower part holds the Householder vectors, `ipvt[j]` is the column
-    of the original `a` that became column `j`, and `acnorm` holds the original columns'
-    norms."""
+    """MINPACK's `qrfac`, with column pivoting unless `pivot` is False: the Householder QR
+    factorization of the m × n matrix `a`, in place. On return the upper triangle of `a` holds R
+    but for its diagonal, which is in `rdiag`, the lower part holds the Householder vectors,
+    `ipvt[j]` is the column of the original `a` that became column `j`, and `acnorm` holds the
+    original columns' norms."""
     m = a.shape[0]
     n = a.shape[1]
     wa: Array[f64, 1] = Array.zeros(n)
@@ -110,7 +111,7 @@ def qrfac(
     for j in range(min(m, n)):
         kmax = j
         for k in range(j, n):
-            if rdiag[k] > rdiag[kmax]:
+            if pivot and rdiag[k] > rdiag[kmax]:
                 kmax = k
         if kmax != j:
             for i in range(m):
@@ -141,7 +142,7 @@ def qrfac(
             temp = total / a[j, j]
             for i in range(j, m):
                 a[i, k] -= temp * a[i, j]
-            if rdiag[k] != 0.0:
+            if pivot and rdiag[k] != 0.0:
                 temp = a[j, k] / rdiag[k]
                 rdiag[k] *= math.sqrt(larger(0.0, 1.0 - temp * temp))
                 ratio = rdiag[k] / wa[k]

@@ -145,6 +145,13 @@ two settings that Xlib and C keep for the whole process: a request the X server 
 ends the program, and `LC_CTYPE`, the language of typed text, is the person's.
 `crates/runtime/src/window/x11.rs` documents both.
 
+**Amended 2026-12-24** (roadmap 1.9.2177 and 1.9.2178). The C `main` calls `baryon_rt_start()`
+first, which installs the runtime's one signal handler, for the fault that ends a full stack. It
+reports calls that went too deep as a panic does, and leaves every other fault to the system. For
+its report the runtime's own allocations, not the program's, go through an allocator that
+gives the reporting thread memory apart from `malloc`'s. `crates/runtime/src/deep_calls.rs` documents both, and why
+a call costs nothing.
+
 ## Consequences
 
 - The runtime is tested like the rest of the compiler: unit tests for chunks, layouts and

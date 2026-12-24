@@ -1,0 +1,66 @@
+"""Times as AstroPy's guide makes and changes them: joined from a list, given another format, scale
+and precision, put in order and averaged (roadmap 4.2.18.33)."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    start = Time("2010-01-01T00:00:00", format="isot", scale="utc")
+    end = Time(55205.25, format="mjd", scale="tt")
+    pair = Time([start, end])
+    print(f"{pair!r}", pair.shape, pair.size)
+    print(f"{Time([start, end], scale="tdb", precision=6)!r}")
+    print(f"{Time([end, start])!r}")
+
+    for name in [
+        "jd", "mjd", "iso", "isot", "yday", "fits", "unix", "gps", "decimalyear", "jyear_str",
+    ]:
+        print(f"{Time(start, format=name)!r}")
+        print(f"{pair.copy(format=name)!r}")
+    print(f"{Time(start)!r}", f"{Time(end, format="iso", precision=9)!r}")
+    print(f"{Time(start, scale="tai")!r}", f"{Time(end, scale="ut1", format="iso")!r}")
+    print(f"{Time(pair, format="cxcsec", scale="tt")!r}")
+    print(f"{Time(pair, scale="ut1", precision=1)!r}")
+    print(f"{start.replicate(format="unix")!r}", f"{pair.replicate(format="byear")!r}")
+    print(f"{start.copy()!r}")
+
+    days = Time(["2012-01-05", "2012-01-02", "2012-01-04", "2012-01-02"])
+    print(days.min(), days.max(), days.argmin(), days.argmax())
+    print(days.argsort())
+    print(f"{days.sort()!r}")
+    print(days)
+    print(f"{days.mean()!r}")
+    print(days[days.argsort()][-1])
+    # A leap second was added between these two, so their mean is half a second before midnight.
+    print(Time(["2016-12-31 12:00:00", "2017-01-01 12:00:00"]).mean())
+
+    # Three times 10 picoseconds apart, one rounded Julian date between them.
+    close = Time(2455197.5, format="jd") + Array([2e-11, 0.0, 1e-11]) * u.s
+    print(close.argmin(), close.argmax(), close.argsort())
+    print(close.mean() == close[2], close.sort()[0] == close[1])
+
+    # Every bit of a mean of many, in UTC and in TT.
+    spread = [55000.0 + 7.3 * float(i) + 1.0 / float(i + 3) for i in range(700)]
+    for scale in ["utc", "tt"]:
+        middle = Time(spread, format="mjd", scale=scale).mean()
+        print(middle.jd1, middle.jd2)
+
+    print(1.0 * u.hour + start)
+    print([1, 2] * u.hour + start)
+    print(1.0 * u.hour + days)
+    print([1, 2, 3, 4] * u.day + days)
+
+    for wrong in ["mjd2", "julian"]:
+        try:
+            print(Time(start, format=wrong))
+        except ValueError:
+            print("refused")
+        try:
+            print(Time(start, scale=wrong))
+        except ValueError:
+            print("refused")
+        try:
+            print(pair.copy(format=wrong))
+        except ValueError:
+            print("refused")

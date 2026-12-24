@@ -6,13 +6,13 @@ The maths is in `images_blur`, `images_lens` and `images_focus`, which name thei
 
 from images import Image
 from images_blur import motion_blurred
-from images_checks import check_finite, check_radius, check_same_size, check_share
+from images_checks import check_center, check_finite, check_radius, check_same_size, check_share
 from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
 from images_lens import circle_blurred, lens_blurred, zoom_blurred
 from images_light import image_of, light_of
 from images_motion import turned, zoomed
 from images_solid import solid_mode
-from images_whole import closed, opened
+from images_whole import closed, is_empty, opened
 
 
 def motion_blur(
@@ -52,12 +52,12 @@ def zoom_blur(
 
     # Errors
 
-    `ValueError` when `factor` is outside -1 to 1 or `center` is not finite.
+    `ValueError` when `factor` is outside -1 to 1, or `center` is not finite or more
+    than 1e9 away.
     """
     if not (abs(factor) <= 1.0):
         raise ValueError(f"factor is -1 to 1, not {factor}")
-    check_finite(center[0])
-    check_finite(center[1])
+    check_center(center)
     fast = zoomed(light_of(image), center, factor)
     if fast is not None:
         return image_of(fast, solid_mode(image))
@@ -78,12 +78,12 @@ def circular_blur(
 
     # Errors
 
-    `ValueError` when `angle` is outside 0 to 360 or `center` is not finite.
+    `ValueError` when `angle` is outside 0 to 360, or `center` is not finite or more
+    than 1e9 away.
     """
     if not (angle >= 0.0 and angle <= 360.0):
         raise ValueError(f"angle is 0 to 360, not {angle}")
-    check_finite(center[0])
-    check_finite(center[1])
+    check_center(center)
     fast = turned(light_of(image), center, angle)
     if fast is not None:
         return image_of(fast, solid_mode(image))
@@ -140,6 +140,8 @@ def variable_blur(
     """
     check_radius(radius)
     check_same_size(image.size, mask.size)
+    if is_empty(image):
+        return image.convert(solid_mode(image))
     shares = mask.convert("L;F").to_array(f32)[:, :, 0].copy()
     return image_of(variably_blurred(light_of(image), shares, radius, 0.0), solid_mode(image))
 
@@ -183,6 +185,8 @@ def focus_blur(
         raise ValueError("size and aspect must be > 0")
     if midpoint <= 0.0 or midpoint >= 1.0:
         raise ValueError("midpoint must be > 0 and < 1")
+    if is_empty(image):
+        return image.convert(solid_mode(image))
     # The shares count from the picture's corner, and rows and columns from the first one's middle.
     row, column = center[1] * float(image.height) - 0.5, center[0] * float(image.width) - 0.5
     focus = Focus(shape, row, column, size, sharpness, midpoint, aspect, rotation)

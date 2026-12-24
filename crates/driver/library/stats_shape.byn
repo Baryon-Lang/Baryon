@@ -94,7 +94,9 @@ def describe(a: Array[f64, 1], ddof: int = 1, bias: bool = True) -> DescribeResu
 
 def sem(a: Array[f64, 1], ddof: int = 1) -> f64:
     """The standard error of the mean of `a`, as `scipy.stats.sem`: `a.std(ddof)` over the square
-    root of its length."""
+    root of its length. NaN for fewer than two values."""
+    if len(a) < 2:
+        return nan
     return a.std(ddof=ddof) / sqrt(f64(len(a)))
 
 

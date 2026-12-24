@@ -217,3 +217,97 @@ error: a value of type `str` cannot be unpacked into 2 names
    |         ^^^^^^^^^^^ does not match the value"#
     );
 }
+
+/// What the `csv` writers and `open(..., newline=...)` do not take: a value that is no cell, a row
+/// that is no row, a `dict` of numbers that is not written in the call, and any `newline` but
+/// `""`. The library's own way to share a file is not for programs.
+#[test]
+fn rows_of_a_csv_file_are_checked() {
+    let program = r#"
+import csv
+
+
+class Star(Struct):
+    name: str
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    star = Star("Vega")
+    masses = {"Vega": 2.1}
+    with open("stars.csv", "w", newline="\r\n") as f:
+        rows = csv.writer(f)
+        rows.writerow([star.name, 2.1, None])
+        rows.writerow([star, 1])
+        rows.writerow("Vega")
+        rows.writerows([1, 2])
+        named = csv.DictWriter(f, ["name"])
+        named.writerow({"name": star})
+        named.writerow({1: star.name})
+        named.writerow(masses)
+        rows.writerow([star.name], lineterminator="\n")
+        f._share()
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `newline` is `""` or left out
+  --> main.byn:11:41
+   |
+11 |     with open("stars.csv", "w", newline="\r\n") as f:
+   |                                         ^^^^^^ not built
+   = note: left out, every line end is read as `\n`, and `\n` is written as it is; with `newline=""` line ends are read as they are
+
+error: a cell is text, a number, a `bool` or `None`, found `Star`
+  --> main.byn:14:24
+   |
+14 |         rows.writerow([star, 1])
+   |                        ^^^^ not one cell
+   = note: write its text, for example with `str(value)`
+
+error: `row` has type `list[str]`, found `str`
+  --> main.byn:15:23
+   |
+15 |         rows.writerow("Vega")
+   |                       ^^^^^^ type `str`
+   = note: a row is a list or a tuple of text, numbers, `bool` and `None`; write another value with `str(value)`
+
+error: `rows` has type `list[list[str]]`, found `list[i64]`
+  --> main.byn:16:24
+   |
+16 |         rows.writerows([1, 2])
+   |                        ^^^^^^ type `list[i64]`
+   = note: a row is a list or a tuple of text, numbers, `bool` and `None`; write another value with `str(value)`
+
+error: a cell is text, a number, a `bool` or `None`, found `Star`
+  --> main.byn:18:33
+   |
+18 |         named.writerow({"name": star})
+   |                                 ^^^^ not one cell
+   = note: write its text, for example with `str(value)`
+
+error: expected `str`, found `i64`
+  --> main.byn:19:25
+   |
+19 |         named.writerow({1: star.name})
+   |                         ^ a name is `str`
+
+error: `rowdict` has type `dict[str, str]`, found `dict[str, f64]`
+  --> main.byn:20:24
+   |
+20 |         named.writerow(masses)
+   |                        ^^^^^^ type `dict[str, f64]`
+   = note: a row is a `dict` from the names to text; make one with `{name: str(value) for name, value in row.items()}`
+
+error: `writerow` has no parameter `lineterminator`
+  --> main.byn:21:36
+   |
+21 |         rows.writerow([star.name], lineterminator="\n")
+   |                                    ^^^^^^^^^^^^^^ unknown parameter
+
+error: `File` has no method `_share`
+  --> main.byn:22:9
+   |
+22 |         f._share()
+   |         ^^^^^^^^^^ not defined
+   = note: a `File` has `read`, `readline`, `readlines`, `write`, `flush` and `close`"#
+    );
+}

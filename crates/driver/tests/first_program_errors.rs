@@ -102,30 +102,42 @@ def main():
     );
 }
 
-/// A shape written as two arguments and a row read as `NumPy` reads it show the form that works.
+/// A shape written as two arguments shows the form that works, and a row read as `NumPy` reads
+/// it, `grid[row]`, is a view, so keeping it shows the copy to write.
 #[test]
 fn a_grid_shows_its_shape_and_its_rows() {
     let program = r"
+Small = Fixed[f64, (2, 3)]
+
+
 def main():
     wrong = Array.zeros(20, 30)
     grid = Array.zeros((20, 30))
     row = 4
     print(grid[row])
+    kept = grid[row]
+    print(Small.zeros()[2])
 ";
     let expected = r"
 error: `Array.zeros` takes the shape as one tuple
- --> main.byn:2:29
+ --> main.byn:5:29
   |
-2 |     wrong = Array.zeros(20, 30)
+5 |     wrong = Array.zeros(20, 30)
   |                             ^^ a second length
   = note: write `Array.zeros((20, 30))`
 
-error: `Array[f64, 2]` takes 2 indices, found 1
- --> main.byn:5:11
+error: a slice of an array cannot be kept
+ --> main.byn:9:12
   |
-5 |     print(grid[row])
-  |           ^^^^^^^^^ one index per dimension
-  = note: take a row or column with a slice: `grid[row, :]`";
+9 |     kept = grid[row]
+  |            ^^^^^^^^^ a view of the array's memory
+  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `grid[row].copy()`
+
+error: index 2 is out of range for dimension 0 of length 2
+  --> main.byn:10:25
+   |
+10 |     print(Small.zeros()[2])
+   |                         ^ an index from -2 to 1 fits";
     assert_eq!(check_one(program), expected.trim_start());
 }
 
@@ -237,4 +249,58 @@ def main() -> Raises[None, OSError | ValueError]:
         listed.last().map(String::as_str),
         Some("make `NAMES` in the function that uses it, or pass it in")
     );
+}
+
+/// An argument whose place is another one's in `AstroPy` or matplotlib is given by name alone, so a
+/// moved program cannot set the wrong one in silence (roadmap 4.2.19.28).
+#[test]
+fn arguments_with_another_place_in_astropy_are_named() {
+    let program = r#"
+import byplot as plt
+from astrobaryon.convolution import convolve_fft
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    x = Array([1.0, 2.0, 3.0])
+    smooth = convolve_fft(x, x, "fill", 0.0, "interpolate", True, 1e-8, False, None, True, False)
+    ax = plt.axes()
+    ax.errorbar(x, x, x, x, "o", "red")
+"#;
+    let report = check_one(program);
+    assert_eq!(report.matches("error:").count(), 2, "{report}");
+    assert!(report.contains("give the arguments by name"), "{report}");
+}
+
+/// matplotlib's `top = ax.twiny()` cannot be, since a value has one owner, so the error writes the
+/// form Baryon has, for `twinx` too, and the axes cannot be used once they are attached
+/// (decision 0046).
+#[test]
+fn matplotlibs_twin_axes_show_how_to_attach_them() {
+    let program = r"
+import byplot as plt
+
+
+def main():
+    ax = plt.axes()
+    top = ax.twiny()
+    right = ax.twinx()
+";
+    assert_eq!(
+        notes(program),
+        [
+            "draw the second axes, then attach them: `top = plt.axes()`, `top.plot(x, y)`, then `ax.twiny(top)`",
+            "draw the second axes, then attach them: `right = plt.axes()`, `right.plot(x, y)`, then `ax.twinx(right)`",
+        ]
+    );
+    let late = r#"
+import byplot as plt
+
+
+def main():
+    ax = plt.axes()
+    top = plt.axes()
+    ax.twiny(top)
+    top.set_xlabel("late")
+"#;
+    assert_eq!(notes(late), ["to keep both, move a copy: `top.copy()`"]);
 }

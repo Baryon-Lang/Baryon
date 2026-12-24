@@ -71,6 +71,7 @@ def main() -> Raises[None, KeyError | OSError | ValueError | fits.VerifyError]:
             print(under(sky, (79.0, 0.0))[1], under(sky, (80.0, 0.0)))
         except ValueError as error:
             print(name, error)
+    print(words(Star(3.0, 4.0, 50.0, 2.0, 1.0, math.nan, True)))
     for rule in range(3):
         print(limits(values, rule))
     small: Array[f32, 2] = Array.zeros((2, 2), dtype=f32)
@@ -102,6 +103,7 @@ No value ['', '', '']
 packed.fits.fz (60, 80) ['x 40, y 30', 'Value 399.7152', '']
 No value ['', '', '']
 cube.fits no image of two axes
+['Star at x 3.00, y 4.00', 'Flux 50 +- 2', 'Sky 1 a pixel']
 (99.0, 105.10817500963319)
 (99.0, 375.68778251648354)
 (99.0, 454.1776428222656)

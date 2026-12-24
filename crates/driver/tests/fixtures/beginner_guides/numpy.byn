@@ -39,7 +39,7 @@ def main() -> Raises[None, OSError | ValueError]:
     print(x[:, :4], x[:, 4:8], x[:, 8:])
     b1 = m[0, :].copy()
     b2 = m.copy()
-    m[0, :][0] = 99
+    m[0][0] = 99
     print(b1, b2[0, 0], m[0, 0])
     m[0, 0] = 1
 
@@ -48,7 +48,7 @@ def main() -> Raises[None, OSError | ValueError]:
     print(data + ones, data - ones, data * data, data / data)
     print(a1.sum(), a1.sum(axis=0), a1.sum(axis=1), data * 1.6)
     print(m.max(), m.min(), m.min(axis=0), m.max(axis=1))
-    print(m[1:3, :], m[0:2, 0], m + Array([[1, 1, 1, 1]]))
+    print(m[1:3], m[0:2, 0], m + Array([[1, 1, 1, 1]]))
     e = Array.ones((4, 3, 2))
     print(e.shape)
 

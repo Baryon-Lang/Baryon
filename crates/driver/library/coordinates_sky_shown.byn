@@ -14,28 +14,32 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.time import Time
-from astrobaryon_frames_dated import Site
-from coordinates_dated import Air, DatedFrame
+from coordinates_dated import DatedFrame
 from coordinates_dated_paths import OBSTIME, is_direction
 from coordinates_frames import (
-    ALTAZ_FRAME, CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME,
+    ALTAZ_FRAME, CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_LSR_FRAME,
     GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HADEC_FRAME, HCRS_FRAME,
-    HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME,
-    SUPERGALACTIC_FRAME, TEME_FRAME, TETE_FRAME, frame_has_equinox, frame_name, is_cartesian,
+    HELIO_IAU76_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, OFFSET_FRAME,
+    PRECESSED_FRAME, SUPERGALACTIC_FRAME, TEME_FRAME, TETE_FRAME, frame_has_equinox, frame_name,
+    is_cartesian, is_fk4, is_galactic,
+)
+from coordinates_frames_shown import (
+    air_text, bary_velocity_text, frame_alone, place_text, vector_text,
 )
 from coordinates_sky import SkyCoord
-from coordinates_sky_parts import equatorial_frames
+from coordinates_sky_parts import equatorial_frames, equinox_time
 from math import isnan
 from shown_numbers import shown_fields, shown_number, shown_places, shown_words
 
 
-def _class_name(code: int) -> str:
+def class_name(code: int) -> str:
     """AstroPy's class of the frame numbered `code`: `FK4NoETerms` for `"fk4noeterms"`."""
     classes = [
         "ICRS", "FK5", "FK4", "FK4NoETerms", "Galactic", "Supergalactic",
         "BarycentricMeanEcliptic", "BarycentricTrueEcliptic", "HCRS", "HeliocentricMeanEcliptic",
         "HeliocentricTrueEcliptic", "GeocentricMeanEcliptic", "GeocentricTrueEcliptic",
-        "PrecessedGeocentric", "Galactocentric", "LSR", "LSRK", "LSRD", "GCRS", "CIRS", "ITRS",
+        "PrecessedGeocentric", "Galactocentric", "LSR", "LSRK", "LSRD", "GalacticLSR",
+        "HeliocentricEclipticIAU76", "GCRS", "CIRS", "ITRS",
         "TETE", "TEME", "AltAz", "HADec",
     ]
     name = frame_name(code)
@@ -45,31 +49,16 @@ def _class_name(code: int) -> str:
     return name
 
 
-def _vector_text(x: f64, y: f64, z: f64) -> str:
-    """Three numbers as AstroPy writes a vector: `(0., 0., 0.)`."""
-    return f"({shown_number(x)}, {shown_number(y)}, {shown_number(z)})"
-
-
-def _place_text(place: Site) -> str:
-    """The attribute `location`: the Earth's centre in km, AstroPy's default, or a place in m."""
-    if place.x == 0.0 and place.y == 0.0 and place.z == 0.0:
-        return "location=(0.0, 0.0, 0.0) km"
-    return f"location=({place.x}, {place.y}, {place.z}) m"
-
-
-def _air_text(air: Air) -> str:
-    """The attributes of the air an observed frame sees through."""
-    return (
-        f"pressure={air.pressure} hPa, temperature={air.temperature} deg_C, "
-        + f"relative_humidity={air.humidity}, obswl={air.wavelength} micron"
-    )
+def _equinox_text(c: SkyCoord[f64]) -> str:
+    """The equinox of the frame of `c`, a frame that has one."""
+    return f"{equinox_time(c._equinox1, c._equinox2)}"
 
 
 def _time_text(c: SkyCoord[f64]) -> str:
     """The attribute `obstime` of the frame of `c`. The default is J2000, or the equinox in FK4."""
-    if c.attributes.given & OBSTIME == 0:
-        return f"{c.equinox}" if c.frame_code == FK4_FRAME else "J2000.000"
-    dated = c.attributes.dated
+    if c._attributes.given & OBSTIME == 0:
+        return _equinox_text(c) if is_fk4(c._frame_code) else "J2000.000"
+    dated = c._attributes.dated
     if dated is not None:
         return f"{dated.obstime}"
     obstime = c.obstime
@@ -80,46 +69,44 @@ def _frame_text(c: SkyCoord[f64], times: str | None) -> str:
     """The frame of `c` and its attributes, `FK5: equinox=J2000.000`, in AstroPy's order; `times`
     is `obstime` for positions at many times. An offset frame and `Galactocentric` are named
     without theirs, of which a coordinate keeps only the turn they make."""
-    code = c.frame_code
-    offset = c.attributes.offset
+    code = c._frame_code
+    offset = c._attributes.offset
     if code == OFFSET_FRAME and offset is not None:
-        return "SkyOffset" + _class_name(offset.base)
+        return "SkyOffset" + class_name(offset.base)
     parts: list[str] = []
     ecliptic = code in [HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME]
     if frame_has_equinox(code) or ecliptic or code == PRECESSED_FRAME:
-        parts.append(f"equinox={c.equinox}")
-    dated = c.attributes.dated
+        parts.append(f"equinox={_equinox_text(c)}")
+    dated = c._attributes.dated
     if ecliptic or code in [
         FK4_FRAME, FK4_NO_E_FRAME, HCRS_FRAME, GCRS_FRAME, CIRS_FRAME, ITRS_FRAME, TETE_FRAME,
-        TEME_FRAME, ALTAZ_FRAME, HADEC_FRAME, PRECESSED_FRAME,
+        TEME_FRAME, ALTAZ_FRAME, HADEC_FRAME, PRECESSED_FRAME, HELIO_IAU76_FRAME,
     ]:
         parts.append(f"obstime={_time_text(c) if times is None else times.copy()}")
     if code == GCRS_FRAME or code == PRECESSED_FRAME:
-        seen = c.attributes.observer
-        parts.append(f"obsgeoloc={_vector_text(seen[0, 0], seen[0, 1], seen[0, 2])} m")
-        parts.append(f"obsgeovel={_vector_text(seen[1, 0], seen[1, 1], seen[1, 2])} m / s")
+        seen = c._attributes.observer
+        parts.append(f"obsgeoloc={vector_text(seen[0, 0], seen[0, 1], seen[0, 2])} m")
+        parts.append(f"obsgeovel={vector_text(seen[1, 0], seen[1, 1], seen[1, 2])} m / s")
     if dated is not None:
         if code in [CIRS_FRAME, ITRS_FRAME, TETE_FRAME, ALTAZ_FRAME, HADEC_FRAME]:
-            parts.append(_place_text(dated.place))
+            parts.append(place_text(dated.place))
         if code == ALTAZ_FRAME or code == HADEC_FRAME:
-            parts.append(_air_text(dated.air))
-    if code == LSR_FRAME:
-        parts.append("v_bary=(11.1, 12.24, 7.25) km / s")
-    name = _class_name(code)
+            parts.append(air_text(dated.air))
+    if code == LSR_FRAME or code == GALACTIC_LSR_FRAME:
+        parts.append(bary_velocity_text())
+    name = class_name(code)
     return name if len(parts) == 0 else f"{name}: " + ", ".join(parts)
 
 
 def frame_shown(c: SkyCoord[f64]) -> str:
     """The frame of `c` as AstroPy writes one without data, `<FK5 Frame (equinox=J2000.000)>`."""
     parts = _frame_text(c, None).split(": ", 1)
-    if len(parts) == 1:
-        return f"<{parts[0]} Frame>"
-    return f"<{parts[0]} Frame ({parts[1]})>"
+    return frame_alone(parts[0], parts[1:])
 
 
 def _angle_names(code: int) -> list[str]:
     """What AstroPy calls the longitude and the latitude in the frame numbered `code`."""
-    if code == GALACTIC_FRAME:
+    if is_galactic(code):
         return ["l", "b"]
     if code == SUPERGALACTIC_FRAME:
         return ["sgl", "sgb"]
@@ -148,17 +135,17 @@ class _Part(Struct):
 def _position(c: SkyCoord[f64], far: bool) -> _Part:
     """The position of `c` as its frame gives it: two angles in degrees, an hour angle in hours,
     and the distance when `far`, or x, y and z."""
-    held = c.position
-    if is_cartesian(c.frame_code):
+    held = c._position
+    if is_cartesian(c._frame_code):
         unit = _length_name(held.length_unit) if far else ""
         return _Part(["x", "y", "z"], [unit], [held.x, held.y, held.z])
-    names = _angle_names(c.frame_code)
+    names = _angle_names(c._frame_code)
     units = ["deg", "deg"]
     lon = c._lon_degrees()
-    if c.frame_code == HADEC_FRAME:
+    if c._frame_code == HADEC_FRAME:
         units = ["hourangle", "deg"]
         lon = c.ha.hourangle
-    elif c.frame_code == OFFSET_FRAME:
+    elif c._frame_code == OFFSET_FRAME:
         lon = c.lon.degree
     values = [lon, c._lat_degrees()]
     if far:
@@ -173,23 +160,23 @@ def _motion(c: SkyCoord[f64], turning: bool, receding: bool) -> _Part:
     or the velocity along x, y and z in `Galactocentric`. No names for one with none, and for one
     a transform did not carry over."""
     part = _Part([], [], [])
-    if c.moved:
+    if c._moved:
         return part
-    if c.frame_code == GALACTOCENTRIC_FRAME:
+    if c._frame_code == GALACTOCENTRIC_FRAME:
         if turning and receding:
             speeds = [c._speed(0), c._speed(1), c._speed(2)]
             return _Part(["v_x", "v_y", "v_z"], ["km / s"], speeds)
         return part
     if turning:
-        named = _angle_names(c.frame_code)
+        named = _angle_names(c._frame_code)
         cosine = "coslat" if named[1] == "lat" else f"cos{named[1]}"
         part.names = [f"pm_{named[0]}_{cosine}", f"pm_{named[1]}"]
         part.units = ["mas / yr", "mas / yr"]
-        part.values = [c.pm_lon_coslat, c.pm_lat]
+        part.values = [c._pm_lon_coslat, c._pm_lat]
     if receding:
         part.names.append("radial_velocity")
         part.units.append("km / s")
-        part.values.append(c.radial_velocity_km_s)
+        part.values.append(c._radial_velocity_km_s)
     return part
 
 
@@ -217,16 +204,29 @@ def _one_line(part: _Part) -> str:
     return _record([shown_number(value) for value in part.values])
 
 
-def sky_shown(c: SkyCoord[f64]) -> str:
-    """The position `c` as AstroPy's `repr` writes it."""
-    held = c.position
-    part = _position(c, not is_direction(held))
-    text = f"<SkyCoord ({_frame_text(c, None)}): {_heading(part)}\n    {_one_line(part)}"
-    turning = not (isnan(c.pm_lon_coslat) and isnan(c.pm_lat))
-    motion = _motion(c, turning, not isnan(c.radial_velocity_km_s))
+def _numbers(c: SkyCoord[f64]) -> str:
+    """What follows the frame of the position `c`: the names, units and numbers of the place, and
+    those of the motion when there is one."""
+    part = _position(c, not is_direction(c._position))
+    text = f"{_heading(part)}\n    {_one_line(part)}"
+    turning = not (isnan(c._pm_lon_coslat) and isnan(c._pm_lat))
+    motion = _motion(c, turning, not isnan(c._radial_velocity_km_s))
     if len(motion.names) > 0:
         text += f"\n {_heading(motion)}\n    {_one_line(motion)}"
-    return text + ">"
+    return text
+
+
+def sky_shown(c: SkyCoord[f64]) -> str:
+    """The position `c` as AstroPy's `repr` writes it."""
+    return f"<SkyCoord ({_frame_text(c, None)}): {_numbers(c)}>"
+
+
+def place_shown(c: SkyCoord[f64]) -> str:
+    """The position `c` as AstroPy writes a frame that holds it:
+    `<FK5 Coordinate (equinox=J2000.000): (ra, dec) in deg`, then the numbers."""
+    parts = _frame_text(c, None).split(": ", 1)
+    attributes = f" ({parts[1]})" if len(parts) > 1 else ""
+    return f"<{parts[0]} Coordinate{attributes}: {_numbers(c)}>"
 
 
 def _all_nan(values: Array[f64, 1]) -> bool:
@@ -262,10 +262,10 @@ def skies_shown(c: SkyCoord[Array[f64, 1]]) -> str:
     """The positions `c` as AstroPy's `repr` writes them, the middle left out past 1000."""
     count = len(c)
     if count == 0:
-        return f"<SkyCoord ({_class_name(c.frame_code)}): []>"
-    far = not _all_nan(c.position.distance)
-    turning = not (_all_nan(c.pm_lon_coslat) and _all_nan(c.pm_lat))
-    receding = not _all_nan(c.radial_velocity_km_s)
+        return f"<SkyCoord ({class_name(c._frame_code)}): []>"
+    far = not _all_nan(c._position.distance)
+    turning = not (_all_nan(c._pm_lon_coslat) and _all_nan(c._pm_lat))
+    receding = not _all_nan(c._radial_velocity_km_s)
     ones = [c[place] for place in shown_places(count)]
     parts = [_position(one, far) for one in ones]
     text = f"<SkyCoord ({_frame_text(ones[0], _times_text(c.obstime))}): {_heading(parts[0])}\n    "

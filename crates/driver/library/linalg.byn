@@ -12,7 +12,8 @@ public name with `from linalg_factor import solve as solve` (decision 0062), so 
 
 from linalg_common import LinAlgError as LinAlgError
 from linalg_factor import lu_factor as lu_factor, lu_solve as lu_solve, solve as solve
-from linalg_factor import det as det, inv as inv, cholesky as cholesky, qr as qr
+from linalg_factor import det as det, inv as inv, cholesky as cholesky
+from linalg_qr import qr as qr
 from linalg_symmetric import eigh as eigh, eigvalsh as eigvalsh
 from linalg_svd import svd as svd, svdvals as svdvals
 from linalg_eig import eig as eig, eigvals as eigvals

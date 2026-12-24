@@ -1,7 +1,7 @@
 //! The ways through a body: which block leads to which, its loops, and what a way may pass by.
 
 use mir::{BlockId, Body, TerminatorKind};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The blocks that jump to each block of `body`, by block.
 pub(crate) fn predecessors(body: &Body<'_>) -> Vec<Vec<usize>> {
@@ -69,6 +69,26 @@ pub(crate) fn loop_blocks(
         }
     }
     Some(blocks)
+}
+
+/// Whether `body` has a loop inside a loop.
+///
+/// Cost: a walk over each loop's blocks.
+pub(crate) fn has_nested_loops(body: &Body<'_>) -> bool {
+    let predecessors = predecessors(body);
+    let mut loops: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (header, before) in predecessors.iter().enumerate() {
+        for &from in before.iter().filter(|&&from| from >= header) {
+            if let Some(blocks) = loop_blocks(&predecessors, from, header) {
+                loops.entry(header).or_default().extend(blocks);
+            }
+        }
+    }
+    loops.iter().any(|(outer, blocks)| {
+        loops
+            .keys()
+            .any(|inner| inner != outer && blocks.contains(inner))
+    })
 }
 
 /// The blocks `terminator` may jump to.

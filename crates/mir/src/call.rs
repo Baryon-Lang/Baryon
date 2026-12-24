@@ -271,6 +271,10 @@ pub enum Builtin {
     /// jump when the system's date is set, so time a computation with
     /// [`MonotonicClock`](Self::MonotonicClock) instead. The call cannot fail.
     WallClock,
+    /// How many seconds the computer's own clock is ahead of UTC at a moment, with summer time:
+    /// one argument, an `i64` of seconds since 1970 began in UTC, passed `Owned`; the destination
+    /// is an `i64`. The standard `datetime` module reads it.
+    LocalOffset,
     /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
     /// destination has type `None`. The thread that calls it waits that long, or a little longer,
     /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
@@ -468,6 +472,7 @@ impl Builtin {
             Self::Exit => "sys.exit",
             Self::MonotonicClock => "time.monotonic",
             Self::WallClock => "time.time",
+            Self::LocalOffset => "time._local_offset",
             Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
