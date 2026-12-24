@@ -11,10 +11,24 @@ negative, `-1 - row`, so that nothing compares the keys again. An empty array of
 such order is known.
 """
 
-from frame_keys import close_numbers, few_numbers, key_order, many_pairs, paired_keys
+from frame_keys import (
+    close_numbers,
+    few_numbers,
+    key_order,
+    many_pairs,
+    paired_keys,
+    short_runs,
+)
 from frame_lookup import SHORT
 from frame_order import run_starts
 from frame_sums import group_firsts
+
+
+# The most rows of one first key that are put in order by insertion.
+_INSERTED: Final = 64
+
+# The most first keys, such as a missing value, whose rows are given a sort of their own.
+_SORTS: Final = 4
 
 
 def no_known_rows() -> Array[i64, 1]:
@@ -47,36 +61,95 @@ def pair_rows(
     pairs are different, or when `known` holds the rows in the order of `second` already. Otherwise
     an empty array. The first row of each pair is stored as `-1 - row`. `first_floats` and
     `second_floats` hold the floats that `float_codes` made the numbers of, and nothing for other
-    columns. Cost: that of `key_order` for each column whose order is not known and two passes, or a
-    small sample of the rows."""
+    columns. When most values of `first` stand in a few rows, the rows are sorted by it alone and
+    then each value's rows by `second`. Cost: that of `key_order` for each column whose order is not
+    known, or for the first, and a few passes, or a small sample of the rows."""
     if len(known) == 0:
         if not many_pairs(first, second):
             return no_known_rows()
         every = Array([row for row in range(len(first))])
+        if short_runs(first):
+            order = key_order(first, every, first_floats)
+            firsts, seconds = _side_by_side(order, first, second)
+            if _ties_sorted(order, firsts, seconds, second, second_floats):
+                return _marked(order, firsts, seconds)
         order = key_order(first, key_order(second, every, second_floats), first_floats)
-        return _marked(order, first, second)
-    return _marked(key_order(first, _rows(known), first_floats), first, second)
+        firsts, seconds = _side_by_side(order, first, second)
+        return _marked(order, firsts, seconds)
+    order = key_order(first, _rows(known), first_floats)
+    firsts, seconds = _side_by_side(order, first, second)
+    return _marked(order, firsts, seconds)
 
 
-def _marked(
+def _side_by_side(
     order: Array[i64, 1], first: Array[i64, 1], second: Array[i64, 1]
-) -> Array[i64, 1]:
-    """The rows `order`, sorted by `first` and then by `second`, with the first of each pair stored
-    as `-1 - row`."""
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """The elements of `first` and of `second` in the rows `order`, so that a pass over them reads
+    memory in order."""
     rows = len(order)
-    marked = Array.zeros(rows, dtype=i64)
-    if rows < SHORT:
-        before = 0
-        for at, row in enumerate(order):
-            same = at > 0 and first[row] == first[before] and second[row] == second[before]
-            marked[at] = row if same else -1 - row
-            before = row
-        return marked
     firsts = Array.zeros(rows, dtype=i64)
     seconds = Array.zeros(rows, dtype=i64)
+    if rows < SHORT:
+        for at, row in enumerate(order):
+            firsts[at] = first[row]
+            seconds[at] = second[row]
+        return firsts, seconds
     for at in prange(rows):
         firsts[at] = first[order[at]]
         seconds[at] = second[order[at]]
+    return firsts, seconds
+
+
+def _ties_sorted(
+    order: InOut[Array[i64, 1]], firsts: Array[i64, 1], seconds: InOut[Array[i64, 1]],
+    second: Array[i64, 1], second_floats: Array[f64, 1],
+) -> bool:
+    """Puts the rows of `order`, sorted by one key, in the order of `second` where that key is
+    equal. `firsts` and `seconds` are the two keys in the rows `order`, and `seconds` is moved with
+    it. A few rows of one key are inserted in their places, and more take a sort of their own.
+    `False`, with `order` left between the two orders, when that would be a sort for each of many
+    keys. Cost: one pass over the rows, and for a key of `m` rows up to `m * m / 2` steps."""
+    rows = len(order)
+    sorts = 0
+    begin = 0
+    while begin < rows:
+        end = begin + 1
+        while end < rows and firsts[end] == firsts[begin]:
+            end += 1
+        if end - begin > _INSERTED:
+            sorts += 1
+            if sorts > _SORTS:
+                return False
+            order[begin:end] = key_order(second, order[begin:end].copy(), second_floats)
+            for at in range(begin, end):
+                seconds[at] = second[order[at]]
+        else:
+            for at in range(begin + 1, end):
+                row = order[at]
+                value = seconds[at]
+                to = at
+                while to > begin and seconds[to - 1] > value:
+                    order[to] = order[to - 1]
+                    seconds[to] = seconds[to - 1]
+                    to -= 1
+                order[to] = row
+                seconds[to] = value
+        begin = end
+    return True
+
+
+def _marked(
+    order: Array[i64, 1], firsts: Array[i64, 1], seconds: Array[i64, 1]
+) -> Array[i64, 1]:
+    """The rows `order`, sorted by two keys, with the first row of each pair stored as `-1 - row`.
+    `firsts` and `seconds` are the two keys in those rows."""
+    rows = len(order)
+    marked = Array.zeros(rows, dtype=i64)
+    if rows < SHORT:
+        for at, row in enumerate(order):
+            same = at > 0 and firsts[at] == firsts[at - 1] and seconds[at] == seconds[at - 1]
+            marked[at] = row if same else -1 - row
+        return marked
     for at in prange(rows):
         same = at > 0 and firsts[at] == firsts[at - 1] and seconds[at] == seconds[at - 1]
         marked[at] = order[at] if same else -1 - order[at]
