@@ -2441,6 +2441,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   16777217 equalled `f32(16777216.0)`. It is compared in `f64` now, as in NumPy, on single numbers,
   arrays, tuples and lists. `math.floor`, `ceil` and `trunc` of integer arrays and `abs` of an array
   of `bool`s build, and `a.dot(b)` of `bool`s is an error of the check (roadmap 1.9.2217).
+- `z.prod()` of complex numbers, whole and along an axis, builds. The check accepted it and the build
+  stopped. The error for `Fixed[f64, (3,)](1.0, 2.0, 3.0)` says to name the type first
+  ([#3079](https://github.com/Baryon-Lang/Baryon/issues/3079), found by Claude, roadmap 1.9.2218).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
