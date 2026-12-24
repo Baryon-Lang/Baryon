@@ -18,6 +18,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon.time",
     "astrobaryon.timeseries",
     "astrobaryon.units",
+    "astrobaryon.units.imperial",
     "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",
     "astrobaryon.visualization",
