@@ -108,6 +108,23 @@ Changes merged since 0.5.0. They become the notes of the next release.
   error = stats.sem(a, 0)       # 0.5.0: set `ddof`; in SciPy it is the axis
   error = stats.sem(a, ddof=0)  # now
   ```
+- **71 more functions take their last arguments by name only**, for the same reason. Passed by
+  position they get an error that shows the call to write (roadmap 1.14.55):
+
+  | Functions | By name from |
+  | --- | --- |
+  | `ndimage`: the filters and `spline_filter`, `spline_filter1d` | `mode`, and `footprint` or a grey filter's `structure` |
+  | `ndimage`: `map_coordinates`, `zoom`, `shift`, `rotate`, `affine_transform` | `order` |
+  | `ndimage`: `binary_dilation`, `binary_erosion` | `border_value`; without a `structure`, `iterations` |
+  | `ndimage`: `binary_opening`, `binary_closing`, `binary_fill_holes` | `origin`; without a `structure`, `iterations` |
+  | `stats`: `spearmanr`, `ks_1samp`, `kstest`, `skewtest`, `kurtosistest`, `ttest_1samp`, `ttest_rel` | `alternative` |
+  | `stats`: `iqr`, `kurtosis`, `skew`, `zscore`, `mannwhitneyu`, `wilcoxon` of one sample | `rng`, `fisher`, `bias`, `ddof`, `method`, `zero_method` |
+  | `signal`: `filtfilt`, `sosfiltfilt`, `peak_widths`, `welch`, `csd`, `spectrogram`, `stft` | `padtype`, `padtype`, `wlen`, `average`, `average`, `mode`, `scaling` |
+  | `integrate.solve_ivp`, `optimize.newton` | `args` |
+  | `ax.grid`, `ticker.LogLocator`, `ElementTree.write` | `axis`, `subs`, `xml_declaration` |
+  | `catalog.plot_kron_apertures`, `groups.plot` of `SourceGroups` | the first |
+  | `ModeEstimatorBackground`, `BiweightLocationBackground`, `BiweightScaleBackgroundRMS` with a `sigma_clip` | `sigma_clip` |
+  | `ccdproc`: a `Combiner`'s three `*_combine`, `ccd_process`, `subtract_dark` | `scale_to`, `dark_scale`, `scale` |
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
@@ -212,6 +229,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- The arguments that follow one that SciPy, matplotlib, Photutils or ccdproc has and Baryon leaves
+  out are by name only in 71 more functions, so the missing one can be added without breaking a
+  program (roadmap 1.14.55).
 - An argument passed by position that is by name only gets an error that shows the same call with
   the name put in: write `stats.sem(a, ddof=0)` (roadmap 1.14.54).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,

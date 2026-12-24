@@ -113,7 +113,7 @@ moved script is never drawn wrong in silence.
 | `ax.quiver(X, Y, U, V, ...)` | Draws an [arrow](plot-fields.md#arrows) at each point | `Axes.quiver` |
 | `ax.legend(loc="best", *, title="", ncols=1)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.legend(labels, loc="best", *, title="", ncols=1)` | Names what is drawn so far, in the legend's order, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
-| `ax.grid(visible=True, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
+| `ax.grid(visible=True, *, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors | `Axes.imshow` |
 | `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image, `hist2d`, `pcolormesh`, `contourf`, or `scatter` or `quiver` with `c` on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
@@ -692,7 +692,7 @@ def main() -> Raises[None, OSError | ValueError]:
 | `ScalarFormatter(vmin, vmax)` | Labels ticks on an axis showing `vmin` to `vmax` | `ticker.ScalarFormatter()`, which reads the range from its axis |
 | `formatter.format_ticks(values)` | The label of each tick, as a `list[str]` | `ScalarFormatter.format_ticks` |
 | `formatter.get_offset(values)` | The offset text for those ticks, such as `1e−7+1e3`, or `""` | `ScalarFormatter.get_offset` |
-| `LogLocator(subs, numticks)` | Places ticks on a logarithmic axis: at powers of ten with `subs` `[1.0]`, at those multiples of each power otherwise, and at 2 to 9 times each with `[]`; at most `numticks` decades are ticked | `ticker.LogLocator(subs=..., numticks=...)`, `[]` for `subs="auto"` |
+| `LogLocator(*, subs, numticks)` | Places ticks on a logarithmic axis: at powers of ten with `subs` `[1.0]`, at those multiples of each power otherwise, and at 2 to 9 times each with `[]`; at most `numticks` decades are ticked | `ticker.LogLocator(subs=..., numticks=...)`, `[]` for `subs="auto"` |
 | `LogFormatterSciNotation(vmin, vmax)` | Labels ticks on a logarithmic axis showing `vmin` to `vmax`, in matplotlib's mathtext: `$\mathdefault{10^{3}}$`, or `""` for a tick left unlabelled | `ticker.LogFormatterSciNotation()` |
 
 ```python

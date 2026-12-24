@@ -19,7 +19,7 @@ class ElementTree(Struct):
     root: Element  # the outermost element; Python's `getroot()`
 
     def write(
-        self, path: str, xml_declaration: bool = False, default_namespace: str = ""
+        self, path: str, *, xml_declaration: bool = False, default_namespace: str = ""
     ) -> Raises[None, ValueError | OSError]:
         """Writes the document to the file at `path` in UTF-8, first an `xml_declaration` when
         that is `True`. `default_namespace` is as in `tostring`.

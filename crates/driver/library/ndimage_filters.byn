@@ -199,7 +199,7 @@ def _checked_weights(
 
 
 def correlate1d(
-    input: Array[f64, 1], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    input: Array[f64, 1], weights: Array[f64, 1], axis: int = -1, *, mode: str = "reflect",
     cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """`input` correlated with `weights`: each value the sum of its neighbours times the
@@ -212,7 +212,7 @@ def correlate1d(
 
 
 def correlate1d(
-    input: Array[f64, 2], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    input: Array[f64, 2], weights: Array[f64, 1], axis: int = -1, *, mode: str = "reflect",
     cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """Each line of the image along `axis` correlated with `weights`, as for a line."""
@@ -258,21 +258,21 @@ def _turned(origin: int, size: int) -> int:
 
 
 def convolve1d(
-    input: Array[f64, 1], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    input: Array[f64, 1], weights: Array[f64, 1], axis: int = -1, *, mode: str = "reflect",
     cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """`input` convolved with `weights`: the correlation with the weights reversed."""
     turned = _turned(origin, len(weights))
-    return correlate1d(input, reversed_weights(weights), axis, mode, cval, turned)
+    return correlate1d(input, reversed_weights(weights), axis, mode=mode, cval=cval, origin=turned)
 
 
 def convolve1d(
-    input: Array[f64, 2], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    input: Array[f64, 2], weights: Array[f64, 1], axis: int = -1, *, mode: str = "reflect",
     cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """Each line of the image along `axis` convolved with `weights`."""
     turned = _turned(origin, len(weights))
-    return correlate1d(input, reversed_weights(weights), axis, mode, cval, turned)
+    return correlate1d(input, reversed_weights(weights), axis, mode=mode, cval=cval, origin=turned)
 
 
 def _correlated_image(
@@ -352,7 +352,7 @@ def _widened(
 
 
 def correlate(
-    input: Array[f64, 2], weights: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], weights: Array[f64, 2], *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """`input` correlated with `weights`: each pixel the sum of its neighbours times the
@@ -363,7 +363,7 @@ def correlate(
 
 
 def convolve(
-    input: Array[f64, 2], weights: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], weights: Array[f64, 2], *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """`input` convolved with `weights`: the correlation with the weights reversed on both
@@ -408,7 +408,7 @@ def _checked_size(size: int, origin: int) -> Raises[None, RuntimeError | ValueEr
 
 
 def uniform_filter1d(
-    input: Array[f64, 1], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 1], size: int, axis: int = -1, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """The mean of each window of `size` values along `input`, centred at `size // 2 + origin`.
@@ -419,7 +419,7 @@ def uniform_filter1d(
 
 
 def uniform_filter1d(
-    input: Array[f64, 2], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], size: int, axis: int = -1, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The running mean of `size` values along each line of the image along `axis`."""
@@ -434,12 +434,12 @@ def uniform_filter1d(
 
 
 def uniform_filter(
-    input: Array[f64, 2], size: int = 3, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], size: int = 3, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The mean of each `size` by `size` box: the running mean along axis 0, then along axis
     1. A size of 1 or less leaves the image as it is."""
     if size <= 1:
         return input.copy()
-    along_rows = uniform_filter1d(input, size, 0, mode, cval, origin)
-    return uniform_filter1d(along_rows, size, 1, mode, cval, origin)
+    along_rows = uniform_filter1d(input, size, 0, mode=mode, cval=cval, origin=origin)
+    return uniform_filter1d(along_rows, size, 1, mode=mode, cval=cval, origin=origin)

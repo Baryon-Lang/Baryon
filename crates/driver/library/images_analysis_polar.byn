@@ -140,6 +140,9 @@ def _read(
         "reflect": "mirror", "wrap": "grid-wrap",
     }
     try:
-        return map_coordinates(image, places, order, names.get(mode, "nearest"), cval, order > 1)
+        return map_coordinates(
+            image, places, order=order, mode=names.get(mode, "nearest"), cval=cval,
+            prefilter=order > 1,
+        )
     except RuntimeError as error:
         raise ValueError(error.message)

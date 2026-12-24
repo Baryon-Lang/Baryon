@@ -339,7 +339,9 @@ def resize(
     if smooth:
         spread = (max(0.0, (down - 1.0) / 2.0), max(0.0, (along - 1.0) / 2.0))
         source = gaussian_filter(image, spread, mode=edges, cval=cval)
-    result = zoom(source, (1.0 / down, 1.0 / along), order, edges, cval, grid_mode=True)
+    result = zoom(
+        source, (1.0 / down, 1.0 / along), order=order, mode=edges, cval=cval, grid_mode=True,
+    )
     if clip:
         clip_to(result, _bounds(image), mode, cval)
     return result

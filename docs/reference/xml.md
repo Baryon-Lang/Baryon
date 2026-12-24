@@ -11,7 +11,7 @@ itself.
 | [`parse(path)`](#reading) | The `ElementTree` of the document in a file; its `root` is the root `Element` |
 | [`iterparse(path, tag)`](#files-larger-than-memory) | The elements named `tag` in a file, one after another |
 | [`tostring(element, default_namespace="")`](#writing) | The XML text of an element and all in it |
-| [`ElementTree(root)`](#writing) | A document to write: `tree.write(path, xml_declaration=False, default_namespace="")` |
+| [`ElementTree(root)`](#writing) | A document to write: `tree.write(path, *, xml_declaration=False, default_namespace="")` |
 | [`Element(tag, attrib=None)`](#elements) | An element with nothing in it |
 
 ```python

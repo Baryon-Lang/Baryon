@@ -197,6 +197,7 @@ def solve_ivp[S: VectorSpace, *Ts](
     method: Literal["RK45"] = "RK45",
     t_eval: Array[f64, 1] | None = None,
     dense_output: bool = False,
+    *,
     args: tuple[*Ts] = (),
     first_step: f64 | None = None,
     max_step: f64 = inf,
@@ -207,7 +208,8 @@ def solve_ivp[S: VectorSpace, *Ts](
     `integrate_ivp`, which this runs. `method` written as `"DOP853"` picks the overload below,
     and held in a variable the last one (decision 0067, amendment of 2026-12-05)."""
     return solve_ivp_rk45(
-        fun, t_span, y0, method, t_eval, dense_output, args, first_step, max_step, rtol, atol
+        fun, t_span, y0, method, t_eval, dense_output, args=args, first_step=first_step,
+        max_step=max_step, rtol=rtol, atol=atol,
     )
 
 
@@ -218,6 +220,7 @@ def solve_ivp[S: VectorSpace, *Ts](
     method: Literal["DOP853"],
     t_eval: Array[f64, 1] | None = None,
     dense_output: bool = False,
+    *,
     args: tuple[*Ts] = (),
     first_step: f64 | None = None,
     max_step: f64 = inf,
@@ -238,6 +241,7 @@ def solve_ivp[S: VectorSpace, *Ts](
     method: Literal["Radau"],
     t_eval: Array[f64, 1] | None = None,
     dense_output: bool = False,
+    *,
     args: tuple[*Ts] = (),
     first_step: f64 | None = None,
     max_step: f64 = inf,
@@ -260,6 +264,7 @@ def solve_ivp[S: VectorSpace, *Ts](
     method: Literal["BDF"],
     t_eval: Array[f64, 1] | None = None,
     dense_output: bool = False,
+    *,
     args: tuple[*Ts] = (),
     first_step: f64 | None = None,
     max_step: f64 = inf,
@@ -282,6 +287,7 @@ def solve_ivp[S: VectorSpace, *Ts](
     method: str,
     t_eval: Array[f64, 1] | None = None,
     dense_output: bool = False,
+    *,
     args: tuple[*Ts] = (),
     first_step: f64 | None = None,
     max_step: f64 = inf,
@@ -309,7 +315,8 @@ def solve_ivp[S: VectorSpace, *Ts](
     if method != "RK45":
         raise _unknown_method()
     return solve_ivp_rk45(
-        fun, t_span, y0, "RK45", t_eval, dense_output, args, first_step, max_step, rtol, atol
+        fun, t_span, y0, "RK45", t_eval, dense_output, args=args, first_step=first_step,
+        max_step=max_step, rtol=rtol, atol=atol,
     )
 
 

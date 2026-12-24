@@ -309,6 +309,6 @@ def _interpolated(image: Array[f64, 2], x: f64, y: f64) -> f64:
     point[0, 0] = y
     point[1, 0] = x
     try:
-        return map_coordinates(image, point, 1, "nearest")[0]
+        return map_coordinates(image, point, order=1, mode="nearest")[0]
     except RuntimeError:
         return nan

@@ -416,7 +416,7 @@ class AxesBase(Struct):
         self._fit_box = adjustable == "box"
 
     def grid(
-        self: InOut[Self], visible: bool = True, axis: str = "both", color: str = "#b0b0b0",
+        self: InOut[Self], visible: bool = True, *, axis: str = "both", color: str = "#b0b0b0",
         linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
     ) -> None:
         """Draws grid lines across the axes at every tick, or stops drawing them, as matplotlib's

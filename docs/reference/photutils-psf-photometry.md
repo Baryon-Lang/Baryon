@@ -318,7 +318,7 @@ mean of the skies measured around them taken off, [as in Photutils 3.2.0](photut
 Photutils 3.1.1 counts it once for each box, which gives errors that are too small.
 
 In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
-keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
+keep `min_separation` as small as the field allows. `groups.plot(radius=5.0, ax=ax)` on a `SourceGroups`
 draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
 `label_groups=True` each group's number.
 
@@ -402,7 +402,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `results_to_init_params(remove_invalid=, reset_ids=)` | The same | A `PSFInitParams`; `None`, not an empty table, when no star is left |
 | `results_to_model_params(remove_invalid=)` | The same | A `dict` of arrays by name, so no `id` column and no `reset_ids`: the ids are in `results` |
 | `IterativePSFPhotometry.fit_results` | `photometry`, the last pass | Earlier passes are in the table, by `iter_detected` |
-| `groups.plot(5.0, ax=ax)` | `groups.plot(ax, 5.0)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
+| `groups.plot(5.0, ax=ax)` | `groups.plot(radius=5.0, ax=ax)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 |
 | `photometry(nddata)` | The same, for an `NDData` or a `CCDData` | Fluxes are plain numbers in its unit, `photometry.unit`; `mask=` and `error=` beside it are a compile error, where Photutils raises `ValueError` |
 | An image times a unit; `make_residual_image(nddata)` | A `CCDData` with its unit; `make_residual_image(nddata.data)` | The residual is a plain array in the frame's unit |
