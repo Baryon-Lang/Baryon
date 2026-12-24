@@ -20,8 +20,14 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 """
 
 from math import inf, isfinite, isnan
+from optimize_annealing import AnnealingResult as AnnealingResult
+from optimize_annealing import dual_annealing as dual_annealing
 from optimize_assignment import linear_sum_assignment as linear_sum_assignment
+from optimize_evolution import EvolutionResult as EvolutionResult
+from optimize_evolution import differential_evolution as differential_evolution
 from optimize_gradient import BfgsResult as BfgsResult, GradientResult as GradientResult
+from optimize_hopping import HoppingResult as HoppingResult, basinhopping as basinhopping
+from optimize_hopping import brute as brute
 from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
 from optimize_linear import LinearConstraint as LinearConstraint, LinprogResult as LinprogResult
 from optimize_linear import Marginals as Marginals, MilpResult as MilpResult

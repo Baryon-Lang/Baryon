@@ -1,0 +1,317 @@
+"""`differential_evolution`, a search of a whole box for the least value (roadmap 3.20.14). An
+internal file: a program imports from `optimize`.
+
+It follows SciPy 1.18's Python (`scipy/optimize/_differentialevolution.py`, BSD licence) and draws
+the same random numbers in the same order, so a seed gives SciPy's search.
+"""
+
+from math import ceil, floor, inf, isfinite, isinf
+from optimize_minimize import minimize
+from optimize_trf_bounds import nextafter_f64
+from random import Generator, default_rng
+
+
+class EvolutionResult(Struct):
+    """What `differential_evolution` gives, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point."""
+    fun: f64
+    """The value there."""
+    nfev: int
+    """How many times the function was called."""
+    nit: int
+    """How many generations there were."""
+    success: bool
+    """Whether the points came together within `maxiter` generations."""
+    message: str
+    """Why the search ended."""
+    population: Array[f64, 2]
+    """The last points, one in a row, the best first."""
+    population_energies: Array[f64, 1]
+    """The values at them."""
+
+
+class _Evolution(Struct):
+    """The points of a search. Each coordinate is held as a share of its range, 0 to 1."""
+
+    rng: Generator
+    """Where the random numbers come from."""
+    middle: Array[f64, 1]
+    """The middle of each range."""
+    width: Array[f64, 1]
+    """Its width."""
+    whole: Array[int, 1]
+    """1 where a coordinate must be a whole number."""
+    population: Array[f64, 2]
+    """The points, one in a row, the best first."""
+    energies: Array[f64, 1]
+    """The values at them; infinite where none is known."""
+    order: Array[int, 1]
+    """The rows, shuffled again for every draw of partners."""
+    kind: int
+    """Which points a mutant is made of, a place in the list in `_kind`."""
+    binomial: bool
+    """Whether each coordinate is crossed alone, not a run of them."""
+    scale: f64
+    """How far a step goes, drawn for each generation."""
+
+    def scaled(self, trial: Array[f64, 1]) -> Array[f64, 1]:
+        """The point that a row of shares stands for."""
+        point = self.middle + (trial - 0.5) * self.width
+        for j in range(len(point)):
+            if self.whole[j] == 1:
+                point[j] = 1.0 * round(point[j])
+        return point
+
+    def shares(self, point: Array[f64, 1]) -> Array[f64, 1]:
+        """The shares that a point stands for: `scaled` the other way."""
+        found = Array.fill(len(point), 0.5)
+        for j in range(len(point)):
+            if self.width[j] != 0.0:
+                found[j] = (point[j] - self.middle[j]) * (1.0 / self.width[j]) + 0.5
+        return found
+
+    def spread(self: InOut[Self], latin: bool):
+        """Draws the first points: anywhere, or with one in each slice of every range."""
+        size, n = self.population.shape
+        drawn = self.rng.random((size, n))
+        if not latin:
+            self.population = drawn
+            return
+        slice = 1.0 / size
+        for j in range(n):
+            order = self.rng.permutation(size)
+            for i in range(size):
+                self.population[i, j] = slice * drawn[order[i], j] + order[i] * slice
+
+    def promoted(self: InOut[Self]):
+        """Puts the best point first."""
+        least = 0
+        for i in range(len(self.energies)):
+            if self.energies[i] < self.energies[least]:
+                least = i
+        self.energies[0], self.energies[least] = self.energies[least], self.energies[0]
+        for j in range(self.population.shape[1]):
+            held = self.population[0, j]
+            self.population[0, j] = self.population[least, j]
+            self.population[least, j] = held
+
+    def partners(self: InOut[Self], candidate: int) -> list[int]:
+        """Five rows other than `candidate`."""
+        self.rng.shuffle(self.order)
+        return [row for row in self.order[:6] if row != candidate][:5]
+
+    def mutant(self, candidate: int, r: list[int]) -> Array[f64, 1]:
+        """The best point, or another, moved by the difference of others."""
+        f = self.scale
+        found = Array.zeros(self.population.shape[1])
+        for j in range(len(found)):
+            best = self.population[0, j]
+            a, b = self.population[r[0], j], self.population[r[1], j]
+            c, d = self.population[r[2], j], self.population[r[3], j]
+            if self.kind == 0:
+                found[j] = best + f * (a - b)
+            elif self.kind == 1:
+                found[j] = a + f * (b - c)
+            elif self.kind == 2:
+                found[j] = a + f * (best - a) + f * (b - c)
+            elif self.kind == 3:
+                own = self.population[candidate, j]
+                found[j] = own + f * (best - own + a - b)
+            elif self.kind == 4:
+                found[j] = best + f * (a + b - c - d)
+            else:
+                found[j] = a + f * (b + c - d - self.population[r[4], j])
+        return found
+
+    def trial(
+        self: InOut[Self], candidate: int, recombination: f64
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """A new row to try in the place of `candidate`: partly the mutant's."""
+        n = self.population.shape[1]
+        place = self.rng.integers(n)
+        partners = self.partners(candidate)
+        made = self.population[candidate, :].copy()
+        mutant = self.mutant(candidate, partners)
+        crossed = self.rng.random(n)
+        if self.binomial:
+            for j in range(n):
+                if crossed[j] < recombination or j == place:
+                    made[j] = mutant[j]
+        else:
+            i = 0
+            while i < n and (i == 0 or crossed[i] < recombination):
+                made[place] = mutant[place]
+                place = (place + 1) % n
+                i += 1
+        for j in range(n):
+            if made[j] > 1.0 or made[j] < 0.0:
+                made[j] = self.rng.random()
+        return made
+
+    def converged(self, tol: f64, atol: f64) -> bool:
+        """Whether the values are as close together as asked."""
+        for value in self.energies:
+            if isinf(value):
+                return False
+        return self.energies.std() <= atol + tol * abs(self.energies.mean())
+
+
+def _kind(strategy: str) -> Raises[int, ValueError]:
+    """The place of a strategy among those there are; each ends in `bin` or `exp`."""
+    known = ["best1", "rand1", "randtobest1", "currenttobest1", "best2", "rand2"]
+    for place in range(len(known)):
+        if strategy == known[place] + "bin" or strategy == known[place] + "exp":
+            return place
+    raise ValueError("Please select a valid mutation strategy")
+
+
+def _scales(mutation: tuple[f64, f64] | None) -> Raises[tuple[f64, f64], ValueError]:
+    """The least and the greatest step."""
+    if mutation is None:
+        return 0.5, 1.0
+    for value in [mutation[0], mutation[1]]:
+        if not (value >= 0.0 and value < 2.0):
+            raise ValueError("The mutation constant must be a pair (min, max) in U[0, 2)")
+    return min(mutation[0], mutation[1]), max(mutation[0], mutation[1])
+
+
+def differential_evolution[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    args: tuple[*Ts] = (),
+    strategy: str = "best1bin",
+    maxiter: int = 1000,
+    popsize: int = 15,
+    tol: f64 = 0.01,
+    mutation: tuple[f64, f64] | None = None,
+    recombination: f64 = 0.7,
+    rng: int | None = None,
+    *,
+    polish: bool = True,
+    init: str = "latinhypercube",
+    atol: f64 = 0.0,
+    x0: Array[f64, 1] | None = None,
+    integrality: Array[int, 1] | None = None,
+) -> Raises[EvolutionResult, ValueError]:
+    """The least value of `func(x, *args)` anywhere in the box `bounds=(lb, ub)`, by differential
+    evolution, as `scipy.optimize.differential_evolution`. It keeps `popsize` points for each
+    variable and replaces each with a mixture of others whenever the mixture is better, until their
+    values are within `tol` of each other. How far a mixture goes is drawn from `mutation`,
+    0.5 to 1. `func` needs no gradient and may jump. At the end `polish` runs L-BFGS-B from the best
+    point.
+
+    Give a seed as `rng` for the same search each time. `integrality` is 1 for the variables that
+    must be whole.
+
+    # Errors
+
+    Raises `ValueError` if the bounds are not finite, `x0` is outside them, or `strategy`, `init`
+    or `mutation` is not one it knows.
+
+    # Panics
+
+    Panics if the arrays do not have as many values as each other.
+
+    # Examples
+
+    ```python
+    from optimize import differential_evolution
+
+
+    def bumpy(x: Array[f64, 1]) -> f64:
+        return (x[0] - 2.0) ** 2 + 3.0 * abs(x[1] - round(x[1]) + 0.25) + x[1] ** 2
+
+
+    def main() -> Raises[None, ValueError]:
+        box = (Array([-5.0, -5.0]), Array([5.0, 5.0]))
+        found = differential_evolution(bumpy, box, rng=1)
+        assert found.success and abs(found.x[0] - 2.0) < 1e-3
+    ```
+    """
+    low_scale, high_scale = _scales(mutation)
+    if init != "latinhypercube" and init != "random":
+        raise ValueError("`init` must be one of 'latinhypercube' or 'random'")
+    lower = bounds[0].copy()
+    upper = bounds[1].copy()
+    n = len(lower)
+    assert len(upper) == n, "`bounds` must be two arrays of the same length"
+    whole = Array.fill(n, 0) if integrality is None else integrality.copy()
+    assert len(whole) == n, "`integrality` must have a value for each variable"
+    free = 0
+    fixed = True
+    for j in range(n):
+        if not (isfinite(lower[j]) and isfinite(upper[j])):
+            raise ValueError("bounds should be a pair of arrays of finite values, one for each x")
+        fixed = fixed and whole[j] == 1
+    middle = 0.5 * (lower + upper)
+    width = abs(lower - upper)
+    for j in range(n):
+        if whole[j] == 1:
+            low = 1.0 * ceil(lower[j])
+            high = 1.0 * floor(upper[j])
+            if low > high:
+                raise ValueError("One of the integrality constraints does not have any possible"
+                    " integer values between the lower/upper bounds.")
+            lower[j] = nextafter_f64(low - 0.5, inf)
+            upper[j] = nextafter_f64(high + 0.5, -inf)
+        free += 1 if lower[j] != upper[j] else 0
+    size = max(5, popsize * max(1, free))
+    generator = default_rng() if rng is None else default_rng(rng)
+    search = _Evolution(
+        generator, middle, width, whole.copy(), Array.zeros((size, n)), Array.fill(size, inf),
+        Array.arange(size), _kind(strategy), strategy.endswith("bin"), 0.0,
+    )
+    search.spread(init == "latinhypercube")
+    if x0 is not None:
+        first = search.shares(x0)
+        for j in range(n):
+            if not (first[j] >= 0.0 and first[j] <= 1.0):
+                raise ValueError("Some entries in x0 lay outside the specified bounds")
+            search.population[0, j] = first[j]
+    calls = size
+    for i in range(size):
+        search.energies[i] = func(search.scaled(search.population[i, :]), *args)
+    search.promoted()
+    nit = 0
+    success = False
+    message = "Maximum number of iterations has been exceeded."
+    search.scale = low_scale
+    while nit < maxiter and not success:
+        nit += 1
+        if low_scale != high_scale:
+            search.scale = search.rng.uniform(low_scale, high_scale)
+        for candidate in range(size):
+            trial = search.trial(candidate, recombination)
+            value = func(search.scaled(trial), *args)
+            calls += 1
+            if value <= search.energies[candidate]:
+                search.population[candidate, :] = trial
+                search.energies[candidate] = value
+                if value <= search.energies[0]:
+                    search.promoted()
+        success = search.converged(tol, atol)
+    if success:
+        message = "Optimization terminated successfully."
+    best = search.scaled(search.population[0, :])
+    if polish and not fixed:
+        for j in range(n):
+            if whole[j] == 1:
+                lower[j] = best[j]
+                upper[j] = best[j]
+        near = minimize(func, best, args, method="L-BFGS-B", bounds=(lower.copy(), upper.copy()))
+        calls += near.nfev
+        inside = near.success and near.fun < search.energies[0]
+        for j in range(n):
+            inside = inside and lower[j] <= near.x[j] and near.x[j] <= upper[j]
+        if inside:
+            search.energies[0] = near.fun
+            search.population[0, :] = search.shares(near.x)
+            best = near.x.copy()
+    points = Array.zeros((size, n))
+    for i in range(size):
+        points[i, :] = search.scaled(search.population[i, :])
+    return EvolutionResult(
+        best, search.energies[0], calls, nit, success, message, points, search.energies.copy()
+    )
