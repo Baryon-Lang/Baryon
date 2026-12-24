@@ -695,3 +695,31 @@ def key_copied_when_new():
     for w, text in last.items():
         print(w, text)
     print(len(pairs), len(words[0]))
+
+
+# site: rows_unpacked once
+# `first, second = grid` copies each row (roadmap 1.14.49): from a local, a field, a view and a
+# new array, into new names, names that already own an array, a list, and rows that move on.
+class Sheet(Struct):
+    grid: Array[f64, 2]
+
+
+def sheet_rows(sheet: Sheet) -> Array[f64, 1]:
+    first, second = sheet.grid
+    second[0] = 9.0
+    print(sheet.grid[1, 0], len(second))
+    return first
+
+
+def rows_unpacked():
+    grid = Array([[1.0, 2.0], [3.0, 4.0]])
+    first, second = grid
+    first, second = grid + 1.0
+    second, first = grid.T
+    held = [first, second]
+    held[0], held[1] = grid[::-1, :]
+    print(held[0], held[1], grid)
+    kept = sheet_rows(Sheet(grid))
+    for n in range(2):
+        kept, _ = Array.zeros((2, n + 1))
+    print(kept)

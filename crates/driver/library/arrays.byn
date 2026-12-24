@@ -21,6 +21,7 @@ def loadtxt(
     delimiter: str = "",
     skiprows: int = 0,
     max_rows: int | None = None,
+    unpack: bool = False,
 ) -> Raises[Array[f64, 2], OSError | ValueError]:
     """`Array.loadtxt(fname)` as a table: an `Array[f64, 2]` of one row per data line, as
     `numpy.loadtxt(fname, ndmin=2)` gives. A file with no data gives the shape `(0, 1)`, as
@@ -29,7 +30,7 @@ def loadtxt(
     table = read_table(fname, comments, delimiter, skiprows, max_rows, None)
     if table.rows == 0:
         table.columns = 1
-    return _table(table)
+    return _table(table, unpack)
 
 
 def loadtxt_columns(
@@ -39,11 +40,12 @@ def loadtxt_columns(
     delimiter: str = "",
     skiprows: int = 0,
     max_rows: int | None = None,
+    unpack: bool = False,
 ) -> Raises[Array[f64, 2], OSError | ValueError]:
     """`Array.loadtxt(fname, usecols=[0, 2])` as a table of the columns `usecols` names, in its
     order, as `numpy.loadtxt(fname, usecols=[0, 2], ndmin=2)` gives.
     """
-    return _table(read_table(fname, comments, delimiter, skiprows, max_rows, usecols))
+    return _table(read_table(fname, comments, delimiter, skiprows, max_rows, usecols), unpack)
 
 
 def loadtxt_column(
@@ -53,19 +55,28 @@ def loadtxt_column(
     delimiter: str = "",
     skiprows: int = 0,
     max_rows: int | None = None,
+    unpack: bool = False,
 ) -> Raises[Array[f64, 2], OSError | ValueError]:
     """`Array.loadtxt(fname, usecols=2)` where the context needs a table: the one column
     `usecols` names, as `numpy.loadtxt(fname, usecols=2, ndmin=2)` gives it.
     """
-    return _table(read_table(fname, comments, delimiter, skiprows, max_rows, [usecols]))
+    return _table(read_table(fname, comments, delimiter, skiprows, max_rows, [usecols]), unpack)
 
 
-def _table(table: Table) -> Array[f64, 2]:
-    """The numbers of `table` as an array of its rows and columns."""
-    result = Array.zeros((table.rows, table.columns))
-    for i in range(table.rows):
-        for j in range(table.columns):
-            result[i, j] = table.values[i * table.columns + j]
+def _table(table: Table, unpack: bool) -> Array[f64, 2]:
+    """The numbers of `table` as an array of its rows and columns, or with `unpack` of its
+    columns, so that each name of `t, v = Array.loadtxt(fname, unpack=True)` gets a column."""
+    rows, columns = table.rows, table.columns
+    if unpack:
+        turned = Array.zeros((columns, rows))
+        for j in range(columns):
+            for i in range(rows):
+                turned[j, i] = table.values[i * columns + j]
+        return turned
+    result = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            result[i, j] = table.values[i * columns + j]
     return result
 
 
@@ -75,9 +86,11 @@ def loadtxt_vector(
     delimiter: str = "",
     skiprows: int = 0,
     max_rows: int | None = None,
+    unpack: bool = False,
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`Array.loadtxt(fname)` where the context needs a rank-1 array: the numbers of a file of
-    one column or one row, as `numpy.loadtxt` squeezes them.
+    one column or one row, as `numpy.loadtxt` squeezes them. `unpack` turns nothing, as in
+    NumPy.
 
     For the compiler's own calls: it may change in any release.
     """
@@ -91,6 +104,7 @@ def loadtxt_columns_vector(
     delimiter: str = "",
     skiprows: int = 0,
     max_rows: int | None = None,
+    unpack: bool = False,
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`Array.loadtxt(fname, usecols=[2])` where the context needs a rank-1 array, or names one
     column: the numbers of one column, or of the columns `usecols` names of one row.
@@ -105,6 +119,7 @@ def loadtxt_column_vector(
     delimiter: str = "",
     skiprows: int = 0,
     max_rows: int | None = None,
+    unpack: bool = False,
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`Array.loadtxt(fname, usecols=2)`: the one column `usecols` names as a rank-1 array, as
     `numpy.loadtxt` gives it.

@@ -76,7 +76,7 @@ Two homes were considered:
 - The first version reads and writes `f64` text tables; `.npy` takes every element type
   `Array.fromfile` takes. Other `loadtxt` element types, `usecols`, `unpack`, `converters` and
   `savetxt`'s `fmt` come later; until then each is a compile error that names it.
-  *Built since (roadmap 1.14.48):* `usecols` and `fmt`. `usecols=2` and `usecols=(2,)` name one
+  *Built since (roadmap 1.14.48 and 1.14.49):* `usecols`, `fmt` and `unpack`. `usecols=2` and `usecols=(2,)` name one
   column, so the call itself says that the result is a column, and they give a rank-1 array as
   NumPy's do; a context that needs a table still gets one.
 - Reading a table holds its numbers in a list before the array is made, so a file of n numbers

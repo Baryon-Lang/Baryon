@@ -294,6 +294,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns with
+  `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So
+  `t, v = Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy
+  (roadmap 1.14.49).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
