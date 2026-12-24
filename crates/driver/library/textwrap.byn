@@ -138,7 +138,8 @@ class TextWrapper(Struct):
 
     def wrap(self, text: str) -> list[str]:
         """The lines of the paragraph `text`, without line ends; none for an empty one. Panics when
-        `width` is not above zero."""
+        `width` is not above zero, or when `max_lines` is set and the placeholder does not fit on
+        the last line after its indent."""
         spaced = _expanded(text, self.tabsize) if self.expand_tabs else text.copy()
         if self.replace_whitespace:
             for space in _SPACES:
@@ -157,6 +158,10 @@ class TextWrapper(Struct):
     def _lines(self, pieces: list[str]) -> list[str]:
         """`pieces` put on lines."""
         assert self.width > 0, "invalid width: it must be above 0"
+        most = self.max_lines
+        if most is not None:
+            marked = len(self._indent(most - 1)) + len(self.placeholder.lstrip())
+            assert marked <= self.width, "placeholder too large for max width"
         lines: list[str] = []
         rest = pieces.copy()
         rest.reverse()
@@ -310,7 +315,6 @@ def fill(
 def shorten(text: str, width: int, *, placeholder: str = " [...]") -> str:
     """`text` with one space between its words, cut after the last word that leaves room for
     `placeholder` when it is longer than `width`. Panics when the placeholder alone is longer."""
-    assert len(placeholder.lstrip()) <= width, "placeholder too large for max width"
     return fill(" ".join(text.split()), width, max_lines=1, placeholder=placeholder)
 
 

@@ -108,6 +108,7 @@ sorts a list whose order Python's sort takes advantage of.
 
 | Python | Baryon | Why |
 | --- | --- | --- |
+| `variance` past the largest float raises `OverflowError` | It is `inf`, as for a sum of floats that large | An infinity in a result shows |
 | `mean([1, 2, 3])` is the `int` `2` | It is `2.0`, and so are `median` and `variance` | A function's result has one type |
 | `StatisticsError` for a list too short | A panic with the same message | As `max([])` panics |
 | `mean` of `Fraction`s or `Decimal`s | Numbers only | Baryon has neither type |
@@ -197,7 +198,8 @@ The comet brightened by two [...]
 `break_long_words`, `drop_whitespace`, `break_on_hyphens`, `max_lines` and `placeholder`. Lines
 break where Python breaks them, at hyphens and dashes too. A width counts characters, so a line of
 Chinese, whose characters are twice as wide, looks longer. A `width` of 0 or below, and a
-placeholder longer than the width, panic where Python raises `ValueError`.
+placeholder that does not fit after the indent of the last line, panic where Python raises
+`ValueError`.
 
 ## `shutil`
 
