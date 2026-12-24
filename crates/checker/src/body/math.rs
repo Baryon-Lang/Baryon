@@ -183,11 +183,17 @@ impl<'db> Body<'db> {
                         "`{member}` takes a real number, not `{}`",
                         ty.display(self.db)
                     );
+                    let hint = match ty.kind(self.db) {
+                        &TypeKind::OptionalArray(element) => {
+                            Some(self.filling_note(argument, element))
+                        }
+                        _ => None,
+                    };
                     return self.lowerer.error(
                         argument,
                         &message,
                         "not an integer or a float",
-                        None,
+                        hint.as_deref(),
                     );
                 }
             };
