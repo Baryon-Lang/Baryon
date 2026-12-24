@@ -940,6 +940,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   numbers rounded, two frames compared, and the text of a whole frame. The new page
   [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
   tables section by section (roadmap 4.2.6.21).
+- **`a.reshape(3, -1)`** works out the length written as `-1` from the others, as in NumPy
+  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.14.34).
 
 ### Changed
 

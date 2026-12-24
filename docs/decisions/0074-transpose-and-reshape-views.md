@@ -69,3 +69,19 @@ NumPy's `order=`, what a shape whose lengths do not multiply to `a.size` does, a
   the slicing section.
 - An estimate, not a measurement: about one week of compiler work under row 1.14.8, through the
   view machinery slices already use.
+
+## Amendment, 2026-12-24: a length of -1
+
+The chief designer chose "Yes, as NumPy does" on a card that asked whether `reshape` may work out
+one length by itself, which this record had left open:
+
+1. **One length of a `reshape` call may be written `-1`.** It is the number of elements divided by
+   the product of the other lengths, as in NumPy: `a.reshape(3, -1)`, `a.reshape(-1)`. A second
+   `-1` is a compile error.
+2. **Lengths that do not divide the elements evenly panic**, with both counts, as every shape that
+   does not fit does, where NumPy raises `ValueError`.
+3. **Only a `-1` written in the call counts.** A length that the program computes, and that turns
+   out to be -1, panics as any negative length does: it is more likely a mistake than a request.
+   So does a -1 in a shape held in a variable.
+
+The cost is one division for each call that uses it.
