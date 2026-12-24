@@ -68,6 +68,8 @@ def cut_start(path: Curve, inside: Callable[[f64, f64], bool]) -> Curve:
     span = hypot(path.x2 - path.x0, path.y2 - path.y0)
     while (high - low) * span > NEAR:
         middle = 0.5 * (low + high)
+        if middle == low or middle == high:
+            break  # no number is between them, as over a path of 1e14 points
         x, y = path.at(middle)
         if inside(x, y):
             low = middle

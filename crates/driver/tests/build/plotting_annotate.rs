@@ -67,6 +67,60 @@ def main() -> Raises[None, OSError | ValueError]:
     Ok(())
 }
 
+/// Arrows over distances so great that halving them meets the limit of an `f64` before the
+/// tolerance are drawn, and the program ends: the search for where a path leaves a text once ran
+/// for ever there.
+#[test]
+fn arrows_over_huge_distances_end() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    near = plt.FancyArrowPatch("->")
+    ax.annotate("a", (1, 1), (1e14, 4), arrowprops=plt.FancyArrowPatch(shrink=0.05))
+    ax.annotate("b", (1, 1), (2, 4), arrowprops=near, fontsize=1e300)
+    bent = plt.FancyArrowPatch("->", connectionstyle="arc3,rad=1e300")
+    ax.annotate("c", (1, 1), (2, 4), arrowprops=bent)
+    ax.annotate("d", (1, 1), (2, 4), arrowprops=plt.FancyArrowPatch("->", relpos=(1e200, -1e200)))
+    ax.savefig("plot.svg")
+"#;
+    let (ran, plot) = run("plot-annotations-far", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert!(plot.ends_with("</svg>\n"), "the plot is not whole");
+    Ok(())
+}
+
+/// An empty text draws no box, but its arrow still starts at the edge of the one it would have, as
+/// tall as a line: matplotlib 3.11 starts these 156.6 and 164.2 points down the page.
+#[test]
+fn an_empty_text_has_no_box() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    box = plt.FancyBboxPatch(boxstyle="square,pad=1", facecolor="olive")
+    arrow = plt.FancyArrowPatch("-", shrinkA=0, shrinkB=0, color="red")
+    ax.annotate("", (5, 9), (5, 5), arrowprops=arrow, bbox=box)
+    ax.annotate("", (5, 9), (5, 5), arrowprops=arrow, bbox=box, va="top")
+    ax.savefig("plot.svg")
+"#;
+    let (ran, plot) = run("plot-annotations-empty", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert!(!plot.contains("#808000"), "an empty text has a box");
+    for start in ["L236.160 156.569L", "L236.160 164.167L"] {
+        assert!(plot.contains(start), "no arrow starts at {start}");
+    }
+    Ok(())
+}
+
 /// A style or a place matplotlib has and `byplot` lacks, or that neither has, panics with those
 /// that work.
 #[test]

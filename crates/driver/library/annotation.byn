@@ -144,7 +144,9 @@ def draw_annotation[R: RendererBase](note: Annotation, view: View, renderer: InO
         case None:
             pass
         case arrow:
-            _draw_arrow(arrow, note.box, layout, at_x, at_y, size, renderer)
+            _draw_arrow(arrow, note, layout, at_x, at_y, renderer)
+    if note.text.text == "":
+        return  # matplotlib draws no box either
     match note.box:
         case None:
             pass
@@ -259,11 +261,12 @@ def _round_corner(
 
 
 def _draw_arrow[R: RendererBase](
-    arrow: FancyArrowPatch, box: FancyBboxPatch | None, layout: TextBox, x: f64, y: f64, size: f64,
-    renderer: InOut[R],
+    arrow: FancyArrowPatch, note: Annotation, layout: TextBox, x: f64, y: f64, renderer: InOut[R]
 ) -> None:
-    """Draws `arrow` from the text `layout` places to the point `(x, y)`: from the part of the text
-    `relpos` names, cut off where it leaves the text or its `box`, then shortened at both ends."""
+    """Draws `arrow` from the text of `note`, which `layout` places, to the point `(x, y)`: from the
+    part of the text `relpos` names, cut off where it leaves the text or its box, then shortened at
+    both ends. An empty text cuts it only when it has a box, which is then as tall as a line."""
+    size = note.text.size
     wide = layout.right - layout.left
     tall = layout.bottom - layout.top
     part_x, part_y = arrow.relpos
@@ -279,8 +282,15 @@ def _draw_arrow[R: RendererBase](
         gap = arrow.shrink * hypot(x - from_x, y - from_y)
         gaps = (gap, gap)
     path = connect(from_x, from_y, x, y, _bend(arrow.connectionstyle))
-    if wide > 0.0 or box is not None:
-        path = _outside(path, box, layout, size)
+    if note.text.text != "":
+        path = _outside(path, note.box, layout, size)
+    elif note.box is not None:
+        line = note.text.copy()
+        line.text = "lp"  # the letters matplotlib measures a line by
+        tall_as = text_box(line, layout.left, layout.top, renderer)
+        tall_as.left = layout.left
+        tall_as.right = layout.left
+        path = _outside(path, note.box, tall_as, size)
     path = without_ends(path, gaps[0], gaps[1])
     edge = _painted(arrow.color, arrow.edgecolor)
     fill = _painted(arrow.color, arrow.facecolor)
