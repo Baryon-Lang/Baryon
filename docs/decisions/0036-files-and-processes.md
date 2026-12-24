@@ -395,3 +395,5 @@ None of the three built, so each such program stopped at its first lines (roadma
 - `path.mkdir(parents=False, exist_ok=False)` is Python's without `mode`.
 - `sorted` and `sort` order a list of paths part by part, as Python orders two paths. `<` between
   two paths is not built.
+- `path.with_name(name)`, `path.with_stem(stem)` and `path.with_suffix(suffix)` give what Python's
+  give, and their `ValueError`s are values a caller handles, as every error is (roadmap 1.7.128).
