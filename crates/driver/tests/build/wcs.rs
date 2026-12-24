@@ -78,6 +78,18 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
+/// Six headers with the plate solution of a Digitized Sky Survey image, alone or beside a system
+/// near to it, give `AstroPy`'s reference pixels, frames and world coordinates to ten decimals of a
+/// degree, 4e-7 arcseconds, and the pixels come back (issue #2862).
+#[test]
+fn survey_plates_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/plates.byn");
+    let printed = fixture_output("astrobaryon-wcs-plates", program, &["plates.fits"])?;
+    let expected = include_str!("../fixtures/wcs/plates.txt");
+    assert_eq!(printed, format!("{expected}True\n"));
+    Ok(())
+}
+
 /// 42 headers with older or unusual cards read as `AstroPy` reads them, world coordinates and
 /// poles to nine decimals: `CROTAi` of either axis, `PC00i00j` and `CD00i00j`, one `CD` card,
 /// `RADECSYS`, a `LATPOLE` as near to both poles, `LONPOLE` 999 and 90, `PVi_m` of the longitude,
