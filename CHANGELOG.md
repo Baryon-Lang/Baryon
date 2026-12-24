@@ -1004,6 +1004,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`stats.histogram2d` and `Array.logspace`**, as NumPy's
   ([`histogram2d`](docs/reference/statistics.md#histogram2d),
   [Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
+- **The tutorials of learn.astropy.org in Baryon**: a page says how far each of the 28 goes and
+  shows four whole programs beside AstroPy's. For them, `fits.open` accepts `memmap=`, `Linear1D`
+  has its `inverse`, and `imshow` on a sky plot takes `origin="lower"`
+  ([reference](docs/reference/astropy-tutorials.md), roadmap 4.2.19.21).
 
 ### Changed
 
