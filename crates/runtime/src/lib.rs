@@ -131,6 +131,7 @@ mod print;
 mod print_array;
 mod radix;
 mod rounded;
+mod sha256;
 mod shortest;
 mod streams;
 mod strings;
@@ -144,9 +145,9 @@ pub use abi::{
     ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
     ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8,
     ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
-    ElementLayout, FailedDeviceCheck, FilledSpec, Gemm, OsError, OwnedList, OwnedText,
-    RaisedDeviceError, RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder,
-    TextValue, ValueError, WindowNumbers, WindowPicture, WindowTitle,
+    ElementLayout, FailedDeviceCheck, FilledSpec, Gemm, HashState, HashedBytes, OsError, OwnedList,
+    OwnedText, RaisedDeviceError, RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine,
+    TextBuilder, TextValue, ValueError, WindowNumbers, WindowPicture, WindowTitle,
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
     baryon_rt_accumulator_slot, baryon_rt_accumulator_table, baryon_rt_acos_f32,
     baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
@@ -168,15 +169,15 @@ pub use abi::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
     baryon_rt_flush, baryon_rt_format_filled, baryon_rt_format_spec, baryon_rt_gpu_allocate,
     baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device, baryon_rt_gpu_free,
-    baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write, baryon_rt_hdf5_change,
-    baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop, baryon_rt_hdf5_open,
-    baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_hypot_f64x8,
-    baryon_rt_input, baryon_rt_local_offset, baryon_rt_log_f32, baryon_rt_log_f64,
-    baryon_rt_log_f64x8, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log2_f64x8,
-    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_log10_f64x8, baryon_rt_matrix_product_f32,
-    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32,
-    baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
-    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write, baryon_rt_hashlib_sha256,
+    baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
+    baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64,
+    baryon_rt_hypot_f64x8, baryon_rt_input, baryon_rt_local_offset, baryon_rt_log_f32,
+    baryon_rt_log_f64, baryon_rt_log_f64x8, baryon_rt_log2_f32, baryon_rt_log2_f64,
+    baryon_rt_log2_f64x8, baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_log10_f64x8,
+    baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock,
+    baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks,
+    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
     baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
