@@ -97,7 +97,7 @@ moved script is never drawn wrong in silence.
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]` | `Axes.bar` |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0)` | Draws the histogram of `x` in `bins` equal bins and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
-| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
+| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
 | `ax.axhline(y=0.0, xmin=0.0, xmax=1.0, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a line across the axes at `y`, from `xmin` to `xmax` of its width | `Axes.axhline` |
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
@@ -334,15 +334,14 @@ margin, as matplotlib's do. matplotlib's `range=`, `density=`, `weights=`, `cmin
 
 ### Error bars, filled areas and text
 
-`errorbar` draws its bars first, 1.5 points wide, then the points over them, all in one color,
-the next of the line cycle unless `color` is given, as matplotlib does; `ecolor` gives the bars and
-caps a color of their own. `fmt` says how the points are drawn, as `plot`'s [short
-form](#short-forms) does: `""` or `"-"` joins them with a line, a marker such as `"o"` marks each
-one, `"o-"` does both, and `"none"` draws the bars alone. An error is an array with one value a
-point, or one number for them all. `capsize` puts
-a cap across each end of each bar, `capsize` points long on each side; the default, 0, draws
-none, as matplotlib's default does. The range shown covers the ends of the bars. A legend shows
-the bars, caps and points together.
+`errorbar` draws its bars first, 1.5 points wide, then the points over them, all in one color, the
+next of the line cycle unless `color` is given, as matplotlib does; `ecolor` gives the bars and caps
+a color of their own, and `alpha` makes them all see-through. `fmt` says how the points are drawn,
+as `plot`'s [short form](#short-forms) does: `""` or `"-"` joins them with a line, a marker such as
+`"o"` marks each one, `"o-"` does both, and `"none"` draws the bars alone. An error is an array with
+one value a point, or one number for them all. `capsize` puts a cap across each end of each bar,
+`capsize` points long on each side; the default, 0, draws none, as matplotlib's default does. The
+range shown covers the ends of the bars. A legend shows the bars, caps and points together.
 
 `fill_between` fills the polygon that runs along `y1` and back along `y2`, with no edge, in the
 next color of the cycle bars take from, as matplotlib's does; `alpha` from 0 to 1 sets its

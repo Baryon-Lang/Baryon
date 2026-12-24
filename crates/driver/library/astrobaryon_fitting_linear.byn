@@ -17,13 +17,16 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 import warnings
 
-from linalg import LinAlgError
+from linalg import LinAlgError, inv, svd
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import Limits, limits_of
 from astrobaryon_fitting_solve import solved
 from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
 from astrobaryon_models_parameter import Parameter
+
+# The spacing of `f64`s at 1.
+_EPSILON: Final = 2.220446049250313e-16
 
 
 class LinearFitInfo(Struct):
@@ -34,16 +37,34 @@ class LinearFitInfo(Struct):
     rank: int  # the rank of the scaled system
     singular_values: Array[f64, 1]  # the scaled system's singular values, largest first
     params: Array[f64, 1]  # the free parameters' fitted values
+    param_cov: Array[f64, 2] | None  # the free parameters' covariance, with `calc_uncertainties`
+
+
+def _covariance(
+    lhs: Array[f64, 2], residuals: Array[f64, 1],
+) -> Raises[Array[f64, 2] | None, LinAlgError]:
+    """The covariance `AstroPy` gives a fit with `calc_uncertainties`: the inverse of
+    `lhs.T @ lhs`, `lhs` holding a column per free parameter, times the sum of the squared
+    `residuals` over the degrees of freedom. None, as there, without a point more than there are
+    parameters, or where the matrix has no inverse."""
+    rows, unknowns = lhs.shape
+    if rows <= unknowns or len(residuals) == 0:
+        return None
+    products = lhs.T @ lhs
+    _, sizes, _ = svd(products, False)
+    if not sizes[unknowns - 1] > sizes[0] * f64(unknowns) * _EPSILON:
+        return None
+    return inv(products) * (residuals[0] / f64(rows - unknowns))
 
 
 def linear_fit(
     columns: Array[f64, 2], measured: Array[f64, 1], weights: Array[f64, 1] | None,
-    limits: Limits, rcond: f64 | None,
+    limits: Limits, rcond: f64 | None, uncertainties: bool,
 ) -> Raises[tuple[Array[f64, 1], LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s solve: `columns` are `fit_deriv` at the mapped points, one row per
     parameter, and the result is every parameter's value, the fixed ones as they were, and the
-    fit's `fit_info`. Raises `ValueError` with `AstroPy`'s message for NaN columns from
-    weights."""
+    fit's `fit_info`, with the covariance when `uncertainties` is set. Raises `ValueError` with
+    `AstroPy`'s message for NaN columns from weights."""
     count = measured.shape[0]
     free = limits.free.copy()
     lhs: Array[f64, 2] = Array.zeros((count, len(free)))
@@ -62,6 +83,7 @@ def linear_fit(
             for f in range(len(free)):
                 lhs[k, f] *= weights[k]
             rhs[k] = rhs[k] * weights[k]
+    plain = lhs.copy() if uncertainties else Array.zeros((0, 0))
     scales: Array[f64, 1] = Array.zeros(len(free))
     for f in range(len(free)):
         for k in range(count):
@@ -82,7 +104,10 @@ def linear_fit(
     for f in range(len(free)):
         params[f] = solution.values[f] / scales[f]
         values[free[f]] = params[f]
-    info = LinearFitInfo(solution.residuals, solution.rank, solution.singular_values, params)
+    found = _covariance(plain, solution.residuals) if uncertainties else None
+    info = LinearFitInfo(
+        solution.residuals, solution.rank, solution.singular_values, params, found
+    )
     return (values, info)
 
 
@@ -118,7 +143,7 @@ def _warn_poorly_conditioned(parameters: list[Parameter], rank: int, limits: Lim
 
 def linear_1d[M: Linear1DModel](
     model: M, x: Array[f64, 1], y: Array[f64, 1], weights: Array[f64, 1] | None,
-    rcond: f64 | None,
+    rcond: f64 | None, uncertainties: bool,
 ) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s fit of the one-input `model` to the values `y` at `x`."""
     shaped(x.shape[0], [y.shape[0]], weights, "x and y should have the same shape")
@@ -128,14 +153,14 @@ def linear_1d[M: Linear1DModel](
     found = domained.fit_derivatives(domained.fit_mapped(x), limits.start)
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
-    values, info = linear_fit(found, y, weights, limits, rcond)
+    values, info = linear_fit(found, y, weights, limits, rcond, uncertainties)
     _warn_poorly_conditioned(domained.fit_parameters(), info.rank, limits)
     return (domained.with_parameters(values), info)
 
 
 def linear_2d[M: Linear2DModel](
     model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
-    weights: Array[f64, 1] | None, rcond: f64 | None,
+    weights: Array[f64, 1] | None, rcond: f64 | None, uncertainties: bool,
 ) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s fit of the two-input `model` to the values `z` at `(x, y)`."""
     shaped(z.shape[0], [x.shape[0], y.shape[0]], weights, "x, y and z should have the same shape")
@@ -146,6 +171,6 @@ def linear_2d[M: Linear2DModel](
     found = domained.fit_derivatives(mapped_x, mapped_y, limits.start)
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
-    values, info = linear_fit(found, z, weights, limits, rcond)
+    values, info = linear_fit(found, z, weights, limits, rcond, uncertainties)
     _warn_poorly_conditioned(domained.fit_parameters(), info.rank, limits)
     return (domained.with_parameters(values), info)
