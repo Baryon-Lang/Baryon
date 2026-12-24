@@ -167,15 +167,21 @@ impl<'db> Builder<'db> {
     /// The key of each row of a grouping by `keys`, each a key column's place and its column, as
     /// one column of whole numbers, equal for two rows exactly when their keys are and in the
     /// order of the keys ([`Builder::whole_key`]). Several columns are folded into one by the
-    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted. The second
-    /// result is what [`Builder::paired_columns`] knows of the rows' order. The new arrays are
-    /// dropped when the statement ends. `None` after a report.
+    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted, for which
+    /// the library's `group_numbers` numbers more keys than its `few_numbers`. The second result is
+    /// what [`Builder::paired_columns`] knows of the rows' order. The new arrays are dropped when
+    /// the statement ends. `None` after a report.
     pub(crate) fn group_key(
         &mut self,
         keys: &[(Place, &Column<'db>)],
         unsorted: bool,
         node: NodeId,
     ) -> Option<(Place, Option<Place>)> {
+        let function = if unsorted {
+            "group_numbers"
+        } else {
+            "few_numbers"
+        };
         if let [(key, column)] = keys {
             let numbers = self.whole_key(key, column, node)?;
             // Floats, as whole numbers, lie far apart, and so may numbers.
@@ -183,7 +189,7 @@ impl<'db> Builder<'db> {
                 return Some((numbers, None));
             }
             let floats = self.is_float_key(column.element);
-            let numbers = self.numbered_keys("few_numbers", (numbers, floats), node)?;
+            let numbers = self.numbered_keys(function, (numbers, floats), node)?;
             return Some((numbers, None));
         }
         let mut whole = Vec::with_capacity(keys.len());
@@ -200,7 +206,7 @@ impl<'db> Builder<'db> {
         if known.is_some() {
             return Some((folded, known));
         }
-        let numbers = self.numbered_keys("few_numbers", (folded, false), node)?;
+        let numbers = self.numbered_keys(function, (folded, false), node)?;
         Some((numbers, None))
     }
 
@@ -277,9 +283,9 @@ impl<'db> Builder<'db> {
         Some(Place::from(empty))
     }
 
-    /// What the library's `function`, `close_numbers` or `few_numbers`, gives for the column `keys`
-    /// of whole numbers, which stand for floats when the flag beside them is set. The new array is
-    /// dropped when the statement ends. `None` after a report.
+    /// What the library's `function`, `close_numbers`, `few_numbers` or `group_numbers`, gives for
+    /// the column `keys` of whole numbers, which stand for floats when the flag beside them is
+    /// set. The new array is dropped when the statement ends. `None` after a report.
     pub(crate) fn numbered_keys(
         &mut self,
         function: &str,
