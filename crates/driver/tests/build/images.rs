@@ -77,10 +77,11 @@ ValueError: cannot write empty image
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory nowhere.png
 OSError: ErrorKind.INVALID_DATA cannot identify image file numbers.txt
 OSError: ErrorKind.INVALID_DATA PNG file: it ends before its IEND chunk cut.png
-ValueError: image has wrong mode
-ValueError: image has wrong mode
-ValueError: image has wrong mode
-ValueError: image has wrong mode
+ValueError: image has wrong mode: no picture is in CMYK, but `decompose(image, Model.CMYK)` in `images.filters` \
+gives its channels, and `compose` a picture
+ValueError: image has wrong mode: there is no mode 'rgb'
+ValueError: image has wrong mode: there is no mode 'F'
+ValueError: image has wrong mode: there is no mode ''
 ValueError: an image has 1 to 4 channels, not 0
 ValueError: an image has 1 to 4 channels, not 5
 RGBA;F (5, 4) 0.0
@@ -293,7 +294,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        15,
+        16,
     )
 }
 
