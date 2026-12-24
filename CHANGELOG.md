@@ -1132,6 +1132,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+- Faster: leap seconds. `erfa.dat` takes 11 ns where it took 28 in 0.5.0, since the table is read
+  in place and no longer written out by each call. Reading many UTC times from text takes 13%
+  less time than in 0.5.0 on one core (roadmap 4.2.14.17).
 - **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
   AstroPy's message, where it stopped the program. A function that reads it catches the error or
   declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
