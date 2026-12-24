@@ -306,11 +306,11 @@ with the header and a new card, as the same lines with `from astropy.io import f
 - **Images hold integers or floats**: `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`
   and `f64`. `fits.writeto` writes each with AstroPy's `BITPIX` and, for the unsigned types and
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
-- **Writing never replaces a file by accident**: a file already there raises `OSError` with the
-  kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with
-  `overwrite=True` over a plain file is a new file with the old one's name and permissions, so a
-  program that has the old one open keeps reading the old one. A symbolic link, or a file with a
-  second hard link, is written through, where AstroPy replaces it.
+- **Writing never replaces a file by accident**: a file already there raises `OSError` with the kind
+  `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with `overwrite=True` over
+  a plain file is a new file with the old one's name, permissions and, [where the system allows
+  it](fits-updates.md), owner, so a program that has the old one open keeps reading the old one. A
+  symbolic link, or a file with a second hard link, is written through, where AstroPy replaces it.
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
 - **A gzipped file, `.fits.gz`, is read as it is**: see [Gzipped files](#gzipped-files).

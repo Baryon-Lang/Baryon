@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufWriter, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown};
 use std::path::{Path, PathBuf};
 
 /// A file being written that takes the place of another when [`Replacement::finish`] says it is
@@ -25,9 +25,9 @@ pub(super) struct Replacement {
 
 impl Replacement {
     /// A new file beside the one at `path`, made by [`beside`] in the same directory, since a
-    /// rename is atomic only within one file system. It has the old file's permissions before
-    /// anything is written to it, and belongs to the user who runs the program. A symbolic link at
-    /// `path` is replaced by the file, not followed.
+    /// rename is atomic only within one file system. It has the old file's owner and permissions
+    /// before anything is written to it, as [`like`] says. A symbolic link at `path` is replaced by
+    /// the file, not followed.
     ///
     /// # Errors
     ///
@@ -37,9 +37,8 @@ impl Replacement {
         let mut options = fs::File::options();
         options.write(true);
         if let Some(old) = &old {
-            // Made with the old permissions, so nobody else can open it even for a moment; the
-            // second step gives back what the process's own mask took away.
-            options.mode(old.mode());
+            // Nobody else can open it even for a moment; `like` then lets in whom the old one did.
+            options.mode(old.mode() & 0o700);
         }
         let (file, temporary) = beside(path, &mut options)?;
         let new = Self {
@@ -48,7 +47,7 @@ impl Replacement {
             may_copy: false,
         };
         if let Some(old) = old {
-            new.file.set_permissions(old.permissions())?;
+            like(&new.file, &old)?;
         }
         Ok(new)
     }
@@ -134,6 +133,37 @@ impl Drop for Replacement {
             let _ = fs::remove_file(temporary);
         }
     }
+}
+
+/// Gives `file`, which is new, the owner, the group and the permissions of `old`.
+///
+/// Only root can give a file away, and other users only to a group they are in. Where the owner
+/// stays the user who runs the program, that is all. Where the group does, its members may do no
+/// more than everybody could with `old`, or they would read what was kept from them. The bits that
+/// let a program run as its file's owner or group are left out, as the system clears them when a
+/// file is written to: another user could have set them on a file of their own, for the new one to
+/// run as whoever replaced it.
+///
+/// # Errors
+///
+/// Fails as the operating system does.
+fn like(file: &fs::File, old: &fs::Metadata) -> io::Result<()> {
+    let new = file.metadata()?;
+    let mut mode = old.mode() & 0o777;
+    if (new.uid(), new.gid()) != (old.uid(), old.gid())
+        && fchown(file, Some(old.uid()), Some(old.gid())).is_err()
+        && new.gid() != old.gid()
+        && fchown(file, None, Some(old.gid())).is_err()
+    {
+        mode = for_another_group(mode);
+    }
+    file.set_permissions(fs::Permissions::from_mode(mode))
+}
+
+/// The permissions `mode` for a file whose group is another than the one they were meant for: the
+/// group's are those that everybody has as well.
+fn for_another_group(mode: u32) -> u32 {
+    mode & (0o707 | (mode & 0o007) << 3)
 }
 
 /// Makes the file at `path`, which is there, hold the bytes of the one at `from`. A failure can
@@ -225,7 +255,7 @@ pub(super) fn replace_buffered(
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_into, replace};
+    use super::{copy_into, for_another_group, replace};
     use std::fs;
     use std::io::Write;
     use std::path::PathBuf;
@@ -324,6 +354,38 @@ mod tests {
         replace(&path, |file| file.write_all(b"new")).unwrap();
         let mode = fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o640);
+        // The second write has nothing to run as this user.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o6755)).unwrap();
+        replace(&path, |file| file.write_all(b"newer")).unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o755);
         fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn root_gives_the_new_file_to_the_old_ones_owner() {
+        use std::os::unix::fs::{MetadataExt, chown};
+        let directory = directory("owner");
+        let path = directory.join("out.nc");
+        fs::write(&path, b"old").unwrap();
+        // Only root can set the test up; other users' files stay theirs.
+        if chown(&path, Some(12345), Some(12346)).is_ok() {
+            replace(&path, |file| file.write_all(b"new")).unwrap();
+            let new = fs::metadata(&path).unwrap();
+            assert_eq!((new.uid(), new.gid()), (12345, 12346));
+        }
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn another_group_may_do_no_more_than_everybody() {
+        for (old, new) in [
+            (0o640, 0o600),
+            (0o664, 0o644),
+            (0o755, 0o755),
+            (0o606, 0o606),
+        ] {
+            assert_eq!(for_another_group(old), new, "{old:o}");
+        }
     }
 }
