@@ -27,6 +27,64 @@ fn questions_of_a_unit_print_what_astropy_prints() -> io::Result<()> {
     prints("unit-questions", program, expected)
 }
 
+/// The calls in an expression run once when only its unit is read, by `print`, an f-string, a
+/// name, a comparison or text, and one of them may raise (issue #3184).
+#[test]
+fn a_unit_runs_the_calls_it_is_read_from() -> io::Result<()> {
+    let program = "\
+import astrobaryon.units as u
+
+
+def checked(x: f64) -> Raises[f64, ValueError]:
+    if x < 0.0:
+        raise ValueError(f\"negative: {x}\")
+    return x
+
+
+def main():
+    left = [Array([f64(i), 1.0]) * u.m for i in range(8)]
+    print(left.pop().unit)
+    print(len(left))
+    print(f\"{left.pop().unit}\")
+    print(len(left))
+    unit = left.pop().unit
+    print(unit, len(left))
+    print(left.pop().unit == u.m)
+    print(len(left))
+    print(left.pop().to(u.km).unit.to_string(\"latex\"))
+    print(len(left))
+    print(str((left.pop() * 2.0).unit))
+    print(len(left))
+    print(2.0 * left.pop().unit)
+    print(len(left))
+    print(f\"{left.pop().unit:>4s}|\")
+    print(len(left))
+    try:
+        print((checked(-1.0) * u.m).unit)
+    except ValueError as error:
+        print(error)
+";
+    let expected = "\
+m
+7
+m
+6
+m 5
+True
+4
+$\\mathrm{km}$
+3
+m
+2
+2.0 m
+1
+   m|
+0
+negative: -1.0
+";
+    prints("unit-of-a-call", program, expected)
+}
+
 /// The example of the reference page, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_functions_example_runs() -> io::Result<()> {
