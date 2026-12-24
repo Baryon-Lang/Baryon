@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- A guide page goes through [pandas's ten getting started tutorials](docs/guide/pandas-tutorials.md)
+  line by line. An array with missing values given to a function of plain arrays, such as a plot, is
+  an error that says how to fill it, `column.fillna(nan)`, or leave them out (roadmap 3.13.39).
 - **`df.info()`** prints each column of a frame, its type and how many of its values are there, as
   pandas does ([`info`](docs/reference/dataframes.md#info)), and columns of text or with missing
   values have `shape`, `size` and `ndim` (roadmap 3.13.39).

@@ -1,0 +1,147 @@
+"""pandas's "Getting started tutorials", one after the other, as Baryon writes them, on a few rows
+shaped like the tutorials' two tables."""
+
+import byplot as plt
+from math import nan
+
+
+class Passenger(Struct):
+    Survived: i64
+    Pclass: i64
+    Name: str
+    Sex: str
+    Age: f64 | None
+    Fare: f64
+    Cabin: str | None
+
+
+class Air(Struct):
+    datetime: str
+    station_antwerp: f64 | None
+    station_paris: f64 | None
+    station_london: f64 | None
+
+
+class Measured(Struct):
+    city: str
+    date: str
+    location: str
+    parameter: str
+    value: f64
+
+
+def write_files() -> Raises[None, OSError]:
+    passengers: DataFrame[Passenger] = DataFrame({
+        "Survived": [0, 1, 1, 1, 0, 0],
+        "Pclass": [3, 1, 3, 1, 3, 2],
+        "Name": ["Braund, Mr. Owen", "Cumings, Mrs. John", "Heikkinen, Miss. Laina", "Futrelle, Mrs. Jacques", "Moran, Mr. James", "Rothes, the Countess of"],
+        "Sex": ["male", "female", "female", "female", "male", "female"],
+        "Age": [22.0, 38.0, 26.0, 35.0, None, 33.0],
+        "Fare": [7.25, 71.2833, 7.925, 53.1, 8.4583, 86.5],
+        "Cabin": [None, "C85", None, "C123", None, "B77"],
+    })
+    passengers.to_csv("titanic.csv")
+    air: DataFrame[Air] = DataFrame({
+        "datetime": ["2019-05-07 02:00", "2019-05-07 03:00", "2019-05-07 04:00", "2019-06-08 03:00"],
+        "station_antwerp": [None, 50.5, 45.0, None],
+        "station_paris": [None, 25.0, 27.7, 50.4],
+        "station_london": [23.0, 19.0, 19.0, 16.0],
+    })
+    air.to_csv("air_quality_no2.csv")
+    with open("air_quality_long.csv", "w") as file:
+        file.write("city,date.utc,location,parameter,value\n")
+        file.write("Paris,2019-06-21 00:00,FR04014,no2,20.0\n")
+        file.write("Paris,2019-06-20 23:00,FR04014,no2,21.8\n")
+        file.write("London,2019-06-21 00:00,London Westminster,no2,16.0\n")
+        file.write("Antwerpen,2019-06-18 06:00,BETR801,pm25,18.0\n")
+        file.write("Antwerpen,2019-06-17 08:00,BETR801,pm25,6.5\n")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    write_files()
+
+    # What kind of data does pandas handle?
+    df = DataFrame({"Name": ["Braund, Mr. Owen Harris", "Allen, Mr. William Henry"], "Age": [22, 35]})
+    print(df["Age"], df["Age"].max(), df.describe())
+    ages = Array([22, 35, 58])
+    print(ages)
+
+    # How do I read and write tabular data?
+    titanic: DataFrame[Passenger] = DataFrame.read_csv("titanic.csv")
+    print(titanic.head(8))
+    titanic.info()
+    titanic.to_csv("passengers.csv")
+
+    # How do I select a subset of a DataFrame?
+    print(titanic["Age"].shape, titanic[["Age", "Sex"]].shape)
+    above_35 = titanic[titanic["Age"] > 35]
+    print(above_35)
+    print(titanic[titanic["Pclass"].isin([2, 3])])
+    print(titanic[titanic["Age"].notna()])
+    print(titanic["Name"][titanic["Age"] > 35])
+    print(titanic[["Pclass", "Name"]][2:5])
+    named = titanic.copy().assign(Name=["anonymous" if row < 3 else name.copy() for row, name in enumerate(titanic["Name"])])
+    print(named["Name"])
+
+    # How do I create plots in pandas?
+    air: DataFrame[Air] = DataFrame.read_csv("air_quality_no2.csv")
+    hours = Array.arange(0.0, 4.0)
+    ax = plt.axes()
+    ax.plot(hours, air["station_paris"].fillna(nan), label="station_paris")
+    ax.set_ylabel("NO2 concentration")
+    ax.legend()
+    ax.savefig("no2_concentrations.png")
+    points = plt.axes()
+    points.scatter(air["station_london"].fillna(nan), air["station_paris"].fillna(nan))
+    points.savefig("scatter.png")
+
+    # How to create new columns derived from existing columns
+    more = air.copy().assign(london_mg_per_cubic=air["station_london"] * 1.882)
+    ratio = more.assign(ratio_paris_antwerp=more["station_paris"] / more["station_antwerp"])
+    print(ratio)
+    renamed = ratio.rename(columns={"station_antwerp": "BETR801", "station_paris": "FR04014"})
+    print(renamed.columns)
+
+    # How to calculate summary statistics
+    print(titanic["Age"].mean(), titanic[["Age", "Fare"]].median())
+    print(titanic[["Age", "Fare"]].describe())
+    print(titanic.groupby("Sex").agg(low=("Age", "min"), high=("Age", "max"), fare=("Fare", "mean")))
+    print(titanic[["Sex", "Age"]].groupby("Sex").mean())
+    print(titanic.groupby("Sex").mean(numeric_only=True))
+    print(titanic.groupby("Sex")["Age"].mean())
+    print(titanic.groupby(["Sex", "Pclass"])["Fare"].mean())
+    print(titanic.value_counts("Pclass"))
+    print(titanic.groupby("Pclass").size())
+
+    # How to reshape the layout of tables
+    print(titanic.sort_values(by="Age"))
+    print(titanic.sort_values(by=["Pclass", "Age"], ascending=False))
+    measured: DataFrame[Measured] = DataFrame.read_csv("air_quality_long.csv", columns={"date": "date.utc"})
+    no2 = measured[measured["parameter"] == "no2"]
+    print(no2.sort_values("date").groupby("location").head(2))
+    print(measured.groupby(["location", "parameter"])["value"].mean())
+    print(air.melt(id_vars="datetime", value_vars=["station_paris", "station_london"], value_name="NO_2", var_name="id_location"))
+
+    # How to combine data from multiple tables
+    pm25 = measured[measured["parameter"] == "pm25"]
+    air_quality = concat([pm25, no2])
+    print(air_quality.shape, air_quality.sort_values("date"))
+    stations = DataFrame({"location": ["FR04014", "BETR801"], "latitude": [48.83724, 51.20966]})
+    print(air_quality.merge(stations, how="left", on="location"))
+    parameters = DataFrame({"id": ["no2", "pm25"], "name": ["NO2", "PM2.5"]})
+    print(air_quality.merge(parameters, how="left", left_on="parameter", right_on="id"))
+
+    # How to handle time series data with ease
+    print(measured["city"].unique())
+    print(measured["date"].min(), measured["date"].max())
+    dated = air.copy().assign(day=[text[:10].copy() for text in air["datetime"]])
+    print(dated.groupby("day")["station_london"].max())
+    print(air[air["datetime"] < "2019-06"])
+
+    # How to manipulate textual data
+    print(titanic["Name"].str.lower())
+    surnames = titanic["Name"].str.split(",").str.get(0)
+    print(surnames)
+    print(titanic[titanic["Name"].str.contains("Countess")])
+    print(titanic["Name"][titanic["Name"].str.len().argmax()])
+    print(titanic["Sex"].replace({"male": "M", "female": "F"}))

@@ -55,11 +55,45 @@ impl<'db> Body<'db> {
                     None
                 }
             }
+            (TypeKind::Array { element, rank: 1 }, TypeKind::OptionalArray(item))
+                if element == item =>
+            {
+                Some(self.filling_note(node, *item))
+            }
+            (TypeKind::TextArray, TypeKind::OptionalArray(item))
+                if matches!(item.kind(self.db), TypeKind::Str) =>
+            {
+                Some(self.filling_note(node, *item))
+            }
             (
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
             _ => None,
+        }
+    }
+
+    /// How the values of `node`, an array with missing values whose elements are `element`s,
+    /// become an array without them: pandas's functions skip a missing value or carry NaN, and
+    /// here the program says which.
+    pub(super) fn filling_note(&self, node: NodeId, element: Type<'db>) -> String {
+        let value = match self.tree.kind(node) {
+            SyntaxKind::Name
+            | SyntaxKind::Attribute
+            | SyntaxKind::Subscript
+            | SyntaxKind::Call => self.quoted(node),
+            _ => format!("({})", self.quoted(node)),
+        };
+        let left_out = format!("`{value}.dropna()` leaves the missing values out");
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(_)) => format!(
+                "{left_out}, and `{value}.fillna(nan)`, after `from math import nan`, puts NaN in \
+                 their place"
+            ),
+            TypeKind::Primitive(Primitive::Integer(_)) => {
+                format!("{left_out}, and `{value}.fillna(0)` puts a number in their place")
+            }
+            _ => left_out,
         }
     }
 
