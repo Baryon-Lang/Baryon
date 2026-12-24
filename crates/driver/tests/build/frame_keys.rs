@@ -394,10 +394,12 @@ class Row(Struct):
     value: f64
 
 
-def table(rows: int) -> DataFrame[Row]:
+def table(rows: int, uneven: bool) -> DataFrame[Row]:
     made: list[Row] = []
     for row in range(rows):
         group = row * 7919 % 1_000_003 % (rows // 5)
+        if uneven:
+            group = group % 100 if group % 2 == 0 else rows + row
         level = nan if group == 4 else f64(group - 5) / 4.0
         if group == 5 and row % 2 == 0:
             level = -0.0
@@ -424,35 +426,40 @@ def check(
 
 
 def main():
-    for rows in [900, 6000, 60000]:
-        df = table(rows)
-        one = df.groupby("level").agg(
-            name=("name", "first"), total=("value", "sum"), count=("value", "count"),
-            first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
-        )
-        counts = one["count"].astype(f64)
-        check(df, one.name, one.total, counts, one.first, one.largest, one.middle)
-        two = df.groupby(["near", "far"]).agg(
-            name=("name", "first"), total=("value", "sum"), count=("value", "count"),
-            first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
-        )
-        counts = two["count"].astype(f64)
-        check(df, two.name, two.total, counts, two.first, two.largest, two.middle)
-        for at in range(1, len(one)):
-            assert one.level[at - 1] < one.level[at], "order"
-        kept = df.drop_duplicates(subset=["level"])
-        assert (kept.value[:3] == df.value[:3]).all(), "kept"
-        print(rows, len(one), len(two), len(kept), len(df.level.unique()), len(df.far.unique()))
+    for uneven in [False, True]:
+        for rows in [900, 6000, 60000]:
+            df = table(rows, uneven)
+            one = df.groupby("level").agg(
+                name=("name", "first"), total=("value", "sum"), count=("value", "count"),
+                first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
+            )
+            counts = one["count"].astype(f64)
+            check(df, one.name, one.total, counts, one.first, one.largest, one.middle)
+            two = df.groupby(["near", "far"]).agg(
+                name=("name", "first"), total=("value", "sum"), count=("value", "count"),
+                first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
+            )
+            counts = two["count"].astype(f64)
+            check(df, two.name, two.total, counts, two.first, two.largest, two.middle)
+            for at in range(1, len(one)):
+                assert one.level[at - 1] < one.level[at], "order"
+            kept = df.drop_duplicates(subset=["level"])
+            assert (kept.value[:3] == df.value[:3]).all(), "kept"
+            print(rows, len(one), len(two), len(kept), len(df.level.unique()), len(df.far.unique()))
 "#;
 
-/// The tables of [`FIFTH`] give every group its own values, in the order of the keys.
+/// The tables of [`FIFTH`] give every group its own values, in the order of the keys, also where
+/// half the rows share 50 keys and the others have one each.
 #[test]
 fn keys_that_a_fifth_of_the_rows_bring_group_right() -> io::Result<()> {
     assert_eq!(
         printed("frame_keys_fifth", FIFTH)?,
         "900 179 180 180 180 180\n\
          6000 1199 1200 1200 1200 1200\n\
-         60000 11999 12000 12000 12000 12000\n"
+         60000 11999 12000 12000 12000 12000\n\
+         900 498 499 499 499 499\n\
+         6000 3049 3050 3050 3050 3050\n\
+         60000 30048 30049 30049 30049 30049\n"
     );
     Ok(())
 }
