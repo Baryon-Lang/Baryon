@@ -434,6 +434,9 @@ impl<'db> Body<'db> {
         if let Some(frame) = self.describe_method(function, base, callee, arguments) {
             return frame;
         }
+        if let Some(frame) = self.whole_method(function, base, callee, arguments) {
+            return frame;
+        }
         if let Some(nothing) = self.csv_method(function, base, callee, arguments) {
             return nothing;
         }
@@ -468,8 +471,10 @@ impl<'db> Body<'db> {
                     Some(pandas_names::method_note(callee).unwrap_or(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
                          `rename`, `sort_values`, `groupby(...).agg(...)`, `merge`, \
-                         `drop_duplicates`, `dropna`, `fillna` and `to_csv` today; the rest of \
-                         decision 0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
+                         `drop_duplicates`, `dropna`, `fillna` and `to_csv`, and `sum`, `min`, `max`, \
+                         `count`, `mean`, `var`, `std`, `median` and `nunique` of every column, \
+                         today; the rest of decision \
+                         0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
                     )),
                 )
             }

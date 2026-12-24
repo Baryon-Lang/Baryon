@@ -5,7 +5,7 @@ its rows. The operations here read every row of a frame and build a new frame:
 `sort_values` puts the rows in order, `groupby(...)` with `agg(...)` or a reduction such as
 `sum()` reduces the rows that share a key to one row, `merge` pairs the rows of two frames,
 `drop_duplicates` leaves out the rows that repeat, `value_counts` counts them, `describe`
-sums up each column of numbers,
+sums up each column of numbers, `df.mean()` and the like reduce every column to one value,
 and `concat` stacks frames. Each keeps
 pandas's name and arguments ([decision 0045](../decisions/0045-dataframe.md)), and the
 compiler works out the columns of each result.
@@ -238,6 +238,44 @@ does.
   error for now, where pandas reduces the key as any column: the result already holds the
   key, and a frame has one column of each name. For the same reason `size()` of a frame
   with a key named `size` is a compile error.
+
+## Reducing every column
+
+A reduction called on the frame itself reduces each column over all the rows: `df.sum()`,
+`df.mean()`, `df.min()`, `df.max()`, `df.count()`, `df.var()`, `df.std()`, `df.median()` and
+`df.nunique()`. The result is a frame of one row whose columns keep their names:
+
+```python
+df = DataFrame({"a": Array([1.5, 2.5, 4.0]), "b": Array([1, 2, 6])})
+print(df.mean())
+print(df.max())
+print(df.mean()["b"][0], df["b"].mean())
+```
+
+```text
+          a    b
+0  2.666667  3.0
+     a  b
+0  4.0  6
+3.0 3.0
+```
+
+- **The numbers are pandas's, the shape is not.** pandas gives a `Series`, one value under
+  another, with the names of the columns as its index. A frame here has no index, and a frame of
+  one row lets each column keep its own type. So `df.mean()["b"]` is a column of one value, an
+  `Array[f64, 1]`, where pandas gives the number. For the number, reduce the column:
+  `df["b"].mean()`.
+- **The rules are those of a [grouping](#reductions-as-methods)** with every row in one group.
+  NaN and `None` are left out, and a column's unit is kept. A column of `str` has `min`, `max`,
+  `count` and `nunique`; `df.mean()` of a frame with one is a compile error, as pandas raises
+  `TypeError`, and `df.mean(numeric_only=True)` leaves it out. pandas joins the texts for `sum`,
+  which is an error here too.
+- **A frame with no rows** has sums and counts of 0 and a mean, spread and median of NaN, as in
+  pandas. Its `min` and `max` have no value to give and panic, where pandas gives NaN.
+- **To reduce each row**, pandas's `df.mean(axis=1)`, make a matrix of the columns:
+  `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
+- **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
+  `nunique`.
 
 ## Joining
 

@@ -285,6 +285,13 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        let is_searched = matches!(
+            base.kind(self.db),
+            TypeKind::Array { .. } | TypeKind::TextArray | TypeKind::OptionalArray(_)
+        );
+        if is_searched && let Some(mask) = self.array_isin(node, base, name, arguments) {
+            return Some(mask);
+        }
         let nothing = Type::new(self.db, TypeKind::None);
         let (element, rank_one) = match base.kind(self.db) {
             TypeKind::Array { element, rank } => (*element, *rank == 1),
