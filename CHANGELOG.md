@@ -1560,6 +1560,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
   profiles of such an image 2.9 s instead of 4.6
   ([Layout](docs/reference/arrays.md#layout), roadmap 2.33).
+- Pixels to sky positions and back, separations of many positions and `search_around_sky` are faster
+  again, with the same results. On one core a million pixels take 0.06 s, where they took 0.17, and
+  back the same; a million separations 0.05 s from 0.12; and the pairs within 0.2 degrees in two
+  sets of 100,000 positions 0.12 s from 0.30 ([Cost](docs/reference/sky-matching.md#cost), roadmap
+  4.2.14.14).
 
 ### Fixed
 
