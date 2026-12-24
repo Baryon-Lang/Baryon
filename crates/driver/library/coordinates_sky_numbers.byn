@@ -19,8 +19,8 @@ from astrobaryon import units as u
 from astrobaryon.time import Time
 from coordinates_angle import Angle
 from coordinates_angle_many import angles_to
-from coordinates_angle_parts import checked_unit
 from coordinates_angle_text import latitude_text, longitude_text
+from coordinates_angles import angle_unit
 from coordinates_frames import GALACTIC_FRAME, frame_code
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import times_filled
@@ -36,10 +36,10 @@ def units_named(unit: str) -> Raises[tuple[str, str], ValueError]:
     names = unit.split(",")
     if len(names) > 2:
         raise ValueError(f"unit takes one or two angle units, got {len(names)} in '{unit}'")
-    first = checked_unit(names[0].strip())
+    first = angle_unit(names[0].strip())
     if len(names) == 1:
         return (first.copy(), first)
-    return (first, checked_unit(names[1].strip()))
+    return (first, angle_unit(names[1].strip()))
 
 
 def _by_galactic_names(given: list[bool], frame: str) -> Raises[bool, ValueError]:

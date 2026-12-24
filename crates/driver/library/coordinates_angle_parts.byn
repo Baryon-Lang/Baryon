@@ -6,33 +6,9 @@ of `coordinates_angle` so each of its methods is a short call (card 181).
 
 from astrobaryon.units import deg as _deg
 from coordinates_angle import Angle
-from coordinates_angles import angle_string, angle_to, angle_units
+from coordinates_angles import angle_string, angle_to, angle_unit
 from math import nan
 from shown_numbers import shown_numbers, shown_places, shown_words
-
-
-def known_unit(unit: str) -> str:
-    """`unit` as the engine names it, `"degree"` read as `"deg"`, `"radian"` as `"rad"`, and an
-    hour, the name of `u.hour`, as `"hourangle"`, as AstroPy reads the unit of an angle; `""`
-    when it is not an angle unit."""
-    if unit in ["deg", "hourangle", "rad"]:
-        return unit.copy()
-    if unit == "degree":
-        return "deg"
-    if unit == "radian":
-        return "rad"
-    if unit == "h" or unit == "hour":
-        return "hourangle"
-    return ""
-
-
-def checked_unit(unit: str) -> Raises[str, ValueError]:
-    """`unit` as the engine names it. Raises `ValueError` when it is not an angle unit."""
-    known = known_unit(unit)
-    if known == "":
-        units = ", ".join(angle_units())
-        raise ValueError(f"'{unit}' is not an angle unit; the units are {units}")
-    return known
 
 
 def made_angle(value: f64, unit: str) -> Angle[f64]:
@@ -56,7 +32,7 @@ def texts_read(texts: list[str], unit: str) -> Raises[Angle[Array[f64, 1]], Valu
     """The angles `texts` write, each read as `Angle(text, unit)` reads one, in `unit` or, without
     one, in the unit of the first. Raises `ValueError` for text that is no angle or has no unit,
     and for no texts and no unit."""
-    held = unit.copy()
+    held = angle_unit(unit) if unit != "" else ""
     values = Array.zeros(len(texts))
     for i in range(len(texts)):
         angle = Angle(texts[i], unit)
