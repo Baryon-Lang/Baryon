@@ -162,6 +162,44 @@ number pandas prints. The `"var"` and `"std"` of [`agg`](dataframe-operations.md
 the `std` row of [`describe`](dataframe-operations.md#describing-columns) divide by one less
 than the count, as pandas does.
 
+**A reduction of a column of plain numbers does not skip NaN.** Such a column is an array, so
+`trades.price.mean()`, `sum()`, `min()`, `max()`, `var()` and `std()` give NaN when the column
+holds one, as NumPy's do, where a pandas `Series` skips it. To leave the NaNs out, reduce the
+frame or choose the rows first:
+
+```python
+from math import isnan, nan
+
+
+class Star(Struct):
+    name: str
+    color: f64
+
+
+def main():
+    stars: DataFrame[Star] = DataFrame({
+        "name": Array(["a", "b", "c"]),
+        "color": Array([0.5, nan, 0.75]),
+    })
+    print(stars.color.mean())                         # nan
+    print(stars.color[~isnan(stars.color)].mean())    # 0.625
+    print(stars[["color"]].mean())                    # skips it, as pandas does
+```
+
+This prints:
+
+```text
+nan
+0.625
+   color
+0  0.625
+```
+
+A reduction of a frame, `describe` and the reductions of a
+[`groupby`](dataframe-operations.md#grouping) skip NaN, as pandas's do. The reductions of a
+column whose field is `f64 | None` skip its `None`s, but a NaN in it is a number and is not
+skipped ([missing values](missing-values.md#reductions-skip-none)).
+
 A name the frame does not have is a compile error that lists the names it has:
 
 ```text
