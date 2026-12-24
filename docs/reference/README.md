@@ -116,6 +116,7 @@ of its page. The promise and its limits are
 | Chapter | What it defines |
 | --- | --- |
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
+| [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and four more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |
 | [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
 | [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon, how to call them, how accurate they are against mpmath, and a table of the pages below |
 | [Where the special functions are accurate](special-ranges.md) | Each special function's stated range of orders and arguments, and what it gives outside |

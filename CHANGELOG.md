@@ -11,6 +11,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- Probability distributions in `stats`, with `scipy.stats`' names and calls: `norm`, `uniform`,
+  `expon`, `t`, `chi2`, `f`, `gamma`, `beta`, `lognorm`, `weibull_min`, `binom` and `poisson`, as
+  `norm.cdf(1.96)`, `t.ppf(0.975, df=9)` or `norm(loc=178.0, scale=7.0).sf(190.0)`
+  ([reference](docs/reference/probability-distributions.md), roadmap 3.23.1).
 - **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
   seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
   `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a

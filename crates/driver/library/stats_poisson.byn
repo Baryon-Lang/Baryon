@@ -1,0 +1,255 @@
+"""The Poisson distribution of the `stats` module, `scipy.stats.poisson` (roadmap 3.23.1).
+
+The functions above the class are the standard distribution, with `loc` 0;
+the class shifts them. An internal file: a program imports `poisson` from `stats`.
+"""
+
+from math import floor, inf, nan, sqrt
+from random import Generator
+
+from special import pdtr, pdtrc
+from stats_densities import poisson_logarithm, poisson_probability
+from stats_draws import poisson_draws
+
+
+@elementwise
+def _pmf(k: f64, mu: f64) -> f64:
+    """The probability of `k` events, by Loader's saddle-point form."""
+    return poisson_probability(k, mu) if mu >= 0.0 else nan
+
+
+@elementwise
+def _logpmf(k: f64, mu: f64) -> f64:
+    """The logarithm of `_pmf`."""
+    return poisson_logarithm(k, mu) if mu >= 0.0 else nan
+
+
+@elementwise
+def _cdf(k: f64, mu: f64) -> f64:
+    """The probability of at most `k` events."""
+    if not mu >= 0.0:
+        return nan
+    return 0.0 if k < 0.0 else pdtr(k, mu)
+
+
+@elementwise
+def _sf(k: f64, mu: f64) -> f64:
+    """The probability of more than `k` events."""
+    if not mu >= 0.0:
+        return nan
+    return 1.0 if k < 0.0 else pdtrc(k, mu)
+
+
+@elementwise
+def _ppf(q: f64, mu: f64) -> f64:
+    """The smallest number whose `_cdf` is at least `q`, by doubling a range, then halving it."""
+    if not (mu >= 0.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    if q == 0.0:
+        return -1.0
+    if q == 1.0:
+        return inf
+    high = mu + 10.0
+    while _cdf(high, mu) < q:
+        high *= 2.0
+    high = f64(floor(high))
+    low = -1.0
+    while high - low > 1.0:
+        middle = (low + high) // 2.0
+        if _cdf(middle, mu) >= q:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+@elementwise
+def _isf(q: f64, mu: f64) -> f64:
+    """The smallest number whose `_sf` is at most `q`, by doubling a range, then halving it."""
+    if not (mu >= 0.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    if q == 1.0:
+        return -1.0
+    if q == 0.0:
+        return inf
+    high = mu + 10.0
+    while _sf(high, mu) > q:
+        high *= 2.0
+    high = f64(floor(high))
+    low = -1.0
+    while high - low > 1.0:
+        middle = (low + high) // 2.0
+        if _sf(middle, mu) <= q:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+class poisson(Struct, Copy):
+    """The Poisson distribution: how many events happen when `mu` are expected, each on its own,
+    such as photons on a detector.
+
+    `poisson(mu)` fixes the parameters, and its methods take what is left, `poisson(mu).cdf(k)`.
+    Each method can also be called on the class with the parameters after its own argument, as in
+    SciPy: `poisson.cdf(k, mu)`. A number gives a number and an array gives an array, element by
+    element. A parameter outside its range gives NaN.
+    """
+
+    mu: f64
+    """The expected number, 0 or more."""
+    loc: int = 0
+    """What is added to each value."""
+
+    def pmf(self, k: int) -> f64:
+        """The probability of the value `k`, as `scipy.stats.poisson.pmf`."""
+        return _pmf(f64(k - self.loc), self.mu)
+
+    def pmf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`pmf` of each element of `k`."""
+        return _pmf((k - self.loc).astype(f64), self.mu)
+
+    def pmf(k: int, mu: f64, loc: int = 0) -> f64:
+        """`pmf` with the parameters given in the call: `poisson.pmf(k, mu, loc)`."""
+        return _pmf(f64(k - loc), mu)
+
+    def pmf(k: Array[int, 1], mu: f64, loc: int = 0) -> Array[f64, 1]:
+        """`pmf` of each element of `k`, with the parameters given in the call."""
+        return _pmf((k - loc).astype(f64), mu)
+
+    def logpmf(self, k: int) -> f64:
+        """The natural logarithm of `pmf(k)`, as `scipy.stats.poisson.logpmf`."""
+        return _logpmf(f64(k - self.loc), self.mu)
+
+    def logpmf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`logpmf` of each element of `k`."""
+        return _logpmf((k - self.loc).astype(f64), self.mu)
+
+    def logpmf(k: int, mu: f64, loc: int = 0) -> f64:
+        """`logpmf` with the parameters given in the call: `poisson.logpmf(k, mu, loc)`."""
+        return _logpmf(f64(k - loc), mu)
+
+    def logpmf(k: Array[int, 1], mu: f64, loc: int = 0) -> Array[f64, 1]:
+        """`logpmf` of each element of `k`, with the parameters given in the call."""
+        return _logpmf((k - loc).astype(f64), mu)
+
+    def cdf(self, k: int) -> f64:
+        """The probability of a value of at most `k`, as `scipy.stats.poisson.cdf`."""
+        return _cdf(f64(k - self.loc), self.mu)
+
+    def cdf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `k`."""
+        return _cdf((k - self.loc).astype(f64), self.mu)
+
+    def cdf(k: int, mu: f64, loc: int = 0) -> f64:
+        """`cdf` with the parameters given in the call: `poisson.cdf(k, mu, loc)`."""
+        return _cdf(f64(k - loc), mu)
+
+    def cdf(k: Array[int, 1], mu: f64, loc: int = 0) -> Array[f64, 1]:
+        """`cdf` of each element of `k`, with the parameters given in the call."""
+        return _cdf((k - loc).astype(f64), mu)
+
+    def sf(self, k: int) -> f64:
+        """The probability of a value above `k`, as `scipy.stats.poisson.sf`."""
+        return _sf(f64(k - self.loc), self.mu)
+
+    def sf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `k`."""
+        return _sf((k - self.loc).astype(f64), self.mu)
+
+    def sf(k: int, mu: f64, loc: int = 0) -> f64:
+        """`sf` with the parameters given in the call: `poisson.sf(k, mu, loc)`."""
+        return _sf(f64(k - loc), mu)
+
+    def sf(k: Array[int, 1], mu: f64, loc: int = 0) -> Array[f64, 1]:
+        """`sf` of each element of `k`, with the parameters given in the call."""
+        return _sf((k - loc).astype(f64), mu)
+
+    def ppf(self, q: f64) -> f64:
+        """The smallest value whose `cdf` is at least `q`, as `scipy.stats.poisson.ppf`."""
+        return _ppf(q, self.mu) + f64(self.loc)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return _ppf(q, self.mu) + f64(self.loc)
+
+    def ppf(q: f64, mu: f64, loc: int = 0) -> f64:
+        """`ppf` with the parameters given in the call: `poisson.ppf(q, mu, loc)`."""
+        return _ppf(q, mu) + f64(loc)
+
+    def ppf(q: Array[f64, 1], mu: f64, loc: int = 0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return _ppf(q, mu) + f64(loc)
+
+    def isf(self, q: f64) -> f64:
+        """The smallest value whose `sf` is at most `q`, as `scipy.stats.poisson.isf`."""
+        return _isf(q, self.mu) + f64(self.loc)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return _isf(q, self.mu) + f64(self.loc)
+
+    def isf(q: f64, mu: f64, loc: int = 0) -> f64:
+        """`isf` with the parameters given in the call: `poisson.isf(q, mu, loc)`."""
+        return _isf(q, mu) + f64(loc)
+
+    def isf(q: Array[f64, 1], mu: f64, loc: int = 0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return _isf(q, mu) + f64(loc)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.poisson.mean`."""
+        return self.mu + f64(self.loc)
+
+    def mean(mu: f64, loc: int = 0) -> f64:
+        """The mean with the parameters given in the call."""
+        return poisson(mu, loc).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.poisson.var`."""
+        return self.mu
+
+    def var(mu: f64, loc: int = 0) -> f64:
+        """The variance with the parameters given in the call."""
+        return poisson(mu, loc).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.poisson.std`."""
+        return sqrt(self.var())
+
+    def std(mu: f64, loc: int = 0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return poisson(mu, loc).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.poisson.median`."""
+        return self.ppf(0.5)
+
+    def median(mu: f64, loc: int = 0) -> f64:
+        """The median with the parameters given in the call."""
+        return poisson(mu, loc).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.poisson.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(mu: f64, loc: int = 0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return poisson(mu, loc).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, mu: f64, loc: int = 0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return poisson(mu, loc).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[int, 1]:
+        """`size` values drawn at random: the numbers SciPy draws from the same generator."""
+        return self.loc + poisson_draws(self.mu, size, random_state)
+
+    def rvs(mu: f64, loc: int = 0, *, size: int, random_state: InOut[Generator]) -> Array[int, 1]:
+        """`rvs` with the parameters given in the call."""
+        return poisson(mu, loc).rvs(size, random_state)
