@@ -2268,6 +2268,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   error, though `Array([2.5, 1])` worked. Rows mix too, `Array([[1, 2.5], [3, 4]])`. A whole number
   that no `f64` holds exactly stays an error there, and so does a plain list `[1, 2.5]`
   ([From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.59).
+- The errors that a program written for 0.5.0 meets show the line to write now: `stars.each()` for
+  positions that were a list, `str(t.datetime)` for a time that was text, `leap_second_strict=` for
+  the choice that `to_datetime` took first, `.value` for a quantity in a list of numbers, and
+  `DataFrame[ApertureRow]` for `PhotometryTable` (roadmap 0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
+- The [install page](docs/guide/install.md) covers Red Hat Enterprise Linux 9 and its relatives, on
+  which the download runs too, and says what to do on an older Linux or an ARM processor (roadmap
+  0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
 
 ### Fixed
 

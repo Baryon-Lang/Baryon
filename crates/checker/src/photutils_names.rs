@@ -146,6 +146,16 @@ pub(crate) fn member_note(wanted: &str) -> Option<&'static str> {
     })
 }
 
+/// The note for `<module>.<member>`, a class that `photutils` had in 0.5.0 and has another way now.
+pub(crate) fn module_note(module: &str, member: &str) -> Option<&'static str> {
+    (module, member)
+        .eq(&("photutils.aperture", "PhotometryTable"))
+        .then_some(
+            "`aperture_photometry` gives a data frame: `DataFrame[ApertureRow]`, or \
+             `DataFrame[SkyApertureRow]` with `wcs=`",
+        )
+}
+
 /// The note for a function or class of `photutils` that has no parameter `wanted`, when
 /// `Photutils`' has one. `has` says whether it has a parameter of a name.
 pub(crate) fn parameter_note(wanted: &str, has: impl Fn(&str) -> bool) -> Option<String> {
