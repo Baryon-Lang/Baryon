@@ -16,7 +16,8 @@ from math import cos, pi, sin
 
 from fft_engine import largest_prime_factor, power_of_two_value
 from fft_long import transform
-from fft_passes import circle, mixed_radix, power_of_two
+from fft_passes import mixed_radix, power_of_two
+from fft_powers import circle
 
 LINES: Final = 32  # lines taken together; 16 and 64 measured slower
 NEAR: Final = 8  # rows read side by side to gather them: their numbers fill one cache line
