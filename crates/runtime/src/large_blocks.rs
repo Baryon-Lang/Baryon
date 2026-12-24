@@ -33,9 +33,9 @@ use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{place, plain, start, whole};
+pub(crate) use elsewhere::{LARGE, place, plain, start, whole};
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{place, plain, start, whole};
+pub(crate) use linux::{LARGE, place, plain, start, whole};
 
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
@@ -44,8 +44,9 @@ mod linux {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
-    /// smaller one holds few or none.
-    pub(super) const LARGE: usize = 4 << 20;
+    /// smaller one holds few or none. The `memory` module compares with it before it calls anything
+    /// here, so a small allocation pays one comparison.
+    pub(crate) const LARGE: usize = 4 << 20;
 
     /// How much further each array starts than the one before: two small pages and one line of
     /// the cache, so both the first and the second cache find it in another place. Steps from
@@ -157,6 +158,9 @@ mod linux {
 #[cfg(not(target_os = "linux"))]
 mod elsewhere {
     use super::{Layout, NonNull};
+
+    /// A size no array has, so none is placed here.
+    pub(crate) const LARGE: usize = usize::MAX;
 
     /// `None`: every array takes a block of just its size.
     pub(crate) fn whole(_: Layout) -> Option<Layout> {

@@ -11,7 +11,7 @@
 //!   unpacks the context, gives each reduction a private copy at the operator's identity, calls
 //!   `f.body0` for each iteration of the chunk in order, then stores each copy as the chunk's
 //!   partial result. The `parallel_chunk` module writes it, and beside it `f.loop0`, which holds
-//!   the calls of `f.body0`, for a loop that shares an array.
+//!   the calls of `f.body0`, for a loop that shares an array and has no loop in a loop.
 //!
 //! The runtime's chunks depend only on the iteration count (decision 0021), and the partials
 //! combine in a fixed pairwise tree that depends only on the chunk count, never on the thread
@@ -23,6 +23,7 @@
 
 use crate::Unsupported;
 use crate::accumulate;
+use crate::flow::has_nested_loops;
 use crate::function::{Function, block_label};
 use crate::literal::{float, global};
 use crate::parallel_chunk::{self, Passed, chunk_function};
@@ -192,9 +193,10 @@ impl<'db> Function<'_, '_, 'db> {
                 .chunk_debug(&chunk_symbol)
                 .zip(self.chunk_debug(&loop_symbol))
                 .map(|(chunk, looped)| [chunk, looped]);
-            let symbols = [&chunk_symbol, &loop_symbol, &body_symbol].map(String::as_str);
+            let looped = (!has_nested_loops(outlined)).then_some(loop_symbol.as_str());
             self.helpers.push(chunk_function(
-                symbols,
+                [&chunk_symbol, &body_symbol],
+                looped,
                 &passed,
                 &reductions,
                 &headers,

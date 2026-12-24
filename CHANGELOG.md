@@ -659,6 +659,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
   program that uses much of the library is 4 to 5% smaller. Build time is the same
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
+- Faster: code that works on two or three numbers at a time, such as the state of a small system
+  of equations. The Lorenz system of `docs/examples` takes 0.58 s for 40 million steps where it
+  took 0.70, and `special.jv` 20% less time (roadmap 2.36). `aperture_photometry` of circles takes
+  25% less on one core (roadmap 2.38).
 - **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
   mouse and the keyboard as a list of events
   ([reference](docs/reference/window.md), roadmap 4.6.6.1). A program's own `window.byn` must be

@@ -89,12 +89,22 @@ const DROP_UNUSED: &str = if cfg!(target_os = "macos") {
 /// iterations to a step for its `exp`, `sin` or `cos` (roadmap 1.13.26). LLVM otherwise takes a
 /// loop's own width for leave to add its floats in any order, which would change the result.
 /// `clang` 15 knows this one too.
+///
+/// `-slp-threshold=3` packs neighbouring operations, such as the parts of a `Fixed` vector, into
+/// one vector instruction only where LLVM expects to save more than three instructions by it. By
+/// default it does so to save one, and its count leaves out that each value moved between vectors
+/// is waited for: the three numbers of the Lorenz system's state went back and forth between a
+/// pair and a single at every step, and `docs/examples/lorenz_rk4.byn` took 1.01 s for 40 million
+/// steps where it takes 0.58 (roadmap 2.36). `special.jv` takes 0.80 times as long, and the other
+/// programs of a release's speed check as long as before. Every `clang` from 15 knows it.
 const OPTIMIZE: &[&str] = &[
     "-O2",
     "-mllvm",
     "-force-ordered-reductions=true",
     "-mllvm",
     "-hints-allow-reordering=false",
+    "-mllvm",
+    "-slp-threshold=3",
 ];
 
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
@@ -507,6 +517,7 @@ fn missing_runtime(archive: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
 
     #[test]
     fn major_versions_are_read_from_each_vendor() {
@@ -526,5 +537,40 @@ mod tests {
     fn unreadable_versions_are_none() {
         assert_eq!(major_version(""), None);
         assert_eq!(major_version("gcc (Ubuntu 13.2.0) 13.2.0\n"), None);
+    }
+    /// The steps of a system of three numbers work on one number at a time: packing two of them
+    /// into a vector saves an instruction here and there and makes each step wait for the moves.
+    #[test]
+    fn a_state_of_three_numbers_is_not_packed_in_pairs() {
+        let example = include_str!("../../../docs/examples/lorenz_rk4.byn");
+        let mut session = crate::Session::new();
+        session.add_file("main.byn", example).unwrap();
+        let module = session.compile(None, crate::Profile::Release).unwrap();
+        let mut clang = Command::new(find_clang().unwrap().name)
+            .args(OPTIMIZE)
+            .args([
+                "-Wno-override-module",
+                "-S",
+                "-emit-llvm",
+                "-x",
+                "ir",
+                "-",
+                "-o",
+                "-",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        clang
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(module.as_bytes())
+            .unwrap();
+        let output = clang.wait_with_output().unwrap();
+        let code = String::from_utf8(output.stdout).unwrap();
+        assert!(code.contains("fmul double"), "{code}");
+        assert!(!code.contains("fmul <2 x double>"), "{code}");
     }
 }
