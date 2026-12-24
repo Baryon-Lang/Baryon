@@ -13,6 +13,7 @@
 
 use super::Location;
 use crate::panic::{Failure, panic};
+use std::ffi::c_char;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -57,6 +58,52 @@ pub extern "C" fn baryon_rt_wall_clock() -> f64 {
         Ok(since) => since.as_secs_f64(),
         Err(before) => -before.duration().as_secs_f64(),
     }
+}
+
+/// What C's `localtime_r` fills in, `struct tm`, laid out alike on Linux and macOS.
+#[repr(C)]
+struct BrokenDownTime {
+    /// Second, minute, hour, day of the month, month, year, weekday, day of the year and whether
+    /// it is summer time, none of which is read here.
+    fields: [i32; 9],
+    /// `tm_gmtoff`: how many seconds the clock is ahead of UTC.
+    ahead: i64,
+    /// `tm_zone`: the zone's short name, which the C library owns.
+    zone: *const c_char,
+}
+
+#[allow(
+    unsafe_code,
+    reason = "Rust's standard library does not know the time zone"
+)]
+unsafe extern "C" {
+    /// `localtime_r(3)`: the moment `seconds` after 1970 began in UTC on the computer's own
+    /// clock, written into `result`. Null when its year does not fit.
+    fn localtime_r(seconds: *const i64, result: *mut BrokenDownTime) -> *mut BrokenDownTime;
+}
+
+/// How many seconds the computer's own clock is ahead of UTC at the moment `seconds` after 1970
+/// began in UTC, summer time included: for the standard `datetime` module. The zone is the one
+/// the environment variable `TZ` names, or the system's. 0 for a year C cannot count.
+///
+/// # Example
+///
+/// ```
+/// // No clock on Earth is a day away from UTC.
+/// assert!(runtime::baryon_rt_local_offset(1_800_000_000).abs() < 86_400);
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_local_offset(seconds: i64) -> i64 {
+    let mut local = BrokenDownTime {
+        fields: [0; 9],
+        ahead: 0,
+        zone: std::ptr::null(),
+    };
+    // SAFETY: both pointers are to values that live through the call, and `BrokenDownTime` has
+    // the layout of C's `struct tm`, which `localtime_r` writes.
+    unsafe { localtime_r(&raw const seconds, &raw mut local) };
+    local.ahead
 }
 
 /// Stops the thread that calls it for `seconds`, or a little longer, using no processor time:
