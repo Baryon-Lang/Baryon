@@ -394,6 +394,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | A group's fit | The same method with exact derivatives, and [each pixel once](photutils-coverage.md#faults-fixed-in-photutils-320), as in 3.2.0 | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
 | `PSFPhotometry(model, shape, finder=mine)(data)` | `PSFPhotometry(model, shape)(data, finder=mine)` | Only a finder [of your own](#a-fitter-or-a-finder-of-your-own-choice) goes in the call. It is a struct with the trait `PSFFinder`, not a function |
 | `xy_bounds=0.5` | `xy_bounds=(0.5, 0.5)` | Always a pair, as is `fit_shape` |
+| `fit_2dgaussian` and `fit_fwhm` on pixels so large that their squares overflow, above about 1e150 | NaN for that star, and the others are fitted | Photutils raises an error for the whole call |
 | `x_err` of a star its pixels do not measure: 0, or a number of no meaning | NaN, and flag 16 | [No error is known](#stars-the-pixels-do-not-measure) |
 | `PSF_FLAGS.NO_CONVERGENCE` | The bits in the table above | `decode_psf_flags` names them |
 | `make_model_image`, `make_residual_image` | The same | The skies of overlapping boxes, and a model to one side of its place, [as in 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
@@ -422,6 +423,9 @@ and flag of the four [stars their pixels do not measure](#stars-the-pixels-do-no
 Photutils as it is, every column agrees to 1e-6 but the errors of one star with no light in its box,
 which differ by 1e-3. In 264 other random cases every fitted star agreed to 3e-9; `fit_2dgaussian`
 with a free width, given a place with no star, twice settled on another width than Photutils did. In
+2,800 random images with NaN, infinite, zero and negative pixels, masks, errors of 0 and stars at or
+off the edge, 4,645 of 4,717 fits of stars and groups equal Photutils 3.2.0's; in the other 72 no
+star is there or too few pixels are good, and the two stop at different places. In
 1,600 more random fields, 6,748 fits of a star chosen to go badly, 971 stars had no known error, and
 1,866 with an error above a pixel kept it. Where both programs ended a fit at the same place, the
 stars without errors were those that Photutils' own Jacobian says are not measured. The error

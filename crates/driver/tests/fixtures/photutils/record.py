@@ -306,7 +306,8 @@ def stats_lines():
     those four arguments, `background` 0 for no `local_bkg`, 1 for the one value `b1`, 5 for
     all five. Then one line per position: the `STATISTICS` in that order, the two
     `covariance_eigvals`, the 16 `moments` and 16 `moments_central` in row-major order, the
-    bounding box `xmin xmax ymin ymax` and the flags."""
+    bounding box `xmin xmax ymin ymax` and the flags. The moments of an aperture with no pixel
+    left are NaN, as Photutils 3.2.0 records them; 3.1.1 writes 0 (roadmap 4.7.72)."""
     data, error, mask = flag_images()
     rng = np.random.default_rng(4751)
     methods = ("exact", "center", "subpixel")

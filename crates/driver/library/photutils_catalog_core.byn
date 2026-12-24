@@ -104,12 +104,14 @@ class CatalogCore(Struct):
     @property
     def moments(self) -> Array[f64, 3]:
         """Each source's raw image moments to third order, `[p, q]` the sum of
-        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel."""
+        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel; NaN
+        for a source without one good pixel, all masked or not finite."""
         return self.measured.moments.copy()
 
     @property
     def moments_central(self) -> Array[f64, 3]:
-        """Each source's central image moments to third order, about its cutout centroid."""
+        """Each source's central image moments to third order, about its cutout centroid; NaN
+        for a source without one good pixel."""
         return self.measured.central.copy()
 
     @property

@@ -173,7 +173,8 @@ class ApertureResults(Struct):
     @property
     def moments(self) -> Array[f64, 3]:
         """The raw image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`,
-        `x` and `y` counted from the first pixel of the bounding box on the image."""
+        `x` and `y` counted from the first pixel of the bounding box on the image; NaN for an
+        aperture with no pixel left."""
         return self.measured.values.moments.copy()
 
     @property
@@ -215,7 +216,7 @@ class ApertureResults(Struct):
     @property
     def moments_central(self) -> Array[f64, 3]:
         """The central image moments to third order about `cutout_centroid`, laid out as
-        `moments`; NaN with no pixel, except `[k, 0, 0]`, which stays the raw moment."""
+        `moments`; NaN for an aperture with no pixel left."""
         return self.measured.values.moments_central.copy()
 
     @property

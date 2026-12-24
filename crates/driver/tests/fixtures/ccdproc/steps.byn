@@ -1,3 +1,5 @@
+from math import inf
+
 from astrobaryon.nddata import CCDData, Uncertainty
 from astrobaryon import units as u
 from astrobaryon.modeling.models import Polynomial1D
@@ -69,3 +71,8 @@ def main() -> Raises[None, ValueError]:
         exposure_key="exposure", dark_scale=True, master_flat=flat,
     )
     show("process", p)
+    # The median of a row's overscan is there although it holds an infinity of each sign.
+    hot = made(13, 300.0, 40.0)
+    hot.data[3, 20] = inf
+    hot.data[3, 22] = -inf
+    show("infinite", ccdproc.subtract_overscan(hot, overscan=hot[:, 20:], median=True))

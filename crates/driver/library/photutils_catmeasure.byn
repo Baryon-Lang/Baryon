@@ -147,9 +147,16 @@ def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
     xcen: Array[f64, 1] = Array.zeros(count)
     ycen: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
+        if values.counts[k] == 0:
+            # Without one good pixel of the image nothing was measured, whatever the convolved
+            # image has there, so the centroid and the shape are NaN too, as in Photutils 3.2.0.
+            raw[k, :, :] = nan
         ycen[k] = raw[k, 1, 0] / raw[k, 0, 0]
         xcen[k] = raw[k, 0, 1] / raw[k, 0, 0]
     central = _moments(inputs, xcen, ycen)
+    for k in range(count):
+        if values.counts[k] == 0:
+            central[k, 0, 0] = nan
     extremes: Array[f64, 2] = Array.zeros((count, 2))
     low = segment_extremes(values, False)
     high = segment_extremes(values, True)

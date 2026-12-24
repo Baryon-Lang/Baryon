@@ -1590,6 +1590,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
   percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
   4.7.64).
+- `moments` and `moments_central` of a source or an aperture without one good pixel are NaN, as in
+  Photutils 3.2.0, not 0, and such a source has no centroid or shape where `convolved_data` is finite
+  ([#3036](https://github.com/Baryon-Lang/Baryon/issues/3036), found by Claude, roadmap 4.7.72).
+- `PSFPhotometry` no longer raises over errors of 0 or NaN under stars that it does not fit
+  ([#3037](https://github.com/Baryon-Lang/Baryon/issues/3037), found by Claude, roadmap 4.7.72).
+- `ccdproc.subtract_overscan(median=True)` gives the median of a row that holds infinities of both
+  signs, not NaN ([#3038](https://github.com/Baryon-Lang/Baryon/issues/3038), found by Claude, roadmap 4.7.72).
+- `stats.wilcoxon` ranks infinities of both signs, as SciPy does, where it gave NaN
+  ([#3039](https://github.com/Baryon-Lang/Baryon/issues/3039), found by Claude, roadmap 4.7.72).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

@@ -169,7 +169,7 @@ cutouts are made each time they are read, so keep one you read in a loop.
 | `.mean_err`, `.median_err` | The standard error of the mean, the sample standard deviation over `sqrt(N)`, and `sqrt(pi / 2)` times it |
 | `.biweight_location`, `.biweight_midvariance` | Tukey's biweight, tuning constants 6 and 9 |
 | `.gini` | The Gini coefficient of the absolute values |
-| `.moments`, `.moments_central` | The raw and central image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`, an `N` by 4 by 4 array |
+| `.moments`, `.moments_central` | The raw and central image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`, an `N` by 4 by 4 array; NaN for an aperture with no pixel left, [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | `.cutout_centroid`, `.centroid`, `.x_centroid`, `.y_centroid` | The centroid of the values, from the bounding box's first pixel on the image or in the image's pixels |
 | `.covariance`, `.covariance_xx`, `.covariance_xy`, `.covariance_yy` | The covariance of the pixel positions weighted by value, each eigenvalue raised to at least 1/12 of a square pixel, the variance of a uniform pixel |
 | `.covariance_eigvals` | Its eigenvalues, largest first |

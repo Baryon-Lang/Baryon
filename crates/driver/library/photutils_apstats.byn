@@ -137,20 +137,20 @@ def value_stats(
 
 
 def _reduced(gathered: Owned[Pixels], clip: SigmaClip | None) -> _One:
-    """The statistics of the pixels `gathered` from one aperture, after clipping. The central
-    moments of no pixel are NaN but the zeroth, which is the raw one, 0."""
+    """The statistics of the pixels `gathered` from one aperture, after clipping: NaN when
+    there are none, the moments too, as in Photutils 3.2.0."""
     weighted = gathered.weighted
     valid = gathered.count
     pixels, s = clipped(gathered, clip)
     one = _One(
         count=pixels.count, weighted=weighted, valid=valid, min=nan, max=nan, mean=nan,
         var=nan, median=nan, mad=nan, biweight_location=nan, biweight_midvariance=nan,
-        gini=nan, moments=Array.zeros((4, 4)), moments_central=Array.zeros((4, 4)) + nan,
+        gini=nan, moments=Array.zeros((4, 4)) + nan,
+        moments_central=Array.zeros((4, 4)) + nan,
     )
-    _moments(one, pixels)
     if pixels.count == 0:
-        one.moments_central[0, 0] = one.moments[0, 0]
         return one
+    _moments(one, pixels)
     _central(one, pixels)
     _order(one, pixels, s, clip is not None)
     _mean_var(one, pixels)
