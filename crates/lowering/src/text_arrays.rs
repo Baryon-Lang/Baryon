@@ -16,10 +16,10 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 /// The position of the bytes in the tuple that stores a text array.
-const BYTES: u32 = 0;
+pub(crate) const BYTES: u32 = 0;
 
 /// The position of the offsets in the tuple that stores a text array.
-const OFFSETS: u32 = 1;
+pub(crate) const OFFSETS: u32 = 1;
 
 impl<'db> Builder<'db> {
     /// Whether the expression `node` gives a text array, by the type the checker found.
