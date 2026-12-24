@@ -61,6 +61,17 @@ impl<'a> Walker<'a> {
                 walker.references.insert(import.node, definition);
             }
         }
+        // One note for the file is enough, at the first import it applies to.
+        let notices = items
+            .iter()
+            .filter_map(|(_, binding)| match binding {
+                Binding::Imported(import) => Some(import),
+                Binding::Defined(_) => None,
+            })
+            .chain(items.repeated())
+            .filter_map(|import| walker.importer.notice(tree, import));
+        let first = notices.min_by_key(|note| note.primary().map(|label| label.span().start()));
+        walker.diagnostics.extend(first);
         walker.scopes.push(module);
         walker
     }

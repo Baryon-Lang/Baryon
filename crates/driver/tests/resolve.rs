@@ -313,6 +313,44 @@ fn a_program_module_named_as_a_standard_module_is_reported() {
     );
 }
 
+/// `constants` came with 1.0.0, when many programs had a `constants.byn`, so it gives way to one
+/// (decision 0105, point 5): the program's file is imported, by every form of import, and one note
+/// for each file that imports it says that the library has a module of that name.
+#[test]
+fn a_programs_own_constants_win_over_the_standard_module() {
+    let own = "C: Final = 3.0\n\n\ndef twice(x: f64) -> f64:\n    return 2.0 * x\n";
+    let program = "import constants\nfrom constants import C, twice\n\n\ndef main():\n    print(twice(C), constants.C)\n";
+    assert_eq!(
+        check(&[("constants.byn", own), ("main.byn", program)]),
+        "note: the standard library has a module `constants` too\n --> main.byn:1:8\n  |\n1 | import constants\n  |        ^^^^^^^^^ the program's own file\n  = note: to use the library's, give `constants.byn` another name"
+    );
+    let program = "from constants import h\n\n\ndef main():\n    print(h)\n";
+    let errors = check(&[("constants.byn", own), ("main.byn", program)]);
+    assert!(
+        errors.ends_with("error: module `constants` has no `h`\n --> main.byn:1:23\n  |\n1 | from constants import h\n  |                       ^ not defined there\n  = note: the standard library's `constants` has `h`, but this program's `constants.byn` is the one imported; give that file another name to use the library's"),
+        "{errors}"
+    );
+    assert_eq!(check_one(program), "");
+}
+
+/// A library file that imports `constants` gets the standard module, whatever files the program has.
+#[test]
+fn the_librarys_imports_of_constants_find_the_standard_module() {
+    let own = "h: Final = \"mine\"\n";
+    let library = "from constants import h\n\n\ndef photon(frequency: f64) -> f64:\n    return h * frequency\n";
+    let program = "from constants import h\n\n\ndef main():\n    print(h.upper())\n";
+    let rendered = check(&[
+        ("constants.byn", own),
+        ("<std>/scratch.byn", library),
+        ("main.byn", program),
+    ]);
+    assert!(
+        rendered.starts_with("note: the standard library has a module `constants` too"),
+        "{rendered}"
+    );
+    assert!(!rendered.contains("error"), "{rendered}");
+}
+
 #[test]
 fn a_relative_import_is_reported() {
     let program = "from . import helpers\n";

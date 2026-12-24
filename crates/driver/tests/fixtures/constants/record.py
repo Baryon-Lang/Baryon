@@ -184,7 +184,8 @@ def write_reference(printed):
 The module `constants` holds the numbers of `scipy.constants` by their names there: the constants
 of physics as CODATA recommended them in 2022, the prefixes, and the size of everyday units in SI
 units. Each is a plain `f64`, so `scipy.constants.h` is written `constants.h`, or `h` after
-`from constants import h`.
+`from constants import h`. For values that carry their units, which the compiler then checks, use
+[`astrobaryon.constants`](astrobaryon-constants.md).
 
 ```python
 {PROGRAM}```
@@ -196,12 +197,12 @@ prints
 
 - A unit is a number to multiply by: `3.0 * eV` is three electron volts in joules, and
   `energy / eV` turns joules back into electron volts.
-- The numbers know nothing of units, so adding a mass to a length compiles. For quantities that
-  carry their units and are checked by the compiler, use [`units`](units.md) and
-  [`astrobaryon.constants`](astrobaryon-constants.md).
+- The numbers know nothing of units, so adding a mass to a length compiles. Quantities whose units
+  the compiler checks are in [`units`](units.md).
 - The compiler puts each number into the program where it is used, so an unused one costs nothing.
-- A program that has a file of its own named `constants.byn` must rename it: `import constants`
-  always finds this module.
+- A program's own `constants.byn` wins: `import constants` reads that file, as before this module
+  existed, and `baryon check` notes that the library has one too. To use the library's, give the
+  file another name.
 
 Differences from SciPy: `kibi` and the other powers of 1024 are `f64` too; and there is no `physical_constants` with `value`, `unit`,
 `precision` and `find`, and no `convert_temperature`, `lambda2nu` or `nu2lambda`. A frequency is
