@@ -693,6 +693,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column)), and
   `df[df["name"].isin(["a", "b"])]` keeps the rows whose value is in a list
   ([Choosing rows](docs/reference/dataframes.md#choosing-rows), roadmap 3.13.35).
+- A `dict` finds and adds keys faster: 1.2 to 2 times on a large one, and counting words,
+  `counts[w] = counts.get(w, 0) + 1`, 5 times, since a key a variable holds is copied only when it
+  is new to the `dict` (roadmap 1.13.35).
 
 ### Changed
 
