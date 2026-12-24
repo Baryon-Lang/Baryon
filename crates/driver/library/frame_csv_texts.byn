@@ -78,7 +78,8 @@ def csv_text_bytes(
             read = start + at - offsets[row]
             end = min(offsets[row + 1], stop)
             to = at - block * _BLOCK
-            # Both ranges were found to lie in their arrays when the offsets were made.
+            # A cell lies in `data`, where `<std>/frame_csv_parts.byn` found it by reading it, and
+            # `end` is at most `stop`, so the bytes written stay in the block.
             with unsafe:
                 for step in range(end - at):
                     table.unchecked[block, to + step] = data.unchecked[read + step]
