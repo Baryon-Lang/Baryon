@@ -430,9 +430,6 @@ def _marker(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], li
     elif marker == "v":
         fill_x = [0.0, half, -half, nan]
         fill_y = [half, -half, -half, nan]
-    elif marker == "D":
-        fill_x = [0.0, half, 0.0, -half, nan]
-        fill_y = [-half, 0.0, half, 0.0, nan]
     elif marker not in ["+", "_", "|", "x"]:
         fill_x, fill_y = corners(marker, half)
         fill_x.append(nan)

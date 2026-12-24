@@ -2097,6 +2097,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- The marker `"D"` is the square of its size turned by 45 degrees, as matplotlib draws it, where it had
+  half that area ([#3131](https://github.com/Baryon-Lang/Baryon/issues/3131)). Found by Claude, roadmap
+  3.15.21.
 - Plots on a logarithmic axis reach 0 as matplotlib's do. Bars and histograms show their real range,
   where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
   an error bar longer than its value shows its upper half, where it was left out
