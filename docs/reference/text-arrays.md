@@ -250,14 +250,17 @@ def main():
 | `split(pat).str.get(i)`, `split().str.get(i)` | Piece `i` of the text split at `pat`, or at spaces, or `None` when there is none |
 
 - **A missing element stays missing.** On an [array that may hold `None`](missing-values.md), every
-  method gives one too: `contains` an `Array[bool | None, 1]`, which chooses the rows where it is
-  true. pandas shows NaN there.
+  method gives one too, as [comparisons](missing-comparisons.md) do: `contains`, `startswith` and
+  `endswith` an `Array[bool | None, 1]`. pandas gives False there, for these three alone. Both
+  choose the same rows with `cabin.str.contains("C")`, but not with its opposite:
+  `cabin[~cabin.str.contains("C")]` keeps the missing elements in pandas and leaves them out here.
+  For pandas's rows, fill the mask first: `~cabin.str.contains("C").fillna(False)`.
 - **`names.str` alone is no value**, and `split` is followed by `.str.get(i)`, since the lists it
   gives are no array's elements. For `names.str[:3]` and any other work, go through the elements:
   `Array([name[:3] for name in names])`.
-- **A text is not a pattern.** pandas reads the text of `contains` and `count` as a regular
-  expression unless `regex=False` is given, so `contains("Mr.")` finds `Mrs` too. Here every text
-  is looked for as it is written. Where the two could differ, for a text with one of
+- **A text is not a pattern.** pandas reads the text of `contains` and `count`, and a separator of
+  `split` longer than one character, as a regular expression unless `regex=False` is given, so
+  `contains("Mr.")` finds `Mrs` too. Here every text is looked for as it is written. Where the two could differ, for a text with one of
   `. ^ $ * + ? { } [ ] \ | ( )` in it or one worked out by the program, the compiler asks for
   `regex=False`, which means the same in both. For a pattern, use [`re`](regular-expressions.md) on
   each element.

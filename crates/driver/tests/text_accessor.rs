@@ -164,3 +164,48 @@ error: `Array[i64, 1]` has no method `idxmax` taking these arguments
    = note: it is `a.argmax()`"#
     );
 }
+
+/// pandas reads a separator of two or more characters as a pattern, so one that could mean
+/// something else needs `regex=False`.
+#[test]
+fn a_long_separator_is_a_pattern_in_pandas() {
+    let program = r#"
+def main() -> None:
+    a = Array(["x. y. z", "a||b||c"])
+    bar = "|"
+    print(a.str.split(". ").str.get(0))
+    print(a.str.split(pat="||").str.get(1))
+    print(a.str.split(bar).str.get(1))
+    print(a.str.split("b+", regex=True).str.get(1))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: pandas reads this text as a pattern, and Baryon as it is written
+ --> main.byn:4:23
+  |
+4 |     print(a.str.split(". ").str.get(0))
+  |                       ^^^^ may mean something else
+  = note: write `regex=False` after it, which means the same in both
+
+error: pandas reads this text as a pattern, and Baryon as it is written
+ --> main.byn:5:27
+  |
+5 |     print(a.str.split(pat="||").str.get(1))
+  |                           ^^^^ may mean something else
+  = note: write `regex=False` after it, which means the same in both
+
+error: pandas reads this text as a pattern, and Baryon as it is written
+ --> main.byn:6:23
+  |
+6 |     print(a.str.split(bar).str.get(1))
+  |                       ^^^ may mean something else
+  = note: write `regex=False` after it, which means the same in both
+
+error: a pattern over an array of text is not built yet
+ --> main.byn:7:29
+  |
+7 |     print(a.str.split("b+", regex=True).str.get(1))
+  |                             ^^^^^ only `regex=False`
+  = note: search each element with the module `re`: `Array([re.search(pattern, name) is not None for name in names])`"#
+    );
+}
