@@ -169,8 +169,8 @@ PREPARE = {
 
 
 MODULES = (
-    "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft", "linalg",
-    "spatial", "spatial.distance",
+    "special", "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft",
+    "linalg", "spatial", "spatial.distance",
 )
 """The parts of SciPy that programs import by Baryon's names."""
 
