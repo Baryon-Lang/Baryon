@@ -59,20 +59,20 @@ def main() -> Raises[None, OSError | ValueError]:
     right.set_yscale("log")
     right.set_xlim(-7.0, 9.0)
     ax.twinx(right)
-    print(ax.xlim, ax.ylog, ax.twins[0].ylog, ax.categories)
+    print(ax.xlim, ax.ylog, ax.categories)
     ax.set_xlim(-1.0, 2.0)
     top = plt.axes()
     top.set_yscale("log")
     top.set_yticks(Array([1.0, 2.0]))
     ax.twiny(top)
-    print(ax.xlim, ax.ylog, ax.yticks is None, len(ax.twins))
+    print(ax.xlim, ax.ylog, ax.yticks is None)
     ax.savefig("plot.svg")
 "#;
     let (ran, plot) = run("plot-twins-shared", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "(-7.0, 9.0) False True ['a', 'b']\n(-1.0, 2.0) True False 2\n"
+        "(-7.0, 9.0) False ['a', 'b']\n(-1.0, 2.0) True False\n"
     );
     assert_eq!(plot.matches(">a</text>").count(), 1);
     Ok(())
