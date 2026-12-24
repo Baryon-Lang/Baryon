@@ -192,3 +192,60 @@ fn the_filters_page_s_example_runs() -> io::Result<()> {
         include_str!("../../../../docs/reference/signal-filters.md"),
     )
 }
+
+/// Averaged spectra, spectra by time and the way back, trends, and samples at uneven times.
+#[test]
+fn spectra_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "spectra",
+        include_str!("../fixtures/scipy/spectra.byn"),
+        include_str!("../fixtures/scipy/spectra.txt"),
+        1e-11,
+    )
+}
+
+/// Peaks chosen by each condition, their measures, and convolutions and correlations of signals
+/// and images with every mode and boundary.
+#[test]
+fn peaks_and_convolutions_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "peaks",
+        include_str!("../fixtures/scipy/peaks.byn"),
+        include_str!("../fixtures/scipy/peaks.txt"),
+        1e-11,
+    )
+}
+
+/// Smoothing, other sampling rates, the analytic signal and the test waves.
+#[test]
+fn smoothing_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "smoothing",
+        include_str!("../fixtures/scipy/smoothing.byn"),
+        include_str!("../fixtures/scipy/smoothing.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the spectra page prints what the page shows.
+#[test]
+fn the_spectra_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "spectra-page",
+        include_str!("../../../../docs/reference/signal-spectra.md"),
+    )
+}
+
+/// Coefficients of a high degree, against the exact ones worked out in 80 digits. `SciPy` keeps
+/// four of their decimals.
+#[test]
+fn savgol_coefficients_of_a_high_degree_are_exact() -> io::Result<()> {
+    matches_scipy(
+        "savgol-exact",
+        "from signal import savgol_coeffs\n\n\ndef main():\n    \
+         c = savgol_coeffs(51, 11)\n    \
+         print(c[0] + 10.0, c[1] + 10.0, c[25] + 10.0)\n",
+        "9.985512653112991 10.02474921759864 10.14491104996526\n",
+        1e-12,
+    )
+}

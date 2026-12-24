@@ -1,5 +1,5 @@
-"""Recursive filters by name: `butter`, `cheby1`, `cheby2` and `ellip` of the `signal` module (roadmap
-3.36.1). An internal file: a program imports from `signal`.
+"""Recursive filters by name: `butter`, `cheby1`, `cheby2` and `ellip` of the `signal` module
+(roadmap 3.36.1). An internal file: a program imports from `signal`.
 
 Each has six short definitions: for one edge or for the two of a band, and for each `output`, whose
 results have different types: `"ba"`, the default, `"sos"` and `"zpk"`. `signal_design.byn` does the
