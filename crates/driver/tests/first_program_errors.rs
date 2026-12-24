@@ -342,6 +342,36 @@ def main():
     );
 }
 
+/// The question to write again is the one before the value, and never one with `in` or `is`, which
+/// would not ask for a number or a text: `x in 5`.
+#[test]
+fn the_question_before_a_value_is_written_again() {
+    let program = r#"
+def check(x: int, y: int, name: str | None):
+    if x == 1 or y == 2 or 3:
+        print(1)
+    if x in [1, 2] or 5:
+        print(2)
+    if x not in [1, 2] and 5:
+        print(3)
+    if name is None or "Vega":
+        print(4)
+    if x == 1 or y in [2] or 3:
+        print(5)
+"#;
+    let whole = "`and` and `or` take `bool`s and give a `bool`, never one of the values";
+    assert_eq!(
+        notes(program),
+        [
+            "write the whole question again: `y == 3`",
+            whole,
+            whole,
+            whole,
+            whole
+        ]
+    );
+}
+
 /// A function without a return type is reported where it returns, and not again by each caller
 /// that uses what it gives.
 #[test]
