@@ -348,3 +348,24 @@ fn the_programs_page_s_example_runs() -> io::Result<()> {
         include_str!("../../../../docs/reference/optimize-programs.md"),
     )
 }
+
+/// Differential evolution by every strategy, annealing, basin hopping by every method and grids.
+/// With the same seeds the counts are exact; the points are printed to 3 decimals.
+#[test]
+fn searches_of_a_box_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "searches",
+        include_str!("../fixtures/scipy/searches.byn"),
+        include_str!("../fixtures/scipy/searches.txt"),
+        1e-9,
+    )
+}
+
+/// The program of the page on searches prints what the page shows.
+#[test]
+fn the_searches_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "searches-page",
+        include_str!("../../../../docs/reference/optimize-global.md"),
+    )
+}
