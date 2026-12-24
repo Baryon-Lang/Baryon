@@ -849,6 +849,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
   `names[mask] = other[mask]`, and `None` where the array may hold it. One element alone stays an
   error ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3).
+- **Functions of quantities**, as in AstroPy: `math.sqrt(G * M / r)`, `math.sin(30.0 * u.deg)`,
+  `math.exp(-h * nu / (k * T))`, `min`, `max`, `round`, `%` and `//` of values with a unit, and an
+  array's `var`, `dot` and `clip`. `q.si`, `q.cgs` and `q.decompose()` change the system of units,
+  and `f"{q:latex}"` and `unit.to_string("unicode")` write AstroPy's LaTeX and Unicode
+  ([reference](docs/reference/quantity-functions.md), roadmap 3.35.1).
 
 ### Changed
 
