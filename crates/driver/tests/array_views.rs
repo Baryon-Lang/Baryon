@@ -17,7 +17,7 @@ fn check(program: &str) -> String {
         .join("\n\n")
 }
 
-/// Keeping a view, `reshape` of a parameter or a slice, a length of `-1`, `.T` of a rank-1
+/// Keeping a view, `reshape` of a parameter or a slice, a second length of `-1`, `.T` of a rank-1
 /// array, five lengths and `order=` are each reported where they are written; `reshape` of a
 /// new array, `a[0:1, :].copy()`, is accepted.
 #[test]
@@ -65,7 +65,7 @@ def main():
     a = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
     b = a.T
     c = a.reshape(3, 2)
-    d = a.reshape(-1)
+    d = a.reshape(-1, 2, -1)
     v = Array([1.0, 2.0])
     print(v.T, a[0:1, :].reshape(3), a[0:1, :].copy().reshape(3))
     print(a.reshape(1, 1, 1, 1, 6), a.reshape(3, order=\"C\"))
@@ -93,12 +93,12 @@ error: a view of an array cannot be kept
   |         ^^^^^^^^^^^^^^^ a view of the array's memory
   = note: a view can be passed to a call or assigned to, but to keep it, copy it: `a.reshape(3, 2).copy()`
 
-error: a length of `-1` in `reshape` is not built yet
- --> main.byn:9:19
+error: only one length of `reshape` may be `-1`
+ --> main.byn:9:26
   |
-9 |     d = a.reshape(-1)
-  |                   ^^ worked out from the others in NumPy
-  = note: write the length out: `a.size // n`
+9 |     d = a.reshape(-1, 2, -1)
+  |                          ^^ a second length to work out
+  = note: `-1` is worked out from the other lengths, so write this one out
 
 error: `.T` takes an array of rank 2, found `Array[f64, 1]`
   --> main.byn:11:11

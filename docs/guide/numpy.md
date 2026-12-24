@@ -192,9 +192,9 @@ names, imported from `math` rather than called as `np.sin`
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `np.vstack((a, b))`, `np.hstack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))` | |
-| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(a.size)` | `flatten` copies and the other is a view, as in NumPy |
+| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
 | `a.ndim`, `len(a.shape)` | `a.ndim` | |
-| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -264,7 +264,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `x[1:].reshape(2, 3)`, `a.reshape(-1)` | `x[1:].copy().reshape(2, 3)`, `a.reshape(a.size)` |
+| `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |
 
