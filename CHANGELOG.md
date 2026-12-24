@@ -578,6 +578,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`@` of two `f32` or `f64` matrices is 4 to 22 times faster**, with the same bits as before: in
+  cache blocks, in the widest vector registers of the processor it runs on, and on every core.
+  Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
+  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.15).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

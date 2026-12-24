@@ -39,7 +39,7 @@
 //!
 //! `--blas`, also anywhere after `build`, `run`, `test` or `watch`, makes `@` of two `f32` or
 //! `f64` matrices call the system BLAS, `OpenBLAS` on Linux and Accelerate on macOS, and links
-//! the program with it (decision 0040). It is many times faster on large matrices, but the
+//! the program with it (decision 0040). It is faster on large matrices, but the
 //! products are added in BLAS's order, so the last bits can differ from a build without it.
 //!
 //! `--timings`, also anywhere after `build`, `run` or `test`, prints to standard error how long
