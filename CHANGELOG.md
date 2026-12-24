@@ -137,6 +137,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Laying plots out](docs/reference/plot-layout.md), roadmap 3.15.14).
 - A tick at the very end of an axis is drawn when rounding puts it a hair outside, and a legend names
   what `bar` and `errorbar` drew after the lines, both as matplotlib does (roadmap 3.15.14).
+- An error for a call that no overload takes says how to convert the argument that does not fit:
+  `median([1.0, 2.0])` is told to write `Array([1.0, 2.0])`, and `ax.errorbar(counts, y)` to write
+  `counts.astype(f64)`, where a long list of overloads was printed. A function of one number given
+  an array says what to do as well (roadmap 4.2.19.38).
 - **Plots take lists and whole numbers** where scripts give them most:
   `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
   `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between
