@@ -32,12 +32,15 @@ where a float is NaN and where a text is empty, as AstroPy's `Table.read` masks 
 missing value is `None` in a field that may be `None`. In one that may not, it is NaN in a
 float, an empty text in a `str`, and a `ValueError` anywhere else.
 
+A gzipped file's rows are unzipped into memory first.
+
 Cost: `fits_table_read` reads the table's rows once, in chunks of about 256 KiB, and copies
 every planned column out of each chunk, so a table bigger than memory is never held whole. A
 `D` or an `E` column lands straight in its array; the bytes of any other column are kept until
 its function makes its values from them.
 """
 
+from fits_gzip import gzip_data
 from frame_fits import fits_codes
 from math import isnan, nan
 
@@ -60,6 +63,10 @@ FitsRead = tuple[list[Array[f64, 1]], list[Array[f32, 1]], list[Array[u8, 1]]]
 
 def fits_table_read(plan: list[int], path: str) -> Raises[FitsRead, OSError | ValueError]:
     """Reads the columns `plan` names from the table of the file `path`."""
+    if plan[2] < 0:
+        unzipped = plan.copy()
+        unzipped[2] = 0
+        return fits_table_held(unzipped, path, gzip_data(path, -plan[2], plan[0] * plan[1]))
     return fits_table_held(plan, path, Array.zeros(0, u8))
 
 

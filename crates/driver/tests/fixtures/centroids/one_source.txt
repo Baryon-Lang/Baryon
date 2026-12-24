@@ -1,0 +1,6 @@
+1 20.285366044 17.809656861
+1 20.211321185 17.858961166
+1 20.300000000 17.800000000
+1 20.290658627 17.806426362
+xpos and ypos must contain only finite values
+xpos, ypos values contain points outside the input data

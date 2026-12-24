@@ -1,0 +1,218 @@
+"""Dates and times as text for the `datetime` module: `strftime`'s letters, and the ISO 8601 form
+that `isoformat` and `str` give.
+
+The compiler reads this file for `<std>/datetime.byn`; a program cannot import it.
+"""
+
+from datetime_calendar import Fields, SECOND, days_before_month, iso_calendar, to_ordinal
+
+_WEEKDAYS: Final[str] = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday"
+_MONTHS: Final[str] = (
+    "January February March April May June July August September October November December"
+)
+
+
+def weekday_names() -> list[str]:
+    """The days of the week in English, from Monday."""
+    return _WEEKDAYS.split()
+
+
+def month_names() -> list[str]:
+    """The months in English, from January."""
+    return _MONTHS.split()
+
+
+def offset_text(fields: Fields, separator: str) -> str:
+    """How far the clock of `fields` is from UTC, `+02:00` with the separator `:`, with seconds and
+    microseconds when there are any, or no text when that is not known."""
+    if not fields.aware:
+        return ""
+    sign = "-" if fields.offset < 0 else "+"
+    seconds, microsecond = divmod(abs(fields.offset), SECOND)
+    minutes, second = divmod(seconds, 60)
+    text = f"{sign}{minutes // 60:02d}{separator}{minutes % 60:02d}"
+    if second != 0 or microsecond != 0:
+        text += f"{separator}{second:02d}"
+    if microsecond != 0:
+        text += f".{microsecond:06d}"
+    return text
+
+
+def zone_name(fields: Fields) -> str:
+    """The name of the clock's zone, `UTC` or `UTC+02:00`, or no text when it has none."""
+    if not fields.aware:
+        return ""
+    return "UTC" if fields.offset == 0 else "UTC" + offset_text(fields, ":")
+
+
+def iso_date(fields: Fields) -> str:
+    """The date as `2026-12-24`."""
+    return f"{fields.year:04d}-{fields.month:02d}-{fields.day:02d}"
+
+
+def iso_time(fields: Fields, timespec: str) -> Raises[str, ValueError]:
+    """The time of day as `05:06:07`, down to what `timespec` names, with the distance from UTC
+    when it is known. Raises `ValueError` for a `timespec` that Python does not have."""
+    text = f"{fields.hour:02d}"
+    if timespec != "hours":
+        text += f":{fields.minute:02d}"
+    if timespec == "auto":
+        text += f":{fields.second:02d}"
+        if fields.microsecond != 0:
+            text += f".{fields.microsecond:06d}"
+    elif timespec == "seconds":
+        text += f":{fields.second:02d}"
+    elif timespec == "milliseconds":
+        text += f":{fields.second:02d}.{fields.microsecond // 1000:03d}"
+    elif timespec == "microseconds":
+        text += f":{fields.second:02d}.{fields.microsecond:06d}"
+    elif timespec != "hours" and timespec != "minutes":
+        raise ValueError("Unknown timespec value")
+    return text + offset_text(fields, ":")
+
+
+def _number(directive: str, fields: Fields) -> tuple[int, int, str] | None:
+    """The number a letter of `strftime` stands for, the width it is padded to and what with, or
+    `None` for a letter that stands for text."""
+    of_year = days_before_month(fields.year, fields.month) + fields.day
+    weekday = (to_ordinal(fields.year, fields.month, fields.day) + 6) % 7
+    hour12 = (fields.hour + 11) % 12 + 1
+    match directive:
+        case "Y":
+            return (fields.year, 4, "0")
+        case "C":
+            return (fields.year // 100, 2, "0")
+        case "y":
+            return (fields.year % 100, 2, "0")
+        case "m":
+            return (fields.month, 2, "0")
+        case "d":
+            return (fields.day, 2, "0")
+        case "e":
+            return (fields.day, 2, " ")
+        case "H":
+            return (fields.hour, 2, "0")
+        case "k":
+            return (fields.hour, 2, " ")
+        case "I":
+            return (hour12, 2, "0")
+        case "l":
+            return (hour12, 2, " ")
+        case "M":
+            return (fields.minute, 2, "0")
+        case "S":
+            return (fields.second, 2, "0")
+        case "f":
+            return (fields.microsecond, 6, "0")
+        case "j":
+            return (of_year, 3, "0")
+        case "w":
+            return ((weekday + 1) % 7, 1, "0")
+        case "u":
+            return (weekday + 1, 1, "0")
+        case "U":
+            return ((of_year + 6 - (weekday + 1) % 7) // 7, 2, "0")
+        case "W":
+            return ((of_year + 6 - weekday) // 7, 2, "0")
+        case "G" | "V" | "g":
+            year, week, _ = iso_calendar(fields.year, fields.month, fields.day)
+            if directive == "V":
+                return (week, 2, "0")
+            return (year, 4, "0") if directive == "G" else (year % 100, 2, "0")
+        case _:
+            return None
+
+
+def _text(directive: str, fields: Fields) -> str | None:
+    """The text a letter of `strftime` stands for, or `None` for one it does not have."""
+    match directive:
+        case "a" | "A":
+            weekday = (to_ordinal(fields.year, fields.month, fields.day) + 6) % 7
+            name = weekday_names()[weekday].copy()
+            return name if directive == "A" else name[:3].copy()
+        case "b" | "h" | "B":
+            name = month_names()[fields.month - 1].copy()
+            return name if directive == "B" else name[:3].copy()
+        case "p":
+            return "AM" if fields.hour < 12 else "PM"
+        case "P":
+            return "am" if fields.hour < 12 else "pm"
+        case "c":
+            return strftime(fields, "%a %b %e %H:%M:%S %-Y")
+        case "D" | "x":
+            return strftime(fields, "%m/%d/%y")
+        case "F":
+            return iso_date(fields)
+        case "T" | "X":
+            return strftime(fields, "%H:%M:%S")
+        case "R":
+            return strftime(fields, "%H:%M")
+        case "r":
+            return strftime(fields, "%I:%M:%S %p")
+        case "z":
+            return offset_text(fields, "")
+        case "Z":
+            return zone_name(fields)
+        case "n":
+            return "\n"
+        case "t":
+            return "\t"
+        case "%":
+            return "%"
+        case _:
+            return None
+
+
+def _padded(number: Owned[tuple[int, int, str]], flag: str) -> str:
+    """The digits of a number of `strftime`, padded as its letter says or as `flag` does."""
+    value, width, fill = number
+    digits = str(value)
+    if flag == "-":
+        return digits
+    if flag == "_":
+        fill = " "
+    elif flag == "0":
+        fill = "0"
+    return fill * max(0, width - len(digits)) + digits
+
+
+def strftime(fields: Fields, format: str) -> str:
+    """`fields` written as `format` says, with Python's letters after `%`, the names in English.
+    Between the two, `-` leaves out the padding, `_` pads with spaces, `0` with zeros and `^`
+    writes capitals, as on Linux. A letter Python does not have stays as it is written."""
+    letters = list(format)
+    count = len(letters)
+    text = ""
+    at = 0
+    while at < count:
+        if letters[at] != "%":
+            text += letters[at]
+            at += 1
+            continue
+        start = at
+        at += 1
+        flag = ""
+        if at < count and letters[at] in "-_0^":
+            flag = letters[at].copy()
+            at += 1
+        if at + 1 < count and letters[at] == ":" and letters[at + 1] == "z" and flag == "":
+            text += offset_text(fields, ":")
+            at += 2
+            continue
+        letter = letters[at].copy() if at < count else ""
+        at += 1
+        number = _number(letter, fields)
+        if number is not None:
+            text += _padded(number, flag)
+            continue
+        words = _text(letter, fields)
+        if words is None:
+            text += "".join(letters[start:min(at, count)])
+        else:
+            text += words.upper() if flag == "^" else words
+    return text
+
+
+def ctime(fields: Fields) -> str:
+    """The moment as C's `ctime` writes it, with four digits for the year."""
+    return strftime(fields, "%a %b %e %H:%M:%S %Y")

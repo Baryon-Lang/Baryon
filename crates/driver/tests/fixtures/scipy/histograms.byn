@@ -1,0 +1,42 @@
+# `numpy.histogram` with every argument, and `trapezoid` of a matrix (roadmap 3.23.5).
+from integrate import trapezoid
+from random import default_rng
+from stats import histogram
+
+
+def shown(a: Array[f64, 1]) -> list[f64]:
+    return [float(x) for x in a]
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(3)
+    a = rng.normal(0.0, 1.0, 20000)
+    w = rng.random(20000)
+    counts, edges = histogram(a)
+    print(counts, edges)
+    counts, _ = histogram(a, bins=20, range=(-2, 2.5))
+    print(counts)
+    d, _ = histogram(a, 20, density=True)
+    print(shown(d))
+    d, _ = histogram(a, bins=20, range=(-1.0, 1.0), density=True)
+    print(shown(d))
+    e = Array([-3.0, -1.0, 0.0, 0.0, 0.5, 4.0])
+    counts, back = histogram(a, bins=e)
+    print(counts, back)
+    d, _ = histogram(a, e, density=True)
+    print(shown(d))
+    d, _ = histogram(a, 7, weights=w)
+    print(shown(d))
+    d, _ = histogram(a, 7, weights=w, density=True, range=(-1.0, 3.0))
+    print(shown(d))
+    d, _ = histogram(a, e, weights=w)
+    print(shown(d))
+    counts, edges = histogram(Array([1.0, 1.0]), 3)
+    print(counts, edges)
+    ends = Array([-1.0, 0.0, 0.5, 2.0, 2.5, 7.0])
+    inside, _ = histogram(ends, bins=Array([-1.0, 0.0, 0.5, 2.0]))
+    print(inside, histogram(ends, bins=2, range=(0.0, 2.0))[0])
+    m = a[:12].copy().reshape((3, 4))
+    print(shown(trapezoid(m, axis=0)))
+    print(shown(trapezoid(m, Array([0.0, 0.3, 1.0]), axis=0)))
+    print(shown(trapezoid(m)), shown(trapezoid(m, dx=0.1, axis=1)))

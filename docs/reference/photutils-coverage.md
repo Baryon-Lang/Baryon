@@ -20,6 +20,28 @@ Baryon and in what order the rows are built. [Photutils' user
 guide, in Baryon](photutils-user-guide.md) goes through its examples page by page. What `print`
 writes for each class is Photutils' text too ([how the classes print](photutils-printing.md)).
 
+## Faults fixed in Photutils 3.2.0
+
+Photutils-Baryon gives the numbers of Photutils 3.1.1, but not where 3.2.0, of December 2026, says
+that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints something else:
+
+| Call | 3.1.1 | Photutils-Baryon and 3.2.0 |
+| --- | --- | --- |
+| An image with infinite pixels in `find_peaks` | An infinite pixel is a peak | It is left out, as NaN is |
+| An image constant but for masked or NaN pixels in `find_peaks` | Every pixel is a peak | None is |
+| Stars fitted together by `PSFPhotometry` whose boxes share pixels | A shared pixel counts once for each box, so the errors are too small and the fit leans to those pixels | It counts once. A group with fewer pixels than free parameters is not fitted, flag 256 |
+| A sky under each star in `make_model_image` | Where boxes overlap the skies add up | The mean of those skies |
+| An `ImagePSF` whose `origin` is not its middle, in `make_model_image` of a `PSFPhotometry` and of `photutils.datasets` | One side of the star is cut off | The whole star; 3.2.0 has the second as `photutils.simulation.make_image` |
+| The `gini` of a `SourceCatalog` with a `detection_catalog` | The detection image's | That of the catalog's own image |
+| A source wholly masked in this image alone, in `make_kron_apertures(kron_params)`, `make_circular_apertures` and `make_cutouts` with a `detection_catalog` | `None` | The detection catalog's aperture, and the cutout |
+| Isophotes, in every call of `photutils.isophote` | Errors too small, centres half a pixel off with `"nearest_neighbor"`, fits that end early, and more | [What changed, row by row](photutils-isophote.md#what-changed-from-photutils-311) |
+| A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
+
+What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
+whose brightest pixel is at the edge of its box has its ordinary centroid as `centroid_quad`,
+where 3.1.1 and Baryon give that pixel and `centroid_quad_fallback` is true, and a background box
+filled from its neighbours takes in all that tie for the last place.
+
 
 ## `photutils`
 
@@ -168,7 +190,7 @@ writes for each class is Photutils' text too ([how the classes print](photutils-
 | `BILINEAR` | Mapped | [`BILINEAR`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `Ellipse` | Mapped | [`Ellipse` and `fit_image`](photutils-isophote.md#ellipse-and-fit_image); a mask is its own argument; the geometry is copied |
 | `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
-| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; `find_center` raises `ValueError` where Photutils raises `MaskError` |
+| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
 | `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integrmode`](photutils-isophote.md#ellipsesample) takes the names |
 | `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |
@@ -280,7 +302,7 @@ writes for each class is Photutils' text too ([how the classes print](photutils-
 | `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
-| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of |
+| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of: the error for `xcentroid` or `npixels` says to write `x_centroid` or `n_pixels` |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |

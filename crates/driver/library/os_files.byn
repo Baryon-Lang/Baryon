@@ -1,0 +1,93 @@
+"""Internal file of `os` (roadmap 1.7.132): `walk`, and `replace` and `unlink`, which are other names
+for functions built into the compiler. A program cannot import this file; `os` exports what is in it.
+"""
+
+import os
+from os import ErrorKind
+from os.path import isdir, join
+from pathlib import Path
+
+
+def replace(src: str, dst: str) -> Raises[None, OSError]:
+    """Another name for `os.rename`, which in Python says that a file called `dst` is replaced."""
+    os.rename(src, dst)
+
+
+def replace(src: Path, dst: Path) -> Raises[None, OSError]:
+    """Another name for `os.rename`."""
+    os.rename(src, dst)
+
+
+def unlink(path: str) -> Raises[None, OSError]:
+    """Another name for `os.remove`."""
+    os.remove(path)
+
+
+def unlink(path: Path) -> Raises[None, OSError]:
+    """Another name for `os.remove`."""
+    os.remove(path)
+
+
+def walk(
+    top: str, topdown: bool = True
+) -> Raises[list[tuple[str, list[str], list[str]]], OSError]:
+    """Every folder from `top` down, each as its path, the names of the folders in it and the names
+    of its files: `for folder, folders, files in os.walk("data"):`.
+
+    Names and folders come in alphabetical order, where Python gives the order of the file system.
+    A folder comes before those in it, or after them with `topdown=False`. A link to a folder is
+    among the folders and is not followed. A folder that cannot be read counts as empty, and a
+    `top` that is no folder gives an empty list. The whole tree is read before the loop starts, so
+    the loop does not see what it makes or removes. An `OSError` of the kind `INVALID_DATA` says
+    when a name is not UTF-8.
+    """
+    found: list[tuple[str, list[str], list[str]]] = []
+    if isdir(top):
+        _below(top, topdown, found)
+    return found
+
+
+def walk(
+    top: Path, topdown: bool = True
+) -> Raises[list[tuple[str, list[str], list[str]]], OSError]:
+    """Every folder from `top` down, with the names of what is in it."""
+    return walk(str(top), topdown)
+
+
+def _below(
+    folder: str, topdown: bool, found: InOut[list[tuple[str, list[str], list[str]]]]
+) -> Raises[None, OSError]:
+    """Adds to `found` what `folder` holds, and what the folders in it hold."""
+    folders: list[str] = []
+    files: list[str] = []
+    links: list[str] = []  # those of the folders that are links to one
+    for entry in _entries(folder):
+        if entry.endswith("//"):
+            folders.append(entry[:-2].copy())
+            links.append(entry[:-2].copy())
+        elif entry.endswith("/"):
+            folders.append(entry[:-1].copy())
+        else:
+            files.append(entry.copy())
+    folders.sort()
+    files.sort()
+    inside = [join(folder, name) for name in folders if name not in links]
+    if topdown:
+        found.append((folder.copy(), folders, files))
+        for path in inside:
+            _below(path, topdown, found)
+    else:
+        for path in inside:
+            _below(path, topdown, found)
+        found.append((folder.copy(), folders, files))
+
+
+def _entries(folder: str) -> Raises[list[str], OSError]:
+    """The names in `folder`, `/` after that of a folder and `//` after that of a link to
+    one; none when it cannot be read."""
+    try:
+        return os._entries(folder)
+    except OSError as error:
+        if error.kind == ErrorKind.INVALID_DATA:
+            raise
+        return []

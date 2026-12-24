@@ -290,3 +290,37 @@ fn values_that_hold_a_long_fixed_array_print() {
         expected
     );
 }
+
+/// `copy()` of a `Fixed` array gives an array of its own, from a variable, a field, an element of
+/// a list or an array, and a value just computed, whether it is kept in registers or in memory.
+#[test]
+fn copies_of_a_fixed_array_are_its_own() {
+    let program = "\
+class Body(Struct):
+    at: Fixed[f64, (NN,)]
+
+
+def main():
+    a = Fixed[f64, (NN,)].zeros()
+    b = a.copy()
+    b[1] = 3.0
+    body = Body(b.copy())
+    c = body.at.copy()
+    c[1] = 4.0
+    rows = [a, b]
+    d = rows[1].copy()
+    d[1] = 5.0
+    grid = Array.zeros(2, Fixed[f64, (NN,)])
+    e = grid[1].copy()
+    e[1] = 6.0
+    print(a[1], b[1], body.at[1], c[1], rows[1][1], d[1], grid[1][1], e[1], (a + b).copy()[1])
+";
+    for (length, release) in [("3", false), ("3", true), ("300", false), ("300", true)] {
+        let name = format!("copied_fixed_{length}_{release}");
+        let output = printed(&name, &program.replace("NN", length), release).unwrap();
+        assert_eq!(
+            output, "0.0 3.0 3.0 4.0 3.0 5.0 0.0 6.0 3.0\n",
+            "{length} numbers, release: {release}"
+        );
+    }
+}

@@ -5283,7 +5283,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     )
     text_refused(
         "2020-01-01", "abc", "utc", 3,
-        "Format 'abc' is not one of the allowed formats ['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'unix', 'unix_tai', 'yday']",
+        "Format 'abc' is not one of the allowed formats ['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'galexsec', 'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'stardate', 'unix', 'unix_tai', 'yday']",
     )
     text_refused(
         "2020-01-01", None, "utc", 12, "precision attribute must be an int between 0 and 9",

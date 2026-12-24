@@ -35,6 +35,12 @@ pub enum ArrayFile {
     /// or rank than the destination's, Fortran order or big-endian bytes. Its elements are read
     /// straight into the array, as `FromFile` reads them.
     Load,
+    /// `Array.load(path)[name]`, an array of a `.npz` archive: three arguments, the path and the
+    /// array's name, each a `str`, and the member's bytes, a whole `.npy` file, an `Array[u8, 1]`
+    /// passed `Borrow`, which the standard library takes out of the archive. The destination is
+    /// as [`Self::Load`]'s, and the call fails as it does, naming the archive and the array. It
+    /// costs one copy of the elements out of the bytes.
+    LoadMember,
     /// `Array.save(path, a)`: two arguments, the path, a `str`, and the array, passed `Borrow`;
     /// the destination has type `None`. The call makes the file, or empties the one there, and
     /// writes a `.npy` file in `NumPy`'s format version 1.0: the header that names the element
@@ -106,11 +112,11 @@ pub enum ArrayFile {
     /// The deflated chunks a read of a NetCDF-4 variable needs inflated: the path and the
     /// variable's name, each a `str`, then four `int`s for each item of the subscript, as
     /// [`Self::NetcdfRead`] takes them. The destination is a new `list[str]`, one line for each
-    /// deflated chunk that holds a value picked, its address and its size in bytes separated by
-    /// a tab, as [`Self::Hdf5Chunks`] lists them; it is empty for a classic file, whose
-    /// variables are never compressed. The standard library's `zlib` inflates them (decision
-    /// 0049). The call fails as [`Self::NetcdfRead`] does. It reads the file's header and, for
-    /// a NetCDF-4 file, the variable's chunk index.
+    /// deflated chunk that holds a value picked, its address, its size in bytes and the most bytes
+    /// it may inflate to, separated by tabs, as [`Self::Hdf5Chunks`] lists them; it is empty for a
+    /// classic file, whose variables are never compressed. The standard library's `zlib` inflates
+    /// them (decision 0049). The call fails as [`Self::NetcdfRead`] does. It reads the file's
+    /// header and, for a NetCDF-4 file, the variable's chunk index.
     NetcdfChunks,
     /// One change to a `NetCDF` classic file opened for writing, which the `netCDF4` module's
     /// `Dataset(path, "w")`, `createDimension`, `createVariable` and `setncattr` make: two
@@ -146,12 +152,12 @@ pub enum ArrayFile {
     /// tabs. The call fails with the kind `INVALID_DATA` when the file is not HDF5 or is
     /// damaged, or uses a feature not read yet. It reads the file's structure only.
     Hdf5Open,
-    /// The deflated chunks a read of an HDF5 dataset needs inflated: the path and the
-    /// dataset's path in the file, each a `str`, then four `int`s for each item of the
-    /// subscript, as [`Self::Hdf5Read`] takes them. The destination is a new `list[str]`, one
-    /// line for each deflated chunk that holds a value picked: its address and its size in
-    /// bytes, separated by a tab, in the order [`Self::Hdf5Read`] takes them inflated. The
-    /// standard library's `zlib` inflates them (decision 0049), so Baryon has one deflate
+    /// The deflated chunks a read of an HDF5 dataset needs inflated: the path and the dataset's
+    /// path in the file, each a `str`, then four `int`s for each item of the subscript, as
+    /// [`Self::Hdf5Read`] takes them. The destination is a new `list[str]`, one line for each
+    /// deflated chunk that holds a value picked: its address, its size in bytes and the most bytes
+    /// it may inflate to, separated by tabs, in the order [`Self::Hdf5Read`] takes them inflated.
+    /// The standard library's `zlib` inflates them (decision 0049), so Baryon has one deflate
     /// decoder. The call fails as [`Self::Hdf5Read`] does. It reads the dataset's chunk index.
     Hdf5Chunks,
     /// `f[name][items]` of the `h5by` module: the path and the dataset's path in the file, each
@@ -199,6 +205,7 @@ impl ArrayFile {
     /// assert_eq!(mir::ArrayFile::FromFile.name(), "Array.fromfile");
     /// assert_eq!(mir::ArrayFile::ToFile.name(), "Array.tofile");
     /// assert_eq!(mir::ArrayFile::Load.name(), "Array.load");
+    /// assert_eq!(mir::ArrayFile::LoadMember.name(), "Array.load[...]");
     /// assert_eq!(mir::ArrayFile::Save.name(), "Array.save");
     /// assert_eq!(mir::ArrayFile::FitsHeader.name(), "fits.getheader");
     /// assert_eq!(mir::ArrayFile::FitsData.name(), "fits.getdata");
@@ -221,6 +228,7 @@ impl ArrayFile {
             Self::FromFile => "Array.fromfile",
             Self::ToFile => "Array.tofile",
             Self::Load => "Array.load",
+            Self::LoadMember => "Array.load[...]",
             Self::Save => "Array.save",
             Self::FitsHeader => "fits.getheader",
             Self::FitsData => "fits.getdata",

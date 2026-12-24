@@ -33,9 +33,9 @@ def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
             for field in fields[1:]:
                 v.append(float(field))
             body = fields[0].copy()
-            dut1 = table.ut1_utc(v[0], v[1])
-            xp, yp = table.pm_xy(v[0], v[1])
-            when = instant(v[0], v[1], dut1, xp, yp)
+            dut1 = table.ut1_utc(v[0], v[1]).value
+            x, y = table.pm_xy(v[0], v[1])
+            when = instant(v[0], v[1], dut1, x.value, y.value)
             lon, lat, distance = get_body(body, when, place, v[0], v[1], dut1)
             wrong += differs(f"{body} ra", lon * RAD_TO_DEG, v[2])
             wrong += differs(f"{body} dec", lat * RAD_TO_DEG, v[3])

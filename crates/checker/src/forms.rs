@@ -234,7 +234,7 @@ impl<'db> Lowerer<'db> {
             && let [value, errors] = self.arguments(annotation)[..]
             && let Some(inner) = self.wrapped_in(value, "Borrow")
         {
-            return (self.raises(inner, errors), true);
+            return (self.raises(inner, &[errors]), true);
         }
         (self.lower(annotation), false)
     }
@@ -254,11 +254,34 @@ impl<'db> Lowerer<'db> {
         }
     }
 
+    /// Reports `Raises[value, A, B]` at `node`, whose `errors` are written one after another as
+    /// Python's own generic types take their arguments. The type is then read as if they were
+    /// joined, so nothing else is reported for it.
+    pub(crate) fn separate_errors(&mut self, node: NodeId, value: NodeId, errors: &[NodeId]) {
+        let written: Vec<&str> = errors
+            .iter()
+            .map(|&error| self.tree.text(error, self.text))
+            .collect();
+        let hint = format!(
+            "join them with `|`: `Raises[{}, {}]`",
+            self.tree.text(value, self.text),
+            written.join(" | ")
+        );
+        self.error(
+            node,
+            "`Raises` takes its error types as one union",
+            "separated by commas",
+            Some(&hint),
+        );
+    }
+
     /// `Raises[value, errors]`, where the errors are one error type or several joined by `|`.
-    pub(crate) fn raises(&mut self, value: NodeId, errors: NodeId) -> Type<'db> {
+    pub(crate) fn raises(&mut self, value: NodeId, errors: &[NodeId]) -> Type<'db> {
         let value = self.lower(value);
         let mut nodes = Vec::new();
-        self.union_members(errors, &mut nodes);
+        for &error in errors {
+            self.union_members(error, &mut nodes);
+        }
         let mut lowered = Vec::new();
         for node in nodes {
             let error = self.lower(node);
@@ -288,13 +311,15 @@ impl<'db> Lowerer<'db> {
                 distinct.push(error);
             }
         }
-        if distinct.len() > 256 {
+        if distinct.len() > 256
+            && let Some(&first) = errors.first()
+        {
             let message = format!(
                 "a function raises at most 256 error types, and this one raises {}",
                 distinct.len()
             );
             self.error(
-                errors,
+                first,
                 &message,
                 "too many error types",
                 Some("join related errors into one error type with a field that tells them apart"),

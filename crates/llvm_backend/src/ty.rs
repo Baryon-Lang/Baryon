@@ -75,7 +75,15 @@ impl<'db> Types<'_, 'db> {
     /// The type of item or field `position` of the tuple or struct type `ty`, or of part
     /// `position` of a complex number: 0 the real part, 1 the imaginary part.
     pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
-        let items = match ty.kind(self.db) {
+        self.fields(ty)
+            .get(position as usize)
+            .copied()
+            .ok_or_else(|| self.unsupported(ty))
+    }
+
+    /// The types of all that [`field`](Self::field) finds in `ty`; none for any other type.
+    pub(crate) fn fields(&self, ty: Type<'db>) -> Vec<Type<'db>> {
+        match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(complex)) => {
                 let part = Type::new(
                     self.db,
@@ -92,11 +100,7 @@ impl<'db> Types<'_, 'db> {
                 Declared::Enum { .. } => Vec::new(),
             },
             _ => Vec::new(),
-        };
-        items
-            .get(position as usize)
-            .copied()
-            .ok_or_else(|| self.unsupported(ty))
+        }
     }
 
     /// The LLVM type of a value of `ty` where one is stored: a `None` is the empty structure.

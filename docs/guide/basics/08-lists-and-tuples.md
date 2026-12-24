@@ -278,9 +278,10 @@ Denali
 Aconcagua
 ```
 
-`name, height = peak` takes the tuple apart. A tuple cannot grow, and it is the natural shape for a
-function that returns two answers, as in chapter 7. When a group has more than two or three parts,
-or you find yourself wondering what the second part was, give the parts names. Chapter 10 shows how.
+`name, height = peak` takes the tuple apart. A tuple cannot grow or change, and it is the natural
+shape for a function that returns two answers, as in chapter 7. When a group has more than two or
+three parts, or you find yourself wondering what the second part was, give the parts names. Chapter
+10 shows how.
 
 ## A list has one name
 
@@ -308,7 +309,7 @@ error: `monday` was moved
   |
 3 |     tuesday = monday
   |               ------ `monday` moved here
-  = note: to keep both, move a copy: `monday.copy()`
+  = note: a value has one owner, so once it is moved `monday` no longer holds it; to keep both, move a copy: `tuesday = monday.copy()`
 
 checked 1 file(s): 1 error(s)
 ```

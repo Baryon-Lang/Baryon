@@ -1,0 +1,95 @@
+"""Files whose packed parts hold far more than their headers say: a stream of zeros is planted over
+the first packed part of a good file."""
+
+import fits
+import h5by
+import zlib
+from images.stacking import stack
+from netCDF4 import Dataset
+
+
+class Row(Struct):
+    """The first column of the Parquet files."""
+
+    f: f64 | None
+
+
+def planted(path: str, magic: Array[u8, 1], stream: Array[u8, 1]) -> Raises[None, OSError]:
+    """Writes `stream` over the first place in `path` that starts with `magic`, into the file
+    `damaged`."""
+    data = Array.fromfile(path, u8)
+    at = 0
+    while not (data[at : at + len(magic)] == magic).all():
+        at += 1
+    data[at : at + len(stream)] = stream
+    data.tofile("damaged")
+
+
+def letters(text: str) -> Array[u8, 1]:
+    """The bytes of `text`, which is ASCII."""
+    codes = Array.zeros(len(text), u8)
+    for place in range(len(text)):
+        codes[place] = u8(ord(text[place]))
+    return codes
+
+
+def table(path: str, magic: Array[u8, 1], stream: Array[u8, 1]) -> Raises[None, OSError]:
+    """Reads the Parquet file `path` with `stream` planted in it."""
+    planted(path, magic, stream)
+    try:
+        frame: DataFrame[Row] = DataFrame.read_parquet("damaged")
+        print(len(frame))
+    except OSError as error:
+        print("Parquet:", error)
+    except ValueError as error:
+        print("Parquet:", error)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    zeros = Array.zeros(4_000_000, u8)
+    values = (Array.arange(64.0) ** 1.5).reshape((8, 8))
+    with h5by.File("good.h5", "w") as file:
+        file.create_dataset("values", data=values, compression="gzip")
+    planted("good.h5", Array([120, 94]).astype(u8), zlib.compress(zeros)[:60].copy())
+    try:
+        with h5by.File("damaged") as file:
+            read: Array[f64, 2] = file["values"][...]
+            print("HDF5:", read.shape, read.sum())
+    except OSError as error:
+        print("HDF5:", error)
+    planted("deflated.nc", Array([120]).astype(u8), zlib.compress(zeros)[:30].copy())
+    try:
+        with Dataset("damaged") as data:
+            warm: Array[f64, 3] = data.variables["temp"][:]
+            print("NetCDF:", warm.shape, warm.sum())
+    except OSError as error:
+        print("NetCDF:", error)
+    gzip = Array([31, 139, 8]).astype(u8)
+    member = zlib.compress(zeros, wbits=31)[:60].copy()
+    image = (values * 1000.0).astype(i32)
+    fits.CompImageHDU(image, compression_type="GZIP_1", tile_shape=(8, 8)).writeto("good.fits")
+    planted("good.fits", gzip, member)
+    try:
+        pixels: Array[i32, 2] = fits.getdata("damaged", 1)
+        print(pixels.shape)
+    except OSError as error:
+        print("FITS:", error)
+    except ValueError as error:
+        print("FITS:", error)
+    # A compressed image that says it is no pixels wide, stacked from its file.
+    card = "ZNAXIS1 =                    0"
+    planted("good.fits", letters(card[:9].copy()), letters(card))
+    try:
+        print("stack:", stack(["damaged", "damaged"]).image.shape)
+    except OSError as error:
+        print("stack:", error)
+    except ValueError as error:
+        print("stack:", error)
+    table("types_gzip.parquet", gzip, member)
+    # A frame with no size of its own, and blocks of 4 bytes that each hold 128 KiB of zeros.
+    frame = Array.zeros(62, u8)
+    frame[:6] = Array([40, 181, 47, 253, 0, 88]).astype(u8)
+    for block in range(14):
+        frame[6 + 4 * block] = 2
+        frame[8 + 4 * block] = 16
+    table("types_zstd.parquet", frame[:4].copy(), frame)

@@ -26,7 +26,6 @@ use crate::files::netcdf::{Item, SubscriptFailure};
 use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
-use crate::panic::panic;
 
 /// `h5py.File(path)`: writes to `out` a new `list[str]` of the lines that describe the HDF5
 /// file whose path is the `length` bytes at `path`: `P`, a tab and the path, which the library
@@ -121,11 +120,8 @@ pub unsafe extern "C" fn baryon_rt_hdf5_chunks(
             hdf5::deflated_chunks(path, &file, (name, dataset, &items))
         });
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |chunks: Vec<(u64, u64)>| unsafe {
-        let lines: Vec<String> = chunks
-            .iter()
-            .map(|(address, size)| format!("{address}\t{size}"))
-            .collect();
+    let write = |chunks: Vec<hdf5::Deflated>| unsafe {
+        let lines: Vec<String> = chunks.iter().map(hdf5::Deflated::line).collect();
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
         write_list(&lines, out);
     };
@@ -157,7 +153,7 @@ pub unsafe extern "C" fn baryon_rt_hdf5_chunks(
 /// # Panics
 ///
 /// Ends the program with a panic for an element number that is not a number type, which the
-/// checker never passes, or when the dataset does not fit in memory.
+/// checker never passes.
 ///
 /// # Safety
 ///
@@ -371,11 +367,16 @@ fn read(
         count.saturating_mul(i64::try_from(length).unwrap_or(i64::MAX))
     });
     let size = pixel.size();
-    let (pointer, layout) = match memory::array_layout(count, size, size)
+    // A small damaged file can claim values no machine holds, so this is the file's error to
+    // catch, as h5py's `MemoryError` is, and not the end of the program.
+    let Ok((pointer, layout)) = memory::array_layout(count, size, size)
         .and_then(|layout| Ok((memory::allocate_zeroed(layout)?, layout)))
-    {
-        Ok(memory) => memory,
-        Err(failure) => panic(failure, None),
+    else {
+        return Err(SubscriptFailure::Os(OsFailure::new(
+            ErrorKind::InvalidData,
+            format!("the values picked of the HDF5 dataset {name} do not fit in memory"),
+            path,
+        )));
     };
     // SAFETY: the allocation holds `layout.size()` zeroed bytes that nothing else refers to; an
     // empty one is an aligned pointer that is never read through.

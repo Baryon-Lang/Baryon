@@ -1,0 +1,101 @@
+"""Searches of a whole box (roadmap 3.20.14), with seeds. `record.py` records SciPy's lines, with
+bounds, options and names turned into its form."""
+
+from math import cos, pi, sin, sqrt
+from optimize import basinhopping, brute, differential_evolution, dual_annealing, rosen
+
+
+def eggholder(x: Array[f64, 1]) -> f64:
+    """The guide's function, with a valley at every few steps."""
+    high = x[1] + 47.0
+    return -high * sin(sqrt(abs(x[0] / 2.0 + high))) - x[0] * sin(sqrt(abs(x[0] - high)))
+
+
+def waves(x: Array[f64, 1], height: f64) -> f64:
+    """Rastrigin's function, least at 0."""
+    return sum([value * value - height * cos(2.0 * pi * value) + height for value in x])
+
+
+def steps(x: Array[f64, 1]) -> f64:
+    """A function of whole numbers and one that need not be."""
+    return (x[0] - 2.2) ** 2 + (x[1] + 3.6) ** 2 + abs(x[2] - 0.3) + 0.1 * x[0] * x[1]
+
+
+def ripples(x: Array[f64, 1]) -> f64:
+    """The function of basinhopping's own page."""
+    return cos(14.5 * x[0] - 0.3) + (x[1] + 0.2) * x[1] + (x[0] + 0.2) * x[0]
+
+
+def show(x: Array[f64, 1], fun: f64):
+    """A point to 3 decimals and its value to 6."""
+    print(" ".join([f"{value + 1000.0:.3f}" for value in x]), f"{fun + 5000.0:.6f}")
+
+
+def evolve() -> Raises[None, ValueError]:
+    """Every strategy, and the options."""
+    box = (Array([-512.0, -512.0]), Array([512.0, 512.0]))
+    for seed in range(4):
+        found = differential_evolution(eggholder, box, rng=seed)
+        show(found.x, found.fun)
+        print(found.nit, found.nfev, found.success, found.message)
+    small = (Array([-5.0, -4.0, -3.0]), Array([4.0, 5.0, 6.0]))
+    for name in ["best1", "rand1", "randtobest1", "currenttobest1", "best2", "rand2"]:
+        for kind in ["bin", "exp"]:
+            found = differential_evolution(
+                waves, small, args=(10.0,), strategy=name + kind, maxiter=30, rng=5, polish=False
+            )
+            show(found.x, found.fun)
+            show(found.population_energies[1:4], found.population[2, 1])
+            print(found.nit, found.nfev, found.success, found.message)
+    found = differential_evolution(
+        steps, small, integrality=Array([1, 1, 0]), rng=2, init="random", x0=Array([1.0, 1.0, 1.0])
+    )
+    show(found.x, found.fun)
+    print(found.nit, found.nfev, found.success)
+    found = differential_evolution(
+        rosen, small, popsize=6, tol=1e-6, atol=1e-9, mutation=(0.3, 0.9), recombination=0.9,
+        rng=8, maxiter=40,
+    )
+    show(found.x, found.fun)
+    print(found.nit, found.nfev, found.success, found.message)
+
+
+def anneal() -> Raises[None, ValueError]:
+    """With and without the searches near by, and stopped early."""
+    box = (Array([-512.0, -512.0]), Array([512.0, 512.0]))
+    for seed in range(3):
+        found = dual_annealing(eggholder, box, rng=seed)
+        show(found.x, found.fun)
+        print(found.nit, found.nfev, found.success)
+    small = (Array([-5.0, -4.0, -3.0]), Array([4.0, 5.0, 6.0]))
+    found = dual_annealing(waves, small, (10.0,), maxiter=200, rng=4)
+    show(found.x, found.fun)
+    print(found.nit, found.nfev, found.njev, found.success)
+    found = dual_annealing(rosen, small, no_local_search=True, visit=2.4, accept=-3.0, rng=4)
+    show(found.x, found.fun)
+    print(found.nit, found.nfev)
+    found = dual_annealing(rosen, small, maxfun=500, x0=Array([1.0, 2.0, 3.0]), rng=4)
+    show(found.x, found.fun)
+    print(found.nit, found.success)
+
+
+def hop() -> Raises[None, ValueError]:
+    """By each method, and with an early end."""
+    for name in ["BFGS", "CG", "L-BFGS-B", "Nelder-Mead"]:
+        found = basinhopping(ripples, Array([1.0, 1.0]), niter=60, method=name, rng=6)
+        show(found.x, found.fun)
+        print(found.nit, found.success)
+    found = basinhopping(
+        waves, Array([3.1, -2.2]), 200, 5.0, 1.5, args=(10.0,), niter_success=25, interval=10, rng=6
+    )
+    show(found.x, found.fun)
+    print(found.nit, found.success)
+
+
+def main() -> Raises[None, ValueError]:
+    evolve()
+    anneal()
+    hop()
+    box = (Array([-4.0, -4.0]), Array([4.0, 4.0]))
+    show(brute(ripples, box), 0.0)
+    show(brute(ripples, box, Ns=11, finish=False), 0.0)

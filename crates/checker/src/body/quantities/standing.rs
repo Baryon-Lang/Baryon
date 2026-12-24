@@ -7,8 +7,11 @@
 //! node of `x.to`, which has no meaning of its own, and the conversion reads it there, so lowering
 //! builds what it builds for the longer spelling.
 //!
-//! The rule is for the standard library's classes that have the property and no method of the
-//! name; a program's own class is not touched.
+//! `sin(sep)`, `cos` and `tan` of such an angle, which `NumPy` computes from its radians, call the
+//! class's own `_sin`, `_cos` and `_tan`, recorded as the call of the `math` function.
+//!
+//! The first rule is for the standard library's classes that have the property and no method of the
+//! name; a program's own class is not touched, by either.
 
 use super::super::Body;
 use super::super::operator_methods::Operand;
@@ -16,12 +19,45 @@ use crate::embed::{self, Lookup, Own};
 use crate::properties::is_property;
 use database::LIBRARY_ROOT;
 use syntax::NodeId;
-use types::{Key, TypeKind};
+use types::{Key, Nominal, Type, TypeKind};
 
 /// The property that gives the quantity a class stands for.
 const PROPERTY: &str = "quantity";
 
+/// The functions of `math` an angle's class has a method for, and the method.
+const SINES: [(&str, &str); 3] = [("sin", "_sin"), ("cos", "_cos"), ("tan", "_tan")];
+
 impl<'db> Body<'db> {
+    /// The type of the call `node` of `math.<member>` when it is `sin(value)`, `cos(value)` or
+    /// `tan(value)` of a library class with the method for it, such as an `Angle` or a
+    /// `Longitude`, after recording the call of the method; `None` for any other call.
+    pub(in super::super) fn sine_of_angle(
+        &mut self,
+        (node, member): (NodeId, &str),
+        value: Operand<'db>,
+    ) -> Option<Type<'db>> {
+        let (_, name) = SINES
+            .into_iter()
+            .find(|&(function, _)| function == member)?;
+        let TypeKind::Struct(nominal) = value.1.kind(self.db) else {
+            return None;
+        };
+        if !self.is_library_class(nominal) {
+            return None;
+        }
+        let method = self.operator_methods(value.1, name).into_iter().next()?;
+        Some(self.operator_call(node, name, method, &[value]))
+    }
+
+    /// Whether `nominal` is a class of the standard library, not of the program.
+    fn is_library_class(&self, nominal: &Nominal<'db>) -> bool {
+        nominal
+            .file
+            .source(self.db)
+            .name()
+            .starts_with(LIBRARY_ROOT)
+    }
+
     /// The operand of the conversion `name` called through `function`, the node of `value.name`:
     /// the quantity `value` stands for, read there, when it is a library class with the
     /// property; `value` itself otherwise.
@@ -37,13 +73,8 @@ impl<'db> Body<'db> {
         let TypeKind::Struct(nominal) = value.1.kind(self.db) else {
             return value;
         };
-        let in_library = nominal
-            .file
-            .source(self.db)
-            .name()
-            .starts_with(LIBRARY_ROOT);
         let package = self.lowerer.package;
-        if !in_library
+        if !self.is_library_class(nominal)
             || !matches!(
                 embed::lookup(self.db, package, nominal, name),
                 Lookup::Missing

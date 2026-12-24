@@ -11,7 +11,7 @@ where AstroPy draws from NumPy's global generator: the samples are as random, no
 
 from math import floor, sqrt
 from random import Philox
-from special_error import erfinv
+from special_ndtri import erfinv
 from time import time
 
 

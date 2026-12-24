@@ -86,6 +86,45 @@ fn cut_comments_and_long_keywords_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Prints the keywords and the values of the cards of `early.fits`.
+const EARLY_KEYWORDS: &str = r#"import fits
+
+
+def main() -> Raises[None, OSError]:
+    header = fits.getheader("early.fits")
+    for card in header.cards:
+        print(f"[{card.keyword}]")
+"#;
+
+/// A keyword that starts after column 1, so that `= ` comes sooner than column 9, reads as in
+/// `AstroPy` 8.0.3, whose `=` may stay in the keyword; the program stopped at it (issue #2980).
+#[test]
+fn a_keyword_after_spaces_reads_as_in_astropy() -> io::Result<()> {
+    let cards = [
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+        "NAXIS   =                    0",
+        "  A=                    5",
+        " = 5",
+        "       = 5",
+        "   = 5",
+        "  AB  = 7",
+        "END",
+    ];
+    let header = cards.map(|card| format!("{card:<80}")).concat();
+    let directory = package("fits-early-keywords", &[("main.byn", EARLY_KEYWORDS)])?;
+    fs::write(directory.join("early.fits"), format!("{header:<2880}"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "[SIMPLE]\n[BITPIX]\n[NAXIS]\n[A=]\n[=]\n[=]\n[= 5]\n[AB  =]\n"
+    );
+    Ok(())
+}
+
 /// The program of `a_value_no_card_can_hold_panics`: each case, named by the first argument,
 /// writes one value, keyword or comment that no FITS card can hold.
 const BAD_VALUES: &str = r#"import sys

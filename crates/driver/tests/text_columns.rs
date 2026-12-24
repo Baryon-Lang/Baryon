@@ -75,7 +75,7 @@ error: `trades` is borrowed from the caller, so it cannot be moved
    |
 20 |     m = trades.drop(columns=["symbol"])
    |         ^^^^^^ moved here
-   = note: move a copy instead: `trades.copy()`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `m = trades.copy().drop(columns=["symbol"])`, or take it over with `trades: Owned[DataFrame[Trade]]`
 
 error: a column is an array of rank 1, a list or one value for every row, found `tuple[i64, i64]`
   --> main.byn:23:27

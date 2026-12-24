@@ -59,7 +59,7 @@ def main():
     try:
         print(1)
     except FileNotFoundError:
-        print(repr(2))
+        print(format(2))
 ";
     let expected = r#"
 error: undefined name `FileNotFoundError`
@@ -69,12 +69,12 @@ error: undefined name `FileNotFoundError`
   |            ^^^^^^^^^^^^^^^^^ not defined in this scope
   = note: catch `OSError` and look at its kind: `except OSError as error:`, then `if error.kind == ErrorKind.FILE_NOT_FOUND:`, after `from os import ErrorKind`
 
-error: undefined name `repr`
+error: undefined name `format`
  --> main.byn:5:15
   |
-5 |         print(repr(2))
-  |               ^^^^ not defined in this scope
-  = note: write it in an f-string: `f"{value!r}"`"#;
+5 |         print(format(2))
+  |               ^^^^^^ not defined in this scope
+  = note: write it in an f-string: `f"{value:.2f}"`"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
 
@@ -121,7 +121,7 @@ error: `random.random` is not in Baryon yet
   |
 6 |     print(random.random())
   |           ^^^^^^^^^^^^^^^ not built
-  = note: every random number comes from a generator you make with its seed: `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is the next number from 0 up to 1
+  = note: every random number comes from a generator you make with its seed: `rng = random.Random(42)`, then `rng.random(...)` gives Python's numbers for that seed
 
 error: `byplot.xlabel` is not in Baryon yet
  --> main.byn:7:5
@@ -211,7 +211,7 @@ error: `images.ImageDraw` is not a value in Baryon
   |
 7 |     draw = ImageDraw.Draw(image)
   |            ^^^^^^^^^ not a constant
-  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves
+  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle`, `ellipse` and `text`; `images.paths` has polygons and curves
 
 error: `Image` has no field or method `show`
  --> main.byn:8:5

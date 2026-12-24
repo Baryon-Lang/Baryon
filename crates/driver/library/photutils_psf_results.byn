@@ -136,8 +136,7 @@ class FitRecord(Struct):
         levels: Array[f64, 1] = Array.zeros(len(self.rows))
         if sky:
             for k in range(len(self.rows)):
-                if isfinite(self.rows[k].local_bkg):
-                    levels[k] = self.rows[k].local_bkg
+                levels[k] = self.rows[k].local_bkg
         return drawn(model, shape, self.values, levels, psf_shape, parameter_places(model))
 
 

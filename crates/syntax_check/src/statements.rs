@@ -123,8 +123,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Checks a `try` statement: every `except` names its types, there is no `except*` or
-    /// `else`, and nothing jumps out of `finally`.
+    /// Checks a `try` statement: every `except` names its types, there is no `except*`, and
+    /// nothing jumps out of `finally`.
     fn try_statement(&mut self, id: NodeId) {
         let handlers: Vec<NodeId> = self.tree.children_with(id, Role::Handler).collect();
         if self.tree.node(id).flags().contains(Flags::STAR) {
@@ -156,15 +156,6 @@ impl Checker<'_> {
                     ],
                 );
             }
-        }
-        if let Some(clause) = self.tree.child(id, Role::Else) {
-            let span = self.clause_keyword("else", id, clause);
-            self.error(
-                "`try` with `else` is not supported",
-                span,
-                "",
-                &["move this code to the end of the `try` body"],
-            );
         }
         let block: Vec<NodeId> = self.tree.children_with(id, Role::Finally).collect();
         for statement in block {
@@ -250,12 +241,13 @@ impl Checker<'_> {
             return;
         }
         self.error(
-            "`del` is supported only on a dict entry",
+            "`del` removes only an entry of a dict or elements of a list",
             self.tree.span(id),
             "",
             &[
                 "a value is destroyed when its owner goes out of scope, so nothing else needs `del`",
-                "remove one dict entry with `del d[k]`",
+                "remove one dict entry with `del d[k]`, and list elements with `del xs[i]` or \
+                 `del xs[i:j]`",
             ],
         );
     }

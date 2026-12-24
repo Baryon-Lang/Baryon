@@ -65,6 +65,8 @@ fn naming(name: &str) -> Option<Naming> {
         | "LSRK"
         | "LSRD"
         | "PrecessedGeocentric"
+        | "GalacticLSR"
+        | "HeliocentricEclipticIAU76"
         | "HeliocentricMeanEcliptic"
         | "HeliocentricTrueEcliptic"
         | "GeocentricMeanEcliptic"

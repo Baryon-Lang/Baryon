@@ -1,0 +1,28 @@
+"""The `spatial.distance` module: how far apart points are, by many measures, with
+`scipy.spatial.distance`'s names (roadmap 3.22.9).
+
+`cdist` measures every row of one array against every row of another, `pdist` every pair of rows of
+one, and `squareform` turns the list `pdist` gives into a table and back. Each measure is a function
+of two points too, such as `euclidean(u, v)`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from spatial_measures import braycurtis as braycurtis
+from spatial_measures import canberra as canberra
+from spatial_measures import chebyshev as chebyshev
+from spatial_measures import cityblock as cityblock
+from spatial_measures import correlation as correlation
+from spatial_measures import cosine as cosine
+from spatial_measures import euclidean as euclidean
+from spatial_measures import hamming as hamming
+from spatial_measures import jensenshannon as jensenshannon
+from spatial_measures import mahalanobis as mahalanobis
+from spatial_measures import minkowski as minkowski
+from spatial_measures import seuclidean as seuclidean
+from spatial_measures import sqeuclidean as sqeuclidean
+from spatial_tables import cdist as cdist
+from spatial_tables import directed_hausdorff as directed_hausdorff
+from spatial_tables import pdist as pdist
+from spatial_tables import squareform as squareform

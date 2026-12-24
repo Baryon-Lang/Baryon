@@ -16,6 +16,15 @@ use crate::builder::Builder;
 use mir::{Argument, ArrayFile, Builtin, Constant, Operand, Place};
 use syntax::NodeId;
 
+/// Whether the built-in `name` reads or writes `NumPy`'s `.npy` files or archives of them, as
+/// [`Builder::array_npy`] lowers.
+pub(crate) fn is_npy_call(name: &str) -> bool {
+    matches!(
+        name,
+        "Array.load" | "Array.load[...]" | "Array.save" | "Array.savez" | "Array.savez_compressed"
+    )
+}
+
 impl Builder<'_> {
     /// `Array.fromfile(...)` into `place`, a new array; `arguments` are the path, the count and
     /// the offset as the checker recorded them, `None` for one left out.
@@ -48,8 +57,9 @@ impl Builder<'_> {
         self.raising_call(builtin, vec![array, path], place, node);
     }
 
-    /// `Array.load(path)` or `Array.save(path, a)`, the built-in `name`, into `place`;
-    /// `arguments` are the path, then the array for `save`.
+    /// `Array.load(path)`, `Array.save(path, a)` or a call that reads or writes a `.npz` archive,
+    /// the built-in `name`, into `place`; `arguments` are the path, then the array for `save` and
+    /// the array's name for a read of an archive.
     pub(crate) fn array_npy(
         &mut self,
         place: Place,
@@ -59,6 +69,9 @@ impl Builder<'_> {
     ) {
         let (method, given) = match (name, arguments) {
             ("Array.load", &[path]) => (ArrayFile::Load, vec![self.text_argument(path)]),
+            ("Array.load[...]", &[path, name]) => return self.npz_load(place, path, name, node),
+            ("Array.savez", _) => return self.array_savez(place, false, node),
+            ("Array.savez_compressed", _) => return self.array_savez(place, true, node),
             ("Array.save", &[path, array]) => {
                 let path = self.text_argument(path);
                 (

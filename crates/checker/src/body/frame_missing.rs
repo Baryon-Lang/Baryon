@@ -4,18 +4,19 @@
 //! Both narrow the type, which is how the program proves a column is complete: the result of
 //! `values.dropna()` or `values.fillna(0.0)` is an `Array[T, 1]`, and a frame's column that
 //! held `T | None` holds `T` afterwards, so what follows reads numbers with no check for
-//! `None`.
+//! `None`. A NaN is missing too, as in pandas (part 3 as amended, roadmap 3.13.43), so both
+//! take columns of plain floats, with or without a unit, whose type stays as it is.
 
 use super::calls::Arguments;
 use super::{Body, relations};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Type, TypeKind};
+use types::{Column, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `values.dropna()` or `values.fillna(value)` on an array with missing values whose
     /// elements are `element`s, the call `node` of the method `name`: an `Array[element, 1]`
     /// of the elements that are there, or of every element with `value` where one was
-    /// `None`. `None`, with nothing checked, for any other method.
+    /// `None` or NaN. `None`, with nothing checked, for any other method.
     pub(super) fn optional_array_narrowed(
         &mut self,
         node: NodeId,
@@ -49,11 +50,77 @@ impl<'db> Body<'db> {
                     node,
                     "`dropna` of an array takes no arguments",
                     "wrong arguments",
-                    Some("`values.dropna()` gives the elements that are not `None`"),
+                    Some("`values.dropna()` gives the elements that are neither `None` nor NaN"),
                 ))
             }
             _ => None,
         }
+    }
+
+    /// `values.isna()`, `notna()`, `dropna()` or `fillna(value)`, the call `node` of the method
+    /// `name`, on an array of type `base` that has rank 1 and holds floats: a NaN is a missing
+    /// value to each, as it is in pandas. The type stays as it is, since any float may be NaN.
+    /// `None`, with nothing checked, for any other array, another method and arguments the method
+    /// does not take.
+    pub(super) fn float_array_missing(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let &TypeKind::Array { element, rank: 1 } = base.kind(self.db) else {
+            return None;
+        };
+        let TypeKind::Primitive(Primitive::Float(_)) = element.kind(self.db) else {
+            return None;
+        };
+        let plain = arguments.positional.is_empty() && arguments.keywords.is_empty();
+        match name {
+            "isna" | "notna" if plain => {
+                let element = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+                Some(Type::new(self.db, TypeKind::Array { element, rank: 1 }))
+            }
+            "dropna" if plain => Some(base),
+            "fillna" => {
+                let value = match self.fill_value(node, arguments) {
+                    Ok(value) => value,
+                    Err(unknown) => return Some(unknown),
+                };
+                let found = self.expression(value, Some(element));
+                self.expect(value, element, found, "the array holds");
+                Some(base)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether a value of the number type `found` fills a column of plain floats, `element`,
+    /// whatever their widths: it is converted to the column's float, as pandas keeps the
+    /// column's type.
+    fn number_fills(&self, element: Type<'db>, found: Type<'db>) -> bool {
+        matches!(
+            (element.kind(self.db), found.kind(self.db)),
+            (
+                TypeKind::Primitive(Primitive::Float(_)),
+                TypeKind::Primitive(Primitive::Integer(_) | Primitive::Float(_))
+            )
+        )
+    }
+
+    /// The type of the numbers in a column of `element`s that cannot hold `None` but may hold a
+    /// NaN, and the type a value that fills one has: a float for both, or a float and the
+    /// column's quantity.
+    fn float_column(&self, element: Type<'db>) -> Option<Type<'db>> {
+        let number = match element.kind(self.db) {
+            TypeKind::Quantity { value, .. } => *value,
+            _ => element,
+        };
+        matches!(
+            number.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_))
+        )
+        .then_some(element)
     }
 
     /// The one argument of `fillna`, given by position or as `value=`. The unknown type
@@ -69,7 +136,7 @@ impl<'db> Body<'db> {
                 self.untyped(arguments);
                 Err(self.lowerer.error(
                     node,
-                    "`fillna` takes the value that replaces each `None`",
+                    "`fillna` takes the value that replaces each `None` and NaN",
                     "wrong arguments",
                     Some("for example `values.fillna(0.0)`"),
                 ))
@@ -78,11 +145,11 @@ impl<'db> Body<'db> {
     }
 
     /// `df.dropna()` or `df.fillna(value)` on a frame of type `base`, the call `function` of
-    /// the method `callee`. `dropna()` gives the rows with no `None` in any column, or in
+    /// the method `callee`. `dropna()` gives the rows with no `None` or NaN in any column, or in
     /// the columns and by the rule its arguments give (the `frame_dropna` module), and
-    /// `fillna` every row with the value in place of each `None`; in both, a column that
-    /// held `T | None` holds `T` in the result. `fillna` takes one value for every column
-    /// that may hold `None`, or a dict from a column's name to its value, which fills the
+    /// `fillna` every row with the value in place of each `None` and NaN; in both, a column
+    /// that held `T | None` holds `T` in the result. `fillna` takes one value for every column
+    /// that may hold `None` or NaN, or a dict from a column's name to its value, which fills the
     /// columns it names and leaves the others as they are. A frame with no column to narrow
     /// gives a copy of its own type. `None`, with nothing checked, for any other method.
     pub(super) fn missing_method(
@@ -132,8 +199,9 @@ impl<'db> Body<'db> {
 
     /// Which of `columns`, those of the frame of type `base`, `fillna(value)` fills, after
     /// checking each value against the column it fills. One value fills every column that
-    /// may hold `None`, so it must have the type of each. A dict fills the columns its keys
-    /// name, each of which must be one that may hold `None`. `None` after an error in a
+    /// may hold `None` and every column of floats, so it must have the type of each; a text or
+    /// a `bool` leaves the columns of plain floats alone. A dict fills the columns its keys
+    /// name, each of which must be one that may hold `None` or NaN. `None` after an error in a
     /// dict's keys.
     fn filled_columns(
         &mut self,
@@ -146,13 +214,26 @@ impl<'db> Body<'db> {
             _ => None,
         };
         if self.tree.kind(value) != SyntaxKind::Dictionary {
-            let elements: Vec<Type<'db>> = columns
+            let mut elements: Vec<Type<'db>> = columns
                 .iter()
                 .filter_map(|column| optional(self, column))
                 .collect();
-            let found = self.expression(value, elements.first().copied());
+            let floats: Vec<Type<'db>> = columns
+                .iter()
+                .filter_map(|column| self.float_column(column.element))
+                .collect();
+            let first = elements.first().or(floats.first()).copied();
+            let found = self.expression(value, first);
+            // A text or a `bool` cannot be meant for a column of floats, which it leaves alone.
+            if !matches!(
+                found.kind(self.db),
+                TypeKind::Str | TypeKind::Primitive(Primitive::Bool)
+            ) {
+                elements.extend(floats);
+            }
             for element in elements {
-                if relations::compatible(self.db, element, found)
+                if self.number_fills(element, found)
+                    || relations::compatible(self.db, element, found)
                     || self.unchecked(value, element, found)
                 {
                     continue;
@@ -168,8 +249,8 @@ impl<'db> Body<'db> {
                     &message,
                     &label,
                     Some(
-                        "one value fills every column that may hold `None`; give each column \
-                         its own with a dict, `df.fillna({\"bid\": 0.0, \"size\": 0})`",
+                        "one value fills every column that may hold `None` or NaN; give each \
+                         column its own with a dict, `df.fillna({\"bid\": 0.0, \"size\": 0})`",
                     ),
                 );
             }
@@ -194,7 +275,10 @@ impl<'db> Body<'db> {
             let position = self
                 .column_name(key, base)
                 .and_then(|name| columns.iter().position(|column| column.name == name));
-            let element = position.and_then(|position| optional(self, &columns[position]));
+            let element = position.and_then(|position| {
+                let column = &columns[position];
+                optional(self, column).or_else(|| self.float_column(column.element))
+            });
             let found = self.expression(given, element);
             match (position, element) {
                 (Some(position), Some(element)) => {
@@ -203,7 +287,7 @@ impl<'db> Body<'db> {
                 }
                 (Some(position), None) => {
                     let name = &columns[position].name;
-                    let message = format!("the column `{name}` cannot hold `None`");
+                    let message = format!("the column `{name}` cannot hold `None` or NaN");
                     self.lowerer
                         .error(key, &message, "has nothing to fill", None);
                     complete = false;

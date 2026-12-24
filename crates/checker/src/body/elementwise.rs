@@ -16,6 +16,7 @@
 //!   vector and a matrix.
 
 use super::Body;
+use crate::traits::Trait;
 use syntax::{NodeId, Operator};
 use types::{Callee, Primitive, Shape, Type, TypeKind};
 
@@ -212,9 +213,25 @@ impl<'db> Body<'db> {
         Some(Type::new(self.db, result))
     }
 
+    /// Whether both types are `Array`s whose element is one type parameter bounded by `Float`, so
+    /// every instance multiplies matrices of `f32` or of `f64` (roadmap 3.10.16).
+    pub(super) fn float_arrays(&self, left: Type<'db>, right: Type<'db>) -> bool {
+        match (left.kind(self.db), right.kind(self.db)) {
+            (TypeKind::Array { element, .. }, TypeKind::Array { element: other, .. }) => {
+                element == other && self.trait_of(*element) == Some(Trait::Float)
+            }
+            _ => false,
+        }
+    }
+
     /// `a @ b`: the matrix product of two matrices, of a matrix and a vector, or of a vector
     /// and a matrix.
-    fn matrix_product(&mut self, node: NodeId, left: Type<'db>, right: Type<'db>) -> Type<'db> {
+    pub(super) fn matrix_product(
+        &mut self,
+        node: NodeId,
+        left: Type<'db>,
+        right: Type<'db>,
+    ) -> Type<'db> {
         use TypeKind::{Array, Fixed};
         let product = match (left.kind(self.db), right.kind(self.db)) {
             (

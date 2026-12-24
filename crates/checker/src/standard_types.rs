@@ -8,6 +8,7 @@
 //! error: `zlib.error` is not a type in Baryon
 //! ```
 
+use crate::body::untyped_calls::python_member_note;
 use crate::lower::Lowerer;
 use syntax::NodeId;
 use types::{StandardType, Type, TypeKind};
@@ -40,7 +41,9 @@ impl<'db> Lowerer<'db> {
         }
         if (module, member) != ("random", "Philox") {
             let message = format!("`{module}.{member}` is not a type in Baryon");
-            let hint = format!("the language reference lists the types `{module}` has");
+            let hint = python_member_note(module, member).unwrap_or_else(|| {
+                format!("the language reference lists the types `{module}` has")
+            });
             return self.error(node, &message, "not a type", Some(&hint));
         }
         if subscript.is_some() {

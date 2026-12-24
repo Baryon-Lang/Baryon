@@ -19,6 +19,7 @@ from astrobaryon_stats_clip import SigmaClip
 from photutils_appixels import Pixels, clipped, gather, mad_sorted, median_sorted, overlaps
 from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, NO_OVERLAP, NO_PIXELS, Shape
 from photutils_photometry import count_flags, source_grid
+from photutils_sums import Summed, summed
 
 Moments = Fixed[f64, (4, 4)]  # the moments to third order, y's power by x's
 
@@ -77,15 +78,17 @@ class _One(Struct):
     moments_central: Array[f64, 2]  # the central moments, the same way
 
 
-def value_stats(
-    data: Array[f64, 2], mask: Array[bool, 2] | None, positions: Array[f64, 2], shape: Shape,
-    backgrounds: Array[f64, 1], clip: SigmaClip | None, segmentation: Array[int, 2] | None,
-    method: int, labels: Array[int, 1],
-) -> ValueStats:
-    """The statistics of each aperture's centre pixels, as Photutils' `ApertureStats` reduces
-    them: the minimum and maximum, mean and variance from the values in row order, the
-    median, MAD and biweight statistics from them sorted, the Gini coefficient from their
-    absolute values sorted, and the raw moments about the box's first pixel on the image.
+def aperture_stats(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
+    positions: Array[f64, 2], shape: Shape, backgrounds: Array[f64, 1], use_exact: bool,
+    subpixels: int, clip: SigmaClip | None, segmentation: Array[int, 2] | None, method: int,
+    labels: Array[int, 1],
+) -> tuple[ValueStats, SumStats]:
+    """The statistics of each aperture's centre pixels and the sums of its weighted ones, `_sums`,
+    both found while its part of the image is at hand. The statistics are as Photutils'
+    `ApertureStats` reduces them: the minimum and maximum, mean and variance from the values in
+    row order, the median, MAD and biweight statistics from them sorted, the Gini coefficient from
+    their absolute values sorted, and the raw moments about the box's first pixel on the image.
     Cost: the box's pixels and one sort per aperture, the apertures shared among the cores."""
     count = positions.shape[0]
     found = ValueStats(
@@ -98,6 +101,11 @@ def value_stats(
         moments=Array.zeros((count, 4, 4)) + nan,
         moments_central=Array.zeros((count, 4, 4)) + nan, weighted=Array.zeros(count, int),
         valid=Array.zeros(count, int), x0=Array.zeros(count, int), y0=Array.zeros(count, int),
+        flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
+    )
+    weighed = SumStats(
+        sums=Array.zeros(count) + nan, variances=Array.zeros(count) + nan,
+        areas=Array.zeros(count) + nan,
         flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
     )
     for k in prange(count):
@@ -133,7 +141,18 @@ def value_stats(
             for j in range(4):
                 found.moments[k, i, j] = one.moments[i, j]
                 found.moments_central[k, i, j] = one.moments_central[i, j]
-    return found
+        whole = _sums(
+            data, error, mask, cx, cy, shape, backgrounds[k], use_exact, subpixels, clip,
+            segmentation, method, labels[k],
+        )
+        weighed.flags[k] = whole.flags
+        if whole.area == 0.0:
+            continue
+        weighed.sums[k] = whole.total
+        weighed.areas[k] = whole.area
+        if error is not None:
+            weighed.variances[k] = whole.variance
+    return (found, weighed)
 
 
 def _reduced(gathered: Owned[Pixels], clip: SigmaClip | None) -> _One:
@@ -304,47 +323,28 @@ def _moments_about(pixels: Pixels, cx: f64, cy: f64) -> Moments:
     return found
 
 
-def sum_stats(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
-    positions: Array[f64, 2], shape: Shape, backgrounds: Array[f64, 1], use_exact: bool,
-    subpixels: int, clip: SigmaClip | None, segmentation: Array[int, 2] | None, method: int,
-    labels: Array[int, 1],
-) -> SumStats:
-    """The weighted sum, its variance and its area of each aperture, as Photutils'
-    `batch_aperture_sums`: each pixel adds `(data - local_bkg) * fraction`, `error**2 *
+def _sums(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, cx: f64,
+    cy: f64, shape: Shape, background: f64, use_exact: bool, subpixels: int,
+    clip: SigmaClip | None, segmentation: Array[int, 2] | None, method: int, label: int,
+) -> Summed:
+    """The weighted sum, its variance and its area of one aperture, whose box touches the image, as
+    Photutils' `batch_aperture_sums`: each pixel adds `(data - local_bkg) * fraction`, `error**2 *
     fraction**2` and `fraction`, row by row. With a clipper, the weighted pixels' values are
-    clipped on their own and the sums taken over those left. NaN where the box misses the image
-    or no pixel counted."""
-    count = positions.shape[0]
-    found = SumStats(
-        sums=Array.zeros(count) + nan, variances=Array.zeros(count) + nan,
-        areas=Array.zeros(count) + nan,
-        flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
+    clipped on their own and the sums taken over those left."""
+    if clip is None:
+        return summed(
+            data, error, mask, cx, cy, shape, use_exact, subpixels, True, segmentation, method,
+            label, background,
+        )
+    pixels = gather(
+        data, error, mask, cx, cy, shape, background, use_exact, subpixels, segmentation, method,
+        label,
     )
-    for k in prange(count):
-        cx = positions[k, 0]
-        cy = positions[k, 1]
-        if not overlaps(data, cx, cy, shape):
-            continue
-        pixels = gather(
-            data, error, mask, cx, cy, shape, backgrounds[k], use_exact, subpixels, segmentation,
-            method, labels[k],
-        )
-        totals = _totals(pixels)
-        found.flags[k] = _gathered_flags(
-            pixels, totals, shape, cx, cy, data, use_exact, subpixels,
-        )
-        if clip is not None:
-            pixels, _ = clipped(pixels, clip)
-            totals = _totals(pixels)
-        total, variance, area = totals
-        if area == 0.0:
-            continue
-        found.sums[k] = total
-        found.areas[k] = area
-        if error is not None:
-            found.variances[k] = variance
-    return found
+    flags = _gathered_flags(pixels, _totals(pixels), shape, cx, cy, data, use_exact, subpixels)
+    kept, _ = clipped(pixels, clip)
+    total, variance, area = _totals(kept)
+    return Summed(total=total, variance=variance, area=area, flags=flags)
 
 
 def _totals(pixels: Pixels) -> tuple[f64, f64, f64]:

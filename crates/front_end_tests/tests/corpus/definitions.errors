@@ -84,12 +84,12 @@ error: this expression's value is never used
    |     ^^^ computed, then thrown away
    = note: write `pass` for an empty block
 
-error: this decorator is not supported
+error: `@dataclass` is not needed
   --> definitions.byn:48:1
    |
 48 | @dataclass
    | ^^^^^^^^^^
-   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, `@default_types(...)`, which gives a generic class's default type arguments, and `@deprecated("message")`
+   = note: a class with the base `Struct` is one already: `class Star(Struct):`
 
 error: `@layout` takes one argument, `"C"`
   --> definitions.byn:53:1
