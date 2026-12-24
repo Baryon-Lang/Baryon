@@ -57,8 +57,9 @@ AstroPy by
 ## Equivalencies
 
 An equivalency joins units of different kinds for one purpose: a wavelength and a frequency
-for light, a parallax and a distance. Pass one to `to` or `to_value` with `equivalencies=`, as
-in AstroPy ([decision 0094](../decisions/0094-unit-equivalencies.md)):
+for light, a parallax and a distance. Pass one to `to` or `to_value` with `equivalencies=`,
+or second without the name, `q.to(u.pc, u.parallax())`, as in AstroPy
+([decision 0094](../decisions/0094-unit-equivalencies.md)):
 
 ```python
 from astrobaryon import units as u

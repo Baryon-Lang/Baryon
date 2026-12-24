@@ -1037,6 +1037,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ShepardIDWInterpolator` along a line
   ([user guide](docs/reference/photutils-user-guide.md#the-examples-in-the-descriptions),
   roadmap 4.7.61).
+- **Questions of a unit**: `u.J.physical_type == "energy"` and `== "work"` both hold, as in AstroPy;
+  `q.unit == u.km` compares two units; and an equivalency needs no name, `q.to(u.pc, u.parallax())`
+  ([Functions of quantities](docs/reference/quantity-functions.md#the-kind-of-a-unit), roadmap
+  3.35.8).
 
 ### Changed
 

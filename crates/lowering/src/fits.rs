@@ -244,6 +244,8 @@ impl<'db> Builder<'db> {
                             | "h5by.read"
                             | "h5by.set_array"
                             | "Unit.physical_type"
+                            | "Unit.equals"
+                            | "Unit.differs"
                     )
                 }
                 _ => false,

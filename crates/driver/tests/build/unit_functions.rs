@@ -17,6 +17,16 @@ fn functions_of_quantities_print_what_astropy_prints() -> io::Result<()> {
     prints("unit-functions", program, expected)
 }
 
+/// A unit's kind under each of its names, two units compared, and equivalencies given without their
+/// name print what `AstroPy` prints. The call in `far().unit` runs, though its type alone
+/// answers.
+#[test]
+fn questions_of_a_unit_print_what_astropy_prints() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/questions.byn");
+    let expected = include_str!("../fixtures/unit_functions/questions.txt");
+    prints("unit-questions", program, expected)
+}
+
 /// The example of the reference page, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_functions_example_runs() -> io::Result<()> {
