@@ -5,9 +5,9 @@ use super::{baryon_build, package, stderr};
 use std::process::Command;
 
 /// A program that groups tables by a near key, a far one, text and `bool`s, once with the
-/// reductions that need no sort and once with a `median` beside them, which makes the compiler
-/// sort the rows, and compares every column. A quarter of the floats are NaN, all of them in one
-/// group, and some are zeros of both signs, whose least and greatest depend on the order.
+/// reductions that need no sort and once with a `first` of text beside them, which makes the
+/// compiler sort the rows, and compares every column. A quarter of the floats are NaN, all of them
+/// in one group, and some are zeros of both signs, whose least and greatest depend on the order.
 const PROGRAM: &str = r#"
 from math import copysign, inf, isnan, nan
 
@@ -99,7 +99,7 @@ def spreads_past_the_floats():
                     df.value[i] = 1.7e308
         quick = df.groupby("key").agg(a=("value", "var"), b=("value", "std"))
         slow = df.groupby("key").agg(
-            a=("value", "var"), b=("value", "std"), c=("value", "median")
+            a=("value", "var"), b=("value", "std"), c=("word", "first")
         )
         assert same(quick.a, slow.a) and same(quick.b, slow.b)
 
@@ -123,6 +123,8 @@ const GROUPING: &str = r#"
         q=("small", "max"), r=("odd", "sum"), s=("odd", "min"), t=("odd", "last"),
         u=("word", "count"), v=("word", "size"), w=("whole", "mean"),
         y=("value", "std"), z=("whole", "var"),
+        xa=("value", "median"), xb=("value", "nunique"), xc=("single", "nunique"),
+        xd=("whole", "nunique"), xe=("odd", "nunique"), xf=("word", "nunique"),
     )
     KEY_slow = df.groupby("KEY").agg(
         a=("value", "min"), b=("value", "max"), c=("value", "first"), d=("value", "last"),
@@ -132,7 +134,9 @@ const GROUPING: &str = r#"
         q=("small", "max"), r=("odd", "sum"), s=("odd", "min"), t=("odd", "last"),
         u=("word", "count"), v=("word", "size"), w=("whole", "mean"),
         y=("value", "std"), z=("whole", "var"),
-        x=("value", "median"),
+        xa=("value", "median"), xb=("value", "nunique"), xc=("single", "nunique"),
+        xd=("whole", "nunique"), xe=("odd", "nunique"), xf=("word", "nunique"),
+        x=("word", "first"),
     )
     assert len(KEY_quick) == len(KEY_slow)
     for group in range(len(KEY_quick)):
@@ -150,7 +154,10 @@ const GROUPING: &str = r#"
     assert (KEY_quick.p == KEY_slow.p).all() and (KEY_quick.q == KEY_slow.q).all()
     assert (KEY_quick.r == KEY_slow.r).all() and (KEY_quick.s == KEY_slow.s).all()
     assert (KEY_quick.t == KEY_slow.t).all() and (KEY_quick.u == KEY_slow.u).all()
-    assert (KEY_quick.v == KEY_slow.v).all()
+    assert (KEY_quick.v == KEY_slow.v).all() and same(KEY_quick.xa, KEY_slow.xa)
+    assert (KEY_quick.xb == KEY_slow.xb).all() and (KEY_quick.xc == KEY_slow.xc).all()
+    assert (KEY_quick.xd == KEY_slow.xd).all() and (KEY_quick.xe == KEY_slow.xe).all()
+    assert (KEY_quick.xf == KEY_slow.xf).all()
 "#;
 
 /// What `PROGRAM` prints.

@@ -76,6 +76,15 @@ def sky_position(frame: CelestialFrame, lon: f64, lat: f64) -> Raises[SkyCoord, 
     return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
 
 
+def sky_positions(
+    frame: CelestialFrame, lon: Array[f64, 1], lat: Array[f64, 1],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`sky_position` for many angles, all in one `SkyCoord`."""
+    if frame.name == "galactic":
+        return SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame.name)
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
+
+
 def framed_degrees(
     frame: CelestialFrame, coordinate: SkyCoord,
 ) -> Raises[tuple[f64, f64], ValueError]:

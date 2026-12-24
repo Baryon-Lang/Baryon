@@ -13,7 +13,7 @@ print(table.aperture_sum[0])
 ```
 """
 
-from math import sqrt
+from math import nan, sqrt
 
 from coordinates_sky import SkyCoord
 
@@ -21,7 +21,7 @@ from astrobaryon_wcs_wcs import WCS
 
 from photutils_anyaperture import AnyPixelAperture as AnyPixelAperture
 from photutils_anyaperture import AnySkyAperture as AnySkyAperture
-from photutils_anyaperture import placed, sky_placed
+from photutils_anyaperture import mixed_placed, placed, sky_placed
 from photutils_aperstats import ApertureStats as ApertureStats
 from photutils_apflags import decode_aperture_flags as decode_aperture_flags
 from photutils_apstable import ApertureStatsRow as ApertureStatsRow
@@ -48,22 +48,32 @@ from photutils_skyboxes import SkyRectangularAperture as SkyRectangularAperture
 from photutils_skypolygon import SkyPolygonAperture as SkyPolygonAperture
 
 
-class PhotometryTable(Struct):
-    """What `aperture_photometry` measured, one entry per position, in Photutils' columns."""
+class ApertureRow(Struct):
+    """One row of the table of `aperture_photometry`, one per position, in Photutils' columns."""
 
-    id: Array[int, 1]  # 1, 2, 3, ... in the order of the positions
-    x_center: Array[f64, 1]  # the aperture's x, pixels
-    y_center: Array[f64, 1]  # the aperture's y, pixels
-    aperture_sum: Array[f64, 1]  # the summed data, NaN for an aperture off the image
-    aperture_sum_err: Array[f64, 1] | None  # the sum's 1-sigma error, given an `error` image
-    sky_center: list[SkyCoord] | None  # each centre on the sky, given a sky aperture or `wcs`
+    id: int  # 1, 2, 3, ... in the order of the positions
+    x_center: f64  # the aperture's x, pixels
+    y_center: f64  # the aperture's y, pixels
+    aperture_sum: f64  # the summed data, NaN for an aperture off the image
+    aperture_sum_err: f64  # the sum's 1-sigma error, NaN without an `error` image
+
+
+class SkyApertureRow(Struct):
+    """One row of the table of `aperture_photometry` given a `wcs`: `ApertureRow` with the
+    centre's position on the sky."""
+
+    id: int  # 1, 2, 3, ... in the order of the positions
+    x_center: f64  # the aperture's x, pixels
+    y_center: f64  # the aperture's y, pixels
+    sky_center: SkyCoord  # the centre on the sky
+    aperture_sum: f64  # the summed data, NaN for an aperture off the image
+    aperture_sum_err: f64  # the sum's 1-sigma error, NaN without an `error` image
 
 
 def aperture_photometry[A: PixelAperture](
     data: Array[f64, 2], apertures: A, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
-    wcs: WCS | None = None,
-) -> Raises[PhotometryTable, ValueError]:
+) -> Raises[DataFrame[ApertureRow], ValueError]:
     """The sum of `data` inside each aperture, as Photutils' `aperture_photometry`. Each pixel
     counts by the fraction of it inside the aperture: computed exactly with `method="exact"`,
     1 or 0 by its centre with `"center"`, or by `subpixels` by `subpixels` samples with
@@ -73,25 +83,52 @@ def aperture_photometry[A: PixelAperture](
     `data` should have its background subtracted. A NaN or infinite pixel inside an aperture
     makes that sum NaN or infinite, as in Photutils. Raises `ValueError` for an unknown method,
     `subpixels` below 1 with `"subpixel"`, or an `error` or `mask` whose shape is not `data`'s,
-    with Photutils' messages. With `wcs`, a world coordinate system, `sky_center` holds each
-    centre's position on the sky. Cost: one pass over each aperture's bounding box."""
-    return _photometry(data, placed(apertures, wcs), error, mask, method, subpixels)
+    with Photutils' messages. Cost: one pass over each aperture's bounding box."""
+    return _photometry(data, placed(apertures, None), error, mask, method, subpixels)
+
+
+def aperture_photometry(
+    data: Array[f64, 2], apertures: AnyPixelAperture, error: Array[f64, 2] | None = None,
+    mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5, *, wcs: WCS,
+) -> Raises[DataFrame[SkyApertureRow], ValueError]:
+    """The same with a world coordinate system `wcs`: the column `sky_center` holds each centre's
+    position on the sky."""
+    at = mixed_placed(apertures, wcs)
+    return _on_the_sky(data, at, error, mask, method, subpixels)
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: AnySkyAperture, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5, *, wcs: WCS,
-) -> Raises[PhotometryTable, ValueError]:
+) -> Raises[DataFrame[SkyApertureRow], ValueError]:
     """The sum of `data` inside each sky aperture, carried to pixels through `wcs` by its
     `to_pixel`, otherwise as for its pixel shape; `sky_center` holds the aperture's own sky
     positions. `wcs` is needed, where Photutils raises `ValueError` without one."""
-    return _photometry(data, sky_placed(apertures, wcs), error, mask, method, subpixels)
+    return _on_the_sky(data, sky_placed(apertures, wcs), error, mask, method, subpixels)
+
+
+def _on_the_sky(
+    data: Array[f64, 2], placed_at: Owned[Placed], error: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, method: str, subpixels: int,
+) -> Raises[DataFrame[SkyApertureRow], ValueError]:
+    """`_photometry` of apertures placed with a `wcs`, and their centres on the sky."""
+    table = _photometry(data, placed_at, error, mask, method, subpixels)
+    rows: list[SkyApertureRow] = []
+    centres = placed_at.sky
+    if centres is not None:
+        for k in range(len(table)):
+            rows.append(SkyApertureRow(
+                id=table.id[k], x_center=table.x_center[k], y_center=table.y_center[k],
+                sky_center=centres[k].copy(), aperture_sum=table.aperture_sum[k],
+                aperture_sum_err=table.aperture_sum_err[k],
+            ))
+    return DataFrame(rows)
 
 
 def _photometry(
-    data: Array[f64, 2], placed_at: Owned[Placed], error: Array[f64, 2] | None,
+    data: Array[f64, 2], placed_at: Placed, error: Array[f64, 2] | None,
     mask: Array[bool, 2] | None, method: str, subpixels: int,
-) -> Raises[PhotometryTable, ValueError]:
+) -> Raises[DataFrame[ApertureRow], ValueError]:
     """`aperture_photometry` for any shape: checks the arguments, then sums."""
     how = mask_method(method, subpixels)
     if error is not None:
@@ -104,25 +141,11 @@ def _photometry(
         data, error, mask, placed_at.positions, placed_at.shape, how.use_exact,
         how.subpixels, False,
     )
-    count = placed_at.positions.shape[0]
-    ids: Array[int, 1] = Array.zeros(count)
-    xs: Array[f64, 1] = Array.zeros(count)
-    ys: Array[f64, 1] = Array.zeros(count)
-    for k in range(count):
-        ids[k] = k + 1
-        xs[k] = placed_at.positions[k, 0]
-        ys[k] = placed_at.positions[k, 1]
-    return PhotometryTable(
-        id=ids, x_center=xs, y_center=ys, aperture_sum=found.sums.copy(),
-        aperture_sum_err=_errors(found.variances, error is not None), sky_center=placed_at.sky,
-    )
-
-
-def _errors(variances: Array[f64, 1], wanted: bool) -> Array[f64, 1] | None:
-    """The square root of each variance, or `None` when no error image was given."""
-    if not wanted:
-        return None
-    errors: Array[f64, 1] = Array.zeros(variances.shape[0])
-    for k in range(variances.shape[0]):
-        errors[k] = sqrt(variances[k])
-    return errors
+    rows: list[ApertureRow] = []
+    for k in range(placed_at.positions.shape[0]):
+        rows.append(ApertureRow(
+            id=k + 1, x_center=placed_at.positions[k, 0], y_center=placed_at.positions[k, 1],
+            aperture_sum=found.sums[k],
+            aperture_sum_err=nan if error is None else sqrt(found.variances[k]),
+        ))
+    return DataFrame(rows)

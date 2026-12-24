@@ -71,7 +71,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
-    /// is a `Card`'s `value`.
+    /// is a `Card`'s `value`, or `real` or `imag` of an array of complex numbers.
     pub(super) fn is_property_read(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
@@ -81,6 +81,9 @@ impl<'db> Body<'db> {
         };
         // An enum member's name and value are chosen by the member on every read (roadmap 1.7.52).
         if matches!(wanted, "name" | "value") && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
+            return true;
+        }
+        if self.is_complex_array_part(ty, wanted) {
             return true;
         }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
@@ -148,6 +151,8 @@ impl<'db> Body<'db> {
                 "assign another member to the variable; a member's name and value are written in its class"
             } else if read.is_some_and(|(ty, name)| name == "data" && self.is_hdu(ty)) {
                 "an HDU's `data` is read on each use; change a named array, then set `hdu.data` to it"
+            } else if read.is_some_and(|(ty, name)| self.is_complex_array_part(ty, name)) {
+                "each read gives a new array; build a complex one: `z = x + 1j * z.imag`"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

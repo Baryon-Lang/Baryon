@@ -78,19 +78,34 @@ def main() -> Raises[None, ValueError]:
   `Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg`. NaN is allowed,
   as in AstroPy. Text that ends in `E` or `W` is a `ValueError` too.
 
+### Reading in any unit
+
+**`a.to(unit)`** is the angle as a quantity in any unit of angle, and **`a.to_value(unit)`** its
+number: `apart.to(u.arcsec)`, `apart.to_value(u.mas)`. An interval of time, a `TimeDelta`, reads
+the same way, `delay.to(u.min)`, and so does a `Distance`, `d.to(u.Mpc)`, one or many. This is one
+rule for these classes of the library: each has a property **`quantity`**, in degrees, days or
+parsecs, and `to` and `to_value` on the object are those of its `quantity`. The unit is written in
+the call, as with a quantity's own `to` ([Units of measure](units.md)), since the compiler has to
+know it. A class of your own does not get the rule: write `x.quantity.to(unit)`.
+
+**`arcmin` and `arcsec`**, or `arcminute` and `arcsecond`, are the angle in those units as numbers.
+**`<`, `<=`, `>` and `>=`** compare an angle with another or with a quantity, `apart < 1.0 *
+u.arcsec`, and give one `bool` for each of many. Angles have no `+` or `*`: calculate with
+`a.quantity`.
+
 ### Many angles
 
-`Angle`, `Longitude` and `Latitude` hold an array as readily as one value,
-`Angle[Array[f64, 1]]` ([decision 0084](../decisions/0084-one-time-or-many.md)):
-`Angle(values, "deg")` from an array and a unit, or `Angle(values * u.deg)` from a quantity in
-degrees, hour angle or radians, the array copied. `degree`, `hour`, `hourangle`, `radian`,
-`deg` and `rad` give an array, and `hms`, `dms` and `signed_dms` an array of each part, read by
-name. `Longitude` wraps each element as AstroPy wraps an array: when
-any element is out of range, every element goes through the arithmetic, so a −0.0 that would
-have stayed alone becomes 0.0. `Latitude` checks every element and raises AstroPy's message,
-which lists the values for fewer than five and gives their range otherwise:
-`Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 10.0 deg <= angle <= 189.4
-deg`. `to_string` and `wrap_at` take one angle.
+`Angle`, `Longitude` and `Latitude` hold an array as readily as one value, `Angle[Array[f64, 1]]`
+([decision 0084](../decisions/0084-one-time-or-many.md)): `Angle(values, "deg")` from an array and
+a unit, or `Angle(values * u.deg)` from a quantity in degrees, hour angle or radians, the array
+copied. `degree`, `hour`, `hourangle`, `radian`, `deg` and `rad` give an array, and `hms`, `dms`
+and `signed_dms` an array of each part, read by name. `Longitude` wraps each element as AstroPy
+wraps an array: when any element is out of range, every element goes through the arithmetic, so a
+−0.0 that would have stayed alone becomes 0.0. `Latitude` checks every element and raises AstroPy's
+message, which lists the values for fewer than five and gives their range otherwise: `Latitude
+angle(s) must be within -90 deg <= angle <= 90 deg, got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is
+one of them, and `a[1:3]`, `a[mask]` and `a[order]` the chosen ones, copied. `to_string` and
+`wrap_at` take one angle.
 
 ## Distances
 
@@ -117,13 +132,15 @@ def main() -> Raises[None, ValueError]:
   **`Distance(distmod=m)`** a distance modulus as a number or in `u.mag`, and **`Distance(z=z)`** a
   redshift, whose luminosity distance it is in `cosmology=`, `Planck18()` unless given.
 - **`d.pc`, `d.kpc`, `d.Mpc`, `d.Gpc`, `d.lyr`, `d.AU`** (or `d.au`)**, `d.km` and `d.m`** are the
-  number in each unit. **`d.distmod`** is the distance modulus, a quantity in `u.mag`, and **`d.z`**
-  the redshift in the Planck 2018 cosmology; `d.compute_z(cosmology)` takes another.
+  number in each unit. **`d.distmod`** is the distance modulus, a quantity in `u.mag`, and
+  **`d.z`** the redshift in the Planck 2018 cosmology; `d.compute_z(cosmology)` takes another.
+  **`d.parallax`** is the parallax, a quantity in `u.mas`, and [`d.to(u.km)`](#reading-in-any-unit)
+  the distance in any unit of length.
 - A negative distance or parallax is a `ValueError`, with AstroPy's message, unless the call says
   `allow_negative=True`; a negative parallax then gives NaN.
 - Each form takes an array for many distances, and `d[i]` is one of them.
 - `SkyCoord(ra=a, dec=b, distance=d)` takes a `Distance` with quantities in degrees. Elsewhere pass
-  a quantity, `d.pc * u.pc`: a `Distance` here has no arithmetic and no `to`.
+  a quantity, `d.quantity`: a `Distance` here has no arithmetic.
 
 ## Places on Earth
 
@@ -223,7 +240,9 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
 | `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
-| `Distance(10 * u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, with arithmetic, `to` and a `parallax`, and takes `unit=u.kpc` |
+| `Distance(10 * u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, with arithmetic, and takes `unit=u.kpc` |
+| `d.parallax`, `d.to(u.km)`, `a.to(u.arcsec)`, `a.arcsec`, `a.arcmin` | The same | `d.parallax` is a quantity, not an `Angle`; `a.to` goes through degrees, so an angle held in hours or radians may differ in the last digit: `Angle(3.0, "hourangle").to(u.arcmin)` is 2699.9999999999995 arcmin, AstroPy's 2700.0 |
+| `apart < 1 * u.arcsec`, `angles[mask]` | The same | `==` and `!=` too; no arithmetic of angles: `a.quantity + b.quantity` |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
 | `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |

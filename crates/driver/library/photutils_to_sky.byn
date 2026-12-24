@@ -122,4 +122,4 @@ def sky_positions(positions: Array[f64, 2], wcs: WCS) -> Raises[list[SkyCoord], 
     for k in range(count):
         x[k] = positions[k, 0]
         y[k] = positions[k, 1]
-    return wcs.pixel_to_world(x, y)
+    return wcs.pixel_to_world(x, y).each()

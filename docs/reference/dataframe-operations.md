@@ -71,9 +71,11 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   sorting, and one copy of every column. A sort takes about `n` steps for a column of `f64`
   whose values are spread evenly between the smallest and the largest, and for a column of
   `i64`, `str` or `bool` whose values lie in a range not much wider than `n`. Any other
-  column takes about `n log n` comparisons.
+  column takes about `n log n` comparisons. Copying the columns takes half of a long sort or
+  more. From 100,000 rows every core copies a part, and above 100,000 every core also sorts a
+  part of a column of floats.
 - **A complex column has no order**, so sorting by one is a compile error. pandas's other
-  arguments, such as `na_position=`, `key=` and `inplace=`, are not built.
+  arguments, such as `key=` and `inplace=`, are not built.
 
 ## Grouping
 
@@ -160,9 +162,10 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
   order they are stored when the keys lie close together, which whole numbers counted from
   a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text and
-  cannot be `None`, and no reduction is a `median` or `nunique`, the `min`, `max`, `first` or
-  `last` of text, or any but `size` of a column that may hold `None`, the rows are not sorted at
-  all, and every core reads a part of them; the digits do not depend on how many cores there are.
+  cannot be `None`, and no reduction is the `min`, `max`, `first` or `last` of text, or any but
+  `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
+  part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
+  also copies its column, to put the values of each group side by side.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
@@ -296,8 +299,12 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
 - **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, are not
   built.
-- **Cost:** for `n` rows in the two frames together and `k` pairs, a sort of `n` rows for
-  each key column, then `n + k` steps and one copy of each column of the result.
+- **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
+  core for the lookups, and one copy of each column of the result. One key of numbers is looked
+  up as it is, straight by value when the keys are whole numbers in a range not much wider than
+  `n`, and through a hash of them otherwise. A key of `str`, a key that may hold `None`, several
+  keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
+  any number of cores.
 
 ### Left, right and outer joins
 

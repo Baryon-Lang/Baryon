@@ -60,6 +60,13 @@ for i in range(nx):
             total += a[i, j, k]  # walks memory in order
 ```
 
+On Linux an array of 4 MiB or more asks for memory pages of 2 MiB, which are filled and found
+faster than those of 4 KiB: adding up the columns of a 4000 by 4000 array takes 38 ms with them and
+139 without. An array whose size in bytes a large power of two divides, 1 MiB, keeps small pages, as
+one of 4096 by 4096 does: walking down its columns takes steps of a power of two, which fill the
+same few places of the processor's cache over and over, and large pages make that worse. A side a
+little longer than a power of two, 4104 for 4096, walks fastest.
+
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.
 
@@ -196,12 +203,18 @@ identity = Mat3((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 The type may also be written out: `Fixed[f64, (3,)].zeros()`.
 
-A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
+A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`. So does a rank-1
+`Array` of numbers, a row, a column or another slice included, `x, y = centroid_com(data)` or
+`x, y = positions[0, :]`: its elements are read and the array stays usable. Its length is checked
+when the line runs, and another length panics with both counts, `too many values to unpack
+(expected 2, got 3)`, where NumPy raises `ValueError`. An array of rank 2 does not unpack into
+its rows, since a name cannot hold a view: write `first = grid[0, :].copy()`.
 
 ## Shape
 
 `a.shape` is a tuple of the dimension lengths, `len(a)` is the length of the first dimension, and
-`a.size` is the total number of elements, as in NumPy. For a `Fixed` array, all three are
+`a.size` is the total number of elements, as in NumPy. `a.ndim` is the number of dimensions, the
+rank, which the compiler knows for every array. For a `Fixed` array, all four are
 compile-time values.
 `a.shape[k]` takes a constant `k`, a literal or a `Final`; a negative one counts from the end, so
 `a.shape[-1]` is the length of the last dimension.
@@ -291,6 +304,7 @@ as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)):
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
 [Values and references](values-and-references.md#slices): pass one to a function, use it in an
 array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+`a.transpose()` is `a.T` by NumPy's other name.
 
 ```python
 def main():
@@ -303,6 +317,10 @@ def main():
     rows = flat.reshape(2, 3).copy()
 ```
 
+The shape may also be a tuple that a variable, a call or another array gives, as in
+`noise.reshape(data.shape)`; the result has one dimension for each of its items. A list cannot
+say how many dimensions the result has, so it is a compile error.
+
 The lengths of `reshape` must hold as many elements as `a` has, and none may be negative; other
 lengths panic when the line runs, with both counts, where NumPy raises `ValueError`. Lengths that
 are negative, or whose product does not fit in an `int`, panic saying so, in a release build as
@@ -312,7 +330,22 @@ Current limits, each a compile error that says it is not built yet: `.T` of an a
 rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
 not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
 `a[1:].copy().reshape(2, 3)`; a length
-written as `-1`, which NumPy works out from the others; and `order=`.
+written as `-1`, which NumPy works out from the others; an order of axes, `a.transpose((2, 0, 1))`;
+and `order=`.
+
+`a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
+row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
+changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(a.size)`.
+
+```python
+def main():
+    a = Array([[1, 2, 3], [4, 5, 6]])
+    print(a.ndim, a.flatten())    # 2 [1 2 3 4 5 6]
+    print(a.T.flatten())          # [1 4 2 5 3 6], column by column
+    a.reshape(a.size)[0] = 9      # writes a[0, 0]
+```
+
+Flattening costs one allocation and one pass over the elements.
 
 ## More on arrays
 
@@ -322,5 +355,6 @@ This chapter continues on these pages:
 | --- | --- |
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons and masks, choosing elements |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var`, `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
+| [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique` |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange`, `Array.linspace`, `a.astype(dtype)`, `Array.concatenate` and `Array.stack` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `tobytes`, `print(a)`, math functions, exact sums, `Array.interp` and random numbers |

@@ -46,6 +46,9 @@ impl<'db> Body<'db> {
         if !matches!(self.trait_of(parameter), Some(Trait::Number | Trait::Float)) {
             return None;
         }
+        // The type converted to: the parameter itself, or, in a body checked for one choice of
+        // its type parameters, the type it stands for there.
+        let target = self.lowerer.type_parameter(binding);
         let ([argument], []) = (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
@@ -61,7 +64,7 @@ impl<'db> Body<'db> {
         let ty = self.expression(*argument, None);
         // Another type parameter's value is real only under a numeric bound: an unbounded `U`
         // may be text or a list, which no instance converts (roadmap 1.9.448).
-        let real = ty == parameter
+        let real = ty == target
             || relations::is_unknown(self.db, ty)
             || matches!(self.trait_of(ty), Some(Trait::Number | Trait::Float))
             || matches!(
@@ -84,12 +87,12 @@ impl<'db> Body<'db> {
             );
         }
         let call = Call {
-            callee: Callee::Conversion(parameter),
+            callee: Callee::Conversion(target),
             type_arguments: Vec::new(),
             arguments: vec![Some(Key(*argument))],
         };
         self.typed.calls.insert(Key(node), call);
-        Some(parameter)
+        Some(target)
     }
 
     /// Reports `name(argument)`, a conversion to a number type, when `ty`, the argument's type,

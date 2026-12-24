@@ -25,7 +25,7 @@ use crate::Unsupported;
 use crate::accumulate;
 use crate::function::{Function, block_label};
 use crate::literal::{float, global};
-use crate::parallel_chunk::{Passed, chunk_function};
+use crate::parallel_chunk::{self, Passed, chunk_function};
 use crate::ty::{Number, Repr};
 use mir::ReductionOperator;
 use mir::{Argument, BinaryOperator, BlockId, Body, Check, LocalKind, Operand, Place, Reduction};
@@ -183,15 +183,33 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|reduction| (reduction.llvm, reduction.identity))
             .collect();
         let headers: Vec<String> = accumulated.into_iter().map(|array| array.header).collect();
-        let loop_symbol = format!("{}.loop{index}", self.name);
-        let symbols = [&chunk_symbol, &loop_symbol, &body_symbol].map(String::as_str);
-        let chunk = chunk_function(symbols, &passed, &reductions, &headers);
         // A `prange` inside a loop that hoisting copied is reached twice; its two chunk functions
-        // are the same text, and a module holds one of them (roadmap 1.9.1398).
-        if !self.helpers.contains(&chunk) {
-            self.helpers.push(chunk);
+        // are the same, and a module holds one of them (roadmap 1.9.1398).
+        let signature = parallel_chunk::signature(&chunk_symbol);
+        if !self.helpers.iter().any(|held| held.contains(&signature)) {
+            let loop_symbol = format!("{}.loop{index}", self.name);
+            let debug = self
+                .chunk_debug(&chunk_symbol)
+                .zip(self.chunk_debug(&loop_symbol))
+                .map(|(chunk, looped)| [chunk, looped]);
+            let symbols = [&chunk_symbol, &loop_symbol, &body_symbol].map(String::as_str);
+            self.helpers.push(chunk_function(
+                symbols,
+                &passed,
+                &reductions,
+                &headers,
+                debug.as_ref(),
+            ));
         }
         Ok(())
+    }
+
+    /// Where the function `symbol` that the loop at the current span is given stands in the line
+    /// tables, or `None` without debug information.
+    fn chunk_debug(&mut self, symbol: &str) -> Option<parallel_chunk::Debug> {
+        let scope = self.constants.subprogram(symbol, self.span)?;
+        let location = self.constants.debug_location(&scope, self.span);
+        Some(parallel_chunk::Debug { scope, location })
     }
 
     /// How each of the `count` argument parameters of `outlined` arrives: its parameters after

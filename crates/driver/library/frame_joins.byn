@@ -4,15 +4,16 @@ The compiler calls these functions; a program cannot import this file. Its sort 
 `<std>/frames.byn`.
 
 An inner join pairs each row of the left frame with every row of the right frame whose key
-columns hold the same values. The compiler puts each key column of the two frames end to end
-with `joined`, the left frame's rows first, and sorts the rows of the two frames together by
-the keys. `key_marks`, once for each key column, finds where the keys change, and `group_ids`
-numbers the rows so that two rows have one number exactly when their keys are equal. From
-there the join is a join on one column of integers: `join_pairs` lists the pairs, and
-`pair_side` gives the rows of one frame, which `taken` copies column by column.
+columns hold the same values. `<std>/frame_lookup.byn` finds the pairs from one whole number for
+each row, which a key of one number gives by itself. This file numbers the rows for any other
+key, of several columns or of text, and for an outer join. The compiler puts each key column of
+the two frames end to end with `joined`, the left frame's rows first, and sorts the rows of the
+two frames together by the keys. `key_marks`, once for each key column, finds where the keys
+change, and `group_ids` numbers the rows so that two rows have one number exactly when their
+keys are equal.
 
-Cost for `n` rows in the two frames together and `k` pairs: a sort, about `n log n`
-comparisons for each key column, then `n + k` steps, with arrays of `n` and of `2k` integers.
+Cost of the numbers for `n` rows in the two frames together: a sort, about `n log n` comparisons
+for each key column, and arrays of `n` integers.
 
 The file also holds `text_masked` and `text_taken`, which choose rows of a column of `str` as
 `masked` and `taken` of `<std>/frames.byn` do for a column of numbers, `text_joined`, which
@@ -69,50 +70,6 @@ def group_ids(order: Array[i64, 1], marks: Array[bool, 1]) -> Array[i64, 1]:
             group += 1
         ids[order[at]] = group
     return ids
-
-
-def join_pairs(ids: Array[i64, 1], left_count: int) -> Array[i64, 1]:
-    """The pairs of an inner join, one after another: a row of the left frame, then the row
-    of the right frame it is paired with. `ids` holds the group of each row, the left
-    frame's `left_count` rows first. The pairs follow the left frame's rows in order, and
-    for one left row the right frame's rows in order, as pandas's do."""
-    total = len(ids)
-    groups = 0
-    for at in range(total):
-        groups = max(groups, ids[at] + 1)
-    # Where each group's right rows start among the right rows sorted by group.
-    starts = Array.fill((groups + 1,), 0)
-    for at in range(left_count, total):
-        starts[ids[at] + 1] += 1
-    for group in range(groups):
-        starts[group + 1] += starts[group]
-    filled = starts.copy()
-    rows = Array.fill((total - left_count,), 0)
-    for at in range(left_count, total):
-        group = ids[at]
-        rows[filled[group]] = at - left_count
-        filled[group] += 1
-    count = 0
-    for at in range(left_count):
-        count += starts[ids[at] + 1] - starts[ids[at]]
-    pairs = Array.fill((2 * count,), 0)
-    next = 0
-    for at in range(left_count):
-        group = ids[at]
-        for slot in range(starts[group], starts[group + 1]):
-            pairs[next] = at
-            pairs[next + 1] = rows[slot]
-            next += 2
-    return pairs
-
-
-def pair_side(pairs: Array[i64, 1], side: int) -> Array[i64, 1]:
-    """The rows of one frame in the pairs `join_pairs` gives: the left frame's when `side`
-    is 0, the right frame's when it is 1."""
-    rows = Array.fill((len(pairs) // 2,), 0)
-    for at in range(len(rows)):
-        rows[at] = pairs[2 * at + side]
-    return rows
 
 
 def first_rows(ids: Array[i64, 1]) -> Array[i64, 1]:

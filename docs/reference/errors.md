@@ -173,7 +173,7 @@ These panic:
 | Failure | Message names |
 | --- | --- |
 | Index out of range | The index, the dimension and its length |
-| A list unpacked into another number of names, `a, b = [1, 2, 3]`, where Python raises `ValueError` | Both counts: `too many values to unpack (expected 2, got 3)` |
+| A list or an array unpacked into another number of names, `a, b = [1, 2, 3]`, where Python raises `ValueError` | Both counts: `too many values to unpack (expected 2, got 3)` |
 | Slice out of range | Its start and stop, the dimension and its length |
 | A slice step of zero | Nothing more: `slice step cannot be zero`, as Python says |
 | Array shapes that do not match in whole-array arithmetic | Both shapes |
@@ -240,6 +240,14 @@ backtrace, most recent call last:
 Debug and release builds both include the debug information a backtrace needs
 ([`baryon build`](commands.md#debug-and-release-builds)), so every panic prints one. A program without that information
 prints the message and location only.
+
+In a release build the optimizer can join calls of one function from two lines, such as those of an
+`if` and its `else`, into one call that belongs to neither line. The check that failed always keeps
+its line; a caller whose line was lost this way is listed as `main.main at an unknown line`, and
+one joined from two calls on the same line has no column. A debug build has them all.
+
+The body of a `prange` loop is a function of its own in the list, `main.fill.body0` for the first
+such loop of `main.fill`. It comes without its callers when another thread than theirs ran it.
 
 Panics cannot be caught, by `try` or anything else. A bug that could be caught would be a bug that
 could be ignored, and a simulation that ignores an index error produces wrong numbers that look

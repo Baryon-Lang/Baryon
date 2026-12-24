@@ -25,6 +25,17 @@ fn misuses_of_views_are_reported() {
     assert_eq!(check(PROGRAM), DIAGNOSTICS);
 }
 
+/// What a tuple of names and a shape held in a variable cannot take: an array of rank 2, whose
+/// parts would be rows, an array of text, a list as a shape, whose length only the running
+/// program knows, and a tuple with a part that is not an `int` (roadmap 1.7.100).
+#[test]
+fn unpacking_and_shapes_that_do_not_fit_are_reported() {
+    let found = check(
+        "def main():\n    grid = Array.zeros((2, 2))\n    a, b = grid\n    c, d = Array([\"a\", \"b\"])\n    lengths = [2, 2]\n    print(grid.reshape(lengths))\n    mixed = (2, 2.0)\n    print(grid.reshape(mixed))\n",
+    );
+    assert_eq!(found, UNFIT);
+}
+
 /// The IR of `a.T[0, 1] = 50.0` and of `m.reshape(2, 3)` summed: the transpose is a step of
 /// the place written, and the reshape asserts its lengths hold `m`'s elements before the view
 /// is read.
@@ -248,3 +259,29 @@ def mine() -> Array[f64, 1]:
     ];
     assert_eq!(check(program), expected.concat());
 }
+
+/// The diagnostics of [`unpacking_and_shapes_that_do_not_fit_are_reported`].
+const UNFIT: &str = r#"error: a value of type `Array[f64, 2]` cannot be unpacked into 2 names
+ --> main.byn:3:5
+  |
+3 |     a, b = grid
+  |     ^^^^ does not match the value
+  = note: NumPy gives each name a row; take each row by its number: `first = grid[0, :].copy()`
+
+error: a value of type `Array[str, 1]` cannot be unpacked into 2 names
+ --> main.byn:4:5
+  |
+4 |     c, d = Array(["a", "b"])
+  |     ^^^^ does not match the value
+
+error: expected `i64`, found `list[i64]`
+ --> main.byn:6:24
+  |
+6 |     print(grid.reshape(lengths))
+  |                        ^^^^^^^ each length is `i64`
+
+error: expected `i64`, found `tuple[i64, f64]`
+ --> main.byn:8:24
+  |
+8 |     print(grid.reshape(mixed))
+  |                        ^^^^^ each length is `i64`"#;

@@ -92,3 +92,22 @@ when it cannot copy it. Copying a tuple or a `T | None` part by part is a later 
 Since roadmap 1.9.428 the types listed as not built are built, and so is a struct without a
 `copy` of its own, which outside a generic function the language always gave one: a type with a
 `.copy()` is copied through a type parameter as it is outside one.
+
+## Amendment, 2026-12-23: what a body may do with a `T`
+
+Two questions were left to roadmap 1.7.32: a form that the bound does not promise, and a form that
+some type of the bound lacks. Both were settled with card 279.
+
+4. **The bound decides.** The compiler checks a generic body once against its bounds, called or
+   not. A form that the bound does not promise, such as `min(a, b)` on an unbounded `T` or a loop
+   over one, is an error in the function, which names the bound to write. `==`, `!=` and `in` are
+   the exception, as `.copy()` is: they are allowed on any `T`. `/` needs `Float`, since the
+   quotient of two whole numbers is an `f64` and no `T`.
+5. **What a type lacks is an error at the call.** A call that makes `T` a type without a form the
+   body uses, such as complex numbers for `<` or a struct with no `__eq__` for `==`, is an error at
+   that call, which shows the form too. So `T: Number` still takes complex numbers, and a sum or a
+   product of them works.
+
+A body whose instructions depend on its types is checked and lowered again with the types of each
+instance in place, and every other generic body once, as before. Nothing in the intermediate
+representation changed, and an instance is compiled as the same function written for its type is.

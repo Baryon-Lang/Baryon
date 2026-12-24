@@ -68,6 +68,9 @@ pub(crate) struct Builder<'db> {
     /// the array's place in the body, then the parameter that adds into the running chunk's
     /// copy of it (the `accumulate` module). Empty elsewhere.
     pub(crate) accumulated: Vec<(Place, Local)>,
+    /// The mask whose rows are being chosen from each column of a frame, with the array of
+    /// the rows its blocks keep, counted once for them all (the `frame_choice` module).
+    pub(crate) counted: Option<(Place, Local)>,
     /// Inside a `simd` loop that sums or multiplies floats, one entry per such variable: its
     /// local, then the lane the current iteration adds into (the `lanes` module). Empty
     /// elsewhere.
@@ -221,6 +224,7 @@ impl<'db> Builder<'db> {
             exits: Vec::new(),
             diagnostics: Vec::new(),
             accumulated: Vec::new(),
+            counted: None,
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
@@ -326,6 +330,7 @@ impl<'db> Builder<'db> {
             exits: Vec::new(),
             diagnostics: Vec::new(),
             accumulated: Vec::new(),
+            counted: None,
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
@@ -367,11 +372,12 @@ impl<'db> Builder<'db> {
 
     /// Reports that `node`, a `what`, is outside the first slice.
     pub(crate) fn unsupported(&mut self, node: NodeId, what: &str) {
-        // A form that a type parameter's value reaches builds once checking per instance lands
-        // (roadmap 1.7.32); the note says so, since the same form may build with a concrete type.
+        // A form on a type parameter's value is lowered for each instance instead
+        // (`lower_instance`), so a program sees this only where an instance has no such body
+        // either; the note says so, since the same form may build with a concrete type.
         let explanation = if self.holds_type_parameter(node) {
-            "a type parameter's value reaches this form, which waits for checking per instance \
-             (roadmap item 1.7.32); give the value a concrete type for now"
+            "a type parameter's value reaches this form, which is not built for every type a \
+             call gives it (roadmap item 1.9.3); give the value a concrete type for now"
         } else {
             "the compiler lowers more of the language as roadmap item 1.9.3 continues"
         };

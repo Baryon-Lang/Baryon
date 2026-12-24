@@ -62,6 +62,15 @@ def first_observed(frame: ObservedFrames) -> DatedFrame:
             return equatorial.frame
 
 
+def observed_count(frame: ObservedFrames) -> int:
+    """How many times `frame` has."""
+    match frame:
+        case AltAz() as horizon:
+            return len(horizon.obstime)
+        case HADec() as equatorial:
+            return len(equatorial.obstime)
+
+
 def many_observed_to(
     c: SkyCoord[Array[f64, 1]], frame: ObservedFrames, there: DatedFrame,
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:

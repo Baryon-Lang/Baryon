@@ -31,11 +31,13 @@
 //!   `Fixed` array's constant length; `assert` becomes an [`Assert`](mir::TerminatorKind::Assert).
 //! - **Generic bodies.** A generic function lowers once, with its type parameters left open:
 //!   `+`, `-` and `*` on a `T: Number` and its number literals become the instance's arithmetic
-//!   and constants once monomorphization substitutes `T`. A call of a trait's method on a `T`
-//!   stays a call of the trait's method, with `T` as its type argument, until monomorphization
-//!   sends it to the type's own method (decision 0031). A call of a generic function from any
-//!   body passes each argument at its parameter's type with the call's type arguments in
-//!   place, `int` for the `Owned[T]` of `first(3)` (the `generics` module).
+//!   and constants once monomorphization substitutes `T`. A form whose instructions depend on
+//!   the type, such as `==` or `//` on a `T`, has no such body: [`lower`] refuses it, and the
+//!   application calls [`lower_instance`] for each instance instead. A call of a trait's method
+//!   on a `T` stays a call of the trait's method, with `T` as its type argument, until
+//!   monomorphization sends it to the type's own method (decision 0031). A call of a generic
+//!   function from any body passes each argument at its parameter's type with the call's type
+//!   arguments in place, `int` for the `Owned[T]` of `first(3)` (the `generics` module).
 //! - **Embedded structs.** A name the checker found through `Embed` fields (decision 0031)
 //!   steps into each one: `ion.m` is the place `ion.particle.m`, and `ion.energy()` passes
 //!   `ion.particle` as `self`.
@@ -135,7 +137,7 @@
 //! # What it does not lower yet
 //!
 //! Lowering grows in slices. A construct outside them gives an error that names it and roadmap
-//! 1.9.3, and no body: `/`, `//` and `%` on a `Number` type parameter, indexing and slicing lists
+//! 1.9.3, and no body: indexing and slicing lists
 //! and strings, `match` captures inside `|`, `raise ... from`, an `except` that names its error
 //! through a module, calls that leave out an argument of a generic function other than a literal
 //! or `Final` constant of a type every instance shares, the built-in functions and methods other
@@ -288,6 +290,10 @@
 //! }
 //! "
 //! );
+//!
+//! // `double` has no type parameter, so its one instance is the same body.
+//! let typed = database.body(double);
+//! assert_eq!(lowering::lower_instance(&database, double, typed, &[]), Ok(body));
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
@@ -343,6 +349,7 @@ mod fits_table;
 mod fits_update;
 mod float_powers;
 mod formatted;
+mod frame_choice;
 mod frame_counts;
 mod frame_csv;
 mod frame_describe;
@@ -386,6 +393,7 @@ mod list_slices;
 mod lists;
 mod loops;
 mod managers;
+mod masked;
 mod math;
 mod matrix;
 mod methods;
@@ -447,7 +455,7 @@ use builder::Builder;
 use diagnostics::Diagnostic;
 use mir::Body;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, TypeDb};
+use types::{Declaration, Item, Parameter, Signature, Type, TypeDb, TypedBody};
 
 /// The IR body of the function or method `item`, in [`Phase::Built`](mir::Phase).
 ///
@@ -471,7 +479,58 @@ pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return Err(Vec::new());
     };
-    let typed = db.body(item);
+    lower_checked(db, item, signature, db.body(item))
+}
+
+/// The IR body of one instance of the generic function `item`, whose body the checker checked
+/// with the instance's types in place of its type parameters: `typed`, as the checker's
+/// `body_at` gives it. `arguments` are those types, the class's first for a method.
+///
+/// [`lower`] compiles a generic body once for all its instances. A form whose instructions
+/// depend on the type, such as `==` on two values of a `T`, has no such body, and is lowered
+/// here for each instance instead, where a `T` is a `str` or a `list[f64]` like any other
+/// (roadmap 1.7.32). Its `Callable` parameters stay open, as [`lower`] leaves them.
+///
+/// Cost: that of [`lower`], for each instance. See the crate example.
+///
+/// # Errors
+///
+/// As [`lower`].
+pub fn lower_instance<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    typed: &'db TypedBody<'db>,
+    arguments: &[Type<'db>],
+) -> Result<Body<'db>, Vec<Diagnostic>> {
+    let Declaration::Function(signature) = &db.declaration(item).declaration else {
+        return Err(Vec::new());
+    };
+    let parameters = generics::parameters_in_scope(db, item, signature);
+    let map = |ty| generics::replaced(db, ty, &parameters, arguments);
+    let signature = Signature {
+        type_parameters: Vec::new(),
+        parameters: signature
+            .parameters
+            .iter()
+            .map(|parameter| Parameter {
+                ty: map(parameter.ty),
+                ..parameter.clone()
+            })
+            .collect(),
+        returns: map(signature.returns),
+        borrows: signature.borrows,
+    };
+    lower_checked(db, item, &signature, typed)
+}
+
+/// The IR body of `item`, a function or method whose signature is `signature` and whose checked
+/// body is `typed`, as [`lower`] says.
+fn lower_checked<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    signature: &Signature<'db>,
+    typed: &'db TypedBody<'db>,
+) -> Result<Body<'db>, Vec<Diagnostic>> {
     if has_errors(&db.declaration(item).diagnostics) || has_errors(&typed.diagnostics) {
         return Err(Vec::new());
     }

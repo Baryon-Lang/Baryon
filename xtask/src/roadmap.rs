@@ -1,11 +1,14 @@
 //! `cargo xtask check-roadmap`: keeps `ROADMAP.md`, the project's source of truth, valid and
 //! current.
 //!
-//! It runs two checks:
+//! It runs three checks:
 //!
 //! 1. **Every row is well formed.** Each item has a unique id, a known status, an owner once
 //!    work starts, a link once it is done, and dependencies that exist.
-//! 2. **Every change updates the roadmap.** When the working tree differs from where it branched
+//! 2. **No row is lost.** The file has rows, no table of items is empty, and every id on the base
+//!    branch is still there, since finished and dropped items are the project's history. A badly
+//!    joined merge drops rows without a conflict, and once emptied the whole file.
+//! 3. **Every change updates the roadmap.** When the working tree differs from where it branched
 //!    off its base branch, `ROADMAP.md` must be among the changed files. Contributors mark items
 //!    `In progress` and `Done` as they work, so the roadmap never falls behind the code. The base
 //!    is the pull request's base branch in CI and `origin/main` everywhere else; see [`base`].
@@ -72,11 +75,16 @@ impl Status {
     }
 }
 
-/// Checks the roadmap's rows, then checks that the current change updates it.
+/// Checks the roadmap's rows, that the current change loses none, and that it updates the roadmap.
 pub(crate) fn check() -> Outcome {
     let root = workspace_root();
     let text = fs::read_to_string(root.join(ROADMAP))?;
-    let problems = problems(&text);
+    let base = base(std::env::var("GITHUB_BASE_REF").ok().as_deref());
+    let mut problems = problems(&text);
+    problems.extend(empty_tables(&text));
+    if let Some(before) = roadmap_on(&base)? {
+        problems.extend(lost_rows(&before, &text));
+    }
     for problem in &problems {
         eprintln!("roadmap: {ROADMAP}:{problem}");
     }
@@ -84,7 +92,6 @@ pub(crate) fn check() -> Outcome {
         return Err(format!("{} roadmap problem(s)", problems.len()).into());
     }
 
-    let base = base(std::env::var("GITHUB_BASE_REF").ok().as_deref());
     match changed_files(&base)? {
         None => println!("roadmap: `{base}` not found; skipped the check that {ROADMAP} changed"),
         Some(files) if files.is_empty() || files.iter().any(|file| file == ROADMAP) => {}
@@ -161,6 +168,39 @@ fn problems(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// A problem for each table of items without a row, or one for the file when it has no table of
+/// items at all, each prefixed with its 1-based line number.
+fn empty_tables(text: &str) -> Vec<String> {
+    let rows: HashSet<usize> = item_rows(text).iter().map(|&(line, _)| line).collect();
+    let headers: Vec<usize> = (1..)
+        .zip(text.lines())
+        .filter(|(_, line)| table_cells(line).is_some_and(|cells| cells == HEADER))
+        .map(|(number, _)| number)
+        .collect();
+    if headers.is_empty() {
+        return vec!["1: the roadmap has no table of items".to_owned()];
+    }
+    headers
+        .into_iter()
+        .filter(|header| !rows.contains(&(header + 2)))
+        .map(|header| format!("{header}: this table of items has no rows"))
+        .collect()
+}
+
+/// A problem for each item of `before`, the roadmap on the base branch, that `after` no longer has.
+/// They name line 1, since the row has no line of its own any more.
+fn lost_rows(before: &str, after: &str) -> Vec<String> {
+    let kept: HashSet<&str> = item_rows(after).iter().map(|(_, cells)| cells[0]).collect();
+    item_rows(before)
+        .iter()
+        .map(|(_, cells)| cells[0])
+        .filter(|id| !kept.contains(id))
+        .map(|id| {
+            format!("1: item `{id}` is on the base branch and missing here; rows are never deleted")
+        })
+        .collect()
+}
+
 /// The cells of every row in a table whose header is [`HEADER`], with 1-based line numbers.
 fn item_rows(text: &str) -> Vec<(usize, Vec<&str>)> {
     let mut rows = Vec::new();
@@ -198,6 +238,15 @@ fn base(github_base_ref: Option<&str>) -> String {
         .filter(|branch| !branch.is_empty())
         .unwrap_or(DEFAULT_BASE);
     format!("origin/{branch}")
+}
+
+/// The roadmap where the working tree branched off `base`, or `None` if `base` does not exist
+/// locally.
+fn roadmap_on(base: &str) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    let Some(merge_base) = git(&["merge-base", base, "HEAD"])? else {
+        return Ok(None);
+    };
+    git(&["show", &format!("{}:{ROADMAP}", merge_base.trim())])
 }
 
 /// Files changed since the working tree branched off `base`, or `None` if `base` does not exist
@@ -305,6 +354,42 @@ mod tests {
     fn reports_rows_with_the_wrong_number_of_cells() {
         let text = table("| 1.1 | Lexer | Planned |\n");
         assert_eq!(problems(&text), ["5: row has 3 cells; expected 7"]);
+    }
+
+    #[test]
+    fn reports_a_roadmap_without_items() {
+        let missing = ["1: the roadmap has no table of items"];
+        assert_eq!(empty_tables(""), missing);
+        assert_eq!(empty_tables("# Roadmap\n\nSee below.\n"), missing);
+    }
+
+    #[test]
+    fn reports_a_table_without_rows() {
+        let text = format!(
+            "{}\n## Phase 2\n\n{}\n## Phase 3\n\n{}",
+            table("| 1.1 | Lexer | 1 | — | Planned | — | — |\n"),
+            table(""),
+            table("| 3.1 | Arrays | 1 | — | Planned | — | — |\n"),
+        );
+        assert_eq!(empty_tables(&text), ["11: this table of items has no rows"]);
+    }
+
+    #[test]
+    fn reports_rows_the_base_branch_has() {
+        let before = table(
+            "| 1.1 | Lexer | 1 | — | Done | Claude | [#1](https://example.com/1) |\n\
+             | 1.2 | Parser | 3 | — | Planned | — | — |\n",
+        );
+        let after = table(
+            "| 1.2 | Parser | 3 | — | In progress | Claude | — |\n\
+             | 1.3 | Checker | 5 | — | Planned | — | — |\n",
+        );
+        assert_eq!(
+            lost_rows(&before, &after),
+            ["1: item `1.1` is on the base branch and missing here; rows are never deleted"]
+        );
+        assert_eq!(lost_rows(&after, &after), Vec::<String>::new());
+        assert_eq!(lost_rows(&before, "").len(), 2);
     }
 
     #[test]
