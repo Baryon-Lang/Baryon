@@ -2091,6 +2091,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   stars.dec, unit=(u.hourangle, u.deg))`, and `Angle`, `Longitude` and `Latitude` of a column. They
   took lists of texts only
   ([Arrays of positions](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.63).
+- The error for a list, tuple, `dict` or `set` at the top of a file writes the function that takes its
+  place, with its type (roadmap 1.7.143).
 
 ### Fixed
 
