@@ -67,6 +67,8 @@ def _box_blurred[T: Number](
     """`box_blurred` for any whole number type: the rows first, then the columns."""
     rows, columns, channels = samples.shape
     out = samples.copy()
+    if rows == 0 or columns == 0:
+        return out
     width = columns * channels
     if across > 0:
         reach = _reach_of(across)

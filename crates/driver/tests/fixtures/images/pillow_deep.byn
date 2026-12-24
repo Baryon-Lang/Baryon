@@ -3,6 +3,8 @@ and floats, and prints how far apart the results are in steps of 8 bits. Pillow 
 bits or floats to compare with. Then the errors, and a filter that a program writes itself.
 """
 
+from math import nan
+
 from images import Filter, Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
 
@@ -116,8 +118,35 @@ def attempt(name: str, image: Image) -> None:
         elif name == "paste":
             copy = image.copy()
             copy.paste(image, (0, 0, 5, 5))
+        elif name == "share":
+            Image.blend(image, image, 1e300)
+        elif name == "scale":
+            ImageChops.add(image, image, 1e-300)
+        elif name == "offset":
+            ImageChops.subtract(image, image, 1.0, nan)
+        elif name == "heavy":
+            image.filter(ImageFilter.Kernel((3, 3), [nan for _ in range(9)], 1.0))
+        elif name == "sums":
+            image.filter(ImageFilter.Kernel((3, 3), [1e36 for _ in range(9)], 1.0))
     except ValueError as error:
         print(name, "->", error)
+
+
+def without_pixels(size: tuple[int, int]) -> Raises[None, ValueError]:
+    """Checks that a picture of `size`, with a side of 0, comes back from every filter."""
+    for mode in ["L", "RGBA", "RGB;16", "RGB;F"]:
+        image = Image.new(mode, size)
+        made = [
+            image.filter(ImageFilter.DETAIL), image.filter(ImageFilter.MedianFilter(3)),
+            image.filter(ImageFilter.RankFilter(5, 3)), image.filter(ImageFilter.MinFilter(3)),
+        ]
+        if mode != "RGB;F":
+            made.append(image.filter(ImageFilter.GaussianBlur(2.0)))
+            made.append(image.filter(ImageFilter.BoxBlur((0.0, 3.0))))
+            made.append(image.filter(ImageFilter.UnsharpMask()))
+        for picture in made:
+            assert picture.size == size and picture.mode == mode
+    print(size, "stays empty")
 
 
 def main() -> Raises[None, ValueError]:
@@ -136,6 +165,7 @@ def main() -> Raises[None, ValueError]:
     tries = [
         "gray", "bands", "band", "sizes", "even", "rank", "radius", "weights", "nothing", "name",
         "float", "mode", "deep", "chops", "bits", "box", "pixel", "sample", "paste",
+        "share", "scale", "offset", "heavy", "sums",
     ]
     for name in tries:
         attempt(name, image)
@@ -145,3 +175,5 @@ def main() -> Raises[None, ValueError]:
     clear.putpixel((2, 1), (9, 8, 7, 200))
     clear.putpixel((-1, -1), [1, 2, 3, 4])
     print(clear.getbbox(), clear.convert("RGB").getbbox())
+    for size in [(5, 0), (0, 5)]:
+        without_pixels(size)

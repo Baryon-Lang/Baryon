@@ -201,14 +201,14 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` for pictures of two modes or sizes, or an `alpha` that is not finite.
+        `ValueError` for pictures of two modes or sizes, or an `alpha` that is not finite as `f32`.
         """
         _check_alike(im1, im2)
-        if not isfinite(alpha):
+        share = f32(alpha)
+        if not isfinite(f64(share)):
             raise ValueError("alpha must be finite")
         if im1._has_palette():
             return Image.blend(im1._colored(), im2._colored(), alpha)
-        share = f32(alpha)
         if im1._depth == 8:
             return _of_bytes(blended(im1._bytes, im2._bytes, share))
         if im1._depth == 16:
