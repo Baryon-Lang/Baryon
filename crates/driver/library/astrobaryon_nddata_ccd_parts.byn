@@ -1,5 +1,6 @@
 """The parts of the FITS file `CCDData.write` writes: the primary image's cards, and the mask's and
-the uncertainty's extensions (roadmap 4.2.15.1). A program cannot import this file.
+the uncertainty's extensions (roadmap 4.2.15.1), and `to_hdu`'s list of the same HDUs (roadmap
+4.2.19.29). A program cannot import this file.
 """
 
 from astrobaryon_nddata_data import Uncertainty
@@ -10,12 +11,12 @@ from fits_images_write import Image
 from fits_images_write import Layout
 
 
-def primary_cards(
-    meta: fits.Header, unit: str, wcs: WCS | None
-) -> Raises[list[str], ValueError]:
+def primary_header(
+    meta: fits.Header, unit: str, wcs: WCS | None, wcs_relax: bool
+) -> Raises[fits.Header, ValueError]:
     """The primary HDU's own cards, as AstroPy's `to_hdu` makes them: `meta`'s, then `BUNIT`
     set to `unit` unless it is a plain number, then the world coordinate system's cards from
-    `to_header(relax=True)`, each replacing a card of its keyword or added after the last one
+    `to_header(relax=wcs_relax)`, each replacing a card of its keyword or added after the last one
     that is not commentary, as AstroPy's `extend(update=True)` adds them. Its `MJDREF`, always 0,
     is left out when `meta` gives the reference time (issue #2030)."""
     header = fits.Header(meta.cards)
@@ -25,7 +26,7 @@ def primary_cards(
     for keyword in ["MJDREF", "MJDREFI", "MJDREFF", "DATEREF"]:
         timed = timed or keyword in header
     if wcs is not None:
-        for card in wcs.to_header(relax=True).cards:
+        for card in wcs.to_header(relax=wcs_relax).cards:
             if timed and card.keyword == "MJDREF":
                 continue
             if card.keyword in header:
@@ -34,6 +35,11 @@ def primary_cards(
                 header.insert(place, card)
             else:
                 header.append(card, useblanks=False)
+    return header
+
+
+def card_images(header: fits.Header) -> list[str]:
+    """The cards of `header`, each its 80 characters, as `fits_images_write` takes them."""
     images: list[str] = []
     for card in header.cards:
         images.append(card.image)
@@ -48,12 +54,14 @@ def add_mask(images: InOut[list[Image]], mask: Array[bool, 2] | None, name: str)
     images.append(Image(8, mask.shape, cards))
 
 
-def add_uncertainty(images: InOut[list[Image]], uncertainty: Uncertainty | None, name: str):
-    """Adds the extension `name` of `uncertainty`, with the `UTYPE` card naming its kind before
+def add_uncertainty(
+    images: InOut[list[Image]], uncertainty: Uncertainty | None, name: str, key: str
+):
+    """Adds the extension `name` of `uncertainty`, with the card `key` naming its kind before
     `EXTNAME`, as AstroPy writes one, when there is one."""
     if uncertainty is None:
         return
-    cards: list[str] = [fits.Card("UTYPE", uncertainty_name(uncertainty.uncertainty_type)).image]
+    cards: list[str] = [fits.Card(key, uncertainty_name(uncertainty.uncertainty_type)).image]
     cards.append(fits.Card("EXTNAME", name, "extension name").image)
     images.append(Image(-64, uncertainty.array.shape, cards))
 
@@ -69,6 +77,30 @@ def place_uncertainty(file: InOut[Layout], uncertainty: Uncertainty | None, inde
     one."""
     if uncertainty is not None:
         file.place(index, uncertainty.array)
+
+
+def hdu_list(
+    data: Array[f64, 2], header: fits.Header, mask: Array[bool, 2] | None, mask_name: str,
+    uncertainty: Uncertainty | None, spread_name: str, key: str, extension: bool,
+) -> fits.HDUList:
+    """The HDUs of an image, as AstroPy's `CCDData.to_hdu` makes them: `data` with `header` as a
+    primary HDU, or as an image extension when `extension`; the mask as bytes in the extension
+    `mask_name`; and the uncertainty in `spread_name`, with the card `key` naming its kind. A part
+    that is None or whose name is `""` is left out."""
+    hdus = [fits.ImageHDU(data, header) if extension else fits.PrimaryHDU(data, header)]
+    if mask is not None and mask_name != "":
+        hdus.append(fits.ImageHDU(mask.astype(u8), name=mask_name))
+    if uncertainty is not None and spread_name != "":
+        kind = fits.Header()
+        kind[key] = uncertainty_name(uncertainty.uncertainty_type)
+        hdus.append(fits.ImageHDU(uncertainty.array, kind, name=spread_name))
+    return fits.HDUList(hdus)
+
+
+def extension_name(name: str | None) -> str:
+    """The name of an extension to write or read, `""` for None: AstroPy leaves the part out for
+    either."""
+    return "" if name is None else name.copy()
 
 
 def drop(header: InOut[fits.Header], keyword: str):

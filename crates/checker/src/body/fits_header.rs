@@ -19,9 +19,10 @@
 use super::Body;
 use super::calls::Arguments;
 use crate::embed::{self, Lookup, Own};
+use crate::properties::is_property;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Float, Integer, Primitive, Type, TypeKind, Value};
+use types::{Declaration, Float, Integer, Primitive, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
     /// Whether `ty` is the library's `fits.Card`.
@@ -36,9 +37,35 @@ impl<'db> Body<'db> {
 
     /// Whether `node` is a place that holds a `Header`, known before the statement that reads it
     /// is checked: a variable, a field, as `ccd.meta`, an element of a list or a tuple, or a
-    /// value of a dict.
+    /// value of a dict; or a property that gives one, as `ccd.header` (roadmap 4.2.19.29), whose
+    /// comments can be read and whose change is an error.
     pub(super) fn names_header(&mut self, node: NodeId) -> bool {
-        self.place_type(node).is_some_and(|ty| self.is_header(ty))
+        (self.place_type(node).or_else(|| self.property_type(node)))
+            .is_some_and(|ty| self.is_header(ty))
+    }
+
+    /// The type of the property `node` reads from a place, `None` for any other node: found, as
+    /// [`Self::place_type`] is, without checking it.
+    fn property_type(&mut self, node: NodeId) -> Option<Type<'db>> {
+        if self.tree.kind(node) != SyntaxKind::Attribute {
+            return None;
+        }
+        let base = self.place_type(self.tree.child(node, Role::Value)?)?;
+        let name = self.tree.child(node, Role::Attribute)?;
+        let TypeKind::Struct(nominal) = base.kind(self.db) else {
+            return None;
+        };
+        let wanted = self.tree.text(name, self.text);
+        match embed::lookup(self.db, self.lowerer.package, nominal, wanted) {
+            Lookup::Found {
+                member: Own::Method { item, .. },
+                ..
+            } if is_property(self.db, item) => match &self.db.declaration(item).declaration {
+                Declaration::Function(signature) => Some(signature.returns),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// The type of the place `node`, found from the types of its variable, fields and
@@ -285,11 +312,16 @@ impl<'db> Body<'db> {
         if self.tree.kind(target) != SyntaxKind::Subscript {
             return false;
         }
-        if let Some(header) = self.comments_of(header) {
-            return self.comment_store(target, header, value);
-        }
-        if !self.names_header(header) {
+        let comments = self.comments_of(header);
+        if comments.is_none() && !self.names_header(header) {
             return false;
+        }
+        if self.property_value_changed(comments.unwrap_or(header)) {
+            self.expression(value, None);
+            return true;
+        }
+        if let Some(header) = comments {
+            return self.comment_store(target, header, value);
         }
         let Some(key) = self.tree.child(target, Role::Index) else {
             return false;

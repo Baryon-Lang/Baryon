@@ -7,7 +7,8 @@ the primary HDU with the cards of `meta`, `BUNIT` and the world coordinate syste
 mask as an extension of bytes named `MASK`; the uncertainty as one named `UNCERT`, with a
 `UTYPE` card naming its kind. `CCDData.read` reads such a file back as AstroPy's
 `CCDData.read` does, taking the world coordinate system's cards out of `meta` into `wcs`. `add`
-and its like use `astrobaryon_nddata_arithmetic.byn` (roadmap 4.2.15.5).
+and its like use `astrobaryon_nddata_arithmetic.byn` (roadmap 4.2.15.5). `to_hdu` gives the HDUs
+`write` writes (roadmap 4.2.19.29).
 """
 
 from astrobaryon_nddata_arithmetic import checked_shapes
@@ -18,16 +19,27 @@ from astrobaryon_nddata_arithmetic import result_unit
 from astrobaryon_nddata_arithmetic import uncertainty_copy
 from astrobaryon_nddata_ccd_parts import add_mask
 from astrobaryon_nddata_ccd_parts import add_uncertainty
-from astrobaryon_nddata_ccd_parts import drop
+from astrobaryon_nddata_ccd_parts import card_images
+from astrobaryon_nddata_ccd_parts import extension_name
+from astrobaryon_nddata_ccd_parts import hdu_list
 from astrobaryon_nddata_ccd_parts import place_mask
 from astrobaryon_nddata_ccd_parts import place_uncertainty
-from astrobaryon_nddata_ccd_parts import primary_cards
+from astrobaryon_nddata_ccd_parts import primary_header
+from astrobaryon_nddata_ccd_read import axes_of
+from astrobaryon_nddata_ccd_read import combined
+from astrobaryon_nddata_ccd_read import extension_at
+from astrobaryon_nddata_ccd_read import extensions
+from astrobaryon_nddata_ccd_read import file_unit
+from astrobaryon_nddata_ccd_read import first_image
+from astrobaryon_nddata_ccd_read import kind_of
+from astrobaryon_nddata_ccd_read import name_of
+from astrobaryon_nddata_ccd_read import wcs_of
+from astrobaryon_nddata_ccd_read import without_wcs
 from astrobaryon_nddata_cutout import moved_wcs
 from astrobaryon_nddata_data import NDData
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_nddata_data import checked_mask
 from astrobaryon_nddata_data import checked_uncertainty
-from astrobaryon_nddata_data import uncertainty_kind
 from astrobaryon_units_text import unit_text
 from astrobaryon_wcs_wcs import WCS
 import fits
@@ -77,6 +89,24 @@ class CCDData(Struct):
     def shape(self) -> tuple[int, int]:
         """The image's shape, `(rows, columns)`."""
         return self.data.shape
+
+    @property
+    def size(self) -> int:
+        """How many pixels the image has."""
+        return self.data.size
+
+    @property
+    def ndim(self) -> int:
+        """How many axes the image has, 2."""
+        return 2
+
+    @property
+    def header(self) -> fits.Header:
+        """The cards of `meta`, under AstroPy's other name for them, to read:
+        `exposure: float = ccd.header["EXPTIME"]`. Each use copies the cards, so a change goes to
+        `ccd.meta`, and changing `ccd.header` is a compile error that says so. Cost: a copy of
+        each card's text; in a long loop read `ccd.meta`, which copies nothing."""
+        return self.meta.copy()
 
     def add(
         self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
@@ -189,65 +219,98 @@ class CCDData(Struct):
         return _applied("divide", self, plain, propagate_uncertainties, 0.0, handle_meta)
 
     def write(
-        self, filename: str, hdu_mask: str = "MASK", hdu_uncertainty: str = "UNCERT",
-        overwrite: bool = False,
+        self, filename: str, hdu_mask: str | None = "MASK", hdu_uncertainty: str | None = "UNCERT",
+        overwrite: bool = False, *, key_uncertainty_type: str = "UTYPE",
     ) -> Raises[None, OSError | ValueError]:
         """Writes the FITS file `filename` as AstroPy's `CCDData.write` does: the image, then
-        the mask as the extension `hdu_mask` and the uncertainty as `hdu_uncertainty`, each
-        left out when the name is empty or there is nothing to write. Raises `OSError` with
-        AstroPy's message when the file is there and `overwrite` is false. Cost: the file is
-        built in memory, the size of its images."""
-        data = self.data.shape
-        images = [Image(-64, data, primary_cards(self.meta, self.unit, self.wcs))]
-        if hdu_mask != "":
-            add_mask(images, self.mask, hdu_mask)
-        if hdu_uncertainty != "":
-            add_uncertainty(images, self.uncertainty, hdu_uncertainty)
+        the mask as the extension `hdu_mask` and the uncertainty as `hdu_uncertainty`, whose card
+        `key_uncertainty_type` names its kind, each left out when the name is None or empty or
+        there is nothing to write. Raises `OSError` with AstroPy's message when the file is there
+        and `overwrite` is false. Cost: the file is built in memory, the size of its images."""
+        flags = extension_name(hdu_mask)
+        spread = extension_name(hdu_uncertainty)
+        header = primary_header(self.meta, self.unit, self.wcs, True)
+        images = [Image(-64, self.data.shape, card_images(header))]
+        if flags != "":
+            add_mask(images, self.mask, flags)
+        if spread != "":
+            add_uncertainty(images, self.uncertainty, spread, key_uncertainty_type)
         file = laid_out(images)
         file.place(0, self.data)
-        if hdu_mask != "":
+        if flags != "":
             place_mask(file, self.mask)
-        if hdu_uncertainty != "":
+        if spread != "":
             place_uncertainty(file, self.uncertainty, len(images) - 1)
         file.save(filename, overwrite)
 
+    def to_hdu(
+        self, hdu_mask: str | None = "MASK", hdu_uncertainty: str | None = "UNCERT", *,
+        wcs_relax: bool = True, key_uncertainty_type: str = "UTYPE", as_image_hdu: bool = False,
+    ) -> Raises[fits.HDUList, ValueError]:
+        """The HDUs `write` writes, as AstroPy's `CCDData.to_hdu` gives them, to change or to put
+        in a file with others: the image, a primary HDU or with `as_image_hdu` an extension; the
+        mask, named `hdu_mask`; and the uncertainty, named `hdu_uncertainty`, whose card
+        `key_uncertainty_type` names its kind. A name of None or `""` leaves its part out, and
+        `wcs_relax` is `WCS.to_header`'s `relax`. Cost: a copy of the pixels of each HDU."""
+        header = primary_header(self.meta, self.unit, self.wcs, wcs_relax)
+        return hdu_list(
+            self.data, header, self.mask, extension_name(hdu_mask), self.uncertainty,
+            extension_name(hdu_uncertainty), key_uncertainty_type, as_image_hdu,
+        )
+
     def read(
-        filename: str, hdu: int = 0, unit: str | None = None, hdu_uncertainty: str = "UNCERT",
-        hdu_mask: str = "MASK",
+        filename: str, hdu: int = 0, unit: str | None = None,
+        hdu_uncertainty: str | None = "UNCERT", hdu_mask: str | None = "MASK", *,
+        key_uncertainty_type: str = "UTYPE",
     ) -> Raises[CCDData, OSError | ValueError | KeyError]:
         """The image of HDU `hdu` of the FITS file `filename`, as AstroPy's `CCDData.read`
         reads it: its unit `unit`, or else its `BUNIT`; the extensions named `hdu_uncertainty`
-        and `hdu_mask`, as `write` writes them, as its uncertainty and mask; and its world
+        and `hdu_mask`, as `write` writes them, as its uncertainty, of the kind its card
+        `key_uncertainty_type` names, and mask, neither read for a name of None; and its world
         coordinate system, whose cards are taken out of `meta`. With `hdu` 0 and no image in
         the primary HDU, the first image extension is read, with the primary HDU's cards it
         does not have after its own, as AstroPy reads it. Raises `ValueError` with
         AstroPy's message for a `BUNIT` that is not a unit, or for no unit at all, and
         `OSError` as `fits.getdata` does."""
         header = fits.getheader(filename, hdu)
-        if hdu == 0 and _axes(header) == 0:
-            hdu = _first_image(filename)
+        if hdu == 0 and axes_of(header) == 0:
+            hdu = first_image(filename)
             if hdu > 0:
-                header = _combined(fits.getheader(filename, hdu), header)
+                header = combined(fits.getheader(filename, hdu), header)
             else:
                 hdu = 0
         data: Array[f64, 2] = fits.getdata(filename, hdu)
         uncertainty: Uncertainty | None = None
         mask: Array[bool, 2] | None = None
-        for extension in range(1, _extensions(filename)):
+        spread = extension_name(hdu_uncertainty).upper()
+        flagged = extension_name(hdu_mask).upper()
+        for extension in range(1, extensions(filename)):
             cards = fits.getheader(filename, extension)
-            name = _name(cards)
+            name = name_of(cards)
             # The first of a name, as AstroPy takes it.
-            if uncertainty is None and hdu_uncertainty != "" and name == hdu_uncertainty.upper():
-                kind = _kind(cards)
+            if uncertainty is None and spread != "" and name == spread:
+                kind = kind_of(cards, key_uncertainty_type)
                 array: Array[f64, 2] = fits.getdata(filename, extension)
                 uncertainty = Uncertainty(array, None, kind)
-            if mask is None and hdu_mask != "" and name == hdu_mask.upper():
+            if mask is None and flagged != "" and name == flagged:
                 # Read as floats, which every image type reads as (roadmap 1.9.1297).
                 flags: Array[f64, 2] = fits.getdata(filename, extension)
                 mask = flags != 0.0
-        used = _file_unit(header, unit)
-        wcs = _read_wcs(header)
-        return CCDData(data, uncertainty, mask, wcs, _without_wcs(header, wcs), unit=used)
+        used = file_unit(header, unit)
+        wcs = wcs_of(header)
+        return CCDData(data, uncertainty, mask, wcs, without_wcs(header, wcs), unit=used)
+
+    def read(
+        filename: str, hdu: str, unit: str | None = None,
+        hdu_uncertainty: str | None = "UNCERT", hdu_mask: str | None = "MASK", *,
+        key_uncertainty_type: str = "UTYPE",
+    ) -> Raises[CCDData, OSError | ValueError | KeyError]:
+        """The image of the first HDU named `hdu`, such as `"SCI"`, read as the one of its number
+        is. Raises `KeyError` with AstroPy's message when `filename` has none."""
+        return CCDData.read(
+            filename, extension_at(filename, hdu), unit, hdu_uncertainty, hdu_mask,
+            key_uncertainty_type=key_uncertainty_type,
+        )
 
 
 def _applied(
@@ -290,189 +353,3 @@ def _wcs_copy(wcs: WCS | None) -> Raises[WCS | None, ValueError]:
     out = moved_wcs(wcs, 0.0, 0.0)
     out.pixel_shape = wcs.pixel_shape
     return out
-
-
-def _axes(header: fits.Header) -> int:
-    """The `NAXIS` of `header`, 0 without one."""
-    if "NAXIS" not in header:
-        return 0
-    try:
-        axes: int = header["NAXIS"]
-        return axes
-    except KeyError:
-        return 0
-
-
-def _first_image(filename: str) -> Raises[int, OSError]:
-    """The first extension of `filename` that is an image with axes, -1 when none is."""
-    for extension in range(1, _extensions(filename)):
-        header = fits.getheader(filename, extension)
-        kind = ""
-        if "XTENSION" in header:
-            try:
-                written: str = header["XTENSION"]
-                kind = written.strip()
-            except KeyError:
-                kind = ""
-        if kind == "IMAGE" and _axes(header) > 0:
-            return extension
-    return -1
-
-
-def _combined(extension: fits.Header, primary: fits.Header) -> fits.Header:
-    """The extension's cards, then each of the primary HDU's it lacks, as AstroPy's
-    `extend(unique=True)` adds them: the structural cards left out, commentary cards always
-    added."""
-    out = fits.Header(extension.cards)
-    structural = ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "END"]
-    for card in primary.cards:
-        keyword = card.keyword
-        axis = keyword.startswith("NAXIS")
-        commentary = keyword == "COMMENT" or keyword == "HISTORY" or keyword == ""
-        if keyword in structural or axis:
-            continue
-        if commentary or keyword not in out:
-            out.append(card)
-    return out
-
-
-def _extensions(filename: str) -> int:
-    """How many HDUs the FITS file `filename` holds, counting each whose header can be read."""
-    count = 1
-    while True:
-        try:
-            fits.getheader(filename, count)
-        except OSError:
-            return count
-        count += 1
-
-
-def _name(header: fits.Header) -> str:
-    """An extension's `EXTNAME` in capitals, as AstroPy matches names, or `""` without one."""
-    if "EXTNAME" not in header:
-        return ""
-    try:
-        name: str = header["EXTNAME"]
-        return name.upper()
-    except KeyError:
-        return ""
-
-
-def _kind(header: fits.Header) -> str:
-    """The kind of uncertainty an extension's `UTYPE` card names, a standard deviation without
-    one, as AstroPy reads files written before the card was."""
-    if "UTYPE" not in header:
-        return "std"
-    try:
-        name: str = header["UTYPE"]
-        return uncertainty_kind(name)
-    except KeyError:
-        return "std"
-
-
-def _file_unit(header: fits.Header, unit: str | None) -> Raises[str, ValueError]:
-    """The unit `CCDData.read` gives the image: `unit` when given, else the header's `BUNIT`,
-    with AstroPy's corrections of `ADU` and of three spellings of electrons. Raises
-    `ValueError` with AstroPy's messages for a `BUNIT` that is not a unit, and for neither; a
-    blank `BUNIT` is a dimensionless unit."""
-    if unit is not None:
-        return unit_text(unit)
-    text = ""
-    given = False
-    if "BUNIT" in header:
-        try:
-            written: str = header["BUNIT"]
-            text = written
-            given = True
-        except KeyError:
-            text = ""
-    if text.strip().lower() == "adu":
-        text = text.lower()
-    if not given:
-        raise ValueError("a unit for CCDData must be specified.")
-    if text == "ELECTRONS/S":
-        return "electron / s"
-    if text == "ELECTRONS" or text == "electrons":
-        return "electron"
-    try:
-        return unit_text(text)
-    except ValueError:
-        message = f"The Header value for the key BUNIT ({text}) cannot be interpreted as valid "
-        message = message + "unit. To successfully read the file as CCDData you can pass in a "
-        message = message + "valid `unit` argument explicitly or change the header of the FITS "
-        raise ValueError(message + "file before reading it.")
-
-
-def _read_wcs(header: fits.Header) -> WCS | None:
-    """The world coordinate system `header`'s cards give, or None when they give none or
-    cannot be read, as AstroPy's reader decides."""
-    try:
-        wcs = WCS(header)
-        if len(wcs.wcs.ctype) == 0 or wcs.wcs.ctype[0] == "":
-            return None
-        # A system not built yet leaves its cards in `meta`, so the image can still be read.
-        _ = wcs.to_header()
-        return wcs
-    except KeyError:
-        return None
-    except ValueError:
-        return None
-
-
-def _without_wcs(header: fits.Header, wcs: WCS | None) -> Raises[fits.Header, ValueError]:
-    """`header` without the cards of `wcs`, as AstroPy's reader takes them out: each keyword
-    of `wcs.to_header(relax=True)` but `JD-OBS`, `MJD-OBS` and `DATE-OBS`, then the `CDi_j`
-    cards when that writes `PCi_j` ones, and the SIP coefficients below each polynomial's order
-    in both indices. An `MJDREF` other than 0, or beside another card about the reference time,
-    stays, since a `WCS` does not hold it (issues #2030 and #2081)."""
-    out = fits.Header(header.cards)
-    if wcs is None:
-        return out
-    written = wcs.to_header(relax=True)
-    dated = _has_reference(header)
-    for keyword in written.keys():
-        if dated and keyword == "MJDREF":
-            continue
-        if keyword != "JD-OBS" and keyword != "MJD-OBS" and keyword != "DATE-OBS":
-            drop(out, keyword)
-    pc = False
-    for keyword in written.keys():
-        pc = pc or keyword.startswith("PC")
-    for row in range(1, 3):
-        for column in range(1, 3):
-            if pc:
-                drop(out, f"CD{row}_{column}")
-    for name in ["A", "B", "AP", "BP"]:
-        order = _order(header, name)
-        for first in range(order):
-            for second in range(order):
-                drop(out, f"{name}_{first}_{second}")
-    return out
-
-
-def _has_reference(header: fits.Header) -> bool:
-    """Whether `header` has an `MJDREF` card, the reference time in days, that says something: one
-    that is not 0, or a 0 beside another card about that time (issue #2081)."""
-    if "MJDREF" not in header:
-        return False
-    for keyword in ["MJDREFI", "MJDREFF", "DATEREF"]:
-        if keyword in header:
-            return True
-    try:
-        days: float = header["MJDREF"]
-        return days != 0.0
-    except KeyError:
-        return True
-
-
-def _order(header: fits.Header, name: str) -> int:
-    """The order of the SIP polynomial `name` in `header`, from its `name_ORDER` card, 0
-    without one."""
-    keyword = name + "_ORDER"
-    if keyword not in header:
-        return 0
-    try:
-        order: int = header[keyword]
-        return order
-    except KeyError:
-        return 0
