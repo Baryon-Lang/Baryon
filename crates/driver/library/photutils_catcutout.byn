@@ -9,6 +9,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite
 
+from astrobaryon_nddata_utils import NoOverlapError, PartialOverlapError
 from photutils_catmeasure import Inputs
 from photutils_catwindow import boxes_held
 from photutils_cutout import CutoutImage
@@ -96,5 +97,11 @@ def source_cutouts(
         if all_masked[k] or not isfinite(xcen[k]) or not isfinite(ycen[k]):
             cutouts.append(None)
         else:
-            cutouts.append(CutoutImage(array, (ycen[k], xcen[k]), shape, mode, fill_value))
+            try:
+                cutout = CutoutImage(array, (ycen[k], xcen[k]), shape, mode, fill_value)
+                cutouts.append(cutout)
+            except NoOverlapError as error:
+                raise ValueError(error.message.copy())
+            except PartialOverlapError as error:
+                raise ValueError(error.message.copy())
     return cutouts
