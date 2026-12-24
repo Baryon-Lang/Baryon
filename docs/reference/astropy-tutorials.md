@@ -24,16 +24,16 @@ compared.
 | --- | --- | --- |
 | Viewing and manipulating FITS headers | Runs, [shown below](#reading-and-changing-a-header) | |
 | Viewing and manipulating FITS images | Runs | |
-| Viewing and manipulating data from FITS tables | Runs, its 2-D histogram written as a loop | `hist2d`, `histogram2d` |
+| Viewing and manipulating data from FITS tables | Runs | A logarithmic scale of color, `norm=LogNorm()`: draw `log10` of the counts |
 | Create a very large FITS file from scratch | In part: a program writes a table or an image whole | Files grown byte by byte, and data changed through a memory map |
 | Modeling 1: Make a quick fit | Runs, [shown below](#fitting-models-to-data) | |
 | Modeling 2: Create a user defined model | Runs, [shown below](#fitting-models-to-data) | `@custom_model` |
 | Spectroscopic data reduction 1 to 3 | All three run on the tutorials' own pictures, [shown below](#from-a-picture-of-a-spectrum-to-a-speed) | The line lists of NIST, from the network |
 | Analyzing UVES spectroscopy | Runs | `drawstyle="steps-mid"`, a table written as LaTeX |
 | Making plots with both redshift and age axes | Runs, [shown below](#distance-against-redshift) | `twiny`, the second axis above the plot |
-| Units and integration | Runs | `trapezoid` of quantities: integrate the values, then give the unit |
+| Units and integration | Runs | |
 | Using quantities for astrophysical calculations | Runs, its cube filled by a loop | `meshgrid` of quantities |
-| Astronomical coordinates 1 to 4 | All four run, with the files that come with them | Points coloured by a value in `scatter`, `aitoff` maps, lookups by name and address |
+| Astronomical coordinates 1 to 4 | All four run, with the files that come with them | `aitoff` maps, lookups by name and address |
 | Celestial coordinates of an image, WCS | Runs | `print` of a `WCS`, `get_coords_overlay` |
 | Synthetic images from simulations | Runs | `quiver`, for the arrows |
 | Reading and plotting a catalog | Runs | `mollweide` maps |
