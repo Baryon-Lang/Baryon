@@ -504,6 +504,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
   where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
   photometry 11%. The results are the same (roadmap 1.13.32).
+- Photutils-Baryon measures rectangles, their rings and polygons of up to six corners up to 2.5
+  times as fast, with the same results (roadmap 4.7.50).
 
 ### Changed
 
