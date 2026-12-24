@@ -2548,6 +2548,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A font size past 1e9 pixels raises `ValueError`; `Font.default(1e19).getbbox("Ag")` stopped the
   program ([#3068](https://github.com/Baryon-Lang/Baryon/issues/3068), found by Claude, roadmap
   1.9.2216).
+- `Ellipse(image)` without a `geometry` starts from the middle of the image at 0 degrees, as in
+  Photutils 3.2.0, not half a pixel off at 90 degrees, so a noisy image can give other isophotes
+  (issue #3104, roadmap 1.9.2222).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

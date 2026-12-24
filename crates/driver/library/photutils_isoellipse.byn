@@ -60,9 +60,10 @@ class Ellipse(Struct):
         if geometry is not None:
             self.geometry = duplicate(geometry)
         else:
-            self.geometry = EllipseGeometry(
-                f64(image.shape[1]) / 2.0, f64(image.shape[0]) / 2.0, 10.0, 0.2, 90.0 * _deg,
-            )
+            # The middle of the pixels' centres, which count from 0.
+            x_center = f64(image.shape[1] - 1) / 2.0
+            y_center = f64(image.shape[0] - 1) / 2.0
+            self.geometry = EllipseGeometry(x_center, y_center, 10.0, 0.2, 0.0 * _deg)
         self.geometry.centerer_threshold = threshold
         check_usable(self.geometry)
         if _any_nonfinite(self.image, self.mask):
