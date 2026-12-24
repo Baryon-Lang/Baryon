@@ -226,9 +226,12 @@ mod linux {
     /// The block at `block`, which the system gave for `layout` itself, once it is counted as in use
     /// and a large one of single bytes has asked for its pages. Null when `block` is.
     pub(crate) fn plain(block: *mut u8, layout: Layout) -> *mut u8 {
+        if block.is_null() {
+            return block;
+        }
         super::limits::taken(layout.size());
         let asks = layout.size() >= LARGE && !scattered(layout.size());
-        if asks && layout.align() == 1 && !block.is_null() {
+        if asks && layout.align() == 1 {
             advise_large_pages(block, layout.size());
         }
         block

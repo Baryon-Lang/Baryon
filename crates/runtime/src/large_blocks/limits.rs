@@ -20,7 +20,9 @@
 //! It asks Linux about every free block of a page or more then, those it gave back before
 //! included, which takes 40 ms after a program has freed 100,000 texts between others. Doing so
 //! each time some number of bytes had been freed made a loop over a few small arrays 20 times as
-//! slow in such a program. The bytes in use by such a loop hardly fall, so it never asks.
+//! slow in such a program. The bytes in use by such a loop hardly fall, so it never asks. A loop
+//! that makes and frees a list of 80 MB of arrays does each time, so after each time it took long
+//! ([`LONG`]) the bytes in use have to fall twice as far.
 //!
 //! `mallopt` would set the same limits, but from then on glibc no longer raises them for larger
 //! blocks, which slowed a program that writes only a part of its zeros (`kept.rs`).
@@ -29,6 +31,7 @@ use super::KEPT;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::time::{Duration, Instant};
 
 /// How far the bytes in use fall before the free pages go back to Linux: the most that freed arrays
 /// keep from other programs.
@@ -88,6 +91,14 @@ static IN_USE: AtomicIsize = AtomicIsize::new(0);
 /// The most there were [`IN_USE`] since the free pages last went back.
 static HIGHEST: AtomicIsize = AtomicIsize::new(0);
 
+/// How far the bytes in use must fall before the next trim: [`KEPT_FREE`], twice as far after each
+/// trim that took longer than [`LONG`].
+static LIMIT: AtomicIsize = AtomicIsize::new(KEPT_FREE);
+
+/// The time from which a trim is long beside filling the arrays that were freed: giving back 64 MiB
+/// takes about 1 ms where few other blocks are free.
+const LONG: Duration = Duration::from_millis(5);
+
 /// Counts `size` more bytes in use.
 pub(super) fn taken(size: usize) {
     let size = size.cast_signed();
@@ -102,9 +113,14 @@ pub(super) fn taken(size: usize) {
 pub(crate) fn freed(size: usize) {
     let size = size.cast_signed();
     let in_use = IN_USE.fetch_sub(size, Ordering::Relaxed) - size;
-    if HIGHEST.load(Ordering::Relaxed) - in_use >= KEPT_FREE {
+    let limit = LIMIT.load(Ordering::Relaxed);
+    if HIGHEST.load(Ordering::Relaxed) - in_use >= limit {
         HIGHEST.store(in_use, Ordering::Relaxed);
+        let began = Instant::now();
         trim();
+        if began.elapsed() > LONG {
+            LIMIT.store(limit.saturating_mul(2), Ordering::Relaxed);
+        }
     }
 }
 
