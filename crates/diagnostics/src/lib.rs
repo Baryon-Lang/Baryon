@@ -29,7 +29,7 @@
 
 mod render;
 
-pub use render::{Rendered, render};
+pub use render::{Rendered, printable, render};
 
 use source::Span;
 use std::fmt;
