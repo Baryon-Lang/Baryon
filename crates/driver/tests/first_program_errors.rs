@@ -327,6 +327,28 @@ def main():
     );
 }
 
+/// A function with no return type may end with an operator of a class that gives nothing, as it may
+/// with a call that does.
+#[test]
+fn an_operator_that_gives_nothing_ends_a_function() {
+    let program = r"
+class Log(Struct):
+    lines: list[str]
+
+    def __add__(self, other: Log):
+        print(len(self.lines) + len(other.lines))
+
+
+def both(a: Log, b: Log):
+    return a + b
+
+
+def main():
+    both(Log([]), Log([]))
+";
+    assert_eq!(notes(program), Vec::<String>::new());
+}
+
 /// The `Raises` that an unhandled error asks for has the type the function returns, declared or
 /// not, and says so when that type is not known.
 #[test]
@@ -409,6 +431,33 @@ def main():
             format!("{above} `balance: i64`"),
             format!("{above} `last: f64 | None`"),
         ]
+    );
+}
+
+/// The `__init__` of an error type is a method like any other, so a field it sets that the class
+/// does not declare is an error where it is set.
+#[test]
+fn a_field_that_an_error_types_initializer_names_is_reported() {
+    let program = r#"
+class Oops(Exception):
+    code: int
+
+    def __init__(self: InOut[Self], code: int):
+        self.code = code
+        self.text = "x"
+
+
+def main():
+    print(Oops(3).code)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `Oops` has no field or method `text`
+ --> main.byn:6:9
+  |
+6 |         self.text = "x"
+  |         ^^^^^^^^^ not defined on this struct
+  = note: a struct has the fields its class declares, and an assignment adds none: declare it in the class with its type, such as `count: i64 = 0`"#
     );
 }
 

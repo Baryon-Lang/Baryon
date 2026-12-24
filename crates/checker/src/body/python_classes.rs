@@ -1,18 +1,20 @@
 //! Fields that only `__init__` names, as Python's classes have them: the error is reported there, once.
 
 use super::Body;
-use crate::outline::outline;
+use crate::outline::{Base, Kind, outline};
 use database::File;
 use syntax::{NodeId, Role, SyntaxKind};
 
 impl Body<'_> {
-    /// Whether the `__init__` of the class `name` of `file` sets `self.<wanted>`. For a field
-    /// the class does not declare, `__init__` reports that, so nothing else needs to.
+    /// Whether the `__init__` of the struct `name` of `file` sets `self.<wanted>`. For a field
+    /// the struct does not declare, `__init__` reports that, so nothing else needs to. The
+    /// `__init__` of an error type is a method like any other, whose uses are reported one by one.
     pub(super) fn set_by_initializer(&self, file: File, name: NodeId, wanted: &str) -> bool {
         let tree = self.db.parse(file).tree();
         let text = file.source(self.db).text();
         let Some(class) = outline(self.db, file)
             .get(name)
+            .filter(|entry| matches!(&entry.kind, Kind::Class(class) if class.base == Base::Struct))
             .map(|entry| entry.statement)
         else {
             return false;
