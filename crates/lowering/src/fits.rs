@@ -44,6 +44,9 @@ impl<'db> Builder<'db> {
     ) {
         let int = self.int_type();
         match (name, arguments) {
+            ("fits.section", [Some(section), items @ ..]) => {
+                return self.fits_section(place, *section, items, node);
+            }
             ("fits.table", &[Some(path), ext]) => {
                 return self.frame_read_fits(place, path, ext, node);
             }
@@ -233,6 +236,7 @@ impl<'db> Builder<'db> {
                     matches!(
                         name.as_str(),
                         "fits.getdata"
+                            | "fits.section"
                             | "fits.set_data"
                             | "fits.table"
                             | "netCDF4.read"

@@ -16,6 +16,11 @@ use mir::{
 use std::collections::HashSet;
 use types::{Declared, Nominal, Primitive, Type, TypeDb, TypeKind};
 
+/// What an arm left out says if a program ever reaches it, which only a mistake in this module
+/// allows.
+const UNMADE: &str = "this value is of a struct that the compiler found nothing to make, which is a \
+                      bug in baryon";
+
 /// The structs that the code compiled so far makes.
 pub(super) struct Made<'a, 'db> {
     /// What reads the types of the places met.
@@ -195,10 +200,16 @@ pub(super) fn cut<'db>(
             ty: Type::new(db, TypeKind::Primitive(Primitive::Bool)),
             value: ConstantValue::Bool(false),
         };
+        let message = Constant {
+            ty: Type::new(db, TypeKind::Str),
+            value: ConstantValue::Str(UNMADE.to_owned()),
+        };
         let panics = body.push_block(Terminator {
             kind: TerminatorKind::Assert {
                 condition: Operand::Constant(never),
-                check: Check::Assertion { message: None },
+                check: Check::Assertion {
+                    message: Some(Operand::Constant(message)),
+                },
                 target: after,
             },
             span,

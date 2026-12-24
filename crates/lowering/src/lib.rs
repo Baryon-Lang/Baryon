@@ -340,6 +340,7 @@ mod files;
 mod filled_specs;
 mod fits;
 mod fits_make;
+mod fits_section;
 mod fits_table;
 mod fits_update;
 mod float_powers;

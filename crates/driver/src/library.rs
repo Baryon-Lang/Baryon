@@ -236,6 +236,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_plio",
     "fits_quantize",
     "fits_rice",
+    "fits_section",
     "fits_tiles",
     "fits_tiles_code",
     "fits_tiles_header",

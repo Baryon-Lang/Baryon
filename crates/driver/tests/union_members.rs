@@ -101,3 +101,18 @@ def main():
     // The arm for a `Square`; no `Circle` is made.
     assert_eq!(arms(main), Ok(1));
 }
+
+/// The arm left out ends the program with a message that names the fault as the compiler's, not
+/// with the text of the `case`.
+#[test]
+fn an_arm_left_out_says_that_reaching_it_is_a_bug_in_baryon() {
+    let mut session = Session::new();
+    let main = "def main():\n    print(describe(Circle(1.0)))\n";
+    session
+        .add_file("main.byn", format!("{SHAPES}\n\n{main}"))
+        .unwrap();
+    let module = session.compile(None, Profile::Debug).unwrap();
+    let message = "this value is of a struct that the compiler found nothing to make, which is a \
+                   bug in baryon";
+    assert!(module.contains(message), "{module}");
+}

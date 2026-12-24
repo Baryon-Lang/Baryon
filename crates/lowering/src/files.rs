@@ -261,7 +261,20 @@ impl<'db> Builder<'db> {
             Callee::Function { item, .. } => self.declared_errors(*item),
             _ => self.typed.errors(node).to_vec(),
         };
-        let edge = self.error_edge(&errors, node);
+        self.call_raising(callee, arguments, place, &errors, node);
+    }
+
+    /// A call of `callee` that raises `errors`, its result written into `place`, with an error edge
+    /// unless there are none.
+    pub(crate) fn call_raising(
+        &mut self,
+        callee: Callee<'db>,
+        arguments: Vec<Argument<'db>>,
+        place: Place,
+        errors: &[Type<'db>],
+        node: NodeId,
+    ) {
+        let edge = self.error_edge(errors, node);
         let next = self.new_block();
         self.terminate(
             TerminatorKind::Call {
@@ -274,10 +287,11 @@ impl<'db> Builder<'db> {
             node,
         );
         if let Some(edge) = edge {
-            self.dispatch(&edge, &errors, node);
+            self.dispatch(&edge, errors, node);
         }
         self.start(next);
     }
+
     /// The errors that the library function `item` declares, in its order.
     fn declared_errors(&self, item: Item<'db>) -> Vec<Type<'db>> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {

@@ -133,6 +133,7 @@ mod fits_files;
 mod fits_header_numbers;
 mod fits_header_place;
 mod fits_headers;
+mod fits_section;
 mod fits_tables;
 mod fits_tables_write;
 mod fitted_splines;

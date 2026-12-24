@@ -64,11 +64,24 @@ impl<'db> Body<'db> {
         hdu
     }
 
-    /// `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` of a frame.
-    pub(super) fn fits_table_hdu(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let names = ["data", "header", "name", "ver"];
+    /// `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` of a frame, or, when `member`
+    /// is `table_to_hdu`, `fits.table_to_hdu(table, *, name=None)`: the same HDU (roadmap
+    /// 4.2.19.13).
+    pub(super) fn fits_table_hdu(
+        &mut self,
+        node: NodeId,
+        member: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
         let callee = "fits.BinTableHDU";
-        let Some(given) = self.fits_arguments(node, arguments, &names, 1, callee) else {
+        let given = if member == "table_to_hdu" {
+            self.fits_arguments(node, arguments, &["table", "name"], 1, "fits.table_to_hdu")
+                .map(|given| vec![given[0], None, given[1], None])
+        } else {
+            let names = ["data", "header", "name", "ver"];
+            self.fits_arguments(node, arguments, &names, 1, callee)
+        };
+        let Some(given) = given else {
             return self.lowerer.unknown();
         };
         let (given, data) = self.fits_hdu_arguments(given);
