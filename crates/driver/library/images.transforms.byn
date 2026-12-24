@@ -1,0 +1,476 @@
+"""Moves the pixels of pictures and of astronomical frames: scale, rotate, shear, shift and
+perspective, with good resampling (roadmap 4.8.9.1).
+
+A `Transform` says where each place of a picture goes, and `resample` makes the moved picture. This
+turns a frame 1.5 degrees about its middle and shifts it by a part of a pixel, in one pass:
+
+```python
+from images.transforms import Clamp, Kernel, Transform, resample
+
+
+def main() -> Raises[None, ValueError]:
+    frame: Array[f64, 2] = Array.zeros((200, 300))
+    frame[100, 150] = 1000.0
+    move = Transform.rotation(1.5, center=(149.5, 99.5)).then(Transform.shift(2.25, -0.5))
+    moved = resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)
+    print(moved.shape, move.apply(150.0, 100.0))
+```
+
+**Places** are x, the column, and then y, the row, and the middle of the first pixel is (0, 0), as
+in Photutils, in a WCS and in SciPy. So positions Photutils measures go in unchanged. The upper left
+corner of the picture is (-0.5, -0.5).
+
+The curves are in `images_kernels`, and the loop over the pixels in `images_warp`.
+"""
+
+from math import cos, isfinite, nan, radians, sin
+
+from images import Image
+from images_depth import from_float, to_float
+from images_kernels import Kernel as Kernel
+from images_match import CHANCE, best_match
+from images_phase import frame_shift
+from images_points import Motion as Motion
+from images_points import fitted
+from images_resample import divided
+from images_resample import multiplied as with_alpha
+from images_solid import solid_mode
+from images_warp import Clamp as Clamp
+from images_warp import Matrix, Rules, determinant, inverted, multiplied, warped
+from spatial import KDTree
+
+
+class Transform(Struct):
+    """Where each place of a picture goes: any mix of shifts, turns, scales, shears and
+    perspective. It is a 3 by 3 matrix that takes x, y and 1 to three numbers, the first two of
+    which are divided by the third.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        double = Transform.scaling(2.0)
+        print(double.then(Transform.shift(5.0, 0.0)).apply(10.0, 20.0))
+    ```
+    """
+
+    _forward: Matrix
+
+    def shift(x: f64, y: f64) -> Raises[Transform, ValueError]:
+        """Moves everything `x` pixels to the right and `y` down, parts of pixels included.
+
+        # Errors
+
+        `ValueError` when a number is not finite.
+        """
+        return _checked(_affine(1.0, 0.0, x, 0.0, 1.0, y))
+
+    def rotation(
+        angle: f64, center: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Transform, ValueError]:
+        """Turns by `angle` degrees about `center`: counterclockwise when the first row is shown at
+        the top, as `Image.rotate` does, so clockwise in a viewer that shows it at the bottom.
+
+        # Errors
+
+        `ValueError` when a number is not finite.
+        """
+        along = cos(radians(angle))
+        across = sin(radians(angle))
+        return _about(center, along, across, -across, along)
+
+    def scaling(
+        x: f64, y: f64 | None = None, center: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Transform, ValueError]:
+        """Makes everything `x` times as wide and `y` times as tall, or `x` times both without `y`,
+        with `center` in its place. A number below 0 also mirrors.
+
+        # Errors
+
+        `ValueError` when a number is 0 or not finite.
+        """
+        return _about(center, x, 0.0, 0.0, x if y is None else y)
+
+    def shear(
+        x: f64, y: f64 = 0.0, center: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Transform, ValueError]:
+        """Slants: a place one pixel lower goes `x` pixels further right, and one a pixel further
+        right goes `y` pixels lower. `center` stays in its place.
+
+        # Errors
+
+        `ValueError` when `x * y` is 1, which leaves only a line, or a number is not finite.
+        """
+        return _about(center, 1.0, x, y, 1.0)
+
+    def resizing(
+        size: tuple[int, int], new_size: tuple[int, int]
+    ) -> Raises[Transform, ValueError]:
+        """Takes a picture of `size`, its width and height, to `new_size`, edge onto edge. This is
+        what `Image.resize` does. `scaling` differs: it keeps the middle of a pixel in place.
+
+        # Errors
+
+        `ValueError` when a side is less than 1.
+        """
+        if min(size[0], size[1], new_size[0], new_size[1]) < 1:
+            raise ValueError("height and width must be > 0")
+        return Transform.scaling(
+            f64(new_size[0]) / f64(size[0]), f64(new_size[1]) / f64(size[1]), center=(-0.5, -0.5)
+        )
+
+    def from_matrix(matrix: Array[f64, 2]) -> Raises[Transform, ValueError]:
+        """The transform of a 3 by 3 `matrix`, or of the first two rows of one, that takes x, y and
+        1 to the new place.
+
+        # Errors
+
+        `ValueError` for another shape, a number that is not finite, or a matrix with no inverse.
+        """
+        rows, columns = matrix.shape
+        if (rows != 2 and rows != 3) or columns != 3:
+            raise ValueError(f"the matrix is 3 by 3 or 2 by 3, not {rows} by {columns}")
+        forward: Matrix = Fixed[f64, (3, 3)].zeros()
+        forward[2, 2] = 1.0
+        for i in range(rows):
+            for j in range(3):
+                forward[i, j] = matrix[i, j]
+        return _checked(forward)
+
+    def from_points(
+        old: Array[f64, 2], new: Array[f64, 2], motion: Motion = Motion.SIMILAR
+    ) -> Raises[Transform, ValueError]:
+        """The transform that takes the places `old` nearest to the places `new`: the same stars in
+        two frames, or the four corners of a page and where they should be. Both are n by 2, an x
+        and a y in each row, and row by row the same thing. `motion` is the kind of transform.
+
+        The sum of the squared distances left is the least there is, and no pair is thrown out, so
+        one wrong pair spoils it. `apply` shows how far off each place ends.
+
+        # Errors
+
+        `ValueError` for lists of other shapes, or too short for `motion`; for a number that is not
+        finite; and for places that do not settle the transform, such as stars on one line for
+        `AFFINE`.
+        """
+        return _checked(fitted(old, new, motion))
+
+    def then(self, other: Transform) -> Raises[Transform, ValueError]:
+        """This transform and `other` after it, as one. Joining them first and resampling once
+        keeps more detail than resampling twice.
+
+        # Errors
+
+        `ValueError` when the two together leave the range of `f64`.
+        """
+        return _checked(multiplied(other._forward, self._forward))
+
+    def inverse(self) -> Transform:
+        """The transform that takes everything back."""
+        return Transform(inverted(self._forward))
+
+    def apply(self, x: f64, y: f64) -> tuple[f64, f64]:
+        """Where the place (`x`, `y`) goes. In a perspective, a place at the horizon goes to
+        infinity."""
+        m = self._forward
+        depth = m[2, 0] * x + m[2, 1] * y + m[2, 2]
+        across = m[0, 0] * x + m[0, 1] * y + m[0, 2]
+        down = m[1, 0] * x + m[1, 1] * y + m[1, 2]
+        return (across / depth, down / depth)
+
+    def apply(self, places: Array[f64, 2]) -> Array[f64, 2]:
+        """Where each of `places` goes, an x and a y in each row."""
+        out: Array[f64, 2] = Array.zeros((places.shape[0], 2))
+        for i in range(places.shape[0]):
+            x, y = self.apply(places[i, 0], places[i, 1])
+            out[i, 0] = x
+            out[i, 1] = y
+        return out
+
+    @property
+    def matrix(self) -> Array[f64, 2]:
+        """The 3 by 3 matrix, as `from_matrix` takes it."""
+        out: Array[f64, 2] = Array.zeros((3, 3))
+        for i in range(3):
+            for j in range(3):
+                out[i, j] = self._forward[i, j]
+        return out
+
+
+class StarMatch(Struct):
+    """What `match_stars` found: how the frames differ, and which star is which."""
+
+    transform: Transform  # takes a place in the old frame to the new one
+    old: Array[int, 1]  # the rows of the old list whose stars are in both
+    new: Array[int, 1]  # for each of them, the row of the new list that is the same star
+    chance: f64  # how many matches as good unrelated stars would give; below 0.0001
+    mirrored: bool  # whether one frame is the mirror image of the other
+
+
+def match_stars(
+    old: Array[f64, 2], new: Array[f64, 2], motion: Motion = Motion.SIMILAR, *,
+    tolerance: f64 = 3.0, brightest: int = 50,
+) -> Raises[StarMatch, ValueError]:
+    """Finds which stars of two frames are the same, and the transform between the frames, without
+    being told how they differ: shifted, turned, scaled or mirrored by any amount.
+
+    `old` and `new` are the places of the stars in each frame, an x and a y in each row, **the
+    brightest first**. The search uses the `brightest` of each and then pairs the others. A pair
+    ends at most `tolerance` pixels apart in the new frame. `motion` is the kind of transform, as in
+    `Transform.from_points`, but any of them but `SHIFT` may come out mirrored.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        old = Array([[10.0, 20.0], [200.0, 40.0], [90.0, 170.0], [30.0, 130.0], [150.0, 90.0]])
+        new = Transform.rotation(120.0).apply(old)
+        print(match_stars(old, new).new)
+    ```
+
+    # Errors
+
+    `ValueError` when the lists do not match: too few stars are in both, or so few that chance
+    explains them. Also for lists that are not n by 2 or hold a number that is not finite, for a
+    `tolerance` not above 0, and for `brightest` below 3.
+    """
+    if old.shape[1] != 2 or new.shape[1] != 2:
+        raise ValueError("old and new must both be n by 2")
+    if not (tolerance > 0.0 and isfinite(tolerance)):
+        raise ValueError("tolerance must be finite and > 0")
+    if brightest < 3:
+        raise ValueError("brightest must be at least 3")
+    _check_places(old)
+    _check_places(new)
+    ours = min(old.shape[0], brightest)
+    theirs = min(new.shape[0], brightest)
+    if ours < 3 or theirs < 3:
+        raise ValueError(f"a match needs 3 stars in each frame, not {ours} and {theirs}")
+    pairs, chance, mirrored = best_match(
+        old[:ours, :].copy(), new[:theirs, :].copy(), motion, tolerance
+    )
+    if len(pairs.old) == 0:
+        raise ValueError("the frames do not match: no three stars lie as three of the other do")
+    if not chance < CHANCE:
+        raise ValueError(
+            f"the frames do not match: at best {len(pairs.old)} of {min(ours, theirs)} stars "
+            f"agree, which chance explains"
+        )
+    transform = _between(old, new, Array(pairs.old), Array(pairs.new), motion, mirrored)
+    ones = Array(pairs.old)
+    others = Array(pairs.new)
+    tree = KDTree(new)
+    for _ in range(3):
+        ones, others = _nearest(transform.apply(old), new, tree, tolerance)
+        transform = _between(old, new, ones, others, motion, mirrored)
+    return StarMatch(transform, ones, others, chance, mirrored)
+
+
+def _between(
+    old: Array[f64, 2], new: Array[f64, 2], ones: Array[int, 1], others: Array[int, 1],
+    motion: Motion, mirrored: bool,
+) -> Raises[Transform, ValueError]:
+    """The best transform between the rows `ones` of `old` and `others` of `new`."""
+    mirror = Transform.scaling(-1.0 if mirrored else 1.0, 1.0)
+    sources: Array[f64, 2] = Array.zeros((len(ones), 2))
+    targets: Array[f64, 2] = Array.zeros((len(ones), 2))
+    for i in range(len(ones)):
+        sources[i, 0] = -old[ones[i], 0] if mirrored else old[ones[i], 0]
+        sources[i, 1] = old[ones[i], 1]
+        targets[i, :] = new[others[i], :]
+    return mirror.then(Transform.from_points(sources, targets, motion))
+
+
+def _nearest(
+    moved: Array[f64, 2], new: Array[f64, 2], tree: KDTree, tolerance: f64
+) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+    """The rows of `moved` and of `new` that are within `tolerance` of each other, each row in one
+    pair at most, the nearest it has. `tree` is that of `new`."""
+    apart, nearest = tree.query(moved, distance_upper_bound=tolerance)
+    owner: Array[int, 1] = Array.fill(new.shape[0], -1)
+    for i in range(moved.shape[0]):
+        j = nearest[i, 0]
+        if j < new.shape[0] and (owner[j] < 0 or apart[i, 0] < apart[owner[j], 0]):
+            owner[j] = i
+    ones: list[int] = []
+    others: list[int] = []
+    for i in range(moved.shape[0]):
+        j = nearest[i, 0]
+        if j < new.shape[0] and owner[j] == i:
+            ones.append(i)
+            others.append(j)
+    return (Array(ones), Array(others))
+
+
+def _check_places(places: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless every place is finite."""
+    for i in range(places.shape[0]):
+        if not (isfinite(places[i, 0]) and isfinite(places[i, 1])):
+            raise ValueError("every place must be finite")
+
+
+class FrameMatch(Struct):
+    """What `match_frames` found."""
+
+    transform: Transform  # from the first frame to the second, a shift
+    chance: f64  # how many matches as good unrelated frames would give; below 0.0001
+
+
+def match_frames(
+    old: Array[f64, 2], new: Array[f64, 2], *, smoothing: f64 = 2.0
+) -> Raises[FrameMatch, ValueError]:
+    """Finds how far one frame is shifted from another by what they show, for the Moon, a planet or
+    a nebula, where there are no stars for `match_stars`. It finds a shift alone, to parts of a
+    pixel, and the frames should share two thirds of what they show.
+
+    The two have one shape. One may be brighter than the other, and a pixel that is not finite
+    counts as the frame's mean. `smoothing` is how much, in pixels, the frames are smoothed while
+    the parts of a pixel are found: raise it to 3 to 5 for noisy frames.
+
+    ```python
+    from math import exp
+
+
+    def main() -> Raises[None, ValueError]:
+        old: Array[f64, 2] = Array.zeros((64, 80))
+        new: Array[f64, 2] = Array.zeros((64, 80))
+        for row in range(64):
+            for column in range(80):
+                x = f64(column)
+                y = f64(row)
+                old[row, column] = exp(-((x - 40.0) ** 2 + (y - 30.0) ** 2) / 90.0)
+                new[row, column] = exp(-((x - 43.25) ** 2 + (y - 28.5) ** 2) / 90.0)
+        x, y = match_frames(old, new).transform.apply(0.0, 0.0)
+        print(f"{x:.2f}, {y:.2f}")
+    ```
+
+    # Errors
+
+    `ValueError` when the frames do not match, or so weakly that chance explains it; when their
+    shapes differ or a side is below 16 pixels; and when `smoothing` is not from 0.5 to 20.
+    """
+    if old.shape[0] != new.shape[0] or old.shape[1] != new.shape[1]:
+        raise ValueError("both frames must have the same shape")
+    if old.shape[0] < 16 or old.shape[1] < 16:
+        raise ValueError("a frame must be at least 16 pixels on each side")
+    if not (smoothing >= 0.5 and smoothing <= 20.0):
+        raise ValueError("smoothing must be from 0.5 to 20 pixels")
+    found = frame_shift(old, new, smoothing)
+    if not found.chance < CHANCE:
+        raise ValueError("the frames do not match: chance explains what they have in common")
+    return FrameMatch(Transform.shift(found.x, found.y), found.chance)
+
+
+def resample(
+    image: Image, transform: Transform, size: tuple[int, int] | None = None,
+    kernel: Kernel = Kernel.CUBIC, clamp: Clamp = Clamp.NONE,
+) -> Raises[Image, ValueError]:
+    """The picture moved by `transform`, in its own mode. The new picture is `size`, a width and a
+    height, or as large as the old one. What was outside is black, and transparent when there is
+    alpha, which each colour counts by.
+
+    # Errors
+
+    `ValueError` when a side of `size` is less than 1, or the image has no pixels.
+    """
+    width, height = image.size if size is None else size
+    _check_sizes(height, width, image.height, image.width)
+    pixels = image.to_array(f32)
+    rules = Rules(0.0, kernel, clamp, False)
+    back = inverted(transform._forward)
+    if pixels.shape[2] % 2 == 1:
+        moved = warped(pixels, back, height, width, rules, from_float, to_float)
+        return Image.fromarray(moved).convert(solid_mode(image))
+    whole = with_alpha(pixels, 1.0, from_float, to_float)
+    moved = warped(whole, back, height, width, rules, from_float, to_float)
+    return Image.fromarray(divided(moved, 1.0, from_float, to_float)).convert(solid_mode(image))
+
+
+def resample(
+    pixels: Array[f64, 2], transform: Transform, *, shape: tuple[int, int] | None = None,
+    kernel: Kernel = Kernel.CUBIC, clamp: Clamp = Clamp.NONE, fill: f64 = nan,
+    conserve_flux: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The array `pixels` moved by `transform`. The new array has `shape`, rows and columns, or that
+    of `pixels`. A place outside `pixels` gets `fill`.
+
+    Each value is an average of the old ones, so brightness per pixel is kept. With `conserve_flux`
+    it is multiplied by the area of old picture one new pixel covers, so that a star keeps its sum
+    when the scale changes.
+
+    A number in `pixels` that is not finite counts as missing. The result is NaN where the pixels
+    that are there carry less than half of the weight.
+
+    # Errors
+
+    `ValueError` when a side of `shape` is less than 1, or `pixels` is empty.
+    """
+    rules = Rules(fill, kernel, clamp, conserve_flux)
+    return _moved(pixels, transform, shape, rules, _same, _same)
+
+
+def resample(
+    pixels: Array[f32, 2], transform: Transform, *, shape: tuple[int, int] | None = None,
+    kernel: Kernel = Kernel.CUBIC, clamp: Clamp = Clamp.NONE, fill: f64 = nan,
+    conserve_flux: bool = False,
+) -> Raises[Array[f32, 2], ValueError]:
+    """The same for an array of `f32`. The arithmetic is in `f64`."""
+    rules = Rules(fill, kernel, clamp, conserve_flux)
+    return _moved(pixels, transform, shape, rules, from_float, to_float)
+
+
+def _moved[T: Number](
+    pixels: Array[T, 2], transform: Transform, shape: tuple[int, int] | None, rules: Rules,
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Raises[Array[T, 2], ValueError]:
+    """`resample` for an array of any number type."""
+    rows, columns = pixels.shape
+    height, width = (rows, columns) if shape is None else shape
+    _check_sizes(height, width, rows, columns)
+    samples: Array[T, 3] = Array.zeros((rows, columns, 1), T)
+    samples[:, :, 0] = pixels
+    moved = warped(samples, inverted(transform._forward), height, width, rules, load, store)
+    return moved[:, :, 0].copy()
+
+
+def _same(number: f64) -> f64:
+    """`number` itself."""
+    return number
+
+
+def _check_sizes(height: int, width: int, rows: int, columns: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless both pictures have pixels."""
+    if height < 1 or width < 1:
+        raise ValueError("height and width must be > 0")
+    if rows == 0 or columns == 0:
+        raise ValueError("cannot resample an empty picture")
+
+
+def _about(
+    center: tuple[f64, f64], a: f64, b: f64, c: f64, d: f64
+) -> Raises[Transform, ValueError]:
+    """The transform that takes a step (x, y) from `center` to (a x + b y, c x + d y)."""
+    x, y = center
+    return _checked(_affine(a, b, x - a * x - b * y, c, d, y - c * x - d * y))
+
+
+def _affine(a: f64, b: f64, x: f64, c: f64, d: f64, y: f64) -> Matrix:
+    """The matrix with the rows (`a`, `b`, `x`), (`c`, `d`, `y`) and (0, 0, 1)."""
+    out: Matrix = Fixed[f64, (3, 3)].zeros()
+    out[0, 0] = a
+    out[0, 1] = b
+    out[0, 2] = x
+    out[1, 0] = c
+    out[1, 1] = d
+    out[1, 2] = y
+    out[2, 2] = 1.0
+    return out
+
+
+def _checked(forward: Matrix) -> Raises[Transform, ValueError]:
+    """The transform of `forward`, once its numbers are known to be finite and to have an
+    inverse."""
+    for i in range(3):
+        for j in range(3):
+            if not isfinite(forward[i, j]):
+                raise ValueError("every number of a transform must be finite")
+    size = determinant(forward)
+    if size == 0.0 or not isfinite(size):
+        raise ValueError("the transform has no inverse: it leaves a line or a point")
+    return Transform(forward)

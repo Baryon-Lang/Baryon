@@ -207,6 +207,8 @@ mod sort;
 mod split;
 mod streams;
 mod string_methods;
+mod string_searches;
+mod string_words;
 mod strings;
 mod subprocess;
 mod tested_memory;

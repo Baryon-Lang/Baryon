@@ -172,10 +172,12 @@ impl<'db> Body<'db> {
             );
         }
         let message = format!("`{module}.{member}` is not in Baryon yet");
-        let hint = format!(
-            "the language reference lists what `{module}` has; the roadmap's Ideas table is the \
-             place to ask for more"
-        );
+        let hint = python_member_note(module, member).unwrap_or_else(|| {
+            format!(
+                "the language reference lists what `{module}` has; the roadmap's Ideas table is \
+                 the place to ask for more"
+            )
+        });
         self.lowerer.error(node, &message, "not built", Some(&hint))
     }
 
@@ -222,5 +224,37 @@ impl<'db> Body<'db> {
             }
             _ => self.untyped(arguments),
         }
+    }
+}
+
+/// What to write instead of `module.member`, a function Python programmers reach for first and
+/// Baryon does another way: `random`'s functions on a generator nobody named, and pyplot's
+/// functions on the current axes. `None` for any other member.
+fn python_member_note(module: &str, member: &str) -> Option<String> {
+    match (module, member) {
+        (
+            "random",
+            "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
+            | "shuffle" | "sample" | "default_rng" | "rand" | "randn" | "normal" | "integers",
+        ) => Some(
+            "every random number comes from a generator you make with its seed: \
+             `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next \
+             number from 0 up to 1"
+                .to_owned(),
+        ),
+        ("byplot", "xlabel" | "ylabel" | "title" | "xlim" | "ylim" | "xscale" | "yscale") => Some(
+            format!("write it on the axes: `ax = plt.axes()`, then `ax.set_{member}(...)`"),
+        ),
+        ("byplot", "plot" | "scatter" | "hist" | "imshow" | "errorbar" | "legend" | "grid") => {
+            Some(format!(
+                "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
+            ))
+        }
+        ("byplot", "savefig" | "show") => Some(
+            "write it on the axes, and look at the file: `ax = plt.axes()`, then \
+             `ax.savefig(\"plot.png\")`"
+                .to_owned(),
+        ),
+        _ => None,
     }
 }

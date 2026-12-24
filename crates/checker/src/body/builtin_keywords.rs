@@ -13,7 +13,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Primitive, Type};
 
 impl<'db> Body<'db> {
@@ -179,6 +179,24 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let taken = dtype_position(name) + 1;
+        // `Array.zeros(20, 30)`: the second length would be read as the `dtype`.
+        if name != "fill"
+            && let Some(&second) = arguments.positional.get(1)
+            && self.tree.kind(second) == SyntaxKind::Integer
+        {
+            let lengths: Vec<String> = arguments
+                .positional
+                .iter()
+                .map(|&length| self.quoted(length))
+                .collect();
+            let message = format!("`Array.{name}` takes the shape as one tuple");
+            let hint = format!("write `Array.{name}(({}))`", lengths.join(", "));
+            self.untyped(arguments);
+            return Some(
+                self.lowerer
+                    .error(second, &message, "a second length", Some(&hint)),
+            );
+        }
         if let Some(&extra) = arguments.positional.get(taken) {
             let message = format!(
                 "`Array.{name}(...)` takes {taken} arguments, found {}",
@@ -269,17 +287,16 @@ fn dtype_position(name: &str) -> usize {
 }
 
 /// Python's names of the parameters of the built-in `name`, in order, that a call may give by
-/// keyword: none for a conversion such as `float(x)` or for `len` and `abs`, whose argument
-/// Python takes only by position; none too for `Array`, `Fixed`, `list`, `dict`, `tuple`, `str`
-/// and `Exception`, which build from their positions alone. `None` for a built-in that checks its
-/// own keywords.
+/// keyword: none for a conversion such as `float(x)` or for `len`, `abs`, `chr` and `ord`, whose
+/// argument Python takes only by position; none too for `Array`, `Fixed`, `list`, `dict`, `tuple`,
+/// `str` and `Exception`, which build from their positions alone. `None` for a built-in that
+/// checks its own keywords.
 fn keyword_parameters(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "complex" | "complex64" | "complex128" => Some(&["real", "imag"]),
         "round" => Some(&["number", "ndigits"]),
-        "len" | "abs" | "Array" | "Fixed" | "list" | "dict" | "tuple" | "str" | "Exception" => {
-            Some(&[])
-        }
+        "len" | "abs" | "chr" | "ord" | "Array" | "Fixed" | "list" | "dict" | "tuple" | "str"
+        | "Exception" => Some(&[]),
         _ if Primitive::from_name(name).is_some() => Some(&[]),
         _ => None,
     }

@@ -1,0 +1,72 @@
+"""`images_fonts_lines.byn` and the files with a font's rules (roadmap 4.8.15.3) on the font that
+`font.py` draws. The files are copied beside this one.
+"""
+
+from images_fonts_file import FontFile, read_font
+from images_fonts_lines import laid_out, lines_of
+
+def main() -> Raises[None, OSError | ValueError]:
+    data = Array.fromfile("baryon-test.ttf", u8)
+    for text in [
+        "Viol", "AVA", "AoVoA", "oo", "ooo", "lll", "llll", "VlA", "ViA", "Vl", "A\u030a", "Å",
+        "o\u030a\u030aV\u030a", "l\u030a", "A\u030aV", "oЖo", "o o", "", " ",
+    ]:
+        print(f"'{shown(text)}'", laid(read_font(data.copy(), 0), text))
+
+    print("the older table of pairs, for a font without rules")
+    older = data.copy()
+    for name in ["GPOS", "GSUB"]:
+        hide(older, name)
+    for text in ["AVA", "oo", "A\u030aV"]:
+        print(f"'{shown(text)}'", laid(read_font(older.copy(), 0), text))
+
+    print("damaged")
+    read, refused = 0, 0
+    for at in range(12, data.size):
+        for value in [0, 255, int(data[at]) ^ 1, int(data[at]) ^ 128]:
+            damaged = data.copy()
+            damaged[at] = u8(value)
+            if can_lay(damaged):
+                read += 1
+            else:
+                refused += 1
+    print(f"{read} still read, {refused} refused")
+
+
+def shown(text: str) -> str:
+    """`text` with a degree sign for each ring, which would sit on the letter before it."""
+    return text.replace("\u030a", "°")
+
+
+def laid(font: FontFile, text: str) -> Raises[str, OSError | ValueError]:
+    """How far `text` goes, and each glyph with its place."""
+    placed, width = laid_out(font, lines_of(text)[0])
+    row = f"{width:g}:"
+    for letter in placed:
+        row += f" {letter.glyph} at {letter.x:g}"
+        if letter.y != 0.0:
+            row += f", {letter.y:g}"
+        row += ";"
+    return row
+
+
+def hide(data: InOut[Array[u8, 1]], name: str) -> None:
+    """Gives the table `name` of a font another name."""
+    letters = name.encode()
+    for k in range(int(data[5])):
+        at = 12 + 16 * k
+        if data[at] == letters[0] and data[at + 1] == letters[1] and data[at + 2] == letters[2]:
+            data[at] = u8(120)
+
+
+def can_lay(data: Array[u8, 1]) -> bool:
+    """Whether a text can be laid out with the font `data`. What matters is that asking ends."""
+    try:
+        font = read_font(data.copy(), 0)
+        for text in ["AVoo", "lllViA\u030a\u030a"]:
+            _ = laid(font, text)
+        return True
+    except OSError:
+        return False
+    except ValueError:
+        return False

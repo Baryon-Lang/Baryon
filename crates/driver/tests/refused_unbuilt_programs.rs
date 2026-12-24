@@ -423,13 +423,6 @@ error: `reversed` of a `dict` is not built yet
    |                       ^^^^^^^^^^ not built yet
    = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
 
-error: `list` of a `dict` is not built yet
-  --> main.byn:19:16
-   |
-19 |     print(list(d))
-   |                ^ not built yet
-   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
-
 error: `enumerate` of an iterator class is not built yet
   --> main.byn:20:27
    |

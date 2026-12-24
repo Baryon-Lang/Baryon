@@ -60,6 +60,20 @@ odd 0.00973, even 0.00990
 | `.transit_mask(t, period, duration, transit_time)` | Whether each time falls in transit |
 | `.compute_stats(period, duration, transit_time)` | A `BoxLeastSquaresStats`: the depth, the depths of odd and even transits, at half the period and half a period away, each transit's time, count and log likelihood, and the best sinusoid at the period |
 
+The fields of a `BoxLeastSquaresStats`, each depth a pair of the depth and its uncertainty:
+
+| Field | Holds |
+| --- | --- |
+| `depth` | The depth of the transits |
+| `depth_odd`, `depth_even` | The depth of the odd or the even transits alone |
+| `depth_half` | The depth of a transit at half the period |
+| `depth_phased` | The depth half a period away from the transits |
+| `transit_times` | The middle of each transit, from the first to the last |
+| `per_transit_count` | The observations in each transit |
+| `per_transit_log_likelihood` | Each transit's log likelihood over a constant |
+| `harmonic_amplitude` | The amplitude of the best sinusoid at the period |
+| `harmonic_delta_log_likelihood` | Its log likelihood less the box's |
+
 - **`duration`** is one number or an array; `power` tries each.
 - **`objective`** is `"likelihood"` (the default), the log likelihood of the box over a
   constant, or `"snr"`, the depth over its uncertainty.
@@ -83,16 +97,17 @@ for each phase of each duration of each period.
 time, and each point waits for the sum of the point before it in its bin. AstroBaryon bins eight
 periods at a time, which fills that wait, and works out the bins of 128 points at once with the
 processor's vector instructions. It takes 128 bytes for each bin of the longest period, where
-AstroPy takes 16. On one TESS sector's light curve (18,863 points every 2 minutes, 36,092 periods
-from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release build, best of four:
+AstroPy takes 16. On one star's light curve from TESS (16,556 points every 2 minutes, 33,301
+periods from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release build, best of four:
 
 | Objective | AstroBaryon | AstroPy 8.0.3 |
 | --- | --- | --- |
-| `"likelihood"` | 3.24 s | 3.65 s |
-| `"snr"` | 3.85 s | 4.27 s |
+| `"likelihood"` | 1.91 s | 3.16 s |
+| `"snr"` | 2.53 s | 3.63 s |
 
-The lead grows when other programs share the processor, since AstroBaryon waits less: with one
-star on each of four busy cores, it was 1.1 to 1.45 times on the same machine at different hours.
+What is left is mostly the additions, one for each point at each period, in the order that keeps
+AstroPy's bits, and the division that finds each point's bin. Wider vector instructions than every
+x86-64 processor has would speed up the divisions alone.
 
 ## For AstroPy users
 

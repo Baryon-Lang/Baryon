@@ -225,10 +225,16 @@ impl Lowerer<'_> {
             node,
             "the compiler cannot compute this value",
             "not a constant expression",
-            Some(
-                "a constant is built from number literals, other constants, `math.pi` and the \
-                 like, arithmetic and `math.sqrt`",
-            ),
+            Some(match self.tree.kind(node) {
+                SyntaxKind::List | SyntaxKind::Dictionary => {
+                    "a constant is a number, a `bool` or text; make a list or a dict in the \
+                     function that uses it, or pass it in"
+                }
+                _ => {
+                    "a constant is built from number literals, other constants, `math.pi` and the \
+                     like, arithmetic and `math.sqrt`"
+                }
+            }),
         );
         None
     }

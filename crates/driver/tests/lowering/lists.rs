@@ -399,20 +399,21 @@ fn(_1: str) -> i64 {
     );
 }
 
-/// Assigning into a slice of a list whose elements are not copied by a slice is not lowered yet.
+/// Assigning into a slice of a list whose elements are not copied by a slice is not built yet, and
+/// the check says so.
 #[test]
-fn list_slice_assignments_not_lowered_yet_are_errors() {
+fn list_slice_assignments_not_built_yet_are_errors() {
     let program = "\
         def show(grid: InOut[list[list[i64]]]):\n\
         \x20   grid[0:1] = [[1]]\n";
     assert_eq!(
         lower(program, "show"),
         "\
-error: lowering does not handle assigning into a slice of a list of `list[i64]` yet
+error: a slice of `list[list[i64]]` cannot be assigned to: it takes copies, and `list[i64]` moves
  --> main.byn:2:5
   |
 2 |     grid[0:1] = [[1]]
-  |     ^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+  |     ^^^^^^^^^ not built yet
+  = note: assign the elements one by one, `xs[i] = value`, or change the list with `insert` and `pop`"
     );
 }

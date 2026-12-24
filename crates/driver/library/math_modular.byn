@@ -1,0 +1,125 @@
+"""Internal file of the built-in functions (decision 0062): `pow(base, exponent, modulus)`, a power
+of whole numbers modulo another (roadmap 1.7.72). A program cannot import this file; the compiler
+calls `pow_modulo` for a `pow` of three arguments.
+
+A product of two residues can have 126 bits, so `_times` finds it modulo the modulus without ever
+holding it whole.
+"""
+
+_MASK: Final[u64] = 0xffffffff  # the low 32 bits
+_LARGEST: Final[u64] = 0x7fffffffffffffff  # the size of the largest `int`
+_NARROW: Final[int] = 3037000500  # the largest modulus whose residues have products an `int` holds
+
+
+def pow_modulo(base: int, exponent: int, modulus: int) -> int:
+    """`base ** exponent % modulus` as Python's `pow` of three `int`s gives it, with the sign of
+    `modulus`, however large the power itself would be.
+
+    Costs about two products for each binary digit of `exponent`. A modulus up to `_NARROW` is
+    raised here by the plain loop, short enough to be compiled into the caller, where a modulus
+    the program writes makes each `%` cheap. `_pow_wide` does the rest.
+    """
+    if exponent < 0 or modulus <= 0 or modulus > _NARROW:
+        return _pow_wide(base, exponent, modulus)
+    remaining = exponent
+    factor = base % modulus
+    result = 1 % modulus
+    while remaining > 0:
+        if remaining & 1 == 1:
+            result = result * factor % modulus
+        remaining >>= 1
+        if remaining > 0:
+            factor = factor * factor % modulus
+    return result
+
+
+def _pow_wide(base: int, exponent: int, modulus: int) -> int:
+    """`pow_modulo` for any `exponent` and `modulus`, in `u64`.
+
+    A negative `exponent` raises the inverse of `base`, the number whose product with it leaves 1.
+    A zero `modulus`, and a `base` with no inverse, panic where Python raises `ValueError`.
+    """
+    assert modulus != 0, "pow() 3rd argument cannot be 0"
+    size = _size(modulus)
+    if size == 1:
+        return 0
+    factor = _size(base) % size
+    if base < 0 and factor != 0:
+        factor = size - factor
+    if exponent < 0:
+        factor = _inverse(factor, size)
+    remaining = _size(exponent)
+    result = u64(1)
+    while remaining != 0:
+        if remaining & 1 == 1:
+            result = _times(result, factor, size)
+        remaining >>= 1
+        if remaining != 0:
+            factor = _times(factor, factor, size)
+    if modulus < 0 and result != 0:
+        return -int(size - result)
+    return int(result)
+
+
+def _size(value: int) -> u64:
+    """`abs(value)` as a `u64`, which also holds that of the smallest `int`."""
+    if value >= 0:
+        return u64(value)
+    return u64(-(value + 1)) + 1
+
+
+def _inverse(value: u64, modulus: u64) -> u64:
+    """The number below `modulus` whose product with `value`, which is below it too, leaves 1, by
+    Euclid's extended algorithm. It panics when the two share a factor, as then there is none."""
+    previous = modulus
+    current = value
+    before = 0
+    coefficient = 1  # `coefficient * value` leaves `current`
+    while current > 1:
+        quotient = previous // current
+        rest = previous - quotient * current
+        previous = current
+        current = rest
+        following = before - int(quotient) * coefficient
+        before = coefficient
+        coefficient = following
+    assert current == 1, "base is not invertible for the given modulus"
+    if coefficient < 0:
+        return modulus - _size(coefficient)
+    return u64(coefficient)
+
+
+def _times(a: u64, b: u64, modulus: u64) -> u64:
+    """`a * b % modulus` for `a` and `b` below `modulus`, which is at most 2**63: long
+    multiplication by `b`'s two halves of 32 bits."""
+    high = _step(u64(0), a, b >> 32, modulus)
+    return _step(high, a, b & _MASK, modulus)
+
+
+def _step(carry: u64, a: u64, half: u64, modulus: u64) -> u64:
+    """`(carry * 2**32 + a * half) % modulus` for `carry` and `a` below `modulus` and `half` below
+    2**32.
+
+    The quotient, below 2**33, is found in `f64` to within a millionth and rounded to the nearest
+    whole number, so what is left is between minus and plus a little over half of `modulus`. That
+    is below 2**63, so the low 64 bits of the two sides are enough to tell it.
+    """
+    whole = f64(carry) * 4294967296.0 + f64(a) * f64(half)
+    quotient = u64(whole / f64(modulus) + 0.5)
+    left = _low_bits(carry, a, half)
+    right = _low_bits(u64(0), modulus, quotient)
+    if left >= right:
+        above = left - right
+        return above if above <= _LARGEST else modulus - (~above + 1)
+    below = right - left
+    return modulus - below if below <= _LARGEST else ~below + 1
+
+
+def _low_bits(carry: u64, a: u64, b: u64) -> u64:
+    """The low 64 bits of `carry * 2**32 + a * b`, from products of 32-bit halves, so that none
+    overflows."""
+    low = (a & _MASK) * (b & _MASK)
+    middle = (a & _MASK) * (b >> 32) & _MASK
+    middle += (a >> 32) * (b & _MASK) & _MASK
+    middle += (carry & _MASK) + (low >> 32)
+    return (middle & _MASK) << 32 | low & _MASK
