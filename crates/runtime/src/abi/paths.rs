@@ -29,6 +29,8 @@ use super::files::{RaisedError, finish};
 use super::string_lists::{OwnedList, write_list};
 use super::strings::text;
 use super::text::{OwnedText, owned};
+use crate::Location;
+use crate::globs::Pattern;
 use crate::panic::{Failure, panic};
 use crate::paths;
 
@@ -153,6 +155,50 @@ pub unsafe extern "C" fn baryon_rt_path_list(
     unsafe { finish(paths::list_directory(path, joined), write, error) }
 }
 
+/// `path.glob(pattern)`: writes a new `list[str]` to `*out`, the path of everything below the
+/// directory at `path` that matches the pattern at `pattern`, sorted part by part as
+/// `sorted(paths)` sorts. Returns `true`, with the error at `error`, when a path that matches is
+/// not UTF-8. A directory that cannot be read holds nothing, as in Python.
+///
+/// # Panics
+///
+/// Ends the program when the pattern is empty or starts with `/`, which Python refuses.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8 and `pattern` to `pattern_length`; `out`
+/// points to a writable [`OwnedList`] and `error` to a writable [`RaisedError`]; and `location` is
+/// null or points to a valid [`Location`] that lives as long as the program.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_glob(
+    path: *const u8,
+    length: usize,
+    pattern: *const u8,
+    pattern_length: usize,
+    location: *const Location,
+    out: *mut OwnedList,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    // SAFETY: as for `path`.
+    let pattern = unsafe { text(pattern, pattern_length) };
+    let Some(pattern) = Pattern::new(pattern) else {
+        // SAFETY: the caller guarantees `location` is null or valid for the program's life.
+        let location = unsafe { location.as_ref() };
+        let message = "the pattern of `glob` is empty or starts with `/`";
+        panic(Failure::Message(message), location);
+    };
+    let write = |paths: Vec<String>| {
+        let pieces: Vec<&str> = paths.iter().map(String::as_str).collect();
+        // SAFETY: the caller guarantees `out` is writable.
+        unsafe { write_list(&pieces, out) };
+    };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(pattern.search(path), write, error) }
+}
+
 /// `os.remove(path)`: removes the file at `path`. Returns `true`, with the error at `error`,
 /// when there is no such file, it is a directory, or the operating system refuses.
 ///
@@ -196,11 +242,11 @@ pub unsafe extern "C" fn baryon_rt_path_rename(
     unsafe { finish(paths::rename(source, destination), |()| {}, error) }
 }
 
-/// `os.mkdir(path)`, or `os.makedirs(path, exist_ok=exist_ok)` when `parents`: makes the
-/// directory at `path`, and with `parents` every missing directory on the way to it. Returns
-/// `true`, with the error at `error`, when the path exists, unless `parents` and `exist_ok` and
-/// it is a directory, when a parent is missing without `parents`, or when the operating system
-/// refuses. Without `parents`, `exist_ok` is not read.
+/// `path.mkdir(parents=parents, exist_ok=exist_ok)`, which is also `os.mkdir(path)` and, with
+/// `parents`, `os.makedirs(path, exist_ok=exist_ok)`: makes the directory at `path`, and with
+/// `parents` every missing directory on the way to it. Returns `true`, with the error at `error`,
+/// when the path exists, unless `exist_ok` and it is a directory, when a parent is missing
+/// without `parents`, or when the operating system refuses.
 ///
 /// # Safety
 ///
@@ -216,10 +262,10 @@ pub unsafe extern "C" fn baryon_rt_path_make_directory(
 ) -> bool {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    let result = if parents {
-        paths::make_directories(path, exist_ok)
-    } else {
-        paths::make_directory(path)
+    let result = match (parents, exist_ok) {
+        (true, _) => paths::make_directories(path, exist_ok),
+        (false, true) => paths::make_missing_directory(path),
+        (false, false) => paths::make_directory(path),
     };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, |()| {}, error) }

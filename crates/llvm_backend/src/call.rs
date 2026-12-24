@@ -236,7 +236,7 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Exit => self.system_exit(arguments),
             Builtin::MonotonicClock => self.clock(false, arguments, destination, target),
             Builtin::WallClock => self.clock(true, arguments, destination, target),
-            Builtin::Sort => self.list_sort(arguments, target),
+            Builtin::Sort => self.list_sort(arguments, target, false),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
             Builtin::MatrixProduct => self.matrix_product(arguments, target),
             Builtin::Copy => self.copy_built(arguments, destination, target),
