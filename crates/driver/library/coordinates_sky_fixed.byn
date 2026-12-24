@@ -26,9 +26,9 @@ class FixedPlace(Struct):
     """What a frame says of a coordinate made in it."""
 
     name: str  # AstroPy's name of the frame
-    equinox1: f64  # the equinox, a two-part TT Julian date, the frame's default unless given
-    equinox2: f64
-    has_equinox: bool  # whether the equinox was given
+    _equinox1: f64  # the equinox, a two-part TT Julian date, the frame's default unless given
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the frame's time of observation, when it has one
 
 

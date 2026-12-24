@@ -99,7 +99,7 @@ def times_filled(time: Time[f64], n: int) -> Time[Array[f64, 1]]:
     assert times is not None
     times.jd1 = Array.fill(n, time.jd1)
     times.jd2 = Array.fill(n, time.jd2)
-    times.format_code = time.format_code
+    times._format_code = time._format_code
     times.precision = time.precision
     return times
 

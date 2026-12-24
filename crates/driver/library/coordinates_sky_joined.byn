@@ -32,8 +32,8 @@ def _checked(first: SkyCoord[f64], other: SkyCoord[f64]) -> Raises[None, ValueEr
         )
     if first.has_distance != other.has_distance:
         raise ValueError("Input representations must all have the same type.")
-    moving = not (isnan(first.pm_lon_coslat) and isnan(first.radial_velocity_km_s))
-    if moving != (not (isnan(other.pm_lon_coslat) and isnan(other.radial_velocity_km_s))):
+    moving = not (isnan(first.pm_lon_coslat) and isnan(first._radial_velocity_km_s))
+    if moving != (not (isnan(other.pm_lon_coslat) and isnan(other._radial_velocity_km_s))):
         raise ValueError(
             "Input representations must either all contain differentials, or not contain "
             "differentials."
@@ -45,7 +45,7 @@ def _own_attributes(first: SkyCoord[f64]) -> Attributes:
     out = first.attributes
     if out.dated is None:
         out.carried = None
-        out.given = out.given & frame_attributes(first.frame_code)
+        out.given = out.given & frame_attributes(first._frame_code)
     return out
 
 
@@ -76,7 +76,7 @@ def concatenate(
     out.attributes = _own_attributes(first)
     out.obstime = None
     moment = first.obstime
-    if frame_attributes(first.frame_code) & OBSTIME != 0 and moment is not None:
+    if frame_attributes(first._frame_code) & OBSTIME != 0 and moment is not None:
         out.obstime = times_filled(moment, n)
     at = 0
     for c in coords:
@@ -93,7 +93,7 @@ def concatenate(
             out.position.z[at] = c.position.z[i] * stretch
             out.pm_lon_coslat[at] = c.pm_lon_coslat[i]
             out.pm_lat[at] = c.pm_lat[i]
-            out.radial_velocity_km_s[at] = c.radial_velocity_km_s[i]
+            out._radial_velocity_km_s[at] = c._radial_velocity_km_s[i]
             at += 1
     return out
 

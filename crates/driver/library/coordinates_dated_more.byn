@@ -82,7 +82,7 @@ def default_obstime() -> Time[f64]:
     except ValueError as error:
         assert False, error.message
     assert time is not None
-    time.format_code = JYEAR_STR
+    time._format_code = JYEAR_STR
     return time
 
 
@@ -137,8 +137,8 @@ def more_frame_in(
     out.code = code
     out.turn = _rotation(code, equinox[0], equinox[1])
     if has_frame_equinox(code):
-        out.equinox1 = equinox[0]
-        out.equinox2 = equinox[1]
+        out._equinox1 = equinox[0]
+        out._equinox2 = equinox[1]
     if is_heliocentric(code):
         tdb = obstime.tdb
         try:
@@ -154,8 +154,8 @@ def gcrs_part(frame: DatedFrame) -> DatedFrame:
     out = frame
     out.code = GCRS_FRAME
     out.turn = ir()
-    out.equinox1 = 0.0
-    out.equinox2 = 0.0
+    out._equinox1 = 0.0
+    out._equinox2 = 0.0
     out.offset = Vec3.zeros()
     out.offset_unit = LENGTH_AU
     return out
@@ -165,7 +165,7 @@ def same_moment(a: DatedFrame, b: DatedFrame) -> bool:
     """Whether two frames are at one time, in one scale."""
     return (
         a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
-        and a.obstime.scale_code == b.obstime.scale_code
+        and a.obstime._scale_code == b.obstime._scale_code
     )
 
 

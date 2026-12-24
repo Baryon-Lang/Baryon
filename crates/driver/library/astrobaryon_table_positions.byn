@@ -97,9 +97,9 @@ def _dated_differ(first: DatedFrame | None, second: DatedFrame | None) -> bool:
 def _one_frame(first: SkyCoord[f64], second: SkyCoord[f64]):
     """Stops the program when `second` is not in the frame of `first`. As in AstroPy, two positions
     are in one frame when everything that sets it is equal."""
-    same = first.frame_code == second.frame_code
+    same = first._frame_code == second._frame_code
     assert same, "a column of positions has one frame: use `transform_to` on the others first"
-    same = first.equinox1 == second.equinox1 and first.equinox2 == second.equinox2
+    same = first._equinox1 == second._equinox1 and first._equinox2 == second._equinox2
     assert same, "a column of positions has one frame, and these have different equinoxes"
     same = (first.obstime is None) == (second.obstime is None)
     assert same, "a column of positions has times of observation for all of them or for none"
@@ -158,7 +158,7 @@ def gathered(positions: list[SkyCoord[f64]]) -> SkyCoord[Array[f64, 1]]:
         gone = one.moved and not moved
         many.pm_lon_coslat[row] = nan if gone else one.pm_lon_coslat
         many.pm_lat[row] = nan if gone else one.pm_lat
-        many.radial_velocity_km_s[row] = nan if gone else one.radial_velocity_km_s
+        many._radial_velocity_km_s[row] = nan if gone else one._radial_velocity_km_s
     if first.obstime is not None:
         times: list[Time[f64]] = []
         for one in positions:
@@ -233,14 +233,14 @@ def joined(
     many = SkyCoord(first, _held_joined(first.position, second.position))
     many.pm_lon_coslat = _both(first.pm_lon_coslat, second.pm_lon_coslat)
     many.pm_lat = _both(first.pm_lat, second.pm_lat)
-    many.radial_velocity_km_s = _both(first.radial_velocity_km_s, second.radial_velocity_km_s)
+    many._radial_velocity_km_s = _both(first._radial_velocity_km_s, second._radial_velocity_km_s)
     if first.moved != second.moved:
         # A transform leaves positions no velocity, though they keep the numbers they had.
         start = 0 if first.moved else len(first)
         end = len(first) if first.moved else len(many)
         many.pm_lon_coslat[start:end] = nan
         many.pm_lat[start:end] = nan
-        many.radial_velocity_km_s[start:end] = nan
+        many._radial_velocity_km_s[start:end] = nan
         many.moved = False
     if not second.attributes.whole_velocity:
         many.attributes.whole_velocity = False
@@ -258,7 +258,7 @@ def _has_distances(positions: SkyCoord[Array[f64, 1]]) -> bool:
 
 def _is_vector(positions: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the frame of `positions` has x, y and z where others have angles."""
-    return is_cartesian(positions.frame_code)
+    return is_cartesian(positions._frame_code)
 
 
 def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:

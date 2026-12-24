@@ -28,7 +28,7 @@ def sky_start(
     `ValueError` for a path `check_path` refuses."""
     if c.attributes.offset is not None:
         return sky_start(out_of_offset(c), target, by)
-    check_path(c.frame_code, target)
+    check_path(c._frame_code, target)
     here = c.attributes.dated
     if here is None or not is_interpolated(here.code):
         return c
@@ -59,7 +59,7 @@ def many_start(
     offset = c.attributes.offset
     if offset is not None:
         return many_start(many_out_of_offset(c, offset), target, by)
-    check_path(c.frame_code, target)
+    check_path(c._frame_code, target)
     here = c.attributes.dated
     if here is None or not is_interpolated(here.code):
         return SkyCoord(c)

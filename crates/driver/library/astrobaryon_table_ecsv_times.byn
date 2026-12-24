@@ -76,13 +76,13 @@ def ecsv_time_cells(times: Time[Array[f64, 1]]) -> Raises[list[str], OSError | V
     nearest `f64` to a Julian date is within 20 microseconds. Raises `ValueError` for a `datetime`
     in a leap second, which that format cannot hold. It never raises `OSError`: the compiler calls
     it for `Table.write`, and its errors must be that call's."""
-    kind = times.format_code
+    kind = times._format_code
     if time_cells(times.format) == "float64":
-        numbers = numbers_written(times.jd1, times.jd2, times.scale_code, kind)
+        numbers = numbers_written(times.jd1, times.jd2, times._scale_code, kind)
         return csv_float_cells(numbers, "nan")
     if kind == DATETIME:
         dates = times.to_datetime()
         return [date.replace(" ", "T") for date in dates]
     return ecsv_text_cells(
-        texts_written(times.jd1, times.jd2, times.scale_code, times.precision, kind)
+        texts_written(times.jd1, times.jd2, times._scale_code, times.precision, kind)
     )

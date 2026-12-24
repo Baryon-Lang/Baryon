@@ -78,13 +78,13 @@ def skies_moved(
     """The positions `c` moved by their motions, each from its time in `start` to its time in
     `end`, or to the one time there. Raises `ValueError` as `moved_many` does."""
     position, across, up, velocity = moved_many(
-        c.position, c.pm_lon_coslat, c.pm_lat, c.radial_velocity_km_s, start, end, c.moved,
-        c.frame_code,
+        c.position, c.pm_lon_coslat, c.pm_lat, c._radial_velocity_km_s, start, end, c.moved,
+        c._frame_code,
     )
     out = SkyCoord(c, position)
     out.pm_lon_coslat = across
     out.pm_lat = up
-    out.radial_velocity_km_s = velocity
+    out._radial_velocity_km_s = velocity
     out.obstime = times_filled(end.at(0), len(c)) if len(end) == 1 else end.copy()
     out.rows = None
     return out
