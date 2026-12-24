@@ -388,8 +388,8 @@ def frame_text(
     each column's cells, from `float_cells`, `single_cells`, `cells` or `text_cells`, and
     `text` says which columns hold `str`.
 
-    The table is laid out whole first. While it is wider than 79 characters, the column in
-    the middle is taken out, the row numbers counting as a column. If any column went, the
+    The table is laid out whole first. When it is wider than 79 characters, columns are taken
+    out of the middle, the row numbers counting as a column, until the rest fit beside `...`. If any column went, the
     table is laid out again with the same number of columns from each end of the frame, at
     least one from each, and `...` between them. When `whole`, as `to_string` asks, every column
     is written however wide the table is.
@@ -406,6 +406,9 @@ def frame_text(
     excess = len(widths) - 80
     for width in widths:
         excess += width
+    if excess > 0:
+        # Room for the column of `...` that goes in, as pandas 3 leaves it.
+        excess += 5
     while not whole and excess > 0 and len(widths) > 1:
         # The middle as Python's `round(n / 2)` gives it: a half rounds to the even number.
         middle = len(widths) // 2

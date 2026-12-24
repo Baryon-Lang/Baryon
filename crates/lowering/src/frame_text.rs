@@ -188,7 +188,8 @@ impl<'db> Builder<'db> {
     /// new `str` the caller owns, with the lists made on the way, which the caller drops
     /// once the text is made. A frame printed alone leaves them to the statement's end; one
     /// inside a list is written in a loop, so each turn drops its own (the `shown_holders`
-    /// module). The flag beside `frame` asks for every row and column, as `to_string` does. `None` after a report.
+    /// module). The flag beside `frame` asks for every row and column, as `to_string` does.
+    /// `None` after a report.
     pub(crate) fn table_text(
         &mut self,
         columns: &[Column<'db>],

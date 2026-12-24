@@ -467,8 +467,8 @@ impl<'db> Body<'db> {
                     "not defined yet",
                     Some(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
-                         `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, `groupby(...).agg(...)`, `merge`, \
-                         `drop_duplicates`, `dropna`, `fillna` and `to_csv` today; the rest of \
+                         `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, \
+                         `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` and `to_csv` today; the rest of \
                          decision 0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
                     ),
                 )

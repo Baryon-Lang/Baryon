@@ -216,7 +216,7 @@ impl<'db> Body<'db> {
 
     /// What to write for a `merge` of a frame of type `base` whose `arguments`, already checked,
     /// are the other frame alone: the `on=` that pandas would work out, of the columns with one
-    /// name in both frames. `None` for other arguments, and for frames with no such column.
+    /// name and one type in both frames. `None` for other arguments, and for frames with no such column.
     fn key_hint(&self, base: Type<'db>, arguments: &Arguments) -> Option<String> {
         let (&[other], []) = (
             arguments.positional.as_slice(),
@@ -232,7 +232,10 @@ impl<'db> Body<'db> {
         };
         let shared: Vec<String> = left
             .iter()
-            .filter(|column| right.iter().any(|other| other.name == column.name))
+            .filter(|column| {
+                let mut others = right.iter();
+                others.any(|other| other.name == column.name && other.element == column.element)
+            })
             .map(|column| format!("\"{}\"", column.name))
             .collect();
         match shared.as_slice() {

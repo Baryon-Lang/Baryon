@@ -53,6 +53,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   read the file, to paste into a program (roadmap 4.2.6.8).
 - **Quantities keep their unit inside a list, a tuple, a dictionary or a struct**:
   `print([3.0 * u.km])` writes `[3.0 km]`, where it wrote `[3.0]` (roadmap 3.35.4).
+- **A wide `DataFrame` prints the columns pandas 3 prints**, leaving room for the `...`: some were
+  one pair of columns wider than 80 characters. The note on `merge` without `on=` names only columns
+  that can be keys.
 - **A parallel loop writes the elements of an array with a unit**, `total[i] = apart[i]`, which was
   refused as if every iteration wrote one element (roadmap 3.35.5).
 - **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by position,

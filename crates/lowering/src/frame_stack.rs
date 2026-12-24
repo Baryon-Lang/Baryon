@@ -9,8 +9,9 @@
 //! frame is borrowed.
 //!
 //! A frame that lacks a column of the result, or whose column cannot hold the `None` of
-//! another's, gives a column made for the purpose (`frame_beside.rs`), as `axis=1` has. Cost: the result's columns are copied once for each frame after the
-//! first, so stacking many frames in one call copies the early ones several times.
+//! another's, gives a column made for the purpose (`frame_beside.rs`), as `axis=1` has. Cost: the
+//! result's columns are copied once for each frame after the first, so stacking many frames in one
+//! call copies the early ones several times.
 
 use crate::builder::Builder;
 use crate::frames::erase;
