@@ -17,7 +17,8 @@ spline and evaluate it as a tuple of knots, coefficients and degree, and the cla
 `RegularGridInterpolator` and `interpn` on a 2-D grid (roadmap 3.21.5),
 `interp1d`, SciPy's legacy 1-D interpolator across linear, nearest, step and spline kinds
 (roadmap 3.21.6), `RectBivariateSpline` for interpolating bivariate splines on a rectangular
-grid (roadmap 3.21.7), and `RBFInterpolator` through scattered points (roadmap 3.21.8).
+grid (roadmap 3.21.7), `RBFInterpolator` through scattered points (roadmap 3.21.8), and
+`griddata` and its relatives over the triangles between them (roadmap 3.21.13).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
@@ -39,3 +40,7 @@ from interpolate_univariate import LSQUnivariateSpline as LSQUnivariateSpline
 from interpolate_univariate import UnivariateSpline as UnivariateSpline
 from interpolate_bivariate import RectBivariateSpline as RectBivariateSpline
 from interpolate_rbf import RBFInterpolator as RBFInterpolator
+from interpolate_clough import CloughTocher2DInterpolator as CloughTocher2DInterpolator
+from interpolate_scattered import LinearNDInterpolator as LinearNDInterpolator
+from interpolate_scattered import NearestNDInterpolator as NearestNDInterpolator
+from interpolate_scattered import griddata as griddata

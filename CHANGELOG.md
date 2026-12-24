@@ -1638,6 +1638,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `spatial.Delaunay`, `ConvexHull` and `Voronoi` for points in the plane, and `spatial.distance`
   with `cdist`, `pdist`, `squareform` and 13 measures. A million points take 0.9 s to triangulate,
   where SciPy takes 8.4 s ([reference](docs/reference/spatial-triangles.md), roadmap 3.22.9).
+- `interpolate.griddata`, `LinearNDInterpolator`, `CloughTocher2DInterpolator` and
+  `NearestNDInterpolator`, for values at points that lie anywhere. A picture of 1,000 by 1,000 from
+  100,000 points takes 0.16 s, where SciPy takes 1.5 s
+  ([reference](docs/reference/scattered-interpolation.md), roadmap 3.21.13).
 
 ### Fixed
 
