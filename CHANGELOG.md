@@ -1029,8 +1029,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   from 0.12 and `biweight_location` 0.06 s from 0.22
   ([`median`](docs/reference/statistics.md#median), roadmap 4.2.9.8).
 - `ImageNormalize` and the image stretches of `astrobaryon.visualization` run on every core: zscale
-  limits with an asinh stretch take 0.04 s for a 2048 by 2048 image, where they took 0.17 s
-  (roadmap 4.2.9.8).
+  limits with an asinh stretch take 0.03 s for a 2048 by 2048 image, where they took 0.17 s
+  (roadmap 4.2.9.8 and 4.2.14.15).
 
 ### Fixed
 
