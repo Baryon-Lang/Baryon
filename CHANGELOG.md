@@ -62,6 +62,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   line that declares it, and `Raises[None, OSError, ValueError]` gets
   `Raises[None, OSError | ValueError]`. A function without a return type and a field no class
   declares are reported once, not again at every use (roadmap 1.7.130).
+- **Builds of small programs are faster**, a fifth to a quarter for one that uses the library: 0.83 s
+  where a seven-line program with `SkyCoord` took 1.06, 0.32 s where the `find_stars` example took
+  0.44. The library's functions are compiled on every core at once, and `baryon check` no longer
+  looks for the lines of library files that a program does not use, 8 ms where a small program took
+  20 (roadmap 2.42).
 
 ### What may need a change in your program
 
