@@ -118,10 +118,11 @@ class Polynomial2D(Struct, Linear2DModel):
         degree = self.degree
         out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
         for k in range(x.shape[0]):
-            for i in range(degree + 1):
-                out[k, i] = pow(x[k], f64(i))
+            out[k, 0] = 1.0
+            # `pow` is correctly rounded, so `_power`'s shorter ways give the same numbers.
             for i in range(1, degree + 1):
-                out[k, degree + i] = pow(y[k], f64(i))
+                out[k, i] = _power(x[k], i)
+                out[k, degree + i] = _power(y[k], i)
             column = 2 * degree + 1
             for i in range(1, degree):
                 for j in range(1, degree):

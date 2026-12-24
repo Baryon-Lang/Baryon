@@ -40,12 +40,17 @@ def flat(values: Array[f64, 2]) -> Array[f64, 1]:
     return out
 
 
-def finite_values(values: Array[f64, 1]) -> Array[f64, 1]:
-    """The finite elements of `values`, in order, as AstroPy's `_process_values`."""
+def finite_count(values: Array[f64, 1]) -> int:
+    """How many of `values` are finite."""
     count = 0
     for k in range(len(values)):
-        if isfinite(values[k]):
-            count += 1
+        count += int(isfinite(values[k]))
+    return count
+
+
+def finite_values(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The finite elements of `values`, in order, as AstroPy's `_process_values`."""
+    count = finite_count(values)
     out: Array[f64, 1] = Array.zeros(count)
     count = 0
     for k in range(len(values)):
