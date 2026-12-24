@@ -224,7 +224,7 @@ error: a slice of an array cannot be kept
   |
 3 |     morning = readings[:2]
   |               ^^^^^^^^^^^^ a view of the array's memory
-  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `readings[:2].copy()`
+  = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `morning = readings[:2].copy()`
 
 checked 1 file(s): 1 error(s)
 ```

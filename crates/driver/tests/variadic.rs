@@ -283,21 +283,21 @@ error: `args` is borrowed from the caller, so it cannot be moved
   |
 9 |     return args
   |            ^^^^ moved here
-  = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+  = note: a call only lends its values, so the function cannot store or return one; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take it over with `args: Owned[tuple[*Ts]]`
 
 error: `args` is borrowed from the caller, so it cannot be moved
   --> main.byn:13:9
    |
 13 |     a = args
    |         ^^^^ moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take it over with `args: Owned[tuple[*Ts]]`
 
 error: `args` is borrowed from the caller, so it cannot be moved
   --> main.byn:14:9
    |
 14 |     b = args
    |         ^^^^ moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take it over with `args: Owned[tuple[*Ts]]`
 
 error: `args` is borrowed from the caller as `InOut`, so it cannot be moved
   --> main.byn:19:9
@@ -315,14 +315,14 @@ error: `args` was moved
    |
 24 |     a = args
    |         ---- `args` moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
+   = note: a value has one owner, so once it is moved `args` no longer holds it; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
 
 error: `args` is moved in one pass of the loop and read in the next
   --> main.byn:31:13
    |
 31 |         a = args
    |             ^^^^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or give `args` a new value on every path before the next pass
 
 error: `args` was moved
   --> main.byn:36:17
@@ -333,7 +333,7 @@ error: `args` was moved
    |
 36 |     xs = [args, args]
    |           ---- `args` moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
+   = note: a value has one owner, so once it is moved `args` no longer holds it; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
 
 error: `args` was moved
   --> main.byn:45:28
@@ -344,7 +344,7 @@ error: `args` was moved
    |
 45 |     return eat(args) + eat(args)
    |                ---- `args` moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
+   = note: a value has one owner, so once it is moved `args` no longer holds it; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
 
 error: `args` is moved by a call in this statement and is also used in it
   --> main.byn:45:16
@@ -362,6 +362,6 @@ error: `args` is borrowed from the caller, so it cannot be moved
    |
 49 |     a = args
    |         ^^^^ moved here
-   = note: a copy of `tuple[f64, *Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`"
+   = note: a call only lends its values, so the function cannot store or return one; a copy of `tuple[f64, *Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take it over with `args: Owned[tuple[f64, *Ts]]`"
     );
 }

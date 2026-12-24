@@ -92,8 +92,8 @@ impl<'db> Body<'db> {
                             .is_some_and(|key| self.tree.kind(key) == SyntaxKind::StringLiteral);
                         let record = named && role == Role::Value;
                         let hint = record.then_some(
-                            "a record of values of several types is a class: `class Item(Struct):` \
-                             with a field for each key",
+                            "a dict maps every key to one type; for facts about one thing, write a \
+                             class with a field for each: `class Star(Struct):`",
                         );
                         self.lowerer.error(part, &message, "a different type", hint);
                     }
