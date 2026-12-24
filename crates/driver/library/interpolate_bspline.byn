@@ -13,17 +13,18 @@ The kernels are SciPy 1.18's ported operation for operation: `_deBoor_D`, `_find
 `_evaluate_spline` from its C++, FITPACK's `fpintb` and `splint` for an integral, and
 `splder` and `splantider` for a derivative or antiderivative. A call, a derivative, an
 antiderivative and an integral therefore give SciPy's bits, and a test compares them with `==`.
-One `f64` is evaluated a call (decision 0069 point 1), and `c` has one dimension.
+A call takes one `f64` or an array of them, and `c` has one dimension.
 
 The compiler reads this file for `<std>/interpolate.byn`, which re-exports `BSpline` (decision
 0062); a program cannot import it.
 """
 
 from math import isfinite, nan
-from interpolate_ppoly import float_divmod, float_remainder
+from interpolate_ppoly import float_divmod, float_remainder, wrapped
+from interpolate_runs import Runs, evaluate_runs
 
 
-class BSpline(Struct):
+class BSpline(Struct, Runs):
     """A spline of degree `k` as B-spline coefficients `c` on the knots `t`, SciPy's
     `BSpline(t, c, k, extrapolate=True, axis=0)`, called as `spl(x)`. Holds copies of `t` and
     `c`; only the first `len(t) - k - 1` coefficients are used."""
@@ -76,8 +77,8 @@ class BSpline(Struct):
         A point outside `[t[k], t[n]]` is read from the nearest piece when extrapolating, is
         brought into it by the period first when periodic, and is NaN otherwise, as is a NaN
         `x`. A derivative of order above `k` is 0. `extrapolate` overrides the spline's own
-        choice for this call. Panics with SciPy's message when `nu` is negative. Costs a walk
-        along the knots from `t[k]` to `x` and about `k * k` operations.
+        choice for this call. Panics with SciPy's message when `nu` is negative. Costs a
+        bisection of the knots and about `k * k` operations.
         """
         assert nu >= 0, f"Cannot do derivative order nu= {nu}"
         extend = self.extrapolate
@@ -89,7 +90,45 @@ class BSpline(Struct):
             start = self.t[self.k]
             point = start + float_remainder(x - start, self.t[n] - start)
             extend = False
-        return evaluate_spline(self.t, self.c, self.k, point, nu, extend)
+        if nu > self.k + 1:
+            return 0.0
+        interval = _interval(self.t, self.k, point, self.k, extend)
+        if interval < 0:
+            return nan
+        work: Array[f64, 1] = Array.zeros(2 * self.k + 2)
+        return _weighted(self.t, self.c, self.k, point, nu, interval, work)
+
+    def __call__(
+        self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as the call on one point gives
+        it, in a new array. Points in order cost no bisection. A long `x` is evaluated on every
+        core."""
+        assert nu >= 0, f"Cannot do derivative order nu= {nu}"
+        if extrapolate is not None:
+            return evaluate_runs(self, x, nu, extrapolate)
+        if not self._periodic:
+            return evaluate_runs(self, x, nu, self.extrapolate)
+        start = self.t[self.k]
+        period = self.t[len(self.t) - self.k - 1] - start
+        return evaluate_runs(self, wrapped(x, start, period), nu, False)
+
+    def _evaluate_run(self, x: Array[f64, 1], nu: int, extrapolate: bool) -> Array[f64, 1]:
+        """The `nu`-th derivative at each point of `x`, each search starting from the interval
+        before, in one piece of scratch memory."""
+        values: Array[f64, 1] = Array.zeros(len(x))
+        if nu > self.k + 1:
+            return values
+        work: Array[f64, 1] = Array.zeros(2 * self.k + 2)
+        interval = self.k
+        for i in range(len(x)):
+            found = _interval(self.t, self.k, x[i], interval, extrapolate)
+            if found < 0:
+                values[i] = nan
+                continue
+            interval = found
+            values[i] = _weighted(self.t, self.c, self.k, x[i], nu, found, work)
+        return values
 
     def derivative(self, nu: int = 1) -> BSpline:
         """The `nu`-th derivative as a new `BSpline` of degree `k - nu`, SciPy's
@@ -254,6 +293,40 @@ def find_interval(t: Array[f64, 1], k: int, x: f64, previous: int, extrapolate: 
     return interval - 1
 
 
+def _interval(t: Array[f64, 1], k: int, x: f64, previous: int, extrapolate: bool) -> int:
+    """`find_interval` on knots known to increase and to be finite, as a `BSpline`'s are, by
+    `nearby_interval`."""
+    n = len(t) - k - 1
+    if x != x or ((x < t[k] or x > t[n]) and not extrapolate):
+        return -1
+    return nearby_interval(t, k, n, x, previous)
+
+
+def nearby_interval(t: Array[f64, 1], k: int, n: int, x: f64, previous: int) -> int:
+    """The last `l` from `k` to `n - 1` with `t[l] <= x`, or `k` where there is none, on knots
+    that do not decrease. `previous`, from `k` to `n - 1`, is tried first, then the interval after
+    it, then a bisection of the rest, so points in order cost little and any point costs at
+    most `log2(n)` steps."""
+    low = k
+    high = n
+    if t[previous] <= x:
+        low = previous
+        if low + 1 == n or x < t[low + 1]:
+            return low
+        low += 1
+        if low + 1 == n or x < t[low + 1]:
+            return low
+    else:
+        high = previous
+    while high - low > 1:
+        middle = (low + high) // 2
+        if t[middle] <= x:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
 def de_boor(t: Array[f64, 1], x: f64, k: int, interval: int, nu: int, work: InOut[Array[f64, 1]]):
     """The `k + 1` B-splines of degree `k` not zero at `x` in `interval`, differentiated `nu`
     times, into `work[0:k + 1]`: `work[a]` is `B[interval - k + a]`. SciPy's `_deBoor_D`: `k -
@@ -301,6 +374,20 @@ def evaluate_spline(
     if interval < 0:
         return nan
     work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    return _weighted(t, c, k, x, nu, interval, work)
+
+
+def _weighted(
+    t: Array[f64, 1],
+    c: Array[f64, 1],
+    k: int,
+    x: f64,
+    nu: int,
+    interval: int,
+    work: InOut[Array[f64, 1]],
+) -> f64:
+    """The `k + 1` B-splines not zero at `x` in `interval`, differentiated `nu` times and weighted
+    by their coefficients, added in order. `work` is `de_boor`'s."""
     de_boor(t, x, k, interval, nu, work)
     total = 0.0
     for a in range(k + 1):

@@ -432,6 +432,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_ppoly",
     "interpolate_rbf",
     "interpolate_regrid",
+    "interpolate_runs",
     "interpolate_smoothing",
     "interpolate_spalde",
     "interpolate_splrep",
