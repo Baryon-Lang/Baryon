@@ -45,6 +45,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
   ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
   roadmap 3.18.48).
+- Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
+  edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
+  of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a
+  fifth to a quarter less time and a `SourceCatalog` with its half-light radii a sixth less. A loop
+  of `math.asin` runs eight iterations at once in a release build too, 4.7 nanoseconds an arcsine
+  instead of 8 to 10 (roadmap 4.7.48).
 
 ### What may need a change in your program
 

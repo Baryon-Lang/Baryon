@@ -1,9 +1,10 @@
 //! The fast steps on arm64, two lanes to a register.
 
+use super::arcsine_steps::arcsine_steps;
 use super::logarithm_steps::logarithm_steps;
 use super::point_steps::point_steps;
 use super::steps::fast_steps;
-use super::{ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
+use super::{ARCSINES, ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
 use crate::rounded::exponential_tables::POWERS;
@@ -219,3 +220,5 @@ fast_steps!(Two, 2, [0, 1, 2, 3], "neon");
 
 point_steps!(Two, 2, [0, 1, 2, 3], "neon");
 logarithm_steps!(Two, "neon");
+
+arcsine_steps!(Two, 2, "neon");
