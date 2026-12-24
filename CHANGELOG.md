@@ -1808,6 +1808,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `from math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its
   import. `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
   `Array.indices` (roadmap 1.14.46).
+- **One `with` opens several files**, `with open(a) as old, open(b, "w") as new:`, as in Python,
+  and takes files and context managers together
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131).
 
 ### Fixed
 

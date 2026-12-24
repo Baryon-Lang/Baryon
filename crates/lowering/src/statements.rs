@@ -143,32 +143,32 @@ impl<'db> Builder<'db> {
         self.terminate(TerminatorKind::Goto(target), statement);
     }
 
-    /// `with unsafe:`, which allows `a.unchecked[i]` in its body and otherwise runs the body as
-    /// it is; `with open(...) as f:` and the other files (the `files` module); and context
-    /// managers (the `managers` module).
+    /// `with item, ...: body`: each item in turn, then the body inside all of them (the
+    /// `managers` and `files` modules).
     fn with_statement(&mut self, statement: NodeId) {
         let items: Vec<NodeId> = self.tree.children_with(statement, Role::Item).collect();
-        let is_unsafe = match items.as_slice() {
-            [item] => {
-                self.tree.child(*item, Role::Target).is_none()
-                    && self.tree.child(*item, Role::Value).is_some_and(|value| {
-                        self.tree.kind(value) == SyntaxKind::Name && self.text_of(value) == "unsafe"
-                    })
-            }
-            _ => false,
+        self.with_items(statement, &items);
+    }
+
+    /// The body of the `with` statement `statement` inside the rest of its items, `items`. The
+    /// first is entered, the others go inside it, and its end runs after theirs, so
+    /// `with a, b:` is `with a:` around `with b:`, as in Python.
+    pub(crate) fn with_items(&mut self, statement: NodeId, items: &[NodeId]) {
+        let Some((&item, rest)) = items.split_first() else {
+            return self.block(statement, Role::Body);
         };
-        if self.with_manager(statement, &items) {
+        if self.with_manager(statement, item, rest) {
             return;
         }
-        match items.as_slice() {
-            _ if is_unsafe => self.block(statement, Role::Body),
-            [item] if self.tree.child(*item, Role::Target).is_some() => {
-                self.with_file(statement, *item);
-            }
-            _ => self.unsupported(
-                statement,
-                "`with` other than `with unsafe:` and `with open`",
-            ),
+        let is_unsafe = self.tree.child(item, Role::Value).is_some_and(|value| {
+            self.tree.kind(value) == SyntaxKind::Name && self.text_of(value) == "unsafe"
+        });
+        if self.tree.child(item, Role::Target).is_some() {
+            self.with_file(statement, item, rest);
+        } else if is_unsafe {
+            self.with_items(statement, rest);
+        } else {
+            self.unsupported(item, "this `with` item");
         }
     }
 

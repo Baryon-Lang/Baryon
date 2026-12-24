@@ -177,6 +177,8 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   Python's `return self` under the [ownership rules](values-and-references.md): a method can
   return `self` only when it owns it. It may fail, `-> Raises[Self, E]`; then the block does not
   run and `__exit__` is not called.
+- **Several items share one `with`**, `with Gate("a"), open(path) as f:`, managers and files in any
+  order. Each is entered inside the one before it, so the last ends first.
 - **`__exit__(self)`** takes `self` in any mode and returns `None`, or `Raises[None, E]`. Taking
   `self` as `Owned` consumes the value, so reading `name` after the block is an error; a plain or
   `InOut` `self` leaves it there, as Python leaves the name bound.
