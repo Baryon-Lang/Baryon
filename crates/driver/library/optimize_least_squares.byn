@@ -50,7 +50,7 @@ def _jacobian[*Ts](
     args: tuple[*Ts],
     diff_step: f64 | None,
 ):
-    """SciPy's two-point Jacobian of `fun` at `state.x`, into `state.fjac`, from the residuals
+    """SciPy's two-point Jacobian of `fun` at `state.x`, into `state.columns`, from the residuals
     `state.fvec` there: column j is `(fun(x + h e_j) - fun(x)) / ((x_j + h) - x_j)`."""
     n = len(state.x)
     m = len(state.fvec)
@@ -68,7 +68,7 @@ def _jacobian[*Ts](
         _check_length(values, m)
         dx = (x + h) - x
         for i in range(m):
-            state.fjac[i, j] = (values[i] - state.fvec[i]) / dx
+            state.columns[j, i] = (values[i] - state.fvec[i]) / dx
 
 
 def common_status(info: int) -> int:
@@ -182,7 +182,7 @@ def least_squares[*Ts](
     for j in range(n):
         total = 0.0
         for i in range(m):
-            total += state.fjac[i, j] * state.fvec[i]
+            total += state.columns[j, i] * state.fvec[i]
         grad[j] = total
         optimality = max(optimality, abs(total))
     # SciPy's `np.dot(f, f)`, which its BLAS sums with fused multiply-adds in this order.
@@ -192,7 +192,7 @@ def least_squares[*Ts](
     return LeastSquaresResult(
         state.x.copy(),
         state.fvec.copy(),
-        state.fjac.copy(),
+        state.columns.T.copy(),
         grad,
         Array.zeros(n),
         reason(status),

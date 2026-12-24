@@ -104,6 +104,10 @@ def errors() -> Raises[None, ValueError]:
     except ValueError as error:
         print(error.message)
     try:
+        image.pieslice(box, 10, 300, outline="white", width=1000000000)
+    except ValueError as error:
+        print(error.message)
+    try:
         image.polygon([(1, 1)])
     except ValueError as error:
         print(error.message)

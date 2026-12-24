@@ -164,7 +164,7 @@ impl<'db> Flattening<'_, 'db> {
             }
             // A view's elements are the array's.
             (
-                Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_),
+                Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_),
                 TypeKind::Array { .. } | TypeKind::Fixed { .. },
             ) => Some(ty),
             (Projection::Value, TypeKind::Optional(value)) => Some(*value),
@@ -177,7 +177,10 @@ impl<'db> Flattening<'_, 'db> {
     /// constant of the union's type, is written as its member `None`.
     fn rvalue(&self, rvalue: &mut Rvalue<'db>) {
         match rvalue {
-            Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
+            Rvalue::Use(operand)
+            | Rvalue::Unary(_, operand)
+            | Rvalue::Convert(operand, _)
+            | Rvalue::Reinterpret(operand, _) => {
                 self.operand(operand);
             }
             Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {

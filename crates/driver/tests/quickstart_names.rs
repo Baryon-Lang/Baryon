@@ -162,8 +162,8 @@ def main() -> None:
     i = Array([0, 1])
     table = Array([[1, 0], [0, 1]])
     print((a + a)[:, i], (a + a)[i, 1:3], (-a)[i, i], a[table + 0], a[i > 0, i])
-    print((a + a)[0], a[i, table], a[i, None])
     c = Array.zeros((2, 3, 4))
+    print((c + c)[0, ...], a[i, table], a[i, None])
     print(c[..., ...])
 ";
     let general = "an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or \
@@ -178,7 +178,7 @@ def main() -> None:
              `a[(table + 0).flatten()].copy().reshape(...)`",
             "read one element for each pair: \
              `Array([a[r, c] for r, c in zip((i > 0).nonzero()[0], i)])`",
-            "take a row or column with a slice: `(a + a)[0, :]`",
+            "take a row or column with a slice: `(c + c)[0, :, :]`",
             general,
             general,
             "take a row or column with a slice, such as `a[i, :]`",

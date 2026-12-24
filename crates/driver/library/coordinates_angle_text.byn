@@ -311,28 +311,13 @@ def _checked(written: str, whole: bool, value: f64, field: str) -> Raises[None, 
     )
 
 
-def _small_to(value: f64, unit: str, to: str) -> f64:
-    """`value` in `unit`, an arcminute or smaller, in `to`, by the number AstroPy's unit system
-    multiplies by, last bit included."""
-    column = 0 if to == "deg" else (1 if to == "hourangle" else 2)
-    factors = [2.7777777777777777e-10, 1.851851851851852e-11, 4.84813681109536e-12]
-    if unit == "arcmin":
-        factors = [0.016666666666666666, 0.0011111111111111111, 0.0002908882086657216]
-    elif unit == "arcsec":
-        factors = [0.0002777777777777778, 1.851851851851852e-05, 4.84813681109536e-06]
-    elif unit == "mas":
-        factors = [2.777777777777778e-07, 1.851851851851852e-08, 4.84813681109536e-09]
-    return value * factors[column]
-
-
 def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
     """The angle the text `text` writes, as `(value, unit)`, the way AstroPy's `Angle(text,
     unit=unit)` reads it: a number, `"-10.5"`, or sexagesimal text, `"10 41 05.25"`,
     `"10:41:05.25"`, `"10d41m05.25s"` or `"0h42m44.35s"`, with an optional sign and an optional
     side of the sky at the end, `W` and `S` negative. A mark or a unit in the text names its
     unit; `unit`, `""` for none, names it otherwise, and when both are given the value is
-    converted to `unit`. Marks for minutes or seconds alone, `"5m"`, and the units `arcmin`,
-    `arcsec`, `mas` and `uas` need `unit` given, as an angle here is not held in them.
+    converted to `unit`. Marks for minutes or seconds alone, `"5m"`, are `arcmin` and `arcsec`.
 
     Raises `ValueError` with AstroPy's messages for text that is not an angle, for no unit at all
     ("No unit specified"), for minutes or seconds outside [0, 60) and for hours outside (-24, 24)
@@ -375,13 +360,6 @@ def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
     value = sign * value
     if written == "" or written == wanted:
         return (value, wanted)
-    if written != "deg" and written != "hourangle" and written != "rad":
-        if wanted == "":
-            raise ValueError(
-                f"the angle {_quoted(text)} is in {written}, which an angle is not held in: "
-                + "give the unit to read it in"
-            )
-        return (_small_to(value, written, wanted), wanted)
     if wanted != "":
         return (angle_to(value, written, wanted), wanted)
     return (value, written)

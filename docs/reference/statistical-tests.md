@@ -86,7 +86,8 @@ The recorded tests agree with SciPy 1.18's to 1 part in 10^12, and the Kolmogoro
 to 1 in 10^11. Three things differ:
 
 - `shapiro`'s p-value comes from a published fit that is good to a few digits. SciPy computes it in
-  single precision and Baryon in double, so the two agree to about 6 digits or more.
+  single precision and Baryon in double, so the two agree to about 6 digits or more. It is the
+  same in every unit, fluxes near 1e-200 included, where SciPy gives NaN.
 - `ks_2samp` with `method="exact"` or `"auto"` stays exact for a one-sided test of large samples,
   where SciPy can warn "Exact calculation unsuccessful" and return an estimate. For samples of 600
   and 800 values the exact 0.32624 is 0.32135 in SciPy. The exact method takes time in proportion

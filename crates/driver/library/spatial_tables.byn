@@ -1,0 +1,235 @@
+"""`cdist`, `pdist`, `squareform` and `directed_hausdorff` of `spatial.distance` (roadmap 3.22.9).
+An internal file: a program imports from `spatial.distance`.
+"""
+
+from math import inf, sqrt
+
+from spatial_measures import Measure, measure_kind
+
+_NAMES: Final = (
+    "metric must be 'euclidean', 'sqeuclidean', 'cityblock', 'chebyshev', 'minkowski', "
+    "'seuclidean', 'mahalanobis', 'cosine', 'correlation', 'canberra', 'braycurtis', "
+    "'hamming' or 'jensenshannon', or a function of two points"
+)
+"""The message for another `metric`."""
+_SMALL: Final = 20000
+"""How many differences are worth more than one core."""
+
+
+def cdist(
+    XA: Array[f64, 2],
+    XB: Array[f64, 2],
+    metric: str = "euclidean",
+    p: f64 = 2.0,
+    V: Array[f64, 1] | None = None,
+    VI: Array[f64, 2] | None = None,
+) -> Array[f64, 2]:
+    """How far every row of `XA` is from every row of `XB`, a row for each of `XA` and a column for
+    each of `XB`, on every core.
+
+    `metric` is the name of a function of `spatial.distance`, or a function of two points. `p` is
+    for "minkowski", `V` for "seuclidean", the variances of all rows unless given, and `VI` for
+    "mahalanobis", which needs it. Costs the rows of one times the other's times the coordinates.
+    Panics for another metric and for rows of different lengths."""
+    assert XA.shape[1] == XB.shape[1], "XA and XB must have the same number of columns"
+    count = XA.shape[1]
+    variance = Array.zeros(count) if V is None else V.copy()
+    if metric == "seuclidean" and V is None:
+        for k in range(count):
+            variance[k] = _variance(XA[:, k], XB[:, k])
+    measure = _measure(metric, p, variance, VI)
+    columns = _columns(XB)
+    result = Array.zeros((XA.shape[0], XB.shape[0]))
+    if XA.shape[0] * XB.shape[0] * count < _SMALL:
+        for i in range(XA.shape[0]):
+            _fill(result[i, :], XA[i, :], XB, columns, 0, measure)
+    else:
+        for i in prange(XA.shape[0]):
+            _fill(result[i, :], XA[i, :], XB, columns, 0, measure)
+    return result
+
+
+def cdist(
+    XA: Array[f64, 2],
+    XB: Array[f64, 2],
+    metric: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+) -> Array[f64, 2]:
+    """The same with a function of the program's own."""
+    assert XA.shape[1] == XB.shape[1], "XA and XB must have the same number of columns"
+    result = Array.zeros((XA.shape[0], XB.shape[0]))
+    for i in range(XA.shape[0]):
+        for j in range(XB.shape[0]):
+            result[i, j] = metric(XA[i, :], XB[j, :])
+    return result
+
+
+def pdist(
+    X: Array[f64, 2],
+    metric: str = "euclidean",
+    p: f64 = 2.0,
+    V: Array[f64, 1] | None = None,
+    VI: Array[f64, 2] | None = None,
+) -> Array[f64, 1]:
+    """How far apart every two rows of `X` are, in one list: row 0 from rows 1, 2 and so on, then
+    row 1 from rows 2, 3 and so on. `squareform` makes a table of it. The arguments are
+    `cdist`'s."""
+    n = X.shape[0]
+    count = X.shape[1]
+    variance = Array.zeros(count) if V is None else V.copy()
+    if metric == "seuclidean" and V is None:
+        for k in range(count):
+            variance[k] = X[:, k].var(ddof=1)
+    measure = _measure(metric, p, variance, VI)
+    columns = _columns(X)
+    result = Array.zeros(n * (n - 1) // 2)
+    for i in range(n - 1):
+        start = i * (2 * n - i - 1) // 2
+        _fill(result[start : start + n - 1 - i], X[i, :], X, columns, i + 1, measure)
+    return result
+
+
+def pdist(
+    X: Array[f64, 2], metric: Callable[[Array[f64, 1], Array[f64, 1]], f64]
+) -> Array[f64, 1]:
+    """The same with a function of the program's own."""
+    n = X.shape[0]
+    result = Array.zeros(n * (n - 1) // 2)
+    place = 0
+    for i in range(n - 1):
+        for j in range(i + 1, n):
+            result[place] = metric(X[i, :], X[j, :])
+            place += 1
+    return result
+
+
+def squareform(X: Array[f64, 1]) -> Array[f64, 2]:
+    """The table of distances from `pdist`'s list: a row and a column for each point, with 0 from
+    each to itself. Panics where the length is that of no such list."""
+    n = 1
+    while n * (n - 1) // 2 < len(X):
+        n += 1
+    message = "Incompatible vector size. It must be a binomial coefficient n choose 2."
+    assert n * (n - 1) // 2 == len(X), message
+    table = Array.zeros((n, n))
+    place = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            table[i, j] = X[place]
+            table[j, i] = X[place]
+            place += 1
+    return table
+
+
+def squareform(X: Array[f64, 2]) -> Array[f64, 1]:
+    """The list from the table. Panics unless the table is square, the same both ways and 0 from
+    each point to itself."""
+    n = X.shape[0]
+    assert X.shape[1] == n, "The matrix argument must be square."
+    result = Array.zeros(n * (n - 1) // 2)
+    place = 0
+    for i in range(n):
+        assert X[i, i] == 0.0, "Distance matrix 'X' diagonal must be zero."
+        for j in range(i + 1, n):
+            assert X[i, j] == X[j, i], "Distance matrix 'X' must be symmetric."
+            result[place] = X[i, j]
+            place += 1
+    return result
+
+
+def directed_hausdorff(u: Array[f64, 2], v: Array[f64, 2]) -> tuple[f64, int, int]:
+    """How far the row of `u` that is furthest from all of `v` is from the nearest of them, and the
+    two rows. The larger of this and the same with the two exchanged is the Hausdorff distance of
+    the two sets. Most rows are left early, once one of `v` is nearer than the furthest found; at
+    worst it costs every pair. Panics for rows of different lengths and for no rows."""
+    assert u.shape[1] == v.shape[1], "u and v need to have the same number of columns"
+    assert u.shape[0] > 0 and v.shape[0] > 0, "u and v must not be empty"
+    furthest = -1.0
+    row = 0
+    column = 0
+    for i in range(u.shape[0]):
+        nearest = inf
+        at = 0
+        for j in range(v.shape[0]):
+            square = 0.0
+            for k in range(u.shape[1]):
+                apart = u[i, k] - v[j, k]
+                square += apart * apart
+            if square < nearest:
+                nearest = square
+                at = j
+                if square <= furthest:
+                    break
+        if nearest > furthest:
+            furthest = nearest
+            row = i
+            column = at
+    return sqrt(furthest), row, column
+
+
+def _measure(
+    metric: str, p: f64, variance: Array[f64, 1], inverse: Array[f64, 2] | None
+) -> Measure:
+    """The checked measure."""
+    kind = measure_kind(metric)
+    assert kind >= 0, _NAMES
+    assert p > 0.0, "p must be greater than 0"
+    count = len(variance)
+    if inverse is not None:
+        assert inverse.shape[0] == count and inverse.shape[1] == count, _INVERSE
+        return Measure(kind, p, variance.copy(), inverse.copy())
+    assert metric != "mahalanobis", _INVERSE
+    return Measure(kind, p, variance.copy(), Array.zeros((0, 0)))
+
+
+_INVERSE: Final = "'mahalanobis' needs VI=, the inverse of the covariance of the columns"
+"""The message for a `VI` that is missing or of another size."""
+
+
+def _columns(points: Array[f64, 2]) -> Array[f64, 2]:
+    """The points turned: a row for each coordinate, so that one loop meets them side by side."""
+    turned = Array.zeros((points.shape[1], points.shape[0]))
+    for i in range(points.shape[0]):
+        for k in range(points.shape[1]):
+            turned[k, i] = points[i, k]
+    return turned
+
+
+def _fill(
+    out: InOut[Array[f64, 1]], u: Array[f64, 1], points: Array[f64, 2], columns: Array[f64, 2],
+    first: int, measure: Measure,
+):
+    """The distances from `u` to the rows of `points` from `first` on. `columns` is `points`
+    turned: the common measures go through the points once for each coordinate, eight at a time."""
+    if measure.kind > 3:
+        for j in range(len(out)):
+            out[j] = measure.between(u, points[first + j, :])
+        return
+    out[:] = 0.0
+    for k in range(len(u)):
+        place = u[k]
+        if measure.kind < 2:
+            for j in range(len(out)):
+                apart = place - columns[k, first + j]
+                out[j] += apart * apart
+        elif measure.kind == 2:
+            for j in range(len(out)):
+                out[j] += abs(place - columns[k, first + j])
+        else:
+            for j in range(len(out)):
+                apart = abs(place - columns[k, first + j])
+                out[j] = apart if apart > out[j] or apart != apart else out[j]
+    if measure.kind == 0:
+        for j in range(len(out)):
+            out[j] = sqrt(out[j])
+
+
+def _variance(a: Array[f64, 1], b: Array[f64, 1]) -> f64:
+    """The variance of the values of both, over one less than their number."""
+    count = f64(len(a) + len(b))
+    center = (a.sum() + b.sum()) / count
+    total = 0.0
+    for value in a:
+        total += (value - center) ** 2
+    for value in b:
+        total += (value - center) ** 2
+    return total / (count - 1.0)

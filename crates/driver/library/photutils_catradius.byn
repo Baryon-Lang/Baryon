@@ -14,10 +14,10 @@ from math import ceil, floor, isfinite, nan, sqrt
 
 from optimize import brentq
 from photutils_apsegment import CORRECTED, NONE, classify
+from photutils_boxfracs import add_pixel, empty_edge, finish
 from photutils_catkron import good_flux, max_aperture_size
 from photutils_catmeasure import Inputs
 from photutils_catphot import catalog_sums
-from photutils_geometry import circle_pixel_frac
 
 
 class _Rings(Struct):
@@ -25,16 +25,14 @@ class _Rings(Struct):
     arguments, as Photutils' `_FluxRadiusArgs`."""
 
     values: Array[f64, 1]  # the cutout's values less the local background, 0 where left out
-    nx: int  # the cutout's columns
-    xmin_e: f64  # the cutout's left edge, relative to the centroid
-    ymin_e: f64  # its bottom edge
+    left: Array[f64, 1]  # each pixel's left edge, relative to the centroid
+    low: Array[f64, 1]  # its bottom edge
     dx: f64  # the pixel width, 1 to within rounding
     dy: f64  # the pixel height
     pixel_radius: f64  # half the pixel's diagonal
     normflux: f64  # the flux the circle must hold
     bin_width: f64  # the width of a distance bin, half `pixel_radius`
-    order: Array[int, 1]  # the pixels in order of their bins
-    bin_starts: Array[int, 1]  # where each bin's pixels start in `order`
+    bin_starts: Array[int, 1]  # where each bin's pixels start in `values`, `left` and `low`
     bin_cumsum: Array[f64, 1]  # the values of all pixels of the bins before each bin
 
 
@@ -130,13 +128,20 @@ def _solved(
     n_bins = int(extent / bin_width) + 1
     order, bin_starts, bin_cumsum = _binned(values, nx, ny, xmin_e, ymin_e, dx, dy, bin_width,
                                             n_bins)
+    ordered: Array[f64, 1] = Array.zeros(nx * ny)
+    left: Array[f64, 1] = Array.zeros(nx * ny)
+    low: Array[f64, 1] = Array.zeros(nx * ny)
+    for j in range(nx * ny):
+        ordered[j] = values[order[j]]
+        left[j] = xmin_e + float(order[j] % nx) * dx
+        low[j] = ymin_e + float(order[j] // nx) * dy
     rmax = max_radius
     delta = 0.1 * rmax
     while rmax > 0.1:
         rings = _Rings(
-            values=values.copy(), nx=nx, xmin_e=xmin_e, ymin_e=ymin_e, dx=dx, dy=dy,
+            values=ordered.copy(), left=left.copy(), low=low.copy(), dx=dx, dy=dy,
             pixel_radius=pixel_radius, normflux=kron_flux * fraction, bin_width=bin_width,
-            order=order.copy(), bin_starts=bin_starts.copy(), bin_cumsum=bin_cumsum.copy(),
+            bin_starts=bin_starts.copy(), bin_cumsum=bin_cumsum.copy(),
         )
         # SciPy's `brentq` raises `ValueError` for ends of the same sign, when Photutils
         # shrinks the bracket, and `RuntimeError` never with `disp=False`.
@@ -223,15 +228,24 @@ def _objective(r: f64, rings: _Rings) -> f64:
     if r_inner > 0.0:
         b_lo = min(int(r_inner / rings.bin_width), n_bins)
     b_hi = min(int(r_outer / rings.bin_width) + 1, n_bins)
+    begin = rings.bin_starts[b_lo]
+    end = max(rings.bin_starts[b_hi], begin)
+    fractions: Array[f64, 1] = Array.zeros(end - begin)
+    edge = empty_edge(rings.dx * rings.dy, r)
+    within = r_inner * r_inner if r_inner > 0.0 else -1.0
+    for j in range(end - begin):
+        pxmin = rings.left[begin + j]
+        pymin = rings.low[begin + j]
+        pxcen = pxmin + rings.dx * 0.5
+        pycen = pymin + rings.dy * 0.5
+        d2 = pxcen * pxcen + pycen * pycen
+        if d2 < within:
+            fractions[j] = 1.0
+        elif d2 < r_outer * r_outer:
+            add_pixel(edge, fractions, j, pxmin, pymin, pxmin + rings.dx, pymin + rings.dy)
+    finish(fractions, edge)
     flux = rings.bin_cumsum[b_lo]
-    for b in range(b_lo, b_hi):
-        for j in range(rings.bin_starts[b], rings.bin_starts[b + 1]):
-            idx = rings.order[j]
-            pymin = rings.ymin_e + float(idx // rings.nx) * rings.dy
-            pxmin = rings.xmin_e + float(idx % rings.nx) * rings.dx
-            frac = circle_pixel_frac(
-                pxmin, pymin, rings.dx, rings.dy, rings.pixel_radius, r, True, 1,
-            )
-            if frac > 0.0:
-                flux += rings.values[idx] * frac
+    for j in range(end - begin):
+        if fractions[j] > 0.0:
+            flux += rings.values[begin + j] * fractions[j]
     return 1.0 - flux / rings.normflux

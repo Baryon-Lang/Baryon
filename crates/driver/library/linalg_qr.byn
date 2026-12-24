@@ -1,0 +1,208 @@
+"""Internal file of `linalg` (decision 0040): the QR factorization, `qr`, by Householder
+reflections. `linalg` re-exports it (decision 0062); a program cannot import this file. The
+`complex128` overload calls its body in `linalg_complex`.
+
+A reflection sums each column down its rows. The columns are summed side by side here, row by row
+as they lie in memory, with the bits of one column after the other (roadmap 3.10.17). For a matrix
+of more than `SMALL` rows and columns the reflections of `PANEL` columns are gathered into one
+matrix product.
+"""
+
+from math import copysign, fabs, hypot, sqrt
+from linalg_common import reflection_power, split_exponent, times_power_of_two
+from linalg_complex import complex_qr
+
+# The columns whose reflections are applied to the rest of the matrix together.
+PANEL: Final = 32
+# The most reflections that are applied one by one, which takes less time up to here.
+SMALL: Final = 128
+# The most rows for which a reflection takes one column after the other, the least work there.
+FEW: Final = 8
+
+
+def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
+    """The factors `q` and `r` of an m × n matrix `a` with `q @ r == a`, as
+    `numpy.linalg.qr(a)`: `q` is m × k with orthonormal columns and `r` is k × n upper
+    triangular, for k = min(m, n).
+
+    Householder reflections with LAPACK's signs, so `q` and `r` match NumPy's and not only up to
+    sign, in the order of LAPACK's unblocked `geqr2` and `org2r` up to `SMALL` reflections and of
+    its blocked `geqrf` and `orgqr` past it: about 2mn² - 2n³/3 multiply-adds for the factors and
+    as many again for `q`. Never fails.
+    """
+    m = a.shape[0]
+    n = a.shape[1]
+    k = min(m, n)
+    work = a.copy()
+    tau = Array.zeros(k, T)
+    sums = Array.zeros(n if m > FEW else 0, T)
+    panel = PANEL if k > SMALL else max(k, 1)
+    for first in range(0, k, panel):
+        stop = min(first + panel, k)
+        # The last panel takes the columns past the last reflection along.
+        end = n if stop == k else stop
+        _factor_panel(work, tau, sums, first, stop, end)
+        if end < n:
+            v, t = _gathered(work, tau, first, stop)
+            work[first:, stop:] -= v @ (t.T @ (v.T @ work[first:, stop:]))
+    r = Array.zeros((k, n), T)
+    for row in range(k):
+        for column in range(row, n):
+            r[row, column] = work[row, column]
+    if k <= SMALL:
+        return _orthogonal(work, tau, sums), r
+    q = Array.zeros((m, k), T)
+    for i in range(k):
+        q[i, i] = 1.0
+    for first in range((k - 1) // PANEL * PANEL, -1, -PANEL):
+        v, t = _gathered(work, tau, first, min(first + PANEL, k))
+        q[first:, first:] -= v @ (t @ (v.T @ q[first:, first:]))
+    return q, r
+
+
+def qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[complex128, 2]]:
+    """`qr` of a `complex128` matrix: `q` with orthonormal columns, `qᴴ @ q` the identity, and
+    upper triangular `r` with a real diagonal, with LAPACK's phases so they match NumPy's.
+    """
+    return complex_qr(a)
+
+
+def _factor_panel[T: Float](
+    work: InOut[Array[T, 2]], tau: InOut[Array[T, 1]], sums: InOut[Array[T, 1]], first: int,
+    stop: int, end: int,
+):
+    """Makes the reflections `first` to `stop` of `qr` and applies each to the columns after it up
+    to `end`: column `i` of `work` gets `r`'s entries down to the diagonal and the reflection's
+    vector below it, whose own diagonal entry is 1, and `tau[i]` its factor. `sums` is room for a
+    number a column.
+    """
+    m = work.shape[0]
+    for i in range(first, stop):
+        alpha = work[i, i]
+        below = _norm_below(work, i)
+        if below == 0.0:
+            continue
+        beta = -copysign(hypot(alpha, below), alpha)
+        power = reflection_power(beta)
+        if power != 0:
+            for row in range(i, m):
+                work[row, i] = times_power_of_two(work[row, i], -power)
+            alpha = work[i, i]
+            beta = -copysign(hypot(alpha, _norm_below(work, i)), alpha)
+        tau[i] = (beta - alpha) / beta
+        scale = 1.0 / (alpha - beta)
+        for row in range(i + 1, m):
+            work[row, i] *= scale
+        work[i, i] = 1.0
+        _reflect(work, sums, tau[i], i, i + 1, end)
+        work[i, i] = times_power_of_two(beta, power)
+
+
+def _orthogonal[T: Float](
+    work: Array[T, 2], tau: Array[T, 1], sums: InOut[Array[T, 1]],
+) -> Array[T, 2]:
+    """The matrix `q` of the reflections in `work` and `tau`, applied one by one from the last."""
+    m = work.shape[0]
+    k = len(tau)
+    q = Array.zeros((m, k), T)
+    for row in range(m):
+        for column in range(k):
+            q[row, column] = work[row, column]
+    for i in range(k - 1, -1, -1):
+        if i < k - 1:
+            q[i, i] = 1.0
+            _reflect(q, sums, tau[i], i, i + 1, k)
+        for row in range(i + 1, m):
+            q[row, i] *= -tau[i]
+        q[i, i] = 1.0 - tau[i]
+        for row in range(i):
+            q[row, i] = 0.0
+    return q
+
+
+def _gathered[T: Float](
+    work: Array[T, 2], tau: Array[T, 1], first: int, stop: int,
+) -> tuple[Array[T, 2], Array[T, 2]]:
+    """The reflections `first` to `stop` as one, `I - v @ t @ vᵀ`: `v` holds their vectors as
+    columns, from row `first` down, and `t` is upper triangular, LAPACK's `larft`.
+    """
+    count = stop - first
+    v = work[first:, first:stop].copy()
+    for i in range(count):
+        v[i, i] = 1.0
+        for j in range(i + 1, count):
+            v[i, j] = 0.0
+    products = v.T @ v
+    t = Array.zeros((count, count), T)
+    for j in range(count):
+        factor = tau[first + j]
+        t[j, j] = factor
+        for i in range(j):
+            total: T = 0.0
+            for k in range(i, j):
+                total += t[i, k] * products[k, j]
+            t[i, j] = -factor * total
+    return v, t
+
+
+def _reflect[T: Float](
+    matrix: InOut[Array[T, 2]], sums: InOut[Array[T, 1]], tau: T, i: int, start: int, stop: int,
+):
+    """Applies the reflection `I - tau v vᵀ` from the left to columns `start` to `stop` of
+    `matrix`, rows `i` on, where `v` is column `i` from row `i` down: LAPACK's `larf`. The columns'
+    sums grow in `sums` four rows at a time, each in the order of its rows; up to `FEW` rows, one
+    after the other, with the same bits.
+    """
+    if tau == 0.0:
+        return
+    m = matrix.shape[0]
+    if m - i <= FEW:
+        for column in range(start, stop):
+            total: T = 0.0
+            for row in range(i, m):
+                total += matrix[row, i] * matrix[row, column]
+            total *= tau
+            for row in range(i, m):
+                matrix[row, column] -= total * matrix[row, i]
+        return
+    for column in range(start, stop):
+        sums[column] = 0.0
+    four = i + (m - i) // 4 * 4
+    for row in range(i, four, 4):
+        a = matrix[row, i]
+        b = matrix[row + 1, i]
+        c = matrix[row + 2, i]
+        d = matrix[row + 3, i]
+        for column in range(start, stop):
+            total = sums[column] + a * matrix[row, column]
+            total += b * matrix[row + 1, column]
+            total += c * matrix[row + 2, column]
+            sums[column] = total + d * matrix[row + 3, column]
+    for row in range(four, m):
+        a = matrix[row, i]
+        for column in range(start, stop):
+            sums[column] += a * matrix[row, column]
+    for column in range(start, stop):
+        sums[column] *= tau
+    for row in range(i, m):
+        a = matrix[row, i]
+        for column in range(start, stop):
+            matrix[row, column] -= sums[column] * a
+
+
+def _norm_below[T: Float](work: Array[T, 2], i: int) -> T:
+    """The length of column `i` of `work` below the diagonal, as LAPACK's `dnrm2`: each entry is
+    scaled by the power of two that brings the largest to [1, 2) before it is squared, so the
+    sum neither overflows past 1e154 nor underflows below 1e-162 (1e19 and 1e-23 in `f32`).
+    Scaling by a power of two is exact, so where the plain sum of squares stays in range the
+    result has its bits.
+    """
+    largest: T = 0.0
+    for row in range(i + 1, work.shape[0]):
+        largest = max(largest, fabs(work[row, i]))
+    _, power = split_exponent(largest)
+    squares: T = 0.0
+    for row in range(i + 1, work.shape[0]):
+        scaled = times_power_of_two(work[row, i], -power)
+        squares += scaled * scaled
+    return times_power_of_two(sqrt(squares), power)

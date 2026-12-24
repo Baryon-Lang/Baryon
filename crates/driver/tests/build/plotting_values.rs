@@ -273,3 +273,85 @@ fn histogram2d_needs_as_many_x_as_y() {
         "{report}"
     );
 }
+
+/// The points of every line, grid lines included, that the SVG file `svg` draws inside the axes,
+/// in the order drawn.
+fn paths(svg: &str) -> Vec<&str> {
+    svg.lines()
+        .filter(|line| line.contains("clip-path") && line.contains("stroke-linejoin=\"round\""))
+        .filter_map(|line| line.strip_prefix("<path d=\"")?.split('"').next())
+        .collect()
+}
+
+/// `invert_yaxis` and `invert_xaxis` turn a range around whether it follows the data, was fixed
+/// before or comes from an image, and `grid` takes the axis and the style of its lines. The points
+/// and styles are those of matplotlib 3.11.2 for the same calls.
+#[test]
+fn axes_turn_around_and_grids_take_a_style() {
+    let (ran, directory) = run(
+        "plotting-turned-axes",
+        "    ax = plt.axes()
+    ax.invert_yaxis()
+    ax.plot(x, y)
+    ax.set_yticks(Array([2.0, 4.0]))
+    ax.grid(True, axis=\"y\", color=\"red\", linestyle=\"--\", alpha=0.4)
+    ax.savefig(\"data.svg\")
+    ax = plt.axes()
+    ax.set_ylim(0.0, 6.0)
+    ax.invert_yaxis()
+    ax.invert_xaxis()
+    ax.plot(x, y)
+    ax.grid()
+    ax.grid(False)
+    ax.savefig(\"fixed.svg\")
+    ax = plt.axes()
+    ax.invert_xaxis()
+    ax.imshow(Array([[1.0, 2.0], [3.0, 4.0]]))
+    ax.invert_yaxis()
+    ax.plot(Array([0.0, 1.0]), Array([0.0, 1.0]))
+    ax.savefig(\"image.svg\")
+    ax = plt.axes()
+    ax.plot(x, y)
+    top = plt.axes()
+    top.plot(x, y)
+    top.invert_yaxis()
+    ax.twiny(top)
+    ax.savefig(\"twins.svg\")
+    ax = plt.axes()
+    ax.invert_yaxis()
+    ax.invert_yaxis()
+    ax.plot(x, y)
+    ax.savefig(\"twice.svg\")
+    ax.grid(axis=\"up\")
+",
+    )
+    .expect("the plots are drawn");
+    assert_eq!(ran.status.code(), Some(101), "{}", stderr(&ran));
+    let read = |name: &str| fs::read_to_string(directory.join(name)).expect("it is written");
+    let turned = "M73.833 53.568L154.996 174.528L236.160 114.048L317.324 295.488L398.487 235.008";
+    let usual = "M73.833 295.488L154.996 174.528L236.160 235.008L317.324 53.568L398.487 114.048";
+    let data = read("data.svg");
+    let across = [
+        "M57.600 114.048L414.720 114.048",
+        "M57.600 235.008L414.720 235.008",
+    ];
+    assert_eq!(paths(&data), [across[0], across[1], turned]);
+    let style = "stroke=\"#ff0000\" stroke-width=\"0.8\" stroke-linecap=\"butt\" \
+                 stroke-linejoin=\"round\" stroke-dasharray=\"2.960,1.280\" stroke-opacity=\"0.4\"";
+    assert_eq!(data.matches(style).count(), 2);
+    assert_eq!(
+        paths(&read("fixed.svg")),
+        ["M398.487 85.824L317.324 174.528L236.160 130.176L154.996 263.232L73.833 218.880"]
+    );
+    assert_eq!(
+        paths(&read("image.svg")),
+        ["M169.632 241.056L302.688 108.000"]
+    );
+    assert_eq!(paths(&read("twins.svg")), [turned, turned]);
+    assert_eq!(paths(&read("twice.svg")), [usual]);
+    let report = panic_report(&ran);
+    assert!(
+        report.contains("grid's axis must be 'x', 'y' or 'both'"),
+        "{report}"
+    );
+}

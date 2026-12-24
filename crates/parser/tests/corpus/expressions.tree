@@ -1,4 +1,4 @@
-Module 0..574
+Module 0..608
   ExpressionStatement @Body 0..16
     BooleanOperation @Value or 0..16
       BooleanOperation and 0..7
@@ -135,45 +135,59 @@ Module 0..574
           Comprehension 346..361
             Name @Target 350..351 "x"
             Name @Iterator 355..361 "values"
-  ExpressionStatement @Body 363..414
-    Tuple @Value 363..414
-      Integer 363..365 "42"
-      Integer 367..371 "0xff"
-      Integer 373..378 "1_000"
-      Float 380..386 "6.37e6"
-      Imaginary 388..390 "2j"
-      True 392..396 "True"
-      False 398..403 "False"
-      None 405..409 "None"
-      Ellipsis 411..414 "..."
-  ExpressionStatement @Body 415..447
-    Tuple @Value 415..447
-      StringLiteral 415..437 "\"implicitly \" \"joined\""
-      BytesLiteral 439..447 "b\"bytes\""
-  ExpressionStatement @Body 448..497
-    FormattedString @Value 448..497
-      FormattedText 450..454 "t = "
-      Interpolation 454..462
-        Name @Value 455..456 "t"
-        FormatSpecification @Format 457..461
-          FormattedText 457..461 "5.1f"
-      FormattedText 462..463 " "
-      Interpolation !r 463..471
-        Name @Value 464..468 "name"
-      FormattedText 471..472 " "
-      Interpolation debug 472..480
-        Name @Value 473..478 "value"
-      FormattedText 480..492 " {{literal}}"
-      StringLiteral 494..497 "\"!\""
-  FunctionDefinition @Body async 500..573
-    Name @Name 510..516 "worker"
-    Parameters @Parameters 516..518 "()"
-    ExpressionStatement @Body 524..534
-      Await @Value 524..534
-        Name @Value 530..534 "task"
-    ExpressionStatement @Body 539..551
-      Yield @Value 539..551
-        Name @Value 545..551 "result"
-    ExpressionStatement @Body 556..573
-      YieldFrom @Value 556..573
-        Name @Value 567..573 "others"
+  ExpressionStatement @Body 363..396
+    Call @Value 363..396
+      Attribute @Function 363..372
+        StringLiteral @Value 363..367 "\", \""
+        Name @Attribute 368..372 "join"
+      Arguments @Arguments 372..396
+        ListComprehension 373..395
+          Call @Value 373..379
+            Name @Function 373..376 "str"
+            Arguments @Arguments 376..379
+              Name 377..378 "x"
+          Comprehension 380..395
+            Name @Target 384..385 "x"
+            Name @Iterator 389..395 "values"
+  ExpressionStatement @Body 397..448
+    Tuple @Value 397..448
+      Integer 397..399 "42"
+      Integer 401..405 "0xff"
+      Integer 407..412 "1_000"
+      Float 414..420 "6.37e6"
+      Imaginary 422..424 "2j"
+      True 426..430 "True"
+      False 432..437 "False"
+      None 439..443 "None"
+      Ellipsis 445..448 "..."
+  ExpressionStatement @Body 449..481
+    Tuple @Value 449..481
+      StringLiteral 449..471 "\"implicitly \" \"joined\""
+      BytesLiteral 473..481 "b\"bytes\""
+  ExpressionStatement @Body 482..531
+    FormattedString @Value 482..531
+      FormattedText 484..488 "t = "
+      Interpolation 488..496
+        Name @Value 489..490 "t"
+        FormatSpecification @Format 491..495
+          FormattedText 491..495 "5.1f"
+      FormattedText 496..497 " "
+      Interpolation !r 497..505
+        Name @Value 498..502 "name"
+      FormattedText 505..506 " "
+      Interpolation debug 506..514
+        Name @Value 507..512 "value"
+      FormattedText 514..526 " {{literal}}"
+      StringLiteral 528..531 "\"!\""
+  FunctionDefinition @Body async 534..607
+    Name @Name 544..550 "worker"
+    Parameters @Parameters 550..552 "()"
+    ExpressionStatement @Body 558..568
+      Await @Value 558..568
+        Name @Value 564..568 "task"
+    ExpressionStatement @Body 573..585
+      Yield @Value 573..585
+        Name @Value 579..585 "result"
+    ExpressionStatement @Body 590..607
+      YieldFrom @Value 590..607
+        Name @Value 601..607 "others"

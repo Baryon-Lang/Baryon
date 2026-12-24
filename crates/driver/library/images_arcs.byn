@@ -49,7 +49,7 @@ def arc_spans(
     start, end = _turned(angles)
     if start == end:
         return []
-    if end == start + 360.0:
+    if end == _single(start + 360.0):
         return ellipse_spans(box, width, size)
     a, b = box[2] - box[0], box[3] - box[1]
     if a >= b:
@@ -71,7 +71,7 @@ def chord_spans(
     start, end = _turned(angles)
     if start == end:
         return []
-    if end == start + 360.0:
+    if end == _single(start + 360.0):
         return ellipse_spans(box, width, size)
     a, b = float(box[2] - box[0]), float(box[3] - box[1])
     x0, y0 = a * _cosine(start), b * _sine(start)
@@ -98,7 +98,7 @@ def pie_spans(
     start, end = _turned(angles)
     if start == end:
         return []
-    if end == start + 360.0:
+    if end == _single(start + 360.0):
         return ellipse_spans(box, width, size)
     left, top, right, bottom = box
     a, b = float(right - left), float(bottom - top)

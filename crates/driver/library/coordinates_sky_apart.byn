@@ -15,16 +15,32 @@ from coordinates_dated_paths import held_radians
 from coordinates_frames import FK4_FRAME, FK4_NO_E_FRAME
 from coordinates_sky_many import times_copy
 from coordinates_sky_offset import offset_sides
-from coordinates_sky_parts import bearing, one_time, unit_name, vincenty
+from coordinates_sky_parts import bearing, equinox_time, one_time, unit_name, vincenty
 
 
-def frame_time(code: int, obstime: Time[Array[f64, 1]] | None) -> Time[f64] | None:
-    """The time of the frame numbered `code` that positions observed at `obstime` are in: the
-    one time they share, or none for a frame such as ICRS, whose axes no time moves. Positions
-    at different times in a frame that has one stop the program, as `one_time` says."""
+def frame_time(
+    code: int, obstime: Time[f64] | None, equinox1: f64, equinox2: f64,
+) -> Time[f64] | None:
+    """The time of the frame numbered `code` at `equinox1 + equinox2` that a position observed at
+    `obstime` is in: the position's, or none for a frame such as ICRS, whose axes no time moves
+    and which AstroPy brings another position into without the first one's time. FK4 and
+    FK4NoETerms without one are observed at their equinox, whatever the other position's time."""
+    if code == FK4_FRAME or code == FK4_NO_E_FRAME:
+        return equinox_time(equinox1, equinox2) if obstime is None else obstime
+    if not is_dated_more(code):
+        return None
+    return obstime
+
+
+def frame_time(
+    code: int, obstime: Time[Array[f64, 1]] | None, equinox1: f64, equinox2: f64,
+) -> Time[f64] | None:
+    """The time of the frame numbered `code` that positions observed at `obstime` are in, as for
+    one: the one time they share. Positions at different times in a frame that has one stop the
+    program, as `one_time` says."""
     if code != FK4_FRAME and code != FK4_NO_E_FRAME and not is_dated_more(code):
         return None
-    return one_time(times_copy(obstime))
+    return frame_time(code, one_time(times_copy(obstime)), equinox1, equinox2)
 
 
 def as_many(count: int, other: int) -> Raises[None, ValueError]:
@@ -42,6 +58,32 @@ def _factor(unit_code: int, other_code: int) -> f64:
     return angle_factor(unit_name(unit_code), unit_name(other_code))
 
 
+def _apart(here: HeldMany, there: HeldMany, n: int) -> Array[f64, 1]:
+    """`compared` for the angles in an ordinary frame. One position stands outside its loop, and
+    each loop reads whole arrays in order, so that the compiler computes eight angles at a time."""
+    same_unit = _factor(here.unit_code, there.unit_code)
+    from_here = _factor(here.unit_code, 2)
+    from_there = _factor(there.unit_code, 2)
+    out = Array.zeros(n)
+    if here.lon.shape[0] == 1:
+        lon = here.lon[0] * same_unit
+        lat = here.lat[0] * from_here
+        for i in prange(n):
+            out[i] = vincenty((there.lon[i] - lon) * from_there, lat, there.lat[i] * from_there)
+        return out
+    if there.lon.shape[0] == 1:
+        lon = there.lon[0]
+        lat = there.lat[0] * from_there
+        for i in prange(n):
+            apart = (lon - here.lon[i] * same_unit) * from_there
+            out[i] = vincenty(apart, here.lat[i] * from_here, lat)
+        return out
+    for i in prange(n):
+        apart = (there.lon[i] - here.lon[i] * same_unit) * from_there
+        out[i] = vincenty(apart, here.lat[i] * from_here, there.lat[i] * from_there)
+    return out
+
+
 def compared(
     here: HeldMany, there: HeldMany, n: int, direction: bool, offset: bool,
 ) -> Array[f64, 1]:
@@ -54,6 +96,8 @@ def compared(
     same_unit = _factor(here.unit_code, there.unit_code)
     to_radians = _factor(there.unit_code, 2)
     out = Array.zeros(n)
+    if not offset and not direction:
+        return _apart(here, there, n)
     for i in prange(n):
         first = held_at(here, i * step_here)
         second = held_at(there, i * step_there)

@@ -222,6 +222,58 @@ const TRANSPOSE_MAIN: &str = r#"
     }
 "#;
 
+/// The C program for [`a_transpose_takes_any_order_of_axes`]: the grid of 4 by 3, read as 2 by 3
+/// by 2.
+const ORDER_MAIN: &str = r#"
+    #include <stdio.h>
+    #include <stdint.h>
+    typedef struct { double *data; int64_t length[2], stride[2]; } Grid;
+    double turned(const Grid *, int64_t, int64_t, int64_t, int64_t, int64_t);
+    int64_t first(const Grid *, int64_t, int64_t, int64_t, int64_t, int64_t);
+    int main(void) {
+        double data[12];
+        for (int i = 0; i < 12; i++) data[i] = i;
+        Grid grid = { data, { 4, 3 }, { 3, 1 } };
+        printf("%g %lld\n", turned(&grid, 2, 2, 3, 2, 1), (long long)first(&grid, 2, 2, 3, 2, 1));
+        return 0;
+    }
+"#;
+
+/// With the order `[1, 2, 0]`, element `[i, j, k]` of the view is element `[k, i, j]` of the
+/// base, and the view's first length is the base's second: of the grid read as 2 by 3 by 2,
+/// `[2, 1, 1]` is `[1, 2, 1]`, the grid's element 11.
+#[test]
+fn a_transpose_takes_any_order_of_axes() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let turned = Place::from(Local::new(1))
+        .project(Projection::Reshape(vec![
+            Local::new(3),
+            Local::new(4),
+            Local::new(5),
+        ]))
+        .project(Projection::Transpose(vec![1, 2, 0]));
+    let element = turned.clone().project(Projection::Index(vec![
+        Local::new(2),
+        Local::new(6),
+        Local::new(6),
+    ]));
+    let functions = [
+        (
+            "turned",
+            body(&database, f64, Rvalue::Use(Operand::Copy(element)), None),
+        ),
+        (
+            "first",
+            body(&database, i64, Rvalue::Length(turned, 0), None),
+        ),
+    ];
+    let text = super::module(&database, &functions);
+    let executable = build("transpose-order", &text, ORDER_MAIN);
+    assert_eq!(run(&executable, &[]), Ok("11 3\n".to_owned()));
+}
+
 /// `grid.T[k, j]` is `grid[j, k]`, and the transpose has the grid's lengths swapped;
 /// `grid.reshape(n, m)[i, k]` is the grid's element `i * m + k` in row-major order; and a
 /// failed `ReshapeSize` check calls the runtime's reshape panic with both sizes.
@@ -230,7 +282,7 @@ fn transposes_and_reshapes_read_the_same_elements() {
     let database = Database::default();
     let f64 = primitive(&database, Primitive::Float(Float::F64));
     let i64 = primitive(&database, Primitive::Integer(Integer::I64));
-    let transpose = Place::from(Local::new(1)).project(Projection::Transpose);
+    let transpose = Place::from(Local::new(1)).project(Projection::Transpose(vec![1, 0]));
     let reshape =
         Place::from(Local::new(1)).project(Projection::Reshape(vec![Local::new(2), Local::new(3)]));
     // `k` is local 6; `start`, local 2, is the index into the other dimension.

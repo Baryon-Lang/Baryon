@@ -26,5 +26,5 @@ align must be left, center, right or justify, not middle nothing
 stroke_width must be 0 or more, not -1.0 nothing
 text must stay within 1e9 pixels of the corner nothing
 spacing must be finite nothing
-the default font has no 'ö', U+00F6: name a font file with Font.truetype nothing
+the default font has no 'ő', U+0151: name a font file with Font.truetype nothing
 mode L has 1 samples a pixel nothing

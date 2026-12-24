@@ -13,3 +13,14 @@ def main() -> Raises[None, ValueError]:
         skewed = shapiro(rng.exponential(2.0, size=n))
         print(n, skewed.statistic, skewed.pvalue)
     print(shapiro(Array([1.0, 2.0, 3.0, 4.0])).statistic)
+    fluxes = Array([3.1, 2.7, 3.3, 9.8, 2.9, 3.0, 3.4])
+    for scale in [1.0, 1.0e-19, 1.0e-26]:
+        faint = shapiro(fluxes * scale)
+        print(faint.statistic, faint.pvalue)
+    equal = shapiro(Array([2.0, 2.0, 2.0, 2.0]))
+    print(equal.statistic, equal.pvalue)
+    for n in [4, 5, 8, 11]:
+        spike = Array.zeros(n)
+        spike[0] = 1.0
+        alone = shapiro(spike)
+        print(alone.statistic, alone.pvalue)

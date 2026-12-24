@@ -24,6 +24,7 @@ mod paths;
 mod print;
 mod process;
 mod registers;
+mod reinterpret;
 mod sorting;
 mod streams;
 mod string_methods;
@@ -513,7 +514,7 @@ fn unsupported_types_are_named() {
     let result = module.define("make", &Body::new(unknown, span()), &[]);
     assert_eq!(
         result.map_err(|error: Unsupported| error.to_string()),
-        Err("the LLVM backend does not compile values of type `unknown` yet".to_owned())
+        Err("the compiler cannot handle values of type `unknown` yet".to_owned())
     );
     assert_eq!(module.finish(), "");
 }

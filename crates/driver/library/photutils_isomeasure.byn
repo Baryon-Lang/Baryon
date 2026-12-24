@@ -1,0 +1,264 @@
+"""What an isophote is measured to be from its samples (roadmap 4.7.65), as Photutils 3.2.0's
+`isophote/isophote.py`: the mean intensity, the errors of the intensity, gradient and geometry,
+the third and fourth harmonic deviations from an ellipse, and the fluxes inside it. Internal to
+`photutils.isophote`.
+
+Samples read at points share pixels with their neighbours, so every error is summed over the
+pixels, each independent with one variance; treating the samples as independent made the errors
+of bilinear isophotes about 20% too small.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, isfinite, nan, sin, sqrt
+
+from photutils_isogeometry import EllipseGeometry, whole
+from photutils_isoharmonics import (
+    FittedColumns, coefficient_errors, harmonic_design, least_squares, model, no_columns,
+)
+from photutils_isointegrate import no_points
+from photutils_isopixels import PixelWeights, mean_noise, shared_noise
+from photutils_isoresult import Isophote, or_nan
+from photutils_isosample import Sampling, array_std, as_array, std, weights_of
+
+_RESOLUTION: Final = 1e-15  # NumPy's `finfo(float).resolution`, below which `eps` counts as 0
+_ON_ELLIPSE: Final = 1.0e-14  # the rounding, relative, within which a pixel is on the ellipse
+
+
+def measure(
+    start: Owned[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None, n_iter: int,
+    valid: bool, stop_code: int,
+) -> Isophote:
+    """The isophote of the updated samples `start`, as Photutils' `Isophote(sample, n_iter,
+    valid, stop_code)` for a semimajor axis above 0. With no samples kept the spreads and errors
+    are NaN, the fluxes 0 and the deviations None."""
+    state = start
+    phi = as_array(state.points.angles)
+    intensities = as_array(state.points.intensities)
+    weights = weights_of(state, state.points, state.geometry.sma, image.shape[1])
+    rms = array_std(intensities, 1)
+    noise = rms / sqrt(f64(phi.shape[0]))
+    error = state.gradient_err
+    if weights is not None and phi.shape[0] > 0:
+        pixel_noise = mean_noise(intensities, weights)
+        noise = sqrt((pixel_noise * pixel_noise).sum())
+        if error is not None:
+            if isfinite(error):
+                error = _gradient_error(state, weights, pixel_noise, image.shape[1])
+    relative = state.gradient_rel_err
+    if relative is not None:
+        relative = or_nan(error) / abs(or_nan(state.gradient))
+    state.outer = no_points()
+    fluxes = _fluxes(state.geometry, image, mask, phi.shape[0] > 0)
+    shape = _shape(state, phi, intensities, weights, relative)
+    mean = state.mean
+    gradient = or_nan(state.gradient)
+    area = state.sector_area
+    kept = state.actual_points
+    lost = state.total_points - kept
+    fitted = stop_code != 4 and not (stop_code == 1 and n_iter == 0)
+    iso = Isophote(
+        rms=rms, pix_stddev=rms * sqrt(area), gradient_err=error,
+        gradient_rel_err=relative, sarea=area, tflux_e=fluxes.tflux_e,
+        tflux_c=fluxes.tflux_c, npix_e=fluxes.npix_e, npix_c=fluxes.npix_c, a3=shape.third.a,
+        b3=shape.third.b, a4=shape.fourth.a, b4=shape.fourth.b, a3_err=shape.third.a_err,
+        b3_err=shape.third.b_err, a4_err=shape.fourth.a_err, b4_err=shape.fourth.b_err,
+        intens=mean, int_err=noise, grad=gradient, x0_err=shape.errors[0],
+        y0_err=shape.errors[1], pa_err=shape.errors[2], ellip_err=shape.errors[3],
+        n_iter=n_iter, stop_code=stop_code, n_data=kept, n_flag=lost, valid=valid,
+        central=False, state=state,
+    )
+    if not fitted:
+        clear_geometry_errors(iso)
+    return iso
+
+
+def clear_geometry_errors(iso: InOut[Isophote]) -> None:
+    """Sets the errors of the centre, angle and ellipticity to NaN: the isophote's geometry was
+    not fitted to its samples."""
+    iso.x0_err = nan
+    iso.y0_err = nan
+    iso.pa_err = nan
+    iso.ellip_err = nan
+
+
+def central(state: Owned[Sampling]) -> Isophote:
+    """The central pixel's isophote, Photutils' isophote of semimajor axis 0: the one sample's
+    intensity, the gradient and deviations 0, and NaN or None for what one sample cannot
+    give."""
+    mean = state.mean
+    kept = state.actual_points
+    lost = state.total_points - kept
+    return Isophote(
+        rms=None, pix_stddev=None, gradient_err=None, gradient_rel_err=None, sarea=None,
+        tflux_e=None, tflux_c=None, npix_e=None, npix_c=None, a3=0.0, b3=0.0, a4=0.0, b4=0.0,
+        a3_err=None, b3_err=None, a4_err=None, b4_err=None, intens=mean, int_err=nan,
+        grad=0.0, x0_err=nan, y0_err=nan, pa_err=nan, ellip_err=nan, n_iter=0, stop_code=0,
+        n_data=kept, n_flag=lost, valid=True, central=True, state=state,
+    )
+
+
+def _gradient_error(
+    state: Sampling, weights: PixelWeights, noise: Array[f64, 1], columns: int,
+) -> f64:
+    """The gradient's error where the ellipse's samples share the pixels of `weights`, whose
+    noise in its mean is `noise`, as Photutils' `_compute_gradient_err`: the pixels that the
+    ellipse farther out reads too cancel in the difference of the means."""
+    variance = (noise * noise).sum()
+    outer = weights_of(state, state.outer, state.outer_sma, columns)
+    if outer is None:
+        spread = std(state.outer.intensities, 1)
+        variance += spread * spread / f64(len(state.outer.intensities))
+    else:
+        outer_noise = mean_noise(as_array(state.outer.intensities), outer)
+        variance += (outer_noise * outer_noise).sum()
+        variance -= 2.0 * shared_noise(noise, weights, outer_noise, outer)
+    return sqrt(variance) / (state.outer_sma - state.geometry.sma)
+
+
+class _Fluxes(Struct):
+    """The flux and pixel counts inside the ellipse and inside the circle of radius `sma`."""
+
+    tflux_e: f64  # the flux inside the ellipse
+    tflux_c: f64  # the flux inside the circle
+    npix_e: int  # the pixels counted inside the ellipse
+    npix_c: int  # the pixels counted inside the circle
+
+
+def _fluxes(
+    geometry: EllipseGeometry, image: Array[f64, 2], mask: Array[bool, 2] | None, sampled: bool,
+) -> _Fluxes:
+    """Photutils' `_compute_fluxes`: over the box about the ellipse, the pixels, neither masked
+    nor other than finite, whose centres are in the circle of radius `sma` and in the ellipse,
+    its edge included; 0 for a box one pixel wide or less, and unless `sampled`."""
+    sma = geometry.sma
+    found = _Fluxes(tflux_e=0.0, tflux_c=0.0, npix_e=0, npix_c=0)
+    imin = max(0, whole(geometry.x0 - sma - 0.5) - 1)
+    jmin = max(0, whole(geometry.y0 - sma - 0.5) - 1)
+    imax = min(image.shape[1], whole(geometry.x0 + sma + 0.5) + 1)
+    jmax = min(image.shape[0], whole(geometry.y0 + sma + 0.5) + 1)
+    if not sampled or jmax - jmin <= 1 or imax - imin <= 1:
+        return found
+    cos_pa = cos(geometry.pa)
+    sin_pa = sin(geometry.pa)
+    smb = sma * (1.0 - geometry.eps)
+    limit = (sma * smb) * (sma * smb) * (1.0 + _ON_ELLIPSE)
+    for j in range(jmin, jmax):
+        dy = f64(j) - geometry.y0
+        row_c = 0.0
+        row_e = 0.0
+        for i in range(imin, imax):
+            dx = f64(i) - geometry.x0
+            in_circle = dx * dx + dy * dy <= sma * sma
+            along = (dx * cos_pa + dy * sin_pa) * smb
+            across = (dy * cos_pa - dx * sin_pa) * sma
+            in_ellipse = along * along + across * across <= limit
+            if geometry.eps == 0.0:
+                in_ellipse = in_circle
+            if not in_circle and not in_ellipse:
+                continue
+            value = image[j, i]
+            if not isfinite(value):
+                continue
+            if mask is not None:
+                if mask[j, i]:
+                    continue
+            if in_circle:
+                row_c += value
+                found.npix_c += 1
+            if in_ellipse:
+                row_e += value
+                found.npix_e += 1
+        found.tflux_c += row_c
+        found.tflux_e += row_e
+    return found
+
+
+class _Deviation(Struct):
+    """One harmonic's sine and cosine amplitudes over `sma` and the gradient, with errors."""
+
+    a: f64 | None  # the sine amplitude
+    b: f64 | None  # the cosine amplitude
+    a_err: f64 | None  # its error
+    b_err: f64 | None  # its error
+
+
+class _Shape(Struct):
+    """What the harmonics of the intensity round an ellipse say of its shape."""
+
+    errors: list[f64]  # the errors of x0, y0, the position angle and the ellipticity
+    third: _Deviation  # the third harmonic's deviation from an ellipse
+    fourth: _Deviation  # the fourth harmonic's
+
+
+def _shape(
+    state: Sampling, phi: Array[f64, 1], intensities: Array[f64, 1],
+    weights: PixelWeights | None, relative: f64 | None,
+) -> _Shape:
+    """The geometry's errors, Photutils' `_compute_errors`, from the first and second harmonics,
+    and the deviations, its `_compute_deviations`, from the third fitted to what those leave
+    and the fourth to what the third leaves. Without more than 5 samples or a gradient, or
+    where a fit fails, what follows is NaN or None."""
+    found = _Shape(errors=[nan, nan, nan, nan], third=_no_deviation(), fourth=_no_deviation())
+    gradient = or_nan(state.gradient)
+    if phi.shape[0] <= 5 or gradient == 0.0:
+        return found
+    fitted = no_columns()
+    design = harmonic_design(phi, [1, 2])
+    try:
+        fit = least_squares(design, intensities)
+    except RuntimeError:
+        return found
+    left = intensities - model(design, fit.coefficients)
+    fitted.add(fit.basis, weights)
+    errors = coefficient_errors(fit, left, fitted, weights)
+    if errors is None:
+        return found
+    eps = state.geometry.eps
+    pa = state.geometry.pa
+    one = 1.0 - eps
+    scale = state.geometry.sma * gradient
+    ea = errors[2] / gradient
+    eb = errors[1] * one / gradient
+    found.errors[0] = _root_squares(ea * cos(pa), eb * sin(pa))
+    found.errors[1] = _root_squares(ea * sin(pa), eb * cos(pa))
+    found.errors[2] = 0.0
+    if abs(eps) > _RESOLUTION:
+        found.errors[2] = abs(2.0 * errors[3] * one / scale / (1.0 - one * one))
+    found.errors[3] = abs(2.0 * errors[4] * one / scale)
+    share = 0.8
+    if relative is not None:
+        share = relative
+    for order in [3, 4]:
+        upper = harmonic_design(phi, [order])
+        try:
+            harmonic = least_squares(upper, left)
+        except RuntimeError:
+            return found
+        left = left - model(upper, harmonic.coefficients)
+        fitted.add(upper[1:, :], weights)
+        spread = coefficient_errors(harmonic, left, fitted, weights)
+        if spread is None:
+            return found
+        a = harmonic.coefficients[1] / abs(scale)
+        b = harmonic.coefficients[2] / abs(scale)
+        deviation = _Deviation(
+            a=a, b=b, a_err=_root_squares(spread[1] / scale, a * share),
+            b_err=_root_squares(spread[2] / scale, b * share),
+        )
+        if order == 3:
+            found.third = deviation
+        else:
+            found.fourth = deviation
+    return found
+
+
+def _no_deviation() -> _Deviation:
+    """No deviation measured."""
+    return _Deviation(a=None, b=None, a_err=None, b_err=None)
+
+
+def _root_squares(a: f64, b: f64) -> f64:
+    """`sqrt(a**2 + b**2)`."""
+    return sqrt(a * a + b * b)

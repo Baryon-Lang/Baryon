@@ -217,6 +217,7 @@ def _any_infinite(x: f64, y: f64, z: f64) -> bool:
     return isinf(x) or isinf(y) or isinf(z)
 
 
+@elementwise
 def elliprf(x: f64, y: f64, z: f64) -> f64:
     """Carlson's symmetric integral of the first kind,
     R_F(x, y, z) = ½ ∫₀^∞ dt / √((t + x)(t + y)(t + z)), as `scipy.special.elliprf` for real
@@ -237,6 +238,7 @@ def elliprf(x: f64, y: f64, z: f64) -> f64:
     return carlson_rf(x, y, z)
 
 
+@elementwise
 def elliprd(x: f64, y: f64, z: f64) -> f64:
     """Carlson's symmetric integral of the second kind,
     R_D(x, y, z) = (3/2) ∫₀^∞ dt / ((t + z) √((t + x)(t + y)(t + z))), as
@@ -258,6 +260,7 @@ def elliprd(x: f64, y: f64, z: f64) -> f64:
     return carlson_rd(x, y, z)
 
 
+@elementwise
 def elliprc(x: f64, y: f64) -> f64:
     """Carlson's degenerate integral R_C(x, y) = R_F(x, y, y) = ½ ∫₀^∞ dt / ((t + y) √(t + x)),
     as `scipy.special.elliprc` for real arguments. For `y` below 0 it is Cauchy's principal
@@ -351,6 +354,7 @@ def _wide_step(x: f64, y: f64, z: f64, p: f64) -> f64:
     return term + 0.25 * rest
 
 
+@elementwise
 def elliprj(x: f64, y: f64, z: f64, p: f64) -> f64:
     """Carlson's symmetric integral of the third kind,
     R_J(x, y, z, p) = (3/2) ∫₀^∞ dt / ((t + p) √((t + x)(t + y)(t + z))), as
@@ -459,6 +463,7 @@ def elliprj(x: f64, y: f64, z: f64, p: f64) -> f64:
     return value
 
 
+@elementwise
 def elliprg(x: f64, y: f64, z: f64) -> f64:
     """Carlson's completely symmetric integral of the second kind,
     R_G(x, y, z) = (1/4π) ∫∫ √(x sin²θ cos²φ + y sin²θ sin²φ + z cos²θ) sin θ dθ dφ over the

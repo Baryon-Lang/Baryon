@@ -67,7 +67,7 @@ error: `group` borrows an element of `df.groupby("k")`, so it cannot be moved
    |
 11 |         also: int = group
    |                     ^^^^^ moved here
-   = note: to keep the element, keep a copy: `group.copy()`
+   = note: to keep the element, keep a copy: `also: int = group.copy()`
 
 error: expected `i64`, found `DataFrame[Row]`
   --> main.byn:11:21
@@ -80,7 +80,7 @@ error: `group` borrows an element of `df.groupby("k")`, so it cannot be moved
    |
 12 |         kept.append(group)
    |                     ^^^^^ moved here
-   = note: to keep the element, keep a copy: `group.copy()`
+   = note: to keep the element, keep a copy: `kept.append(group.copy())`
 
 error: expected `i64`, found `tuple[i64]`
   --> main.byn:14:22
@@ -97,7 +97,7 @@ error: `df` cannot be changed while a loop goes over it
    |
 15 |     for key, group in df.groupby("k"):
    |                       -- the loop goes over `df` here
-   = note: loop over the indices instead: `for i in range(len(df)):`
+   = note: loop over a copy instead: `for key, group in df.copy().groupby("k"):`
 
 error: `DataFrame[Row]` has no column `w`
   --> main.byn:17:34
@@ -142,7 +142,7 @@ error: `group` borrows an element of `df.groupby("s")`, so it cannot be moved
    |
 28 |     frames = [group for key, group in df.groupby("s")]
    |               ^^^^^ moved here
-   = note: to keep the element, keep a copy: `group.copy()`
+   = note: to keep the element, keep a copy: `frames = [group.copy() for key, group in df.groupby("s")]`
 
 error: `groupby` is followed by a reduction, which says what to work out for each group
   --> main.byn:29:9

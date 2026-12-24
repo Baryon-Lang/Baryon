@@ -4,15 +4,28 @@
 use crate::builder::Builder;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, Primitive, Type, TypeKind};
+use types::{Complex, Declaration, Float, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// Whether a value of type `ty` is copied rather than moved, as [`Builder::copies`] says.
+    ///
+    /// Every way out of a function asks it of every variable, and a generic struct's answer
+    /// builds the types of its fields, so each type is worked out once.
+    pub(crate) fn is_copy(&self, ty: Type<'db>) -> bool {
+        let known = self.copies.borrow().get(&ty).copied();
+        known.unwrap_or_else(|| {
+            let copies = self.copies(ty);
+            self.copies.borrow_mut().insert(ty, copies);
+            copies
+        })
+    }
+
     /// Whether a value of type `ty` is copied rather than moved: numbers, `bool`, `None`,
     /// enums, `Fixed` arrays, functions, `Copy` structs (a generic one when its type arguments
     /// make every field a copy type), and tuples, optionals and unions of those.
     /// The same rule as the checker's moves (decision 0006). A type parameter copies when its
     /// bound is `Copy`, `Number` or `Float`.
-    pub(crate) fn is_copy(&self, ty: Type<'db>) -> bool {
+    fn copies(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_)
             | TypeKind::None
@@ -146,8 +159,8 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The number type two operands of these types convert to before they are combined or
-    /// compared (decision 0014): the same type, the float for an integer and a float, the
+    /// The number type two operands of these types convert to before they are combined
+    /// (decision 0014): the same type, the float for an integer and a float, the
     /// complex type for a real number and a complex one. The checker accepted the program, so
     /// any other pair is already the same type, and the left one is returned.
     pub(crate) fn common(&self, left: Type<'db>, right: Type<'db>) -> Type<'db> {
@@ -161,6 +174,30 @@ impl<'db> Builder<'db> {
             right
         } else {
             left
+        }
+    }
+
+    /// The number type two operands of these types are compared in: the type they [meet
+    /// in](Self::common), but with 64-bit floats where one is a 32- or 64-bit integer. An `f32`
+    /// has 24 digits, so 16777217 compared in it would equal 16777216 (issue #3070). The answer
+    /// is a `bool` either way. Past 2⁵³ an `f64` rounds an integer too, as in `NumPy`.
+    pub(crate) fn comparison_type(&self, left: Type<'db>, right: Type<'db>) -> Type<'db> {
+        let wide = |ty: Type<'db>| {
+            matches!(
+                ty.kind(self.db),
+                TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() >= 32
+            )
+        };
+        let common = self.common(left, right);
+        let primitive = match *common.kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(_)) => Primitive::Float(Float::F64),
+            TypeKind::Primitive(Primitive::Complex(_)) => Primitive::Complex(Complex::C128),
+            _ => return common,
+        };
+        if wide(left) || wide(right) {
+            Type::new(self.db, TypeKind::Primitive(primitive))
+        } else {
+            common
         }
     }
 

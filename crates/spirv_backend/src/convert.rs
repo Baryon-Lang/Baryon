@@ -19,6 +19,19 @@ impl<'db> Function<'_, '_, 'db> {
         to: Type<'db>,
     ) -> Result<Id, Unsupported> {
         let (value, from) = self.operand(operand)?;
+        match self.kernel.complex_part(to) {
+            Some(part) => self.complex_convert(value, from, to, part),
+            None => self.convert_value(value, from, to),
+        }
+    }
+
+    /// The real number `value` of type `from` converted to the real type `to`.
+    pub(crate) fn convert_value(
+        &mut self,
+        value: Id,
+        from: Type<'db>,
+        to: Type<'db>,
+    ) -> Result<Id, Unsupported> {
         let source = self.kernel.number(from)?;
         let target = self.kernel.number(to)?;
         if source == target {
@@ -54,6 +67,21 @@ impl<'db> Function<'_, '_, 'db> {
             (_, Number::Bool) => return Err(self.kernel.no_type(to)),
         };
         Ok(self.emit(opcode, held, &[value]))
+    }
+
+    /// The bits of the integer or float `operand` as the type `to`, of the same width.
+    pub(crate) fn reinterpret(
+        &mut self,
+        operand: &Operand<'db>,
+        to: Type<'db>,
+    ) -> Result<Id, Unsupported> {
+        let (value, from) = self.operand(operand)?;
+        let source = self.kernel.held(from)?;
+        let target = self.kernel.held(to)?;
+        if source == target {
+            return Ok(value);
+        }
+        Ok(self.emit(Opcode::Bitcast, target, &[value]))
     }
 
     /// The integer `value` converted from the integer kind `source` to `target`, the kind of

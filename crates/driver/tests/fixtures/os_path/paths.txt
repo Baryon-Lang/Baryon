@@ -143,6 +143,31 @@ a/b/here/a.csv/c
 False False False here/none
 ['here/none/x', 'here/none/', '/x', 'a/here/none/b']
 a/b/here/none/c
+['here/.', '.', 'here', 'here']
+('here', '.') ('here/.', '') False
+True False True here/.
+['here/./x', 'here/./', '/x', 'a/here/./b']
+a/b/here/./c
+['here/a.csv/.', '.', 'here/a.csv', 'here/a.csv']
+('here/a.csv', '.') ('here/a.csv/.', '') False
+False False False here/a.csv/.
+['here/a.csv/./x', 'here/a.csv/./', '/x', 'a/here/a.csv/./b']
+a/b/here/a.csv/./c
+['here/a.csv/./', '', 'here/a.csv/.', 'here/a.csv']
+('here/a.csv/.', '') ('here/a.csv/./', '') False
+False False False here/a.csv/./
+['here/a.csv/./x', 'here/a.csv/./', '/x', 'a/here/a.csv/./b']
+a/b/here/a.csv/./c
+['here/..', '..', 'here', '.']
+('here', '..') ('here/..', '') False
+True False True here/..
+['here/../x', 'here/../', '/x', 'a/here/../b']
+a/b/here/../c
+['/.', '.', '/', '/']
+('/', '.') ('/.', '') True
+True False True /.
+['/./x', '/./', '/x', '/./b']
+/./c
 ['a~', 'a~', '', 'a~']
 ('', 'a~') ('a~', '') False
 False False False a~

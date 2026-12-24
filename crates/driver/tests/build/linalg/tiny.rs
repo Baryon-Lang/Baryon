@@ -1,6 +1,6 @@
 //! `linalg` on matrices with entries near the least numbers an `f64` holds, or whose rows differ by
-//! more than its range (roadmap 1.9.1408 to 1.9.1410, 1.9.2084 and 1.9.2085): infinities, NaN and
-//! wrong digits where the answer is ordinary. Each test fails without its fix.
+//! more than its range (roadmap 1.9.1408 to 1.9.1410, 1.9.2084, 1.9.2085 and 1.9.2219): infinities,
+//! NaN and wrong digits where the answer is ordinary. Each test fails without its fix.
 
 use super::prints;
 
@@ -43,6 +43,45 @@ def main():
         "linalg-tiny-qr",
         program,
         "True True 0.0\nTrue True 0.0\nTrue True\n[[ 0. -1.]\n [-1.  0.]] -1.0\n",
+    )
+    .unwrap();
+}
+
+/// `eigh` of matrices whose rows repeat: the reduction leaves entries off the diagonal that shrink
+/// into the subnormal numbers, and the rotations made of them turned the vectors out of the right
+/// angle, by 1.16 for 100 rows of ones and 35 for a checkerboard of 95 (issue #3084, roadmap
+/// 1.9.2219). The vectors are orthogonal and give the matrix back, in both widths.
+#[test]
+fn eigh_of_low_rank() {
+    let program = "\
+from linalg import LinAlgError, eigh, eigvalsh
+
+
+def check[T: Float](a: Array[T, 2], bound: T) -> Raises[bool, LinAlgError]:
+    w, v = eigh(a)
+    n = len(w)
+    unit = Array.zeros((n, n), T)
+    for i in range(n):
+        unit[i, i] = 1.0
+    overlap = abs(v.T @ v - unit).max()
+    back = abs((v * w) @ v.T - a).max()
+    return overlap < bound and back < bound * T(n) and abs(eigvalsh(a) - w).max() == 0.0
+
+
+def main() -> Raises[None, LinAlgError]:
+    for n in [30, 50, 64, 65, 95, 100, 200]:
+        wide = Array([[float((i + j) % 2) for j in range(n)] for i in range(n)])
+        narrow = Array([[f32((i + j) % 2) for j in range(n)] for i in range(n)])
+        thirds = Array([[float((i % 3) * (j % 3)) for j in range(n)] for i in range(n)])
+        ones = check(Array.ones((n, n)), 1e-13) and check(Array.ones((n, n), f32), f32(2e-5))
+        print(n, ones, check(wide, 1e-13), check(narrow, f32(2e-5)), check(thirds, 1e-13))
+";
+    prints(
+        "linalg-low-rank-eigh",
+        program,
+        "30 True True True True\n50 True True True True\n64 True True True True\n\
+         65 True True True True\n95 True True True True\n100 True True True True\n\
+         200 True True True True\n",
     )
     .unwrap();
 }

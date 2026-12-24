@@ -18,7 +18,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::frame_csv::{PLAIN_READ, PLAIN_WRITTEN};
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Call, Callee, Key, Type, TypeKind};
 
 /// How a call is written, for the hints.
@@ -117,7 +117,16 @@ impl<'db> Body<'db> {
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return None;
         };
-        if let Some(&(keyword, _)) = arguments.keywords.first() {
+        // A frame has no index, so none is written, which `index=False` asks pandas for.
+        let unindexed = |&&(keyword, value): &&(NodeId, NodeId)| {
+            self.tree.text(keyword, self.text) == "index"
+                && self.tree.kind(value) == SyntaxKind::False
+        };
+        let other = arguments
+            .keywords
+            .iter()
+            .find(|keyword| !unindexed(keyword));
+        if let Some(&(keyword, _)) = other {
             let name = self.tree.text(keyword, self.text);
             let message = format!("`to_parquet` does not take `{name}` yet");
             self.untyped(arguments);

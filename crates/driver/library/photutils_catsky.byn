@@ -11,6 +11,7 @@ north variances there, as Photutils' `_sky_err_from_cov`.
 
 from math import sqrt
 
+from astrobaryon.units import deg as _deg
 from coordinates_frames import ICRS
 from coordinates_sky import SkyCoord
 
@@ -124,11 +125,11 @@ def sky_error_column(sky: CatalogSky | None, which: int, axis: int) -> Array[f64
     return found
 
 
-def sky_angles(sky: CatalogSky | None) -> Array[f64, 1] | None:
+def sky_angles(sky: CatalogSky | None) -> Quantity[Array[f64, 1], _deg] | None:
     """The orientations on the sky of `sky`, or `None`."""
     if sky is None:
         return None
-    return sky.orientation.copy()
+    return sky.orientation.copy() * _deg
 
 
 def _errors(sky: Array[f64, 3]) -> Array[f64, 2]:

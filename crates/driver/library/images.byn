@@ -59,7 +59,7 @@ from images_paste import cut, put, put_channel, put_through, repeated
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
 from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
-from images_shapes import Span, check_box, check_ellipse, check_place
+from images_shapes import Span, check_box, check_ellipse, check_outline, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
 from images_turn import Pivot, moved, rotated, turned
@@ -1412,7 +1412,7 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` as for `arc`.
+        `ValueError` as for `arc`, and for an outline more than 46340 pixels wide.
         """
         inside: Image | None = None
         rim: Image | None = None
@@ -1486,7 +1486,7 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` as for `arc`.
+        `ValueError` as for `arc`, and for an outline more than 46340 pixels wide.
         """
         inside: Image | None = None
         rim: Image | None = None
@@ -1985,6 +1985,8 @@ class Image(Struct):
         checked."""
         check_ellipse(box, width)
         check_angles(angles[0], angles[1])
+        if outline is not None:
+            check_outline(width)
         size = (self.height, self.width)
         self._draw_shape(
             fill, outline, [] if fill is None else spans(box, angles, None, size),
