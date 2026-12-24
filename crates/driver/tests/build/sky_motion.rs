@@ -65,6 +65,10 @@ fn velocities_that_cannot_be_carried_stop_the_program() -> io::Result<()> {
             "a direction cannot enter or leave a local standard of rest: give it a distance",
         ),
         (
+            "SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg).galacticlsr",
+            "a direction cannot enter or leave a local standard of rest: give it a distance",
+        ),
+        (
             "SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg, distance=3.0 * u.pc, \
              radial_velocity=4.0 * u.km / u.s).lsrd",
             "a local standard of rest needs a proper motion and a radial velocity",

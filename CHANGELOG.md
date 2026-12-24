@@ -1687,6 +1687,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([times](docs/reference/astrobaryon-time.md#reading-a-time),
   [angles and places](docs/reference/angles-and-locations.md),
   [offsets](docs/reference/sky-offsets.md#offsets-without-naming-the-frame), roadmap 4.2.18.45).
+- **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
+  orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
+  ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).
 
 ### Fixed
 

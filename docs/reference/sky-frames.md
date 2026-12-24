@@ -81,6 +81,9 @@ carries one, as AstroPy's `SkyCoord` merges them:
   are the same turned onto the ecliptic of the equinox, with `lon` and `lat`, the true one with
   nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`, or the
   [JPL file](jpl-ephemeris.md) the settings file names.
+- **`HeliocentricEclipticIAU76(obstime=None)`**, the ecliptic of J2000 seen from the Sun, by the
+  obliquity of the IAU 1976 system, the axes in which JPL Horizons and the Minor Planet Center
+  give orbits. It has no equinox to choose.
 - **`GeocentricMeanEcliptic`** and **`GeocentricTrueEcliptic`**`(equinox, obstime)`, the GCRS at
   `obstime`, seen from the Earth's centre, turned onto the ecliptic, with `lon` and `lat`.
 - **`PrecessedGeocentric(equinox, obstime)`**, the GCRS turned onto the mean equator of the
@@ -196,6 +199,7 @@ Sun are at rest on average. AstroPy has a frame for each value of the Sun's velo
   declination 30° of 1900 (Gordon 1975).
 - **`LSRD()`**, the dynamical one: (9, 12, 7) km/s along the Galactic axes (Delhaye 1965).
 - **`LSR()`**, the value of Schönrich et al. (2010): (11.1, 12.24, 7.25) km/s.
+- **`GalacticLSR()`**, the same value with Galactic axes, so its angles are `l` and `b`.
 
 ```python
 from astrobaryon import units as u
@@ -216,14 +220,14 @@ def main() -> Raises[None, ValueError]:
 8886.644339 5389.735226
 ```
 
-Their axes and origin are those of ICRS, so a position keeps its right ascension and declination
-and only its velocity changes. `star.lsrk`, `star.lsrd` and `star.lsr` are the same three, as
-properties. That takes all of a velocity: a proper motion, a radial velocity and
-the distance that makes the first a speed. Give zeros for a motion you leave out on purpose,
-`pm_ra_cosdec=0 * u.mas / u.yr`. A direction, or a proper motion or a radial velocity alone, stops
-the program, where AstroPy raises `TypeError`. AstroPy's `LSR(v_bary=...)`, another velocity of the
-Sun, and `GalacticLSR` are not built. A position with a distance and no velocity goes in and comes
-out as it is.
+The axes and origin of the first three are those of ICRS, and `GalacticLSR`'s are those of
+`Galactic`, so a position keeps its angles and only its velocity changes. `star.lsrk`, `star.lsrd`,
+`star.lsr` and `star.galacticlsr` are the same four, as properties. That takes all of a velocity: a
+proper motion, a radial velocity and the distance that makes the first a speed. Give zeros for a
+motion you leave out on purpose, `pm_ra_cosdec=0 * u.mas / u.yr`. A direction, or a proper motion or
+a radial velocity alone, stops the program, where AstroPy raises `TypeError`. AstroPy's
+`LSR(v_bary=...)`, another velocity of the Sun, is not built. A position with a distance and no
+velocity goes in and comes out as it is.
 
 ## Validation
 
@@ -281,4 +285,4 @@ here a turn leaves it as it was given.
 - A coordinate made in Galactocentric by name, which stops the program; give `SkyCoord` x, y and z
   and `frame=Galactocentric()` instead.
 - AstroPy's `galactocentric_frame_defaults`, which switches to the `"pre-v4.0"` parameter set.
-- AstroPy's other frames: `GalacticLSR` and the rest.
+- AstroPy's `CustomBarycentricEcliptic`, an ecliptic of an obliquity you give.
