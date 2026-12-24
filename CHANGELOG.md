@@ -45,6 +45,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
   ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
   roadmap 3.18.48).
+- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns of
+  numbers that may hold `None`, with the same bits. The sum of 8 million `f64 | None` takes 19 ms on
+  four cores, where it took 160 and pandas takes 28; `count`, `min` and `max` are about seven times as fast, and
+  `median` a third ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column),
+  roadmap 3.13.53).
 - Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
   edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
   of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a

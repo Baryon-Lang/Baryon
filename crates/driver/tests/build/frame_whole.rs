@@ -218,3 +218,104 @@ def main() -> None:
         "8388608.5 8388608.0 8388608.0 8388608.0 8388608.0\n",
     )
 }
+
+/// Reduces columns that may hold `None` and compares each result with a loop's: no row, one, a few
+/// and enough for several cores, with no gap, some and nothing but gaps. The floats are halves, so
+/// that a loop adds them exactly, and some are NaN, which counts as missing.
+const WITH_GAPS: &str = r#"
+from math import nan
+
+
+class Row(Struct):
+    f: f64 | None
+    i: i64 | None
+    u: u16 | None
+    b: bool | None
+
+
+def table(rows: int, there: int) -> DataFrame[Row]:
+    """`rows` rows, of which `there` of every 7 have their values."""
+    f: list[f64 | None] = []
+    i: list[i64 | None] = []
+    u: list[u16 | None] = []
+    b: list[bool | None] = []
+    for row in range(rows):
+        kept = row * 3 % 7 < there
+        number = row * 7919 % 1001 - 500
+        f.append((nan if row % 11 == 5 else f64(number) / 2.0) if kept else None)
+        i.append(number if kept else None)
+        u.append(u16(60000 + number) if kept else None)
+        b.append(number > 0 if kept else None)
+    return DataFrame({"f": f, "i": i, "u": u, "b": b})
+
+
+def check(rows: int, there: int):
+    df = table(rows, there)
+    halves: list[f64] = []
+    numbers: list[int] = []
+    for at in range(rows):
+        half = df.f[at]
+        number = df.i[at]
+        if half is not None and half == half:
+            halves.append(half)
+        if number is not None:
+            numbers.append(number)
+    count = len(numbers)
+    above = sum([1 for number in numbers if number > 0])
+    totals = df.sum()
+    assert totals.f[0] == sum(halves) and totals.i[0] == sum(numbers)
+    assert totals.u[0] == u64(sum(numbers) + 60000 * count) and totals.b[0] == above
+    counts = df.count()
+    assert counts.f[0] == len(halves) and counts.i[0] == count and counts.b[0] == count
+    means = df.mean()
+    if count == 0:
+        assert means.f[0] != means.f[0] and means.i[0] != means.i[0]
+    else:
+        assert means.f[0] == sum(halves) / f64(len(halves))
+        assert means.i[0] == f64(sum(numbers)) / f64(count)
+    if rows > 0:
+        low = df.min()
+        high = df.max()
+        if count == 0:
+            assert low.i[0] is None and high.f[0] is None and high.b[0] is None
+        else:
+            assert low.f[0] == min(halves) and high.f[0] == max(halves)
+            assert low.i[0] == min(numbers) and high.i[0] == max(numbers)
+            assert high.u[0] == u16(60000 + max(numbers)) and high.b[0] == (above > 0)
+    print(rows, count)
+
+
+def main():
+    for there in [7, 4, 0]:
+        for rows in [0, 1, 9, 140000]:
+            check(rows, there)
+    small = table(9, 4)
+    print(small.std(), small.median(), sep="\n")
+"#;
+
+/// The columns that may hold `None` are reduced without sorting their rows (roadmap 3.13.53), and
+/// the arrays made on the way are freed.
+#[test]
+fn columns_with_gaps_are_reduced_as_a_loop_does() -> io::Result<()> {
+    let (printed, _) = super::time_columns::run("frame-whole-gaps", WITH_GAPS, &[], &[])?;
+    let expected = "\
+0 0
+1 1
+9 9
+140000 140000
+0 0
+1 1
+9 6
+140000 80000
+0 0
+1 0
+9 0
+140000 0
+            f           i           u         b
+0  181.471623  326.858022  326.858022  0.547723
+      f     i        u    b
+0 -61.0 -33.0  59967.0  0.5
+";
+    assert_eq!(printed, expected);
+    Ok(())
+}
