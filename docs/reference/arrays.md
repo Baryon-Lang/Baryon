@@ -203,7 +203,12 @@ identity = Mat3((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 The type may also be written out: `Fixed[f64, (3,)].zeros()`.
 
-A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
+A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`. So does a rank-1
+`Array` of numbers, a row, a column or another slice included, `x, y = centroid_com(data)` or
+`x, y = positions[0, :]`: its elements are read and the array stays usable. Its length is checked
+when the line runs, and another length panics with both counts, `too many values to unpack
+(expected 2, got 3)`, where NumPy raises `ValueError`. An array of rank 2 does not unpack into
+its rows, since a name cannot hold a view: write `first = grid[0, :].copy()`.
 
 ## Shape
 
@@ -309,6 +314,10 @@ def main():
     print(flat)                   # [1. 2. 3. 0. 0. 0.]
     rows = flat.reshape(2, 3).copy()
 ```
+
+The shape may also be a tuple that a variable, a call or another array gives, as in
+`noise.reshape(data.shape)`; the result has one dimension for each of its items. A list cannot
+say how many dimensions the result has, so it is a compile error.
 
 The lengths of `reshape` must hold as many elements as `a` has, and none may be negative; other
 lengths panic when the line runs, with both counts, where NumPy raises `ValueError`. Lengths that

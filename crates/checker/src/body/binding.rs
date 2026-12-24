@@ -43,14 +43,6 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `y, x = value`, with the targets `targets`, only reads `value`, a list of type
-    /// `ty` whose elements are copies, so a borrowed list may be unpacked and any list stays
-    /// usable. A list whose elements own memory gives them to the names, and moves.
-    fn unpacks_copies(&self, targets: &[NodeId], ty: Type<'db>) -> bool {
-        matches!(targets, [target] if self.tree.kind(*target) == SyntaxKind::Tuple)
-            && matches!(ty.kind(self.db), TypeKind::List(element) if !self.moves(*element))
-    }
-
     /// `target = value` for one attribute or subscript `target`: checks the place, then the
     /// value in its context.
     pub(super) fn place_assignment(&mut self, target: NodeId, value: NodeId) {
@@ -497,21 +489,33 @@ impl<'db> Body<'db> {
                     }
                     // The number of elements is checked at run time.
                     TypeKind::List(element) => vec![*element; targets.len()],
+                    TypeKind::Array { element, .. } if self.unpacked_array(ty).is_some() => {
+                        vec![*element; targets.len()]
+                    }
                     TypeKind::Unknown => vec![ty; targets.len()],
                     // A number type parameter's value holds no parts (roadmap 1.9.430).
                     _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
                         vec![self.lowerer.unknown(); targets.len()]
                     }
-                    _ => {
+                    kind => {
                         let message = format!(
                             "a value of type `{}` cannot be unpacked into {} names",
                             self.show(ty),
                             targets.len()
                         );
-                        let hint = (self.show(ty) == "Figure").then_some(
-                            "a figure owns its axes: for one set write `ax = plt.axes()`, and for \
-                             a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
-                        );
+                        let hint = match kind {
+                            // NumPy gives each name a row; a name cannot hold a view here.
+                            TypeKind::Array { rank, .. } if *rank > 1 => Some(
+                                "NumPy gives each name a row; take each row by its number: \
+                                 `first = grid[0, :].copy()`",
+                            ),
+                            _ if self.show(ty) == "Figure" => Some(
+                                "a figure owns its axes: for one set write `ax = plt.axes()`, and \
+                                 for a grid `fig = plt.subplots(2, 2)`, then \
+                                 `fig.axes[0].plot(x, y)`",
+                            ),
+                            _ => None,
+                        };
                         self.lowerer
                             .error(target, &message, "does not match the value", hint);
                         vec![self.lowerer.unknown(); targets.len()]

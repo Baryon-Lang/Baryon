@@ -74,7 +74,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The lengths of the `reshape` call `node`, each evaluated once into an `i64` local, in
-    /// order: its arguments, or the items of its one tuple argument.
+    /// order: its arguments, or the items of its one tuple argument, which may be written out
+    /// or be a value such as `b.shape` (roadmap 1.7.100).
     fn reshape_lengths(&mut self, node: NodeId) -> Option<Vec<Local>> {
         let arguments = self.tree.child(node, Role::Arguments)?;
         let mut written: Vec<NodeId> = self.tree.children_with(arguments, Role::Item).collect();
@@ -84,6 +85,24 @@ impl<'db> Builder<'db> {
             written = self.tree.children_with(tuple, Role::Item).collect();
         }
         let int = self.int_type();
+        if let [shape] = written[..]
+            && let ty = self.ty(shape)
+            && let TypeKind::Tuple(items) = ty.kind(self.db)
+        {
+            let held = self.temporary(ty, shape);
+            self.write(Place::from(held), ty, shape);
+            let fields = (0u32..).take(items.len());
+            return Some(
+                fields
+                    .map(|field| {
+                        let local = self.temporary(int, shape);
+                        let item = Place::from(held).project(Projection::Field(field));
+                        self.assign(Place::from(local), Rvalue::Use(Operand::Copy(item)), shape);
+                        local
+                    })
+                    .collect(),
+            );
+        }
         Some(
             written
                 .into_iter()
