@@ -33,7 +33,7 @@ import sys
 def f() -> str:
     args: list[str] = sys.argv
     n: int = sys.argv
-    sys.exit("failed")
+    sys.exit([1])
     sys.exit(1, 2)
     home: str | None = os.getenv("HOME")
     threads: str = os.environ.get("OMP_NUM_THREADS", "1")
@@ -51,18 +51,18 @@ def f() -> str:
 7 |     n: int = sys.argv
   |              ^^^^^^^^ the annotation says `i64`
 
-error: expected `i64`, found `str`
+error: expected `i64`, found `list[i64]`
  --> main.byn:8:14
   |
-8 |     sys.exit("failed")
-  |              ^^^^^^^^ an exit status is `i64`
+8 |     sys.exit([1])
+  |              ^^^ an exit status is `i64`
 
 error: `sys.exit` takes one status
  --> main.byn:9:5
   |
 9 |     sys.exit(1, 2)
   |     ^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `sys.exit(2)`, an `int` from 0 to 255
+  = note: for example `sys.exit(2)`, an `int` from 0 to 255, or `sys.exit("no such file")`
 
 error: this value may be `None`
   --> main.byn:12:16

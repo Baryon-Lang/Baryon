@@ -131,7 +131,7 @@ fn() -> str {
     }
 
     bb8: {
-        goto -> bb7;
+        unreachable;
     }
 }
 "
