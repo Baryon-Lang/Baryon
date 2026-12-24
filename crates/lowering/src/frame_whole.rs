@@ -4,8 +4,9 @@
 //! The whole frame is one group of every row. A column of numbers with no `None` goes to the
 //! library's `whole_floats` or `whole_integers`, which read it as it lies; a column of text or
 //! one that may hold `None` goes the way a grouping's does ([`Builder::group_text`],
-//! [`Builder::group_optional`] and [`Builder::group_distinct`]). Cost: a pass or two over each
-//! column, and a sort of it for `nunique`.
+//! [`Builder::group_optional`] and [`Builder::group_distinct`]). One of numbers that may hold
+//! `None` goes the way of a grouping whose rows are not sorted, with one key for every row
+//! (roadmap 3.13.53). Cost: a pass or two over each column, and a sort of it for `nunique`.
 
 use crate::builder::Builder;
 use crate::frame_groups::{Groups, REDUCTIONS};
@@ -45,6 +46,7 @@ impl<'db> Builder<'db> {
         };
         self.drop_later(starts);
         let mut order = None;
+        let mut unsorted = None;
         let mut made = Vec::with_capacity(result.len());
         for new in result {
             let found = (0_u32..)
@@ -59,6 +61,16 @@ impl<'db> Builder<'db> {
             let plain = matches!(column.element.kind(self.db), TypeKind::Primitive(_));
             let reduced = if plain && method != "nunique" {
                 self.whole_column(read, code, new, node)
+            } else if method != "nunique" && self.holds_optional_numbers(column) {
+                let groups = match unsorted.take() {
+                    Some(groups) => Some(groups),
+                    None => self.one_group(count, node),
+                };
+                let reduced = groups
+                    .as_ref()
+                    .and_then(|groups| self.group_optional(groups, read, how, new, node));
+                unsorted = groups;
+                reduced
             } else {
                 // The rows in their order, made once for the columns that need them.
                 let rows = match order {
@@ -90,6 +102,37 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         self.assign(place.clone(), Rvalue::Aggregate(ty, made), node);
         true
+    }
+
+    /// Whether `column` holds numbers or `bool`s, any of which may be `None`.
+    fn holds_optional_numbers(&self, column: &Column<'db>) -> bool {
+        match column.element.kind(self.db) {
+            TypeKind::Optional(element) => {
+                matches!(element.kind(self.db), TypeKind::Primitive(_))
+            }
+            _ => false,
+        }
+    }
+
+    /// The one group of all `count` rows, as a grouping that does not sort its rows makes it: each
+    /// row has the key 0, and the group is known by its first row. Its three arrays are dropped
+    /// when the statement ends. Cost: an array of one number for each row.
+    fn one_group(&mut self, count: Local, node: NodeId) -> Option<Groups> {
+        let positions = self.positions_type();
+        let [key, order, starts] = ["one_key", "one_first", "one_start"].map(|function| {
+            let count = vec![Place::from(count)];
+            let made = self.frame_call(function, Vec::new(), count, positions, node)?;
+            self.drop_later(made);
+            Some(made)
+        });
+        Some(Groups {
+            order: order?,
+            starts: starts?,
+            count,
+            gaps: false,
+            key: Some(Place::from(key?)),
+            firsts: true,
+        })
     }
 
     /// The positions of `count` rows in their order, dropped when the statement ends.
