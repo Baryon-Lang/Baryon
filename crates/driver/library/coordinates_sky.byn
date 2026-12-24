@@ -37,17 +37,18 @@ from coordinates_dated_paths import held_radians, merged
 from coordinates_earth import EarthLocation
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, BarycentricTrueEcliptic, ECLIPTIC_FRAME, FK4_FRAME,
-    FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME,
-    GEO_TRUE_FRAME, Galactic, HADEC_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS,
-    ICRS_FRAME, ITRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME,
-    SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME, default_equinox, frame_code,
-    is_cartesian,
+    FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GALACTIC_LSR_FRAME, GALACTOCENTRIC_FRAME,
+    GEO_MEAN_FRAME, GEO_TRUE_FRAME, Galactic, HADEC_FRAME, HCRS_FRAME, HELIO_IAU76_FRAME,
+    HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS, ICRS_FRAME, ITRS_FRAME, LSRD_FRAME, LSRK_FRAME,
+    LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME, Supergalactic,
+    TRUE_ECLIPTIC_FRAME, default_equinox, frame_code, is_cartesian, is_galactic,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_frames_galactocentric import Galactocentric
-from coordinates_frames_lsr import LSR, LSRD, LSRK
+from coordinates_frames_lsr import GalacticLSR, LSR, LSRD, LSRK
 from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
-from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
+from coordinates_frames_solar import HeliocentricEclipticIAU76, HeliocentricMeanEcliptic
+from coordinates_frames_solar import HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
 from coordinates_sky_parts import bearing, equinox_carried, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
@@ -113,7 +114,7 @@ UndatedFrame = (
     ICRS | FK5 | Galactic | BarycentricMeanEcliptic | Supergalactic | BarycentricTrueEcliptic
     | FK4 | FK4NoETerms | HCRS | HeliocentricMeanEcliptic | HeliocentricTrueEcliptic
     | GeocentricMeanEcliptic | GeocentricTrueEcliptic | PrecessedGeocentric | Galactocentric
-    | LSRK | LSRD | LSR
+    | LSRK | LSRD | LSR | GalacticLSR | HeliocentricEclipticIAU76
 )
 
 
@@ -714,12 +715,12 @@ class SkyCoord[V](Struct, Copy):
     @property
     def l(self: SkyCoord[f64]) -> Longitude[f64]:
         """The Galactic longitude."""
-        return self._longitude("l", [GALACTIC_FRAME])
+        return self._longitude("l", [GALACTIC_FRAME, GALACTIC_LSR_FRAME])
 
     @property
     def b(self: SkyCoord[f64]) -> Latitude[f64]:
         """The Galactic latitude."""
-        return self._latitude("b", [GALACTIC_FRAME])
+        return self._latitude("b", [GALACTIC_FRAME, GALACTIC_LSR_FRAME])
 
     @property
     def sgl(self: SkyCoord[f64]) -> Longitude[f64]:
@@ -839,12 +840,12 @@ class SkyCoord[V](Struct, Copy):
     @property
     def pm_l_cosb(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
         """The proper motion in Galactic longitude times cos(b)."""
-        return self._motion("pm_l_cosb", [GALACTIC_FRAME], self._pm_lon_coslat)
+        return self._motion("pm_l_cosb", [GALACTIC_FRAME, GALACTIC_LSR_FRAME], self._pm_lon_coslat)
 
     @property
     def pm_b(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
         """The proper motion in Galactic latitude."""
-        return self._motion("pm_b", [GALACTIC_FRAME], self._pm_lat)
+        return self._motion("pm_b", [GALACTIC_FRAME, GALACTIC_LSR_FRAME], self._pm_lat)
 
     @property
     def pm_lon_coslat(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
@@ -1052,6 +1053,21 @@ class SkyCoord[V](Struct, Copy):
         program for a direction and for part of a velocity, as AstroPy raises."""
         return self._as(LSR_FRAME)
 
+    def transform_to(
+        self: SkyCoord[f64], frame: GalacticLSR,
+    ) -> SkyCoord[f64]:
+        """The coordinate in Galactic axes at the local standard of rest, AstroPy's
+        `GalacticLSR` at its default, as for `LSR`."""
+        return self._as(GALACTIC_LSR_FRAME)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: HeliocentricEclipticIAU76,
+    ) -> SkyCoord[f64]:
+        """The coordinate in the ecliptic of J2000 seen from the Sun, at `frame`'s `obstime`,
+        found as for HCRS."""
+        made = default_equinox(HELIO_IAU76_FRAME)
+        return self._into(HELIO_IAU76_FRAME, False, made, frame._obstime)
+
     def transform_to(self: SkyCoord[f64], frame: SkyOffsetFrame) -> SkyCoord[f64]:
         """The coordinate as offsets from the origin of `frame`, in its `lon` and `lat`."""
         return sky_offset_to(self, frame.origin, frame.offset)
@@ -1219,6 +1235,10 @@ class SkyCoord[V](Struct, Copy):
                 return sky_start(self, LSRD_FRAME, erfa_astrom).transform_to(dynamical)
             case LSR() as rest:
                 return sky_start(self, LSR_FRAME, erfa_astrom).transform_to(rest)
+            case GalacticLSR() as turned_rest:
+                return sky_start(self, GALACTIC_LSR_FRAME, erfa_astrom).transform_to(turned_rest)
+            case HeliocentricEclipticIAU76() as sun_fixed:
+                return sky_start(self, HELIO_IAU76_FRAME, erfa_astrom).transform_to(sun_fixed)
 
     def transform_to(
         self: SkyCoord[f64], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
@@ -1318,6 +1338,16 @@ class SkyCoord[V](Struct, Copy):
     def lsr(self: SkyCoord[f64]) -> SkyCoord[f64]:
         """The coordinate in `LSR`, as `transform_to(LSR())` gives it."""
         return self._as(LSR_FRAME)
+
+    @property
+    def galacticlsr(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `GalacticLSR`, as `transform_to(GalacticLSR())` gives it."""
+        return self._as(GALACTIC_LSR_FRAME)
+
+    @property
+    def heliocentriceclipticiau76(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in the Sun's ecliptic of J2000, at its `obstime`."""
+        return self._as(HELIO_IAU76_FRAME)
 
     @property
     def galactocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
@@ -2475,12 +2505,12 @@ class SkyCoord[V](Struct, Copy):
     @property
     def pm_l_cosb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
         """The proper motions in Galactic longitude times cos(b)."""
-        return self._motions("pm_l_cosb", [GALACTIC_FRAME], self._pm_lon_coslat)
+        return self._motions("pm_l_cosb", [GALACTIC_FRAME, GALACTIC_LSR_FRAME], self._pm_lon_coslat)
 
     @property
     def pm_b(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
         """The proper motions in Galactic latitude."""
-        return self._motions("pm_b", [GALACTIC_FRAME], self._pm_lat)
+        return self._motions("pm_b", [GALACTIC_FRAME, GALACTIC_LSR_FRAME], self._pm_lat)
 
     @property
     def pm_lon_coslat(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
@@ -2543,13 +2573,13 @@ class SkyCoord[V](Struct, Copy):
     @property
     def l(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
         """The galactic longitudes."""
-        assert self._frame_code == GALACTIC_FRAME, "'SkyCoord' object has no attribute 'l'"
+        assert is_galactic(self._frame_code), "'SkyCoord' object has no attribute 'l'"
         return many_longitudes(self._position)
 
     @property
     def b(self: SkyCoord[Array[f64, 1]]) -> Latitude[Array[f64, 1]]:
         """The galactic latitudes."""
-        assert self._frame_code == GALACTIC_FRAME, "'SkyCoord' object has no attribute 'b'"
+        assert is_galactic(self._frame_code), "'SkyCoord' object has no attribute 'b'"
         return many_latitudes(self._position)
 
     @property
@@ -2772,6 +2802,21 @@ class SkyCoord[V](Struct, Copy):
         return self._as(LSR_FRAME)
 
     def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: GalacticLSR,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in Galactic axes at the local standard of rest, AstroPy's
+        `GalacticLSR` at its default, as for `LSR`."""
+        return self._as(GALACTIC_LSR_FRAME)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: HeliocentricEclipticIAU76,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the ecliptic of J2000 seen from the Sun, at `frame`'s `obstime`,
+        found as for HCRS."""
+        made = default_equinox(HELIO_IAU76_FRAME)
+        return self._into(HELIO_IAU76_FRAME, False, made, frame._obstime)
+
+    def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: SkyOffsetFrame,
     ) -> SkyCoord[Array[f64, 1]]:
         """The positions as offsets from the origin of `frame`, in their `lon` and `lat`."""
@@ -2939,6 +2984,10 @@ class SkyCoord[V](Struct, Copy):
                 return many_start(self, LSRD_FRAME, erfa_astrom).transform_to(dynamical)
             case LSR() as rest:
                 return many_start(self, LSR_FRAME, erfa_astrom).transform_to(rest)
+            case GalacticLSR() as turned_rest:
+                return many_start(self, GALACTIC_LSR_FRAME, erfa_astrom).transform_to(turned_rest)
+            case HeliocentricEclipticIAU76() as sun_fixed:
+                return many_start(self, HELIO_IAU76_FRAME, erfa_astrom).transform_to(sun_fixed)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
@@ -3036,6 +3085,16 @@ class SkyCoord[V](Struct, Copy):
     def lsr(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
         """The positions in `LSR`, as `transform_to(LSR())` gives them."""
         return self._as(LSR_FRAME)
+
+    @property
+    def galacticlsr(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `GalacticLSR`, as `transform_to(GalacticLSR())` gives them."""
+        return self._as(GALACTIC_LSR_FRAME)
+
+    @property
+    def heliocentriceclipticiau76(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the Sun's ecliptic of J2000, at their `obstime`."""
+        return self._as(HELIO_IAU76_FRAME)
 
     @property
     def galactocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:

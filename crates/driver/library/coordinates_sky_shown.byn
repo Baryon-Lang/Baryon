@@ -17,11 +17,11 @@ from astrobaryon.time import Time
 from coordinates_dated import DatedFrame
 from coordinates_dated_paths import OBSTIME, is_direction
 from coordinates_frames import (
-    ALTAZ_FRAME, CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME,
+    ALTAZ_FRAME, CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_LSR_FRAME,
     GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HADEC_FRAME, HCRS_FRAME,
-    HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME,
-    SUPERGALACTIC_FRAME, TEME_FRAME, TETE_FRAME, frame_has_equinox, frame_name, is_cartesian,
-    is_fk4,
+    HELIO_IAU76_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, OFFSET_FRAME,
+    PRECESSED_FRAME, SUPERGALACTIC_FRAME, TEME_FRAME, TETE_FRAME, frame_has_equinox, frame_name,
+    is_cartesian, is_fk4, is_galactic,
 )
 from coordinates_frames_shown import (
     air_text, bary_velocity_text, frame_alone, place_text, vector_text,
@@ -38,7 +38,8 @@ def class_name(code: int) -> str:
         "ICRS", "FK5", "FK4", "FK4NoETerms", "Galactic", "Supergalactic",
         "BarycentricMeanEcliptic", "BarycentricTrueEcliptic", "HCRS", "HeliocentricMeanEcliptic",
         "HeliocentricTrueEcliptic", "GeocentricMeanEcliptic", "GeocentricTrueEcliptic",
-        "PrecessedGeocentric", "Galactocentric", "LSR", "LSRK", "LSRD", "GCRS", "CIRS", "ITRS",
+        "PrecessedGeocentric", "Galactocentric", "LSR", "LSRK", "LSRD", "GalacticLSR",
+        "HeliocentricEclipticIAU76", "GCRS", "CIRS", "ITRS",
         "TETE", "TEME", "AltAz", "HADec",
     ]
     name = frame_name(code)
@@ -79,7 +80,7 @@ def _frame_text(c: SkyCoord[f64], times: str | None) -> str:
     dated = c._attributes.dated
     if ecliptic or code in [
         FK4_FRAME, FK4_NO_E_FRAME, HCRS_FRAME, GCRS_FRAME, CIRS_FRAME, ITRS_FRAME, TETE_FRAME,
-        TEME_FRAME, ALTAZ_FRAME, HADEC_FRAME, PRECESSED_FRAME,
+        TEME_FRAME, ALTAZ_FRAME, HADEC_FRAME, PRECESSED_FRAME, HELIO_IAU76_FRAME,
     ]:
         parts.append(f"obstime={_time_text(c) if times is None else times.copy()}")
     if code == GCRS_FRAME or code == PRECESSED_FRAME:
@@ -91,7 +92,7 @@ def _frame_text(c: SkyCoord[f64], times: str | None) -> str:
             parts.append(place_text(dated.place))
         if code == ALTAZ_FRAME or code == HADEC_FRAME:
             parts.append(air_text(dated.air))
-    if code == LSR_FRAME:
+    if code == LSR_FRAME or code == GALACTIC_LSR_FRAME:
         parts.append(bary_velocity_text())
     name = class_name(code)
     return name if len(parts) == 0 else f"{name}: " + ", ".join(parts)
@@ -105,7 +106,7 @@ def frame_shown(c: SkyCoord[f64]) -> str:
 
 def _angle_names(code: int) -> list[str]:
     """What AstroPy calls the longitude and the latitude in the frame numbered `code`."""
-    if code == GALACTIC_FRAME:
+    if is_galactic(code):
         return ["l", "b"]
     if code == SUPERGALACTIC_FRAME:
         return ["sgl", "sgb"]
