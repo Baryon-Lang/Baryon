@@ -11,6 +11,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
+- **`.std()` and `.var()` of a table's column need `ddof=0` or `ddof=1`.** pandas divides by one less
+  than the count, NumPy and AstroPy by the count, and Baryon gave NumPy's number with nothing to
+  show it. The error writes both calls for you. Arrays that are not a column keep NumPy's default
+  ([Columns](docs/reference/dataframes.md#columns), roadmap 3.13.42).
+
+  ```python
+  spread = df.price.std()        # 0.5.0: divided by n; now an error
+  spread = df.price.std(ddof=0)  # the same number as before
+  spread = df.price.std(ddof=1)  # the number pandas prints
+  ```
+
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and

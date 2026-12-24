@@ -154,13 +154,33 @@ for price in trades.price:
     print(price)
 ```
 
-**`var()` and `std()` of a column divide by the count.** A column is an array, so
-`trades.price.std()` is the [array method](array-methods.md#means-and-variances), whose `ddof` is 0
-when left out, as NumPy's is ([decision 0042](../decisions/0042-statistics.md)). pandas's
-`Series.std()` divides by one less than the count: write `trades.price.std(ddof=1)` for the
-number pandas prints. The `"var"` and `"std"` of [`agg`](dataframe-operations.md#grouping) and
-the `std` row of [`describe`](dataframe-operations.md#describing-columns) divide by one less
-than the count, as pandas does.
+**`std()` and `var()` of a column say which kind they are.** pandas divides the squares by one less
+than the count, `ddof=1`; NumPy and AstroPy's tables divide by the count, `ddof=0`. On a few values
+the two are far apart, so a call that names neither is a compile error
+([decision 0042](../decisions/0042-statistics.md), point 6):
+
+```python
+spread = trades.price.std(ddof=1)   # what pandas prints
+spread = trades.price.std(ddof=0)   # what NumPy and AstroPy print
+```
+
+```text
+error: `std` of a table's column needs `ddof=0` or `ddof=1`
+ --> main.byn:3:11
+  |
+3 |     print(df.price.std())
+  |           ^^^^^^^^^^^^^^ divided by n, or by n - 1?
+  = note: pandas divides by n - 1: `df.price.std(ddof=1)`; NumPy and AstroPy divide by n: `df.price.std(ddof=0)`
+```
+
+The same holds for some of a column's values or a copy of them, `df.price[mask].std()` and
+`df.price.dropna().std()`. An array computed from a column, `(df.high - df.low).std()`, or kept
+under a name of its own first is an array like any other: its `ddof` is 0 when left out, as
+[NumPy's is](array-methods.md#means-and-variances). What pandas computes for a whole frame or for
+groups, `df.std()`, `df.groupby("symbol").price.std()`, the `"std"` of
+[`agg`](dataframe-operations.md#grouping) and the `std` row of
+[`describe`](dataframe-operations.md#describing-columns), divides by one less than the count, as
+in pandas.
 
 A name the frame does not have is a compile error that lists the names it has:
 

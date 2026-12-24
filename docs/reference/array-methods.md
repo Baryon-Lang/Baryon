@@ -519,6 +519,9 @@ give the same bits as NumPy, because they round in the same places NumPy does:
   `statistics.variance` computes.
 - `a.std()` is the square root of `a.var()`, with the same `ddof`.
 
+On a column of a `DataFrame` both need `ddof` written, since pandas's default is 1:
+[Columns](dataframes.md#columns).
+
 `var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
 narrower than 64 bits sums the integers exactly, in `i64`, so a mean of `u8` elements never
 overflows the way their `a.sum()` can, and converts the total to `f64` once, which has NumPy's

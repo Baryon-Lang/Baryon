@@ -187,8 +187,9 @@ This prints `2 3`, then `4.0 2.0 1.5 2.5`.
   and a `NaN` that is there makes `min()` and `max()` `NaN`, since `NaN` is a number and not
   a gap.
 - **`var()` and `std()` take floats and `ddof=`**, as they do on
-  [any array](arrays.md): `ddof` is 0 when left out, which is NumPy's default. pandas's is
-  1, so write `bids.std(ddof=1)` for the number pandas prints.
+  [any array](arrays.md): `ddof` is 0 when left out, which is NumPy's default. On a frame's
+  column it must be written, `df.bid.std(ddof=1)` for the number pandas prints
+  ([Columns](dataframes.md#columns)).
 - **With no element there**, `count()` and `sum()` give 0 and `mean()`, `var()` and `std()`
   give `NaN`, as for an empty array. `min()` and `max()` stop the program, as they do for an
   empty array: there is no smallest element. pandas gives `NaN` for those two; check
