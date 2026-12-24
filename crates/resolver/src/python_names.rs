@@ -61,7 +61,6 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         }
         "astropy" | "astrobaryon" => return Some(astropy_note(rest)),
         "h5py" => "the module is `h5by` here: `import h5by`",
-        "statistics" => "`mean` and the like are methods of an `Array`, and `stats` has `median`",
         "typing" => {
             "types need no import: `list[f64]`, `dict[str, i64]`, `f64 | None` and `Callable` are \
              built in"

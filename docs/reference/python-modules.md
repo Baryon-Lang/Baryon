@@ -66,6 +66,55 @@ def main():
 | `islice(count(), 5)`, a slice of an endless iterator | `[start + i * step for i in range(5)]` | `islice` takes a list |
 | `tee(xs)` | Not provided | A list can be read twice |
 
+## `statistics`
+
+The averages and spread of a list, rounded once at the end as Python rounds them (roadmap 1.7.113):
+
+```python
+from statistics import mean, median, quantiles, stdev
+
+
+def main():
+    seconds = [9.8, 10.1, 9.9, 14.2, 10.0]
+    print(mean(seconds), median(seconds))   # 10.8 10.0
+    print(round(stdev(seconds), 3))         # 1.904
+    print(quantiles(seconds, n=4))          # [9.850000000000001, 10.0, 12.149999999999999]
+```
+
+| Function | What it gives |
+| --- | --- |
+| `mean(xs)`, `fmean(xs, weights=None)` | The mean: exactly added and rounded once, or faster and rounded twice, with weights if given |
+| `geometric_mean(xs)`, `harmonic_mean(xs, weights=None)` | The means of growth rates and of speeds |
+| `median(xs)`, `median_low(xs)`, `median_high(xs)`, `median_grouped(xs, interval=1.0)` | The middle value: the mean of the two middle ones, the lower, the higher, or estimated inside its group |
+| `mode(xs)`, `multimode(xs)` | The value there most often, or every such value |
+| `stdev(xs, xbar=None)`, `variance(xs, xbar=None)` | The spread of the population a sample is from: `ddof=1` in NumPy |
+| `pstdev(xs, mu=None)`, `pvariance(xs, mu=None)` | The spread of a whole population: `ddof=0` in NumPy |
+| `quantiles(xs, n=4, method="exclusive")` | The `n - 1` values that cut the data into `n` equal parts |
+| `covariance(x, y)`, `correlation(x, y, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
+| `linear_regression(x, y, proportional=False)` | The `slope` and `intercept` of the line of least squares |
+
+They take a list, or whatever `list` makes one of, such as a `range`, an array or `d.values()`.
+
+**Which to use.** For an array of measurements, [`a.mean()` and
+`a.std()`](array-methods.md#means-and-variances) and [the `stats` module](statistics.md) round as
+NumPy does and are far faster. This module is for a list, or where the last digit must be the
+nearest one. `a.std()` divides by `n`, as `pstdev` does; `stdev` divides by `n - 1`.
+
+**Cost.** Of 1,000,000 floats, `mean` takes 0.020 s where Python takes 0.255 s, `stdev` 0.053 s
+against 0.400 s, `fmean` 0.009 s against 0.014 s, and `median` 0.075 s against 0.052 s, since it
+sorts a list whose order Python's sort takes advantage of.
+
+### Differences from Python
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `mean([1, 2, 3])` is the `int` `2` | It is `2.0`, and so are `median` and `variance` | A function's result has one type |
+| `StatisticsError` for a list too short | A panic with the same message | As `max([])` panics |
+| `mean` of `Fraction`s or `Decimal`s | Numbers only | Baryon has neither type |
+| `geometric_mean([54, 24, 36])` | The last digit may differ, by one | Baryon's `exp` and `log` round correctly, which the C library's do not always |
+| `stdev` of a list with a NaN or an infinity raises `ValueError` | It is NaN | A NaN in the data shows in the result |
+| `NormalDist`, `kde`, `kde_random` | Not built | `special` has the normal distribution's functions |
+
 ## `string`
 
 Named sets of ASCII characters (roadmap 1.7.114): `ascii_letters`, `ascii_lowercase`,

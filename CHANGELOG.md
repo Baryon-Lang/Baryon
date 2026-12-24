@@ -121,6 +121,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`collections.defaultdict` and `collections.deque`**, with Python's names:
   `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
   ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
+- **`statistics`**, with Python's names and Python's digits: `mean`, `median`, `stdev`, `quantiles`,
+  `linear_regression` and thirteen more, for a list
+  ([`statistics`](docs/reference/python-modules.md#statistics), roadmap 1.7.113).
 - **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
   characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
 - **`functools.reduce`**, with and without `initial`

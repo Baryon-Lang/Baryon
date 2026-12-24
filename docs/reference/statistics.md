@@ -15,6 +15,9 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
+For a list, [Python's `statistics` module](python-modules.md#statistics) has `mean`, `median`,
+`stdev` and the rest under Python's names.
+
 Each takes rank-1 `Array[f64, 1]`s, and each gives the bits NumPy gives for the same arrays: it
 rounds in the same places, not just to the same precision, so a test can compare a result with
 NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, where NumPy's
