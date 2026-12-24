@@ -422,6 +422,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_fonts_folders",
     "images_fonts_lines",
     "images_fonts_postscript",
+    "images_fonts_setting",
     "images_fonts_shape",
     "images_fonts_tables",
     "images_fonts_truetype",

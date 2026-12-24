@@ -53,13 +53,39 @@ fn the_default_font_needs_no_file() -> io::Result<()> {
     Ok(())
 }
 
+/// `Font.getbbox` gives Pillow's box for every anchor, alignment and stroke.
+#[test]
+fn text_has_the_box_that_pillow_gives() -> io::Result<()> {
+    let found = printed_beside(
+        "images-text-boxes",
+        include_str!("../fixtures/images/text_boxes.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/text_boxes.txt"));
+    Ok(())
+}
+
+/// `Image.text` draws in that box, in the picture's mode, and changes nothing after an error.
+#[test]
+fn text_is_written_on_a_picture() -> io::Result<()> {
+    let found = printed_beside(
+        "images-text",
+        include_str!("../fixtures/images/text.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/text.txt"));
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_text_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-text",
         include_str!("../../../../docs/reference/image-text.md"),
-        5,
+        6,
     )
 }
 

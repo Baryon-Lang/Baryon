@@ -44,6 +44,7 @@ from images_depth import (
 )
 from images_each_sample import blended, looked_up_each, rounded
 from images_files import all_samples_in, file_of, format_in, samples_in
+from images_fonts_setting import DefaultFont, Setting, TextFont
 from images_index import check_indexes, chosen, looked_up
 from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
@@ -1352,6 +1353,163 @@ class Image(Struct):
         check_ellipse(xy, width)
         self._draw_box(xy, None, self._ink(outline), width, ellipse_spans)
 
+    def text(
+        self: InOut[Self], xy: tuple[int, int], text: str, fill: str | None = None, *,
+        anchor: str = "la", spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: str | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes `text` on the picture, changing it, as the `text` of Pillow's `ImageDraw` does.
+        `xy`, a column and a row, is where the upper left corner of the line lies, or the place that
+        `anchor` names. `fill` is a colour as `line` takes it, white without one. `font` comes from
+        `images.fonts`: `Font.truetype("DejaVuSans.ttf", 24.0)`. Without one the letters are
+        those of plots, 12 pixels large.
+
+        `anchor` is two letters: `l`, `m` or `r` for the left, the middle or the right of the text,
+        then `a` for the top of a line, `m` for its middle, `s` for the baseline, `d` for the bottom
+        of a line, and `t` or `b` for the top or the bottom of the letters themselves, of one line
+        only. `"mm"` centres. Text with line breaks has `spacing` pixels between its lines, which
+        `align` places: "left", "center" or "right". `stroke_width` is how far a rim in the colour
+        `stroke_fill` reaches around the letters.
+
+        Letters have soft edges, mixed with what is there. A `fill` with alpha replaces the alpha,
+        as shapes do. What falls outside is left out.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read or does not fit the picture, a setting that is
+        none of the above, a character that cannot be drawn, as `Font.path` says, and a place more
+        than 1e9 pixels away. `OSError` when the font's file is damaged where a letter is.
+        """
+        ink = self._ink("white" if fill is None else fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write((f64(xy[0]), f64(xy[1])), text, DefaultFont(12.0), setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[int, int], text: str, *, font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: str | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same in a `font`, in white."""
+        ink = self._ink("white")
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write((f64(xy[0]), f64(xy[1])), text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[int, int], text: str, fill: str, font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: str | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same in a colour and a `font`."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write((f64(xy[0]), f64(xy[1])), text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[int, int], text: str, fill: int, font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: int | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write((f64(xy[0]), f64(xy[1])), text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[int, int], text: str, fill: tuple[int, int, int],
+        font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: tuple[int, int, int] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write((f64(xy[0]), f64(xy[1])), text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[int, int], text: str, fill: tuple[int, int, int, int],
+        font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: tuple[int, int, int, int] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same with red, green, blue and alpha."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write((f64(xy[0]), f64(xy[1])), text, font, setting, ink, rim)
+
+    def text(
+        self: InOut[Self], xy: tuple[f64, f64], text: str, fill: str | None = None, *,
+        anchor: str = "la", spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: str | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same at a place between pixels."""
+        ink = self._ink("white" if fill is None else fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write(xy, text, DefaultFont(12.0), setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[f64, f64], text: str, *, font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: str | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same at a place between pixels in a `font`, in white."""
+        ink = self._ink("white")
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write(xy, text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[f64, f64], text: str, fill: str, font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: str | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same at a place between pixels in a colour and a `font`."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write(xy, text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[f64, f64], text: str, fill: int, font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: int | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same at a place between pixels with the one sample of a grey picture's colour."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write(xy, text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[f64, f64], text: str, fill: tuple[int, int, int],
+        font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: tuple[int, int, int] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same at a place between pixels with red, green and blue."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write(xy, text, font, setting, ink, rim)
+
+    def text[F: TextFont](
+        self: InOut[Self], xy: tuple[f64, f64], text: str, fill: tuple[int, int, int, int],
+        font: F, anchor: str = "la",
+        spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
+        stroke_fill: tuple[int, int, int, int] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same at a place between pixels with red, green, blue and alpha."""
+        ink = self._ink(fill)
+        rim = ink.copy() if stroke_fill is None else self._ink(stroke_fill)
+        setting = Setting(anchor.copy(), spacing, align.copy(), stroke_width)
+        self._write(xy, text, font, setting, ink, rim)
+
     def save(
         self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75
     ) -> Raises[None, OSError | ValueError]:
@@ -1432,6 +1590,25 @@ class Image(Struct):
         `ValueError` and `OSError` as for the name as text.
         """
         Image.save_all(str(fp), frames, duration, loop)
+
+    def _write[F: TextFont](
+        self: InOut[Self], at: tuple[f64, f64], text: str, font: F, setting: Setting, ink: Image,
+        rim: Image,
+    ) -> Raises[None, OSError | ValueError]:
+        """`text` in the colour of `ink`, over a stroke in that of `rim`, pixels that `_ink` made.
+        A stroke in the colour of the letters is one with them, so a clear colour counts once."""
+        covered = font.cover(text, at, self.size, setting)
+        self._drop_palette()
+        rows, columns, _ = covered.letters.shape
+        if rows == 0 or columns == 0:
+            return
+        if len(covered.rim) > 0:
+            mask = Image._of(covered.rim.copy())
+            self._put_through(rim._repeated(rows, columns), mask, covered.left, covered.top, True)
+            if (ink.to_array(f32) == rim.to_array(f32)).all():
+                return
+        mask = Image._of(covered.letters.copy())
+        self._put_through(ink._repeated(rows, columns), mask, covered.left, covered.top, True)
 
     def _put_through(
         self: InOut[Self], added: Image, mask: Image, left: int, top: int, is_fill: bool

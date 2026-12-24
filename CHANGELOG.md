@@ -27,6 +27,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `image.text((x, y), "Tycho", fill="white", font=font, anchor="mm")` writes on a picture, with
+  Pillow's arguments and anchors, and `font.getbbox(text)` gives the box around such text
+  ([Image text](docs/reference/image-text.md#writing-on-a-picture)).
 - **More of Pillow in `images`** (preview): `image.reduce(2)`, `Image.composite`,
   `Image.alpha_composite`, `getextrema`, `getcolors`, `convert("RGB", matrix)`,
   `rotate(30, fillcolor="white")` and `ImageStat.Stat(image)`, with Pillow's results exactly in 8
