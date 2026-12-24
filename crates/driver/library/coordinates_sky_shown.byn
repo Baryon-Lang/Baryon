@@ -109,6 +109,14 @@ def _frame_text(c: SkyCoord[f64], times: str | None) -> str:
     return name if len(parts) == 0 else f"{name}: " + ", ".join(parts)
 
 
+def frame_shown(c: SkyCoord[f64]) -> str:
+    """The frame of `c` as AstroPy writes one without data, `<FK5 Frame (equinox=J2000.000)>`."""
+    parts = _frame_text(c, None).split(": ", 1)
+    if len(parts) == 1:
+        return f"<{parts[0]} Frame>"
+    return f"<{parts[0]} Frame ({parts[1]})>"
+
+
 def _angle_names(code: int) -> list[str]:
     """What AstroPy calls the longitude and the latitude in the frame numbered `code`."""
     if code == GALACTIC_FRAME:

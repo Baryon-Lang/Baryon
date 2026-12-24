@@ -1,0 +1,103 @@
+"""Distances in space between `SkyCoord`s, for `separation_3d`, and positions moved for a span of
+time, for `apply_space_motion(dt=...)` (roadmap 4.2.18.30). The compiler reads this file for
+`coordinates_sky`; a program cannot import it.
+"""
+
+from astrobaryon.time import Time, TimeDelta
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import moved_many, times_copy, times_filled
+from coordinates_sky_match import parsecs_between
+from coordinates_sky_parts import equinox_time
+from coordinates_sky_steps import sky_space_moved
+from math import isnan
+
+J2000: Final = 2451545.0  # the Julian date in TT a star with no `obstime` is moved from
+
+
+def has_distances(h: HeldMany) -> bool:
+    """Whether any of the positions `h` has a distance: NaN is none."""
+    return not bool(isnan(h.distance).all())
+
+
+def distances_checked(here: bool, there: bool) -> Raises[None, ValueError]:
+    """Raises `ValueError` with AstroPy's messages unless both sides have distances."""
+    if not here:
+        raise ValueError("This object does not have a distance; cannot compute 3d separation.")
+    if not there:
+        raise ValueError(
+            "The other object does not have a distance; cannot compute 3d separation."
+        )
+
+
+def in_frame_alone(c: SkyCoord[f64]) -> SkyCoord[f64]:
+    """`c` as its frame alone holds it, with no attribute of its own set. `separation_3d` moves the
+    frame and not the `SkyCoord`, so a turn keeps x, y and z, as in AstroPy, and rounds once
+    less."""
+    out = c
+    out.attributes.given = 0
+    return out
+
+
+def in_frame_alone(c: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+    """`in_frame_alone` of many positions."""
+    out = c.copy()
+    out.attributes.given = 0
+    return out
+
+
+def spaces(here: HeldMany, there: HeldMany, n: int) -> Array[f64, 1]:
+    """For each of `n` pairs of a position of `here` and one of `there`, both in one frame, the
+    distance between them in parsecs, in parallel. A set of one position is compared with each of
+    the other's."""
+    step_here = 0 if here.lon.shape[0] == 1 else 1
+    step_there = 0 if there.lon.shape[0] == 1 else 1
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = parsecs_between(held_at(here, i * step_here), held_at(there, i * step_there))
+    return out
+
+
+def sky_moved_for(c: SkyCoord[f64], dt: TimeDelta) -> Raises[SkyCoord[f64], ValueError]:
+    """`c` moved for `dt` from its `obstime`. One with none is moved from J2000, which changes
+    nothing but where the span starts, and still has none after, as in AstroPy."""
+    start = equinox_time(J2000, 0.0)
+    own = c.obstime
+    if own is not None:
+        start = own
+    given = c
+    given.obstime = start
+    out = sky_space_moved(given, start + dt)
+    if own is None:
+        out.obstime = None
+    return out
+
+
+def skies_moved(
+    c: SkyCoord[Array[f64, 1]], start: Time[Array[f64, 1]] | None, end: Time[Array[f64, 1]],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions `c` moved by their motions, each from its time in `start` to its time in
+    `end`, or to the one time there. Raises `ValueError` as `moved_many` does."""
+    position, across, up, velocity = moved_many(
+        c.position, c.pm_lon_coslat, c.pm_lat, c.radial_velocity_km_s, start, end, c.moved,
+        c.frame_code,
+    )
+    out = SkyCoord(c, position)
+    out.pm_lon_coslat = across
+    out.pm_lat = up
+    out.radial_velocity_km_s = velocity
+    out.obstime = times_filled(end.at(0), len(c)) if len(end) == 1 else end.copy()
+    out.rows = None
+    return out
+
+
+def skies_moved_for(
+    c: SkyCoord[Array[f64, 1]], dt: TimeDelta,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`sky_moved_for` of each position, from its own `obstime`."""
+    given = times_copy(c.obstime)
+    start = times_filled(equinox_time(J2000, 0.0), len(c)) if given is None else given
+    out = skies_moved(c, start, start + dt)
+    if c.obstime is None:
+        out.obstime = None
+    return out
