@@ -706,6 +706,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A percentage too large for an `f64`, with grouping and zeros, as in `f"{1.7e308:023_.1%}"`, pads
+  `inf%` with plain zeros, as Python does (roadmap 1.13.40).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
@@ -800,6 +802,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `text[i]`, `text[i:j]` and `len(text)` take the same time wherever they are in ASCII text, where
   each searched the text from its start: counting the pieces of a sequence of a million letters
   takes 0.36 s, where it took over 10 ([Strings](docs/reference/types.md#strings), roadmap 1.13.39).
+- F-strings with a width, a sign, grouping or `.6g`, such as `f"{i:6d}"` and `f"{x:10.3f}"`, take
+  half to a third of the time they took, and `f"{n}"` of a whole number makes no temporary text
+  (roadmap 1.13.40).
 - `re` finds a pattern that starts with plain text faster, since it looks for that text first
   (roadmap 3.26.1).
 
