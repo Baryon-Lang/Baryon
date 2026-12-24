@@ -361,6 +361,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_segmregions",
     "photutils_shapes",
     "photutils_shepard",
+    "photutils_shown",
     "photutils_sizes",
     "photutils_skyapertures",
     "photutils_skyboxes",

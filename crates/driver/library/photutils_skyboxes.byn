@@ -16,6 +16,7 @@ from photutils_places import chosen_places
 from photutils_placing import Placed, SkyAperture
 from photutils_polygon import simple_polygon
 from photutils_regular import rectangle_corners
+from photutils_shown import sky_aperture_brief, sky_aperture_text
 from photutils_skypolygon import SkyPolygonAperture
 from photutils_skysizes import carried_shape, centres_of, inner_angle, outer_angle
 from photutils_skysizes import positive_angle, some_positions
@@ -123,6 +124,26 @@ class SkyRectangularAperture(Struct, SkyAperture):
         pixels = self.to_pixel(wcs)
         return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
 
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("w", f"{self.w.value} arcsec"),
+            ("h", f"{self.h.value} arcsec"),
+            ("theta", f"{self.theta.value} deg"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return sky_aperture_text(
+            "SkyRectangularAperture", self._places, self.positions, self._words(),
+        )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return sky_aperture_brief(
+            "SkyRectangularAperture", self._places, self.positions, self._words(),
+        )
+
 
 class SkyRectangularAnnulus(Struct, SkyAperture):
     """Frames between two rectangles of one position angle about positions on the sky,
@@ -148,7 +169,7 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         self.w_in = positive_angle(w_in, "w_in")
         self.w_out = outer_angle(w_in, positive_angle(w_out, "w_out"), "w_in", "w_out")
         self.h_out = positive_angle(h_out, "h_out")
-        self.h_in = inner_angle(h_in, w_in * (h_out.value / w_out.value), h_out, "h_in", "h_out")
+        self.h_in = inner_angle(h_in, w_in * h_out.value / w_out.value, h_out, "h_in", "h_out")
         self.theta = theta
 
     def __init__(
@@ -161,7 +182,7 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         self.w_in = positive_angle(w_in, "w_in")
         self.w_out = outer_angle(w_in, positive_angle(w_out, "w_out"), "w_in", "w_out")
         self.h_out = positive_angle(h_out, "h_out")
-        self.h_in = inner_angle(h_in, w_in * (h_out.value / w_out.value), h_out, "h_in", "h_out")
+        self.h_in = inner_angle(h_in, w_in * h_out.value / w_out.value, h_out, "h_in", "h_out")
         self.theta = theta
 
     def __init__(
@@ -174,7 +195,7 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         self.w_in = positive_angle(w_in, "w_in")
         self.w_out = outer_angle(w_in, positive_angle(w_out, "w_out"), "w_in", "w_out")
         self.h_out = positive_angle(h_out, "h_out")
-        self.h_in = inner_angle(h_in, w_in * (h_out.value / w_out.value), h_out, "h_in", "h_out")
+        self.h_in = inner_angle(h_in, w_in * h_out.value / w_out.value, h_out, "h_in", "h_out")
         self.theta = theta
 
     def __init__(self, other: SkyRectangularAnnulus, at: Array[int, 1]):
@@ -232,3 +253,25 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
         return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("w_in", f"{self.w_in.value} arcsec"),
+            ("w_out", f"{self.w_out.value} arcsec"),
+            ("h_in", f"{self.h_in.value} arcsec"),
+            ("h_out", f"{self.h_out.value} arcsec"),
+            ("theta", f"{self.theta.value} deg"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return sky_aperture_text(
+            "SkyRectangularAnnulus", self._places, self.positions, self._words(),
+        )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return sky_aperture_brief(
+            "SkyRectangularAnnulus", self._places, self.positions, self._words(),
+        )
