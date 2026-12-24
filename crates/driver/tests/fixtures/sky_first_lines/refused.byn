@@ -1,0 +1,36 @@
+"""Numbers and texts that make no position, and places off the Earth's angles, refused by
+message."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import EarthLocation, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints the message of each refusal."""
+    for unit in ["m", "deg,deg,deg,deg", "", "deg,m"]:
+        try:
+            print(SkyCoord(ra=10.0, dec=41.0, unit=unit).ra.degree)
+        except ValueError as error:
+            print(f"unit {unit!r}: {error.message}")
+    try:
+        print(SkyCoord(10.0, 91.0, unit="deg").dec.degree)
+    except ValueError as error:
+        print(error.message)
+    for text in ["10.5", "10 41 03 41 16 09", "10h41m03s", "", "M31", "10 41 03 +41 xx 09"]:
+        try:
+            c = SkyCoord(text, unit="hourangle,deg")
+            print(c.ra.degree, c.dec.degree)
+        except ValueError as error:
+            print(f"{text!r}: {error.message}")
+    try:
+        print(SkyCoord("10 41 03", "41 16 09").ra.degree)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(len(SkyCoord(Array([1.0, 2.0]), Array([1.0]), unit="deg").each()))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(EarthLocation(lat=95.0 * u.deg, lon=0.0 * u.deg).x)
+    except ValueError as error:
+        print(error.message)

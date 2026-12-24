@@ -44,7 +44,6 @@ from coordinates_frames_galactocentric import Galactocentric
 from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
 from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
-from coordinates_angle_text import latitude_text, longitude_text
 from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
@@ -60,6 +59,8 @@ from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, e
 from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
 from coordinates_sky_offset import offset_longitude, offset_longitudes, offset_made
 from coordinates_sky_offset import offset_sides, offsets_by, offsets_made, same_frames
+from coordinates_sky_numbers import arrays_made, numbers_made, text_made, texts_made
+from coordinates_sky_numbers import units_named
 from coordinates_sky_observed import ObservedFrame, ObservedFrames, each_observed_made
 from coordinates_sky_observed import first_observed, hour_angle, hour_angles
 from coordinates_sky_observed import many_observed_between, many_observed_made
@@ -305,33 +306,73 @@ class SkyCoord[V](Struct, Copy):
 
     def __init__(
         self: SkyCoord[f64],
-        lon: str,
-        lat: str,
+        ra: str,
+        dec: str,
         frame: str = "icrs",
         distance: Quantity[u.pc] | None = None,
         equinox: str | None = None,
         obstime: Time[f64] | None = None,
+        unit: str = "",
     ) -> Raises[None, ValueError]:
-        """The position the sexagesimal texts `lon` and `lat` write, each with its unit, as
-        `SkyCoord("0h42m44.3s", "+41d16m09s")` reads them. Raises `ValueError` for text
-        `Longitude` or `Latitude` refuses, and as the keyword form does."""
-        longitude_text(lon)
-        latitude_text(lat)
-        first = Angle(lon)
-        second = Angle(lat)
-        where = new_place(frame, equinox, first.degree, second.degree)
-        self.frame_code = where.frame_code
-        self.equinox1 = where.equinox1
-        self.equinox2 = where.equinox2
-        self.position = held_degrees(where.lon, where.lat, distance)
-        self.moved = False
-        self.pm_lon_coslat = nan
-        self.pm_lat = nan
-        self.radial_velocity_km_s = nan
-        self.obstime = obstime
+        """The position the sexagesimal texts `ra` and `dec` write, in order or by name, each with
+        its unit, as `SkyCoord("0h42m44.3s", "+41d16m09s")` reads them, or in `unit`, as for one
+        text. Raises `ValueError` for text `Longitude` or `Latitude` refuses, and as the keyword
+        form does."""
+        made = texts_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
         self.rows = None
-        self.attributes = attributes_made(obstime is not None, equinox is not None)
-        self.attributes.dated = place_frame(where, obstime)
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: f64, dec: f64, *, unit: str,
+        frame: str = "icrs", distance: Quantity[u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at two plain numbers in `unit`, `"deg"` for both or `"hourangle,deg"`:
+        `SkyCoord(ra=10.684, dec=41.269, unit="deg")` (roadmap 4.2.18.10). In a frame with
+        other names for its angles give them in order. Raises `ValueError` for a unit that is not
+        an angle's, and as the form with quantities does."""
+        made = numbers_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], text: str, *, unit: str = "",
+        frame: str = "icrs", distance: Quantity[u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position one text writes, as AstroPy reads it: `SkyCoord("0h42m44.3s +41d16m09s")`,
+        or with `unit` numbers, `"00 42 44.3 +41 16 09"`, and names, `"J004244.3+411609"`. Raises
+        `ValueError` for text without two angles, or without their units."""
+        made = text_made(text, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
 
     def __init__(
         self: SkyCoord[f64], lon: Quantity[u.deg], lat: Quantity[u.deg], *,
@@ -1368,6 +1409,27 @@ class SkyCoord[V](Struct, Copy):
         """Many positions at the offsets `lon` and `lat` from the origin of `frame`, as one
         position is made. Raises `ValueError` as that does, and for arrays of different lengths."""
         made = offsets_made(lon.value, lat.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Array[f64, 1], dec: Array[f64, 1], *, unit: str,
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at plain numbers in `unit`, as one position is made: `SkyCoord(ra=ras,
+        dec=decs, unit="deg")`. Raises `ValueError` as that does, and for arrays of different
+        lengths."""
+        made = arrays_made(ra, dec, units_named(unit), frame, distance, equinox)
         self.frame_code = made.frame_code
         self.equinox1 = made.equinox1
         self.equinox2 = made.equinox2
