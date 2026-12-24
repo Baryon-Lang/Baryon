@@ -80,10 +80,11 @@ variable was assigned before the loop on every path.
    it calls, or whose `__iter__` takes `self` as `InOut`, changes that value: `for x in
    iters[i]:` writes `iters[i]`, which is allowed, as `iters[i] = ...` is. A
    dict is never written in the body, not even at `d[i]`: adding a key can move every entry.
-   `del d[k]` writes the dict as an assignment does, and calling a struct whose `__call__` takes
-   `self` as `InOut`, `counter(i)`, writes the struct. So does a write into a file or header:
-   `hdr[key] = v` on a FITS header, `hf.attrs[name] = v` and `hf["g"].create_dataset(...)` on
-   an HDF5 file write the header or the file.
+   `del d[k]` writes the dict as an assignment does, `del xs[i]` writes the whole list, since the
+   elements after `i` move, and `del rows[i][0]` only this iteration's `rows[i]`. Calling a struct
+   whose `__call__` takes `self` as `InOut`, `counter(i)`, writes the struct. So does a write into
+   a file or header: `hdr[key] = v` on a FITS header, `hf.attrs[name] = v` and
+   `hf["g"].create_dataset(...)` on an HDF5 file write the header or the file.
 3. **Writing a shared scalar** is allowed only as a **reduction**: every write in the body has one
    form, `x += e` and `x -= e` (which may be mixed), `x *= e`, `x = min(x, e)` or
    `x = max(x, e)`, and the body reads `x` nowhere else. Each thread then keeps a private `x`,
