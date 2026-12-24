@@ -572,8 +572,28 @@ def apply(m: Array[f64, 2], x: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]
     return b - m @ x
 ```
 
-Each entry adds its products one at a time, from `p = 0`. This order is not part of the language:
-with the build option [`--blas`](commands.md#matrix-products-through-blas), `@` of two `f32` or
-`f64` matrices calls BLAS, many times faster on large matrices, which adds in an order that
-depends on the machine, as NumPy's `@` does. Where the last bits must be reproducible, use `dot`
-and `sum`, whose order is fixed.
+Each entry adds its products one at a time, from `p = 0`, so the result has the same bits on
+every machine and any number of cores. This order is not part of the language: with the build
+option [`--blas`](commands.md#matrix-products-through-blas), `@` of two `f32` or `f64` matrices
+calls BLAS, faster still on large matrices, which adds in an order that depends on the machine,
+as NumPy's `@` does. Where the last bits must be reproducible in every build, use `dot` and
+`sum`, whose order is fixed.
+
+Two `f32` or `f64` matrices are multiplied in blocks that stay in the processor's caches, by the
+widest vector registers the machine has, and on every core from about 126 × 126 up. A view, such
+as `a.T @ b`, costs the same as an array. These are microseconds for two `f64` matrices, beside
+NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with AVX-512:
+
+| Size | One core | NumPy, one core | Four cores | NumPy, four cores |
+| --- | --- | --- | --- | --- |
+| 8 × 8 | 0.15 | 0.69 | 0.15 | 0.72 |
+| 32 × 32 | 2.1 | 1.8 | 2.1 | 1.9 |
+| 100 × 100 | 72 | 25 | 70 | 25 |
+| 500 × 500 | 6,900 | 3,600 | 2,100 | 1,000 |
+| 1000 × 1000 | 45,000 | 27,000 | 13,000 | 8,000 |
+| 2000 × 2000 | 350,000 | 190,000 | 91,000 | 49,000 |
+
+NumPy's lead on large matrices is the fused multiply-add, which rounds a product and its sum once
+and which not every processor has. Baryon rounds each on its own to give the same bits
+everywhere. A vector on either side, `Fixed` matrices, integers and matrices of two element types
+are multiplied by compiled loops on one core.
