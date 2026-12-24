@@ -16,7 +16,7 @@
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Check, Constant, Local, Operand, Place, Projection,
-    Rvalue, TerminatorKind,
+    Rvalue, SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
@@ -242,33 +242,36 @@ impl<'db> Builder<'db> {
     ) -> (Local, Type<'db>) {
         let count = self.tree.children_with(targets, Role::Item).count();
         self.check_unpacked_length(targets, source, ty, count);
-        let row = match ty.kind(self.db) {
-            &TypeKind::Array { element, rank } => TypeKind::Array {
-                element,
-                rank: rank - 1,
-            },
-            _ => TypeKind::Unknown,
+        let rank = self.rank(ty);
+        let element = self.element(ty);
+        let row = TypeKind::Array {
+            element,
+            rank: rank - 1,
         };
         let row = Type::new(self.db, row);
-        let lengths: Vec<Operand<'_>> = (1..self.rank(ty))
-            .map(|dimension| self.length(source, ty, dimension, targets))
+        // As `Self::array_copy` chooses: the backend copies a block, a loop copies a line.
+        let block = rank > 2
+            && matches!(
+                element.kind(self.db),
+                TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+            );
+        let whole: Vec<SliceIndex> = (1..rank)
+            .map(|dimension| self.whole_dimension(source, ty, dimension, targets))
             .collect();
         let mut rows = Vec::new();
         for position in (0i128..).take(count) {
-            let copy = self.temporary(row, targets);
-            let new = Rvalue::NewArray(row, lengths.clone());
-            self.assign(Place::from(copy), new, targets);
             let index = Constant::integer(self.int_type(), position);
             let at_row = self.temporary(self.int_type(), targets);
             let constant = Rvalue::Use(Operand::Constant(index));
             self.assign(Place::from(at_row), constant, targets);
-            self.loop_nest(&lengths, &mut Vec::new(), targets, &mut |builder, at| {
-                let from: Vec<Local> = [at_row].into_iter().chain(at.iter().copied()).collect();
-                let from = source.clone().project(Projection::Index(from));
-                let into = Place::from(copy).project(Projection::Index(at.to_vec()));
-                builder.assign(into, Rvalue::Use(Operand::Copy(from)), targets);
-            });
-            rows.push(Operand::Move(Place::from(copy)));
+            let mut entries = vec![SliceIndex::Index(at_row)];
+            entries.extend(whole.iter().cloned());
+            let view = source.clone().project(Projection::Slice(entries));
+            rows.push(Operand::Move(if block {
+                self.built_copy_of(view, row, targets)
+            } else {
+                Place::from(self.copy_view(view, row, targets))
+            }));
         }
         let tuple = Type::new(self.db, TypeKind::Tuple(vec![row; count]));
         let taken = self.temporary(tuple, targets);

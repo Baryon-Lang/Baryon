@@ -26,8 +26,9 @@ fn misuses_of_views_are_reported() {
 }
 
 /// What a tuple of names and a shape held in a variable cannot take: an array of rank 2 inside
-/// another value, which gives rows only on a line of its own, an array of text, a list as a shape, whose length only the running
-/// program knows, and a tuple with a part that is not an `int` (roadmap 1.7.100).
+/// another value, which gives rows only on a line of its own, an array of text, a list as a shape,
+/// whose length only the running program knows, and a tuple with a part that is not an `int`
+/// (roadmap 1.7.100).
 #[test]
 fn unpacking_and_shapes_that_do_not_fit_are_reported() {
     let found = check(
