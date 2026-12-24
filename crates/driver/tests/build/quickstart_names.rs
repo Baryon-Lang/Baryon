@@ -90,3 +90,50 @@ def main() -> Raises[None, OSError | ValueError]:
         expected,
     )
 }
+
+/// What the notes for `NumPy`'s names without their import, and for `ravel`, `mgrid` and `unpack`,
+/// show (roadmap 1.14.46).
+#[test]
+fn the_notes_for_borrowed_prefixes_show_code_that_runs() -> io::Result<()> {
+    let program = "\
+import linalg
+from math import isnan, nan, pi
+from stats import median
+
+
+def row(a: Array[f64, 2]) -> Array[f64, 1]:
+    return a.flatten()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    a = Array([[3.0, 4.0], [1.0, nan]])
+    print(isnan(a), 2.0 * pi, median(Array([1.0, 5.0, 2.0])), linalg.norm(Array([3.0, 4.0])))
+    print(row(a), a[:, 0].sum())
+    rows, columns = Array.indices((2, 3))
+    y = Array.arange(2)
+    x = Array.arange(3)
+    print(rows, columns, y[:, None] + x[None, :])
+    print(Array.concatenate([y, x]), Array.column_stack([y, y]))
+    Array.savetxt(\"table.txt\", Array([[1.0, 2.0], [3.0, 4.0]]))
+    data = Array.loadtxt(\"table.txt\")
+    z = data[:, 0].copy()
+    print(z)
+";
+    let expected = "\
+[[False False]
+ [False  True]] 6.283185307179586 2.0 5.0
+[ 3.  4.  1. nan] 4.0
+[[0 0 0]
+ [1 1 1]] [[0 1 2]
+ [0 1 2]] [[0 1 2]
+ [1 2 3]]
+[0 1 0 1 2] [[0 0]
+ [1 1]]
+[1. 3.]
+";
+    prints(
+        "the_notes_for_borrowed_prefixes_show_code_that_runs",
+        program,
+        expected,
+    )
+}
