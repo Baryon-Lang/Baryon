@@ -359,8 +359,8 @@ impl<'db> Lowerer<'db> {
         );
     }
 
-    /// The type `dict[key, value]`. One whose values are all `None` is a set, so it is refused
-    /// with the name of the set.
+    /// The type `dict[key, value]`. One whose values are all `None` says no more than a set does,
+    /// so it is refused with the name of the set.
     fn dict(&mut self, key_node: NodeId, value_node: NodeId) -> Type<'db> {
         let (key, value) = (self.lower(key_node), self.lower(value_node));
         if let Some((message, label, hint)) = key_error(self.db, key, Holder::Dict) {

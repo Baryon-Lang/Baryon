@@ -1,12 +1,12 @@
 //! Sets (roadmap 1.7.97): displays, `set(values)`, comprehensions, the methods, the operators
 //! and the comparisons.
 //!
-//! A `set[T]` is a `dict` whose values are `None`, which take no memory ([`Type::set`]), so it is
-//! built from the same IR built-ins on positions as the rest of this module: an element is found
-//! with [`Builtin::DictFind`], added with [`Builtin::DictInsert`] and taken out with
-//! [`Builtin::DictRemove`]. A set needs no store of a value after them, so adding an element
-//! costs less than storing one in a `dict`. An element that something else still holds is
-//! copied only once it is known to be new.
+//! A `set[T]` is a `dict` whose values take no memory ([`Type::set`]), so it is built from the same
+//! IR built-ins on positions as the rest of this module: an element is found with
+//! [`Builtin::DictFind`], added with [`Builtin::DictInsert`] and taken out with
+//! [`Builtin::DictRemove`]. A set needs no store of a value after them, so adding an element costs
+//! less than storing one in a `dict`. An element that something else still holds is copied only
+//! once it is known to be new.
 
 use super::entry;
 use crate::builder::Builder;

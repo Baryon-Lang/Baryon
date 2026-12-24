@@ -138,7 +138,7 @@ error: `set` of `i64` is not built yet
     assert_eq!(check_one(program), expected);
 }
 
-/// `dict[K, None]`, which is how the compiler holds a set, points to the set.
+/// `dict[K, None]`, which says no more than a set of its keys does, points to the set.
 #[test]
 fn a_set_of_none_values_is_not_written_as_a_dict() {
     let program = r"

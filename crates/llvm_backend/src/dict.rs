@@ -8,8 +8,8 @@
 //! `entries + position * entry_size + 8`, laid out as the LLVM structure `{ K, V }`, and reading
 //! or writing a value costs no call.
 //!
-//! A `set[T]` is a `dict` whose values are `None` (roadmap 1.7.97). `None` has no LLVM type, so
-//! such a pair is the structure `{ T }`, and nothing reads, writes, copies or drops a value.
+//! A `set[T]` is a `dict` whose values take no memory (roadmap 1.7.97, [`Type::set`]). Such a
+//! pair is the structure `{ T }`, and nothing reads, writes, copies or drops a value.
 //!
 //! The runtime knows nothing of the key type, so each `dict` type gets a layout constant,
 //! `@baryon.dict.N`, that describes it: the entry's size, the key's size, and each part of the
