@@ -12,14 +12,17 @@ from shown_numbers import shown_numbers, shown_places, shown_words
 
 
 def known_unit(unit: str) -> str:
-    """`unit` as the engine names it, `"degree"` read as `"deg"` and `"radian"` as `"rad"`, or
-    `""` when it is not an angle unit."""
+    """`unit` as the engine names it, `"degree"` read as `"deg"`, `"radian"` as `"rad"`, and an
+    hour, the name of `u.hour`, as `"hourangle"`, as AstroPy reads the unit of an angle; `""`
+    when it is not an angle unit."""
     if unit in ["deg", "hourangle", "rad"]:
         return unit.copy()
     if unit == "degree":
         return "deg"
     if unit == "radian":
         return "rad"
+    if unit == "h" or unit == "hour":
+        return "hourangle"
     return ""
 
 

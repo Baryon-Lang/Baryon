@@ -417,7 +417,6 @@ velocity correction 9.498809 km / s
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `unit=(u.hourangle, u.deg)` | `unit="hourangle,deg"` | A unit given as an argument is text ([positions on the sky](sky-coordinates.md#for-astropy-users)) |
 | `Time(mjd, ..., location=site)` | `location=site` in each call that needs it, `light_travel_time` and `radial_velocity_correction` | A `Time` holds no place. AstroPy also uses it for TDB, which then differs by at most 2.1 microseconds |
 | `np.abs(...) < 0.045` times a number | `(...).astype(f64)` | A `bool` is not a number |
 
