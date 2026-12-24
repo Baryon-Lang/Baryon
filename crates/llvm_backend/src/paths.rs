@@ -102,11 +102,6 @@ impl<'db> Function<'_, '_, 'db> {
                 parameters.extend([format!("i1 zeroext {joined}"), format!("ptr {out}")]);
                 ("baryon_rt_path_list", None)
             }
-            PathMethod::ListEntries => {
-                let (out, _) = self.place(destination)?;
-                parameters.push(format!("ptr {out}"));
-                ("baryon_rt_path_entries", None)
-            }
             PathMethod::Glob => {
                 let location = self.constants.location(self.span);
                 let (out, _) = self.place(destination)?;
@@ -132,15 +127,15 @@ impl<'db> Function<'_, '_, 'db> {
                 parameters.push(format!("i64 {what}"));
                 ("baryon_rt_path_copy", None)
             }
-            PathMethod::CurrentDirectory => {
+            PathMethod::CurrentDirectory | PathMethod::FileSize | PathMethod::ListEntries => {
                 let (out, _) = self.place(destination)?;
                 parameters.push(format!("ptr {out}"));
-                ("baryon_rt_current_directory", None)
-            }
-            PathMethod::FileSize => {
-                let (out, _) = self.place(destination)?;
-                parameters.push(format!("ptr {out}"));
-                ("baryon_rt_path_size", None)
+                let function = match method {
+                    PathMethod::CurrentDirectory => "baryon_rt_current_directory",
+                    PathMethod::FileSize => "baryon_rt_path_size",
+                    _ => "baryon_rt_path_entries",
+                };
+                (function, None)
             }
             PathMethod::Sort => return Err(wrong()),
         };
