@@ -243,7 +243,7 @@ alone, when the file cannot be made or written.
 
   | The file | `message` |
   | --- | --- |
-  | has no column a field names | `trades.csv: the header has no column 'volume'` |
+  | has no column a field names | `trades.csv: the header has no column 'volume'; it has symbol, price` |
   | holds a cell that is not a value of its field's type | `column 'volume', row 2: could not read '1e3' as i64` |
   | holds a number outside the range of its field's type | `column 'lots', row 2: could not read '70000' as i16` |
   | has an empty cell where the field has no `None` | `column 'volume', row 2: the cell is empty, and the column's type has no None` |

@@ -12,7 +12,9 @@ use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind};
+use types::{
+    Callee, Declaration, Item, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind,
+};
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
@@ -333,7 +335,15 @@ impl<'db> Body<'db> {
                     }
                     // A method of a constant's value, `c.to(u.m / u.s)`, is an ordinary call.
                     Some(Kind::Constant) => return None,
-                    Some(Kind::Function) if !subscript => {
+                    Some(Kind::Function)
+                        if !subscript
+                            && self.makes_a_value(Item::new(
+                                self.db,
+                                self.lowerer.package,
+                                file,
+                                name,
+                            )) =>
+                    {
                         self.untyped(arguments);
                         return Some(self.member_of_function(value, attribute));
                     }

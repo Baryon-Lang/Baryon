@@ -189,6 +189,16 @@ impl<'db> Body<'db> {
         self.lowerer.error(node, &message, label, Some(&hint))
     }
 
+    /// Whether `item` is a function that a call with no arguments runs, so that `name().member` is
+    /// what a member taken from its name most likely means.
+    pub(super) fn makes_a_value(&self, item: Item<'db>) -> bool {
+        matches!(
+            &self.db.declaration(item).declaration,
+            Declaration::Function(signature)
+                if signature.parameters.iter().all(|parameter| parameter.default)
+        )
+    }
+
     /// Reports the member `attribute` taken from `function`, the name of a function that was not
     /// called: `Planck18.age(0.5)`, where `AstroPy`'s `Planck18` is a value and `AstroBaryon`'s a
     /// function that makes it.
@@ -221,7 +231,7 @@ impl<'db> Body<'db> {
                 return self.lowerer.unknown();
             }
             let shown = self.tree.child(node, Role::Value).unwrap_or(node);
-            if kind.is_some_and(|entry| matches!(entry.kind, Kind::Function)) {
+            if self.makes_a_value(class) {
                 return self.member_of_function(shown, attribute);
             }
             let shown = self.tree.text(shown, self.text);

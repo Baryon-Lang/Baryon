@@ -251,7 +251,7 @@ program was started in and not the one its source is in:
 
 ```text
 error: OSError: [Errno 2] No such file or directory: 'm31.fits'
-  = note: it was looked for in /home/ada/night, where the program was started
+  = note: there is no such file in /home/ada/night, where the program was started
 ```
 
 When the folder itself is missing, as for a plot saved to `plots/m31.png`, the line names the folder;

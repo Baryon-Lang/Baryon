@@ -22,7 +22,9 @@ const NOT_FOUND: i32 = 2;
 /// What to say under an uncaught `OSError` with the number `errno` about `path`: the folder of
 /// `path` that is not there, or the folder a relative `path` was looked for in, which is where the
 /// program was started and not where its source is. `None` for any other error, for no path, and
-/// for a file missing from a folder named from the root, which the path says already.
+/// for a file missing from a folder named from the root, which the path says already. A bare name
+/// with no extension, such as `git`, gets none either: it is most likely a program `subprocess`
+/// looked for in the folders of `PATH`, and the error does not say which of the two it was.
 pub(crate) fn missing_note(errno: i32, path: &str) -> Option<String> {
     if errno != NOT_FOUND || path.is_empty() {
         return None;
@@ -38,9 +40,10 @@ pub(crate) fn missing_note(errno: i32, path: &str) -> Option<String> {
         };
         return Some(format!("there is no folder {}{place}", folder.display()));
     }
-    path.is_relative().then(|| {
+    let program = folder.is_none() && path.extension().is_none();
+    (path.is_relative() && !program).then(|| {
         format!(
-            "it was looked for in {}, where the program was started",
+            "there is no such file in {}, where the program was started",
             started.display()
         )
     })

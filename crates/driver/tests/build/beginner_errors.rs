@@ -9,7 +9,7 @@ use std::{fs, io};
 /// Runs a `main` with the lines `body`, after `imports`, in a folder of its own, and returns what
 /// it printed to standard error, with `HERE` for the path of that folder.
 fn report(name: &str, imports: &str, body: &[&str]) -> io::Result<String> {
-    let lines: String = body.iter().map(|line| format!("    {line}\n")).collect();
+    let lines = format!("    {}\n", body.join("\n    "));
     let program =
         format!("{imports}\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n{lines}");
     let directory = package(name, &[("main.byn", &program)])?;
@@ -33,7 +33,7 @@ fn a_missing_file_says_where_it_was_looked_for() -> io::Result<()> {
             &["print(fits.getdata(\"m31.fits\").shape)"]
         )?,
         "error: OSError: [Errno 2] No such file or directory: 'm31.fits'\n  \
-         = note: it was looked for in HERE, where the program was started\n"
+         = note: there is no such file in HERE, where the program was started\n"
     );
     assert_eq!(
         report(

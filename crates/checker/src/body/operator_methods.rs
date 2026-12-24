@@ -450,7 +450,7 @@ impl<'db> Body<'db> {
         }
         looked.dedup();
         let hint = self
-            .unitless_note(left, right)
+            .unitless_note(left, right, verb == "compare")
             .map_or_else(|| looked.join(", and "), str::to_owned);
         self.lowerer
             .error(node, &message, "no such operation", Some(&hint))

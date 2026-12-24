@@ -105,8 +105,8 @@ impl<'db> Body<'db> {
     }
 
     /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
-    /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV` for
-    /// `kev`, or the light year for `ly`. `None` when there is none, or for another module.
+    /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV`
+    /// for `kev`, or the light year for `ly`. `None` when there is none, or for another module.
     pub(super) fn near_unit(&self, module: &str, wanted: &str) -> Option<String> {
         if module != "astrobaryon.units" {
             return None;
@@ -133,8 +133,14 @@ impl<'db> Body<'db> {
 
     /// What to write when an operator joins an angle or a time of `AstroBaryon`'s and a value of
     /// no unit or of the wrong one, `separation < 5.0` or `start + 5.0`, which `AstroPy` refuses
-    /// too. `None` for any other pair.
-    pub(super) fn unitless_note(&self, left: Type<'db>, right: Type<'db>) -> Option<&'static str> {
+    /// too. `compares` says that the operator is a comparison, where a time wants another time.
+    /// `None` for any other pair.
+    pub(super) fn unitless_note(
+        &self,
+        left: Type<'db>,
+        right: Type<'db>,
+        compares: bool,
+    ) -> Option<&'static str> {
         let (class, other) = match (self.astronomy_class(left), self.astronomy_class(right)) {
             (Some(class), None) => (class, right),
             (None, Some(class)) => (class, left),
@@ -145,6 +151,10 @@ impl<'db> Body<'db> {
             "Angle" | "Latitude" | "Longitude" if number => Some(
                 "give the number its unit, `5.0 * u.arcsec`, or take the angle's, `.arcsec` or \
                  `.deg`",
+            ),
+            "Time" if compares && (number || self.quantity_parts(other).is_some()) => Some(
+                "a time compares with another time, such as `Time(\"2026-01-01\")` or \
+                 `Time(2461041.5, format=\"jd\")`",
             ),
             "Time" | "TimeDelta" if number || self.quantity_parts(other).is_some() => {
                 Some("a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`")

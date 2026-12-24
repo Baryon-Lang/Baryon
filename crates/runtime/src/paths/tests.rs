@@ -143,7 +143,7 @@ fn a_name_that_is_not_utf8_fails_the_listing() {
     use std::os::unix::ffi::OsStrExt;
 
     let directory = scratch("bytes");
-    let bad = std::path::Path::new(&directory).join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    let bad = Path::new(&directory).join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     // A file system that stores only UTF-8 names, as macOS's does, refuses the name; then
     // there is nothing to list wrongly.
     if fs::write(bad, "").is_ok() {
