@@ -69,6 +69,14 @@ pub(crate) fn take(text: &str, start: i64, count: i64, step: i64) -> String {
 /// text gives one empty piece. `separator` is not empty; the caller panics first, where Python
 /// raises `ValueError: empty separator`.
 pub(crate) fn split<'a>(text: &'a str, separator: &str) -> Vec<&'a str> {
+    // One ASCII character, the commonest separator, is looked for as a byte: the search for a
+    // longer one prepares itself first, which costs more than splitting a short line.
+    if let &[byte] = separator.as_bytes() {
+        let count = text.bytes().filter(|&other| other == byte).count();
+        let mut pieces = Vec::with_capacity(count + 1);
+        pieces.extend(text.split(char::from(byte)));
+        return pieces;
+    }
     text.split(separator).collect()
 }
 
@@ -76,9 +84,32 @@ pub(crate) fn split<'a>(text: &'a str, separator: &str) -> Vec<&'a str> {
 /// ([`is_python_whitespace`]) separate them, and whitespace at either end gives no empty word, so
 /// text that is only whitespace has no words.
 pub(crate) fn split_whitespace(text: &str) -> Vec<&str> {
+    if text.is_ascii() {
+        return ascii_words(text);
+    }
     text.split(is_python_whitespace)
         .filter(|word| !word.is_empty())
         .collect()
+}
+
+/// The words of `text`, all ASCII, as [`split_whitespace`] gives them, read a byte at a time.
+fn ascii_words(text: &str) -> Vec<&str> {
+    // Room for words of five letters, so a long text seldom moves the list.
+    let mut words = Vec::with_capacity(text.len() / 6 + 1);
+    let mut start = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        // Most characters are above a space, so one comparison passes over them.
+        if byte <= b' ' && matches!(byte, b'\t'..=b'\r' | b'\x1c'..=b' ') {
+            if start < at {
+                words.push(&text[start..at]);
+            }
+            start = at + 1;
+        }
+    }
+    if start < text.len() {
+        words.push(&text[start..]);
+    }
+    words
 }
 
 /// Which ends of a string a strip removes characters from.
