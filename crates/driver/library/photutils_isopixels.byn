@@ -1,0 +1,154 @@
+"""How an isophote's samples read the image's pixels (roadmap 4.7.65), as Photutils 3.2.0's
+`isophote/integrator.py`: one pixel's value or the bilinear interpolation of four, and the noise
+of what is measured from samples that share pixels. Internal to `photutils.isophote`.
+
+Neighbouring samples are about a pixel apart, so a bilinear sample shares pixels with the next
+ones, and their errors are not independent. `PixelWeights` holds how much of each pixel is in
+each sample; the noise of a mean or of a fitted coefficient is then summed over the pixels, each
+taken as independent with one variance (roadmap 4.7.65).
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan, sqrt
+
+_LEAST_SCALE: Final = 1.0e-10  # the least share of the weights' squares left to the residuals
+
+
+class PixelWeights(Struct):
+    """The pixels that point samples read, each once, with the share each sample takes of
+    them."""
+
+    columns: list[int]  # per sample, `each` numbers of its pixels, counted as first read
+    weights: list[f64]  # per sample, the shares of those pixels
+    numbers: dict[int, int]  # the number of each pixel read, by `row * image columns + column`
+    each: int  # how many pixels a sample reads: 1, or 4 for bilinear samples
+
+    @property
+    def sum_of_squares(self) -> f64:
+        """The sum of the squares of the shares."""
+        total = 0.0
+        for weight in self.weights:
+            total += weight * weight
+        return total
+
+    def project(self, factors: Array[f64, 1]) -> Array[f64, 1]:
+        """Per pixel, the sum over the samples of its share times the sample's factor: what the
+        sum of the samples times `factors` takes of each pixel."""
+        out: Array[f64, 1] = Array.zeros(len(self.numbers))
+        at = 0
+        for k in range(factors.shape[0]):
+            for _ in range(self.each):
+                out[self.columns[at]] += self.weights[at] * factors[k]
+                at += 1
+        return out
+
+
+def nearest(image: Array[f64, 2], mask: Array[bool, 2] | None, x: f64, y: f64) -> f64:
+    """The pixel whose centre is nearest (`x`, `y`); NaN off the image and for a pixel that is
+    masked or not finite."""
+    across = x + 0.5
+    along = y + 0.5
+    if not (across >= 0.0 and across < f64(image.shape[1])):
+        return nan
+    if not (along >= 0.0 and along < f64(image.shape[0])):
+        return nan
+    i = int(across)
+    j = int(along)
+    if mask is not None:
+        if mask[j, i]:
+            return nan
+    value = image[j, i]
+    return value if isfinite(value) else nan
+
+
+def bilinear(image: Array[f64, 2], mask: Array[bool, 2] | None, x: f64, y: f64) -> f64:
+    """The bilinear interpolation of the four pixels about (`x`, `y`); NaN where one of them is
+    off the image, masked or not finite."""
+    if not (x >= 0.0 and x < f64(image.shape[1] - 1)):
+        return nan
+    if not (y >= 0.0 and y < f64(image.shape[0] - 1)):
+        return nan
+    i = int(x)
+    j = int(y)
+    if mask is not None:
+        if mask[j, i] or mask[j + 1, i] or mask[j, i + 1] or mask[j + 1, i + 1]:
+            return nan
+    fx = x - f64(i)
+    fy = y - f64(j)
+    qx = 1.0 - fx
+    qy = 1.0 - fy
+    value = (
+        image[j, i] * qx * qy + image[j + 1, i] * qx * fy + image[j, i + 1] * fx * qy
+        + image[j + 1, i + 1] * fy * fx
+    )
+    return value if isfinite(value) else nan
+
+
+def pixel_weights(
+    xs: Array[f64, 1], ys: Array[f64, 1], columns: int, interpolated: bool,
+) -> PixelWeights:
+    """The pixels that the samples at (`xs`, `ys`) of an image of `columns` columns read:
+    four each when `interpolated`, else the nearest."""
+    each = 4 if interpolated else 1
+    found = PixelWeights(columns=[], weights=[], numbers={}, each=each)
+    for k in range(xs.shape[0]):
+        if not interpolated:
+            _read(found, int(ys[k] + 0.5) * columns + int(xs[k] + 0.5), 1.0)
+            continue
+        i = int(xs[k])
+        j = int(ys[k])
+        fx = xs[k] - f64(i)
+        fy = ys[k] - f64(j)
+        first = j * columns + i
+        _read(found, first, (1.0 - fx) * (1.0 - fy))
+        _read(found, first + columns, (1.0 - fx) * fy)
+        _read(found, first + 1, fx * (1.0 - fy))
+        _read(found, first + columns + 1, fy * fx)
+    return found
+
+
+def _read(found: InOut[PixelWeights], pixel: int, weight: f64) -> None:
+    """Adds a sample's share of one pixel."""
+    number = found.numbers.get(pixel, -1)
+    if number < 0:
+        number = len(found.numbers)
+        found.numbers[pixel] = number
+    found.columns.append(number)
+    found.weights.append(weight)
+
+
+def pixel_variance(squares: f64, weights: PixelWeights, taken: f64) -> f64:
+    """The variance of one pixel from `squares`, the sum of the squared residuals of samples
+    whose fit took `taken` of the weights' sum of squares; NaN where it left nothing."""
+    whole = weights.sum_of_squares
+    scale = whole - taken
+    if not scale > _LEAST_SCALE * whole:
+        return nan
+    return squares / scale
+
+
+def mean_noise(values: Array[f64, 1], weights: PixelWeights) -> Array[f64, 1]:
+    """What the noise of each pixel adds to the mean of `values`, one standard deviation, as
+    Photutils' `_mean_pixel_noise`: the root of the sum of its squares is the mean's error. NaN
+    where the samples read one pixel alone."""
+    count = f64(values.shape[0])
+    ones: Array[f64, 1] = Array.zeros(values.shape[0]) + 1.0
+    totals = weights.project(ones)
+    deviations = values - values.sum() / count
+    taken = (totals * totals).sum() / count
+    variance = pixel_variance((deviations * deviations).sum(), weights, taken)
+    return totals * (sqrt(variance) / count)
+
+
+def shared_noise(
+    noise: Array[f64, 1], weights: PixelWeights, other_noise: Array[f64, 1], other: PixelWeights,
+) -> f64:
+    """The covariance of two means, from the pixels both read."""
+    total = 0.0
+    for pixel, number in weights.numbers.items():
+        found = other.numbers.get(pixel, -1)
+        if found >= 0:
+            total += noise[number] * other_noise[found]
+    return total

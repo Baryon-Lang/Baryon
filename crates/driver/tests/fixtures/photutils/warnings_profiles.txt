@@ -16,9 +16,9 @@ radial_masked
 radial_far_out
     AstropyUserWarning: Gaussian fit may be unreliable because the smallest radius with a finite profile value is larger than 0.3 times the fitted standard deviation.
 isophote_fixed
-    AstropyUserWarning: : Everything is fixed. Fit not possible.
+    AstropyUserWarning: Everything is fixed. Fit not possible.
 isophote_far_off
-    AstropyUserWarning: No meaningful fit was possible.
+    AstropyUserWarning: No meaningful fit was possible. The first isophote (sma=4.0) failed with stop code 5 because the ellipse diverged or no meaningful intensity gradient could be measured. Check the starting ellipse, or try a slightly different sma0.
 window
     AstropyUserWarning: alpha + beta > 1.0, so the taper extends beyond the maximum radius and is truncated by the array edges.
 window_whole
