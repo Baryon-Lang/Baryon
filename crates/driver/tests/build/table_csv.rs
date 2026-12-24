@@ -6,7 +6,7 @@ use std::io;
 
 /// Reads a CSV file with the forms spreadsheets write, writes it again, and prints the message for
 /// each file and each column that a CSV file cannot serve.
-const PLAIN: &str = r###"
+const PLAIN: &str = r#"
 import astrobaryon.units as u
 from astrobaryon.table import Table
 from astrobaryon.time import Time
@@ -75,10 +75,10 @@ def main() -> Raises[None, OSError | ValueError]:
         Table.write(stars, "out.csv")
     except OSError as error:
         print(error)
-"###;
+"#;
 
 /// What [`PLAIN`] prints.
-const PLAIN_PRINTED: &str = r###"survey.csv: 3 rows, 5 columns
+const PLAIN_PRINTED: &str = r#"survey.csv: 3 rows, 5 columns
 name  type     missing
 name  string
 mag   float64
@@ -112,15 +112,15 @@ ragged.csv: row 1 has 2 fields, and the table has 5 columns
 column 'mag', row 1: could not read 'bright' as f64
 no.csv: the column 'mag' has the unit 'mag', which a CSV file cannot say; write an .ecsv file, or a plain column
 File out.csv already exists. If you mean to replace it then use the argument "overwrite=True".
-"###;
+"#;
 
 /// The bytes [`PLAIN`] writes, which `AstroPy` 8.0.3 reads as the same values.
-const PLAIN_WRITTEN: &str = r###"name,mag,n,good,note
+const PLAIN_WRITTEN: &str = r#"name,mag,n,good,note
 #1,5.5,3,True,"a, b"
 "q""u",nan,,False,
 three,-1000.0,-4,True,"two
 lines "
-"###;
+"#;
 
 /// A plain CSV file reads and writes, and a unit, a time and an ECSV header are refused.
 #[test]

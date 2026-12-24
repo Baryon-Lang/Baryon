@@ -266,9 +266,8 @@ def _csv_open(path: str, data: Owned[Array[u8, 1]]) -> Raises[EcsvFile, ValueErr
 
 def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
     """Reads the file `path`, ECSV or plain CSV, and its header, up to its first row. Raises
-    `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not UTF-8 or not
-    ECSV, or when the
-    line of names above the rows is not the header's."""
+    `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not UTF-8
+    or not ECSV, or when the line of names above the rows is not the header's."""
     plain = table_is_csv(path, format)
     if not plain:
         ecsv_format(path, format)
