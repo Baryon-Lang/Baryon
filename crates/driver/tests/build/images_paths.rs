@@ -119,6 +119,8 @@ read back the same: 150 of 150
 'M0 0a1 1 0 0 0 0 0' is 'M 0,0'
 'M0 0a1 1 0 0 0 4 0' is 'M 0,0 C 2.220446049250313e-16,1.104569499661587 0.8954305003384135,2 \
 2,2 C 3.104569499661587,2 4,1.1045694996615867 4,0'
+'M0 0a1 1e-320 0 0 1 0 9' is 'M 0,0 L 0,9'
+'M0 0a1e308 1e308 0 0 1 0 1e-9' is 'M 0,0 L 0,1e-09'
 'L1 1' not an SVG path at character 0
 'M' not an SVG path at character 1
 'M1' not an SVG path at character 2

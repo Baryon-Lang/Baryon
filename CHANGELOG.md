@@ -2326,6 +2326,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
   ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
   4.2.18.51).
+- `Path.from_svg` reads an arc with a radius of almost nothing, or almost infinite, as a straight
+  line, where it stopped the program
+  ([#3091](https://github.com/Baryon-Lang/Baryon/issues/3091), found by Claude, roadmap 4.8.64).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
