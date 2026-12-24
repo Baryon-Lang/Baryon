@@ -202,6 +202,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
   All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
   ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
+- [A Photutils script in Baryon](docs/guide/photutils-stars.md), two guide pages: six whole
+  Photutils programs, for [stars](docs/guide/photutils-stars.md) and
+  [galaxies](docs/guide/photutils-galaxies.md), each beside its Baryon version that prints the same
+  lines, with a table of what has to change (roadmap 4.7.55).
 - [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
   know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
   against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
