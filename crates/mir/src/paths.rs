@@ -87,7 +87,8 @@ pub enum PathMethod {
     RemoveTree,
     /// `shutil.copyfile(source, destination)` and the like: three arguments, two paths and an
     /// `i64` constant passed `Owned`, the sum of what to copy: 1 for the bytes, 2 for who may
-    /// read, write and run it, 4 for when it was read and changed. The destination has type
+    /// read, write and run it, 4 for when it was read and changed; or 8 alone, for a symbolic
+    /// link itself, which fails when there is none to copy. The destination has type
     /// `None`. A file at the new path is replaced; the file itself, and a directory where the
     /// bytes are asked for, fail before anything is written.
     Copy,
