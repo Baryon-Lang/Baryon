@@ -51,6 +51,7 @@ mod class_patterns;
 mod class_values;
 mod clock;
 mod collections;
+mod column_spread;
 mod comparable;
 mod complex;
 mod conditionals;
