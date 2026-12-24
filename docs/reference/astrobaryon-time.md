@@ -435,7 +435,7 @@ These also differ from AstroPy, each on purpose:
 - **The supported formats are the sixteen in the table** for a `Time`, and `jd` and `sec` for a
   `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists `galexsec`,
   `plot_date`, `stardate`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
-- **`datetime` is text.** Baryon has no `datetime` type, so `t.datetime` gives the text
+- **`datetime` is text.** `t.datetime` gives not a [`datetime`](datetime.md) but the text
   `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
   `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
   zones are not read.

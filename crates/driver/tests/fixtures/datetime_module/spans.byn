@@ -1,0 +1,59 @@
+from datetime import date, datetime, time, timedelta, timezone
+
+
+def step(seed: int) -> int:
+    return (seed * 48271 + 11) % 2147483647
+
+
+def main() -> Raises[None, ValueError]:
+    s = 777
+    for i in range(12):
+        a = [0, 0, 0, 0, 0, 0]
+        for k in range(6):
+            s = step(s)
+            a[k] = s
+        x = timedelta(
+            days=a[0] % 2001 - 1000, seconds=a[1] % 200000 - 100000,
+            microseconds=a[2] % 5000000 - 2500000
+        )
+        y = timedelta(hours=a[3] % 401 - 200, milliseconds=a[4] % 99999, microseconds=a[5] % 3)
+        f = (a[3] % 100001 - 50000) / (a[4] % 997 + 1)
+        g = a[5] % 1000 * 0.5 - 250.0
+        n = a[4] % 61 - 30
+        if n == 0:
+            n = 1
+        print(f"{x} {x!r}", x + y, x - y, -x, abs(x), x.total_seconds(), y.total_seconds())
+        print(
+            x * n, n * x, x * f, x * g, g * x, x / n, x // n, x < y, x <= y, x > y, x == y,
+            x == x * 1
+        )
+        if f != 0.0 and g != 0.0:
+            print(x / f, x / g)
+        if y != timedelta(0):
+            print(x / y, x // y, x % y)
+        z = timedelta(days=f / 100, hours=g, minutes=f)
+        print(
+            z, timedelta(weeks=f / 1000), timedelta(microseconds=g), timedelta(milliseconds=f),
+            timedelta(seconds=f / 7, microseconds=0.5, milliseconds=g / 16)
+        )
+        big = timedelta(days=a[0] % 1999999999 - 999999999, seconds=a[1], microseconds=a[2])
+        print(big, big.total_seconds())
+        u = datetime(
+            1 + a[0] % 9999, 1 + a[1] % 12, 1 + a[2] % 28, a[3] % 24, a[4] % 60, a[5] % 60,
+            a[0] % 1000000, tzinfo=timezone.utc
+        )
+        v = datetime(
+            1 + a[1] % 9999, 1 + a[2] % 12, 1 + a[3] % 28, a[4] % 24, a[5] % 60, a[0] % 60,
+            tzinfo=timezone(timedelta(minutes=a[1] % 2879 - 1439))
+        )
+        print(u - v, u < v, u <= v, u == v, u.timestamp(), v.timestamp())
+        if 1 < u.year < 9999 and 1 < v.year < 9999:
+            print(
+                v.astimezone(timezone.utc),
+                u.astimezone(timezone(timedelta(minutes=a[1] % 2879 - 1439))), u + z, v - y
+            )
+            e = u.timestamp()
+            print(
+                datetime.fromtimestamp(e, timezone.utc),
+                datetime.fromtimestamp(f * 1000.0 + 0.0000005, timezone.utc)
+            )
