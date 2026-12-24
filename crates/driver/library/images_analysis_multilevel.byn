@@ -1,0 +1,170 @@
+"""Thresholds from the shape of the histogram for the `images.analysis` module (roadmap 4.8.46):
+scikit-image 0.26.0's `threshold_multiotsu` and `threshold_minimum`.
+
+Both count in single precision, as scikit-image does, so that two levels that nearly tie are chosen
+between as it chooses.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license, and its thresholds
+under the BSD 2-clause license; the full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import histogram
+from ndimage_filters import uniform_filter1d
+
+
+class _Search(Struct):
+    """The best way found so far to part a histogram's bins into groups."""
+
+    worth: Array[f32, 2]  # what a group from bin i to bin j adds to the variance between groups
+    ends: Array[int, 1]  # the last bin of each group but the last, as now tried
+    best: Array[int, 1]  # those of the largest variance so far
+    largest: f32  # that variance
+
+
+def _worths(shares: Array[f32, 1]) -> Array[f32, 2]:
+    """For each first and last bin, the square of the group's mean times its share of the pixels,
+    from the bins' `shares`. As in scikit-image, the running sum of the means begins with the
+    first share itself, not with 0 times it."""
+    count = len(shares)
+    weights = shares.copy()
+    means = shares.copy()
+    for k in range(1, count):
+        weights[k] = weights[k - 1] + shares[k]
+        means[k] = means[k - 1] + f32(k) * shares[k]
+    result: Array[f32, 2] = Array.zeros((count, count), dtype=f32)
+    for i in range(count):
+        for j in range(max(i, 1), count):
+            weight = weights[j] if i == 0 else weights[j] - weights[i - 1]
+            mean = means[j] if i == 0 else means[j] - means[i - 1]
+            if weight > f32(0.0):
+                result[i, j] = mean * mean / weight
+    return result
+
+
+def _tried(search: InOut[_Search], place: int, first: int) -> None:
+    """Tries every last bin from `first` for the group `place`, and for each all the groups after
+    it."""
+    count = len(search.ends)
+    bins = search.worth.shape[0]
+    for end in range(first, bins - count + place):
+        search.ends[place] = end
+        if place + 1 < count:
+            _tried(search, place + 1, end + 1)
+            continue
+        total = search.worth[0, search.ends[0]] + search.worth[end + 1, bins - 1]
+        for k in range(count - 1):
+            total += search.worth[search.ends[k] + 1, search.ends[k + 1]]
+        if total > search.largest:
+            search.largest = total
+            search.best = search.ends.copy()
+
+
+def _multilevel(
+    counts: Array[int, 1], middles: Array[f64, 1], classes: int,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`threshold_multiotsu` of a histogram."""
+    if classes < 2:
+        raise ValueError(f"classes must be 2 or more, not {classes}")
+    pixels = f64(counts.sum())
+    shares = (counts.astype(f64) / pixels).astype(f32)
+    used: list[int] = []
+    for k in range(len(shares)):
+        if shares[k] > f32(0.0):
+            used.append(k)
+    if len(used) < classes:
+        raise ValueError(
+            f"After discretization into bins, the input image has only {len(used)} different "
+            f"values. It cannot be thresholded in {classes} classes. If there are more unique "
+            "values before discretization, try increasing the number of bins (`nbins`)."
+        )
+    result: Array[f64, 1] = Array.zeros(classes - 1)
+    if len(used) == classes:
+        for k in range(classes - 1):
+            result[k] = middles[used[k]]
+        return result
+    search = _Search(
+        worth=_worths(shares), ends=Array.zeros(classes - 1, dtype=int),
+        best=Array.zeros(classes - 1, dtype=int), largest=f32(0.0),
+    )
+    _tried(search, 0, 0)
+    for k in range(classes - 1):
+        result[k] = middles[search.best[k]]
+    return result
+
+
+def threshold_multiotsu(
+    image: Array[u8, 2], classes: int = 3,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The `classes - 1` levels that part the pixels into the `classes` groups furthest apart,
+    in rising order; `threshold_otsu` for more than two groups (Liao, Chen and Chung, 2001). Every
+    choice of levels is tried: with 256 of them, 3 classes are 33 thousand choices, 4 are 3 million
+    and 5 are 170 million. Raises `ValueError` for fewer than 2 classes and for a picture with
+    fewer different numbers than that."""
+    counts, middles = histogram(image)
+    return _multilevel(counts, middles, classes)
+
+
+def threshold_multiotsu(
+    image: Array[f64, 2], classes: int = 3, nbins: int = 256,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The same for a picture of floats, counted in `nbins` bins."""
+    counts, middles = histogram(image, nbins)
+    return _multilevel(counts, middles, classes)
+
+
+def _peaks(heights: Array[f64, 1]) -> list[int]:
+    """Where `heights` stops rising and falls, the last place of a level stretch."""
+    places: list[int] = []
+    rising = True
+    for k in range(len(heights) - 1):
+        if rising and heights[k + 1] < heights[k]:
+            rising = False
+            places.append(k)
+        elif not rising and heights[k + 1] > heights[k]:
+            rising = True
+    return places
+
+
+def _valley(
+    counts: Array[int, 1], middles: Array[f64, 1], max_num_iter: int,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """`threshold_minimum` of a histogram."""
+    if max_num_iter < 1:
+        raise ValueError(f"max_num_iter must be 1 or more, not {max_num_iter}")
+    heights = counts.astype(f32).astype(f64)
+    places: list[int] = []
+    rounds = 0
+    while rounds < max_num_iter:
+        heights = uniform_filter1d(heights, 3).astype(f32).astype(f64)
+        places = _peaks(heights)
+        rounds += 1
+        if len(places) < 3:
+            break
+    if len(places) != 2:
+        raise RuntimeError("Unable to find two maxima in histogram")
+    if rounds == max_num_iter:
+        raise RuntimeError("Maximum iteration reached for histogram smoothing")
+    lowest = places[0]
+    for k in range(places[0], places[1] + 1):
+        if heights[k] < heights[lowest]:
+            lowest = k
+    return middles[lowest]
+
+
+def threshold_minimum(
+    image: Array[u8, 2], max_num_iter: int = 10000,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """The level at the bottom of the valley between the histogram's two hills, the counts being
+    averaged by threes until only two hills are left (Prewitt and Mendelsohn, 1966). Raises
+    `RuntimeError` when there are not two, or `max_num_iter` averages leave more."""
+    counts, middles = histogram(image)
+    return _valley(counts, middles, max_num_iter)
+
+
+def threshold_minimum(
+    image: Array[f64, 2], nbins: int = 256, max_num_iter: int = 10000,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """The same for a picture of floats, counted in `nbins` bins."""
+    counts, middles = histogram(image, nbins)
+    return _valley(counts, middles, max_num_iter)

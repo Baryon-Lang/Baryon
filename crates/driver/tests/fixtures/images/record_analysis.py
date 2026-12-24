@@ -197,10 +197,11 @@ R["l2r0"] = C.label2rgb(th)
 R["l2rn"] = C.label2rgb(th, c, alpha=0.4, bg_color=None)
 R["mark"] = S.mark_boundaries(c, th)
 
-with open("analysis.txt", "w", encoding="utf-8") as file:
-    for name, a in R.items():
-        if name in ("l2r", "l2r0", "l2rn", "mark"):
-            for channel in range(3):
-                file.write(line(f"{name}{channel}", a[:, :, channel]))
-        else:
-            file.write(line(name, a))
+if __name__ == "__main__":
+    with open("analysis.txt", "w", encoding="utf-8") as file:
+        for name, a in R.items():
+            if name in ("l2r", "l2r0", "l2rn", "mark"):
+                for channel in range(3):
+                    file.write(line(f"{name}{channel}", a[:, :, channel]))
+            else:
+                file.write(line(name, a))

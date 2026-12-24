@@ -1828,22 +1828,30 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ## scikit-image
 
-`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42 and 4.8.43): the steps of its
-functions, their settings and its messages. scikit-image is under the BSD licenses below, whose
-copyright lines are those its `LICENSE.txt` gives for the files followed.
+`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46 and 4.8.47): the steps
+of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_analysis_levels.byn`](crates/driver/library/images_analysis_levels.byn) | Histograms, equalising, stretching, gamma, log and sigmoid curves, and grey from colour |
 | [`crates/driver/library/images_analysis_thresholds.byn`](crates/driver/library/images_analysis_thresholds.byn) | The thresholds |
-| [`crates/driver/library/images_analysis_edges.byn`](crates/driver/library/images_analysis_edges.byn) | `gaussian`, the edge filters and `canny` |
+| [`crates/driver/library/images_analysis_edges.byn`](crates/driver/library/images_analysis_edges.byn) | `gaussian`, `difference_of_gaussians`, the edge filters and `canny` |
 | [`crates/driver/library/images_analysis_morphology.byn`](crates/driver/library/images_analysis_morphology.byn) | Footprints, erosion, dilation and what is made of them |
 | [`crates/driver/library/images_analysis_labels.byn`](crates/driver/library/images_analysis_labels.byn) | Labels, borders, small objects, `expand_labels` and `find_boundaries` |
 | [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops` and the properties |
-| [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts |
+| [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts and `convex_hull_image` fills |
 | [`crates/driver/library/images_analysis_peaks.byn`](crates/driver/library/images_analysis_peaks.byn) | `peak_local_max` |
 | [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
 | [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
+| [`crates/driver/library/images_analysis_corners.byn`](crates/driver/library/images_analysis_corners.byn) | `structure_tensor`, `corner_harris` and `corner_peaks` |
+| [`crates/driver/library/images_analysis_metrics.byn`](crates/driver/library/images_analysis_metrics.byn) | How far apart two pictures are, and `structural_similarity` |
+| [`crates/driver/library/images_analysis_models.byn`](crates/driver/library/images_analysis_models.byn) | `rgb2hsv`, `hsv2rgb`, `gray2rgb` and `invert` |
+| [`crates/driver/library/images_analysis_multilevel.byn`](crates/driver/library/images_analysis_multilevel.byn) | `threshold_multiotsu` and `threshold_minimum` |
+| [`crates/driver/library/images_analysis_noise.byn`](crates/driver/library/images_analysis_noise.byn) | `random_noise` and `denoise_tv_chambolle` |
+| [`crates/driver/library/images_analysis_sampling.byn`](crates/driver/library/images_analysis_sampling.byn) | The interpolation of `warp` |
+| [`crates/driver/library/images_analysis_skeleton.byn`](crates/driver/library/images_analysis_skeleton.byn) | `skeletonize`, with its table |
+| [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
 
 ```text
 Files: *
@@ -1852,6 +1860,7 @@ License: BSD-3-Clause
 
 Files: skimage/feature/_canny.py
        skimage/filters/edges.py
+       skimage/morphology/_skeletonize.py
        skimage/segmentation/_watershed.py
 Copyright: 2003-2009 Massachusetts Institute of Technology
            2009-2011 Broad Institute
