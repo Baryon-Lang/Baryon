@@ -10,7 +10,7 @@ from random import default_rng
 from special import ndtr, ndtri
 from stats_resampling import known, taken
 from stats_results import ConfidenceInterval
-from stats_select import quantile_of
+from stats_select import unmoved_quantile
 
 
 class BootstrapResult(Struct):
@@ -82,10 +82,9 @@ def _interval(
         high = ndtr(shift + (shift - reach) / (1.0 - lean * (shift - reach)))
     first = nan
     last = nan
-    ordered = drawn.copy()
-    if not isnan(low + high) and not isnan(drawn.sum()):
-        first = quantile_of(ordered, low)
-        last = quantile_of(ordered, high)
+    if not isnan(low + high):
+        first = unmoved_quantile(drawn, low)
+        last = unmoved_quantile(drawn, high)
     if method == "basic":
         first, last = 2.0 * seen - last, 2.0 * seen - first
     if alternative == "less":

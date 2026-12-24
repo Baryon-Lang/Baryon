@@ -104,6 +104,16 @@ without converging raises nothing but gives an `AstropyUserWarning`, as in Astro
 one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
 `fit_info.success`.
 
+### Very small and very large data
+
+Scale such data first for `TRFLSQFitter` and `DogBoxLSQFitter`. They stop once the gradient of the
+sum of squares is below 1e-8, whatever the unit of the data, so a line of height 3e-17, a flux in
+erg s⁻¹ cm⁻² Å⁻¹, gives the starting values back and says `success`, in AstroPy too. Heights from
+about 1e-3 to 1e12 fit well; past about 1e20 the first step is lost to rounding, and past 1e150 the
+squares overflow, which raises or gives the starting values back. Fit `flux * 1e17` and divide the
+amplitude after, or give `weights=` of one over the errors, which have the same scale.
+`LevMarLSQFitter` does not depend on the unit.
+
 ### What `fit_info` holds
 
 `LevMarLSQFitter`'s `fit_info` is a `LevMarFitInfo` with the names of AstroPy's dictionary:
