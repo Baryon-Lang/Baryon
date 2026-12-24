@@ -17,6 +17,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_series_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, raveled, turned, window_of,
@@ -60,6 +61,14 @@ class Polynomial2D(Struct, Linear2DModel):
         self.x_window = (-1.0, 1.0) if x_window is None else x_window
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
         self.coefficients = named_coefficients(_polynomial_names(degree), coefficients)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        degrees = [f"Degree: {self.degree}"]
+        return text_series_2d(
+            "Polynomial2D", degrees, self.coefficients, self.x_domain, self.y_domain, self.x_window,
+            self.y_window,
+        )
 
     @property
     def param_names(self) -> list[str]:

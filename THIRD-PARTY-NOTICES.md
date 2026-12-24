@@ -421,6 +421,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_lines.byn`](crates/driver/library/astrobaryon_models_lines.byn) | `Const1D` and `Linear1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_powerlaws.byn`](crates/driver/library/astrobaryon_models_powerlaws.byn) | `PowerLaw1D` and `BrokenPowerLaw1D` of `astropy/modeling/powerlaws.py` |
 | [`crates/driver/library/astrobaryon_models_curved_powerlaws.byn`](crates/driver/library/astrobaryon_models_curved_powerlaws.byn) | `ExponentialCutoffPowerLaw1D` and `LogParabola1D` of `astropy/modeling/powerlaws.py` |
+| [`crates/driver/library/astrobaryon_models_text.byn`](crates/driver/library/astrobaryon_models_text.byn) | The text of a model, `Model.__str__` and `Model.__repr__` of `astropy/modeling/core.py`, with the table of `astropy/table/pprint.py` |
 | [`crates/driver/library/astrobaryon_models_tree.byn`](crates/driver/library/astrobaryon_models_tree.byn) | The arithmetic, composition and `fix_inputs` of `CompoundModel` and its `fit_deriv` from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound.byn`](crates/driver/library/astrobaryon_models_compound.byn) | `CompoundModel` and `fix_inputs` for models of one input, from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound_2d.byn`](crates/driver/library/astrobaryon_models_compound_2d.byn) | `CompoundModel` for models of two inputs, from `astropy/modeling/core.py` |

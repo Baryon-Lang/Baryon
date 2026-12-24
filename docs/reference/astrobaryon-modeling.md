@@ -423,6 +423,50 @@ of your own models, as many of them as you like. `own_submodel(1)` gives such a 
 those its `fit_parameters` gives when it goes in; set others with `set_parameter`. What your model
 costs is what its methods cost: they are called directly.
 
+## Printing a model
+
+`print(model)` writes AstroPy's text: what the model is, how a compound joins its models, and a table
+of the parameters.
+
+```python
+from astrobaryon.modeling.models import Const1D, Gaussian1D
+
+
+def main():
+    print(Gaussian1D(amplitude=2.0, mean=6562.8, stddev=1.5) + Const1D(0.5))
+```
+
+It prints:
+
+```text
+Model: CompoundModel
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Expression: [0] + [1]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=6562.8, stddev=1.5)>
+
+    [1]: <Const1D(amplitude=0.5)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1
+    ----------- ------ -------- -----------
+            2.0 6562.8      1.5         0.5
+```
+
+- **The table holds every digit** of a parameter; the line of a part rounds to eight decimals, so a
+  width of 1e-20 reads `0.` there.
+- **A table wider than 80 columns** leaves out the parameters in its middle and shows `...`. AstroPy
+  does so at the width of the terminal, or at 80 when it writes to a file. `model.param_names` and
+  `model.parameters` hold them all.
+- **The expression** has AstroPy's parentheses: none between operators of the same strength, so
+  `a - (b - c)` reads `[0] - [1] - [2]`. The value is that of the program's own parentheses.
+- **A domain or a window** is written as floats, `(0.0, 5.0)`, where AstroPy writes the numbers it was
+  given.
+- **A model of your own** prints as its class says ([how a class
+  prints](structs.md#how-a-class-prints-__str__-and-__repr__)), and in a compound as its class's name
+  and its parameters.
+
 ## Accuracy
 
 Every model gives the bits of AstroPy 8.0.3 on Baryon's [correctly rounded
@@ -458,7 +502,8 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding); `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |
-| `print(g.amplitude)` | `print(g.amplitude.value)` | Printing a parameter shows every field, not AstroPy's `Parameter('amplitude', value=1.0)` |
+| `print(g)`, `print(g1 + g2)` | The same | The same text ([printing](#printing-a-model)); `f"{g!r}"` and a list of models show the fields of the struct |
+| `print(g.amplitude)` | The same | `Parameter('amplitude', value=1.0)`, with the constraints that are set; `tied=True` for a tied one, which AstroPy shows as its function, and no unit for a black body's temperature |
 | `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
 | `Exponential1D(tau=0.0)`, `Logarithmic1D(tau=0.0)`, `Drude1D(x_0=0.0)`, `Ring2D(r_in=3.0, r_out=1.0)`, `SmoothlyBrokenPowerLaw1D(delta=0.0)` | The same | Stops the program and names the fault, rather than raising; setting a parameter's `value` afterwards is not checked |

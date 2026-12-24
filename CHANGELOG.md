@@ -44,6 +44,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/astrobaryon-stats.md#combining-images), roadmap 4.2.19.10).
 - `from astrobaryon.modeling import models, fitting`: a module of a standard package is imported
   from the package, as in Python.
+- **`print(fitted_model)`** writes AstroPy's text, the expression, the models and the table of
+  parameters, for every model and compound; so do `print` of a parameter, of `SigmaClip`, of a FITS
+  table's `columns` and of one column, a header and a card, and `f"{header!r}"` lists a header's
+  cards a line each ([reference](docs/reference/astrobaryon-modeling.md#printing-a-model), roadmap
+  4.2.19.11).
 - [Five AstroPy data programs in Baryon](docs/reference/astropy-data-programs.md), each beside the
   AstroPy program that prints the same text.
 - `header.copy(strip=True)`, `header.strip()` and `len(header)`, as AstroPy's.

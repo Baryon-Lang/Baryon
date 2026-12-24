@@ -34,7 +34,8 @@ from fits_header_edit import edit_remove_card
 from fits_header_moves import Extending, Keywords, move_delete, move_extend
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
 from fits_header_ops import op_append, op_commentary, op_count, op_index, op_insert
-from fits_header_ops import op_insert_image, op_remove, op_rename, op_text, op_textfile
+from fits_header_ops import op_insert_image, op_remove, op_rename, op_shown, op_text
+from fits_header_ops import op_textfile
 from fits_header_ops import op_update, op_where
 from fits_header_values import card_at
 from fits_make import stripped
@@ -56,11 +57,12 @@ class Header(Struct):
     the default, `"EXPTIME" in header` asks whether a card is there, and
     `header["EXPTIME"] = 30.0` or `header["EXPTIME"] = (30.0, "seconds")` sets one, as in
     AstroPy. Keywords are matched without regard to case. The methods are AstroPy's: `set`, `pop`
-    (`<std>/fits_header_place.byn`), `append`, `extend`, `insert`, `remove`, `clear`, `rename_keyword`, `update`, `count`, `index`, `keys`, `copy`,
-    `strip`, `add_comment`, `add_history`, `add_blank`, `tostring` and `totextfile`, and
-    `len(header)` counts its cards. A string too long for a card goes
-    on over `CONTINUE` cards, and a keyword longer than 8 characters makes a HIERARCH card, as
-    in AstroPy (`<std>/fits_card_format.byn`).
+    (`<std>/fits_header_place.byn`), `append`, `extend`, `insert`, `remove`, `clear`,
+    `rename_keyword`, `update`, `count`, `index`, `keys`, `copy`, `strip`, `add_comment`,
+    `add_history`, `add_blank`, `tostring` and `totextfile`, and `len(header)` counts its cards.
+    `print(header)` writes `tostring()`, as in AstroPy, and `f"{header!r}"` a card a line.
+    A string too long for a card goes on over `CONTINUE` cards, and a keyword longer than 8
+    characters makes a HIERARCH card, as in AstroPy (`<std>/fits_card_format.byn`).
     """
 
     # Every card before `END`, in order, each at most 80 characters, or 80 and then the whole
@@ -88,6 +90,14 @@ class Header(Struct):
         for card in range(len(starts) - 1):
             listed.append(card_from_image(edit_image(self._cards, starts, card)))
         return listed
+
+    def __str__(self) -> str:
+        """What `print` shows, AstroPy's text: `tostring()`, every card on one line."""
+        return op_shown(self._cards, "", True)
+
+    def __repr__(self) -> str:
+        """The cards a line each, without `END`, as AstroPy's `repr(header)`."""
+        return op_shown(self._cards, "\n", False)
 
     def __contains__(self, key: str) -> bool:
         """`key in header`: whether a card has the keyword `key`, in any case."""

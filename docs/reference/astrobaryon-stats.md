@@ -121,9 +121,10 @@ Nothing is sorted.
 | `sigma_clip(data, axis=1, masked=False)` | `sigma_clip(data, axis=1)` | None, to the last bit |
 | `sigma_clip(data, masked=False)` with no axis, the values kept | `clipped = sigma_clip(data)`, then `clipped[~isnan(clipped)]` | The values kept are the same, in the same order |
 | `sigma_clip(data, return_bounds=True)` | `SigmaClip(...).bounds(data)` | Lines only |
+| `print(sigclip)` | The same | The same text |
 | `SigmaClip(...)(data)`, `sigclip.sigma`, `sigclip.maxiters` | The same | `maxiters` is None, not `inf`, when unlimited |
 | `cenfunc=np.nanmean`, `stdfunc=my_function` | Not yet | Only the names `"median"`, `"mean"`, `"std"` and `"mad_std"` |
-| `sigma_clip(data, grow=1.5)`, `SigmaClip(grow=...)`, `sigma_clipped_stats(data, grow=...)` | The same | None, to the last bit; no growth is `None` or 0, not `False`; a negative or non-finite `grow` raises `ValueError` |
+| `sigma_clip(data, grow=1.5)`, `SigmaClip(grow=...)`, `sigma_clipped_stats(data, grow=...)` | The same | None, to the last bit; no growth is `None` or 0, not `False`; a negative or non-finite `grow` raises `ValueError`, as does a stack of images with one: clip each image |
 | `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values |
 | `sigma_clipped_stats(stack, axis=0)` | The same | `axis` is one number, given by name; NaN for each line when every value is masked |
 | `axis=(1, 2)` | Not yet | One axis at a time |

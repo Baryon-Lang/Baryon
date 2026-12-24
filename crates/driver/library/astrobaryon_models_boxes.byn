@@ -12,6 +12,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -36,6 +37,10 @@ class Box1D(Struct, Fittable1DModel):
         self.amplitude = Parameter("amplitude", amplitude)
         self.x_0 = Parameter("x_0", x_0)
         self.width = Parameter("width", width)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Box1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -145,6 +150,10 @@ class Trapezoid1D(Struct, Fittable1DModel):
         self.x_0 = Parameter("x_0", x_0)
         self.width = Parameter("width", width)
         self.slope = Parameter("slope", slope)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Trapezoid1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

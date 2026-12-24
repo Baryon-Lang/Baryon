@@ -202,6 +202,23 @@ class Column(Struct):
         self.dim = dim.copy()
         self._cells = _held(shape, cells)
 
+    def __repr__(self) -> str:
+        """What `print` shows, AstroPy's text: the name, the format and what else is set."""
+        parts = [f"name = {py_repr(self.name)}", f"format = {py_repr(self._cells.format)}"]
+        if self.unit != "":
+            parts.append(f"unit = {py_repr(self.unit)}")
+        if self.null is not None:
+            parts.append(f"null = {self.null}")
+        if self._cells.scale != "":
+            parts.append(f"bscale = {_shown(self._cells.scale)}")
+        if self._cells.zero != "":
+            parts.append(f"bzero = {_shown(self._cells.zero)}")
+        if self.disp != "":
+            parts.append(f"disp = {py_repr(self.disp)}")
+        if self.dim != "":
+            parts.append(f"dim = {py_repr(self.dim)}")
+        return "; ".join(parts)
+
     @property
     def format(self) -> str:
         """Its format, the card `TFORMn`. It cannot be set, as the cells are stored under it."""
@@ -300,6 +317,13 @@ class ColDefs(Struct):
         """Each column's unit, `""` for one without."""
         return [column.unit.copy() for column in self._columns]
 
+    def __repr__(self) -> str:
+        """What `print` shows, AstroPy's text: a line for each column."""
+        if len(self._columns) == 0:
+            return "ColDefs()"
+        lines = [f"    {column!r}" for column in self._columns]
+        return "ColDefs(\n" + "\n".join(lines) + "\n)"
+
     def __len__(self) -> int:
         """How many columns there are."""
         return len(self._columns)
@@ -346,8 +370,7 @@ class ColDefs(Struct):
 
     def info(self):
         """Prints what the columns' cards say, as AstroPy's `columns.info()`: for each of its
-        attributes, a list with one value for each column, `''` for one without. `print` of the
-        columns shows the fields of the struct instead, the bytes of the cells among them."""
+        attributes, a list with one value for each column, `''` for one without."""
         told: list[tuple[str, list[str]]] = [
             ("name", [py_repr(column.name) for column in self._columns]),
             ("format", [py_repr(column._cells.format) for column in self._columns]),

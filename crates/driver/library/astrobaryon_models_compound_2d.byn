@@ -47,6 +47,11 @@ class CompoundModel2D[U: Fittable2DModel](Struct, Fittable2DModel):
         `Fittable2DModel`. The operators join it to other models."""
         self.tree = own_leaf_of_two(model)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text: the expression, the models and a table of the
+        parameters."""
+        return self.tree.text()
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, as `AstroPy` gives them: each leaf's, followed by `_` and
