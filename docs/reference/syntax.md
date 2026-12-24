@@ -133,7 +133,9 @@ def main():
 - **`[first, *rest]`** matches a list with room for the items around the `*`, which may also stand
   first or in the middle. `rest` is a new list, as in Python, so its items are copied, as those of a
   slice are: numbers and text are, and other items that own memory are a compile error
-  ([Lists](collection-types.md#lists)). `*_` matches the same and copies nothing.
+  ([Lists](collection-types.md#lists)). `*_` matches the same and copies nothing. The name cannot be
+  the matched variable's own, `match xs:` with `case [*xs, last]:`, since the pattern still reads
+  `xs`.
 - **An item's name** borrows the item for the case, as every capture that is not a number does
   ([Unions](structs.md#unions-of-structs)).
 - **Every length needs a case.** `case []:` and `case [first, *rest]:` cover all lists between them;
