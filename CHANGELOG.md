@@ -20,6 +20,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
   list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
   ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
+- Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
+  `names[mask] = other[mask]`, and `None` where the array may hold it. One element alone stays an
+  error ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3).
 - **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
   dicts and optionals of them, and a string literal in several parts, `"a" "b"`
   ([Text](docs/reference/types.md#strings), roadmap 1.7.45).

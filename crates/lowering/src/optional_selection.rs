@@ -16,7 +16,7 @@ use mir::{Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
-impl Builder<'_> {
+impl<'db> Builder<'db> {
     /// Whether the subscript `node` is a slice of an array with missing values, `bids[1:3]`.
     pub(crate) fn is_optional_slice(&self, node: NodeId) -> bool {
         self.tree
@@ -122,26 +122,13 @@ impl Builder<'_> {
             return;
         };
         let length = self.optional_array_length(&base, element, target);
-        let (function, by) = if self.tree.kind(index) == SyntaxKind::Slice {
-            let count = self.held(self.int_type(), length, target);
-            let Some(positions) = self.slice_positions(count, index, target) else {
-                return;
-            };
-            ("set_optional_at", Place::from(positions))
-        } else if self.optional_array_element(index).is_some() {
-            let Some(mask) = self.chosen_mask(length, index) else {
-                return;
-            };
-            ("set_optional_where", Place::from(mask))
+        let Some((by, masked)) = self.stored_by(index, length, target) else {
+            return;
+        };
+        let function = if masked {
+            "set_optional_where"
         } else {
-            let (by, by_type) = self.chooser(index);
-            if self.element(by_type) == self.boolean_type() {
-                let chosen = self.length(&by, by_type, 0, index);
-                self.same_length(0, length, chosen, index);
-                ("set_optional_where", by)
-            } else {
-                ("set_optional_at", by)
-            }
+            "set_optional_at"
         };
         let filler = Place::from(self.held(element, Operand::Constant(filler), target));
         let changed = vec![
@@ -150,5 +137,31 @@ impl Builder<'_> {
         ];
         let read = vec![by, Place::from(item), filler];
         self.frame_update(function, vec![element], (changed, read), target);
+    }
+    /// The array that says which of the `length` elements a store to the index `index` of
+    /// `target` writes, and whether it is a mask, checked to be as long, or positions. A slice
+    /// is turned into its positions, and a mask that may hold `None` into a plain mask that is
+    /// true where it is `True`. `None` after a report.
+    pub(crate) fn stored_by(
+        &mut self,
+        index: NodeId,
+        length: Operand<'db>,
+        target: NodeId,
+    ) -> Option<(Place, bool)> {
+        if self.tree.kind(index) == SyntaxKind::Slice {
+            let count = self.held(self.int_type(), length, target);
+            let positions = self.slice_positions(count, index, target)?;
+            return Some((Place::from(positions), false));
+        }
+        if self.optional_array_element(index).is_some() {
+            return Some((Place::from(self.chosen_mask(length, index)?), true));
+        }
+        let (by, by_type) = self.chooser(index);
+        let masked = self.element(by_type) == self.boolean_type();
+        if masked {
+            let chosen = self.length(&by, by_type, 0, index);
+            self.same_length(0, length, chosen, index);
+        }
+        Some((by, masked))
     }
 }

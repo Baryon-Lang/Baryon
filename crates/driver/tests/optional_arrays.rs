@@ -138,12 +138,12 @@ error: the chosen elements take one `f64 | None`, found `Array[f64, 1]`
    |                        ^^^^ not a single value
    = note: every chosen element is set to the same value, as in `a[a < 0.0] = 0.0`
 
-error: assigning an element of text is not built for an array with missing values yet
+error: an element of an array of `str` cannot be assigned
   --> main.byn:18:5
    |
 18 |     Array(["a", None])[0] = "b"
-   |     ^^^^^^^^^^^^^^^^^^^^^ an array that may hold `None`
-   = note: an array with missing values has `len`, `print`, `values[i]`, which gives a `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
+   |     ^^^^^^^^^^^^^^^^^^^^^ assigned here
+   = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == "old"] = "new"`, or build a new array from a list, `Array(words)`
 
 error: `@` is not built for an array with missing values yet
   --> main.byn:19:12
