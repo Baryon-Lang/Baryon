@@ -162,6 +162,11 @@ def run(path: str) -> Raises[None, OSError]:
     print(copied(path, other), open(other).read().split())
     with Gate("a"), open(path) as first, Gate("b") as gate, open(other) as second:
         print(gate.name, first.readline().strip(), second.read().split())
+    third = path + ".names"
+    with open(third, "w") as names, Gate("d"):
+        names.write(path + "\n")
+    with open(third) as names, open(names.readline().strip()) as first, Gate(first.readline()):
+        print(first.readline().strip(), names.read() == "")
     before = opened()
     for attempt in range(3):
         try:
@@ -186,13 +191,15 @@ def main() -> None:
 "##;
 
 /// Every file of one `with` is open in its block and closed on every way out of it, the last
-/// first, also when a later one cannot be opened.
+/// first, also when a later one cannot be opened. A later item may read an earlier one (roadmap
+/// 1.7.134).
 #[test]
 fn a_with_statement_opens_several_files() -> io::Result<()> {
     prints_in_both(
         "with_several_files",
         SEVERAL,
         "-2 ['ONE', 'TWO']\n2 ['ONE', 'TWO']\nin a\nin b\nb # x ['ONE', 'TWO']\nout b\nout a\n\
+         in d\nout d\nin # x\n\none True\nout # x\n\n\
          in c\nout c\nnot there\n# x ONE\nin c\nout c\nnot there\nin c\nout c\nnot there\n0\n",
     )
 }

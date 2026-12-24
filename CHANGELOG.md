@@ -1870,6 +1870,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `list`, `sorted`, `min`, `max`, `dict`, `Counter` and the `join` of a `str` take a generator,
   `", ".join(str(n) for n in ns)`
   ([Generators](docs/reference/built-in-functions.md#generators), roadmap 1.7.121.1 and 1.7.133).
+- **One `with` opens several files**, `with open(a) as old, open(b, "w") as new:`, as in Python,
+  and takes files and context managers together
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131). A later item
+  may use an earlier one, `with open(p) as a, open(a.readline().strip()) as b:` (roadmap 1.7.134).
 
 ### Fixed
 
