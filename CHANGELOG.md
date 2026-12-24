@@ -179,6 +179,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   backgrounds takes 0.50 s on one core instead of 1.97. A new benchmark measures a realistic field
   from raw counts to fitted stars and compares every value with Photutils
   ([survey field](bench/photutils/survey/README.md), roadmap 4.7.37).
+- `float("nan")`, `float("inf")` and `int("42")`,
+  [a literal that writes a number](docs/reference/types.md#indexing-slicing-and-methods), need no `try`
+  and can be `Final` constants (roadmap 1.7.121.6).
 - `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
   the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
   ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
