@@ -385,31 +385,32 @@ def stacked_bits(
     return result
 
 
-def _shown_row(cell: int, count: int) -> int:
+def _shown_row(cell: int, count: int, whole: bool) -> int:
     """The row that cell `cell` of a printed column of `count` rows shows: every row of 60
-    rows or fewer, or else the first 5 and the last 5, as `<std>/frames.byn` chooses them."""
-    if count <= 60 or cell < 5:
+    rows or fewer or when `whole`, or else the first 5 and the last 5, as `<std>/frames.byn`
+    chooses them."""
+    if whole or count <= 60 or cell < 5:
         return cell
     return count - 10 + cell
 
 
-def _shown_count(count: int) -> int:
-    """How many rows of a frame of `count` rows are printed: all of 60 or fewer, or else 10."""
-    if count <= 60:
+def _shown_count(count: int, whole: bool) -> int:
+    """How many rows of a frame of `count` rows are written: all of 60 or fewer or when `whole`,
+    or else 10."""
+    if whole or count <= 60:
         return count
     return 10
 
 
-def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1]) -> list[str]:
+def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1], whole: bool) -> list[str]:
     """The cells of a column of integers or of `bool` that may hold `None`: each value as
     `print` writes it after one space, and `<NA>` for a missing one, as pandas shows its
     nullable columns. The space comes before a minus sign too, so `-264` takes five places
-    where a plain column gives it four. Cost: one text for each row that is printed, at
-    most 60."""
+    where a plain column gives it four. Cost: one text for each row that is written."""
     count = len(values)
     cells: list[str] = []
-    for cell in range(_shown_count(count)):
-        row = _shown_row(cell, count)
+    for cell in range(_shown_count(count, whole)):
+        row = _shown_row(cell, count, whole)
         if _valid(bits, row):
             cells.append(f" {values[row]}")
         else:
@@ -417,12 +418,12 @@ def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1]) -> list[str
     return cells
 
 
-def gap_cells(cells: list[str], bits: Array[u8, 1], count: int) -> list[str]:
+def gap_cells(cells: list[str], bits: Array[u8, 1], count: int, whole: bool) -> list[str]:
     """The cells of a column of `str` that may hold `None`: `cells`, the cells of its values
     for the rows that are printed of `count`, with `<NA>` where the validity bitmap `bits`
-    says the row holds `None`. Cost: one copy of each cell, at most 60."""
+    says the row holds `None`. Cost: one copy of each cell."""
     return [
-        cells[cell].copy() if _valid(bits, _shown_row(cell, count)) else " <NA>"
+        cells[cell].copy() if _valid(bits, _shown_row(cell, count, whole)) else " <NA>"
         for cell in range(len(cells))
     ]
 
@@ -449,13 +450,13 @@ def _float_cell(value: f64) -> str:
     return text
 
 
-def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1]) -> list[str]:
+def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1], whole: bool) -> list[str]:
     """The cells of an `f64` column that may hold `None`: `<NA>` for a missing value, and a
-    real NaN as `NaN`. Cost: one text for each row that is printed, at most 60."""
+    real NaN as `NaN`. Cost: one text for each row that is written."""
     count = len(values)
     cells: list[str] = []
-    for cell in range(_shown_count(count)):
-        row = _shown_row(cell, count)
+    for cell in range(_shown_count(count, whole)):
+        row = _shown_row(cell, count, whole)
         if _valid(bits, row):
             cells.append(_float_cell(values[row]))
         else:
@@ -463,13 +464,13 @@ def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1]) -> list[str]
     return cells
 
 
-def optional_single_cells(values: Array[f32, 1], bits: Array[u8, 1]) -> list[str]:
+def optional_single_cells(values: Array[f32, 1], bits: Array[u8, 1], whole: bool) -> list[str]:
     """The cells of an `f32` column that may hold `None`, formatted as the same values in
-    `f64`. Cost: one text for each row that is printed, at most 60."""
+    `f64`. Cost: one text for each row that is written."""
     count = len(values)
     cells: list[str] = []
-    for cell in range(_shown_count(count)):
-        row = _shown_row(cell, count)
+    for cell in range(_shown_count(count, whole)):
+        row = _shown_row(cell, count, whole)
         if _valid(bits, row):
             cells.append(_float_cell(f64(values[row])))
         else:

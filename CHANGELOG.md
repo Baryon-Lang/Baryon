@@ -51,6 +51,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
   descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
   read the file, to paste into a program (roadmap 4.2.6.8).
+- **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by position,
+  numbers rounded, two frames compared, and the text of a whole frame. The new page
+  [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
+  tables section by section (roadmap 4.2.6.21).
 - **`concat` of frames with other columns**: `join="outer"` keeps every column, with `None` where a
   frame lacks one, `join="inner"` keeps the columns all have, and `axis=1` puts frames side by side.
   A left, right or outer join of a frame with units works, and leaves NaN

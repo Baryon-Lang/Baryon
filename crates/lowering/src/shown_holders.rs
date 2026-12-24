@@ -96,7 +96,7 @@ impl<'db> Builder<'db> {
             &TypeKind::Optional(inner) => self.optional_text(place, inner, node),
             TypeKind::DataFrame { columns, .. } => {
                 let storage = erase(self.db, ty);
-                let (table, made) = self.table_text(columns, storage, place, node)?;
+                let (table, made) = self.table_text(columns, storage, (place, false), node)?;
                 for local in made.into_iter().rev() {
                     self.push(StatementKind::Drop(Place::from(local)), node);
                 }
