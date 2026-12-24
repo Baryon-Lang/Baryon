@@ -421,8 +421,8 @@ def cumsum[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     """`a.cumsum()`: the running sums of a rank-1 array, element `i` being the sum of the
     elements up to and including `a[i]`, added one after another from the left, as NumPy adds
     them, so the last element can differ in its last bits from `a.sum()`, which adds in pairs.
-    The compiler converts integers narrower than 64 bits to `int` or `u64` before the call, as
-    NumPy does (decision 0122); a sum that does not fit those overflows (decision 0030)."""
+    Integers narrower than 64 bits go to `cumsum_wide`; a sum that does not fit overflows
+    (decision 0030)."""
     result = Array.zeros(len(a), T)
     for i in range(len(a)):
         if i == 0:
@@ -432,17 +432,38 @@ def cumsum[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     return result
 
 
+def cumsum_wide[T: Number, W: Number](a: Array[T, 1], zero: W) -> Array[W, 1]:
+    """`a.cumsum()` of integers narrower than 64 bits, added as numbers of the type of `zero`, `int`
+    or `u64`, as NumPy adds them (decision 0122). Cost: one pass and one new array."""
+    result: Array[W, 1] = Array.zeros(len(a), W)
+    total = zero
+    for i in range(len(a)):
+        total += W(a[i])
+        result[i] = total
+    return result
+
+
 def cumprod[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     """`a.cumprod()`: the running products of a rank-1 array, multiplied one after another
-    from the left, as NumPy multiplies them. The compiler converts integers narrower than 64
-    bits to `int` or `u64` before the call, as NumPy does (decision 0122); a product that does
-    not fit those overflows as any arithmetic does (decision 0030)."""
+    from the left, as NumPy multiplies them. Integers narrower than 64 bits go to
+    `cumprod_wide`; a product that does not fit overflows as any arithmetic does (decision 0030)."""
     result = Array.zeros(len(a), T)
     for i in range(len(a)):
         if i == 0:
             result[i] = a[i]
         else:
             result[i] = result[i - 1] * a[i]
+    return result
+
+
+def cumprod_wide[T: Number, W: Number](a: Array[T, 1], zero: W) -> Array[W, 1]:
+    """`a.cumprod()` of integers narrower than 64 bits, multiplied as numbers of the type of `zero`,
+    as `cumsum_wide` adds them."""
+    result: Array[W, 1] = Array.zeros(len(a), W)
+    total = zero + W(1)
+    for i in range(len(a)):
+        total *= W(a[i])
+        result[i] = total
     return result
 
 
