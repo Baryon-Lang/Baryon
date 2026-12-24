@@ -150,7 +150,7 @@ so a program never meets a mask it did not expect. A quantity that is missing is
 | AstroPy | Baryon |
 | --- | --- |
 | `Table(..., masked=True)`, `MaskedColumn(a, mask=...)` | `Array([1, None, 3])` for a column of its own type |
-| `t["a"].mask` | `t.a.isna()`, or `isnan(t.d.value)` with `from math import isnan` for a quantity |
+| `t["a"].mask` | `t.a.isna()`, for a quantity too |
 | `t["a"].mask[0] = True` | `t.a[0] = None` |
 | `t["a"].filled(99)`, `t.filled(99)` | `t.a.fillna(99)`, `t.fillna({"a": 99})` |
 | Dropping the rows with a masked value | `t.dropna()` |

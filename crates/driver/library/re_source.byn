@@ -1,5 +1,8 @@
 """Internal file of `re` (roadmap 3.26): the text of a pattern as the parser reads it, and the error
 for a pattern that breaks the rules. A program cannot import this file.
+
+It is derived from Python 3.13's `re/_parser.py`, copyright (c) 1998-2001 by Secret Labs AB, under
+CNRI's license for Python 1.6.1: `THIRD-PARTY-NOTICES.md` holds both and says what changed.
 """
 
 

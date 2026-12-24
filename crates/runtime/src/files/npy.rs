@@ -91,11 +91,27 @@ pub(crate) fn header(descr: &str, shape: &[usize]) -> Vec<u8> {
 /// Fails as the operating system does, and with `INVALID_DATA` when the file does not start
 /// with a `.npy` header of version 1.0, 2.0 or 3.0 that this module can read.
 pub(crate) fn read_header(path: &str) -> Result<Header, OsFailure> {
+    let file = fs::File::open(path).map_err(|error| OsFailure::from_io(&error, path))?;
+    header_in(file, path)
+}
+
+/// [`read_header`] of the file that `file` reads from its start: the file at `path` itself, or a
+/// member of the archive at `path`, already in memory.
+///
+/// # Errors
+///
+/// Fails as [`read_header`] does.
+pub(crate) fn header_in(mut file: impl Read, path: &str) -> Result<Header, OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    let mut file = fs::File::open(path).map_err(failed)?;
     let mut start = [0_u8; 8];
     read_fully(&mut file, &mut start).map_err(failed)?;
+    if start.starts_with(b"PK") {
+        return Err(invalid(
+            "the file is a .npz archive, whose arrays are read by name: Array.load(path)[\"x\"]"
+                .to_owned(),
+        ));
+    }
     if start[..6] != MAGIC[..] {
         return Err(invalid("the file is not a .npy file".to_owned()));
     }

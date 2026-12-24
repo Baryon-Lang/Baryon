@@ -68,7 +68,7 @@ error: `a` was moved
    |
 17 |     b = a
    |         - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `b = a.copy()`
 
 error: `b` was moved
   --> main.byn:20:15
@@ -79,14 +79,14 @@ error: `b` was moved
    |
 19 |     print(consume(b))
    |                   - `b` moved here
-   = note: to keep both, move a copy: `b.copy()`
+   = note: a value has one owner, so once it is moved `b` no longer holds it; to keep both, move a copy: `print(consume(b.copy()))`
 
-error: a value cannot be moved out of an element
+error: `names[0]` belongs to `names`, so it cannot be moved out
   --> main.byn:22:13
    |
 22 |     first = names[0]
    |             ^^^^^^^^ moved out of an element
-   = note: move a copy instead: `names[0].copy()`
+   = note: move a copy instead: `first = names[0].copy()`
 
 error: `p` was moved
   --> main.byn:25:18
@@ -97,7 +97,7 @@ error: `p` was moved
    |
 24 |     q = p
    |         - `p` moved here
-   = note: to keep both, move a copy: `p.copy()`
+   = note: a value has one owner, so once it is moved `p` no longer holds it; to keep both, move a copy: `q = p.copy()`
 
 checked 1 file(s): 5 error(s)
 ```
@@ -157,14 +157,14 @@ error: `values` is a read-only parameter, so it cannot be changed
   |
 9 |     values[0] = 0.0
   |     ^^^^^^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = values.copy()`
+  = note: to change the caller's value, declare `values: InOut[list[f64]]`; to change a copy, start with `work = values.copy()`
 
 error: `values` is borrowed from the caller, so it cannot be moved
   --> main.byn:13:12
    |
 13 |     return values
    |            ^^^^^^ moved here
-   = note: move a copy instead: `values.copy()`, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return values.copy()`, or take it over with `values: Owned[list[f64]]`
 
 checked 1 file(s): 3 error(s)
 ```
@@ -226,7 +226,7 @@ error: a slice of an array cannot be kept
    |
 14 |     left = a[0:2]
    |            ^^^^^^ a view of the array's memory
-   = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `a[0:2].copy()`
+   = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `left = a[0:2].copy()`
 
 error: `xs` is changed by a call in this statement and is also used in it
   --> main.byn:16:15
@@ -248,7 +248,7 @@ error: `xs` cannot be changed while a loop goes over it
    |
 17 |     for x in xs:
    |              -- the loop goes over `xs` here
-   = note: loop over the indices instead: `for i in range(len(xs)):`
+   = note: loop over a copy instead: `for x in xs.copy():`
 
 error: `f` is held by a `with` block, so it cannot be moved
   --> main.byn:21:9
@@ -269,7 +269,7 @@ checked 1 file(s): 5 error(s)
 | `add_into(a, a)` | `add_into(a, a.copy())`, so the call reads one array and changes another |
 | `len(xs) + grow(xs)` | Two statements: `n = grow(xs)`, then `len(xs) + n`, in the order meant |
 | `left = a[0:2]` | Pass the slice straight to a call, `total(a[0:2])`, or keep a copy: `a[0:2].copy()` |
-| Appending to a list inside a loop over it | Loop over the indices, `for i in range(len(xs)):`, or build a new list |
+| Appending to a list inside a loop over it | Loop over a copy, `for x in xs.copy():`, or build a new list |
 | `f.close()` inside `with open(...) as f:` | Nothing: the block closes the file where it ends |
 
 ## 4. Loop variables
@@ -356,14 +356,14 @@ error: `args` is borrowed from the caller, so it cannot be moved
    |
 15 |     return (args, args)
    |             ^^^^ moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take it over with `args: Owned[tuple[*Ts]]`
 
 error: `args` is borrowed from the caller, so it cannot be moved
   --> main.byn:15:19
    |
 15 |     return (args, args)
    |                   ^^^^ moved here
-   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+   = note: a call only lends its values, so the function cannot store or return one; a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take it over with `args: Owned[tuple[*Ts]]`
 
 error: `f` has type `Callable[[list[i64]], i64]`, found `Callable[[InOut[list[i64]]], i64]`
   --> main.byn:19:17

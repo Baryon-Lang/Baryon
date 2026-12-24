@@ -1,0 +1,331 @@
+"""`permutation_test` and `monte_carlo_test` of the `stats` module, which draw samples in place of a
+formula (roadmap 3.23.3). An internal file: a program imports from `stats`.
+
+They follow SciPy 1.18's Python (`scipy/stats/_resampling.py`, BSD licence) and draw the same random
+numbers in the same order, so a seed gives SciPy's samples.
+"""
+
+from math import isnan, nan
+from random import Generator, default_rng
+
+
+class ResamplingResult(Struct):
+    """What `permutation_test` and `monte_carlo_test` give."""
+
+    statistic: f64
+    """The statistic of the data."""
+    pvalue: f64
+    """The probability of one at least as extreme under the null hypothesis."""
+    null_distribution: Array[f64, 1]
+    """The statistic of each sample made under it."""
+
+
+def taken(sample: Array[f64, 1], order: Array[int, 1]) -> Array[f64, 1]:
+    """The values of `sample` at the places in `order`."""
+    found = Array.zeros(len(order))
+    for i in range(len(order)):
+        found[i] = sample[order[i]]
+    return found
+
+
+def known(alternative: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` for another alternative than the three."""
+    if alternative not in ["two-sided", "less", "greater"]:
+        raise ValueError("`alternative` must be in {'two-sided', 'greater', 'less'}")
+
+
+def _compared(
+    seen: f64, drawn: Owned[Array[f64, 1]], alternative: str, extra: int
+) -> ResamplingResult:
+    """The probability of a statistic as extreme as `seen` among those drawn, with `extra` more of
+    them counted as extreme."""
+    slack = abs(seen) * 2.220446049250313e-14
+    below = extra
+    above = extra
+    for value in drawn:
+        below += 1 if value <= seen + slack else 0
+        above += 1 if value >= seen - slack else 0
+    total = 1.0 * (len(drawn) + extra)
+    chance = 2.0 * min(below / total, above / total)
+    if alternative == "less":
+        chance = below / total
+    elif alternative == "greater":
+        chance = above / total
+    return ResamplingResult(seen, nan if isnan(seen) else min(chance, 1.0), drawn)
+
+
+def _choices(n: int, k: int, limit: int) -> int:
+    """The number of ways to choose `k` of `n`, or -1 where that is above `limit`."""
+    count = 1
+    for i in range(min(k, n - k)):
+        count = count * (n - i) // (i + 1)
+        if count > limit:
+            return -1
+    return count
+
+
+def _next_choice(chosen: InOut[Array[int, 1]], n: int):
+    """The next choice of places out of `n`, in the order of a dictionary."""
+    k = len(chosen)
+    i = k - 1
+    while i >= 0 and chosen[i] == n - k + i:
+        i -= 1
+    if i < 0:
+        return
+    chosen[i] += 1
+    for j in range(i + 1, k):
+        chosen[j] = chosen[j - 1] + 1
+
+
+def _next_order(order: InOut[Array[int, 1]]) -> bool:
+    """The next order of the numbers in `order`, as a dictionary has them, or the first again and
+    False."""
+    n = len(order)
+    i = n - 2
+    while i >= 0 and order[i] >= order[i + 1]:
+        i -= 1
+    if i >= 0:
+        j = n - 1
+        while order[j] <= order[i]:
+            j -= 1
+        order[i], order[j] = order[j], order[i]
+    low = i + 1
+    high = n - 1
+    while low < high:
+        order[low], order[high] = order[high], order[low]
+        low += 1
+        high -= 1
+    return i >= 0
+
+
+def _all_choices(
+    x: Array[f64, 1], y: Array[f64, 1], statistic: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+    count: int,
+) -> Array[f64, 1]:
+    """The statistic of every way to share the values among two samples."""
+    n = len(x) + len(y)
+    chosen = Array.arange(len(x))
+    drawn = Array.zeros(count)
+    for k in range(count):
+        first = Array.zeros(len(x))
+        second = Array.zeros(len(y))
+        i = 0
+        for place in range(n):
+            value = x[place] if place < len(x) else y[place - len(x)]
+            if i < len(x) and chosen[i] == place:
+                first[i] = value
+                i += 1
+            else:
+                second[place - i] = value
+        drawn[k] = statistic(first, second)
+        _next_choice(chosen, n)
+    return drawn
+
+
+def _few_orders(n: int, limit: int) -> int:
+    """The number of orders of two samples of `n` values each, or -1 where that is above
+    `limit`."""
+    count = 1
+    for i in range(n):
+        count *= (i + 1) * (i + 1)
+        if count > limit:
+            return -1
+    return count
+
+
+def permutation_test(
+    data: tuple[Array[f64, 1], Array[f64, 1]],
+    statistic: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+    *,
+    permutation_type: str = "independent",
+    n_resamples: int = 9999,
+    alternative: str = "two-sided",
+    rng: int | None = None,
+) -> Raises[ResamplingResult, ValueError]:
+    """Whether two samples differ by more than chance, for any `statistic(x, y)` that measures it,
+    as `scipy.stats.permutation_test`. If they do not differ, the values could be shared out among
+    them anyhow, so it does that and counts how often the statistic is as extreme. It tries every
+    way where there are at most `n_resamples`, and otherwise draws that many.
+
+    `permutation_type` says what may be exchanged: `"independent"` samples swap any value;
+    `"samples"` swaps the two values of a pair, for data in pairs; `"pairings"` leaves the values in
+    their samples and pairs them anew, for a measure of how two things go together.
+
+    Give a seed as `rng` for the same draws each time.
+
+    # Errors
+
+    Raises `ValueError` for a sample of fewer than two values, pairs of unequal samples, and options
+    it does not know.
+
+    # Examples
+
+    ```python
+    from stats import permutation_test
+
+
+    def gap(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+        return x.mean() - y.mean()
+
+
+    def main() -> Raises[None, ValueError]:
+        x = Array([4.1, 5.2, 6.3, 5.8])
+        y = Array([1.1, 2.0, 1.7])
+        found = permutation_test((x, y), gap, alternative="greater")
+        assert abs(found.pvalue - 1.0 / 35.0) < 1e-15  # the most extreme of 35 ways
+    ```
+    """
+    known(alternative)
+    x = data[0].copy()
+    y = data[1].copy()
+    if len(x) < 2 or len(y) < 2:
+        raise ValueError("each sample in `data` must contain two or more observations.")
+    if n_resamples <= 0:
+        raise ValueError("`n_resamples` must be a positive integer.")
+    seen = statistic(x, y)
+    generator = default_rng() if rng is None else default_rng(rng)
+    if permutation_type == "independent":
+        count = _choices(len(x) + len(y), len(x), n_resamples)
+        if count > 0:
+            return _compared(seen, _all_choices(x, y, statistic, count), alternative, 0)
+        both = Array.concatenate([x.copy(), y.copy()])
+        drawn = Array.zeros(n_resamples)
+        for k in range(n_resamples):
+            mixed = taken(both, generator.permutation(len(both)))
+            drawn[k] = statistic(mixed[: len(x)].copy(), mixed[len(x) :].copy())
+        return _compared(seen, drawn, alternative, 1)
+    if len(x) != len(y):
+        raise ValueError("samples that are paired must have the same length")
+    if permutation_type == "samples":
+        every = _few_swaps(len(x), n_resamples)
+        drawn = Array.zeros(2 ** len(x) if every else n_resamples)
+        for k in range(len(drawn)):
+            swaps = _swaps(k, len(x), every, generator)
+            first = x.copy()
+            second = y.copy()
+            for i in range(len(x)):
+                if swaps[i] == 1:
+                    first[i], second[i] = y[i], x[i]
+            drawn[k] = statistic(first, second)
+        return _compared(seen, drawn, alternative, 0 if every else 1)
+    if permutation_type != "pairings":
+        raise ValueError(
+            "`permutation_type` must be in {'samples', 'pairings', 'independent'}."
+        )
+    count = _few_orders(len(x), n_resamples)
+    drawn = Array.zeros(n_resamples if count < 0 else count)
+    if count < 0:
+        for k in range(n_resamples):
+            one = Array.arange(len(x))
+            generator.shuffle(one)
+            other = Array.arange(len(y))
+            generator.shuffle(other)
+            drawn[k] = statistic(taken(x, one), taken(y, other))
+        return _compared(seen, drawn, alternative, 1)
+    one = Array.arange(len(x))
+    other = Array.arange(len(y))
+    for k in range(count):
+        drawn[k] = statistic(taken(x, one), taken(y, other))
+        if not _next_order(other):
+            _next_order(one)
+    return _compared(seen, drawn, alternative, 0)
+
+
+def _few_swaps(n: int, limit: int) -> bool:
+    """Whether there are at most `limit` ways to swap or not in each of `n` places."""
+    return n < 62 and 2**n <= limit
+
+
+def _swaps(count: int, n: int, every: bool, generator: InOut[Generator]) -> Array[int, 1]:
+    """1 for each place to swap: way number `count` of all, or a way drawn at random."""
+    found = Array.fill(n, 0)
+    order = Array.arange(2)
+    for i in range(n):
+        if every:
+            found[i] = count // 2 ** (n - 1 - i) % 2
+            continue
+        order[0] = 0
+        order[1] = 1
+        generator.shuffle(order)
+        found[i] = order[0]
+    return found
+
+
+def permutation_test(
+    data: tuple[Array[f64, 1]],
+    statistic: Callable[[Array[f64, 1]], f64],
+    *,
+    permutation_type: str = "samples",
+    n_resamples: int = 9999,
+    alternative: str = "two-sided",
+    rng: int | None = None,
+) -> Raises[ResamplingResult, ValueError]:
+    """`permutation_test` for one sample that would lie evenly about 0 by chance, such as
+    differences of pairs: it changes the signs of the values. `permutation_type` can only be
+    `"samples"`."""
+    known(alternative)
+    if permutation_type != "samples":
+        raise ValueError("one sample needs `permutation_type='samples'`")
+    x = data[0].copy()
+    n = len(x)
+    if n < 2:
+        raise ValueError("each sample in `data` must contain two or more observations.")
+    if n_resamples <= 0:
+        raise ValueError("`n_resamples` must be a positive integer.")
+    generator = default_rng() if rng is None else default_rng(rng)
+    every = _few_swaps(n, n_resamples)
+    drawn = Array.zeros(2**n if every else n_resamples)
+    for k in range(len(drawn)):
+        swaps = _swaps(k, n, every, generator)
+        signed = x.copy()
+        for i in range(n):
+            if swaps[i] == 1:
+                signed[i] = -x[i]
+        drawn[k] = statistic(signed)
+    return _compared(statistic(x), drawn, alternative, 0 if every else 1)
+
+
+def monte_carlo_test(
+    data: Array[f64, 1],
+    rvs: Callable[[InOut[Generator], int], Array[f64, 1]],
+    statistic: Callable[[Array[f64, 1]], f64],
+    *,
+    n_resamples: int = 9999,
+    alternative: str = "two-sided",
+    rng: int | None = None,
+) -> Raises[ResamplingResult, ValueError]:
+    """Whether `data` could come from a distribution, as `scipy.stats.monte_carlo_test`, for any
+    `statistic(sample)`. `rvs(rng, size)` draws a sample under the null hypothesis; the test draws
+    `n_resamples` of the size of `data` and counts those whose statistic is as extreme.
+
+    Give a seed as `rng` for the same draws each time.
+
+    # Errors
+
+    Raises `ValueError` for options it does not know.
+
+    # Examples
+
+    ```python
+    from random import Generator
+    from stats import monte_carlo_test, skew
+
+
+    def normal(rng: InOut[Generator], size: int) -> Array[f64, 1]:
+        return rng.standard_normal(size)
+
+
+    def main() -> Raises[None, ValueError]:
+        x = Array([0.1, 0.2, 0.1, 0.4, 0.2, 9.0, 0.3, 0.1])
+        found = monte_carlo_test(x, normal, skew, alternative="greater", rng=1)
+        assert found.pvalue < 0.01
+    ```
+    """
+    known(alternative)
+    if n_resamples <= 0:
+        raise ValueError("`n_resamples` must be a positive integer.")
+    generator = default_rng() if rng is None else default_rng(rng)
+    drawn = Array.zeros(n_resamples)
+    for k in range(n_resamples):
+        drawn[k] = statistic(rvs(generator, len(data)))
+    return _compared(statistic(data), drawn, alternative, 1)

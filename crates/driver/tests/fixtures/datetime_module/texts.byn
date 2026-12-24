@@ -1,0 +1,90 @@
+from datetime import date, datetime, time, timedelta, timezone
+
+
+def step(seed: int) -> int:
+    return (seed * 48271 + 11) % 2147483647
+
+
+def show(kind: str, text: str, form: str):
+    try:
+        if kind == "p":
+            print(f"{datetime.strptime(text, form)!r}")
+        elif kind == "i":
+            print(f"{datetime.fromisoformat(text)!r}")
+        elif kind == "t":
+            print(f"{time.fromisoformat(text)!r}")
+        else:
+            print(f"{date.fromisoformat(text)!r}")
+    except ValueError as error:
+        print("no", kind)
+
+
+def main() -> Raises[None, ValueError]:
+    s = 12345
+    forms = [
+        "%Y-%m-%d %H:%M:%S", "%Y%m%d", "%d/%m/%y", "%m%d%Y", "%d %B %Y", "%b %d, %Y %I:%M %p",
+        "%A %d. %b %Y", "%Y-%j", "%Y %U %w", "%Y %W %a", "%G-W%V-%u", "%c", "%x %X",
+        "%Y-%m-%dT%H:%M:%S.%f%z", "%H%M%S%f", "%y%m%d%H%M", "%I%p", "%Y-%m-%d%%", "%d%m%Y", "%j%Y",
+        "%e %h %Y", "%s %-d %_m %P %C %g %D %T %R %r %n%t%k%l%Q"
+    ]
+    pieces = [
+        "%Y", "%m", "%d", "%H", "%M", "%S", "%f", "%y", "%j", "%B", "%b", "%A", "%a", "%p", "%I",
+        "%z", "-", "/", " ", ":", ".", "%U", "%W", "%w", "%u", "%G", "%V"
+    ]
+    zones = [
+        timezone.utc, timezone(timedelta(hours=5, minutes=30)), timezone(timedelta(hours=-8)),
+        timezone(timedelta(seconds=-4521)), timezone(timedelta(microseconds=3600000001))
+    ]
+    for i in range(40):
+        s = step(s)
+        day = 1 + s % 3652059
+        if i % 3 == 0:
+            day = 719163 + s % 40000
+        d = date.fromordinal(day)
+        s = step(s)
+        t = datetime.fromordinal(day) + timedelta(
+            seconds=s % 86400, microseconds=[0, s % 1000000, s % 1000 * 1000][i % 3]
+        )
+        if i % 4 > 0:
+            t = t.replace(tzinfo=zones[s % 5])
+        s = step(s)
+        print(
+            d, d.weekday(), d.isoweekday(), d.isocalendar()[0], d.isocalendar()[1],
+            d.isocalendar()[2], f"{t} {t!r}", t.isoformat(), t.ctime(), t.toordinal()
+        )
+        form = forms[s % len(forms)].copy()
+        if d.year < 1000:
+            print(t.strftime("%Y %G %F %C %Z %z %:z"))
+            continue
+        text = t.strftime(form.replace("%s ", ""))
+        print(text)
+        if form[:2] != "%s":
+            show("p", text, form)
+        # a format made of random pieces, read back
+        mixed = ""
+        for k in range(4):
+            s = step(s)
+            part = pieces[s % len(pieces)].copy()
+            if part[0] == "%" and part in mixed:
+                continue
+            mixed = mixed + part
+        text = t.strftime(mixed)
+        print(mixed, "|", text)
+        show("p", text, mixed)
+        show("p", text + "7", mixed)
+        show("i", t.isoformat(), "")
+        if t.tzinfo is None:
+            show("t", t.isoformat()[11:].copy(), "")
+        else:
+            show("i", str(t).replace("-", "").replace(":", ""), "")
+        y, w, k = d.isocalendar()
+        show("d", f"{y}-W{w:02d}-{k}", "")
+        show("i", f"{y}W{w:02d}{k}T{i % 24:02d}", "")
+        # one character changed
+        broken = t.isoformat()
+        at = s % len(broken)
+        broken = broken[:at] + "0123456789-:.TWZ+ ,"[i % 19] + broken[at + 1:]
+        show("i", broken, "")
+        show("i", broken[: len(broken) - i % 5].copy(), "")
+        show("d", broken[:10].copy(), "")
+        show("d", broken[:8].replace("-", ""), "")

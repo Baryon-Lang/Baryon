@@ -5,8 +5,9 @@
 //! shows the conversion with the program's own names in it.
 
 use super::Body;
+use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -42,18 +43,30 @@ impl<'db> Body<'db> {
                 }
             });
         }
+        if let Some((number, unit)) = self.quantity_parts(found)
+            && self.quantity_parts(wanted).is_none()
+            && number == wanted
+        {
+            let value = match self.tree.kind(node) {
+                SyntaxKind::BinaryOperation => format!("({value})"),
+                _ => value,
+            };
+            return Some(format!(
+                "`{value}.value` is the number alone, in `{unit}`; `.to_value(...)` gives it in a \
+                 unit you name"
+            ));
+        }
         match (wanted.kind(self.db), found.kind(self.db)) {
             (TypeKind::Array { element, rank: 1 }, TypeKind::List(item)) => {
-                if element == item {
-                    Some(format!("an array is made from a list: `Array({value})`"))
-                } else if self.is_arithmetic_number(*element) && self.is_arithmetic_number(*item) {
-                    Some(format!(
-                        "an array is made from a list: `Array({value}).astype({})`",
-                        self.show(*element)
-                    ))
-                } else {
-                    None
-                }
+                self.list_note(&value, *element, *item)
+            }
+            (TypeKind::Tuple(items), TypeKind::List(item))
+                if self.tree.kind(node) == SyntaxKind::List
+                    && items.len() == self.tree.children(node).count()
+                    && items.iter().all(|wanted| wanted == item) =>
+            {
+                let inside = value.trim_start_matches('[').trim_end_matches(']');
+                Some(format!("write a tuple: `({inside})`"))
             }
             (TypeKind::Array { element, rank: 1 }, TypeKind::OptionalArray(item))
                 if element == item =>
@@ -69,8 +82,82 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            // `n: int = 3.0`: Python keeps the float under an `int` annotation without a word.
+            (
+                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+                TypeKind::Primitive(Primitive::Float(_)),
+            ) => Some(format!(
+                "say how it becomes whole: `int({value})` drops the fraction, `round({value})` rounds"
+            )),
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: item,
+                    rank: given,
+                },
+            ) if rank == given
+                && self.is_arithmetic_number(*item)
+                && matches!(
+                    element.kind(self.db),
+                    TypeKind::Primitive(Primitive::Float(_))
+                ) =>
+            {
+                let value = match self.tree.kind(node) {
+                    // A call that makes the array is better told the type to make.
+                    SyntaxKind::Call => return None,
+                    SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => value,
+                    _ => format!("({value})"),
+                };
+                Some(format!(
+                    "convert it: `{value}.astype({})`",
+                    self.show(*element)
+                ))
+            }
             _ => None,
         }
+    }
+
+    /// How the list written `value`, whose items are `item`s, becomes an array of `element`s.
+    fn list_note(&self, value: &str, element: Type<'db>, item: Type<'db>) -> Option<String> {
+        let any = matches!(element.kind(self.db), TypeKind::Parameter { .. });
+        let numbers = self.is_arithmetic_number(item);
+        if element == item || any && numbers {
+            Some(format!("an array is made from a list: `Array({value})`"))
+        } else if self.is_arithmetic_number(element) && numbers {
+            Some(format!(
+                "an array is made from a list: `Array({value}).astype({})`",
+                self.show(element)
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// What to do about an array of type `found` given to a function of the program's own, in
+    /// `file`, that takes one number, `expected`: `NumPy`'s functions take either, and a function
+    /// here takes the type its parameter is declared with.
+    pub(super) fn one_number_note(
+        &self,
+        file: Option<File>,
+        expected: Type<'db>,
+        found: Type<'db>,
+    ) -> Option<String> {
+        let library = |file: File| database::library_module(file.source(self.db).name()).is_some();
+        let number = matches!(
+            expected.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_) | Primitive::Integer(_))
+        );
+        let TypeKind::Array { element, .. } = found.kind(self.db) else {
+            return None;
+        };
+        (number && self.is_arithmetic_number(*element) && file.is_some_and(|file| !library(file)))
+            .then(|| {
+                format!(
+                    "the parameter takes one number: declare it `{}` to compute on the whole \
+                     array, or call the function once for each element",
+                    self.show(found)
+                )
+            })
     }
 
     /// How the values of `node`, an array with missing values whose elements are `element`s,
@@ -110,7 +197,10 @@ impl<'db> Body<'db> {
             && (text(left) && self.is_arithmetic_number(right)
                 || self.is_arithmetic_number(left) && text(right))
         {
-            return Some("write the number inside an f-string: `f\"n = {n}\"`");
+            return Some(
+                "write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a \
+                 number into one: `int(text)`",
+            );
         }
         let arithmetic = matches!(
             operator,
@@ -131,7 +221,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a number, which `bool` is not.
-    fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
         matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if *primitive != Primitive::Bool)
     }
 
@@ -145,8 +235,29 @@ impl<'db> Body<'db> {
         text.to_owned()
     }
 
-    /// How to index an array of `rank` dimensions that `node` indexes with too few or too many
-    /// of `indices`, `new_axes` of them `None`: `a[0]` on a grid is its first row, `a[0, :]`.
+    /// The program's text for `node` as the value before a `.` or a `[`, in parentheses where the
+    /// text alone would read as another calculation: `(a + b)` of `(a + b)[0]`.
+    pub(super) fn quoted_value(&self, node: NodeId) -> String {
+        let text = self.quoted(node);
+        let binds = matches!(
+            self.tree.kind(node),
+            SyntaxKind::BinaryOperation
+                | SyntaxKind::UnaryOperation
+                | SyntaxKind::BooleanOperation
+                | SyntaxKind::Compare
+                | SyntaxKind::Conditional
+                | SyntaxKind::NamedExpression
+                | SyntaxKind::Await
+        );
+        if binds && text != "value" {
+            return format!("({text})");
+        }
+        text
+    }
+
+    /// How to index an array of `rank` dimensions that `node` indexes with too many of `indices`,
+    /// `new_axes` of them `None`, or with too few beside a `...`, or a `DeviceArray` indexed
+    /// with too few, whose rows are views only when written `d[0:2, :]` (roadmap 1.14.39).
     pub(super) fn missing_slices(
         &self,
         node: NodeId,
@@ -160,14 +271,24 @@ impl<'db> Body<'db> {
                 .to_owned();
         }
         let array = self.tree.child(node, Role::Value);
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
+        let mut written: Vec<String> = indices.iter().map(|&index| self.quoted(index)).collect();
+        // Two `...` say nothing about where the missing dimensions go; NumPy refuses them too.
+        let dots = written.iter().filter(|index| *index == "...").count();
         match array {
-            Some(array) if indices.len() < rank => {
-                let mut written: Vec<String> =
-                    indices.iter().map(|&index| self.quoted(index)).collect();
+            Some(_) if indices.len() < rank && dots == 0 && !sliced => format!(
+                "a loop on a GPU reads and writes one element at a time: write all {rank} indices"
+            ),
+            Some(array) if indices.len() < rank && dots < 2 => {
+                // NumPy's `c[1, ...]` stands for as many `:` as the array has dimensions left.
+                if let Some(at) = written.iter().position(|index| index == "...") {
+                    let filled = vec![":".to_owned(); rank + 1 - written.len()];
+                    written.splice(at..=at, filled);
+                }
                 written.resize(rank, ":".to_owned());
                 format!(
                     "take a row or column with a slice: `{}[{}]`",
-                    self.quoted(array),
+                    self.quoted_value(array),
                     written.join(", ")
                 )
             }

@@ -11,7 +11,6 @@ from math import nan
 from fits_diff_text import indented, shown_pair
 from fits_diff_values import Found, Limits, Values, compare, floats_of, how_many, largest
 from fits_diff_values import number, place_in, shown, wholes_of
-from fits_info import numbered_keywords, table_keywords
 from fits_open import HDU
 from fits_tiles import tiles
 from fits_tiles_header import damaged, plain, text, value, whole
@@ -61,7 +60,10 @@ def _image(hdu: HDU) -> Raises[_Image, OSError]:
         cards.append(card.copy())
     first = "Z" if packed else ""
     axes: list[int] = []
-    for axis in range(1, whole(cards, first + "NAXIS", 0, path) + 1):
+    rank = whole(cards, first + "NAXIS", 0, path)
+    if rank < 0 or rank > 999:  # the most the standard allows
+        raise damaged(path, f"the FITS header has {first}NAXIS = {rank}")
+    for axis in range(1, rank + 1):
         axes.append(whole(cards, f"{first}NAXIS{axis}", 0, path))
     blank: int | None = None
     if value(cards, "BLANK") != "":
@@ -73,17 +75,21 @@ def _image(hdu: HDU) -> Raises[_Image, OSError]:
     bitpix = whole(cards, first + "BITPIX", 0, path)
     if bitpix not in [8, 16, 32, 64, -32, -64]:
         raise damaged(path, f"the FITS header has BITPIX = {bitpix}")
-    if len(raw) < _count(axes) * abs(bitpix) // 8:
+    size = _count(axes) * abs(bitpix) // 8
+    if len(raw) < size:
         raise damaged(path, "the file ends inside an image")
+    # `PCOUNT` and `GCOUNT` may count bytes after the pixels, which are not the image's.
     return _Image(
-        raw, "<" if packed else ">", bitpix, axes,
+        raw if len(raw) == size else raw[:size].copy(), "<" if packed else ">", bitpix, axes,
         number_card(cards, "BSCALE", 1.0, path), zero, blank,
     )
 
 
 def _count(axes: list[int]) -> int:
     """How many pixels an image with these axes has, 0 for one without axes."""
-    count = 1 if len(axes) > 0 else 0
+    if len(axes) == 0 or 0 in axes:
+        return 0
+    count = 1
     for length in axes:
         count *= length
     return count
@@ -177,35 +183,6 @@ def _scaled(floats: Array[f64, 1], scale: float, zero: float, single: bool) -> A
             number = f64(f32(number + plus)) if single else number + plus
         out[at] = number
     return out
-
-
-def image_cards(hdu: HDU) -> list[str]:
-    """The header of a compressed image as AstroPy gives it: that of the image, and not of the table
-    that holds its tiles."""
-    turned = {
-        "ZTENSION": "XTENSION", "ZBITPIX": "BITPIX", "ZNAXIS": "NAXIS", "ZPCOUNT": "PCOUNT",
-        "ZGCOUNT": "GCOUNT", "ZBLANK": "BLANK", "BSCALE": "BSCALE", "BZERO": "BZERO",
-    }
-    left_out = table_keywords()
-    numbered = numbered_keywords()
-    cards: list[str] = []
-    if value(hdu.header._cards, "ZTENSION") == "":
-        # The image was a file's primary one, and is read as an extension.
-        cards.append(fits_card("XTENSION", "'IMAGE   '", "Image extension"))
-        cards.append(fits_card("PCOUNT", f"{0:>20}", "number of parameters"))
-        cards.append(fits_card("GCOUNT", f"{1:>20}", "number of groups"))
-    for record in hdu.header._cards:
-        keyword = record[:8].rstrip()
-        letters = keyword.rstrip("0123456789")
-        if keyword in turned:
-            cards.append(f"{turned[keyword]:8}{record[8:]}")
-        elif letters == "ZNAXIS":
-            cards.append(f"{keyword[1:]:8}{record[8:]}")
-        elif keyword in left_out or keyword != letters and letters in numbered:
-            continue
-        elif keyword != "EXTNAME" or text(record[10:]) != "COMPRESSED_IMAGE":
-            cards.append(record.copy())
-    return cards
 
 
 def image_report(

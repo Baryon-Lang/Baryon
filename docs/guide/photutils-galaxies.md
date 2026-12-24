@@ -7,7 +7,7 @@ outward. [What has to change](photutils-stars.md#what-has-to-change) on that pag
 that differ in all six.
 
 Each program builds and runs in CI exactly as shown, and the Python program below it prints the same
-lines with AstroPy 8.0.3 and Photutils 3.1.1.
+lines with AstroPy 8.0.3 and Photutils 3.1.1, or 3.2.0 for the isophotes.
 
 ## 1. From pixels to a catalog
 
@@ -172,8 +172,8 @@ catalogs](../reference/photutils-catalog.md) list the other measurements.
 An *isophote* is a line of equal brightness. `Ellipse` starts from a rough guess, fits an ellipse
 at one distance from the centre, then steps inward and outward. The ellipses give the galaxy's
 brightness, shape and direction at each distance, and a smooth model of it. The guess here is wrong
-on purpose, 0.5 for an ellipticity of 0.4 and 20 degrees for an angle of 40, and the fits find the
-true ones.
+on purpose, 0.5 for an ellipticity of 0.4 and 20 degrees for an angle of 40, and from 10 pixels
+outward the fits find the true ones.
 
 File `rings/main.byn`:
 
@@ -226,17 +226,19 @@ def main() -> Raises[None, IndexError | RuntimeError | ValueError]:
 
 ```text
 $ baryon run rings
-54 ellipses, out to 75.9 pixels
-sma   2.70  intensity  98.86 +- 0.19  ellipticity 0.399  angle  40.19
-sma   5.79  intensity  96.09 +- 0.10  ellipticity 0.426  angle  46.76
-sma  12.42  intensity  82.75 +- 0.09  ellipticity 0.406  angle  39.91
-sma  26.62  intensity  41.12 +- 0.07  ellipticity 0.399  angle  39.85
+55 ellipses, out to 83.5 pixels
+sma   2.70  intensity  99.55 +- 0.19  ellipticity 0.817  angle  95.63
+sma   5.79  intensity  96.09 +- 0.14  ellipticity 0.426  angle  46.78
+sma  12.42  intensity  82.75 +- 0.11  ellipticity 0.406  angle  39.91
+sma  26.62  intensity  41.12 +- 0.08  ellipticity 0.399  angle  39.85
 nearest to 20: sma 20.000, centre (75.05, 75.00), gradient -3.061
-mean ellipticity 0.4128, made with 0.4000
+mean ellipticity 0.4129, made with 0.4000
 half the peak at 23.54 pixels, made with 23.55
 spread left near the middle: 1.133
 ```
 
+- **The ellipse at 2.70 pixels** says nothing of the shape: so near the centre the light falls by less
+  than the noise from one side of the ellipse to the other. Its intensity is right.
 - **`Array.indices(shape, dtype=f64)`**: a model takes `f64` places, and `np.mgrid` gives whole
   numbers that NumPy converts on the way.
 - **`tbl[18:50:8].itertuples()`** takes every eighth row. Angles in the table are in degrees;
@@ -262,8 +264,8 @@ print(f"{len(isolist)} ellipses, out to {isolist.sma[-1]:.1f} pixels")
 
 tbl = isolist.to_table()
 for row in tbl[18:50:8]:
-    print(f"sma {row['sma']:6.2f}  intensity {row['intens']:6.2f} +- {row['intens_err']:.2f}  "
-          f"ellipticity {row['ellipticity']:.3f}  angle {row['pa'].value:6.2f}")
+    print(f"sma {row['sma']:6.2f}  intensity {row['intensity']:6.2f} +- {row['intensity_err']:.2f}  "
+          f"ellipticity {row['ellipticity']:.3f}  angle {row['orientation'].value:6.2f}")
 
 iso = isolist.get_closest(20.0)
 print(f"nearest to 20: sma {iso.sma:.3f}, centre ({iso.x0:.2f}, {iso.y0:.2f}), "

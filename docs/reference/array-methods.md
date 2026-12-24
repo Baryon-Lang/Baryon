@@ -13,11 +13,12 @@ set.
 | --- | --- |
 | `a.copy()` | A new contiguous array with the same elements |
 | `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
-| `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`, and `axis=` is not built. Cost: one pass over the whole array |
+| `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`. Cost: one pass over the whole array |
+| `mask.any(axis=k)`, `mask.all(axis=k)` | The same for each line along axis `k`, an array of `bool`s with that axis removed. `axis` can be a tuple and `keepdims=True` keeps the axis. See [Reductions along an axis](#reductions-along-an-axis) |
 | `a.prod()` | The product of every element, multiplied from the first in row-major order as NumPy multiplies, so a float product has NumPy's bits. Of `bool`s it is an `int`, and of an empty array 1. See [Reductions along an axis](#reductions-along-an-axis) |
 | `a.sum(axis=k)`, `a.prod(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, products, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
-| `a.sum(axis=(j, k))`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction along several axes together. See [Several axes at once](#several-axes-at-once) |
-| `a.sum(axis=k, keepdims=True)`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
+| `a.sum(axis=(j, k))`, and the same on `prod`, `min`, `max`, `mean`, `var`, `std`, `any` and `all` | The reduction along several axes together. See [Several axes at once](#several-axes-at-once) |
+| `a.sum(axis=k, keepdims=True)`, and the same on `prod`, `min`, `max`, `mean`, `var`, `std`, `any` and `all` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
@@ -25,11 +26,12 @@ set.
 | `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
 | `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
 | `Array.where(condition, x, y)` | `x`'s element where `condition` is true and `y`'s where it is not. See [Choosing between two arrays](#choosing-between-two-arrays) |
-| `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 or 2, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
+| `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 to 3, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
 | `a.sort()` | Puts a rank-1 `Array` in rising order; `a` must be changeable. See [Sorting](array-order.md#sorting) |
 | `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
+| `a.isna()`, `a.notna()`, `a.dropna()`, `a.fillna(value)` | For a rank-1 `Array` of floats, with a NaN taken as missing as in pandas: a mask of `bool`s, a new array without the NaNs, and one with `value` in their place. See [Taking the gaps out](missing-values.md#taking-the-gaps-out) |
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
@@ -79,7 +81,7 @@ def reset(forces: InOut[Array[f64, 1]]):
 `a.argmax()`, `a.argmin()`, `a.cumsum()` and `a.cumprod()` are NumPy's methods of those names,
 and `Array.diff(a)` is `numpy.diff(a)` (roadmap 1.14.9). Each takes a rank-1 `Array` and gives
 NumPy's result; `argmax` and `argmin` take [any rank](#positions-in-an-image) too, and `cumsum` and
-`cumprod` [a matrix and an `axis`](#running-totals-along-an-axis).
+`cumprod` [two or three dimensions and an `axis`](#running-totals-along-an-axis).
 
 ```python
 def main() -> None:
@@ -117,7 +119,8 @@ def main() -> None:
 ### Running totals along an axis
 
 `cumsum` and `cumprod` of a matrix take an `axis`, as in NumPy (roadmap 1.14.32): axis 0 goes down
-each column and axis 1 along each row.
+each column and axis 1 along each row. An array of three dimensions takes axes 0 to 2 (roadmap
+1.14.41), so `c.cumsum(axis=0)` adds up its layers.
 
 ```python
 def main() -> None:
@@ -128,11 +131,12 @@ def main() -> None:
 ```
 
 - **With no axis a matrix is read row by row**, as one long array, and the result has rank 1.
+  Three dimensions are read layer by layer in the same way.
 - **The axis** may be computed while the program runs, and may count from the end, `-1` for the
   last. One the array does not have panics, where NumPy raises `AxisError`.
-- **For now** the array has rank 1 or 2 and holds numbers: `mask.astype(int).cumsum(axis=0)`
+- **For now** the array has rank 1 to 3 and holds numbers: `mask.astype(int).cumsum(axis=0)`
   counts along a matrix of `bool`s.
-- **Cost**: one pass. With no axis the matrix is copied first.
+- **Cost**: one pass. With no axis the array is copied first.
 
 ### Positions in an image
 
@@ -438,12 +442,25 @@ def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
 
 Each reduction reads the array once and allocates only its result.
 
+`any` and `all` of an array of `bool`s take an axis the same way: whether a line holds a `True`, and
+whether it holds nothing else. A line without elements gives `False` for `any` and `True` for `all`,
+as in NumPy. So the rows of a table that hold no NaN are one mask:
+
+```python
+from math import isfinite
+
+
+def complete_rows(table: Array[f64, 2]) -> Array[f64, 2]:
+    """The rows of a table whose every value is finite."""
+    return table[isfinite(table).all(axis=1)]
+```
+
 ### Several axes at once
 
 The axis can be a tuple of axes, as in NumPy: `a.sum(axis=(0, 2))` reduces along axes 0 and 2
 together, and the result has `a`'s lengths without them. `sum`, `prod`, `min`, `max`, `mean`,
-`var` and `std` take one, on an `Array` or a `Fixed` array. A tuple that names every axis gives one
-element, the same as the reduction with no axis.
+`var`, `std`, `any` and `all` take one, on an `Array` or a `Fixed` array. A tuple that names every
+axis gives one element, the same as the reduction with no axis.
 
 | `a` of shape `(4, 3, 5)` | Shape of the result |
 | --- | --- |
@@ -479,8 +496,8 @@ over the array, as for one axis.
 
 `keepdims=True` keeps each axis a reduction removes, with length 1, as NumPy's does. The result
 then has the rank of the array, so it [broadcasts](array-arithmetic.md#broadcasting) against the
-array it came from. `sum`, `prod`, `min`, `max`, `mean`, `var` and `std` of an `Array` take it,
-along an axis or not:
+array it came from. `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `any` and `all` of an
+`Array` take it, along an axis or not:
 
 | `a` of shape `(3, 4)` | Shape of the result |
 | --- | --- |
@@ -518,6 +535,9 @@ give the same bits as NumPy, because they round in the same places NumPy does:
   population variance; `ddof=1` gives the sample variance, the one Python's
   `statistics.variance` computes.
 - `a.std()` is the square root of `a.var()`, with the same `ddof`.
+
+On a column of a `DataFrame` both need `ddof` written, since pandas's default is 1:
+[Columns](dataframes.md#columns).
 
 `var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
 narrower than 64 bits sums the integers exactly, in `i64`, so a mean of `u8` elements never
@@ -619,5 +639,9 @@ NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with AVX-512:
 
 NumPy's lead on large matrices is the fused multiply-add, which rounds a product and its sum once
 and which not every processor has. Baryon rounds each on its own to give the same bits
-everywhere. A vector on either side, `Fixed` matrices, integers and matrices of two element types
-are multiplied by compiled loops on one core.
+everywhere.
+
+A matrix times a vector, both `f32` or both `f64`, shares its rows among the cores from 200,000
+elements up: 1000 × 1000 takes 0.50 ms on one core and 0.19 on four, and 3000 × 3000 takes 5.1 and
+1.3. A vector times a matrix, `Fixed` matrices, integers and arrays of two element types are
+multiplied by compiled loops on one core.

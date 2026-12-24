@@ -12,6 +12,7 @@ ordered one or find its distinct elements, under NumPy's names and with its resu
 | `a.sort()` | Sorts the rank-1 array `a` itself and gives nothing back |
 | `Array.flip(a)` | A new array with the elements in reverse order, along every axis |
 | `Array.flip(m, axis=0)`, `Array.flip(m, axis=1)` | A new matrix with its rows, or its columns, in reverse order |
+| `Array.flip(c, axis=k)` | The same of an array of rank 3, along axis 0, 1 or 2 |
 | `Array.searchsorted(a, v)` | Where `v`, a number or an array of them, goes in the ordered array `a` |
 | `Array.unique(a)` | The distinct elements of `a` in rising order |
 | `Array.unique(a, return_counts=True)` | Those, and how many times each appears |
@@ -65,7 +66,8 @@ def main() -> None:
 
 `Array.flip` copies, where NumPy's gives a view. For a view, which costs nothing, write the slice:
 `a[::-1]`, `m[::-1, :]` for the rows and `m[:, ::-1]` for the columns. An array of any copy type can
-be flipped, of rank 1 or 2.
+be flipped, of rank 1, 2 or 3: `Array.flip(photo, axis=1)` mirrors an image of rows, columns and
+colours. NumPy's tuple of axes is not built; the slice `photo[::-1, ::-1, :]` reverses two.
 
 ## Looking numbers up
 

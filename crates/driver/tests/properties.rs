@@ -133,9 +133,28 @@ fn change(line: &str) -> String {
 }
 
 /// A property gives a new value on every read, so a change to part of it would be lost without a
-/// word: it is an error that says to name the value first.
+/// word: it is an error that says to change the field a property copies, `return
+/// self.kept.copy()`, and to name the value first for a property that computes it.
 #[test]
 fn a_change_to_part_of_a_property_is_an_error() {
+    assert_eq!(
+        change("a.grid[0, 1] = 5.0"),
+        r"error: `a.grid` is a property, so a change to what it gives would be lost
+  --> main.byn:33:5
+   |
+33 |     a.grid[0, 1] = 5.0
+   |     ^^^^^^^^^^^^ a new value on every read
+   = note: name the value first, `value = a.grid`, then change `value`"
+    );
+    assert_eq!(
+        change("b.holder.values = [5.0]"),
+        r"error: a property cannot be assigned
+  --> main.byn:33:5
+   |
+33 |     b.holder.values = [5.0]
+   |     ^^^^^^^^^^^^^^^ computed on every read
+   = note: assign `b.holder.kept`, which it copies"
+    );
     assert_eq!(
         change("a.values[0] = 5.0"),
         r"error: `a.values` is a property, so a change to what it gives would be lost
@@ -143,7 +162,7 @@ fn a_change_to_part_of_a_property_is_an_error() {
    |
 33 |     a.values[0] = 5.0
    |     ^^^^^^^^^^^ a new value on every read
-   = note: name the value first, `value = a.values`, then change `value`"
+   = note: change `a.kept`, which it copies"
     );
 }
 

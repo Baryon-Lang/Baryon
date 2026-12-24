@@ -3,6 +3,8 @@
 //! sweep sorts elements of every kind under Valgrind.
 
 use super::examples::prints;
+use super::wider_counters::prints_cleanly;
+use std::io;
 
 /// Keys that are a number, a `bool`, a `str` and a tuple, and the built-ins that can be a key.
 const KEYS: &str = r#"
@@ -189,4 +191,48 @@ fn long_lists_are_sorted_stably() {
         &"True True True True True\n".repeat(5),
     )
     .unwrap();
+}
+
+/// Sorts of more texts than are sorted by comparing them, each checked item by item: the order of
+/// Python's `<` on texts, and equal texts in the order they came in, both ways round.
+const MANY_TEXTS: &str = r#"
+def text(kind: int, i: int) -> str:
+    number = (i * 7919) % 5003
+    if kind == 0:
+        return f"name{number}"
+    if kind == 1:
+        return f"/usr/share/{number % 3}/a long way down/{number % 700}"
+    if kind == 2:
+        return "é\0ü星"[: number % 5] + "\0" * (number % 11)
+    if kind == 3:
+        return "the same for all"
+    if kind == 4:
+        return "ab" * (number % 40)
+    return "a" * (number % 3000)
+
+
+def wrong(items: list[tuple[str, int]], falling: bool) -> int:
+    """How many neighbours in `items` stand the wrong way round."""
+    count = 0
+    for at in range(1, len(items)):
+        if items[at - 1][0] == items[at][0]:
+            count += 1 if items[at - 1][1] > items[at][1] else 0
+        elif (items[at - 1][0] < items[at][0]) == falling:
+            count += 1
+    return count
+
+
+def main():
+    for kind in range(6):
+        items = [(text(kind, i), i) for i in range(15000)]
+        whole = sorted(items)
+        rising = sorted(items, key=lambda pair: pair[0].copy())
+        falling = sorted(items, key=lambda pair: pair[0].copy(), reverse=True)
+        print(whole == rising, len(falling), wrong(rising, False), wrong(falling, True))
+"#;
+
+/// Many texts are in the order of Python's, however much of them is alike.
+#[test]
+fn many_texts_keep_pythons_order() -> io::Result<()> {
+    prints_cleanly("sort-many-texts", MANY_TEXTS, &"True 15000 0 0\n".repeat(6))
 }

@@ -1,0 +1,26 @@
+"""`astrobaryon.wcs` maps the pixels of the Digitized Sky Survey's plates in the headers
+`plates.py` wrote, and prints what AstroPy 8.0.3 prints in `plates.txt`; then the farthest a pixel
+comes back from its place in the sky (issue #2862)."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    farthest = 0.0
+    for hdu in range(1, 7):
+        header = fits.getheader("plates.fits", hdu)
+        name: str = header["OBJECT"]
+        print(name)
+        w = WCS(header)
+        crpix = w.wcs.crpix.copy()
+        crval = w.wcs.crval.copy()
+        print(f"{crpix[0]:.6f} {crpix[1]:.6f} {crval[0]:.6f} {crval[1]:.6f}")
+        print(w.wcs.radesys.copy(), w.wcs.equinox)
+        for x, y in [(0.0, 0.0), (150.25, 220.5), (899.0, 899.0)]:
+            first, second = w.pixel_to_world_values(x, y)
+            print(f"{first:.10f} {second:.10f}")
+            again_x, again_y = w.world_to_pixel_values(first, second)
+            farthest = max(farthest, abs(again_x - x), abs(again_y - y))
+    print(farthest < 1.0e-6)

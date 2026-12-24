@@ -135,7 +135,7 @@ error: `words` was moved
   |
 5 |             return words
   |                    ----- `words` moved here
-  = note: to keep both, move a copy: `words.copy()`",
+  = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `return words.copy()`",
     );
 }
 
@@ -222,7 +222,7 @@ error: `words` was moved
    |
 19 |             eat(words)
    |                 ----- `words` moved here
-   = note: to keep both, move a copy: `words.copy()`
+   = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `eat(words.copy())`
 
 error: `words` was moved
   --> main.byn:31:15
@@ -233,7 +233,7 @@ error: `words` was moved
    |
 30 |             eat(words)
    |                 ----- `words` moved here
-   = note: to keep both, move a copy: `words.copy()`",
+   = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `eat(words.copy())`",
     );
 }
 
@@ -329,5 +329,80 @@ class Pair(Struct):
             self.right = n
 ",
         "",
+    );
+}
+
+/// `else` knows what the body assigned, a clause and what follows do not, and its errors are not
+/// caught by the clauses beside it (roadmap 1.7.121.7).
+#[test]
+fn else_goes_on_from_the_body() {
+    gives(
+        r#"
+def later(text: str) -> int:
+    try:
+        number = int(text)
+    except ValueError:
+        print(text)
+    else:
+        doubled = number * 2
+        print(int("x"))
+    return doubled
+
+
+def moved(words: Owned[list[str]]):
+    try:
+        print(int("1" + words[0]))
+    except ValueError:
+        print(words)
+    else:
+        kept = words
+        print(kept)
+    print(words)
+
+
+def ends(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        print(text)
+    else:
+        print("never")
+"#,
+        r#"
+error: `int` can fail with `ValueError`, which is not handled here
+ --> main.byn:8:15
+  |
+8 |         print(int("x"))
+  |               ^^^^^^^^ can fail with `ValueError`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[i64, ValueError]`
+
+error: `doubled` may not be assigned here
+ --> main.byn:9:12
+  |
+9 |     return doubled
+  |            ^^^^^^^ read here
+ ::: main.byn:4:12
+  |
+4 |     except ValueError:
+  |            ---------- not assigned when this handler runs
+  = note: give it a value before the branch or loop, or assign it on every path that reaches this read
+
+error: `words` was moved
+  --> main.byn:20:11
+   |
+20 |     print(words)
+   |           ^^^^^ read after the move
+  ::: main.byn:18:16
+   |
+18 |         kept = words
+   |                ----- `words` moved here
+   = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `kept = words.copy()`
+
+error: `ends` can reach its end without returning a value
+  --> main.byn:23:5
+   |
+23 | def ends(text: str) -> int:
+   |     ^^^^ returns `i64`
+   = note: add a `return` at the end, or make every branch end in `return` or `raise`"#,
     );
 }

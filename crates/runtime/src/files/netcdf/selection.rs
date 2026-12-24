@@ -359,6 +359,18 @@ pub(crate) fn select(
     listed(name, picks)
 }
 
+/// Whether memory has room to list `count` positions, for the axis's list and for the lists the
+/// NetCDF-4 reader makes of it: a damaged header can give an axis of billions, and the list
+/// ended the program where a program can catch an error (roadmap 1.9.2196). The memory is asked for
+/// and given back untouched, so this costs two system calls at most.
+fn room_for(count: u64) -> bool {
+    let bytes = count
+        .checked_mul(3 * size_of::<u64>() as u64)
+        .and_then(|bytes| usize::try_from(bytes).ok());
+    let mut room: Vec<u8> = Vec::new();
+    bytes.is_some_and(|bytes| room.try_reserve_exact(bytes).is_ok())
+}
+
 /// The selection of `picks`, each item's positions and whether the result keeps its axis,
 /// in a subscript of the variable `name`, with the positions listed.
 ///
@@ -380,6 +392,12 @@ fn listed(name: &str, picks: Vec<(Positions, bool)>) -> Result<Selection, Refusa
     if !fits_memory(picks.iter().map(|(positions, _)| positions.count()), 8) {
         return Err(Refusal::Data(format!(
             "the values picked of the NetCDF variable {name} are more than an array can hold"
+        )));
+    }
+    let listed: u64 = picks.iter().map(|(positions, _)| positions.count()).sum();
+    if !empty && !room_for(listed) {
+        return Err(Refusal::Data(format!(
+            "the values picked of the NetCDF variable {name} do not fit in memory"
         )));
     }
     let axes = picks

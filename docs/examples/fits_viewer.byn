@@ -263,8 +263,9 @@ def words(star: Star) -> list[str]:
         f"Star at x {star.x:.2f}, y {star.y:.2f}",
         f"Flux {star.flux:.6g} +- {star.noise:.3g}",
         f"Sky {star.sky:.6g} a pixel",
-        f"Width {star.fwhm:.2f} pixels",
     ]
+    if math.isfinite(star.fwhm):  # a cosmic ray's light may have none
+        lines.append(f"Width {star.fwhm:.2f} pixels")
     if not star.whole:
         lines.append("Part of it has no pixels")
     return lines
@@ -293,7 +294,8 @@ def main() -> Raises[None, gui.WindowError | KeyError | OSError | ValueError]:
     said = ""
     while ui.frame():
         if ui.button("Open"):
-            path = gui.open_file(ui, "Open an image", endings=[".fits", ".fit", ".fts", ".fz"])
+            endings = [".fits", ".fit", ".fts", ".fz", ".gz"]
+            path = gui.open_file(ui, "Open an image", endings=endings)
             if path is not None:
                 try:
                     sky = read_sky(path)

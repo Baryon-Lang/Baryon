@@ -23,19 +23,31 @@ use mir::{Argument, Local, Place, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Nominal, Signature, Type, TypeKind};
 
+/// What a pass of a loop over a class's value is given.
+pub(crate) enum Given {
+    /// A new value, in a local nothing drops yet.
+    Value(Local),
+    /// A part of the struct, which it lends for the pass (`-> Borrow[T]`).
+    Part(Place),
+}
+
+/// What a loop over a class's value does with each value it is given, before its body.
+pub(crate) type Bind<'bind, 'db> = &'bind mut dyn FnMut(&mut Builder<'db>, Given, Type<'db>);
+
 impl<'db> Builder<'db> {
-    /// `for target in iterator:` when `iterator` is a value of a class with `__next__` or
-    /// `__iter__`: lowers the loop, with `pass` as each pass's body, and returns `true`.
-    /// Returns `false`, doing nothing, for any other loop.
+    /// The loop of `statement` over `iterator` when that is a value of a class with `__next__` or
+    /// `__iter__`, or with a length and an index: lowers the loop, each pass running `bind` with
+    /// the value and its type, then `pass`, and returns `true`. Returns `false`, doing nothing,
+    /// for any other loop.
     pub(crate) fn user_loop(
         &mut self,
         statement: NodeId,
-        target: NodeId,
         iterator: NodeId,
+        bind: Bind<'_, 'db>,
         pass: Pass<'_, 'db>,
     ) -> bool {
         let ty = self.ty(iterator);
-        if self.class_loop(statement, target, iterator, &mut *pass) {
+        if self.class_loop(statement, iterator, &mut *bind, &mut *pass) {
             return true;
         }
         let iterable = matches!(
@@ -100,10 +112,18 @@ impl<'db> Builder<'db> {
             self.dispatch_except(&edge, &errors, statement, Some((stop, end)));
         }
         self.start(body);
-        self.take_element(target, value, element);
+        bind(self, Given::Value(value), element);
         pass(self, header, end);
         self.start(end);
         true
+    }
+
+    /// Binds the loop target `target` to what a pass over a class's value was given.
+    pub(crate) fn bind_given(&mut self, target: NodeId, given: Given, element: Type<'db>) {
+        match given {
+            Given::Value(value) => self.take_element(target, value, element),
+            Given::Part(place) => self.bind_element(target, place, element),
+        }
     }
 
     /// Moves `value`, of type `element`, which a loop over a class's value got for this pass,
@@ -148,7 +168,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The library's `StopIteration`, the error that ends a loop over a class's `__next__`.
-    fn stop_iteration(&self) -> Option<Type<'db>> {
+    pub(crate) fn stop_iteration(&self) -> Option<Type<'db>> {
         let file = modules(self.db, self.package).library("builtins")?;
         let tree = self.db.parse(file).tree();
         let text = file.source(self.db).text();

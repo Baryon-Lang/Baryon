@@ -61,7 +61,7 @@ error: iterations of this parallel loop all write `d[k]`
    |
  9 |     for i in prange(100):
    |              ----------- iterations run in parallel
-   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this parallel loop all write `h.d[0]`
@@ -73,7 +73,7 @@ error: iterations of this parallel loop all write `h.d[0]`
    |
 14 |     for i in prange(2):
    |              --------- iterations run in parallel
-   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop
 
 error: iterations of this vector loop all write `e[\"a\"]`
@@ -85,9 +85,86 @@ error: iterations of this vector loop all write `e[\"a\"]`
    |
 17 |     for i in simd(range(2)):
    |              -------------- iterations run several at a time
-   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
    = note: to keep a value for one iteration, assign a new variable inside the loop"
     );
+}
+
+/// `del xs[i]` shortens the shared list `xs` and moves its elements, so no index makes it one
+/// iteration's own (roadmap 1.7.121.2); a list inside `rows[i]`, or made in the iteration, is.
+#[test]
+fn del_of_an_element_in_a_parallel_loop_writes_the_list() {
+    let program = r#"
+class Holder(Struct):
+    names: list[str]
+
+
+def main():
+    xs = [str(i) for i in range(2000)]
+    for i in prange(900):
+        del xs[i]
+    for i in simd(range(900)):
+        del xs[i]
+    for i in prange(900):
+        del xs[i:i + 1]
+    holder = Holder(["a", "b"])
+    for i in prange(1):
+        del holder.names[i]
+    rows = [[1, 2], [3, 4]]
+    for i in prange(2):
+        del rows[i][0]
+        own = [i, i]
+        del own[0]
+"#;
+    let expected = r"
+error: iterations of this parallel loop all write `xs`
+ --> main.byn:8:13
+  |
+8 |         del xs[i]
+  |             ^^ not a reduction
+ ::: main.byn:7:14
+  |
+7 |     for i in prange(900):
+  |              ----------- iterations run in parallel
+  = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
+  = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this vector loop all write `xs`
+  --> main.byn:10:13
+   |
+10 |         del xs[i]
+   |             ^^ not a reduction
+  ::: main.byn:9:14
+   |
+ 9 |     for i in simd(range(900)):
+   |              ---------------- iterations run several at a time
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `xs`
+  --> main.byn:12:13
+   |
+12 |         del xs[i:i + 1]
+   |             ^^ not a reduction
+  ::: main.byn:11:14
+   |
+11 |     for i in prange(900):
+   |              ----------- iterations run in parallel
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `holder.names`
+  --> main.byn:15:13
+   |
+15 |         del holder.names[i]
+   |             ^^^^^^^^^^^^ not a reduction
+  ::: main.byn:14:14
+   |
+14 |     for i in prange(1):
+   |              --------- iterations run in parallel
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
+   = note: to keep a value for one iteration, assign a new variable inside the loop";
+    assert_eq!(check_one(program.trim_start()), expected.trim_start());
 }
 
 /// Calling a struct whose `__call__` takes `self` as `InOut` changes the struct, so iterations of

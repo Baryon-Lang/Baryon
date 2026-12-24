@@ -49,3 +49,25 @@ def text_elements_chosen():
     print(kept[0])
     gaps = Array([f"g{1}", None, f"g{3}"])
     print(gaps.dropna()[1], gaps.fillna(f"f{0}")[1], gaps[1:][Array([1, 0])])
+
+
+# site: text_arrays_stored once
+# Whole arrays of text stored over an element of a list and of a dict: a copy of another element, a
+# new array and a variable, which moves in; the array that was there is freed.
+def text_arrays_stored():
+    groups = [Array([f"first group's {i}" for i in range(3)]), Array([f"b{0}"])]
+    named = {f"k{1}": Array([f"in the dict {1}"])}
+    groups[1] = groups[0].copy()
+    groups[0] = Array([f"new{7}", f"and longer than the old one {8}"])
+    kept = Array([f"kept until it moves {i}" for i in range(2)])
+    groups[1] = kept
+    named[f"k{1}"] = groups[0].copy()
+    named[f"k{2}"] = groups[1][:1]
+    maybe = [Array([f"m{1}", None]), Array([f"n{2}", None])]
+    maybe[0] = maybe[1].copy()
+    maybe[1][1] = f"set{3}"
+    for group in groups:
+        print(group)
+    for name in named:
+        print(name, named[name])
+    print(maybe[0], maybe[1])

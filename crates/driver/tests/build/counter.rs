@@ -1,5 +1,6 @@
-//! `collections.Counter` built and run (roadmap 1.7.94), against what Python 3.13 prints for the
-//! same program, apart from the views Python shows as `dict_items([...])` and Baryon as lists.
+//! `collections.Counter` built and run (roadmap 1.7.94, 1.7.108), against what Python 3.13 prints
+//! for the same program, apart from the views Python shows as `dict_items([...])` and Baryon as
+//! lists.
 
 use super::examples::prints;
 
@@ -11,6 +12,18 @@ fn counter_counts_as_pythons() {
         "counter",
         include_str!("../fixtures/counter/counts.byn"),
         include_str!("../fixtures/counter/counts.txt"),
+    )
+    .unwrap();
+}
+
+/// A `Counter` printed alone, in a list and in an f-string, empty and with equal counts; made from
+/// a `dict`, which stays usable; and the smaller and larger counts of two, with counts below 0.
+#[test]
+fn counter_is_written_as_pythons() {
+    prints(
+        "counter-text",
+        include_str!("../fixtures/counter/text.byn"),
+        include_str!("../fixtures/counter/text.txt"),
     )
     .unwrap();
 }
@@ -65,7 +78,7 @@ fn an_empty_generic_struct_takes_the_type_needed() {
         EXPECTED.trim_start(),
         "\
 Tally(seen={(1, 'number 1'): 2, (2, 'number 2'): 1}, order=[(1, 'number 1'), (2, 'number 2')])
-Report(words=Counter(counts={'two words': 2})) 0
+Report(words=Counter({'two words': 2})) 0
 ",
     )
     .unwrap();

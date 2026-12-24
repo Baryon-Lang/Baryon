@@ -20,12 +20,13 @@ from astrobaryon_time_choices import (
 )
 from astrobaryon_time_counts import to_count, to_decimal_year, to_epoch_text, to_epoch_year
 from astrobaryon_time_formats import to_iso, to_jd, to_mjd
+from astrobaryon_time_order import in_order
 from astrobaryon_time_rules import (
     BYEAR, DECIMALYEAR, FITS, ISO, ISOT, JD, JYEAR, MJD, TDB_TT, TT_TDB, YDAY,
     bad_format, format_code, known_formats, scale_code, scale_name, with_table,
 )
 from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
-from astrobaryon_time_texts import fits_fields, to_datetime, to_fits, to_yday
+from astrobaryon_time_texts import datetime_text, fits_fields, to_fits, to_yday
 from astrobaryon_time_ut1 import dut1_for
 
 
@@ -189,10 +190,10 @@ def texts_written(
     return Array(texts)
 
 
-def datetimes(
-    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int, leap_second_strict: str,
-) -> Raises[Array[str, 1], ValueError]:
-    """`datetime` text of each date, as `to_datetime` writes one. Raises its `ValueError` for
+def datetime_texts(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int,
+) -> Raises[list[str], ValueError]:
+    """`datetime` text of each date, as `datetime_text` writes one. Raises its `ValueError` for
     the first date that raises."""
     name = scale_name(scale)
     n = jd1.shape[0]
@@ -200,12 +201,12 @@ def datetimes(
     refused = n
     for i in prange(n):
         try:
-            texts[i] = to_datetime(jd1[i], jd2[i], name, leap_second_strict)
+            texts[i] = datetime_text(jd1[i], jd2[i], name)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
-        to_datetime(jd1[refused], jd2[refused], name, leap_second_strict)
-    return Array(texts)
+        datetime_text(jd1[refused], jd2[refused], name)
+    return texts
 
 
 def moved_many(
@@ -292,16 +293,6 @@ def at_geocentre_many(
     except IERSRangeError as error:
         assert False, error.message
     return moved
-
-
-def in_order(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:
-    """The positions that put dates of these two parts in order, equal dates in the order they
-    have. As AstroPy sorts them: by what the sum of the parts loses, then by the sum, with a
-    stable sort."""
-    near = jd1 + jd2
-    lost = (jd1 - near) + jd2
-    order = lost.argsort()
-    return order[near[order].argsort()]
 
 
 def ranks(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:

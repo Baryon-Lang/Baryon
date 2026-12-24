@@ -1,0 +1,93 @@
+import os
+import shutil
+from pathlib import Path
+
+
+def tree(folder: str, depth: int) -> Raises[None, OSError]:
+    for name in sorted(os.listdir(folder)):
+        path = folder + "/" + name
+        print("  " * depth + name, os.path.isdir(path))
+        if os.path.isdir(path):
+            tree(path, depth + 1)
+
+
+def links(root: str) -> Raises[None, OSError]:
+    """Copies `lk`, which the test makes: a folder, a file, and a link to each and to nothing."""
+    print(shutil.copytree("lk", root + "/lk", symlinks=True))
+    tree(root + "/lk", 0)
+    Path("lk/folder/inner.txt").write_text("changed\n")
+    print(Path(root + "/lk/to-folder/inner.txt").read_text())
+    try:
+        shutil.copytree("lk", root + "/lk", symlinks=True, dirs_exist_ok=True)
+    except OSError:
+        print("a link is there")
+    try:
+        shutil.copytree("lk", root + "/followed")
+    except OSError:
+        print("a link to nothing")
+    shutil.rmtree(root + "/followed")
+
+
+def main() -> Raises[None, OSError]:
+    root = "work"
+    if os.path.exists(root):
+        shutil.rmtree(root)
+    os.makedirs(root + "/a/b/c")
+    Path(root + "/a/one.txt").write_text("one\n")
+    Path(root + "/a/b/two.txt").write_text("two é\n")
+    Path(root + "/a/b/c/three.txt").write_text("")
+    print(shutil.copyfile(root + "/a/one.txt", root + "/copy.txt"))
+    print(shutil.copy(root + "/a/one.txt", root + "/a/b"))
+    print(shutil.copy(Path(root) / "a" / "one.txt", Path(root) / "a" / "b" / "uno.txt"))
+    print(shutil.copy2(root + "/a/one.txt", Path(root)))
+    print(shutil.copytree(root + "/a", root + "/new/deep/a2"))
+    print(shutil.copytree(Path(root + "/a"), root + "/a3"))
+    print(shutil.copytree(root + "/a", root + "/a3", dirs_exist_ok=True))
+    print(shutil.move(root + "/copy.txt", root + "/a3"))
+    print(shutil.move(root + "/a3/b/", root + "/new"))
+    print(shutil.move(root + "/a3/one.txt", root + "/moved.txt"))
+    tree(root, 0)
+    print(Path(root + "/new/b/two.txt").read_text())
+    try:
+        shutil.copytree(root + "/a", root + "/new")
+    except OSError:
+        print("there already")
+    try:
+        shutil.move(root + "/moved.txt", root + "/new")
+        shutil.move(root + "/one.txt", root + "/new/moved.txt")
+        shutil.copy(root + "/a/one.txt", root + "/moved.txt")
+        shutil.move(root + "/moved.txt", root + "/new")
+    except OSError:
+        print("inside already")
+    try:
+        shutil.copyfile(root + "/a/one.txt", root + "/a/one.txt")
+    except OSError:
+        print("same file")
+    print(Path(root + "/a/one.txt").read_text())
+    try:
+        shutil.copyfile(root + "/a", root + "/x")
+    except OSError:
+        print("a folder")
+    try:
+        shutil.copy(root + "/none", root + "/x")
+    except OSError:
+        print("none")
+    try:
+        shutil.rmtree(root + "/moved.txt")
+    except OSError:
+        print("a file")
+    try:
+        shutil.move(root + "/new", root + "/new/b")
+    except OSError:
+        print("into itself")
+    try:
+        os.rmdir(root + "/a")
+    except OSError:
+        print("not empty")
+    links(root)
+    os.mkdir(root + "/empty")
+    os.rmdir(root + "/empty")
+    shutil.rmtree(Path(root) / "new")
+    tree(root, 0)
+    shutil.rmtree(root)
+    print(os.path.exists(root))

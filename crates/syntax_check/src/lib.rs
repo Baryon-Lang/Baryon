@@ -15,12 +15,12 @@
 //!
 //! - Statements: star targets `a, *rest = e`, functions nested in functions, `del` of anything
 //!   but one subscript, `global`, `nonlocal`, `async`, the `type` statement, `from m import *`,
-//!   bare `except:`, `except*`, `try` with `else`, a jump out of `finally`, `raise ... from`, and
-//!   `with` other than `with unsafe:`.
+//!   bare `except:`, `except*`, a jump out of `finally`, `raise ... from`, and `with` other than
+//!   `with unsafe:`.
 //! - Expressions: a `lambda` anywhere but as an argument of a call (the decision 0026 amendment
 //!   of 2026-12-23), `await`, `yield`, generator expressions but as the first argument of `sum`,
-//!   `any` or `all`, `:=`, `*` and `**` unpacking, `is` with anything but `None`, and a keyword
-//!   given twice in one call.
+//!   `any`, `all` or `next`, `:=`, `*` and `**` unpacking, `is` with anything but `None`, and a
+//!   keyword given twice in one call.
 //! - Definitions: `*args` and `**kwargs` parameters, function decorators other than `@test`
 //!   and `@bench`, class decorators other than `@layout("C")` on a struct and
 //!   `@default_types(...)` on a generic class, class bases that combine `Struct`, `Copy`,
@@ -60,7 +60,7 @@
 //!
 //! let diagnostics = syntax_check::check(&tree, text);
 //! assert_eq!(diagnostics.len(), 1);
-//! assert_eq!(diagnostics[0].message(), "`del` is supported only on a dict entry");
+//! assert_eq!(diagnostics[0].message(), "`del` removes only an entry of a dict or elements of a list");
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
@@ -88,6 +88,7 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
         source,
         diagnostics: Vec::new(),
         taken_generator: None,
+        added_generator: None,
     };
     let context = Context {
         scope: Scope::Module,
@@ -138,6 +139,9 @@ struct Checker<'a> {
     /// The generator expression that the last call visited may take, `x * x for x in xs` in
     /// `sum(x * x for x in xs)`.
     taken_generator: Option<NodeId>,
+    /// The generator expression given to the `extend` of the call being checked, whose error says
+    /// what to write there.
+    added_generator: Option<NodeId>,
 }
 
 impl<'a> Checker<'a> {
@@ -349,6 +353,7 @@ mod tests {
             source: text,
             diagnostics: Vec::new(),
             taken_generator: None,
+            added_generator: None,
         };
         let fallback = Span::new(file, 0, 1);
         let found = checker.keyword("else", 0, 22, fallback);

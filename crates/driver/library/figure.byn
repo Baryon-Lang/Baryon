@@ -1,34 +1,26 @@
-"""The `figure` library file: lays an axes out on the page and draws it, as matplotlib's
-`Figure` and `Axes.draw` do (decision 0046).
+"""The `figure` library file: lays the axes of a figure out on the page and writes it to a file, as
+matplotlib's `Figure` does (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `figure.byn` is never hidden by it.
 
 `byplot`'s `subplots` makes a `Figure`, a grid of `Axes`. Each `savefig` hands its axes to
-`draw_axes`, which finds the ranges an axes shows, places its box in its cell of the figure, and
-draws everything in it through the renderer.
+`draw_axes` of `axes_draw`, each with its cell of the figure.
 """
 
-from artist import Kind, Text, Ticks, View, is_line
-from axis import XAxis, YAxis
+from axes_draw import draw_axes, draw_heading
 from backend_agg import renderer_agg
 from backend_bases import RendererBase
 from backend_pdf import renderer_pdf
 from backend_svg import RendererSVG
-from colorbar import draw_colorbar
-from image import draw_image, point_colors
-from legend import draw_legend
-from math import inf, isfinite
+from math import inf
 from byplot import Axes, axes
+from figure_links import Apart, Layout, Linked, linked_axes, make_linked
 from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
-from transforms import autoscale
 
 WIDTH: Final = 460.8  # the figure's width in points: 6.4 inches
 HEIGHT: Final = 345.6  # the figure's height in points: 4.8 inches
 INCH: Final = 72.0  # points in an inch
-FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
-LABEL_PAD: Final = 4.0  # the gap between the tick labels and the axis label
-TITLE_PAD: Final = 6.0  # the gap between the axes and the title's baseline
 LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
 
 
@@ -46,6 +38,7 @@ class Figure(Struct):
     title: str  # above every axes; "" for none
     title_size: f64  # its font size, in points
     subplotpars: SubplotParams  # where the grid of axes lies
+    _layout: Layout  # whether axes share a range, or rows and columns differ in size
 
     def suptitle(self: InOut[Self], t: str, fontsize: f64 = 12.0) -> None:
         """Sets the title of the whole figure, centred at the top, `fontsize` points tall, as
@@ -66,15 +59,14 @@ class Figure(Struct):
         """
         width, height = self._size()
         overhangs: list[Overhang] = []
-        for k in range(len(self.axes)):
-            left, top, right, bottom = self._cell(k)
-            drawn = extent()
-            draw_axes(self.axes[k], (left, top, right, bottom), drawn)
-            overhangs.append(
-                Overhang(
-                    left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom
-                )
-            )
+        match self._layout:
+            case Linked() as linked:
+                together = linked_axes(self.axes, self.ncols, linked)
+                for k in range(len(together)):
+                    overhangs.append(_overhang(together[k], self._cell(k)))
+            case _:
+                for k in range(len(self.axes)):
+                    overhangs.append(_overhang(self.axes[k], self._cell(k)))
         heading = 0.0
         if self.title != "":
             lines = f64(len(self.title.split("\n")) - 1)
@@ -93,7 +85,13 @@ class Figure(Struct):
         """The cell of the axes numbered `k`, as `subplot_box` gives it."""
         width, height = self._size()
         place = (k // self.ncols, k % self.ncols)
-        return subplot_box(place, (self.nrows, self.ncols), self.subplotpars, width, height)
+        grid = (self.nrows, self.ncols)
+        cell = subplot_box(place, grid, self.subplotpars, width, height)
+        match self._layout:
+            case Linked() as linked:
+                return linked.resized(cell, place, grid)
+            case _:
+                return cell
 
     def savefig(
         self: Self, fname: str, dpi: f64 = 100.0
@@ -130,8 +128,14 @@ class Figure(Struct):
     ) -> None:
         """Draws each axes in its cell of the grid, `width` by `height` points, through
         `renderer`."""
-        for k in range(len(self.axes)):
-            draw_axes(self.axes[k], self._cell(k), renderer)
+        match self._layout:
+            case Linked() as linked:
+                together = linked_axes(self.axes, self.ncols, linked)
+                for k in range(len(together)):
+                    draw_axes(together[k], self._cell(k), renderer)
+            case _:
+                for k in range(len(self.axes)):
+                    draw_axes(self.axes[k], self._cell(k), renderer)
         if self.title != "":
             _, line, descent = renderer.get_text_width_height_descent("0", self.title_size)
             lines = f64(len(self.title.split("\n")) - 1)
@@ -166,7 +170,74 @@ def subplots(
     grid: list[Axes] = []
     for _ in range(nrows * ncols):
         grid.append(axes())
-    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params())
+    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params(), Apart())
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
+    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their x axis when `sharex` is true and their y axis when `sharey`
+    is, as matplotlib's: they all show one range, which holds the data of all, or the one any of
+    them fixed with `set_xlim`, and a logarithmic scale or ticks set on one hold for all. Only the
+    bottom row then has numbers along x, and only the left column along y.
+
+    `height_ratios` gives each row's height and `width_ratios` each column's width, in any unit,
+    as `[3, 1]` for a plot over its residuals a third as tall; left out, all are the same size.
+    Panics as `subplots` does, and when there is not one positive ratio a row or column.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        t = Array.linspace(0.0, 1.0, 50)
+        fig = plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])
+        fig.axes[0].plot(t, t * t)
+        fig.axes[1].plot(t, t * t - t)
+        fig.savefig("fit.svg")
+    ```
+    """
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), sharex, sharey, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: bool,
+    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share only their y axis."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), False, sharey, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
+    height_ratios: list[f64], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with rows of different heights, and columns of different widths."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), False, False, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
+    width_ratios: list[f64],
+) -> Figure:
+    """`subplots` with columns of different widths."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), False, False, [], width_ratios)
+    return fig
+
+
+def _overhang(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
+    """How far the labels of `ax` reach past its `cell`."""
+    left, top, right, bottom = cell
+    drawn = extent()
+    draw_axes(ax, cell, drawn)
+    return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)
 
 
 def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueError]:
@@ -221,43 +292,6 @@ def _last_dot(path: str) -> int:
     return found
 
 
-def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
-    """The range one axis of `ax` shows: the limits `set_xlim` or `set_ylim` fixed, or else the
-    data's, as `transforms.autoscale` finds them."""
-    fixed = ax.xlim if along_x else ax.ylim
-    shown = (0.0, 0.0)
-    if fixed is not None:
-        shown = fixed
-    else:
-        shown = autoscale(ax.artists, ax.images, along_x, ax.xlog if along_x else ax.ylog)
-    if along_x:
-        return _holding(shown, ax.xticks)
-    return _holding(shown, ax.yticks)
-
-
-def _holding(shown: tuple[f64, f64], ticks: Ticks | None) -> tuple[f64, f64]:
-    """The range `shown`, either way round, widened to hold `ticks`, as matplotlib's `set_ticks`
-    widens it."""
-    low, high = shown
-    if ticks is None:
-        return shown
-    for tick in ticks.at:
-        if low <= high:
-            low = min(low, tick)
-            high = max(high, tick)
-        else:
-            low = max(low, tick)
-            high = min(high, tick)
-    return (low, high)
-
-
-def _copied(ticks: Ticks | None) -> Ticks | None:
-    """A copy of `ticks`."""
-    if ticks is None:
-        return None
-    return Ticks(ticks.at.copy(), ticks.labels.copy())
-
-
 def subplot_box(
     place: tuple[int, int], grid: tuple[int, int], params: SubplotParams, across: f64, down: f64,
 ) -> tuple[f64, f64, f64, f64]:
@@ -282,168 +316,3 @@ def is_log(value: str) -> bool:
     known = value == "linear" or value == "log"
     assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
     return value == "log"
-
-
-def _box(
-    ax: Axes, cell: tuple[f64, f64, f64, f64], x0: f64, x1: f64, y0: f64, y1: f64
-) -> tuple[f64, f64, f64, f64]:
-    """The axes' box, left, top, right and bottom in points: its `cell` of the figure, less
-    the 20% of its width a colorbar takes, then, for equal aspect, narrowed in one direction
-    about its centre so a unit of x and of y are the same length, as matplotlib's
-    `apply_aspect` narrows it."""
-    left, top, right, bottom = cell
-    if len(ax._colorbars) > 0:
-        right = right - 0.2 * (right - left)
-    if ax._aspect_equal and len(ax.images) > 0:
-        across = abs(x1 - x0)
-        down = abs(y1 - y0)
-        if (right - left) / across > (bottom - top) / down:
-            width = across * (bottom - top) / down
-            left = 0.5 * (left + right - width)
-            right = left + width
-        else:
-            height = down * (right - left) / across
-            top = 0.5 * (top + bottom - height)
-            bottom = top + height
-    return (left, top, right, bottom)
-
-
-def draw_axes[R: RendererBase](
-    ax: Axes, cell: tuple[f64, f64, f64, f64], renderer: InOut[R]
-) -> None:
-    """Draws `ax` in its `cell` of the figure, from `subplot_box`: images, bars, markers,
-    filled areas and patches, the grid, lines and error bars, the frame, the axes' ticks and
-    labels, the title, text, the legend and the colorbar, in matplotlib's order. Costs a few
-    operations a point of each artist and a byte or so of the file for each."""
-    x0, x1 = shown_range(ax, True)
-    y0, y1 = shown_range(ax, False)
-    left, top, right, bottom = _box(ax, cell, x0, x1, y0, y1)
-    view = View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
-    renderer.set_clip(left, top, right - left, bottom - top)
-    for image in ax.images:
-        draw_image(image, view, renderer)
-    for artist in ax.artists:
-        px, py = view.points(artist)
-        if artist.kind == Kind.BARS:
-            base = view.to_y(Array([0.0]))[0] if not ax.ylog else bottom
-            ends = view.to_x(artist.x + artist.widths)
-            for i in range(len(px)):
-                width = ends[i] - px[i]
-                height = base - py[i]
-                if not (isfinite(px[i]) and isfinite(width) and isfinite(height)):
-                    continue  # a bar with a NaN or infinite side draws nothing, as in matplotlib
-                renderer.draw_rectangle(
-                    px[i], py[i], width, height, artist.color, artist.alpha, "none", 0.0, True
-                )
-        elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
-            size = artist.markersize
-            colors: list[str] = []
-            if artist.mapped >= 0:
-                colors = point_colors(ax.images[artist.mapped])
-            renderer.draw_markers(
-                px, py, artist.marker, size, artist.color, 1.5, artist.alpha, True, colors
-            )
-        elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
-            renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
-        elif artist.kind == Kind.PATCH:
-            renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
-    xaxis = XAxis(x0, x1, left, right, bottom, ax.xlog, _copied(ax.xticks))
-    yaxis = YAxis(y0, y1, bottom, top, left, ax.ylog, _copied(ax.yticks))
-    if ax.grid_on:
-        gray = "#b0b0b0"  # matplotlib's grid color
-        for tick in xaxis.get_majorticklocs():
-            if min(x0, x1) <= tick and tick <= max(x0, x1):
-                at = view.to_x(Array([tick]))[0]
-                line = Array([at, at])
-                ends = Array([top, bottom])
-                renderer.draw_path(line, ends, gray, 0.8, [], "projecting", 1.0, True)
-        for tick in yaxis.get_majorticklocs():
-            if min(y0, y1) <= tick and tick <= max(y0, y1):
-                at = view.to_y(Array([tick]))[0]
-                line = Array([at, at])
-                ends = Array([left, right])
-                renderer.draw_path(ends, line, gray, 0.8, [], "projecting", 1.0, True)
-    for artist in ax.artists:
-        joined = is_line(artist.kind)
-        if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
-            px, py = view.points(artist)
-            solid = joined and len(artist.dashes) == 0
-            cap = "projecting" if solid else "butt"  # matplotlib's dash_capstyle is "butt"
-            if artist.linewidth > 0.0:
-                width = artist.linewidth
-                renderer.draw_path(
-                    px, py, artist.color, width, artist.dashes, cap, artist.alpha, True
-                )
-            if artist.marker != "" and artist.markersize > 0.0:
-                size = artist.markersize
-                renderer.draw_markers(
-                    px, py, artist.marker, size, artist.color, 1.0, artist.alpha, True, []
-                )
-    width = right - left
-    renderer.draw_rectangle(left, top, width, bottom - top, "none", 1.0, "#000000", 0.8, False)
-    below = xaxis.draw(renderer)
-    beside = yaxis.draw(renderer)
-    _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
-    if ax.xlabel != "":
-        baseline = below + LABEL_PAD + height - descent
-        middle = (left + right) / 2.0
-        renderer.draw_text(middle, baseline, ax.xlabel, FONT_SIZE, "middle", False, "#000000")
-    if ax.ylabel != "":
-        across = beside - LABEL_PAD - descent
-        middle = (top + bottom) / 2.0
-        renderer.draw_text(across, middle, ax.ylabel, FONT_SIZE, "middle", True, "#000000")
-    if ax.title != "":
-        middle = (left + right) / 2.0
-        above = top - TITLE_PAD
-        draw_heading(renderer, ax.title, ax.title_size, middle, above)
-    for text in ax.texts:
-        _draw_text(text, view, renderer)
-    if ax._legend_loc != "":
-        draw_legend(ax.artists, ax._legend_loc, view, renderer)
-    if len(ax._colorbars) > 0:
-        cell_left, cell_top, cell_right, cell_bottom = cell
-        slot = cell_right - 0.15 * (cell_right - cell_left)
-        height = cell_bottom - cell_top
-        draw_colorbar(
-            ax.images[len(ax.images) - 1],
-            slot,
-            cell_top,
-            height / 20.0,
-            height,
-            ax._colorbars[len(ax._colorbars) - 1],
-            renderer,
-        )
-
-
-def draw_heading[R: RendererBase](
-    renderer: InOut[R], text: str, size: f64, middle: f64, baseline: f64
-) -> None:
-    """Writes a title centred at `middle`, its last line's baseline at `baseline`, both in points,
-    and each line of `text` before it above that."""
-    lines = text.split("\n")
-    for k in range(len(lines)):
-        at = baseline - f64(len(lines) - 1 - k) * LINE_SPACING * size
-        renderer.draw_text(middle, at, lines[k], size, "middle", False, "#000000")
-
-
-def _draw_text[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:
-    """Writes `text` at its data point, aligned as `byplot`'s `Axes.text` says: its baseline is
-    moved from the point by the layout box's height and descent, as matplotlib aligns one line
-    of text. It is not clipped, and at a point with no place on the axes it is not written."""
-    at_x = view.to_x(Array([text.x]))[0]
-    at_y = view.to_y(Array([text.y]))[0]
-    if not (isfinite(at_x) and isfinite(at_y)):
-        return
-    _, height, descent = renderer.get_text_width_height_descent(text.text, text.size)
-    if text.va == "bottom":
-        at_y -= descent
-    elif text.va == "top":
-        at_y += height - descent
-    elif text.va == "center":
-        at_y += 0.5 * height - descent
-    anchor = "start"
-    if text.ha == "center":
-        anchor = "middle"
-    elif text.ha == "right":
-        anchor = "end"
-    renderer.draw_text(at_x, at_y, text.text, text.size, anchor, False, text.color)

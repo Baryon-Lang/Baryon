@@ -1,0 +1,104 @@
+# NumPy's functions of arrays
+
+The functions a script in physics or data analysis reaches for beside arithmetic, under NumPy's
+names and with its results (roadmap 1.14.47). `np.roll(a, 1)` is `Array.roll(a, 1)`, as every NumPy
+function on [arrays](arrays.md) is called through `Array`. Each gives a new array, and costs one
+pass over it, unless the table says otherwise. `T` is any type of number, `complex128` included.
+
+| Call | Result |
+| --- | --- |
+| `Array.eye(N, M, k, dtype=T)`, `Array.identity(n)` | Ones on diagonal `k` and zeros elsewhere, `f64` unless `dtype` says otherwise |
+| `Array.zeros_like(a)`, `Array.ones_like(a)`, `Array.full_like(a, value)` | An array of the shape and the type of `a`, of one to three dimensions; the first two take `dtype=`, and `dtype=bool` makes a mask |
+| `Array.diag(v, k)` | The matrix with `v` on its diagonal `k` |
+| `Array.diag(m, k)`, `Array.trace(m)` | The diagonal `k` of a matrix, and the sum of its diagonal |
+| `Array.fill_diagonal(m, value)` | Nothing: writes `value` on the diagonal of `m` itself |
+| `Array.triu(m, k)`, `Array.tril(m, k)` | `m` with zeros below, or above, its diagonal `k` |
+| `Array.outer(a, b)`, `Array.kron(a, b)` | Every product `a[i] * b[j]`; the Kronecker product of two lines or two matrices |
+| `Array.tile(a, n)`, `Array.repeat(a, n)` | A line `n` times over, or each of its elements `n` times |
+| `Array.roll(a, shift, axis=k)` | The elements moved `shift` places, those past the end coming in at the front; of one to three dimensions |
+| `Array.gradient(f, h)`, `Array.gradient(f, x)` | The slope of `f`, measured `h` apart or at the points `x` |
+| `Array.gradient(m, y, x)`, `Array.gradient(m, h, axis=k)` | The slopes of a matrix down its columns and along its rows, two arrays; or one of them |
+| `Array.bincount(x, weights, minlength=n)` | How often each whole number occurs in `x`, or the sum of the `weights` beside it |
+| `Array.ptp(a)`, `Array.ptp(m, axis=k)` | The largest element less the smallest |
+| `Array.isclose(a, b, rtol, atol)`, `Array.allclose(a, b)` | Whether each pair, or every pair, differs by at most `atol + rtol * abs(b)`: `1e-8` and `1e-5` |
+| `Array.sign(x)`, `Array.sinc(x)`, `Array.angle(z, deg=True)` | -1, 0 or 1; `sin(pi * x) / (pi * x)`; the angle of a complex number |
+| `Array.roots(p)` | Where the polynomial `p`, highest power first, is 0 |
+| `mask.mean()` | The part of an array of `bool`s that is `True` |
+
+`Array.polyfit(x, y, deg, cov=True)` gives the covariance matrix of the coefficients too: see
+[Fitting a polynomial](array-functions.md#fitting-a-polynomial).
+
+## An example: a chain of masses
+
+Three equal masses joined by springs between two walls swing in three patterns, the eigenvectors of
+one matrix. In a pattern every mass moves with one frequency.
+
+```python
+from linalg import LinAlgError, eigh
+from math import sqrt
+
+
+def main() -> Raises[None, LinAlgError]:
+    n = 3
+    stiffness = 2.0 * Array.eye(n) - Array.eye(n, k=1) - Array.eye(n, k=-1)
+    squares, modes = eigh(stiffness)
+    print(sqrt(squares).round(4))
+    print(Array.allclose(modes.T @ modes, Array.eye(n)))
+
+    first = modes[:, 0] * Array.sign(modes[0, 0])
+    print((first / first.max()).round(4))
+```
+
+```text
+[0.7654 1.4142 1.8478]
+True
+[0.7071 1.     0.7071]
+```
+
+## An example: a field from its potential
+
+`gradient` takes the slope from the points on both sides, and from the nearest pair at the edges,
+or the nearest three with `edge_order=2`. For a matrix the first array is the slope down the
+columns, so the rows' coordinate comes first, as in NumPy. `roll` reads the neighbours in a lattice
+whose edges meet, as in the Ising model.
+
+```python
+def main() -> None:
+    y = Array.linspace(0.0, 1.0, 3)
+    x = Array.linspace(0.0, 3.0, 4)
+    xs, ys = Array.meshgrid(x, y)
+    potential = xs * xs + 4.0 * ys
+    down, along = Array.gradient(potential, y, x)
+    print(-along[0, :], -down[:, 0])
+
+    spins = Array([[1, -1, 1], [1, 1, -1], [-1, 1, 1]])
+    neighbours = Array.roll(spins, 1, axis=0) + Array.roll(spins, -1, axis=0)
+    neighbours += Array.roll(spins, 1, axis=1) + Array.roll(spins, -1, axis=1)
+    print(neighbours)
+```
+
+```text
+[-1. -2. -4. -5.] [-4. -4. -4.]
+[[0 4 0]
+ [0 0 4]
+ [4 0 0]]
+```
+
+## What differs from NumPy
+
+- `Array.roots` always gives complex numbers, since a type is known before the program runs; NumPy
+  gives floats when every root is real. `Array.roots(p).real` gives those. The roots can come in
+  another order, as the [eigenvalues](linear-algebra.md) they are found as can.
+- `Array.sinc` of an `f32` is worked out in 64 bits and rounded once, so it is right to the last
+  digit, where NumPy's can be off by one.
+- `Array.diag(m)` is a new array, where NumPy's is a view that cannot be written to.
+- `Array.isclose` compares two arrays of one shape, or an array and a number, of `f64` and of one
+  or two dimensions. [`math.isclose`](array-functions.md#nearly-equal-numbers) is Python's, with
+  other bounds.
+- `Array.gradient` takes `f64` of one or two dimensions, and `complex128` of one. Convert whole
+  numbers: `Array.gradient(counts.astype(f64))`.
+- `deg=` and `cov=` are written out as `True` or `False`, since they decide what the call gives.
+- What NumPy raises a `ValueError` for, such as too few points for a slope or a negative number in
+  `bincount`, is a mistake in the program: it panics with NumPy's message.
+- Not built yet: `roll` by several axes at once, `repeat` with a count for each element, `tile` and
+  `repeat` of matrices.

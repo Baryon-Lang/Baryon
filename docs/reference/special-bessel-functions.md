@@ -14,6 +14,8 @@ and complex argument, and the Airy, Kelvin and Struve functions.
 | `i0e(x)`, `i1e(x)` | Iₙ(x) e^−\|x\|, finite where Iₙ overflows | `scipy.special.i0e`, `i1e` |
 | `k0(x)`, `k1(x)`, `kn(n, x)` | Modified Bessel functions of the second kind, Kₙ(x), for x > 0 | `scipy.special.k0`, `k1`, `kn` |
 | `k0e(x)`, `k1e(x)` | Kₙ(x) eˣ, finite where Kₙ underflows | `scipy.special.k0e`, `k1e` |
+| `jn_zeros(n, nt)`, `yn_zeros(n, nt)` | The first `nt` zeros above 0 of Jₙ and Yₙ, an array | `scipy.special.jn_zeros`, `yn_zeros` |
+| `jnp_zeros(n, nt)`, `ynp_zeros(n, nt)` | The same of their derivatives | `scipy.special.jnp_zeros`, `ynp_zeros` |
 
 The order `n` of `jn`, `yn` and `kn` is an `int`. The Bessel functions of any real order,
 `jv`, `yv`, `iv` and `kv`, are in [the next section](#bessel-functions-of-real-order).
@@ -42,10 +44,12 @@ How each is computed:
   is stable for Y and K at every order.
 - **I₀ and I₁** sum their power series, all of whose terms are positive, below 20, and their
   asymptotic series above; `i0` and `i1` are the scaled functions times e^|x|.
-- **K₀ and K₁** use their logarithmic series up to 0.5. From 0.5 to 20 they are integrals,
-  Kₙ(x) eˣ = ∫₀^∞ exp(−2x sinh²(t/2)) cosh(nt) dt, by the trapezoid rule with steps of 0.1:
-  the integrand is analytic and falls faster than exponentially, so the rule's error is about
-  exp(−π²/0.1), far below a ULP, in 18 to 80 points. Above 20, the asymptotic series.
+- **K₀ and K₁** up to 1 are their logarithm times I₀ or I₁ plus a rest, each a fitted polynomial
+  in x². Above 1, √x eˣ Kₙ(x) is 1.25 plus a fitted ratio of polynomials in 1/x, small because the
+  limit far out is √(π/2) = 1.2533 (roadmap 3.18.47).
+
+- **The zeros** are found one after another: a walk in steps of 1, which no two of them fit into,
+  and then Newton's method. A thousand zeros take about 7 ms (roadmap 3.23.4).
 
 ### Accuracy near zeros
 
@@ -125,7 +129,9 @@ about 1e258), the result is ±∞ or NaN, as in SciPy. A term of `jvp` or `ivp` 
 v − n + 2k is below 0 is reflected with the sine and cosine of vπ itself, since the
 subtraction rounds away a v next to a whole number and Y and K are up to 1e30 times J and I
 there; SciPy gives NaN for a v within 1e-9 of 0 at n = 20. The spherical functions are
-√(π/(2x)) times J, Y, I or K of order n + ½.
+√(π/(2x)) times J, Y, I or K of order n + ½, except that up to n = 50,
+yₙ, and jₙ where x is above n, climb from orders 0 and 1, which are sines and cosines over x
+(roadmap 3.18.47).
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against
@@ -254,14 +260,16 @@ def main():
 Elsewhere they are Bessel functions of order ⅓ and ⅔ at ζ = ⅔|x|^{3/2} (DLMF 9.6): Kᵥ and Iᵥ,
 scaled, above 0, where every term has one sign, and Jᵥ and Yᵥ below it, from the methods of the
 [Bessel functions of real order](#bessel-functions-of-real-order). ζ is formed as two `f64`s
-and the part rounding would drop is put back by a first-order step, so the phase of the
-oscillation below 0 and the exponent above it are as exact as x itself. Rounding ζ to one `f64`
-would lose up to ζ ULP: 1,900 at x = −200.
+and the part rounding would drop is put back, so the phase of the oscillation below 0 and the
+exponent above it are as exact as x itself. Rounding ζ to one `f64` would lose up to ζ ULP: 1,900 at
+x = −200.
 
 **Accuracy.** Below 0 each value is tested against its envelope, √(Ai² + Bi²) for Ai and Bi and
 √(Ai′² + Bi′²) for the derivatives, since it crosses zero; above 0 against itself. The worst
 is 36 ULP, from x = −8 to −12, where Steed's method passes the turning point; SciPy loses up to
-394,000 ULP far below 0.
+394,000 ULP far below 0. Below x = −1e11 two `f64`s no longer hold the whole phase: the error is
+1e-11 of the envelope at −1e14 and 1 part in 100 near −1e20, from where every value is NaN (roadmap
+1.9.2206).
 
 ### At the ends
 
@@ -274,7 +282,7 @@ Where SciPy gives NaN, these give the limits and the true values:
 - At x = ∞, `airy` is (0, 0, ∞, ∞) and `airye` (0, −∞, 0, ∞); at x = −∞, Ai and Bi are 0 and
   Ai′ and Bi′, which oscillate without bound, NaN. SciPy gives NaN at both.
 - Past |x| = 1.5e205, where ζ overflows, `airye` above 0 is the first term of each asymptotic
-  expansion, which is exact there, and below 0 every value is NaN, since the phase is lost.
+  expansion, which is exact there.
 
 ## Kelvin functions
 

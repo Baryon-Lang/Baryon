@@ -65,6 +65,31 @@ def main() -> None:
     prints("array-order-sorted", program, expected).unwrap();
 }
 
+/// `Array.flip` of rank 3, along each axis counted from either end and along all three, of
+/// numbers and of `bool`s, and of an array without elements (roadmap 1.14.38).
+#[test]
+fn a_flipped_stack_is_numpys() {
+    let program = "\
+def main() -> None:
+    c = Array.arange(8).reshape(2, 2, 2).copy()
+    print(Array.flip(c).flatten(), Array.flip(c, axis=None).flatten())
+    print(Array.flip(c, axis=0).flatten(), Array.flip(c, axis=-3).flatten())
+    print(Array.flip(c, 1).flatten(), Array.flip(c, axis=-2).flatten())
+    print(Array.flip(c, axis=2).flatten(), Array.flip(c, axis=-1).flatten())
+    print(Array.flip(c > 6, axis=2)[1, 1, :], Array.flip(c[:, :, 0:1], axis=0).shape)
+    print(Array.flip(Array.zeros((2, 0, 3)), axis=1).shape)
+";
+    let expected = "\
+[7 6 5 4 3 2 1 0] [7 6 5 4 3 2 1 0]
+[4 5 6 7 0 1 2 3] [4 5 6 7 0 1 2 3]
+[2 3 0 1 6 7 4 5] [2 3 0 1 6 7 4 5]
+[1 0 3 2 5 4 7 6] [1 0 3 2 5 4 7 6]
+[ True False] (2, 2, 1)
+(2, 0, 3)
+";
+    prints("array-order-flipped-stack", program, expected).unwrap();
+}
+
 /// Every combination of the three arrays `unique` can add, in the order `NumPy` gives them, and
 /// `searchsorted` on both sides, past both ends, of one number and of several, NaN included.
 #[test]
@@ -137,6 +162,10 @@ fn an_axis_or_side_that_is_not_one_panics() {
         (
             "Array.flip(m, axis=-3)",
             "axis -3 is out of bounds for array of dimension 2",
+        ),
+        (
+            "Array.flip(Array.zeros((1, 1, 1)), axis=3)",
+            "axis 3 is out of bounds for array of dimension 3",
         ),
         (
             "Array.searchsorted(m[0, :], 1, side=\"middle\")",

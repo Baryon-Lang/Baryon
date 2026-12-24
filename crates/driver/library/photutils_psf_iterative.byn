@@ -23,6 +23,7 @@ from photutils_psf_start import (
     start_of,
 )
 from photutils_psf_table import PSFSource
+from photutils_shown import brief_text
 
 
 class NoFinder(Struct, PSFFinder):
@@ -357,6 +358,24 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         start.local_bkg = Array(levels)
         self.iter_detected = [self.iter_detected[k] for k in kept]
         return start
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("psf_model", f"{self.photometry.psf_model!r}"),
+            ("fit_shape", f"{self.photometry.fit_shape!r}"),
+            ("finder", f"{self.photometry.finder!r}"),
+            ("grouper", f"{self.photometry.grouper!r}"),
+            ("fitter_maxiters", f"{self.photometry.fitter_maxiters!r}"),
+            ("xy_bounds", f"{self.photometry.xy_bounds!r}"),
+            ("maxiters", f"{self.maxiters!r}"),
+            ("mode", f"{self.mode!r}"),
+            ("local_bkg_estimator", f"{self.photometry.local_bkg_estimator!r}"),
+            ("aperture_radius", f"{self.photometry.aperture_radius!r}"),
+            ("group_warning_threshold", f"{self.photometry.group_warning_threshold!r}"),
+            ("sub_shape", f"{self.sub_shape!r}"),
+        ]
+        return brief_text("IterativePSFPhotometry", words)
 
 
 def _shown_once(log: list[warnings.WarningMessage]) -> None:

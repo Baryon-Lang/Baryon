@@ -153,7 +153,7 @@ def main():
   |
 3 |     _ = xs
   |         -- `xs` moved here
-  = note: to keep both, move a copy: `xs.copy()`"
+  = note: a value has one owner, so once it is moved `xs` no longer holds it; to keep both, move a copy: `_ = xs.copy()`"
     );
 }
 

@@ -1,0 +1,332 @@
+"""Internal file of `linalg` (decision 0040): the two steps of `eigh`, `tridiagonalize`, which
+reduces a symmetric matrix to a tridiagonal one, and `diagonalize`, which finds that one's
+eigenvalues and turns the reduction's matrix into the eigenvectors.
+
+Both are EISPACK's algorithms, add in EISPACK's order and give its bits; what differs is how they
+go through memory (roadmap 3.10.17). `tred2` runs down columns: here the matrix lies transposed, or
+its columns are summed side by side. `tql2` rotates two whole columns at a time, thousands of times
+over: here the rotations are gathered and applied to a strip of rows after the other, each of which
+stays in the processor's cache, on every core.
+"""
+
+from math import copysign, fabs, hypot, isinf, sqrt
+from linalg_common import LinAlgError, epsilon
+
+# The rows of the eigenvectors' matrix that take the gathered rotations together.
+STRIP: Final = 64
+# The most rows of a product that are read one by one, the least work there.
+FEW: Final = 16
+# How many times as many rotations as the matrix has rows are gathered before they are applied.
+GATHERED: Final = 32
+
+
+def tridiagonalize[T: Float](
+    v: InOut[Array[T, 2]], d: InOut[Array[T, 1]], e: InOut[Array[T, 1]], vectors: bool,
+):
+    """Reduces the symmetric matrix in `v` to tridiagonal form by Householder reflections,
+    EISPACK's `tred2` as JAMA writes it: `d` gets the diagonal, `e` the subdiagonal in `e[1:]`,
+    and `v` the orthogonal matrix that does the reduction, as `diagonalize` takes it: transposed up
+    to `STRIP` rows. Without `vectors` it holds nothing of use.
+    """
+    n = len(d)
+    # Row `j` of `v` holds what JAMA keeps in column `j`, so each loop below runs along a row.
+    # The matrix is symmetric, so it lies that way from the start.
+    for j in range(n):
+        d[j] = v[j, n - 1]
+    for i in range(n - 1, 0, -1):
+        scale: T = 0.0
+        h: T = 0.0
+        for k in range(i):
+            scale += fabs(d[k])
+        if scale == 0.0:
+            e[i] = d[i - 1]
+            for j in range(i):
+                d[j] = v[j, i - 1]
+                v[j, i] = 0.0
+                v[i, j] = 0.0
+        else:
+            for k in range(i):
+                d[k] /= scale
+                h += d[k] * d[k]
+            f = d[i - 1]
+            g = sqrt(h)
+            if f > 0.0:
+                g = -g
+            e[i] = scale * g
+            h -= f * g
+            d[i - 1] = f - g
+            for j in range(i):
+                e[j] = 0.0
+                v[i, j] = d[j]
+            _add_product(v, d, e, i)
+            f: T = 0.0
+            for j in range(i):
+                e[j] /= h
+                f += e[j] * d[j]
+            half = f / (h + h)
+            for j in range(i):
+                e[j] -= half * d[j]
+            for j in range(i):
+                f = d[j]
+                g = e[j]
+                for k in range(j, i):
+                    v[j, k] -= f * e[k] + g * d[k]
+            for j in range(i):
+                d[j] = v[j, i - 1]
+                v[j, i] = 0.0
+        d[i] = h
+    if vectors:
+        if n <= STRIP:
+            _accumulate_small(v, d)
+        else:
+            _turn(v)
+            _accumulate(v, d)
+    else:
+        for i in range(n):
+            d[i] = v[i, i]
+    e[0] = 0.0
+
+
+def _turn[T: Float](v: InOut[Array[T, 2]]):
+    """Swaps the rows and columns of a square matrix."""
+    for i in range(v.shape[0]):
+        for j in range(i):
+            kept = v[i, j]
+            v[i, j] = v[j, i]
+            v[j, i] = kept
+
+
+def _add_product[T: Float](
+    u: Array[T, 2], d: Array[T, 1], e: InOut[Array[T, 1]], size: int,
+):
+    """Adds to `e` the product of a symmetric matrix and `d`, both of `size` rows, of which `u`
+    holds the upper triangle. Four rows of `u` are read together: each gives its own entry of `e`
+    a sum along the row, and the entries after it one term each. Up to `FEW` rows go one by one.
+    """
+    four = size // 4 * 4 if size > FEW else 0
+    for first in range(0, four, 4):
+        after = first + 4
+        for j in range(first, after):
+            total = e[j] + u[j, j] * d[j]
+            for k in range(j + 1, after):
+                total += u[j, k] * d[k]
+                e[k] += u[j, k] * d[j]
+            e[j] = total
+        d0 = d[first]
+        d1 = d[first + 1]
+        d2 = d[first + 2]
+        d3 = d[first + 3]
+        total0 = e[first]
+        total1 = e[first + 1]
+        total2 = e[first + 2]
+        total3 = e[first + 3]
+        for k in range(after, size):
+            x = d[k]
+            u0 = u[first, k]
+            u1 = u[first + 1, k]
+            u2 = u[first + 2, k]
+            u3 = u[first + 3, k]
+            total0 += u0 * x
+            total1 += u1 * x
+            total2 += u2 * x
+            total3 += u3 * x
+            e[k] = e[k] + u0 * d0 + u1 * d1 + u2 * d2 + u3 * d3
+        e[first] = total0
+        e[first + 1] = total1
+        e[first + 2] = total2
+        e[first + 3] = total3
+    for j in range(four, size):
+        total = e[j] + u[j, j] * d[j]
+        for k in range(j + 1, size):
+            total += u[j, k] * d[k]
+            e[k] += u[j, k] * d[j]
+        e[j] = total
+
+
+def _accumulate_small[T: Float](v: InOut[Array[T, 2]], d: InOut[Array[T, 1]]):
+    """`_accumulate` of a small matrix, which leaves it transposed: a row after the other, the least
+    work there, with the same bits.
+    """
+    n = len(d)
+    for i in range(n - 1):
+        size = i + 1
+        v[i, n - 1] = v[i, i]
+        v[i, i] = 1.0
+        h = d[size]
+        if h != 0.0:
+            for k in range(size):
+                d[k] = v[size, k] / h
+            for j in range(size):
+                g: T = 0.0
+                for k in range(size):
+                    g += v[size, k] * v[j, k]
+                for k in range(size):
+                    v[j, k] -= g * d[k]
+        for k in range(size):
+            v[size, k] = 0.0
+    for j in range(n):
+        d[j] = v[j, n - 1]
+        v[j, n - 1] = 0.0
+    v[n - 1, n - 1] = 1.0
+
+
+def _accumulate[T: Float](v: InOut[Array[T, 2]], d: InOut[Array[T, 1]]):
+    """Turns the reflections that `tridiagonalize` left in `v`, and their factors in `d`, into the
+    orthogonal matrix that is their product, and puts the tridiagonal matrix's diagonal into `d`.
+    """
+    n = len(d)
+    sums = Array.zeros(n, T)
+    for i in range(n - 1):
+        size = i + 1
+        v[n - 1, i] = v[i, i]
+        v[i, i] = 1.0
+        h = d[size]
+        if h != 0.0:
+            for k in range(size):
+                d[k] = v[k, size] / h
+                sums[k] = 0.0
+            # Each column's sum grows in the order of its rows, four of them at a time.
+            four = size // 4 * 4
+            for k in range(0, four, 4):
+                r0 = v[k, size]
+                r1 = v[k + 1, size]
+                r2 = v[k + 2, size]
+                r3 = v[k + 3, size]
+                for j in range(size):
+                    total = sums[j] + r0 * v[k, j]
+                    total += r1 * v[k + 1, j]
+                    total += r2 * v[k + 2, j]
+                    sums[j] = total + r3 * v[k + 3, j]
+            for k in range(four, size):
+                last = v[k, size]
+                for j in range(size):
+                    sums[j] += last * v[k, j]
+            for k in range(size):
+                for j in range(size):
+                    v[k, j] -= sums[j] * d[k]
+        for k in range(size):
+            v[k, size] = 0.0
+    for j in range(n):
+        d[j] = v[n - 1, j]
+        v[n - 1, j] = 0.0
+    v[n - 1, n - 1] = 1.0
+
+
+def diagonalize[T: Float](
+    v: InOut[Array[T, 2]], d: InOut[Array[T, 1]], e: InOut[Array[T, 1]], vectors: bool,
+) -> Raises[None, LinAlgError]:
+    """Finds the eigenvalues of the tridiagonal matrix `d`, `e` from `tridiagonalize` by the
+    implicit QL iteration with Wilkinson shifts, EISPACK's `tql2` as JAMA writes it, and with
+    `vectors` turns `v` into the eigenvectors, its columns. Raises `LinAlgError` after 30
+    iterations on one eigenvalue, as LAPACK's `steqr` does; `v` then holds nothing of use.
+    """
+    n = len(d)
+    # The rotations change two columns of `v` each and treat its rows alike, so the rows can take
+    # them a strip at a time. A strip lies transposed, `strips[strip, column, row]`, so a rotation
+    # reads two runs of memory. A small matrix lies so already and takes each rotation at once.
+    in_strips = vectors and n > STRIP
+    strips = Array.zeros(((n + STRIP - 1) // STRIP if in_strips else 0, n, STRIP), T)
+    for i in range(n if in_strips else 0):
+        for j in range(n):
+            strips[i // STRIP, j, i % STRIP] = v[i, j]
+    room = GATHERED * n if in_strips else 0
+    places = Array.zeros(room, int)
+    angles = Array.zeros((room, 2), T)
+    held = 0
+    for i in range(1, n):
+        e[i - 1] = e[i]
+    e[n - 1] = 0.0
+    f: T = 0.0
+    largest: T = 0.0
+    machine_epsilon = epsilon(e[0])
+    for l in range(n):
+        largest = max(largest, fabs(d[l]) + fabs(e[l]))
+        m = l
+        while m < n - 1 and fabs(e[m]) > machine_epsilon * largest:
+            m += 1
+        iterations = 0
+        while m > l and fabs(e[l]) > machine_epsilon * largest:
+            iterations += 1
+            if iterations > 30:
+                raise LinAlgError("Eigenvalues did not converge")
+            g = d[l]
+            p = (d[l + 1] - g) / (2.0 * e[l])
+            r = copysign(hypot(p, 1.0), p)
+            if isinf(p + r):
+                # `e[l]` is below 1e-307 of the gap: it changes no eigenvalue, and the shift
+                # would be 0 · ∞ (roadmap 1.9.1409).
+                e[l] = 0.0
+                continue
+            d[l] = e[l] / (p + r)
+            d[l + 1] = e[l] * (p + r)
+            next_diagonal = d[l + 1]
+            h = g - d[l]
+            for i in range(l + 2, n):
+                d[i] -= h
+            f += h
+            p = d[m]
+            c: T = 1.0
+            c2: T = 1.0
+            c3: T = 1.0
+            next_off = e[l + 1]
+            s: T = 0.0
+            s2: T = 0.0
+            if room > 0 and held + m - l > room:
+                _rotate(strips, places, angles, held)
+                held = 0
+            for i in range(m - 1, l - 1, -1):
+                c3 = c2
+                c2 = c
+                s2 = s
+                g = c * e[i]
+                h = c * p
+                r = hypot(p, e[i])
+                e[i + 1] = s * r
+                s = e[i] / r
+                c = p / r
+                p = c * d[i] - s * g
+                d[i + 1] = h + s * (c * g + s * d[i])
+                if room > 0:
+                    places[held] = i
+                    angles[held, 0] = c
+                    angles[held, 1] = s
+                    held += 1
+                elif vectors:
+                    for k in range(n):
+                        x = v[i, k]
+                        y = v[i + 1, k]
+                        v[i + 1, k] = s * x + c * y
+                        v[i, k] = c * x - s * y
+            p = -s * s2 * c3 * next_off * e[l] / next_diagonal
+            e[l] = s * p
+            d[l] = c * p
+        d[l] += f
+        e[l] = 0.0
+    if in_strips:
+        _rotate(strips, places, angles, held)
+        for i in range(n):
+            for j in range(n):
+                v[i, j] = strips[i // STRIP, j, i % STRIP]
+    elif vectors:
+        _turn(v)
+
+
+def _rotate[T: Float](
+    strips: InOut[Array[T, 3]], places: Array[int, 1], angles: Array[T, 2], count: int,
+):
+    """Applies the first `count` rotations, in order, to each strip of `diagonalize`: rotation `r`
+    turns columns `places[r]` and the next by the angle whose cosine and sine are `angles[r, :]`.
+    The strips are independent, so the cores share them and the bits do not depend on how many.
+    """
+    if count == 0:
+        return
+    for strip in prange(strips.shape[0]):
+        for r in range(count):
+            i = places[r]
+            c = angles[r, 0]
+            s = angles[r, 1]
+            for k in range(STRIP):
+                x = strips[strip, i, k]
+                y = strips[strip, i + 1, k]
+                strips[strip, i + 1, k] = s * x + c * y
+                strips[strip, i, k] = c * x - s * y

@@ -46,10 +46,15 @@ def main() -> Raises[None, ValueError]:
   A name the frame does not use, such as `ra=` with `frame="galactic"`, raises AstroPy's
   `ValueError`, `Unrecognized keyword argument(s) 'ra', 'dec'`.
 - **`SkyCoord(ra=10.684, dec=41.269, unit="deg")`** takes plain numbers in the unit named:
-  `"deg"`, `"hourangle"` or `"rad"` for both angles, or one for each, `"hourangle,deg"`. Two
-  arrays make many positions. In a frame whose angles have other names give the two in order,
-  `SkyCoord(121.17, -21.57, unit="deg", frame="galactic")`. The unit is text: AstroPy's
-  `unit=u.deg` and `unit=(u.hourangle, u.deg)` do not build.
+  `"deg"`, `"hourangle"` or `"rad"` for both angles, or one for each, `"hourangle,deg"`, or the
+  units themselves, `unit=u.deg` and `unit=(u.hourangle, u.deg)`. Two lists or arrays make
+  [many positions](sky-coordinate-arrays.md). Galactic numbers may be given by name,
+  `SkyCoord(l=121.17, b=-21.57, unit="deg", frame="galactic")`; in another frame whose angles are
+  not `ra` and `dec`, give the two in order.
+- **`frame=FK5(equinox="J1975")`** gives the frame as an object where the angles are quantities, one
+  position or many: `ICRS()`, `FK5()`, `FK4()`, `FK4NoETerms()`, `Galactic()`, `Supergalactic()` and
+  the two barycentric ecliptics, each with its equinox and its `obstime`. The brackets are needed:
+  `frame=FK5`, the class alone, does not build. With `Angle`s, numbers or text name the frame.
 - **`SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`** takes the two in order in any
   frame, one position or many, without their names; a distance may come third, and the rest by
   keyword. One in order and the other by name is a compile error, where AstroPy raises.
@@ -80,9 +85,10 @@ def main() -> Raises[None, ValueError]:
 A latitude past ±90°, an unknown frame or equinox, a missing longitude or latitude and half a
 proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:
 `Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic',
-'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galactocentric',
-'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic',
-'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])`.
+'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galacticlsr',
+'galactocentric', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs',
+'heliocentriceclipticiau76', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs',
+'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])`.
 AstroPy's message lists all its frames; this one lists the frames a position can be sent to by
 name here, all of which it can be made in but Galactocentric.
 
@@ -94,17 +100,20 @@ name here, all of which it can be made in but Galactocentric.
   AstroPy's message, `'SkyCoord' object has no attribute 'ra'`.
 - **`distance`** is the distance in parsecs, NaN parsecs for a position without one;
   **`has_distance`** says which.
-- **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** in mas/yr and
-  **`radial_velocity`** in km/s are the velocity, for one position or many. A transform between
-  the fixed frames carries it: `star.galactic.pm_l_cosb` is a catalog's proper motion in Galactic
-  longitude. [Velocities of stars](sky-velocities.md) has the frames, `v_x`, `v_y` and `v_z` in the
-  Galaxy, and the correction of a measured radial velocity.
+- **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** and, in an ecliptic or offset
+  frame, **`pm_lon_coslat`** and **`pm_lat`** in mas/yr, and **`radial_velocity`** in km/s, are
+  the velocity, for one position or many. A transform between the fixed frames carries it:
+  `star.galactic.pm_l_cosb` is a catalog's proper motion in Galactic longitude. [Velocities of
+  stars](sky-velocities.md) has the frames, `v_x`, `v_y` and `v_z` in the Galaxy, and the
+  correction of a measured radial velocity.
 - **`to_string(style="decimal", precision=None, pad=False, ...)`** is the two angles as AstroPy
   writes them, `"decimal"`, `"dms"` or `"hmsdms"`: `star.to_string("hmsdms", precision=2)` is
   `17h57m47.05s +04d46m16.24s`. Many positions give a list of texts.
 - **`print(c)`** writes the frame, its attributes and the numbers, as AstroPy does, and `print(c.ra)`
   writes `10d41m04.488s` ([What they print](printing-sky-values.md)).
-- **`frame_name`** is AstroPy's name of the frame, `"icrs"`, and **`equinox`** a `Time` in TT.
+- **`frame_name`** is AstroPy's name of the frame, `"icrs"`, and **`equinox`** a `Time` in TT, or
+  `None` for a position in ICRS or another frame without an equinox that was given none, as in
+  AstroPy: test it with `is not None` before using it.
 
 ## Transforming a position
 
@@ -280,10 +289,11 @@ to make, read and transform many positions is on its own page,
 - **`a.directional_offset_by(way, far)`** takes the angles the first two give, or quantities:
   `a.directional_offset_by(a.position_angle(b), a.separation(b) / 2)` is the point halfway to `b`.
 
-These bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
-[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions). Offsets in
-longitude and latitude, and the position at given offsets, are on
-[Offsets from a target](sky-offsets.md).
+These bring `b` into `a`'s frame first, at `a`'s equinox. An `obstime` that `a`'s frame does not
+have, such as that of an ICRS position, plays no part, as in AstroPy. Either side may hold many
+positions: [Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions). Offsets in
+longitude and latitude, and the position at given offsets, are on [Offsets from a
+target](sky-offsets.md).
 
 **`a == b`** asks whether two positions are the same to the last bit, their distances and motions
 included, and `!=` whether they are not. With many on either side it gives a mask. Rounding alone
@@ -291,6 +301,11 @@ makes `c.fk4.icrs == c` false, so ask `a.separation(b) < 1.0 * u.mas` when you m
 AstroPy the two must be alike to be compared, and `==` raises `ValueError` when they are not: in two
 frames, observed at two times, one with a distance and one without, or one with a motion and one
 without. So it is written inside `try`, or in a function that returns `Raises[..., ValueError]`.
+
+**`a.is_equivalent_frame(b)`** is whether the two are in the same frame, wherever they point, one
+position or many on each side. Every attribute counts, as in AstroPy, the ones the frame does not
+have included: two ICRS positions observed at different times are not in one frame. AstroPy takes a
+frame object there too; here give a position in it.
 
 ## Moving a position
 
@@ -315,17 +330,21 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `from astropy.coordinates import SkyCoord, ICRS, FK5, Galactic, BarycentricMeanEcliptic` | `from astrobaryon.coordinates import SkyCoord, ICRS, FK5, Galactic, BarycentricMeanEcliptic` | None |
 | `FK4(equinox="B1975", obstime=t)`, `FK4NoETerms()`, `Supergalactic()`, `BarycentricTrueEcliptic(equinox=...)` | The same | None, to the last bit |
 | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg, distance=770 * u.kpc)` | The same | The distance is held in parsecs; see [Validation](#validation) |
-| `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame="fk5", equinox="J1975")` | The frame is named by text; its equinox is a keyword |
+| `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | The same | `frame=FK5`, without brackets, does not build. Beside numbers, text or `Angle`s the frame is text and its equinox a keyword, `frame="fk5", equinox="J1975"` |
+| `ICRS(ra=..., dec=...)`, `FK5(ra, dec, equinox="J1975")` hold a position | `SkyCoord(ra=..., dec=..., frame="icrs")`, `SkyCoord(ra, dec, frame="fk5", equinox="J1975")` | A frame holds no position of its own; the compile error writes the `SkyCoord` line |
 | `SkyCoord("0h42m44.3s", "+41d16m09s")`, `SkyCoord(Angle(...), Angle(...))` | The same | None |
 | `SkyCoord(c.ra, c.dec)`, `SkyCoord(ra=c.ra, dec=c.dec)` | The same | A `Longitude` goes with a `Latitude` only: AstroPy also takes `SkyCoord(c.ra, 5 * u.deg)`. An `Angle` is given in order, without a keyword |
 | `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` | The same | None |
 | `SkyCoord(10.68, 41.27, unit=u.deg)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | None |
+| `SkyCoord([1, 2], [3, 4], unit="deg")`, `SkyCoord([text1, text2])`, `SkyCoord(l=[0, 20], b=[20, 0], unit=u.deg, frame="galactic")` | The same | A list written out holds whole numbers or fractions, not both: `[1.0, 2.5]` |
+| `obstime="J2010"` | `obstime=Time("J2010")` | A time is a `Time` |
 | `c.ra`, `c.dec`, `c.l`, `c.b`, `c.distance`, `c.pm_ra_cosdec`, `c.radial_velocity` | The same | The distance prints in parsecs |
 | `print(c)`, `print(c.ra)` | The same | AstroPy's text, `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, with the distance in parsecs ([What they print](printing-sky-values.md)) |
 | `c.separation(d).arcsec`, `.arcmin`, `.to(u.mas)` | The same | [An angle in any unit](angles-and-locations.md#reading-in-any-unit) |
 | `c.to_string("hmsdms", precision=2)` | The same | None |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |
 | `c.separation(d)`, `c.position_angle(d)` | The same | None, to the last bit |
+| `c.is_equivalent_frame(d)` | The same | `d` is a `SkyCoord`, not a frame object |
 | `c.separation_3d(d)`, `c == d`, `c != d` | The same | `separation_3d` is in parsecs. AstroPy's `TypeError`s of `==` are `ValueError`s |
 | `c.apply_space_motion(new_obstime=t)`, `c.apply_space_motion(dt=10 * u.yr)` | The same | ICRS positions; a moved position moved again can differ from AstroPy's in its last bits |
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
@@ -468,7 +487,7 @@ about 0.04 ms for `GCRS`, 0.08 ms for `AltAz` and 0.14 ms for `CIRS` or `ITRS`: 
 UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. AstroPy 8.0.2
 makes the frame and moves one position into it in 0.7 ms for GCRS, 1.1 ms for CIRS, 1.3 ms for
 `AltAz` and 1.7 ms for ITRS on the same machine. Reading the default table instead of passing
-one adds about 10 ms, so a frame made in a loop should be given the table. A transform into a
+one adds about 0.5 ms, so a frame made in a loop should be given the table. A transform into a
 frame already made is about 0.3 to 0.4 µs.
 
 `get_body` costs about 0.3 ms, against AstroPy's 3 to 4 ms, and `get_sun` 0.07 ms, against
@@ -527,7 +546,10 @@ to about 0.1 s for a stated loss of accuracy: see
   written in two scales are two frames, where AstroPy finds them the same.
 - Velocities in the frames of a time, and `apply_space_motion` outside ICRS.
 - A distance kept in the unit it was given, beyond the au or km of a body from
-  `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`, but for `AltAz`,
-  `HADec` and an offset frame.
+  `get_body` or `get_sun`.
+- A `SkyCoord` made in `HCRS`, `LSR`, `LSRK`, `LSRD`, `GalacticLSR`, `PrecessedGeocentric` or a
+  heliocentric or geocentric ecliptic: make it in another frame and use `transform_to`.
+- Frames that hold a position themselves, `ICRS(ra=..., dec=...)`, and AstroPy's representation
+  classes.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
-- AstroPy's other frames: `GalacticLSR` and the rest.
+- AstroPy's `CustomBarycentricEcliptic`.

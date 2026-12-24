@@ -7,6 +7,7 @@ Bytes are `Array[u8, 1]` where Python has `bytes`. Data that is not a valid fram
 """
 
 from os import ErrorKind
+from zstd_decoder import message as _message
 from zstd_decoder import unzstd as _unzstd
 from zstd_encoder import zstd as _zstd
 from zstd_tables import Output as _Output
@@ -79,23 +80,3 @@ def compress(data: Array[u8, 1], level: int = 3) -> Raises[Array[u8, 1], ValueEr
     for i in range(writer.length):
         exact[i] = writer.data[i]
     return exact
-
-
-def _message(error: int) -> str:
-    """Python's message for the error code `_unzstd` gives."""
-    if error == 1:
-        return "Compressed data ended before the end-of-stream marker was reached"
-    prefix = "Unable to decompress Zstandard data: "
-    if error == 27:
-        return prefix + "Unknown frame descriptor"
-    if error == 28:
-        return prefix + "Dictionary mismatch"
-    if error == 29:
-        return prefix + "Restored data doesn't match checksum"
-    if error == 30:
-        return prefix + "Frame requires too much memory for decoding"
-    if error == 32:
-        return prefix + "Unsupported frame parameter"
-    if error == 33:
-        return prefix + "Destination buffer is too small"
-    return prefix + "Data corruption detected"

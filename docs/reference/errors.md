@@ -37,14 +37,14 @@ so it is raised, caught and read like one of the program's own.
 
 | Type | Fields | Raised by |
 | --- | --- | --- |
-| `ValueError` | `message: str` | `int(text)` and `float(text)` of text that is not a number ([decision 0037](../decisions/0037-reading-numbers-from-text.md)), a subscript of a NetCDF variable or an HDF5 dataset with a step of zero, or a negative step for HDF5, with the package's message ([Data files](hdf5-files.md)), and any program that raises it |
+| `ValueError` | `message: str = ""` | `int(text)` and `float(text)` of text that is not a number ([decision 0037](../decisions/0037-reading-numbers-from-text.md)), a subscript of a NetCDF variable or an HDF5 dataset with a step of zero, or a negative step for HDF5, with the package's message ([Data files](hdf5-files.md)), and any program that raises it |
 | `OSError` | `kind`, `errno`, `strerror`, `filename` | Files, the environment and processes ([Files and processes](files-and-processes.md)) |
 | `EOFError` | none | `input()` at the end of standard input ([Standard streams](files-and-processes.md#standard-streams)) |
-| `KeyError` | `message: str` | Reading a FITS header's card that is missing or of another type ([Data files](data-files.md#headers), [decision 0044](../decisions/0044-fits-images-and-headers.md)), or a NetCDF file's variable or dimension that is missing ([decision 0047](../decisions/0047-netcdf-classic-files.md)), or an HDF5 file's object or attribute that is missing, with h5py's message ([decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A `dict`'s missing key panics instead |
-| `IndexError` | `message: str` | A subscript of a NetCDF variable or an HDF5 dataset with an index out of bounds, with `netCDF4`'s or h5py's message ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md), [decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A list's or an array's index out of bounds panics instead |
+| `KeyError` | `message: str = ""` | Reading a FITS header's card that is missing or of another type ([Data files](data-files.md#headers), [decision 0044](../decisions/0044-fits-images-and-headers.md)), or a NetCDF file's variable or dimension that is missing ([decision 0047](../decisions/0047-netcdf-classic-files.md)), or an HDF5 file's object or attribute that is missing, with h5py's message ([decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A `dict`'s missing key panics instead |
+| `IndexError` | `message: str = ""` | A subscript of a NetCDF variable or an HDF5 dataset with an index out of bounds, with `netCDF4`'s or h5py's message ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md), [decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A list's or an array's index out of bounds panics instead |
 | `StopIteration` | none | A class's `__next__`, to end the `for` loop over it ([Iterators](syntax.md#iterators), [decision 0053](../decisions/0053-with-and-for-on-user-classes.md)) |
-| `AttributeError` | `message: str` | Reading an attribute of a NetCDF file or variable that is missing, with `netCDF4`'s message, or of another type ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md)), and any program that raises it |
-| `RuntimeError` | `message: str` | A root finder of `optimize` that runs out of iterations, with SciPy's message ([Root finding](optimize.md#failures), [decision 0071](../decisions/0071-optimize-api.md)), and any program that raises it |
+| `AttributeError` | `message: str = ""` | Reading an attribute of a NetCDF file or variable that is missing, with `netCDF4`'s message, or of another type ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md)), and any program that raises it |
+| `RuntimeError` | `message: str = ""` | A root finder of `optimize` that runs out of iterations, with SciPy's message ([Root finding](optimize.md#failures), [decision 0071](../decisions/0071-optimize-api.md)), and any program that raises it |
 
 ```python
 def positive(mass: f64) -> Raises[f64, ValueError]:
@@ -100,6 +100,9 @@ def solve(
   travels back as a return value, and every local value is destroyed on the way out, as on any
   return.
 - `raise` is allowed only in a function whose `Raises` lists that error type.
+- `raise StopIteration`, the class alone, is `raise StopIteration()`, as in Python: the error is
+  built with no arguments, so each of its fields needs a default. `raise ValueError` has the empty
+  text as its message.
 
 ### A constructor that raises
 
@@ -179,6 +182,30 @@ the same rules as a call.
 The editor marks every call that can fail, because the source alone does not show which calls may
 return early.
 
+## Code for when nothing failed
+
+An `else` block after the `except` clauses runs when the `try` body finished with no error:
+
+```python
+def doubled(text: str) -> str:
+    try:
+        number = int(text)
+    except ValueError:
+        return f"{text!r} is not a number"
+    else:
+        return f"twice {text} is {number * 2}"
+
+
+def main():
+    print(doubled("21"))     # twice 21 is 42
+    print(doubled("one"))    # 'one' is not a number
+```
+
+It keeps the `try` body to the one call that may fail. As in Python, the `except` clauses do not
+catch an error raised in `else`: it goes to a `try` further out or to the caller. A `return`,
+`break` or `continue` in the body skips `else`, and `finally` runs after it. What the body assigned
+is known in it. It compiles to what the same lines at the end of the body do.
+
 ## Cleaning up with `finally`
 
 A `finally` block runs when its `try` ends, however it ends:
@@ -245,6 +272,17 @@ printed with all its fields instead:
 ```text
 error: ConfigError(line=3, strict=True, path='heat.toml')
 ```
+
+Under a file that is not there, a second line says where it was looked for, which is the folder the
+program was started in and not the one its source is in:
+
+```text
+error: OSError: [Errno 2] No such file or directory: 'm31.fits'
+  = note: there is no such file in /home/ada/night, where the program was started
+```
+
+When the folder itself is missing, as for a plot saved to `plots/m31.png`, the line names the folder;
+`os.makedirs("plots", exist_ok=True)` makes it.
 
 ## Panics
 

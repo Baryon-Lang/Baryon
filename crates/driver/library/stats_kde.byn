@@ -1,0 +1,316 @@
+"""`gaussian_kde` of the `stats` module: a smooth density from a sample (roadmap 3.23.3). An
+internal file: a program imports from `stats`.
+"""
+
+from linalg_common import LinAlgError
+from math import exp, inf, log, pi, sqrt
+from random import default_rng
+from special import ndtr
+
+
+def _shares(weights: Array[f64, 1] | None, n: int) -> Raises[Array[f64, 1], ValueError]:
+    """The weights, with 1 as their sum."""
+    if weights is None:
+        return Array.fill(n, 1.0) / (1.0 * n)
+    if len(weights) != n:
+        raise ValueError("`weights` input should be of length n")
+    return weights / weights.sum()
+
+
+def _spread(points: Array[f64, 2], weights: Array[f64, 1]) -> Array[f64, 2]:
+    """The covariance of the points, one in each column."""
+    d, n = points.shape
+    middle = points @ weights
+    found = Array.zeros((d, d))
+    for a in range(d):
+        for b in range(a + 1):
+            total = 0.0
+            for i in range(n):
+                total += weights[i] * (points[a, i] - middle[a]) * (points[b, i] - middle[b])
+            found[a, b] = total / (1.0 - weights.dot(weights))
+            found[b, a] = found[a, b]
+    return found
+
+
+def _root(matrix: Array[f64, 2]) -> Raises[Array[f64, 2], LinAlgError]:
+    """The lower triangle whose product with its transpose is `matrix` (Cholesky)."""
+    d = matrix.shape[0]
+    found = Array.zeros((d, d))
+    for a in range(d):
+        for b in range(a + 1):
+            rest = matrix[a, b]
+            for k in range(b):
+                rest -= found[a, k] * found[b, k]
+            if a > b:
+                found[a, b] = rest / found[b, b]
+                continue
+            if not (rest > 0.0):
+                raise LinAlgError(
+                    "The data appears to lie in a lower-dimensional subspace of the space in which"
+                    " it is expressed. This has resulted in a singular data covariance matrix,"
+                    " which cannot be treated using the algorithms implemented in `gaussian_kde`."
+                )
+            found[a, a] = sqrt(rest)
+    return found
+
+
+def _whitened(root: Array[f64, 2], points: Array[f64, 2]) -> Array[f64, 2]:
+    """The points in the coordinates in which the spread is 1 in every direction."""
+    d, n = points.shape
+    found = Array.zeros((d, n))
+    for a in range(d):
+        for i in range(n):
+            rest = points[a, i]
+            for k in range(a):
+                rest -= root[a, k] * found[k, i]
+            found[a, i] = rest / root[a, a]
+    return found
+
+
+class gaussian_kde(Struct):
+    """A smooth density from a sample, as `scipy.stats.gaussian_kde`: a small Gaussian on every
+    point, added up. Give an array of values, or for points in `d` dimensions an array with `d`
+    rows and a column for each point. `bw_method` sets the width: `"scott"`, the usual one,
+    `"silverman"`, or a number that multiplies the sample's standard deviation. `weights` counts
+    some points more. Call it, or its `pdf`, on the places where you want the density; the time is
+    the number of those places times the number of points.
+
+    # Errors
+
+    Raises `ValueError` for fewer points than dimensions, fewer than two values, or weights of
+    another length, and `LinAlgError` for points that all lie on a line or plane.
+
+    # Examples
+
+    ```python
+    from linalg import LinAlgError
+    from stats import gaussian_kde
+
+
+    def main() -> Raises[None, ValueError | LinAlgError]:
+        density = gaussian_kde(Array([-7.0, -5.0, 1.0, 4.0, 5.0]))
+        at = density(Array([-6.0, 0.0, 4.5]))
+        assert at[2] > at[1]
+        assert abs(density.integrate_box_1d(-100.0, 100.0) - 1.0) < 1e-12
+    ```
+    """
+
+    dataset: Array[f64, 2]
+    """The points, one in each column."""
+    weights: Array[f64, 1]
+    """How much each counts; their sum is 1."""
+    d: int
+    """The number of dimensions."""
+    n: int
+    """The number of points."""
+    neff: f64
+    """The number of points that count, which is less than `n` where weights differ."""
+    factor: f64
+    """The width of the Gaussians over the spread of the points."""
+    covariance: Array[f64, 2]
+    """The covariance of each Gaussian."""
+    _root: Array[f64, 2]
+    """The Cholesky root of `covariance`."""
+    _white: Array[f64, 2]
+    """The points in the coordinates where each Gaussian is round."""
+
+    def __init__(
+        self, dataset: Array[f64, 2], bw_method: str = "scott",
+        weights: Array[f64, 1] | None = None,
+    ) -> Raises[None, ValueError | LinAlgError]:
+        """A density from points, one in each column, with a rule for the width."""
+        d, n = dataset.shape
+        if d * n < 2:
+            raise ValueError("`dataset` input should have multiple elements.")
+        if d > n:
+            raise ValueError(
+                "Number of dimensions is greater than number of samples. `gaussian_kde` takes each"
+                " column of `dataset` as a point; consider transposing the input to `dataset`."
+            )
+        self.dataset = dataset.copy()
+        self.weights = _shares(weights, n)
+        self.d = d
+        self.n = n
+        self.neff = 1.0 / self.weights.dot(self.weights)
+        self.factor = _width(bw_method, self.neff, d)
+        spread = _spread(dataset, self.weights)
+        self.covariance = spread * self.factor**2
+        self._root = _root(spread) * self.factor
+        self._white = _whitened(self._root, dataset)
+
+    def __init__(
+        self, dataset: Array[f64, 1], bw_method: str = "scott",
+        weights: Array[f64, 1] | None = None,
+    ) -> Raises[None, ValueError | LinAlgError]:
+        """A density from single values, with a rule for the width."""
+        rows = dataset.copy().reshape((1, len(dataset))).copy()
+        made = gaussian_kde(rows, bw_method, weights)
+        self.dataset = made.dataset.copy()
+        self.weights = made.weights.copy()
+        self.d = 1
+        self.n = made.n
+        self.neff = made.neff
+        self.factor = made.factor
+        self.covariance = made.covariance.copy()
+        self._root = made._root.copy()
+        self._white = made._white.copy()
+
+    def __init__(
+        self, dataset: Array[f64, 2], bw_method: f64, weights: Array[f64, 1] | None = None
+    ) -> Raises[None, ValueError | LinAlgError]:
+        """A density from points, one in each column, with a chosen width."""
+        made = gaussian_kde(dataset, "scott", weights)
+        change = bw_method / made.factor
+        self.dataset = made.dataset.copy()
+        self.weights = made.weights.copy()
+        self.d = made.d
+        self.n = made.n
+        self.neff = made.neff
+        self.factor = bw_method
+        self.covariance = made.covariance * change**2
+        self._root = made._root * change
+        self._white = _whitened(self._root, dataset)
+
+    def __init__(
+        self, dataset: Array[f64, 1], bw_method: f64, weights: Array[f64, 1] | None = None
+    ) -> Raises[None, ValueError | LinAlgError]:
+        """A density from single values, with a chosen width."""
+        rows = dataset.copy().reshape((1, len(dataset))).copy()
+        made = gaussian_kde(rows, bw_method, weights)
+        self.dataset = made.dataset.copy()
+        self.weights = made.weights.copy()
+        self.d = 1
+        self.n = made.n
+        self.neff = made.neff
+        self.factor = made.factor
+        self.covariance = made.covariance.copy()
+        self._root = made._root.copy()
+        self._white = made._white.copy()
+
+    def _peak(self) -> f64:
+        """The height of one Gaussian."""
+        found = (2.0 * pi) ** (-0.5 * self.d)
+        for a in range(self.d):
+            found /= self._root[a, a]
+        return found
+
+    def __call__(self, points: Array[f64, 1]) -> Array[f64, 1]:
+        """The density at each value, or at one point of as many coordinates as the data has. Panics
+        for any other number of dimensions."""
+        if self.d == 1:
+            return self(points.copy().reshape((1, len(points))))
+        assert len(points) == self.d, "points have another dimension than the dataset"
+        return self(points.copy().reshape((self.d, 1)))
+
+    def __call__(self, points: Array[f64, 2]) -> Array[f64, 1]:
+        """The density at each column of `points`."""
+        assert points.shape[0] == self.d, "points have another dimension than the dataset"
+        at = _whitened(self._root, points)
+        found = Array.zeros(points.shape[1])
+        height = self._peak()
+        for j in range(len(found)):
+            total = 0.0
+            if self.d == 1:
+                for i in range(self.n):
+                    step = self._white[0, i] - at[0, j]
+                    total += self.weights[i] * exp(-0.5 * (step * step))
+            else:
+                for i in range(self.n):
+                    far = 0.0
+                    for a in range(self.d):
+                        far += (self._white[a, i] - at[a, j]) ** 2
+                    total += self.weights[i] * exp(-0.5 * far)
+            found[j] = total * height
+        return found
+
+    def __call__(self, points: f64) -> f64:
+        """The density at one value."""
+        return self(Array([points]))[0]
+
+    def evaluate(self, points: Array[f64, 1]) -> Array[f64, 1]:
+        """What calling the density gives."""
+        return self(points)
+
+    def evaluate(self, points: Array[f64, 2]) -> Array[f64, 1]:
+        """What calling the density gives."""
+        return self(points)
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """What calling the density gives."""
+        return self(x)
+
+    def pdf(self, x: Array[f64, 2]) -> Array[f64, 1]:
+        """What calling the density gives."""
+        return self(x)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The logarithm of the density, exact far away where the density itself rounds to 0."""
+        if self.d == 1:
+            return self.logpdf(x.copy().reshape((1, len(x))))
+        assert len(x) == self.d, "points have another dimension than the dataset"
+        return self.logpdf(x.copy().reshape((self.d, 1)))
+
+    def logpdf(self, x: Array[f64, 2]) -> Array[f64, 1]:
+        """The logarithm of the density at each column of `x`."""
+        assert x.shape[0] == self.d, "points have another dimension than the dataset"
+        at = _whitened(self._root, x)
+        found = Array.zeros(x.shape[1])
+        height = log(self._peak())
+        powers = Array.zeros(self.n)
+        for j in range(len(found)):
+            most = -inf
+            for i in range(self.n):
+                far = 0.0
+                for a in range(self.d):
+                    far += (self._white[a, i] - at[a, j]) ** 2
+                powers[i] = log(self.weights[i]) - 0.5 * far
+                most = max(most, powers[i])
+            total = 0.0
+            for i in range(self.n):
+                total += exp(powers[i] - most)
+            found[j] = most + log(total) + height
+        return found
+
+    def integrate_box_1d(self, low: f64, high: f64) -> f64:
+        """The share of the density between two values. Panics for more than one dimension."""
+        assert self.d == 1, "integrate_box_1d() only handles 1D pdfs"
+        total = 0.0
+        width = self._root[0, 0]
+        for i in range(self.n):
+            value = self.dataset[0, i]
+            total += self.weights[i] * (ndtr((high - value) / width) - ndtr((low - value) / width))
+        return total
+
+    def resample(
+        self, size: int | None = None, seed: int | None = None
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """`size` new points drawn from the density, one in each column; without `size` as many as
+        count, `neff`. The numbers differ from SciPy's for the same seed."""
+        count = int(self.neff) if size is None else size
+        generator = default_rng() if seed is None else default_rng(seed)
+        found = Array.zeros((self.d, count))
+        steps = generator.standard_normal((count, self.d))
+        chosen = generator.choice(self.n, count, p=self.weights)
+        for i in range(count):
+            for a in range(self.d):
+                found[a, i] = self.dataset[a, chosen[i]]
+                for k in range(a + 1):
+                    found[a, i] += self._root[a, k] * steps[i, k]
+        return found
+
+    def scotts_factor(self) -> f64:
+        """The factor of `bw_method="scott"`: `neff ** (-1 / (d + 4))`."""
+        return self.neff ** (-1.0 / (self.d + 4))
+
+    def silverman_factor(self) -> f64:
+        """The factor of `bw_method="silverman"`."""
+        return (self.neff * (self.d + 2.0) / 4.0) ** (-1.0 / (self.d + 4))
+
+
+def _width(rule: str, count: f64, d: int) -> Raises[f64, ValueError]:
+    """The factor that a rule gives."""
+    if rule == "scott":
+        return count ** (-1.0 / (d + 4))
+    if rule == "silverman":
+        return (count * (d + 2.0) / 4.0) ** (-1.0 / (d + 4))
+    raise ValueError("`bw_method` should be 'scott', 'silverman' or a number.")

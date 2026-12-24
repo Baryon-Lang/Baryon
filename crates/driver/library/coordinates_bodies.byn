@@ -52,10 +52,10 @@ def _gcrs_coordinate(
     """A `SkyCoord` in the GCRS `frame` at `lon` and `lat` in radians and `distance` in
     `length_unit`'s unit, with the attributes `given` set and the observer `observer`."""
     out = SkyCoord(ra=0.0 * u.deg, dec=0.0 * u.deg)
-    out.frame_code = GCRS_FRAME
-    out.position = held(lon, lat, 2, distance, length_unit, False, Vec3.zeros())
+    out._frame_code = GCRS_FRAME
+    out._position = held(lon, lat, 2, distance, length_unit, False, Vec3.zeros())
     out.obstime = frame.obstime
-    out.attributes = Attributes(frame, None, given, observer, False, None)
+    out._attributes = Attributes(frame, None, given, observer, False, None)
     return out
 
 

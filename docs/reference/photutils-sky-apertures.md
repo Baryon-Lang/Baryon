@@ -58,7 +58,7 @@ def main() -> Raises[None, ValueError]:
 It prints what Photutils prints for the same system:
 
 ```text
-(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393
+(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393 rad
 r 3.6000 arcsec, RA 150.120000
 ```
 

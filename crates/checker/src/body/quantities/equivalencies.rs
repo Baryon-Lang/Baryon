@@ -15,7 +15,7 @@ use super::super::Body;
 use super::super::calls::Arguments;
 use super::super::operator_methods::Operand;
 use syntax::NodeId;
-use types::{Call, Callee, Float, Key, Primitive, Type, TypeKind};
+use types::{BaseUnit, Call, Callee, Dimension, Float, Key, Primitive, Type, TypeKind, Unit};
 
 /// The library file that defines `Equivalencies` and `UnitConversionError`.
 const LIBRARY_FILE: &str = "astrobaryon_units_equivalencies";
@@ -55,7 +55,7 @@ impl<'db> Body<'db> {
             arguments.positional.as_slice(),
             arguments.keywords.is_empty(),
         ) {
-            Some((unit, self.expression(unit, None)))
+            Some((unit, self.unit_or_text(unit)))
         } else {
             self.untyped(arguments);
             None
@@ -78,7 +78,7 @@ impl<'db> Body<'db> {
         let Some((number, _)) = self.quantity_parts(value.1) else {
             return self.lowerer.unknown();
         };
-        let target = self.expression(unit, None);
+        let target = self.unit_or_text(unit);
         let expected = self.library_class_in(LIBRARY_FILE, "Equivalencies");
         let error = self.library_class_in(LIBRARY_FILE, "UnitConversionError");
         let found = self.expression(given, expected);
@@ -86,6 +86,9 @@ impl<'db> Body<'db> {
             let message = "`Equivalencies` is missing from the standard library";
             return self.lowerer.error(node, message, "cannot be typed", None);
         };
+        if matches!(target.kind(self.db), TypeKind::Unknown) {
+            return target;
+        }
         let TypeKind::Unit(target_unit) = target.kind(self.db) else {
             let message = format!("`{name}` takes the unit to convert to");
             let hint = format!("for example `frequency.{name}(u.nm, equivalencies=u.spectral())`");
@@ -142,4 +145,18 @@ impl<'db> Body<'db> {
         };
         one == Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
+}
+
+/// Whether `unit` measures a length, a frequency or an energy, the three that `u.spectral()` joins
+/// for light.
+pub(in crate::body) fn measures_light(unit: &Unit) -> bool {
+    let [metre, second, kilogram] =
+        [BaseUnit::Metre, BaseUnit::Second, BaseUnit::Kilogram].map(Dimension::base);
+    let speed = metre.divide(&second);
+    let frequency = speed.and_then(|speed| speed.divide(&metre));
+    let energy = speed
+        .and_then(|speed| speed.multiply(&speed))
+        .and_then(|square| square.multiply(&kilogram));
+    let found = Some(unit.decomposed().dimension());
+    [Some(metre), frequency, energy].contains(&found)
 }

@@ -22,6 +22,9 @@ impl<'db> Builder<'db> {
         value: NodeId,
         node: NodeId,
     ) {
+        if self.refused_vectors(self.element(ty), node) {
+            return;
+        }
         let Some(mut right) = self.right_tree(operator, value, self.element(ty)) else {
             return;
         };
@@ -52,6 +55,17 @@ impl<'db> Builder<'db> {
         }
         let moved = self.take(Place::from(temporary), ty);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// Whether `element`, what an array of the operator `node` holds, is itself a `Fixed` array,
+    /// as in `positions * 2.0` with an `Array[Vec3, 1]`. The loop over such an array would need a
+    /// second one inside it, which array expansion does not write, so this reports it.
+    pub(crate) fn refused_vectors(&mut self, element: Type<'db>, node: NodeId) -> bool {
+        let refused = matches!(element.kind(self.db), TypeKind::Fixed { .. });
+        if refused {
+            self.unsupported(node, "an operator on a whole array of `Fixed` arrays");
+        }
+        refused
     }
 
     /// A view of all of the `Array` at `place`, of rank `rank`: every dimension from 0, its

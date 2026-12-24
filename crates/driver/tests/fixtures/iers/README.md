@@ -9,9 +9,10 @@ carries and a slice of the file for the build tests in [`../../build/iers.rs`](.
   [`crates/driver/library/iers_finals.byn`](../../../library/iers_finals.byn) from a
   `finals2000A.all` file. It keeps each day's UT1-UTC and polar motion, Bulletin B's values where
   the file has them and Bulletin A's otherwise, with a letter for each saying which, and drops
-  the empty days at the file's end, as AstroPy's `IERS_A` does. The numbers are copied as the
-  file writes them, so Baryon parses the same `f64` values AstroPy parses. It needs only
-  Python's standard library. The release checklist runs it before each tag
+  the empty days at the file's end, as AstroPy's `IERS_A` does. Each number is a whole
+  number of the file's last digit at one place of its line, which Baryon reads fast and turns into
+  the same `f64` AstroPy parses. It needs only Python's standard library. The release checklist
+  runs it before each tag
   ([Release checklist](../../../../../docs/releasing.md)):
 
   ```text

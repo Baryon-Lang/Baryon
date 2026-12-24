@@ -7,8 +7,8 @@ and of sky positions (roadmap 4.2.6.7, 4.2.6.11 and 4.2.6.14): `Table.read("star
 rules of [`Table.read`](astrobaryon-table.md#tableread) hold: the struct chooses the columns by name and
 the file's unit is converted to the field's.
 
-- **The table read is the file's first**, as in AstroPy. An ASCII table and a compressed file, `.gz`,
-  are not read yet.
+- **The table read is the file's first**, as in AstroPy. An ASCII table is not read yet.
+  A gzipped file, `.fits.gz`, [is](data-files.md#gzipped-files), and is not written yet.
 - **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
   `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
   number has none.

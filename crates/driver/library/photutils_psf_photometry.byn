@@ -26,6 +26,7 @@ from photutils_psf_start import (
     start_of,
 )
 from photutils_psf_table import PSFSource, copied_row, table_of
+from photutils_shown import brief_text
 
 
 class PSFPhotometry[M: PSFModel](Struct):
@@ -338,6 +339,21 @@ class PSFPhotometry[M: PSFModel](Struct):
             data.shape, psf_shape=psf_shape, include_local_bkg=include_local_bkg
         )
         return data - model
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("psf_model", f"{self.psf_model!r}"),
+            ("fit_shape", f"{self.fit_shape!r}"),
+            ("finder", f"{self.finder!r}"),
+            ("grouper", f"{self.grouper!r}"),
+            ("fitter_maxiters", f"{self.fitter_maxiters!r}"),
+            ("xy_bounds", f"{self.xy_bounds!r}"),
+            ("aperture_radius", f"{self.aperture_radius!r}"),
+            ("local_bkg_estimator", f"{self.local_bkg_estimator!r}"),
+            ("group_warning_threshold", f"{self.group_warning_threshold!r}"),
+        ]
+        return brief_text("PSFPhotometry", words)
 
 
 def _empty_record[M: PSFModel](model: M) -> FitRecord:

@@ -195,7 +195,7 @@ def _sequences(
                 offset_state = int(state.offsets.bases[offset_state]) + offset_next
             if stream.position < 0 or output.length + literal_length + match_length > most:
                 return 26
-            if limit >= 0 and output.length + literal_length + match_length > limit:
+            if output.length + literal_length + match_length > limit:
                 return 33
             if used + literal_length > len(literals):
                 return 26
@@ -217,7 +217,7 @@ def _sequences(
     rest = len(literals) - used
     if output.length + rest > most:
         return 26
-    if limit >= 0 and output.length + rest > limit:
+    if output.length + rest > limit:
         return 33
     _reserve(output, rest)
     output.data[output.length : output.length + rest] = literals[used : used + rest]
@@ -266,7 +266,8 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
     """Decodes every Zstandard frame in `data` (RFC 8878) into `output`, skipping skippable
     frames and checking each content checksum and content size that a frame carries. Gives
     0, 26 for a corrupt frame, 27 for bytes that are not a frame, 28 for a frame that needs a
-    dictionary, 29 for a checksum that differs, or 1 for input that ends inside a frame."""
+    dictionary, 29 for a checksum that differs, 33 for frames that hold more than `output` may
+    take, or 1 for input that ends inside a frame."""
     position = 0
     if len(data) == 0:
         return 27
@@ -334,6 +335,8 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
                 return 30
             window = content_size
         frame_start = output.length
+        if content_size > output.most - frame_start:
+            return 33
         if content_size > 0:
             # A block of 4 bytes gives 128 KiB at most, so a frame cut short, or a size that is
             # not its own, gets no more room than its bytes could fill (roadmap 1.9.1262).
@@ -350,11 +353,11 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
             size = header >> 3
             if kind == 3 or size > min(window, 131072):
                 return 26
-            limit = frame_start + content_size if content_size >= 0 else -1
+            limit = frame_start + content_size if content_size >= 0 else output.most
             if kind == 1:
                 if position >= len(data):
                     return 1
-                if limit >= 0 and output.length + size > limit:
+                if output.length + size > limit:
                     return 33
                 _reserve(output, size)
                 for i in range(size):
@@ -365,7 +368,7 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
                 if position + size > len(data):
                     return 1
                 if kind == 0:
-                    if limit >= 0 and output.length + size > limit:
+                    if output.length + size > limit:
                         return 33
                     _reserve(output, size)
                     for i in range(size):
@@ -392,3 +395,23 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
                 return 29
             position += 4
     return 0
+
+
+def message(error: int) -> str:
+    """Python's message for the error code `unzstd` gives."""
+    if error == 1:
+        return "Compressed data ended before the end-of-stream marker was reached"
+    prefix = "Unable to decompress Zstandard data: "
+    if error == 27:
+        return prefix + "Unknown frame descriptor"
+    if error == 28:
+        return prefix + "Dictionary mismatch"
+    if error == 29:
+        return prefix + "Restored data doesn't match checksum"
+    if error == 30:
+        return prefix + "Frame requires too much memory for decoding"
+    if error == 32:
+        return prefix + "Unsupported frame parameter"
+    if error == 33:
+        return prefix + "Destination buffer is too small"
+    return prefix + "Data corruption detected"

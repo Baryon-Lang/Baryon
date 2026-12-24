@@ -4,7 +4,7 @@
 use super::{Body, relations};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `a = b = value`.
@@ -73,7 +73,12 @@ impl<'db> Body<'db> {
             let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
             self.advise_new_column(target, reported);
+            self.advise_new_field(target, reported);
             if self.property_changed(target) {
+                self.expression(value, None);
+                return;
+            }
+            if self.unchanging_assigned(target) {
                 self.expression(value, None);
                 return;
             }
@@ -303,7 +308,7 @@ impl<'db> Body<'db> {
         if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
-        if self.property_changed(target) {
+        if self.property_changed(target) || self.unchanging_assigned(target) {
             self.expression(value, None);
             return;
         }
@@ -397,11 +402,19 @@ impl<'db> Body<'db> {
                 self.show(result),
                 self.show(current)
             );
+            let fraction = matches!(
+                result.kind(self.db),
+                TypeKind::Primitive(Primitive::Float(_))
+            );
+            let start = self.starts_whole(target).filter(|_| fraction);
+            let hint = start.as_deref().unwrap_or(
+                "a variable keeps one type for its whole scope; convert the value, or use a new name",
+            );
             self.lowerer.error(
                 statement,
                 &message,
                 "would change the target's type",
-                Some("a variable keeps one type for its whole scope; convert the value, or use a new name"),
+                Some(hint),
             );
         }
     }
@@ -545,6 +558,7 @@ impl<'db> Body<'db> {
         if self.property_changed(target)
             || self.unit_part_changed(target, held)
             || self.shared_part_target(target)
+            || self.unchanging_assigned(target)
         {
             return;
         }

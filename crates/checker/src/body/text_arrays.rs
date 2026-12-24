@@ -113,9 +113,10 @@ impl<'db> Body<'db> {
 
     /// Whether the assignment target `target`, whose type is recorded, is several elements of
     /// an array of text, with missing values or without: `names[mask]`, `names[positions]` or
-    /// `names[1:3]`. Setting them makes the array once more, in one pass (roadmap 3.24.3).
+    /// `names[1:3]`. Setting them makes the array once more, in one pass (roadmap 3.24.3). `xs[1]` of
+    /// a list of such arrays is one array, which moves in like any other element (issue #2966).
     pub(super) fn is_chosen_text(&self, target: NodeId) -> bool {
-        self.tree.kind(target) == SyntaxKind::Subscript
+        self.is_text_array_target(target)
             && self
                 .typed
                 .expression(target)

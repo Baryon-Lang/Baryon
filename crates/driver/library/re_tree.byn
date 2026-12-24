@@ -2,6 +2,10 @@
 the matcher agree on. A program cannot import this file.
 
 `re_parse` makes the tree from the pattern's text and `re_compile` turns it into instructions.
+
+`width` is derived from `getwidth` of Python 3.13's `re/_parser.py`, copyright (c) 1998-2001 by
+Secret Labs AB, under CNRI's license for Python 1.6.1: `THIRD-PARTY-NOTICES.md` holds both and says
+what changed. The rest of this file is Baryon's own.
 """
 
 IGNORECASE: Final = 2  # the flags, with Python's values

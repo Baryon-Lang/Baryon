@@ -1,0 +1,155 @@
+"""Where a piecewise polynomial takes a value, for `interpolate`'s `PPoly.solve` and
+`PPoly.roots` (roadmap 3.21.10).
+
+SciPy finds the complex zeros of each piece as eigenvalues and keeps the real ones. This finds
+the real ones alone: between two neighbouring zeros of its derivative a polynomial only rises or
+only falls, so it has at most one zero there, which bisection with Newton's steps finds to the
+last bits. The zeros of the derivative come the same way, down to a polynomial of degree 2, whose
+formula is SciPy's. So a zero has the accuracy of the coefficients, where eigenvalues lose digits.
+
+The compiler reads this file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from math import inf, nan, sqrt
+
+
+def solve_pieces(
+    c: Array[f64, 2], x: Array[f64, 1], y: f64, discontinuity: bool, extrapolate: bool
+) -> Array[f64, 1]:
+    """Where the polynomials `c` on the breakpoints `x` take the value `y`, in increasing order,
+    as SciPy's `real_roots`: with `discontinuity`, also a breakpoint where they jump over `y`, and
+    with `extrapolate`, also before and after the breakpoints. A piece that is `y` throughout gives
+    its start and then NaN. SciPy can give a zero on a breakpoint twice, a rounding apart."""
+    found: list[f64] = []
+    last = nan
+    k = c.shape[0]
+    pieces = c.shape[1]
+    for i in range(pieces):
+        width = x[i + 1] - x[i]
+        if i > 0 and discontinuity:
+            before = _value(c[:, i - 1].copy(), x[i] - x[i - 1]) - y
+            after = c[k - 1, i] - y
+            jumps = (before < 0.0 and after > 0.0) or (before > 0.0 and after < 0.0)
+            if jumps and x[i] != last:
+                last = x[i]
+                found.append(last)
+        piece = c[:, i].copy()
+        piece[k - 1] -= y
+        piece = _trimmed(piece)
+        if len(piece) == 0:
+            if width == 0.0:
+                if x[i] != last:
+                    last = x[i]
+                    found.append(last)
+            else:
+                found.append(x[i])
+                found.append(nan)
+                last = nan
+            continue
+        low = -inf if extrapolate and i == 0 else 0.0
+        high = inf if extrapolate and i == pieces - 1 else width
+        for zero in _zeros_between(piece, low, high):
+            place = x[i] + zero
+            # A zero on a breakpoint is found from both sides, a rounding apart, and kept once.
+            if not abs(place - last) <= 2e-15 * (abs(x[i]) + width):
+                last = place
+                found.append(place)
+    return Array(found)
+
+
+def _trimmed(p: Array[f64, 1]) -> Array[f64, 1]:
+    """The coefficients `p`, highest power first, without the zeros in front."""
+    first = 0
+    while first < len(p) and p[first] == 0.0:
+        first += 1
+    return p[first:].copy()
+
+
+def _value(p: Array[f64, 1], s: f64) -> f64:
+    """The polynomial `p`, highest power first, at `s`, by Horner's rule."""
+    total = 0.0
+    for i in range(len(p)):
+        total = total * s + p[i]
+    return total
+
+
+def _zeros_between(p: Array[f64, 1], low: f64, high: f64) -> list[f64]:
+    """The zeros of the polynomial `p`, whose first coefficient is not 0, from `low` to `high`,
+    ends included, in increasing order. Every zero lies within 1 plus the largest ratio of a
+    coefficient to the first, Cauchy's bound, which stands in for an infinite end."""
+    zeros: list[f64] = []
+    degree = len(p) - 1
+    if degree == 0:
+        return zeros
+    if degree <= 2:
+        for zero in _line_or_parabola(p):
+            if low <= zero and zero <= high:
+                zeros.append(zero)
+        return zeros
+    bound = 1.0 + abs(p / p[0]).max()
+    left = max(low, -bound)
+    right = min(high, bound)
+    slope: Array[f64, 1] = Array.zeros(degree)
+    for i in range(degree):
+        slope[i] = p[i] * f64(degree - i)
+    ends = _zeros_between(slope, left, right)
+    ends.append(right)
+    at_left = _value(p, left)
+    if at_left == 0.0:
+        zeros.append(left)
+    for end in ends:
+        at_end = _value(p, end)
+        if at_end == 0.0:
+            if len(zeros) == 0 or zeros[len(zeros) - 1] != end:
+                zeros.append(end)
+        elif (at_left < 0.0 and at_end > 0.0) or (at_left > 0.0 and at_end < 0.0):
+            zeros.append(_crossing(p, slope, left, end, at_left < 0.0))
+        left = end
+        at_left = at_end
+    return zeros
+
+
+def _crossing(p: Array[f64, 1], slope: Array[f64, 1], left: f64, right: f64, rising: bool) -> f64:
+    """The one zero of `p` between `left` and `right`, where it has opposite signs: Newton's steps
+    along `slope`, and a halving of the interval where a step would leave it or shrinks too
+    slowly."""
+    low = left
+    high = right
+    at = low + (high - low) / 2.0
+    step = high - low
+    for _ in range(200):
+        value = _value(p, at)
+        if value == 0.0:
+            return at
+        if (value < 0.0) == rising:
+            low = at
+        else:
+            high = at
+        before = step
+        step = value / _value(slope, at)
+        after = at - step
+        if not (low < after and after < high) or 2.0 * abs(step) > abs(before):
+            step = (high - low) / 2.0
+            after = low + step
+        if after == at or after == low or after == high:
+            return after
+        at = after
+    return at
+
+
+def _line_or_parabola(p: Array[f64, 1]) -> list[f64]:
+    """The real zeros of a polynomial of degree 1 or 2, in increasing order, by the formula that
+    subtracts no two near numbers. A double zero is given once."""
+    if len(p) == 2:
+        return [-p[1] / p[0]]
+    inside = p[1] * p[1] - 4.0 * p[0] * p[2]
+    if inside < 0.0:
+        none: list[f64] = []
+        return none
+    if inside == 0.0:
+        return [-p[1] / (2.0 * p[0])]
+    root = sqrt(inside)
+    half = -p[1] + root if p[1] < 0.0 else -p[1] - root
+    one = 2.0 * p[2] / half
+    other = half / (2.0 * p[0])
+    return [one, other] if one < other else [other, one]

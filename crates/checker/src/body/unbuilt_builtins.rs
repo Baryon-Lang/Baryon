@@ -2,7 +2,7 @@
 //! 1.9.1420, issue #2071).
 //!
 //! `list(xs)`, `tuple(xs)`, `dict(d)`, `bool(xs)` and a few others are correct Python,
-//! so each passed `check` and then stopped `build` with "lowering does not handle ... yet". Each
+//! so each passed `check` and then stopped `build` with "the compiler cannot handle ... yet". Each
 //! is a check error here, with what to write instead, until lowering learns it. A kind of value
 //! that Python refuses too, as in `list(5)`, is reported first, by the `builtin_kinds` module.
 //!
@@ -62,13 +62,13 @@ impl<'db> Body<'db> {
             ("tuple", _) => {
                 "a tuple's length is part of its type, so write its items, `(a, b)`, or keep a list"
             }
-            ("dict", TypeKind::Dict { .. }) if ty.set_item(self.db).is_none() => {
-                "copy it: `d.copy()`"
-            }
-            ("dict", _) => "start from `d: dict[str, i64] = {}` and store each item in a loop",
-            ("len", TypeKind::Tuple(_)) => {
-                "a tuple's length is part of its type, so write the number; an array's number of \
-                 dimensions is `a.ndim`"
+            ("dict", _) => "it takes a list of pairs, `zip(keys, values)` or another `dict`",
+            ("len", TypeKind::Tuple(items))
+                if items
+                    .iter()
+                    .any(|item| matches!(item.kind(self.db), TypeKind::Unpacked(_))) =>
+            {
+                "how many items `*Ts` stands for is known only at each call"
             }
             ("str", _) if is_file(self, ty) => "read its text: `f.read()`",
             ("bool", kind)
@@ -92,7 +92,7 @@ impl<'db> Body<'db> {
             "list" if count == 0 => "write an empty list as `xs: list[i64] = []`",
             "dict" if count == 0 => "write an empty dict as `d: dict[str, i64] = {}`",
             "str" if count == 0 => "write empty text as `\"\"`",
-            "list" | "dict" | "str" | "tuple" | "len" | "abs" => "give it one value",
+            "list" | "dict" | "str" | "repr" | "tuple" | "len" | "abs" => "give it one value",
             "min" | "max" | "round" if count == 0 => "give it a value",
             _ => return None,
         };

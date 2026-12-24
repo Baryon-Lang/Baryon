@@ -6,31 +6,43 @@ backends to come.
 
 | Item | Does | matplotlib |
 | --- | --- | --- |
-| `XAxis(vmin, vmax, left, right, bottom, log, ticks)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None` | `axis.XAxis` |
-| `axes_base()`, `AxesBase` | An empty `AxesBase`: the artists, titles, ranges, scales, ticks and named categories, and the methods that set them. `Axes` embeds one | `axes._base._AxesBase` |
+| `XAxis(vmin, vmax, left, right, bottom, ticks, log, bare)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None`, and without numbers when `bare` is set | `axis.XAxis` |
+| `axes_base()`, `AxesBase` | An empty `AxesBase`: the artists, titles, ranges, scales, ticks and named categories, the methods that set them, and `plot`. `Axes` embeds one | `axes._base._AxesBase` |
 | `plot_format(fmt)`, `find_color(c)` | The line style, marker and color of a short form such as `"r--"`; a color's `#rrggbb`, or `""` for no color | `axes._base._process_plot_format`, `colors.is_color_like` |
 | `view.points(artist)` | Where an artist's points fall on the page, those of `axhline` and `axvline` by fractions of the axes | `Artist.get_transform` |
-| `YAxis(vmin, vmax, bottom, top, left, log, ticks)` | The axis along the left of an axes | `axis.YAxis` |
+| `YAxis(vmin, vmax, bottom, top, left, ticks, log, bare)` | The axis along the left of an axes | `axis.YAxis` |
 | `axis.get_majorticklocs()`, `axis.get_minorticklocs()` | The tick positions, with as many intervals as fit the axis's length; minor ticks only on a logarithmic axis | `Axis.get_majorticklocs`, `Axis.get_minorticklocs` |
 | `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
+| `xaxis.draw_top(renderer)`, `yaxis.draw_right(renderer)` | The same along the top or the right edge, for attached axes | `XAxis.tick_top`, `YAxis.tick_right` |
 | `RendererBase` | The trait every renderer has: the drawing calls below and `get_text_width_height_descent`. The drawing functions are generic over it, `[R: RendererBase]`, so `byplot` lays a figure out once for every format | `backend_bases.RendererBase` |
 | `RendererSVG(width, height, [], 0)` | An empty SVG drawing, sizes in points, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
 | `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, in one color or each in its own, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a `LogFormatterSciNotation` label with its exponent raised | The renderer methods of the same names, `draw_path_collection` for polygons |
 | `renderer.get_text_width_height_descent(text, size)` | About how wide a text is, and the height and depth of its line | `RendererBase.get_text_width_height_descent` |
 | `renderer.tostring()` | The SVG file's text | What `savefig` writes |
-| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED`, `Kind.PATCH`, `Kind.ACROSS` or `Kind.UPRIGHT` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
+| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED`, `Kind.PATCH`, `Kind.ACROSS`, `Kind.UPRIGHT`, `Kind.COLUMN`, `Kind.ROW` or `Kind.UNSEEN` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
 | `error_bars(x, y, error, across, color, capsize)`, `filled(x, y1, y2, color, alpha)`, `dashes(style, linewidth)` | Build `errorbar`'s and `fill_between`'s artists; a line style's dash lengths | `Axes.errorbar`, `Axes.fill_between`, `Line2D.set_linestyle` |
 | `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
-| `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
+| `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
+| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw steps, bands and lines | `axes._axes.Axes` |
+| `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
+| `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |
+| `linear_table(name, reverse)` | The colors of a colormap that runs evenly between a few | `LinearSegmentedColormap` |
+| `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows` | — |
+| `mesh_image(x, y, c, cmap, vmin, vmax, alpha)`, `draw_mesh(mesh, view, renderer)` | The `Image` of `pcolormesh`'s cells, with their edges; draws them through the axes' scale, their edges sharp | `QuadMesh` |
+| `Arrows`, `draw_arrows(arrows, images, view, renderer)`, `arrow_outlines(arrows, view)` | One `quiver`; draws it; each arrow's outline on the page | `quiver.Quiver`, `Quiver._make_verts` |
+| `plane(x, y, z)`, `counted(z)`, `band_image(levels, cmap, alpha)`, `band_colorbar(image, label, ticks, ticklabels, place)` | The grid of 1-D axes; the axes of `Z` alone; `contourf`'s bands as a colorbar shows them, and that colorbar | `numpy.meshgrid`, `Colorbar` |
+| `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z, intervals)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
 | `cmap.to_hex(x)` | The color of `x` as `#rrggbb`, each channel rounded to the nearest byte | `colors.to_hex(cmap(x))` |
 | `View(left, top, right, bottom, x0, x1, y0, y1, log_x, log_y)` | Where an axes sits, in points, the data range it shows and which axes are logarithmic; `view.to_x(x)` and `view.to_y(y)` map data to points | `Axes.transData` |
-| `Figure(axes, nrows, ncols, figsize, title, title_size, subplotpars)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
+| `Figure(axes, nrows, ncols, figsize, title, title_size, subplotpars, layout)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
 | `subplot_box(place, grid, params, across, down)` | The box, in points, of the cell at the row and column `place` of a `grid` in a figure `across` by `down` points | `GridSpec.get_grid_positions` |
 | `SubplotParams(left, right, bottom, top, wspace, hspace)`, `default_params()` | Where the grid of axes lies in the figure | `gridspec.SubplotParams` |
 | `extent()`, `Extent` | A renderer that draws nothing and keeps the box around what is not clipped, so labels are measured as they are drawn | `Artist.get_tightbbox` |
 | `tight_edges(overhangs, grid, figure, heading, pads)` | The `SubplotParams` that leave room for every axes' `Overhang`, or `None` with a warning | `_tight_layout._auto_adjust_subplotpars` |
-| `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it | `Figure.draw`, `Axes.draw` |
+| `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it, then the axes attached to it over it | `Figure.draw`, `Axes.draw` |
+| `joint_range(grid, along_x, log)` | The range that holds the data of several axes | `Axes.autoscale_view` of shared axes |
+| `shown_range(ax, along_x)` | The range an axes shows, which holds the data of the attached axes that share it | `Axes.get_xlim`, `Axes.get_ylim` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
 | `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |
 | `renderer_pdf(width, height)` | An empty page `width` by `height` points, which takes the same calls as `RendererSVG`; `renderer.print_pdf()` gives its PDF file | `backend_pdf.RendererPdf` |
@@ -38,9 +50,9 @@ backends to come.
 | `curves(glyph)` | A glyph's outline as lines and quadratic curves, for the PNG and PDF renderers | `ft2font`'s outline decomposition |
 | `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
 | `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
-| `draw_legend(artists, loc, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
+| `draw_legend(artists, loc, layout, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
 | `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
-| `Image(data, cmap, vmin, vmax, extent, upper, alpha)`, `Colorbar(label, ticks, ticklabels)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
+| `Image(data, cmap, vmin, vmax, extent, upper, alpha)`, `Colorbar(label, ticks, ticklabels, image)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
 | `make_point_values(x, y, c, cmap, vmin, vmax, alpha)`, `point_colors(image)`, `first_color(image)` | The values that color a `scatter`, kept as an image of one row with no place on the axes, which an artist's `mapped` names; each point's color; the color of the first drawn | `Collection.set_array`, `ScalarMappable.to_rgba` |
 | `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |
 | `draw_colorbar(image, left, top, width, height, colorbar, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |

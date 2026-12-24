@@ -216,7 +216,26 @@ cannot read `a`, so each such call needed a longer way round.
 ### Not added
 
 - A lambda inside a `prange` or `simd` loop, in the default of a parameter or a field, one that
-  reads a variable holding a function, one that reads the struct an `__init__` is building, and one
-  whose own parameter is a function. Each is an error that says it is not built yet.
+  reads the struct an `__init__` is building or a tuple of functions, and one whose own parameter is
+  a function. Each is an error that says it is not built yet. One that reads a variable holding a
+  function was on this list until 2026-12-24 (roadmap 1.7.136). The type of the function held is one
+  more type argument of the lambda, so there is one copy of its body for each, as there is of a
+  function that takes a `Callable`.
 - Nested `def`s, closures that change what they read, and stored function values, which need a
   function value at run time.
+
+## Amendment, 2026-12-24: what a `lambda` gives chooses the overload
+
+Roadmap row 1.7.119. The chief designer chose this on 2026-12-24 ("Let the result decide"). Pillow's
+`image.point(lambda v: v * 20)` gives whole numbers for one kind of image and fractions for another,
+which in Baryon are two overloads: `point(Callable[[int], int])` and `point(Callable[[int], f64])`.
+A lambda takes its parameters' types from the overload, so it fits both, and the call was ambiguous.
+
+- When a call given a lambda fits several overloads equally well, the lambda is checked with the
+  parameter types of each. The overload whose `Callable` returns exactly the type of the lambda's
+  expression is chosen. A conversion is not exact: `lambda v: v * 20` gives an `int`, so it runs
+  the first overload, though a plain call would turn that `int` into an `f64` too.
+- When none is exact, or more than one, the call stays the error it was. So this makes programs
+  build which did not, and changes none that did.
+- The choice is made while compiling, and a call with no lambda or with one fitting overload is not
+  looked at again.

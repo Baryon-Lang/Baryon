@@ -67,8 +67,8 @@ impl<'db> Body<'db> {
     }
 
     /// A method call on the array with missing values of type `base`: `isna()` gives an
-    /// `Array[bool, 1]` that is true where an element is `None`, and `notna()` one that is
-    /// true where it is not, as in pandas; `copy()` gives a new array with its own memory;
+    /// `Array[bool, 1]` that is true where an element is `None` or NaN, and `notna()` one that
+    /// is true where it is neither, as in pandas; `copy()` gives a new array with its own memory;
     /// `argsort()` gives the positions that put the elements in rising order with the
     /// `None`s last, an `Array[i64, 1]`; `unique()` gives the distinct elements, one `None`
     /// among them, and `nunique()` how many there are, a `None` not counted, as in pandas;
@@ -128,7 +128,7 @@ impl<'db> Body<'db> {
 
     /// A reduction of an array with missing values whose elements are `element`s, the method
     /// `name` called at `node` with `arguments`, which are empty but for the `ddof=` of `var`
-    /// and `std`. Each skips the elements that are `None`, as pandas does: `count()` is how
+    /// and `std`. Each skips the elements that are `None` or NaN, as pandas does: `count()` is how
     /// many elements are there, an `i64`, and `sum()`, `min()`, `max()`, `mean()`, `var()`
     /// and `std()` of numbers give what the same method gives the array of the elements that
     /// are there, `values.dropna()`. A mask of `bool`s has `sum()`, how many elements are
@@ -176,7 +176,15 @@ impl<'db> Body<'db> {
         types: &[Type<'db>],
     ) -> Option<Type<'db>> {
         let what = format!("`{name}`");
-        let text = ["len", "enumerate", "zip", "reversed", "print", "str"];
+        let text = [
+            "len",
+            "enumerate",
+            "zip",
+            "reversed",
+            "print",
+            "str",
+            "repr",
+        ];
         if !text.contains(&name)
             && let Some(index) = types.iter().position(|&ty| self.is_text_array(ty))
         {

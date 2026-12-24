@@ -219,15 +219,13 @@ impl<'db> Body<'db> {
             }
             let name = self.tree.text(binding, self.text);
             let message = format!("`{name}` is moved in one pass of the loop and read in the next");
-            self.lowerer.error(
-                site,
-                &message,
-                "moved here, inside a loop",
-                Some(
-                    "move a copy, `.copy()`, or assign the variable a new value on every path \
-                     before the loop's next pass",
-                ),
+            let hint = format!(
+                "the first pass moves the value on, so the next has none; {}, or give `{name}` a \
+                 new value on every path before the next pass",
+                self.copy_advice(site, "move a copy")
             );
+            self.lowerer
+                .error(site, &message, "moved here, inside a loop", Some(&hint));
         }
     }
 
@@ -339,6 +337,11 @@ impl<'db> Body<'db> {
                 then(header, || self.block_use(statement, Role::Body, binding))
             }
             SyntaxKind::Match => self.match_use(statement, binding),
+            SyntaxKind::ExpressionStatement
+                if child(Role::Value).is_some_and(|value| self.ends_program(value)) =>
+            {
+                then(self.read_use(statement, binding), || Use::Exits)
+            }
             _ => self.read_use(statement, binding),
         }
     }

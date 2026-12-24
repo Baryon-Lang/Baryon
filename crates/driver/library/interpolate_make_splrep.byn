@@ -1,0 +1,248 @@
+"""`generate_knots` and `make_splrep` for `interpolate` (roadmap 3.21.10): SciPy's newer way to
+fit a smoothing spline, which gives a `BSpline`, and the knots it tries on the way.
+
+Both follow SciPy 1.18's `_fitpack_repro.py`: the plan is Dierckx's (`interpolate_curfit`), but
+each knot is placed by a fresh fit, where `curfit` estimates how a new knot splits the residual.
+So `make_splrep` and `splrep` can choose different knots for the same data.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports the two functions
+(decision 0062); a program cannot import it.
+"""
+
+from math import isnan
+from interpolate_bspline import BSpline
+from interpolate_curfit import more_knots
+from interpolate_curfit_solve import fitted, least_squares, smooth
+from interpolate_fitpack import fpback_columns, fpchec, interior_knots
+from interpolate_make import make_interp_spline
+
+
+class _Fit(Struct):
+    """The least-squares spline on one set of knots, with what `smooth` goes on from."""
+
+    # The rotated observations, the triangle `least_squares` leaves.
+    a: Array[f64, 1]
+    # The rotated right-hand sides, one column.
+    z: Array[f64, 2]
+    # The B-splines at each point.
+    q: Array[f64, 1]
+    # The coefficients, one column.
+    c: Array[f64, 2]
+    # The weighted squared residual of each point.
+    residuals: Array[f64, 1]
+    # Their sum.
+    fp: f64
+
+
+def generate_knots(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1] | None = None,
+    xb: f64 | None = None,
+    xe: f64 | None = None,
+    k: int = 3,
+    s: f64 = 0.0,
+    nest: int | None = None,
+) -> list[Array[f64, 1]]:
+    """The sets of knots a smoothing spline of degree `k` through the points `(x[i], y[i])` goes
+    through, SciPy's `generate_knots(x, y, w=None, xb=None, xe=None, k=3, s=0, nest=None)`: the
+    first has no inner knots, and each next one has more, where the spline fits worst, until the
+    weighted squared residual is at most `s`. `s=0` gives one set, the interpolating spline's.
+    SciPy gives them one at a time; this gives a list, whose last is what `make_splrep` uses.
+
+    Current limit: `bc_type="periodic"` is not built. Panics with SciPy's message where SciPy
+    raises: lengths that differ, an `x` that decreases, a negative `s` or weight, and a `nest`
+    below `2 * k + 2`, or given with `s=0`. Costs a fit, about `k * k * len(x)` operations, for
+    each knot added."""
+    m = len(x)
+    sets: list[Array[f64, 1]] = []
+    if s == 0.0:
+        assert nest is None and w is None, "s == 0 is interpolation only"
+        sets.append(_interpolating_knots(x, k))
+        return sets
+    weights = _checked_weights(x, y, w, s)
+    start = x.min() if xb is None else xb
+    end = x.max() if xe is None else xe
+    room = max(m + k + 1, 2 * k + 3) if nest is None else nest
+    least = 2 * (k + 1)
+    assert room >= least, f"`nest` too small: nest = {room} < 2*(k+1) = {least}."
+    acc = s * 0.001
+    knots = _end_knots(start, end, k)
+    fp = 0.0
+    nplus = 0
+    for _ in range(m):
+        sets.append(knots.copy())
+        before = fp
+        fit = _least_squares_fit(x, y, weights, knots, k)
+        fp = fit.fp
+        over = fp - s
+        if abs(over) < acc or over < 0.0:
+            return sets
+        nplus = 1 if len(knots) == least else more_knots(nplus, over, before - fp, acc)
+        for j in range(nplus):
+            knots = _with_knot(x, knots, k, fit.residuals)
+            if len(knots) >= m + k + 1:
+                sets.append(_interpolating_knots(x, k))
+                return sets
+            if len(knots) >= room:
+                sets.append(knots.copy())
+                return sets
+            if j < nplus - 1:
+                fit = _least_squares_fit(x, y, weights, knots, k)
+    return sets
+
+
+def make_splrep(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1] | None = None,
+    xb: f64 | None = None,
+    xe: f64 | None = None,
+    k: int = 3,
+    s: f64 = 0.0,
+    t: Array[f64, 1] | None = None,
+    nest: int | None = None,
+) -> BSpline:
+    """The smoothing spline of degree `k` through the points `(x[i], y[i])` as a `BSpline`,
+    SciPy's `make_splrep(x, y, w=None, xb=None, xe=None, k=3, s=0, t=None, nest=None)`.
+
+    Its knots are the last set `generate_knots` gives, or `t`, the whole knot vector. On them it
+    is the spline whose `k`-th derivative jumps least at the knots while the weighted squared
+    residual `sum((w[i] * (y[i] - spl(x[i])))**2)` stays at `s`, to within a thousandth. `s=0`,
+    the default, goes through every point, as `make_interp_spline` does.
+
+    Current limit: `bc_type="periodic"` is not built. Panics with SciPy's message where SciPy
+    raises: what `generate_knots` checks, weights, knots or `nest` given with `s=0`, `t` with
+    `nest`, and knots that do not suit the points."""
+    if s == 0.0:
+        assert t is None and w is None and nest is None, "s==0 is for interpolation only"
+        return make_interp_spline(x, y, k)
+    weights = _checked_weights(x, y, w, s)
+    start = x.min() if xb is None else xb
+    end = x.max() if xe is None else xe
+    knots: Array[f64, 1] = Array.zeros(0)
+    if t is None:
+        sets = generate_knots(x, y, w, xb, xe, k, s, nest)
+        knots = sets[len(sets) - 1].copy()
+    else:
+        assert nest is None, "Either supply `t` or `nest`."
+        knots = t.copy()
+        assert fpchec(x, len(x), knots, len(knots), k) == 0, "Knots do not suit the points"
+    fit = _least_squares_fit(x, y, weights, knots, k)
+    n = len(knots)
+    if n > 2 * (k + 1):
+        without = _least_squares_fit(x, y, weights, _end_knots(start, end, k), k)
+        values: Array[f64, 2] = Array.zeros((len(y), 1))
+        values[:, 0] = y
+        smooth(
+            x, values, weights, knots, n, k, s, without.fp, fit.fp, n, fit.a, fit.z, fit.q, fit.c,
+            False,
+        )
+    return BSpline(knots, fit.c[: n - k - 1, 0].copy(), k)
+
+
+def _checked_weights(
+    x: Array[f64, 1], y: Array[f64, 1], w: Array[f64, 1] | None, s: f64
+) -> Array[f64, 1]:
+    """The weights, all 1 where none are given, after SciPy's checks of the input."""
+    m = len(x)
+    weights = Array.ones(m) if w is None else w.copy()
+    for i in range(len(weights)):
+        assert not weights[i] < 0.0, "Weights must be non-negative"
+    assert weights.sum() != 0.0, "All weights are zero."
+    assert len(weights) == m, f"Weights is incompatible: ({len(weights)},) != ({m},)."
+    assert len(y) == m, f"Data is incompatible: x.shape = ({m},) and y.shape = ({len(y)},)."
+    for i in range(1, m):
+        assert not x[i] < x[i - 1], "Expect `x` to be an ordered 1D sequence."
+    assert s >= 0.0, f"`s` must be non-negative. Got s = {s}"
+    return weights
+
+
+def _end_knots(start: f64, end: f64, k: int) -> Array[f64, 1]:
+    """The knots of a polynomial of degree `k`: `start` and `end`, each `k + 1` times."""
+    knots: Array[f64, 1] = Array.fill(2 * k + 2, start)
+    knots[k + 1 :] = end
+    return knots
+
+
+def _interpolating_knots(x: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """The knots of the spline through every point, SciPy's `_not_a_knot`: the ends `k + 1`
+    times, and the points between them but for the `k // 2` nearest each end."""
+    m = len(x)
+    knots: Array[f64, 1] = Array.zeros(m + k + 1)
+    for i in range(k + 1):
+        knots[i] = x[0]
+        knots[m + i] = x[m - 1]
+    interior_knots(x, m, k, knots)
+    return knots
+
+
+def _least_squares_fit(
+    x: Array[f64, 1], y: Array[f64, 1], w: Array[f64, 1], t: Array[f64, 1], k: int
+) -> _Fit:
+    """The weighted least-squares spline on the knots `t`. Panics with SciPy's message where the
+    residual is NaN."""
+    m = len(x)
+    n = len(t)
+    values: Array[f64, 2] = Array.zeros((m, 1))
+    values[:, 0] = y
+    a: Array[f64, 1] = Array.zeros(n * (k + 1))
+    z: Array[f64, 2] = Array.zeros((n, 1))
+    q: Array[f64, 1] = Array.zeros(m * (k + 1))
+    least_squares(x, values, w, t, n, k, n, a, z, q)
+    c = z.copy()
+    count = n - k - 1
+    fpback_columns(a, count, k + 1, n, c)
+    residuals: Array[f64, 1] = Array.zeros(m)
+    interval = k + 1
+    for i in range(m):
+        while interval < count and x[i] >= t[interval]:
+            interval += 1
+        off = w[i] * (fitted(c, q, i + 1, interval - k - 1, m, k + 1, 0) - y[i])
+        residuals[i] = off * off
+    fp = residuals.sum()
+    assert not isnan(fp), (
+        "error. a theoretically impossible result was found during\n"
+        "the iteration process for finding a smoothing spline with\n"
+        "fp = s. probably causes : s too small.\n"
+        "the weighted sum of squared residuals is becoming NaN\n"
+    )
+    return _Fit(a, z, q, c, residuals, fp)
+
+
+def _with_knot(
+    x: Array[f64, 1], t: Array[f64, 1], k: int, residuals: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The knots `t` and one more: the middle point of the knot interval that holds the largest
+    residual and at least one point inside it, SciPy's `add_knot`. A point on a knot gives half
+    its residual to each side."""
+    count = len(t) - k - 1
+    interval = k + 1
+    first = 0
+    held = 0.0
+    largest = -1e100
+    middle = -1
+    for i in range(len(x)):
+        held += residuals[i]
+        if x[i] >= t[interval] and interval < count:
+            carry = residuals[i] / 2.0
+            held -= carry
+            if i - first > 1 and held > largest:
+                largest = held
+                middle = (first + i + 1) // 2
+            first = i
+            held = carry
+            interval += 1
+    last = len(x) - 1
+    if last - first > 1 and held > largest:
+        middle = (first + last + 1) // 2
+    assert middle >= 0, "no point left to put a knot at; raise s"
+    added = x[middle]
+    place = 0
+    while place < len(t) and t[place] < added:
+        place += 1
+    result: Array[f64, 1] = Array.zeros(len(t) + 1)
+    result[:place] = t[:place]
+    result[place] = added
+    result[place + 1 :] = t[place:]
+    return result

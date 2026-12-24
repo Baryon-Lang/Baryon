@@ -18,6 +18,7 @@
 //!
 //! That prints `7 0.5`.
 
+use crate::paths::missing_note;
 use crate::print;
 use crate::shortest::shortest;
 
@@ -138,6 +139,34 @@ pub unsafe extern "C" fn baryon_rt_print_str(stream: i32, text: *const u8, lengt
     // SAFETY: the caller guarantees `text` points to `length` readable bytes.
     let bytes = unsafe { std::slice::from_raw_parts(text, length) };
     print::write(stream, &String::from_utf8_lossy(bytes));
+}
+
+/// Prints a second line about an `OSError` that ended the program, to standard error: which folder
+/// was looked in when `errno` says that nothing is at the `length` bytes of UTF-8 at `path`, or
+/// which folder of that path is missing. Prints nothing for any other error, or for a file missing
+/// from a folder named from the root.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes.
+///
+/// # Example
+///
+/// ```
+/// use runtime::baryon_rt_print_missing_file;
+///
+/// let path = "night/sky.fits";
+/// // SAFETY: the pointer and length are the constant's.
+/// unsafe { baryon_rt_print_missing_file(2, path.as_ptr(), path.len()) }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_print_missing_file(errno: i32, path: *const u8, length: usize) {
+    // SAFETY: the caller guarantees `path` points to `length` readable bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(path, length) };
+    if let Some(note) = missing_note(errno, &String::from_utf8_lossy(bytes)) {
+        print::write(2, &format!("  = note: {note}\n"));
+    }
 }
 
 /// Writes out what `print` left in standard output's buffer, a line not yet ended, as

@@ -56,16 +56,18 @@ def shown_fields(values: list[f64]) -> list[str]:
     return [" " * (width - len(field)) + field for field in fields]
 
 
-def shown_words(words: list[str], separator: str, indent: int, count: int) -> str:
+def shown_words(
+    words: list[str], separator: str, indent: int, count: int, ends: int = SHOWN_ENDS,
+) -> str:
     """`words`, the elements `shown_places` chose of an array of `count`, in brackets with
     `separator` between them, on lines of 75 characters. `indent` is how many characters stand
-    before the bracket; `...` stands for the elements left out."""
+    before the bracket; `...` stands for the elements left out, past the first `ends`."""
     start = " " * (indent + 1)
     done = ""
     line = start.copy()
     left_out = count > len(words)
     for index in range(len(words)):
-        if left_out and index == SHOWN_ENDS:
+        if left_out and index == ends:
             if len(line) + 3 > _WIDTH and len(line) > len(start):
                 done += line.rstrip() + "\n"
                 line = start.copy()

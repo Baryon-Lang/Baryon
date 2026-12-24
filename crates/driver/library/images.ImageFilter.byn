@@ -160,8 +160,7 @@ class RankFilter(Struct, Filter):
 
     def filter(self, image: Image) -> Raises[Image, ValueError]:
         """`image` through this filter."""
-        if self.size < 1 or self.size % 2 == 0 or self.size > 23169:
-            raise ValueError("bad filter size")
+        _check_size(self.size)
         if self.rank < 0 or self.rank >= self.size * self.size:
             raise ValueError("bad rank value")
         depth = depth_in(solid_mode(image))
@@ -180,6 +179,7 @@ class MedianFilter(Struct, Filter):
 
     def filter(self, image: Image) -> Raises[Image, ValueError]:
         """`image` through this filter."""
+        _check_size(self.size)
         return RankFilter(self.size, self.size * self.size // 2).filter(image)
 
 
@@ -202,6 +202,7 @@ class MaxFilter(Struct, Filter):
 
     def filter(self, image: Image) -> Raises[Image, ValueError]:
         """`image` through this filter."""
+        _check_size(self.size)
         return RankFilter(self.size, self.size * self.size - 1).filter(image)
 
 
@@ -218,6 +219,12 @@ class ModeFilter(Struct, Filter):
         if depth_in(solid_mode(image)) != 8:
             raise ValueError("ModeFilter takes 8 bits a sample: change the mode first")
         return Image._of(commonest(image.to_array(u8), self.size))
+
+
+def _check_size(size: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a side that no square around a pixel has, or too large to square."""
+    if size < 1 or size % 2 == 0 or size > 23169:
+        raise ValueError("bad filter size")
 
 
 def _check_radius(radius: tuple[f64, f64]) -> Raises[None, ValueError]:

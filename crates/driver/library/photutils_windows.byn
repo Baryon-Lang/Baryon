@@ -68,6 +68,10 @@ class HanningWindow(Struct, Copy):
         """The window as an image of `shape`."""
         return window_image(shape, self.alpha, self.beta)
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return "HanningWindow()"
+
 
 class TukeyWindow(Struct, Copy):
     """The Tukey window, as Photutils' `TukeyWindow(alpha)`: flat, then a taper of width
@@ -86,6 +90,10 @@ class TukeyWindow(Struct, Copy):
     def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
         """The window as an image of `shape`."""
         return window_image(shape, self.alpha, self.beta)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return f"TukeyWindow(alpha={self.alpha})"
 
 
 class CosineBellWindow(Struct, Copy):
@@ -106,6 +114,10 @@ class CosineBellWindow(Struct, Copy):
         """The window as an image of `shape`."""
         return window_image(shape, self.alpha, self.beta)
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return f"CosineBellWindow(alpha={self.alpha})"
+
 
 class TopHatWindow(Struct, Copy):
     """The top-hat window, as Photutils' `TopHatWindow(beta)`: 1 out to the normalized radius
@@ -124,6 +136,10 @@ class TopHatWindow(Struct, Copy):
     def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
         """The window as an image of `shape`."""
         return window_image(shape, self.alpha, self.beta)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return f"TopHatWindow(beta={self.beta})"
 
 
 Window = SplitCosineBellWindow | HanningWindow | TukeyWindow | CosineBellWindow | TopHatWindow

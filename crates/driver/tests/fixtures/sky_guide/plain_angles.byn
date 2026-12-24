@@ -1,0 +1,13 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Latitude, Longitude, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    c = SkyCoord(350.5 * u.deg, -41.25 * u.deg)
+    print(Angle(c.ra), repr(Angle(c.ra)), Angle(c.dec), repr(Angle(c.dec)))
+    print(Angle(c.ra) + c.dec, Angle(c.dec) + c.ra, Angle(c.ra) + 20.0 * u.deg)
+    print(Angle(Longitude("2h30m")), repr(Angle(Latitude(0.5, "rad"))))
+    print(Angle(c.dec) - 60.0 * u.deg, Angle(Longitude(-10.0, "arcmin")).unit)
+    many = SkyCoord([10.0, 350.0] * u.deg, [-5.0, 80.0] * u.deg)
+    print(Angle(many.ra), repr(Angle(many.dec)), Angle(many.ra) + many.dec)
+    print(c.ra.to_string(unit=u.hourangle), c.dec.to_string(unit=u.deg))

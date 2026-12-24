@@ -1,20 +1,32 @@
-"""The `axes_base` library file: what every axes holds and how its titles, ranges, scales and
-ticks are set, as matplotlib's `_AxesBase` in `axes/_base.py` (decision 0046).
+"""The `axes_base` library file: what every axes holds, how its titles, ranges, scales and
+ticks are set, and the lines `plot` draws, as matplotlib's `_AxesBase` in `axes/_base.py`
+(decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `axes_base.byn` is never hidden by it.
 
 `byplot`'s `Axes` embeds an `AxesBase`, so `ax.set_xlabel("time")` and `ax.xlabel` reach it, and
-adds the methods that draw data.
+adds the methods that draw other data.
 """
 
-from artist import Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size
+from artist import (
+    Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
+)
 from axis import make_ticks
 from colors import to_hex
 from figure import is_log
 from math import inf, isfinite
 from patches import Patch, add_patch_artists
 from transforms import fixed_limits
+
+
+class GridLines(Struct):
+    """How the grid lines of one axis are drawn."""
+
+    color: str  # as `#rrggbb`
+    linewidth: f64  # in points, 0 to draw none
+    dashes: list[f64]  # the lengths drawn and left out in turn, in points; empty for solid
+    alpha: f64  # the opacity, from 0 to 1
 
 
 class AxesBase(Struct):
@@ -32,11 +44,195 @@ class AxesBase(Struct):
     line_colors: int  # how many colors of the cycle `plot` has taken
     patch_colors: int  # how many `scatter`, `bar` and `hist` have taken, from their own cycle
     categories: list[str]  # the names given as x, each at its place in the list
-    grid_on: bool  # whether grid lines are drawn at the ticks
-    xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
-    ylog: bool  # whether the y axis is logarithmic
+    grid_x: GridLines | None  # the lines drawn up from the x axis's ticks, `None` for none
+    grid_y: GridLines | None  # the lines drawn across from the y axis's ticks, `None` for none
     xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
     yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
+    _aspect: f64  # how long a unit of y is, in units of x; 0 for as the box has it
+    _turned_x: bool  # whether an x range that follows the data runs the other way round
+    _turned_y: bool  # whether a y range that follows the data runs the other way round
+    xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
+    ylog: bool  # whether the y axis is logarithmic
+    _fit_box: bool  # whether the box is narrowed to give `_aspect`, or the range shown widened
+    _hidden: bool  # whether `axis("off")` hides the box, the ticks and the labels
+    _bare_x: bool  # whether the x axis's ticks have no numbers
+    _bare_y: bool  # whether the y axis's ticks have no numbers
+    _linked_x: bool  # whether the x range is shared with the figure's other axes
+    _linked_y: bool  # whether the y range is
+
+    def plot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws the points `(x[i], y[i])` joined by straight lines, as matplotlib's `plot`.
+
+        `fmt` is matplotlib's short form of a color, a marker and a line style, any of them, in
+        any order: `"r--"` is a red dashed line, `"bo"` blue circles with no line, and `"o-"`
+        circles on a line. An argument given by name wins over it.
+        `color` is a name `colors.to_hex` knows, such as `"red"`, `"r"`, `"C0"`, `"tab:orange"`,
+        `"#1f77b4"` or `"0.75"`, a gray; left out, or `""`, each line takes the next color of the
+        cycle. `linestyle` is `"-"`, `"--"`, `":"` or `"-."`, or their names `"solid"`,
+        `"dashed"`, `"dotted"` and `"dashdot"`, with dashes that grow with `linewidth` as
+        matplotlib's do, or `""` or `"None"` for no line; left out, it is `fmt`'s, or `"-"`.
+        `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
+        `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the opacity, from 0 to 1.
+        A point with a NaN or infinite coordinate breaks the line there, and a size or width that
+        is negative, NaN or infinite draws nothing. Copies `x` and `y`, so they can change
+        afterwards.
+
+        Panics when `x` and `y` differ in length, `alpha` is outside 0 to 1, or `fmt`, `color` or
+        `linestyle` is not one of those, and `savefig` panics on a `marker` that is not, where
+        matplotlib raises `ValueError`: a mistake in the program, not its data.
+        """
+        assert len(x) == len(y), uneven("plot", "y", len(x), len(y))
+        check_alpha(alpha)
+        style, mark, hue = plot_format(fmt)
+        if linestyle is not None:
+            style = linestyle.copy()
+        width = 0.0 if style == "" or style == "None" else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(style, width)
+        self.artists.append(
+            Artist(
+                Kind.LINE, x.copy(), y.copy(), Array.zeros(0),
+                self._color(color if color != "" else hue, True), width, pattern,
+                marker.copy() if marker != "" else mark, drawn_size(markersize), label.copy(),
+                alpha,
+            )
+        )
+
+    def plot(
+        self: InOut[Self], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` of `y` against 0, 1, 2 and so on, as matplotlib's `plot(y)`."""
+        x = Array.zeros(len(y))
+        for i in range(len(y)):
+            x[i] = f64(i)
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: list[str], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` over named categories, as `bar` places them."""
+        at = self._places(x)
+        self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` of numbers in lists, as in `ax.plot([0, 1], [0, 1])`."""
+        across = Array(x)
+        up = Array(y)
+        self.plot(across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot(y)` of numbers in a list."""
+        up = Array(y)
+        self.plot(up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: Array[i64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` against whole numbers, such as a quantum number or a year."""
+        at = x.astype(f64)
+        self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], y: Array[i64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot(y)` of whole numbers, such as counts."""
+        up = y.astype(f64)
+        self.plot(up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[i64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` of whole numbers against `x`, such as counts against time."""
+        up = y.astype(f64)
+        self.plot(x, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def loglog(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` with both axes logarithmic, as matplotlib's `loglog`: `set_xscale("log")` and
+        `set_yscale("log")`, then `plot`."""
+        self.xlog = True
+        self.ylog = True
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def semilogx(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` with a logarithmic x axis, as matplotlib's `semilogx`."""
+        self.xlog = True
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def semilogy(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` with a logarithmic y axis, as matplotlib's `semilogy`."""
+        self.ylog = True
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def loglog(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`loglog` of numbers in lists."""
+        across = Array(x)
+        up = Array(y)
+        self.loglog(
+            across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha
+        )
+
+    def semilogx(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`semilogx` of numbers in lists."""
+        across = Array(x)
+        up = Array(y)
+        self.semilogx(
+            across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha
+        )
+
+    def semilogy(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`semilogy` of numbers in lists."""
+        across = Array(x)
+        up = Array(y)
+        self.semilogy(
+            across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha
+        )
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
@@ -118,6 +314,25 @@ class AxesBase(Struct):
         assert isfinite(bottom) and isfinite(top), "Axis limits cannot be NaN or Inf"
         self.ylim = fixed_limits(bottom, top)
 
+    def invert_xaxis(self: InOut[Self]) -> None:
+        """Turns the x axis around, so x grows to the left, as matplotlib's `invert_xaxis` and as
+        right ascension is drawn; a second call turns it back. A range that follows the data goes on
+        following it."""
+        shown = self.xlim
+        if shown is None:
+            self._turned_x = not self._turned_x
+        else:
+            self.xlim = (shown[1], shown[0])
+
+    def invert_yaxis(self: InOut[Self]) -> None:
+        """Turns the y axis around, so y grows downwards, as `invert_xaxis` does x: magnitudes are
+        drawn so, with the brightest on top."""
+        shown = self.ylim
+        if shown is None:
+            self._turned_y = not self._turned_y
+        else:
+            self.ylim = (shown[1], shown[0])
+
     def set_xscale(self: InOut[Self], value: str) -> None:
         """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
@@ -135,9 +350,25 @@ class AxesBase(Struct):
         widens to hold them. Panics when `labels` is not one per tick or a tick is not finite."""
         self.xticks = make_ticks(ticks, labels)
 
+    def set_xticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
+        """`set_xticks` at the numbers of a list."""
+        self.xticks = make_ticks(Array(ticks), labels)
+
+    def set_xticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
+        """`set_xticks` at whole numbers."""
+        self.xticks = make_ticks(ticks.astype(f64), labels)
+
     def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""
         self.yticks = make_ticks(ticks, labels)
+
+    def set_yticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
+        """`set_yticks` at the numbers of a list."""
+        self.yticks = make_ticks(Array(ticks), labels)
+
+    def set_yticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
+        """`set_yticks` at whole numbers."""
+        self.yticks = make_ticks(ticks.astype(f64), labels)
 
     def axis(self: InOut[Self], limits: tuple[f64, f64, f64, f64]) -> None:
         """Shows x from `limits[0]` to `limits[1]` and y from `limits[2]` to `limits[3]`, as
@@ -145,11 +376,67 @@ class AxesBase(Struct):
         self.set_xlim(limits[0], limits[1])
         self.set_ylim(limits[2], limits[3])
 
-    def grid(self: InOut[Self], visible: bool = True) -> None:
-        """Draws light gray grid lines across the axes at every tick, or stops drawing them, as
-        matplotlib's `grid`. They lie above bars and markers and below lines, as matplotlib's
-        default puts them."""
-        self.grid_on = visible
+    def axis(self: InOut[Self], option: str) -> None:
+        """Changes how the axes are laid out, as matplotlib's `axis("equal")`: `"equal"` makes a
+        unit of x and of y the same length by widening the range one of them shows, `"scaled"` and
+        `"image"` by narrowing the box, `"off"` hides the box, the ticks and the labels and `"on"`
+        shows them, and `"auto"` and `"tight"` undo the first three. Panics on any other text, where
+        matplotlib raises `ValueError`."""
+        if option == "off" or option == "on":
+            self._hidden = option == "off"
+            return
+        equal = option == "equal" or option == "scaled" or option == "image"
+        assert equal or option == "auto" or option == "tight", (
+            f"Unrecognized string {option!r} to axis; try 'on', 'off', 'equal', 'scaled' or 'auto'"
+        )
+        self._aspect = 1.0 if equal else 0.0
+        self._fit_box = option != "equal"
+
+    def set_axis_off(self: InOut[Self]) -> None:
+        """Hides the box, the ticks and the labels, as `axis("off")` does."""
+        self._hidden = True
+
+    def set_aspect(self: InOut[Self], aspect: str, adjustable: str = "box") -> None:
+        """Makes a unit of x and of y the same length, `"equal"`, or stretches both to fill the
+        axes, `"auto"`, as matplotlib's `set_aspect`. The box is narrowed for it, or, with
+        `adjustable="datalim"`, the range one axis shows is widened. Panics on any other text, where
+        matplotlib raises `ValueError`."""
+        if aspect == "auto":
+            self._aspect = 0.0
+            return
+        assert aspect == "equal", f"{aspect!r} is not an aspect: use 'equal', 'auto' or a number"
+        self.set_aspect(1.0, adjustable)
+
+    def set_aspect(self: InOut[Self], aspect: f64, adjustable: str = "box") -> None:
+        """`set_aspect` with a unit of y `aspect` times as long as a unit of x."""
+        assert 0.0 < aspect < inf, f"aspect must be finite and positive, not {aspect}"
+        known = adjustable == "box" or adjustable == "datalim"
+        assert known, f"{adjustable!r} is not adjustable: use 'box' or 'datalim'"
+        self._aspect = aspect
+        self._fit_box = adjustable == "box"
+
+    def grid(
+        self: InOut[Self], visible: bool = True, axis: str = "both", color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
+    ) -> None:
+        """Draws grid lines across the axes at every tick, or stops drawing them, as matplotlib's
+        `grid`. They lie above bars and markers and below lines, as matplotlib's default puts them.
+
+        `axis` is `"both"`, `"x"` for the lines at the x axis's ticks alone or `"y"` for those at
+        the y axis's. `color`, `linestyle`, `linewidth` and `alpha` are `plot`'s. Panics on any
+        other `axis`, as `plot` does on a color or a style it does not know, and on an `alpha`
+        outside 0 to 1."""
+        assert axis in ["both", "x", "y"], "grid's axis must be 'x', 'y' or 'both'"
+        check_alpha(alpha)
+        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(linestyle, width)
+        lines = GridLines(to_hex(color), width, pattern, alpha)
+        if axis != "y":
+            self.grid_x = lines.copy() if visible else None
+        if axis != "x":
+            self.grid_y = lines if visible else None
 
     def _places(self: InOut[Self], names: list[str]) -> Array[f64, 1]:
         """Where each of `names` falls on the x axis, as matplotlib places text given as x: the
@@ -186,7 +473,8 @@ class AxesBase(Struct):
 def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
-        [], [], "", 12.0, "", "", None, None, 0, 0, [], False, False, False, None, None,
+        [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0, False, False,
+        False, False, True, False, False, False, False, False,
     )
 
 

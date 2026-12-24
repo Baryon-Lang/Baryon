@@ -1,6 +1,6 @@
 """The `astrobaryon.wcs` module: `AstroPy`'s world coordinate systems with `AstroPy`'s names
 (roadmap 3.32.1), so far `WCS` and `Wcsprm` for two celestial or linear axes under the TAN,
-SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections, `Sip` for the SIP distortion, and
+SIN, ARC, ZEA, STG, CAR, CEA, MER, AIT and more projections, `Sip` for the SIP distortion, and
 `NoConvergence`, the error `all_world2pix` raises.
 
 A `WCS` is read from a FITS header, `WCS(fits.getheader(path))`, or made empty and filled in

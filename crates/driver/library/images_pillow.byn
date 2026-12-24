@@ -1,0 +1,153 @@
+"""Internal file of `images` (roadmap 4.8.59): the samples that Pillow's `reduce`,
+`alpha_composite`, `getcolors` and `convert` with a matrix give. A program cannot import this file.
+"""
+
+_PARTS: Final = 24  # the bits after the point in the shares that `reduced` multiplies by
+
+
+def reduced(samples: Array[u8, 3], across: int, down: int) -> Array[u8, 3]:
+    """The means of blocks of `across` by `down` pixels. A block at the right or lower edge has the
+    pixels that are left. Whole numbers do it, in Pillow's order, which decides how halves round."""
+    rows, columns, channels = samples.shape
+    height, width = _blocks(rows, down), _blocks(columns, across)
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    for row in prange(height):
+        end = rows if row == height - 1 else (row + 1) * down
+        for column in range(width):
+            stop = columns if column == width - 1 else (column + 1) * across
+            pixels = (end - row * down) * (stop - column * across)
+            share = (1 << _PARTS) // pixels
+            for channel in range(channels):
+                total = pixels // 2
+                for y in range(row * down, end):
+                    for x in range(column * across, stop):
+                        total += int(samples[y, x, channel])
+                out[row, column, channel] = u8((total * share) >> _PARTS)
+    return out
+
+
+def reduced[T: Number](
+    samples: Array[T, 3], across: int, down: int, load: Callable[[T], f64],
+    store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """The same for samples of 16 bits, to the nearest, or floats."""
+    rows, columns, channels = samples.shape
+    height, width = _blocks(rows, down), _blocks(columns, across)
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    for row in prange(height):
+        end = rows if row == height - 1 else (row + 1) * down
+        for column in range(width):
+            stop = columns if column == width - 1 else (column + 1) * across
+            pixels = f64((end - row * down) * (stop - column * across))
+            for channel in range(channels):
+                total = 0.0
+                for y in range(row * down, end):
+                    for x in range(column * across, stop):
+                        total += load(samples[y, x, channel])
+                out[row, column, channel] = store(total / pixels)
+    return out
+
+
+def _blocks(length: int, block: int) -> int:
+    """How many blocks of `block` samples cover `length`, the last one perhaps in part."""
+    return length // block + (1 if length % block > 0 else 0)
+
+
+def laid_over(below: Array[u8, 3], above: Array[u8, 3]) -> Array[u8, 3]:
+    """The samples of `above` over those of `below`, of the same shape, each colour weighed by the
+    alpha in its last channel. Whole numbers do it, in the steps in which Pillow rounds."""
+    rows, columns, channels = below.shape
+    out: Array[u8, 3] = Array.zeros((rows, columns, channels), u8)
+    last = channels - 1
+    for row in prange(rows):
+        for column in range(columns):
+            top = int(above[row, column, last])
+            if top == 0:
+                for channel in range(channels):
+                    out[row, column, channel] = below[row, column, channel]
+                continue
+            left = int(below[row, column, last]) * (255 - top)
+            alpha = top * 255 + left  # the alpha of the result, times 255
+            share = top * 255 * 255 * 128 // alpha  # how much `above` counts, of 255 times 128
+            for channel in range(last):
+                color = int(above[row, column, channel]) * share
+                color += int(below[row, column, channel]) * (255 * 128 - share)
+                out[row, column, channel] = u8(_by_255(color + (128 << 7)) >> 7)
+            out[row, column, last] = u8(_by_255(alpha + 128))
+    return out
+
+
+def _by_255(number: int) -> int:
+    """`number` divided by 255, near enough for the sums above."""
+    return ((number >> 8) + number) >> 8
+
+
+def mixed(samples: Array[u8, 3], matrix: list[f64]) -> Array[u8, 3]:
+    """The samples of red, green and blue put through `matrix`, 4 numbers for each channel of the
+    result: the weights of the three and what is added. Sums are rounded and clipped."""
+    rows, columns, _ = samples.shape
+    channels = len(matrix) // 4
+    weights: Array[f32, 2] = Array.zeros((channels, 4), f32)
+    for i in range(len(matrix)):
+        weights[i // 4, i % 4] = f32(matrix[i])
+    out: Array[u8, 3] = Array.zeros((rows, columns, channels), u8)
+    for row in prange(rows):
+        for column in range(columns):
+            red = f32(samples[row, column, 0])
+            green = f32(samples[row, column, 1])
+            blue = f32(samples[row, column, 2])
+            for channel in range(channels):
+                color = weights[channel, 0] * red + weights[channel, 1] * green
+                color = color + weights[channel, 2] * blue + weights[channel, 3] + f32(0.5)
+                out[row, column, channel] = u8(int(min(max(color, f32(0)), f32(255))))
+    return out
+
+
+def tallied[T: Number](
+    samples: Array[T, 3], most: int, number: Callable[[T], int]
+) -> list[tuple[int, list[int]]] | None:
+    """How many pixels have each colour, the most frequent first and equal ones by their samples, or
+    `None` when there are more than `most` colours. `number` makes a sample a whole number."""
+    rows, columns, channels = samples.shape
+    places: dict[tuple[int, int, int, int], int] = {}
+    counts: list[int] = []
+    before = (-1, -1, -1, -1)
+    place = 0
+    for row in range(rows):
+        for column in range(columns):
+            color = (
+                number(samples[row, column, 0]),
+                number(samples[row, column, 1]) if channels > 1 else 0,
+                number(samples[row, column, 2]) if channels > 2 else 0,
+                number(samples[row, column, 3]) if channels > 3 else 0,
+            )
+            if color != before:  # neighbours are often alike
+                found = places.get(color)
+                if found is None:
+                    if len(counts) == most:
+                        return None
+                    place = len(counts)
+                    places[color] = place
+                    counts.append(0)
+                else:
+                    place = found
+                before = color
+            counts[place] += 1
+    order: list[tuple[int, int, int, int, int]] = []
+    for color, i in places.items():
+        order.append((-counts[i], color[0], color[1], color[2], color[3]))
+    order.sort()
+    out: list[tuple[int, list[int]]] = []
+    for count, first, second, third, fourth in order:
+        out.append((-count, [first, second, third, fourth][:channels]))
+    return out
+
+
+def byte_as_number(sample: u8) -> int:
+    """An 8-bit sample as a whole number, for `tallied`."""
+    return int(sample)
+
+
+def word_as_number(sample: u16) -> int:
+    """A 16-bit sample as a whole number, for `tallied`."""
+    return int(sample)

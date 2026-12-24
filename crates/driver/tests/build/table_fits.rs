@@ -194,7 +194,6 @@ def main() -> Raises[None, OSError | ValueError]:
     angle("parts.fits", "place.ra")
     angle("parts.fits", "when")
     angle("image.fits", "x")
-    angle("stars.fits.gz", "x")
     try:
         text: DataFrame[Text] = Table.read("stars.fits", columns={"x": "tag"})
         print(text)
@@ -223,6 +222,10 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
+        Table.write(DataFrame([Two(1.0, 2.0)]), "stars.fits.gz")
+    except ValueError as error:
+        print(error.message)
+    try:
         Table.write(DataFrame([Two(1.0, 2.0)]), "stars.fits")
     except OSError as error:
         print(error.strerror)
@@ -241,12 +244,12 @@ stars.fits: the column 'rate' is in 'count min-1', which does not convert to 'de
 parts.fits: the column 'place.ra' is stored as part of 'place', a SkyCoord, whose frame it would lose; read that as a `SkyCoord`
 parts.fits: the column 'when' holds times; declare the field as a `Time`
 image.fits: No table found
-stars.fits.gz: `Table` does not read or write compressed files yet
 stars.fits: the column 'tag' has the unit 'm', on a column with no numbers; `fits.getdata` reads the column without its unit
 fk5 [1. 2.]
 rates.fits: the column 'x' cannot be written to a FITS file: FITS has no unit 'electron'; an ECSV file holds any unit
 rates.fits: the column 'y' cannot be written to a FITS file: FITS cannot write the unit 'wk', whose number in units that FITS has, 7, is not a power of 10; an ECSV file holds any unit
 two.fits: two columns would be named 'y'
+stars.fits.gz: `Table` does not write compressed files yet
 File stars.fits already exists. If you mean to replace it then use the argument "overwrite=True".
 "#;
 

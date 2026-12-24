@@ -1,0 +1,326 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.14.14): many points between the pixels and
+the sky at once. Internal to `astrobaryon.wcs`.
+
+The points go through each step of `to_world` and `to_offsets` a block at a time: all their
+distances, then all their angles, and so on. A loop that computes one sine or arctangent for each
+point is one the compiler runs eight points at a time, which a loop over whole points is not. Each
+number is computed by the same operations as for one point, so the results have the same bits; the
+rare angles and points that `sind` and `atan2d` treat by themselves are computed again by them.
+"""
+
+from math import atan2, cos, hypot, nan, pi, sin
+
+from astrobaryon_wcs_project import SIN, TAN, distance, height, is_zenithal
+from astrobaryon_wcs_shapes import to_native, to_plane
+from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_sphere import Pole, beside, celestial, native_of, wrapped
+from astrobaryon_wcs_steps import Setup, to_offsets, to_world
+from astrobaryon_wcs_tables import Tables, moved
+from astrobaryon_wcs_tpv import bent, unbent
+from astrobaryon_wcs_trig import R2D, atan2d, cosd, sind
+
+BLOCK: Final = 256  # points in a block: ten arrays of them fit the first cache of a core
+FEW: Final = 16  # points; below it, one at a time costs less than the arrays of a block
+MANY: Final = 8  # blocks; below it, starting the threads costs more than they save
+SQUARE: Final = 1.0e-9  # a sine times a cosine below it may belong to a multiple of 90 degrees
+LARGE: Final = 1.0e6  # degrees; past it, a multiple of 90 is no longer told by `SQUARE`
+
+
+def _sines(
+    angles: Array[f64, 1], sines: InOut[Array[f64, 1]], cosines: InOut[Array[f64, 1]],
+):
+    """`sind` and `cosd` of every one of `angles`, in degrees."""
+    n = angles.shape[0]
+    for k in range(n):
+        angle = angles[k] * pi / 180.0
+        sines[k] = sin(angle)
+        cosines[k] = cos(angle)
+    for k in range(n):
+        if not (abs(sines[k] * cosines[k]) > SQUARE and abs(angles[k]) < LARGE):
+            sines[k] = sind(angles[k])
+            cosines[k] = cosd(angles[k])
+
+
+def _angles(y: Array[f64, 1], x: Array[f64, 1], angles: InOut[Array[f64, 1]]):
+    """`atan2d` of every point `(x[k], y[k])`."""
+    n = y.shape[0]
+    for k in range(n):
+        angles[k] = atan2(y[k], x[k]) * 180.0 / pi
+    for k in range(n):
+        if y[k] == 0.0 or x[k] == 0.0:
+            angles[k] = atan2d(y[k], x[k])
+
+
+def _turn(
+    pole: tuple[f64, f64],
+    around: Array[f64, 1],
+    up: Array[f64, 1],
+    turned: InOut[Array[f64, 1]],
+    raised: InOut[Array[f64, 1]],
+):
+    """The angles of each point of one sphere on another whose pole is turned away from its own:
+    `turned`, the angle round the other's pole from the direction of its own, and `raised`, the
+    latitude. A point is `around` degrees round its own pole from the same direction and at
+    latitude `up`; `pole` holds the sine and the cosine of the angle between a pole and the other
+    sphere's equator."""
+    sin_pole, cos_pole = pole
+    n = up.shape[0]
+    sin_up = Array.zeros(n)
+    cos_up = Array.zeros(n)
+    _sines(up, sin_up, cos_up)
+    rise = Array.zeros(n)
+    cos_around = Array.zeros(n)
+    _sines(around, rise, cos_around)
+    run = Array.zeros(n)
+    lift = Array.zeros(n)
+    base = Array.zeros(n)
+    for k in range(n):
+        rise[k] = -cos_up[k] * rise[k]
+        run[k] = sin_up[k] * cos_pole - cos_up[k] * sin_pole * cos_around[k]
+        lift[k] = sin_up[k] * sin_pole + cos_up[k] * cos_pole * cos_around[k]
+    for k in range(n):
+        base[k] = hypot(rise[k], run[k])
+    _angles(rise, run, turned)
+    _angles(lift, base, raised)
+
+
+def _celestial_all(rotation: Pole, phi: InOut[Array[f64, 1]], theta: InOut[Array[f64, 1]]):
+    """Turns every native `(phi, theta)` into its celestial `(lng, lat)`, as `celestial` does."""
+    n = phi.shape[0]
+    if abs(rotation.delta) == 90.0:
+        for k in range(n):
+            phi[k], theta[k] = celestial(rotation, phi[k], theta[k])
+        return
+    around = Array.zeros(n)
+    for k in range(n):
+        around[k] = phi[k] - rotation.phi
+    up = theta.copy()
+    _turn((rotation.sin_delta, rotation.cos_delta), around, up, phi, theta)
+    for k in range(n):
+        phi[k] = beside(rotation.alpha, rotation.alpha + phi[k])
+
+
+def _native_all(rotation: Pole, lng: InOut[Array[f64, 1]], lat: InOut[Array[f64, 1]]):
+    """Turns every celestial `(lng, lat)` into its native `(phi, theta)`, as `native_of` does."""
+    n = lng.shape[0]
+    if abs(rotation.delta) == 90.0:
+        for k in range(n):
+            lng[k], lat[k] = native_of(rotation, lng[k], lat[k])
+        return
+    around = Array.zeros(n)
+    for k in range(n):
+        around[k] = lng[k] - rotation.alpha
+    up = lat.copy()
+    _turn((rotation.sin_delta, rotation.cos_delta), around, up, lng, lat)
+    for k in range(n):
+        lng[k] = wrapped(rotation.phi + lng[k])
+
+
+def _from_plane(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
+    """Turns every point `(x, y)` of the plane into its native `(phi, theta)`, as `to_native` does;
+    both NaN outside the projection's domain."""
+    n = x.shape[0]
+    if not is_zenithal(ready.shape.code):
+        for k in range(n):
+            phi, theta, valid = to_native(ready.shape, x[k], y[k])
+            x[k] = phi if valid else nan
+            y[k] = theta if valid else nan
+        return
+    radius = Array.zeros(n)
+    down = Array.zeros(n)
+    for k in range(n):
+        radius[k] = hypot(x[k], y[k])
+        down[k] = -y[k]
+    across = x.copy()
+    _angles(across, down, x)
+    if ready.shape.code == TAN:
+        for k in range(n):
+            down[k] = R2D
+        _angles(down, radius, y)
+        return
+    for k in range(n):
+        theta, valid = height(ready.shape.code, radius[k])
+        y[k] = theta
+        if not valid:
+            x[k] = nan
+            y[k] = nan
+
+
+def _to_plane(ready: Setup, phi: InOut[Array[f64, 1]], theta: InOut[Array[f64, 1]]):
+    """Turns every native `(phi, theta)` into its point `(x, y)` of the plane, as `to_plane`
+    does; both NaN where the projection has no place for it."""
+    n = phi.shape[0]
+    if not is_zenithal(ready.shape.code):
+        for k in range(n):
+            x, y, valid = to_plane(ready.shape, phi[k], theta[k])
+            phi[k] = x if valid else nan
+            theta[k] = y if valid else nan
+        return
+    radius = Array.zeros(n)
+    sines = Array.zeros(n)
+    cosines = Array.zeros(n)
+    if ready.shape.code == TAN:
+        _sines(theta, sines, cosines)
+        for k in range(n):
+            radius[k] = R2D * cosines[k] / sines[k]
+            if theta[k] <= 0.0:
+                radius[k] = nan
+    elif ready.shape.code == SIN:
+        _sines(theta, sines, cosines)
+        for k in range(n):
+            radius[k] = R2D * cosines[k]
+            if theta[k] < 0.0:
+                radius[k] = nan
+    else:
+        for k in range(n):
+            far, valid = distance(ready.shape.code, theta[k])
+            radius[k] = far if valid else nan
+    _sines(phi, sines, cosines)
+    for k in range(n):
+        phi[k] = radius[k] * sines[k]
+        theta[k] = -radius[k] * cosines[k]
+
+
+def _worlds(ready: Setup, x: InOut[Array[f64, 1]], y: InOut[Array[f64, 1]]):
+    """Turns every 1-based pixel `(x, y)` into its world coordinates in axis order, as `to_world`
+    does."""
+    n = x.shape[0]
+    if not ready.celestial or n < FEW:
+        for k in range(n):
+            x[k], y[k] = to_world(ready, x[k] - ready.crpix[0], y[k] - ready.crpix[1])
+        return
+    for k in range(n):
+        u = x[k] - ready.crpix[0]
+        v = y[k] - ready.crpix[1]
+        x[k] = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
+        y[k] = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
+    if ready.has_tpv:
+        for k in range(n):
+            point = bent(ready.tpv, x[k], y[k])
+            x[k] = point.x
+            y[k] = point.y
+    if ready.lng == 1:
+        _from_plane(ready, y, x)
+        _celestial_all(ready.rotation, y, x)
+    else:
+        _from_plane(ready, x, y)
+        _celestial_all(ready.rotation, x, y)
+
+
+def _pixels(
+    ready: Setup, first: InOut[Array[f64, 1]], second: InOut[Array[f64, 1]], shift: f64,
+):
+    """Turns every pair of world coordinates in axis order into its pixel, counted so that `shift`
+    turns it 1-based, as `to_offsets` does."""
+    n = first.shape[0]
+    if not ready.celestial or n < FEW:
+        for k in range(n):
+            u, v = to_offsets(ready, first[k], second[k])
+            first[k] = u + ready.crpix[0] - shift
+            second[k] = v + ready.crpix[1] - shift
+        return
+    if ready.lng == 1:
+        _native_all(ready.rotation, second, first)
+        _to_plane(ready, second, first)
+    else:
+        _native_all(ready.rotation, first, second)
+        _to_plane(ready, first, second)
+    if ready.has_tpv:
+        for k in range(n):
+            first[k], second[k] = unbent(ready.tpv, first[k], second[k])
+    for k in range(n):
+        x = first[k]
+        y = second[k]
+        first[k] = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y + ready.crpix[0] - shift
+        second[k] = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y + ready.crpix[1] - shift
+
+
+def _joined(blocks: Owned[Array[f64, 2]], count: int) -> Array[f64, 1]:
+    """The first `count` numbers of the rows of `blocks`, one after another."""
+    return blocks.reshape(blocks.shape[0] * blocks.shape[1])[:count].copy()
+
+
+def _world_block(
+    ready: Setup,
+    sip: Sip | None,
+    tables: Tables | None,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    shift: f64,
+    start: int,
+    first: InOut[Array[f64, 1]],
+    second: InOut[Array[f64, 1]],
+):
+    """`worlds_of` for as many of the points from `start` on as `first` and `second` hold."""
+    for k in range(first.shape[0]):
+        u = x[start + k] + shift
+        v = y[start + k] + shift
+        if sip is not None or tables is not None:
+            u, v = moved(sip, tables, u, v)
+        first[k] = u
+        second[k] = v
+    _worlds(ready, first, second)
+
+
+def worlds_of(
+    ready: Setup, sip: Sip | None, tables: Tables | None, x: Array[f64, 1], y: Array[f64, 1],
+    shift: f64,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The world coordinates in axis order of the pixels `(x, y)`, which `shift` turns 1-based,
+    moved first by the distortions `sip` and `tables` if any. Cost: one pass over the points, on
+    every core for `MANY` blocks or more."""
+    n = x.shape[0]
+    if n <= BLOCK:
+        lng = Array.zeros(n)
+        lat = Array.zeros(n)
+        _world_block(ready, sip, tables, x, y, shift, 0, lng, lat)
+        return (lng, lat)
+    count = (n + BLOCK - 1) // BLOCK
+    first = Array.zeros((count, BLOCK))
+    second = Array.zeros((count, BLOCK))
+    if count < MANY:
+        for block in range(count):
+            start = block * BLOCK
+            size = min(BLOCK, n - start)
+            _world_block(
+                ready, sip, tables, x, y, shift, start, first[block, :size], second[block, :size],
+            )
+    else:
+        for block in prange(count):
+            start = block * BLOCK
+            size = min(BLOCK, n - start)
+            _world_block(
+                ready, sip, tables, x, y, shift, start, first[block, :size], second[block, :size],
+            )
+    return (_joined(first, n), _joined(second, n))
+
+
+def pixels_of(
+    ready: Setup, first: Array[f64, 1], second: Array[f64, 1], shift: f64,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The pixels, counted so that `shift` turns them 1-based, of the world coordinates `(first,
+    second)` in axis order. Cost: as `worlds_of`."""
+    n = first.shape[0]
+    if n <= BLOCK:
+        u = first.copy()
+        v = second.copy()
+        _pixels(ready, u, v, shift)
+        return (u, v)
+    count = (n + BLOCK - 1) // BLOCK
+    x = Array.zeros((count, BLOCK))
+    y = Array.zeros((count, BLOCK))
+    if count < MANY:
+        for block in range(count):
+            start = block * BLOCK
+            size = min(BLOCK, n - start)
+            x[block, :size] = first[start:start + size]
+            y[block, :size] = second[start:start + size]
+            _pixels(ready, x[block, :size], y[block, :size], shift)
+    else:
+        for block in prange(count):
+            start = block * BLOCK
+            size = min(BLOCK, n - start)
+            x[block, :size] = first[start:start + size]
+            y[block, :size] = second[start:start + size]
+            _pixels(ready, x[block, :size], y[block, :size], shift)
+    return (_joined(x, n), _joined(y, n))
