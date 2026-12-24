@@ -18,6 +18,7 @@ from coordinates_dated import DatedFrame, altaz_frame, cirs_frame, gcrs_frame
 from coordinates_dated_rows import Rows, first_time, gcrs_rows, table_rows
 from coordinates_earth import EarthLocation
 from coordinates_frames import CIRS_FRAME, ITRS_FRAME
+from coordinates_frames_shown import air_text, frame_alone, observer_texts, place_text
 
 
 @default_types(f64)
@@ -50,6 +51,10 @@ class GCRS[V](Struct, Copy):
     def name(self) -> str:
         """AstroPy's name of the frame, `"gcrs"`."""
         return "gcrs"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("GCRS", [f"obstime={self.obstime}"] + observer_texts())
 
 
 @default_types(f64)
@@ -103,6 +108,10 @@ class CIRS[V](Struct, Copy):
         """AstroPy's name of the frame, `"cirs"`."""
         return "cirs"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("CIRS", [f"obstime={self.obstime}", place_text(self.frame.place)])
+
 
 @default_types(f64)
 class ITRS[V](Struct, Copy):
@@ -154,6 +163,10 @@ class ITRS[V](Struct, Copy):
     def name(self) -> str:
         """AstroPy's name of the frame, `"itrs"`."""
         return "itrs"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("ITRS", [f"obstime={self.obstime}", place_text(self.frame.place)])
 
 
 @default_types(f64)
@@ -280,3 +293,9 @@ class AltAz[V](Struct, Copy):
     def name(self) -> str:
         """AstroPy's name of the frame, `"altaz"`."""
         return "altaz"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("AltAz", [
+            f"obstime={self.obstime}", place_text(self.frame.place), air_text(self.frame.air),
+        ])

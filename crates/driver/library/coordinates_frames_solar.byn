@@ -17,6 +17,10 @@ own when it carries one, as AstroPy's `SkyCoord` merges them. The frames themsel
 from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_frames import equinox_parts
+from coordinates_frames_shown import (
+    ecliptic_alone, equinox_text, frame_alone, observer_texts, obstime_text,
+)
+from coordinates_sky_parts import equinox_time
 
 
 def frame_equinox(equinox: str | None) -> Raises[tuple[f64, f64], ValueError]:
@@ -42,6 +46,10 @@ class HCRS(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"hcrs"`."""
         return "hcrs"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("HCRS", [obstime_text(self.obstime)])
 
 
 class HeliocentricMeanEcliptic(Struct, Copy):
@@ -73,9 +81,18 @@ class HeliocentricMeanEcliptic(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"heliocentricmeanecliptic"`."""
         return "heliocentricmeanecliptic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return ecliptic_alone("HeliocentricMeanEcliptic", self.equinox1, self.equinox2, self.obstime)
 
 
 class HeliocentricTrueEcliptic(Struct, Copy):
@@ -107,9 +124,18 @@ class HeliocentricTrueEcliptic(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"heliocentrictrueecliptic"`."""
         return "heliocentrictrueecliptic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return ecliptic_alone("HeliocentricTrueEcliptic", self.equinox1, self.equinox2, self.obstime)
 
 
 class GeocentricMeanEcliptic(Struct, Copy):
@@ -141,9 +167,18 @@ class GeocentricMeanEcliptic(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"geocentricmeanecliptic"`."""
         return "geocentricmeanecliptic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return ecliptic_alone("GeocentricMeanEcliptic", self.equinox1, self.equinox2, self.obstime)
 
 
 class GeocentricTrueEcliptic(Struct, Copy):
@@ -175,9 +210,18 @@ class GeocentricTrueEcliptic(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"geocentrictrueecliptic"`."""
         return "geocentrictrueecliptic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return ecliptic_alone("GeocentricTrueEcliptic", self.equinox1, self.equinox2, self.obstime)
 
 
 class PrecessedGeocentric(Struct, Copy):
@@ -209,6 +253,17 @@ class PrecessedGeocentric(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"precessedgeocentric"`."""
         return "precessedgeocentric"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("PrecessedGeocentric", [
+            equinox_text(self.equinox1, self.equinox2), obstime_text(self.obstime),
+        ] + observer_texts())
