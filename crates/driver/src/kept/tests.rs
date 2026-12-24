@@ -26,11 +26,12 @@ fn options(profile: Profile) -> BuildOptions {
 /// What a debug build of a package whose `main.byn` holds `text` depends on.
 fn inputs(text: &str) -> Inputs {
     let files = [("main.byn".to_owned(), text.to_owned())];
-    // A test has no runtime beside it, so its stamp is that of a file made here.
+    // A test has no runtime beside it, so its stamp is that of a file made here. Only one of the
+    // tests that run at once makes it: a second would change the stamp under the first.
     let compiler = env::current_exe().unwrap();
     let runtime = compiler.with_file_name("libruntime.a");
-    if !runtime.exists() {
-        fs::write(&runtime, "").unwrap();
+    if let Err(error) = File::create_new(&runtime) {
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     }
     Inputs::gather(Path::new("/work/sim"), &files, options(Profile::Debug)).unwrap()
 }
