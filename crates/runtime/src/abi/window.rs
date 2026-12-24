@@ -3,7 +3,7 @@
 //!
 //! A window is an `int` to Baryon: its number among the open windows, 1 or more. A call with any
 //! other number does nothing, because a program can write one into a `Window` of its own. No type
-//! of Xlib appears here.
+//! of Xlib or `AppKit` appears here.
 //!
 //! # Example
 //!
@@ -83,8 +83,8 @@ unsafe fn written<'a>(title: *const WindowTitle) -> &'a str {
 
 /// Opens a window named `title` with `width` by `height` pixels inside, each brought into 1 to
 /// 32767. Gives the window, or a number below 0 that says what failed: -1 no library for
-/// windows, -2 no screen, -3 a screen without 8-bit colours, -4 a system
-/// Baryon has no windows for.
+/// windows, -2 no screen, -3 a screen without 8-bit colours, -4 a system Baryon has no windows
+/// for, -5 a Mac's thread other than the first.
 ///
 /// Cost: a few milliseconds.
 ///

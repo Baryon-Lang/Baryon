@@ -205,7 +205,7 @@ today, before it can be built.
 
 | Works today | Coming |
 | --- | --- |
-| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus, on Linux through X11 | A Mac; Wayland without XWayland; the clipboard, pen pressure and mouse cursors |
+| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus, on Linux through X11 and on a Mac | A Mac's Retina screen and touch pad, not yet tried; Wayland without XWayland; the clipboard, pen pressure and mouse cursors |
 | [`gui.open`](gui.md), `ui.frame`, and `text`, `button`, `check_box`, `slider`, `text_field`, `list_box`, `picture`, `beside` and `column`, by mouse and keyboard; `canvas`, which scrolls and zooms a large picture; `open_file` and `save_file`; the letters of Europe's Latin alphabets | Menus, spin boxes, selecting and copying text, other scripts on the screen, screen readers |
 
 ## Linear algebra and FFT
