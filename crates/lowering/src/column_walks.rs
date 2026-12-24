@@ -107,7 +107,7 @@ impl<'db> Builder<'db> {
             self.drop_later(order);
             return self.ranked((values, through), (order, starts), node);
         }
-        self.walked_rows(method, (values, through), starts, node)
+        self.walked_column(method, (values, through), starts, node)
     }
 
     /// The row of the largest value of `array`, or of the smallest when not `largest`, the call
@@ -140,7 +140,7 @@ impl<'db> Builder<'db> {
 
     /// The result of the walk `method`, the call `node`, of the column `values` of `element`s whose
     /// groups begin at `starts`: an array as long as `values`.
-    fn walked_rows(
+    fn walked_column(
         &mut self,
         method: &str,
         (values, element): (Place, Type<'db>),
@@ -416,7 +416,7 @@ impl<'db> Builder<'db> {
         let beside = self.frame_call("gathered", vec![through], read, line, node)?;
         self.drop_later(beside);
         let beside = (Place::from(beside), through);
-        let made = self.walked_rows(method, beside, rows.starts, node)?;
+        let made = self.walked_column(method, beside, rows.starts, node)?;
         self.drop_later(made);
         self.put_back((Place::from(made), through), &rows, given, node)
     }
