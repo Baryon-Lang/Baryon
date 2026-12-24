@@ -1,0 +1,371 @@
+"""The steps of `optimize_trf`, Trust Region Reflective least squares as SciPy 1.18.1 takes them
+(`scipy/optimize/_lsq/trf.py`), without a call of the function being fitted.
+
+Whoever holds the function calls it between the steps: `trf_start` takes the residuals and the
+Jacobian at the first guess, `trf_round` factors the Jacobian, `trf_trial` gives the next point
+to try, `trf_judged` takes the residuals there and says whether it is accepted, and `trf_after_jac`
+takes the Jacobian at an accepted point. `optimize_trf` does so for `least_squares`, whose
+function gives residuals, and `optimize_bounded_fit` for `curve_fit`, whose function gives a model's
+values. A program cannot import this file directly.
+"""
+
+import math
+
+from optimize_trf_bounds import cl_scaling_vector, find_active_constraints, make_strictly_feasible
+from optimize_trf_factor import step_factor
+from optimize_trf_subproblem import check_termination, evaluate_quadratic, loss_cost, mat_t_vec
+from optimize_trf_subproblem import norm2, norm_inf, scale_for_robust_loss, select_step
+from optimize_trf_subproblem import solve_lsq_trust_region, update_tr_radius
+
+
+class TrfOutcome(Struct):
+    """Completed TRF result before `optimize_least_squares` attaches `message` and `success`."""
+
+    x: Array[f64, 1]  # final parameter vector
+    fun: Array[f64, 1]  # unscaled residuals at `x`
+    jac: Array[f64, 2]  # Jacobian at `x` (scaled when `loss != "linear"`)
+    grad: Array[f64, 1]  # gradient `jac.T @ f` of the possibly robust cost
+    active_mask: Array[int, 1]  # bound activity: `-1` lower, `+1` upper, `0` interior
+    cost: f64  # final cost value
+    optimality: f64  # infinity norm of `grad` (scaled by Coleman-Li `v` when bounded)
+    nfev: int  # number of `fun` trial evaluations (excluding finite-difference Jacobian calls)
+    njev: int  # number of Jacobian evaluations
+    status: int  # SciPy termination status `0..4`
+
+
+class TrfState(Struct):
+    """Mutable working state across outer TRF iterations between Jacobian evaluations."""
+
+    x: Array[f64, 1]  # current parameter vector
+    f: Array[f64, 1]  # possibly scaled residual vector used by linear solver
+    f_true: Array[f64, 1]  # unscaled residuals at `x`
+    jac: Array[f64, 2]  # current Jacobian (scaled when `loss != "linear"`)
+    g: Array[f64, 1]  # current gradient `jac.T @ f`
+    lb: Array[f64, 1]  # lower bounds
+    ub: Array[f64, 1]  # upper bounds
+    scale: Array[f64, 1]  # parameter scaling `x_scale`
+    scale_inv: Array[f64, 1]  # `1.0 / scale`
+    loss: str  # robust loss name
+    cost: f64  # current cost
+    alpha: f64  # Levenberg-Marquardt parameter from previous step
+    delta: f64  # current trust-region radius
+    g_norm: f64  # latest optimality measure
+    ftol: f64  # cost reduction tolerance
+    xtol: f64  # parameter step tolerance
+    gtol: f64  # gradient optimality tolerance
+    f_scale: f64  # robust loss soft margin
+    nfev: int  # residual evaluations counted
+    njev: int  # Jacobian evaluations counted
+    max_nfev: int  # maximum `nfev`
+    status: int | None  # termination status once set
+    has_bounds: bool  # whether any bound is finite
+
+
+def check_initial_residuals(f0: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message if any initial residual is infinite or NaN."""
+    for i in range(len(f0)):
+        if not math.isfinite(f0[i]):
+            raise ValueError("Residuals are not finite in the initial point.")
+
+
+def _check_cost(cost: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the robust loss of finite residuals is not finite: `f_scale`
+    squared overflowed, or a residual over `f_scale` squared did (roadmap 1.9.1117). SciPy
+    raises there too, `OverflowError` or `array must not contain infs or NaNs`; going on with a
+    NaN or infinite cost gave a status and `x` computed from nothing."""
+    if not math.isfinite(cost):
+        raise ValueError("The robust loss of the residuals is not finite.")
+
+
+def trf_start(
+    x: Owned[Array[f64, 1]],
+    f0: Array[f64, 1],
+    j0: Array[f64, 2],
+    bounds_info: Owned[tuple[Array[f64, 1], Array[f64, 1], bool]],
+    scales: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
+    tolerances: tuple[f64, f64, f64],
+    options: Owned[tuple[str, f64, int | None]],
+) -> Raises[TrfState, ValueError]:
+    """Initializes `TrfState` at `x`, computing robust cost, gradient and initial radius.
+    Raises `ValueError` when that cost is not finite (`_check_cost`)."""
+    lb, ub, has_bounds = bounds_info
+    scale, scale_inv = scales
+    ftol, xtol, gtol = tolerances
+    loss, f_scale, max_nfev = options
+    n = len(x)
+    f = f0.copy()
+    f_true = f0.copy()
+    jac = j0.copy()
+    cost = scale_for_robust_loss(jac, f, loss, f_scale)
+    _check_cost(cost)
+    g = mat_t_vec(jac, f)
+    delta = 0.0
+    if has_bounds:
+        v, dv = cl_scaling_vector(x, g, lb, ub)
+        scaled_x = Array.zeros(n)
+        for i in range(n):
+            vi = v[i] * scale_inv[i] if dv[i] != 0.0 else v[i]
+            scaled_x[i] = x[i] * scale_inv[i] / math.sqrt(vi)
+        delta = norm2(scaled_x)
+    else:
+        scaled_x = Array.zeros(n)
+        for i in range(n):
+            scaled_x[i] = x[i] * scale_inv[i]
+        delta = norm2(scaled_x)
+    if delta == 0.0:
+        delta = 1.0
+    eff_max_nfev = n * 100 if max_nfev is None else max_nfev
+    return TrfState(
+        x,
+        f,
+        f_true,
+        jac,
+        g,
+        lb,
+        ub,
+        scale,
+        scale_inv,
+        loss,
+        cost,
+        0.0,
+        delta,
+        0.0,
+        ftol,
+        xtol,
+        gtol,
+        f_scale,
+        1,
+        1,
+        eff_max_nfev,
+        None,
+        has_bounds,
+    )
+
+
+class TrfRound(Struct):
+    """What every trial point between two Jacobians needs."""
+
+    d: Array[f64, 1]  # the scale of each parameter, with the distance to its bound
+    diag_h: Array[f64, 1]  # what the bounds add to the diagonal of `j_hᵀ j_h`
+    g_h: Array[f64, 1]  # the scaled gradient
+    j_h: Array[f64, 2]  # the scaled Jacobian
+    uf: Array[f64, 1]  # `uᵀ f` of the singular value decomposition of `j_h`
+    s: Array[f64, 1]  # its singular values
+    vt: Array[f64, 2]  # its right singular vectors, a row each
+    sv_rows: int  # the rows of the matrix decomposed
+    theta: f64  # how much of the way to a bound a step may go
+    retried: bool  # whether the last trial's residuals were not finite
+
+
+class TrfTrial(Struct):
+    """A point to try."""
+
+    x: Array[f64, 1]  # the point
+    step: Array[f64, 1]  # the step to it
+    step_h: Array[f64, 1]  # the step in scaled parameters
+    pred_red: f64  # how much the linear model says the cost falls
+    nan_point: bool  # whether the point holds a NaN
+
+
+def trf_round(state: InOut[TrfState]) -> Raises[TrfRound | None, ValueError]:
+    """Scales and factors the Jacobian at `state.x`; `None` when the search is over, with why in
+    `state.status`."""
+    n = len(state.x)
+    m = len(state.f_true)
+    v = Array.fill(n, 1.0)
+    dv = Array.zeros(n)
+    if state.has_bounds:
+        v, dv = cl_scaling_vector(state.x, state.g, state.lb, state.ub)
+        gv = Array.zeros(n)
+        for i in range(n):
+            gv[i] = state.g[i] * v[i]
+        state.g_norm = norm_inf(gv)
+    else:
+        state.g_norm = norm_inf(state.g)
+    if state.g_norm < state.gtol:
+        state.status = 1
+    if state.status is not None or state.nfev >= state.max_nfev:
+        if state.status is None:
+            state.status = 0
+        return None
+
+    d = Array.zeros(n)
+    diag_h = Array.zeros(n)
+    g_h = Array.zeros(n)
+    theta = 0.995
+    diagonal = Array.zeros(0)
+    if state.has_bounds:
+        diagonal = Array.zeros(n)
+        for i in range(n):
+            if dv[i] != 0.0:
+                v[i] *= state.scale_inv[i]
+            d[i] = math.sqrt(v[i]) * state.scale[i]
+            diag_h[i] = state.g[i] * dv[i] * state.scale[i]
+            g_h[i] = d[i] * state.g[i]
+            if diag_h[i] != 0.0:
+                diagonal[i] = math.sqrt(diag_h[i])
+        theta = max(0.995, 1.0 - state.g_norm)
+    else:
+        for i in range(n):
+            d[i] = state.scale[i]
+            g_h[i] = d[i] * state.g[i]
+    j_h = Array.zeros((m, n))
+    for i in range(m):
+        for j in range(n):
+            j_h[i, j] = state.jac[i, j] * d[j]
+    uf, s, vt = step_factor(j_h, diagonal, state.f)
+    return TrfRound(d, diag_h, g_h, j_h, uf, s, vt, m + len(diagonal), theta, False)
+
+
+def trf_trial(state: InOut[TrfState], round: TrfRound) -> Raises[TrfTrial | None, ValueError]:
+    """The next point to try inside the trust region; `None` when no step is left to take, with
+    why in `state.status`."""
+    n = len(state.x)
+    p_h, alpha = solve_lsq_trust_region(
+        n, round.sv_rows, round.uf, round.s, round.vt, state.delta, state.alpha
+    )
+    state.alpha = alpha
+    x_new = Array.zeros(n)
+    step = Array.zeros(n)
+    step_h = Array.zeros(0)
+    pred_red = 0.0
+    if state.has_bounds:
+        p = Array.zeros(n)
+        for i in range(n):
+            p[i] = round.d[i] * p_h[i]
+        step, step_h, pred_red = select_step(
+            state.x,
+            round.j_h,
+            round.diag_h,
+            round.g_h,
+            p,
+            p_h,
+            round.d,
+            state.delta,
+            state.lb,
+            state.ub,
+            round.theta,
+        )
+        trial = Array.zeros(n)
+        for i in range(n):
+            trial[i] = state.x[i] + step[i]
+        x_new = make_strictly_feasible(trial, state.lb, state.ub, 0.0)
+    else:
+        step_h = p_h
+        pred_red = -evaluate_quadratic(round.j_h, round.g_h, step_h, None)
+        for i in range(n):
+            step[i] = round.d[i] * step_h[i]
+            x_new[i] = state.x[i] + step[i]
+
+    # Residuals that were not finite at each smaller step shrink the radius until the
+    # step is nothing. SciPy then calls the function at `x` itself and may report success;
+    # Baryon stops at `x` with status -3 (roadmap 1.9.1116).
+    moved = False
+    nan_point = False
+    for i in range(n):
+        if x_new[i] != x_new[i]:
+            nan_point = True
+        if x_new[i] != state.x[i]:
+            moved = True
+    if round.retried and not moved:
+        state.status = -3
+        return None
+    return TrfTrial(x_new, step, step_h, pred_red, nan_point)
+
+
+def trf_judged(
+    state: InOut[TrfState],
+    round: InOut[TrfRound],
+    trial: TrfTrial,
+    f_new: Owned[Array[f64, 1]],
+) -> Raises[bool, ValueError]:
+    """Whether the point `trial`, where the residuals are `f_new`, is accepted: `state` then
+    stands there and needs its Jacobian. If not, `state` holds a smaller trust region, or why the
+    search is over."""
+    m = len(state.f_true)
+    assert len(f_new) == m, f"Residual length changed: expected {m}, got {len(f_new)}."
+    state.nfev += 1
+    step_h_norm = norm2(trial.step_h)
+
+    all_finite = True
+    for i in range(m):
+        if not math.isfinite(f_new[i]):
+            all_finite = False
+    round.retried = not all_finite
+    # A trial point holding a NaN is called as SciPy calls it, so residuals that stay
+    # NaN there run out the evaluations as SciPy's do; finite residuals at such a point
+    # would be accepted, so Baryon stops at `x` with status -3 instead.
+    if all_finite and trial.nan_point:
+        state.status = -3
+        return False
+    if not all_finite:
+        state.delta = 0.25 * step_h_norm
+        return False
+
+    cost_new = loss_cost(f_new, state.loss, state.f_scale)
+    # A cost that overflows at a trial point is only a worse one: the step is refused
+    # and the radius shrinks, as in SciPy (roadmap 1.9.1313).
+    if cost_new != math.inf:
+        _check_cost(cost_new)
+    actual_reduction = state.cost - cost_new
+    delta_new, ratio = update_tr_radius(
+        state.delta,
+        actual_reduction,
+        trial.pred_red,
+        step_h_norm,
+        step_h_norm > 0.95 * state.delta,
+    )
+    term = check_termination(
+        actual_reduction,
+        state.cost,
+        norm2(trial.step),
+        norm2(state.x),
+        ratio,
+        state.ftol,
+        state.xtol,
+    )
+    if term is not None:
+        state.status = term
+    else:
+        state.alpha = state.alpha * (state.delta / delta_new) if delta_new > 0.0 else 0.0
+        state.delta = delta_new
+    if actual_reduction <= 0.0:
+        return False
+    state.x = trial.x.copy()
+    state.f = f_new.copy()
+    state.f_true = f_new
+    state.cost = cost_new
+    return True
+
+
+def trf_after_jac(state: InOut[TrfState], jac_new: Owned[Array[f64, 2]]):
+    """Updates `state.jac`, `state.f` and `state.g` after evaluating a new Jacobian at `state.x`."""
+    state.jac = jac_new
+    state.njev += 1
+    if state.loss != "linear":
+        _ = scale_for_robust_loss(state.jac, state.f, state.loss, state.f_scale)
+    state.g = mat_t_vec(state.jac, state.f)
+
+
+def trf_finish(state: Owned[TrfState]) -> TrfOutcome:
+    """Packs final `TrfOutcome` with `active_mask` computed at `state.xtol`."""
+    n = len(state.x)
+    mask = (
+        find_active_constraints(state.x, state.lb, state.ub, state.xtol)
+        if state.has_bounds
+        else Array.zeros(n, int)
+    )
+    status_opt = state.status
+    final_status = 0 if status_opt is None else status_opt
+    return TrfOutcome(
+        state.x,
+        state.f_true,
+        state.jac,
+        state.g,
+        mask,
+        state.cost,
+        state.g_norm,
+        state.nfev,
+        state.njev,
+        final_status,
+    )

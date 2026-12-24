@@ -17,6 +17,9 @@ from dejavu_sans import characters, glyphs, kerning
 from dejavu_sans_latin import characters as latin_characters, glyphs as latin_glyphs
 
 UNITS: Final = 2048.0  # the font's units to the em: a glyph's size in points is size / UNITS
+_COMMA: Final[u8] = 44  # the byte of `,`, between two outlines
+_POINT: Final[u8] = 46  # the byte of `.`, between two contours
+_TILDE: Final[u8] = 126  # the byte of `~`, before a point off the curve
 
 
 class Glyph(Struct):
@@ -32,7 +35,7 @@ class Glyph(Struct):
 
 class Font(Struct):
     """DejaVu Sans as `load` reads it: the outlines, which outline each character has, and the
-    kerning between pairs. Reading it costs about 13,000 letters of decoding, so a renderer
+    kerning between pairs. Reading it costs about 23,000 letters of decoding, so a renderer
     loads it once."""
 
     glyphs: list[Glyph]  # the empty box, then each of `dejavu_sans.characters` in order
@@ -89,37 +92,39 @@ def load() -> Font:
     font = Font([], {}, {})
     # The empty box comes first, so the characters' places start at 1.
     _add(font, digits, 1, characters(), glyphs())
-    numbers: list[int] = []
-    for letter in kerning():
-        numbers.append(digits[letter])
-        if len(numbers) == 6:
-            first = 64 * numbers[0] + numbers[1]
-            second = 64 * numbers[2] + numbers[3]
-            font.pairs[1000 * first + second] = float(64 * numbers[4] + numbers[5] - 2048)
-            numbers = []
+    count = 0
+    value = 0
+    for byte in kerning().encode():
+        value = 64 * value + digits[int(byte)]
+        count += 1
+        if count == 6:
+            pair = 1000 * (value // 16777216) + value // 4096 % 4096
+            font.pairs[pair] = float(value % 4096 - 2048)
+            count = 0
+            value = 0
     return font
 
 
 def load_latin() -> Font:
     """The same with the letters and signs of `dejavu_sans_latin`, such as `é` and `ł`, for text a
-    person types. It takes about three times as long."""
+    person types. It takes about twice as long."""
     font = load()
     _add(font, _digits(), len(font.glyphs), latin_characters(), latin_glyphs())
     return font
 
 
-def _digits() -> dict[str, int]:
-    """The number each letter of base64 stands for."""
-    digits: dict[str, int] = {}
+def _digits() -> Array[int, 1]:
+    """The number each letter of base64 stands for, by the letter's byte."""
+    digits = Array.zeros(128, dtype=int)
     k = 0
-    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/":
-        digits[letter] = k
+    for byte in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".encode():
+        digits[int(byte)] = k
         k += 1
     return digits
 
 
 def _add(
-    font: InOut[Font], digits: dict[str, int], first: int, letters: str, outlines: str
+    font: InOut[Font], digits: Array[int, 1], first: int, letters: str, outlines: str
 ) -> None:
     """Adds to `font` the outlines written in `outlines`, the first of `letters` at the place
     `first`."""
@@ -127,31 +132,40 @@ def _add(
     for letter in letters:
         font.places[letter] = k
         k += 1
-    for entry in outlines.split(","):
-        values: list[int] = []
-        glyph = Glyph(0.0, [], [], [], [])
-        on_curve = True
-        started = False  # whether the advance, the entry's first two letters, has been read
-        for letter in entry:
-            if letter == "~":
-                on_curve = False
-            elif letter == ".":
+    glyph = Glyph(0.0, [], [], [], [])
+    on_curve = True
+    started = False  # whether the advance, the entry's first two letters, has been read
+    count = 0  # how many digits of the next numbers have been read, and their value
+    value = 0
+    for byte in outlines.encode():
+        if byte == _COMMA:
+            if len(glyph.x) > 0:
                 glyph.ends.append(len(glyph.x))
-            else:
-                values.append(digits[letter])
-            if len(values) == 2 and not started:
-                glyph.advance = float(64 * values[0] + values[1])
+            font.glyphs.append(glyph)
+            glyph = Glyph(0.0, [], [], [], [])
+            started = False
+        elif byte == _TILDE:
+            on_curve = False
+        elif byte == _POINT:
+            glyph.ends.append(len(glyph.x))
+        else:
+            value = 64 * value + digits[int(byte)]
+            count += 1
+            if count == 2 and not started:
+                glyph.advance = float(value)
                 started = True
-                values = []
-            elif len(values) == 4:
-                glyph.x.append(float(64 * values[0] + values[1] - 1024))
-                glyph.y.append(float(64 * values[2] + values[3] - 1024))
+                count = 0
+                value = 0
+            elif count == 4:
+                glyph.x.append(float(value // 4096 - 1024))
+                glyph.y.append(float(value % 4096 - 1024))
                 glyph.on_curve.append(on_curve)
                 on_curve = True
-                values = []
-        if len(glyph.x) > 0:
-            glyph.ends.append(len(glyph.x))
-        font.glyphs.append(glyph)
+                count = 0
+                value = 0
+    if len(glyph.x) > 0:
+        glyph.ends.append(len(glyph.x))
+    font.glyphs.append(glyph)
 
 
 def approximate_width(text: str) -> f64:

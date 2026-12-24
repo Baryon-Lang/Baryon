@@ -119,16 +119,17 @@ impl Body<'_> {
         if self.tree.kind(node) != SyntaxKind::Name {
             return false;
         }
-        let holders: Vec<NodeId> = match self.tree.kind(statement) {
-            SyntaxKind::Assign | SyntaxKind::AnnotatedAssign | SyntaxKind::For => vec![statement],
-            SyntaxKind::With => self.tree.children_with(statement, Role::Item).collect(),
-            _ => return false,
-        };
+        if !matches!(
+            self.tree.kind(statement),
+            SyntaxKind::Assign
+                | SyntaxKind::AnnotatedAssign
+                | SyntaxKind::For
+                | SyntaxKind::WithItem
+        ) {
+            return false;
+        }
         let mut targets = Vec::new();
-        for target in holders
-            .into_iter()
-            .flat_map(|holder| self.tree.children_with(holder, Role::Target))
-        {
+        for target in self.tree.children_with(statement, Role::Target) {
             self.target_places(target, &mut targets);
         }
         targets.contains(&node)

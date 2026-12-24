@@ -10,7 +10,7 @@ The [photometry page](astronomy-photometry.md) shows each of these tools by itse
 works on what the step before found, on an image with the usual troubles: a sky that slopes, noise,
 galaxies among the stars, stars that touch, and pixels that do not work. The Python program at the
 [end of the page](#7-the-same-survey-in-python) prints the same lines from the same frame, run with
-AstroPy 8.0.3 and Photutils 3.1.1, and every Baryon program is built and run in CI as shown.
+AstroPy 8.0.3 and Photutils 3.2.0, and every Baryon program is built and run in CI as shown.
 
 ## 1. A frame to measure
 
@@ -366,7 +366,7 @@ width, 7.5 pixels here.
 - **Table columns are copied out**, as in `found["x_centroid"].copy()`. A column belongs to its
   table, and the compiler says where the copy is needed if you forget it. [Ownership errors and how
   to fix them](ownership-rules.md) explains the rule.
-- **A list of places** is written as a loop in brackets. `list(zip(x, y))` is not built yet.
+- **A list of places** is written as a loop in brackets, or as `list(zip(x, y))`.
 
 ## 5. Check the answer
 
@@ -507,6 +507,7 @@ File `survey/galaxy.byn`:
 
 from math import pi
 
+from astrobaryon import units as u
 from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
 from astrobaryon.modeling.models import Sersic2D
 from photutils.isophote import Ellipse, EllipseGeometry
@@ -527,7 +528,7 @@ def measure_galaxy(
     bottom = int(y) - HALF
     data = image.data[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
     error = image.error[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
-    angle = source.orientation[0] * pi / 180.0
+    angle = source.orientation[0].to(u.rad).value
 
     start = EllipseGeometry(x - f64(left), y - f64(bottom), 6.0, source.ellipticity[0], angle)
     rings = Ellipse(data, geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
@@ -618,12 +619,12 @@ label      x      y  Kron flux    error  half-light  ellipticity
  176.0  390.1      37339      221      36917           0      0
 49 of 53 are drawn stars, 45 within 2 sigma
 typical error: fit 2.0%, circle 3.7%
-  3.1 px: brightness   92.8 +/- 1.3, ellipticity 0.57, angle   27
-  4.3 px: brightness   60.7 +/- 1.6, ellipticity 0.55, angle   33
-  6.0 px: brightness   39.9 +/- 2.0, ellipticity 0.59, angle   34
-  8.4 px: brightness   17.5 +/- 2.2, ellipticity 0.59, angle   34
- 11.8 px: brightness    6.8 +/- 1.7, ellipticity 0.59, angle   34
- 16.5 px: brightness    4.6 +/- 1.5, ellipticity 0.59, angle   34
+  3.1 px: brightness   93.4 +/- 2.1, ellipticity 0.57, angle   27
+  4.3 px: brightness   59.4 +/- 1.7, ellipticity 0.54, angle   34
+  6.0 px: brightness   39.5 +/- 2.2, ellipticity 0.59, angle   34
+  8.4 px: brightness   14.2 +/- 2.2, ellipticity 0.56, angle   24
+ 11.8 px: brightness    4.6 +/- 1.7, ellipticity 0.56, angle   24
+ 16.5 px: brightness    3.9 +/- 1.4, ellipticity 0.56, angle   24
 fit: half-light radius 5.26 px, index 1.08, ellipticity 0.59, angle 29
 ```
 
@@ -724,8 +725,8 @@ angle = source.orientation.value * np.pi / 180.0
 start = EllipseGeometry(x, y, 6.0, flat, angle)
 rings = Ellipse(data[part], geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
 for ring in rings.to_table():
-    print(f"{ring['sma']:5.1f} px: brightness {ring['intens']:6.1f} +/- {ring['intens_err']:3.1f}, "
-          f"ellipticity {ring['ellipticity']:.2f}, angle {ring['pa'].value:4.0f}")
+    print(f"{ring['sma']:5.1f} px: brightness {ring['intensity']:6.1f} +/- {ring['intensity_err']:3.1f}, "
+          f"ellipticity {ring['ellipticity']:.2f}, angle {ring['orientation'].value:4.0f}")
 rows, columns = np.indices((2 * half, 2 * half)).astype(float)
 guess = Sersic2D(amplitude=50.0, r_eff=source.flux_radius(0.5).value, n=1.5, x_0=x, y_0=y,
                  ellip=flat, theta=angle)

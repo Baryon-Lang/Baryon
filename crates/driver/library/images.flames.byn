@@ -21,6 +21,7 @@ from math import cos, isfinite, pi, sin
 
 from images import Image
 from images.fills import color_by_brightness
+from images_checks import check_seed
 from images_flames_draw import Bend, landed, shown
 from images_flames_draw import Variation as Variation
 
@@ -92,8 +93,8 @@ def flame(
 
     `ValueError` when a side of `size` is below 1, there is no map, a `weight` is below 0 or all
     are 0, a `shade` is not from 0 to 1, `width`, `quality` or `gamma` is not above 0, `quality`
-    is above 1e6, a number is not finite, `symmetry` is 0 or beyond 100 either way, or `stops` are
-    not those of a gradient.
+    is above 1e6, a number is not finite, `symmetry` is 0 or beyond 100 either way, `seed` is below
+    0, or `stops` are not those of a gradient.
     """
     if size[0] < 1 or size[1] < 1:
         raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
@@ -106,6 +107,7 @@ def flame(
         raise ValueError(f"quality is at most 1e6, not {quality}")
     if symmetry == 0 or abs(symmetry) > 100:
         raise ValueError(f"symmetry is -100 to 100 and not 0, not {symmetry}")
+    check_seed(seed)
     ramp: Array[f32, 2] = Array.zeros((1, _COLORS), f32)
     for k in range(_COLORS):
         ramp[0, k] = f32(float(k) / float(_COLORS - 1))

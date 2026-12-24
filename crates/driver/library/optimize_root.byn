@@ -1,0 +1,237 @@
+"""`root` and `fsolve`: a point where several functions are zero at once (roadmap 3.20.10). An
+internal file: a program imports from `optimize`.
+
+`optimize_hybrid.byn` is the method; this file calls the program's functions for it. As for
+`minimize`, there is one definition without a Jacobian and one with it, because a function cannot be
+left out (decision 0026).
+"""
+
+from math import sqrt
+from optimize_hybrid import DONE, SLOPES, Hybrid, hybrid
+import warnings
+
+
+class RootResult(Struct):
+    """What `root` gives, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The root, or the best point found."""
+    fun: Array[f64, 1]
+    """The values of the functions there, zero but for rounding at a root."""
+    fjac: Array[f64, 2]
+    """The orthogonal factor of the last Jacobian, its columns as rows."""
+    r: Array[f64, 1]
+    """The triangular factor, row after row without the zeros."""
+    qtf: Array[f64, 1]
+    """`fjac @ fun` when the last step was taken."""
+    message: str
+    """What `status` means, in SciPy's words."""
+    nfev: int
+    """How many times the function was called."""
+    njev: int
+    """How many times `jac` was called; 0 without one."""
+    status: int
+    """1 for a root, 2 for too many calls, 3 for a tolerance too small to reach, 4 and 5 for a
+    search that got nowhere."""
+    success: bool
+    """Whether `status` is 1."""
+
+
+def _message(status: int, xtol: f64, maxfev: int) -> str:
+    """SciPy's words for MINPACK's `info`."""
+    if status == 1:
+        return "The solution converged."
+    if status == 2:
+        return f"The number of calls to function has reached maxfev = {maxfev}."
+    if status == 3:
+        return (
+            f"xtol={xtol:.6f} is too small, no further improvement in the approximate\n"
+            " solution is possible."
+        )
+    last = "five Jacobian evaluations." if status == 4 else "ten iterations."
+    return (
+        "The iteration is not making good progress, as measured by the \n"
+        f" improvement from the last {last}"
+    )
+
+
+def _result(search: Hybrid, njev: int) -> RootResult:
+    """The result of a search that has ended."""
+    n = len(search.x)
+    packed: list[f64] = []
+    for i in range(n):
+        for j in range(i, n):
+            packed.append(search.r[i, j])
+    turned = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            turned[i, j] = search.q[j, i]
+    return RootResult(
+        search.x.copy(), search.fvec.copy(), turned, Array(packed), search.qtf.copy(),
+        _message(search.info, search.xtol, search.maxfev), search.nfev, njev, search.info,
+        search.info == 1,
+    )
+
+
+def _checked(values: Owned[Array[f64, 1]], n: int) -> Array[f64, 1]:
+    """The functions' values, as many as there are variables."""
+    assert len(values) == n, "`fun` must return as many values as `x0` has"
+    return values
+
+
+def _by_values[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    args: tuple[*Ts],
+    xtol: f64,
+    maxfev: int,
+    eps: f64,
+    factor: f64,
+) -> RootResult:
+    """A search with Jacobians by differences."""
+    n = len(x0)
+    most = 200 * (n + 1) if maxfev == 0 else maxfev
+    search = hybrid(x0, _checked(fun(x0, *args), n), xtol, most, factor)
+    width = sqrt(max(eps, 2.220446049250313e-16))
+    while search.ask != DONE:
+        if search.ask == SLOPES:
+            moved = search.x.copy()
+            for j in range(n):
+                start = moved[j]
+                h = width if start == 0.0 else width * abs(start)
+                moved[j] = start + h
+                values = fun(moved, *args)
+                moved[j] = start
+                for i in range(n):
+                    search.q[i, j] = (values[i] - search.fvec[i]) / h
+            search.nfev += n
+            search.slopes()
+        else:
+            search.values(_checked(fun(search.trial, *args), n))
+    return _result(search, 0)
+
+
+def _by_jacobians[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    x0: Array[f64, 1],
+    args: tuple[*Ts],
+    xtol: f64,
+    maxfev: int,
+    factor: f64,
+) -> RootResult:
+    """A search with the Jacobian `jac`."""
+    n = len(x0)
+    most = 100 * (n + 1) if maxfev == 0 else maxfev
+    search = hybrid(x0, _checked(fun(x0, *args), n), xtol, most, factor)
+    njev = 0
+    while search.ask != DONE:
+        if search.ask == SLOPES:
+            matrix = jac(search.x, *args)
+            assert matrix.shape[0] == n and matrix.shape[1] == n, _SQUARE
+            search.q = matrix
+            njev += 1
+            search.slopes()
+        else:
+            search.values(_checked(fun(search.trial, *args), n))
+    return _result(search, njev)
+
+
+_SQUARE: Final = "`jac` must return a row for each function and a column for each variable"
+"""The message for a Jacobian of another shape."""
+
+
+def root[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["hybr"] = "hybr",
+    tol: f64 | None = None,
+    xtol: f64 = 1.49012e-08,
+    maxfev: int = 0,
+    eps: f64 = 0.0,
+    factor: f64 = 100.0,
+) -> RootResult:
+    """A point near `x0` where every value of `fun(x, *args)` is zero, by Powell's hybrid method, as
+    `scipy.optimize.root`. `fun` returns as many values as there are variables. The search ends
+    when a step is a part `xtol` of `x`, which `tol` sets too, or after `maxfev` calls, 200 for
+    each variable and 200 more unless given. A search that fails says so in the result: look at
+    `success`. `eps` is the relative error of `fun`, for the differences that give a Jacobian, and
+    `factor` how long the first step may be.
+
+    # Panics
+
+    Panics if `fun` returns another number of values, or for a negative `xtol` or `maxfev`.
+
+    # Examples
+
+    ```python
+    from math import cos
+    from optimize import root
+
+
+    def pair(x: Array[f64, 1]) -> Array[f64, 1]:
+        return Array([x[0] * cos(x[1]) - 4.0, x[1] * x[0] - x[1] - 5.0])
+
+
+    def main():
+        found = root(pair, Array([1.0, 1.0]))
+        assert found.success
+        assert abs(found.x[0] - 6.50409711) < 1e-8
+    ```
+    """
+    return _by_values(fun, x0, args, xtol if tol is None else tol, maxfev, eps, factor)
+
+
+def root[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["hybr"] = "hybr",
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    tol: f64 | None = None,
+    xtol: f64 = 1.49012e-08,
+    maxfev: int = 0,
+    factor: f64 = 100.0,
+) -> RootResult:
+    """`root` with the Jacobian `jac(x, *args)`: a row for each function, a column for each
+    variable."""
+    return _by_jacobians(fun, jac, x0, args, xtol if tol is None else tol, maxfev, factor)
+
+
+def _point(found: RootResult) -> Array[f64, 1]:
+    """The root, with SciPy's warning if it is none."""
+    if not found.success:
+        warnings.warn(found.message.copy(), RuntimeWarning)
+    return found.x.copy()
+
+
+def fsolve[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    xtol: f64 = 1.49012e-08,
+    maxfev: int = 0,
+    epsfcn: f64 = 0.0,
+    factor: f64 = 100.0,
+) -> Array[f64, 1]:
+    """The point `root` finds, as `scipy.optimize.fsolve`: a search that fails gives a
+    `RuntimeWarning` and its best point. `root` says more about it."""
+    return _point(_by_values(func, x0, args, xtol, maxfev, epsfcn, factor))
+
+
+def fsolve[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    fprime: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    xtol: f64 = 1.49012e-08,
+    maxfev: int = 0,
+    factor: f64 = 100.0,
+) -> Array[f64, 1]:
+    """`fsolve` with the Jacobian `fprime(x, *args)`."""
+    return _point(_by_jacobians(func, fprime, x0, args, xtol, maxfev, factor))

@@ -41,6 +41,9 @@ impl<'db> Body<'db> {
                     [] if (name, text) == ("Array", "dtype") => {
                         "convert the array it makes, `Array(values).astype(f32)`".to_owned()
                     }
+                    [] if name == "dict" => {
+                        format!("write the entries in a display: `{{\"{text}\": value}}`")
+                    }
                     [] => "pass its arguments by position".to_owned(),
                     _ => format!("its parameters are `{}`", parameters.join("`, `")),
                 };
@@ -107,30 +110,34 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// The error for a keyword of the `zip` call `node`, or for no sequence at all, or `None`
-    /// when there is neither. Python's `strict=` is not built yet, and Python's `zip()` is an
-    /// empty loop, which a program has no use for (issue #1991).
+    /// The error for a keyword of the `zip` call `node` other than `strict=`, or for no sequence
+    /// at all, or `None` when there is neither. `strict=` is written `True` or `False`, which
+    /// says whether the loop compares the lengths, and Python's `zip()` is an empty loop, which a
+    /// program has no use for (issue #1991).
     pub(super) fn zip_refused(&mut self, node: NodeId, arguments: &Arguments) -> Option<Type<'db>> {
-        let Some(&(keyword, _)) = arguments.keywords.first() else {
-            return arguments.positional.is_empty().then(|| {
-                self.lowerer.error(
-                    node,
-                    "`zip` takes at least one sequence",
-                    "no sequence",
-                    Some("for example `zip(names, values)`"),
-                )
-            });
-        };
-        if self.tree.text(keyword, self.text) != "strict" {
-            return self.no_keywords("zip", arguments);
+        if let Some(&(keyword, value)) = arguments.keywords.first() {
+            if self.tree.text(keyword, self.text) != "strict" {
+                return self.no_keywords("zip", arguments);
+            }
+            if !matches!(self.tree.kind(value), SyntaxKind::True | SyntaxKind::False) {
+                self.untyped(arguments);
+                return Some(self.lowerer.error(
+                    value,
+                    "`strict=` of `zip` is written `True` or `False`",
+                    "not `True` or `False`",
+                    Some("the loop is compiled with the comparison of the lengths or without it"),
+                ));
+            }
+            self.expression(value, None);
         }
-        self.untyped(arguments);
-        Some(self.lowerer.error(
-            keyword,
-            "`zip` with `strict=` is not built yet",
-            "not built yet",
-            Some("`zip` stops at the end of the shortest; compare the lengths with `len` first"),
-        ))
+        arguments.positional.is_empty().then(|| {
+            self.lowerer.error(
+                node,
+                "`zip` takes at least one sequence",
+                "no sequence",
+                Some("for example `zip(names, values)`"),
+            )
+        })
     }
 
     /// The error for the call `node` of `function` on the built-in class `class`, such as
@@ -289,14 +296,14 @@ fn dtype_position(name: &str) -> usize {
 /// Python's names of the parameters of the built-in `name`, in order, that a call may give by
 /// keyword: none for a conversion such as `float(x)` or for `len`, `abs`, `chr` and `ord`, whose
 /// argument Python takes only by position; none too for `Array`, `Fixed`, `list`, `dict`, `tuple`,
-/// `str` and `Exception`, which build from their positions alone. `None` for a built-in that
+/// `str`, `repr` and `Exception`, which build from their positions alone. `None` for a built-in that
 /// checks its own keywords.
 fn keyword_parameters(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "complex" | "complex64" | "complex128" => Some(&["real", "imag"]),
         "round" => Some(&["number", "ndigits"]),
         "len" | "abs" | "chr" | "ord" | "Array" | "Fixed" | "list" | "dict" | "tuple" | "str"
-        | "Exception" => Some(&[]),
+        | "repr" | "Exception" => Some(&[]),
         _ if Primitive::from_name(name).is_some() => Some(&[]),
         _ => None,
     }

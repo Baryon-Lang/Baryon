@@ -16,6 +16,7 @@ from math import nan
 from astrobaryon_nddata_utils import OverlapErrors, overlap_slices
 from ndimage_measure import ObjectSlice
 from photutils_masks import BoundingBox
+from photutils_shown import brief_text, long_text
 
 
 class CutoutImage(Struct):
@@ -99,6 +100,17 @@ class CutoutImage(Struct):
             x -= self.slices_cutout.column_start
             y -= self.slices_cutout.row_start
         return Array([x, y])
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        rows, columns = self.shape
+        words = [("Shape", f"({rows}, {columns})")]
+        return long_text("photutils.utils.cutouts.CutoutImage", words)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [("position", f"{self.position}"), ("shape", f"{self.shape}")]
+        return brief_text("CutoutImage", words)
 
 
 def _box(slices: ObjectSlice) -> BoundingBox:

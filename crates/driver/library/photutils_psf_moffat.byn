@@ -15,6 +15,7 @@ from photutils_psf_profile import (
     pixel_values, point_slopes, point_values, square,
 )
 from photutils_psf_shapes import JUST_ABOVE_ONE, MoffatProfile
+from photutils_shown import model_brief
 
 
 class MoffatPSF(Struct, PSFModel):
@@ -140,6 +141,10 @@ class MoffatPSF(Struct, PSFModel):
         `PSFModel`."""
         width = _fwhm(values[3], values[4])
         return square(values[1], values[2], self.bbox_factor * width)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("MoffatPSF", self.param_names, self.parameters)
 
 
 class MoffatPRF(Struct, PSFModel):
@@ -271,6 +276,10 @@ class MoffatPRF(Struct, PSFModel):
         `PSFModel`."""
         width = _fwhm(values[3], values[4])
         return square(values[1], values[2], self.bbox_factor * width)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("MoffatPRF", self.param_names, self.parameters)
 
 
 def _fwhm(alpha: f64, beta: f64) -> f64:

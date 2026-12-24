@@ -41,13 +41,13 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy calls `"builtin"`, unless the
   settings file names a JPL file, or `ephemeris=` names one for the call
   ([JPL ephemeris files](jpl-ephemeris.md)); a file also has `"pluto"`.
-- `get_body` finds where the light seen at `time` left the body, repeating until the light
-  travel time changes by less than 10 ns, then adds light deflection and aberration for the
-  observer. With `location` the GCRS frame carries the place's GCRS position and velocity,
-  AstroPy's `obsgeoloc` and `obsgeovel`, so the Moon is up to a degree from where the Earth's
-  centre sees it, and a later `transform_to(GCRS(obstime=t))` keeps that observer, as AstroPy's
-  attribute merging does. The form with `location` reads the default Earth orientation table,
-  or the one passed after it.
+- `get_body` finds where the light seen at `time` left the body, repeating until the light travel
+  time changes by less than 10 ns, then adds light deflection and aberration for the observer. With
+  `location` the GCRS frame carries the place's GCRS position and velocity, AstroPy's `obsgeoloc`
+  and `obsgeovel`, so the Moon is up to a degree from where the Earth's centre sees it, and a later
+  `transform_to(GCRS(obstime=t))` or `precessedgeocentric` keeps that observer, as AstroPy's
+  attribute merging does. The form with `location` reads the default Earth orientation table, or the
+  one passed after it.
 - `get_sun` turns the Earth's heliocentric position around and adds the aberration of the
   Earth's velocity, with no light travel time or deflection: from 2000 to 2026 it is up to
   0.013″ from `get_body("sun", time)`.

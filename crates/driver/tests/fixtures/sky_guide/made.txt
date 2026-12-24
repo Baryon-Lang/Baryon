@@ -1,0 +1,157 @@
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(1., -30.), (2.,  45.), (3.,   8.)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(1., -30.), (2.,  45.), (3.,   8.)]>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 22.5 , -30.), (333.75,  45.)]>
+<SkyCoord (FK5: equinox=J1975.000): (ra, dec) in deg
+    [( 5.72957795, 17.18873385), (11.4591559 , 22.91831181)]>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [(18.18, 31.21194444), (18.18, 31.21194444)]>
+<SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec) in deg
+    [(18.18, 31.21194444), (18.18, 31.21194444)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(10.68458333, 41.26916667), (23.46208333, 30.66027778)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(10.68458333, 41.26916667), (23.46208333, 30.66027778)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(10.5,  1.  ), (20.5, -2.25)]>
+<SkyCoord (Galactic): (l, b) in deg
+    [(10.5,  1.  ), (20.5, -2.25)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [(120.        , -5.01      ), ( 10.68458333, 41.26916667)]>
+<SkyCoord (Galactic): (l, b) in deg
+    (121.17, -21.57)>
+<SkyCoord (Galactic): (l, b) in deg
+    [( 0., 20.), (20.,  0.)]> <SkyCoord (ICRS): (ra, dec) in deg
+    [(248.59313057, -17.3795748 ), (276.88229207, -11.48861973)]>
+<SkyCoord (Galactic): (l, b) in deg
+    [( 0.5, 20.), (20.5,  0.)]>
+no l in ICRS
+<SkyCoord (FK5: equinox=J2010.000): (ra, dec, distance) in (deg, deg, pc)
+    (11.5, -4.25, 10.)
+ (pm_ra_cosdec, pm_dec, radial_velocity) in (mas / yr, mas / yr, km / s)
+    (1., 2., 5.)> <SkyCoord (ICRS): (ra, dec, distance) in (deg, deg, pc)
+    (11.37270027, -4.30456673, 10.)
+ (pm_ra_cosdec, pm_dec, radial_velocity) in (mas / yr, mas / yr, km / s)
+    (0.99961336, 2.00019327, 5.)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (11.50000592, -4.24999863)> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (10.86347809, -4.52313487)> <SkyCoord (Galactic): (l, b) in deg
+    (119.44818823, -67.08495741)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (11.49999408, -4.25000137)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (10.86347217, -4.52313625)> <SkyCoord (Galactic): (l, b) in deg
+    (119.44817289, -67.08495847)>
+<SkyCoord (FK5: equinox=J1975.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (11.81820221, -4.11368624)> <SkyCoord (FK5: equinox=J1975.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (FK4: equinox=J1975.000, obstime=B1950.000): (ra, dec) in deg
+    (11.49976352, -4.25005322)> <SkyCoord (Galactic): (l, b) in deg
+    (120.27697793, -66.96396041)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (12.13656134, -3.97748216)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (12.13656729, -3.97748085)> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (Galactic): (l, b) in deg
+    (121.09808928, -66.83893292)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (12.13658994, -3.97753222)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (12.13659589, -3.97753092)> <SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (Galactic): (l, b) in deg
+    (121.09808928, -66.83893292)>
+<SkyCoord (FK4: equinox=B1960.000, obstime=J1992.210): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (12.00934864, -4.0319735)> <SkyCoord (FK5: equinox=B1960.000): (ra, dec) in deg
+    (11.50023316, -4.25000976)> <SkyCoord (FK4: equinox=B1960.000, obstime=J1992.210): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (Galactic): (l, b) in deg
+    (120.7708857, -66.88940094)>
+<SkyCoord (FK4NoETerms: equinox=B1975.000, obstime=B1975.000): (ra, dec) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (11.81846507, -4.11367397)> <SkyCoord (FK5: equinox=B1975.000): (ra, dec) in deg
+    (11.50025343, -4.24999166)> <SkyCoord (FK4: equinox=B1975.000, obstime=B1950.000): (ra, dec) in deg
+    (11.49999999, -4.25001521)> <SkyCoord (Galactic): (l, b) in deg
+    (120.27760864, -66.96392863)>
+<SkyCoord (Galactic): (l, b) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (276.69878115, -20.9832915)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (276.69878823, -20.98328572)> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (275.95180604, -21.01396345)> <SkyCoord (Galactic): (l, b) in deg
+    (11.5, -4.25)>
+<SkyCoord (Supergalactic): (sgl, sgb) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (65.99866488, 65.15411665)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (65.99868109, 65.15411263)> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (64.81292423, 65.03828915)> <SkyCoord (Galactic): (l, b) in deg
+    (142.95409808, 10.92088957)>
+<SkyCoord (BarycentricMeanEcliptic: equinox=J2010.000): (lon, lat) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (12.10579252, 0.58088675)> <SkyCoord (FK5: equinox=J2010.000): (ra, dec) in deg
+    (12.23404295, 0.6353076)> <SkyCoord (FK4: equinox=J2010.000, obstime=B1950.000): (ra, dec) in deg
+    (12.23373205, 0.63523259)> <SkyCoord (Galactic): (l, b) in deg
+    (121.3114629, -62.28137496)>
+<SkyCoord (BarycentricTrueEcliptic: equinox=J2000.000): (lon, lat) in deg
+    (11.5, -4.25)> <SkyCoord (ICRS): (ra, dec) in deg
+    (12.23757671, 0.63708641)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (12.23758314, 0.63708771)> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (11.59641242, 0.36467482)> <SkyCoord (Galactic): (l, b) in deg
+    (121.59722098, -62.2282143)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec, distance) in (deg, deg, pc)
+    (11.5, -4.25, 10.)> <SkyCoord (ICRS): (ra, dec, distance) in (deg, deg, pc)
+    (11.49999408, -4.25000137, 10.)> <SkyCoord (FK5: equinox=J2000.000): (ra, dec, distance) in (deg, deg, pc)
+    (11.5, -4.25, 10.)> <SkyCoord (FK4: equinox=B1950.000, obstime=J2010.000): (ra, dec, distance) in (deg, deg, pc)
+    (10.86343141, -4.52306497, 10.)> <SkyCoord (Galactic): (l, b, distance) in (deg, deg, pc)
+    (119.44817289, -67.08495847, 10.)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 11.50000592, -4.24999863), (200.24999565, 60.49999954)]> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    [( 10.86347809, -4.52313487), (199.77861596, 60.76150618)]> <SkyCoord (Galactic): (l, b) in deg
+    [(119.44818823, -67.08495741), (116.38517581,  56.25090747)]>
+<SkyCoord (Galactic): (l, b) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [(276.69878115, -20.9832915), (159.34096943,  29.5432936)]> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [(276.69878823, -20.98328572), (159.34097337,  29.54328929)]> <SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    [(275.95180604, -21.01396345), (158.64349596,  29.80314346)]> <SkyCoord (Galactic): (l, b) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]>
+<SkyCoord (FK5: equinox=J1975.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [( 11.81820221, -4.11368624), (200.4848712 , 60.36951573)]> <SkyCoord (FK5: equinox=J1975.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (FK4: equinox=J1975.000, obstime=B1950.000): (ra, dec) in deg
+    [( 11.49976352, -4.25005322), (200.24975497, 60.499951  )]> <SkyCoord (Galactic): (l, b) in deg
+    [(120.27697793, -66.96396041), (116.13163733,  56.35420174)]>
+<SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec, distance) in (deg, deg, pc)
+    [( 11.5 , -4.25, 5.), (200.25, 60.5 , 6.)]> <SkyCoord (ICRS): (ra, dec, distance) in (deg, deg, pc)
+    [( 12.13658994, -3.97753222, 5.), (200.71946427, 60.23933258, 6.)]> <SkyCoord (FK5: equinox=J2000.000): (ra, dec, distance) in (deg, deg, pc)
+    [( 12.13659589, -3.97753092, 5.), (200.71946003, 60.23933218, 6.)]> <SkyCoord (FK4: equinox=B1950.000, obstime=J1992.210): (ra, dec, distance) in (deg, deg, pc)
+    [( 11.5 , -4.25, 5.), (200.25, 60.5 , 6.)]> <SkyCoord (Galactic): (l, b, distance) in (deg, deg, pc)
+    [(121.09808928, -66.83893292, 5.), (115.87564028,  56.45616011, 6.)]>
+<SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [( 12.00932681, -4.03193528), (200.62577065, 60.29138419)]> <SkyCoord (FK5: equinox=B1960.000): (ra, dec) in deg
+    [( 11.5002113 , -4.24997156), (200.25023819, 60.50007229)]> <SkyCoord (FK4: equinox=B1960.000, obstime=B1960.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (Galactic): (l, b) in deg
+    [(120.7708857 , -66.88940094), (115.97823457,  56.41549894)]>
+<SkyCoord (BarycentricMeanEcliptic: equinox=J2010.000): (lon, lat) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [( 12.10579252,  0.58088675), (227.32457415, 46.98714378)]> <SkyCoord (FK5: equinox=J2010.000): (ra, dec) in deg
+    [( 12.23404295,  0.6353076 ), (227.40882091, 46.94944062)]> <SkyCoord (FK4: equinox=J2010.000, obstime=B1950.000): (ra, dec) in deg
+    [( 12.23373205,  0.63523259), (227.40848546, 46.9494241 )]> <SkyCoord (Galactic): (l, b) in deg
+    [(121.3114629 , -62.28137496), ( 78.53878486,  56.50828351)]>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [( 11.49999408, -4.25000137), (200.25000435, 60.50000046)]> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (FK4: equinox=B1950.000, obstime=J2010.000): (ra, dec) in deg
+    [( 10.86343141, -4.52306497), (199.7785368 , 60.76143833)]> <SkyCoord (Galactic): (l, b) in deg
+    [(119.44817289, -67.08495847), (116.38517221,  56.25090658)]>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (ICRS): (ra, dec) in deg
+    [( 11.49999408, -4.25000137), (200.25000435, 60.50000046)]> <SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 11.5 , -4.25), (200.25, 60.5 )]> <SkyCoord (FK4: equinox=B1950.000, obstime=J2010.000): (ra, dec) in deg
+    [( 10.86343141, -4.52306497), (199.7785368 , 60.76143833)]> <SkyCoord (Galactic): (l, b) in deg
+    [(119.44817289, -67.08495847), (116.38517221,  56.25090658)]>

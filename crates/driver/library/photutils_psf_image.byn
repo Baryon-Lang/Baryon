@@ -12,6 +12,7 @@ from astrobaryon_models_fittable import copied, holding
 from astrobaryon_models_parameter import Parameter
 from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
 from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
+from photutils_shown import model_brief
 
 
 class ImagePSF(Struct, PSFModel):
@@ -205,6 +206,17 @@ class ImagePSF(Struct, PSFModel):
             (y - half_y + shift_y, y + half_y + shift_y),
             (x - half_x + shift_x, x + half_x + shift_x),
         )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        x_origin, y_origin = self.origin
+        rows, columns = self.oversampling
+        others = [
+            ("origin", f"[{x_origin}, {y_origin}]"),
+            ("oversampling", f"[{rows}, {columns}]"),
+            ("fill_value", f"{self.fill_value}"),
+        ]
+        return model_brief("ImagePSF", self.param_names, self.parameters, others)
 
 
 class _Frame(Struct, Copy):

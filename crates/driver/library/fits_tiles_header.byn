@@ -22,6 +22,7 @@ Cost: the headers up to the HDU, one block of 2,880 bytes at a time; no data is 
 """
 
 import os
+from fits_gzip import gzip_hdu_at, gzipped
 from math import isfinite
 from os import ErrorKind
 
@@ -65,6 +66,12 @@ class Tiled(Struct):
 def damaged(path: str, why: str) -> OSError:
     """The error for a file that is not FITS, or whose headers do not say what they must."""
     return OSError(ErrorKind.INVALID_DATA, i32(0), f"{path}: {why}", path.copy())
+
+
+def packed_twice() -> OSError:
+    """The error for a tile-compressed image inside a gzipped file."""
+    why = "a tile-compressed image inside a gzipped file is not read yet; unpack it with gunzip"
+    return damaged("the HDU", why)
 
 
 def value(cards: list[str], key: str) -> str:
@@ -127,13 +134,17 @@ def whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OS
 
 def header_at(path: str, start: int, size: int) -> Raises[tuple[list[str], int], OSError]:
     """The cards of the header that starts at byte `start` of the file `path`, of `size`
-    bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880."""
+    bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880. No cards and
+    0 for a file that starts as a gzip file does."""
     cards: list[str] = []
     at = start
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
-        if _cards_added(cards, block, path):
+        # A gzip file, which has no cards: `<std>/fits_gzip.byn` reads it.
+        if at == 2880 and block[0] == u8(31) and block[1] == u8(139):
+            return (cards, 0)
+        if cards_added(cards, block, path):
             return (cards, at - start)
     raise damaged(path, "the file is cut short inside a header")
 
@@ -145,12 +156,12 @@ def header_in(file: Array[u8, 1], start: int) -> Raises[tuple[list[str], int], O
     while at + 2880 <= len(file):
         block = file[at : at + 2880].copy()
         at += 2880
-        if _cards_added(cards, block, "the HDU"):
+        if cards_added(cards, block, "the HDU"):
             return (cards, at - start)
     raise damaged("the HDU", "its header is cut short")
 
 
-def _cards_added(
+def cards_added(
     cards: InOut[list[str]], block: InOut[Array[u8, 1]], path: str
 ) -> Raises[bool, OSError]:
     """Adds the cards of `block`, 2,880 bytes of a header, to `cards`; whether `END` was one."""
@@ -227,12 +238,14 @@ def first_image(path: str) -> Raises[int, OSError]:
     number that stood for no `ext` was also one a program could give (roadmap 1.9.1344, Neon's
     issue #1923)."""
     size = os.path.getsize(path)
-    if size < 2880:
+    cards: list[str] = []
+    if size >= 2880:
+        cards = header_at(path, 0, size)[0].copy()
+    if len(cards) == 0 and gzipped(path):
+        cards = gzip_hdu_at(path, 0)[0].copy()
+    if len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T":
         return 0
-    found = header_at(path, 0, size)
-    if len(found[0]) == 0 or plain(value(found[0], "SIMPLE")) != "T":
-        return 0
-    return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
+    return 1 if whole(cards, "NAXIS", 0, path) == 0 else 0
 
 
 def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
@@ -244,8 +257,8 @@ def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
 def hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
     bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A file that is not
-    FITS or has no such HDU gives no cards, which the runtime then reports with its own
-    messages."""
+    FITS, or is gzipped, or has no such HDU gives no cards, which the runtime then reports with its
+    own messages."""
     size = os.path.getsize(path)
     at = 0
     index = 0
@@ -281,7 +294,9 @@ def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
     """The column of the table `cards` whose `TTYPEn` is `name`, found by adding up the
     widths of the columns before it, or a `Column` at -1 when there is none. Raises
     `INVALID_DATA` for a `TFIELDS` outside 0 to 999, as the standard bounds it, and for a
-    `TFORMn` that names no type or a repeat past 2**40."""
+    `TFORMn` that names no type or a repeat past 2**40; and, when there is no such column and so
+    the whole row was added up, for widths that are not the row's `NAXIS1`, since a type was
+    altered and the columns after it are out of place (roadmap 1.9.2196)."""
     count = whole(cards, "TFIELDS", 0, path)
     if count < 0 or count > 999:
         raise damaged(path, f"the FITS header has TFIELDS = {count}")
@@ -308,7 +323,9 @@ def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
         if text(value(cards, f"TTYPE{number}")) == name:
             return Column(offset, code, element)
         offset += repeat * _width(code) if code != "X" else (repeat + 7) // 8
-    return Column(-1, "", "")
+    if offset != whole(cards, "NAXIS1", 0, path):
+        raise damaged(path, "the widths of the compressed image's columns do not add up to NAXIS1")
+    return _none()
 
 
 def _none() -> Column:
@@ -342,6 +359,25 @@ def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int
             return whole(cards, f"ZVAL{number}", default, path)
         number += 1
     return default
+
+
+def _check_quantized(path: str, cards: list[str], tiled: Tiled) -> Raises[None, OSError]:
+    """Raises `INVALID_DATA` when `cards`, the header of the image `tiled` of floats, says that its
+    pixels were made whole numbers but not how to turn them back: a `ZSCALE` without a `ZZERO`,
+    either as a card for all tiles, or a dither without a `ZDITHER0`. Without this check such
+    pixels came out wrong with nothing said (roadmap 1.9.2196). A `ZDITHER0` that the standard does
+    not allow, outside 1 to 10,000, reads as AstroPy reads it."""
+    scaled = tiled.scales.offset >= 0
+    if scaled != (tiled.zeros.offset >= 0):
+        lost = "ZZERO" if scaled else "ZSCALE"
+        raise damaged(path, f"the compressed image has no {lost} column, which its pixels need")
+    if not scaled and (value(cards, "ZSCALE") != "" or value(cards, "ZZERO") != ""):
+        why = "gives ZSCALE or ZZERO in its header, not in a column, which is not read"
+        raise damaged(path, f"the compressed image {why}")
+    # AstroPy writes `ZQUANTIZ` for an image it kept lossless too, whose floats were never made
+    # whole numbers: such an image has neither column, and its dither means nothing.
+    if tiled.dither >= 1 and scaled and value(cards, "ZDITHER0") == "":
+        raise damaged(path, "the compressed image is dithered but has no ZDITHER0 card")
 
 
 def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
@@ -399,6 +435,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     width = whole(cards, "NAXIS1", 0, path)
     if rows < 0 or width < 0:
         raise damaged(path, f"the compressed image's table has {rows} rows of {width} bytes")
+    compressed = _inside(compressed, width, "COMPRESSED_DATA", True, path)
     # The heap starts after the rows and inside the data, so every row and every descriptor's
     # bytes are inside what `tiles` reads.
     heap = whole(cards, "THEAP", _times(rows, width, path), path)
@@ -423,7 +460,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         dithers[quantize],
         whole(cards, "ZDITHER0", 0, path),
         whole(cards, blank_card, 0, path),
-        _inside(compressed, width, "COMPRESSED_DATA", True, path),
+        compressed,
         gzipped,
         _inside(_column(cards, "UNCOMPRESSED_DATA", path), width, "UNCOMPRESSED_DATA", True, path),
         _inside(_column(cards, "ZSCALE", path), width, "ZSCALE", False, path),
@@ -432,4 +469,6 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         _setting(cards, "SMOOTH", 0, path) != 0,
         value(cards, blank_card) != "",
     )
+    if bitpix < 0:
+        _check_quantized(path, cards, tiled)
     return (tiled, True)

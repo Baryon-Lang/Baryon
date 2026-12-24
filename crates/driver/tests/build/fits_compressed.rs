@@ -339,3 +339,30 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
     Ok(())
 }
+
+/// The header of a compressed image is the image's, card for card as `AstroPy` gives it, from
+/// `fits.getheader` and from `fits.open`, for tables `AstroPy` and other programs write;
+/// `disable_image_compression=True` gives the table's; `fits.info` prints both as `AstroPy` does;
+/// and a header changed in update mode is stored in the table's, with the pixels as they were
+/// (roadmap 4.2.19.26). It was the table's own header, which made a plain image written with it
+/// claim to be a compressed table.
+#[test]
+fn a_compressed_image_has_the_image_s_header() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_compressed_headers/headers.byn");
+    let (ran, _directory) = run_in(
+        "fits_compressed_headers",
+        "fits-compressed-headers",
+        program,
+    )?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let expected = [
+        include_str!("../fixtures/fits_compressed_headers/headers.txt"),
+        "INFO\n",
+        include_str!("../fixtures/fits_compressed_headers/info.txt"),
+        "UPDATED\n",
+        include_str!("../fixtures/fits_compressed_headers/updated.txt"),
+        "KEPT True True True\nPIXELS 1.0 [5, 8]\nFalse 12\n",
+    ];
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected.concat());
+    Ok(())
+}

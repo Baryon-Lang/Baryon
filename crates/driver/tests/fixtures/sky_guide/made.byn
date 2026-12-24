@@ -1,0 +1,82 @@
+"""Positions made from lists, texts, galactic numbers and frame objects, as `SkyCoord` takes them in
+the guide of AstroPy (roadmap 4.2.18.31)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import FK4, FK5, ICRS, FK4NoETerms, Galactic, SkyCoord, Supergalactic
+from astrobaryon.coordinates import BarycentricMeanEcliptic, BarycentricTrueEcliptic
+from astrobaryon.time import Time
+
+
+def one_or_many() -> Raises[None, ValueError]:
+    """Lists of numbers and of texts, with a frame, an equinox, a time and distances."""
+    print(SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg"))
+    print(SkyCoord([1, 2, 3], [-30, 45, 8], frame="icrs", unit=u.deg))
+    print(SkyCoord(ra=[1.5, 22.25], dec=[-30.0, 45.0], unit=(u.hourangle, u.deg), frame="fk5"))
+    print(SkyCoord([0.1, 0.2], [0.3, 0.4], unit=u.rad, frame="fk5", equinox="J1975"))
+    texts = ["1:12:43.2 +31:12:43", "1 12 43.2 +31 12 43"]
+    print(SkyCoord(texts, frame="fk5", unit=(u.hourangle, u.deg)))
+    print(SkyCoord(texts, frame="fk4", unit=(u.hourangle, u.deg), obstime=Time("J1992.21")))
+    print(SkyCoord(["0h42m44.3s +41d16m09s", "01h33m50.9s +30d39m37s"]))
+    print(SkyCoord(["0h42m44.3s", "1h33m50.9s"], ["+41d16m09s", "+30d39m37s"]))
+    print(SkyCoord(ra=["10.5", "20:30"], dec=["1", "-2:15"], unit="deg"))
+    print(SkyCoord(["10.5", "20:30"], ["1", "-2:15"], unit="deg", frame="galactic"))
+    print(SkyCoord(["J080000.00-050036.00", "J004244.3+411609"], unit=(u.hourangle, u.deg)))
+
+
+def moving() -> Raises[None, ValueError]:
+    """A star with a proper motion in a frame given as an object."""
+    c = SkyCoord(
+        11.5 * u.deg, -4.25 * u.deg, frame=FK5(equinox="J2010"), pm_ra_cosdec=1.0 * u.mas / u.yr,
+        pm_dec=2.0 * u.mas / u.yr, radial_velocity=5.0 * u.km / u.s, distance=10.0 * u.pc,
+    )
+    print(c, c.icrs)
+
+
+def galactic() -> Raises[None, ValueError]:
+    """Longitudes and latitudes by their galactic names."""
+    print(SkyCoord(l=121.17, b=-21.57, unit="deg", frame="galactic"))
+    sc = SkyCoord(l=[0, 20], b=[20, 0], unit=u.deg, frame="galactic",
+                  obstime=Time(2000.0, format="jyear"))
+    print(sc, sc.icrs)
+    print(SkyCoord(l=Array([0.5, 20.5]), b=Array([20.0, 0.0]), unit=u.deg, frame="galactic"))
+    try:
+        print(SkyCoord(l=[0, 20], b=[20, 0], unit=u.deg))
+    except ValueError:
+        print("no l in ICRS")
+
+
+def objects() -> Raises[None, ValueError]:
+    """Frames given as objects, for one position and for many."""
+    x = 11.5 * u.deg
+    y = -4.25 * u.deg
+    for c in [
+        SkyCoord(x, y, frame=ICRS()), SkyCoord(x, y, frame=FK5()),
+        SkyCoord(ra=x, dec=y, frame=FK5(equinox="J1975")), SkyCoord(x, y, frame=FK4()),
+        SkyCoord(x, y, frame=FK4(obstime=Time("J1992.21"))),
+        SkyCoord(x, y, frame=FK4(equinox="B1960", obstime=Time("J1992.21"))),
+        SkyCoord(x, y, frame=FK4NoETerms(equinox="B1975")), SkyCoord(x, y, frame=Galactic()),
+        SkyCoord(x, y, frame=Supergalactic()),
+        SkyCoord(x, y, frame=BarycentricMeanEcliptic(equinox="J2010")),
+        SkyCoord(x, y, frame=BarycentricTrueEcliptic()),
+        SkyCoord(x, y, frame=FK5(), obstime=Time("J2010"), distance=10.0 * u.pc),
+    ]:
+        print(c, c.icrs, c.fk5, c.fk4, c.galactic)
+    xs = [11.5, 200.25] * u.deg
+    ys = [-4.25, 60.5] * u.deg
+    for d in [
+        SkyCoord(xs, ys, frame=ICRS()), SkyCoord(xs, ys, frame=Galactic()),
+        SkyCoord(ra=xs, dec=ys, frame=FK5(equinox="J1975")),
+        SkyCoord(xs, ys, frame=FK4(obstime=Time("J1992.21")), distance=[5, 6] * u.pc),
+        SkyCoord(xs, ys, frame=FK4(equinox="B1960")),
+        SkyCoord(xs, ys, frame=BarycentricMeanEcliptic(equinox="J2010")),
+        SkyCoord(xs, ys, obstime=Time("J2010"), frame="fk5"),
+        SkyCoord(xs, ys, obstime=Time("J2010"), frame=FK5()),
+    ]:
+        print(d, d.icrs, d.fk5, d.fk4, d.galactic)
+
+
+def main() -> Raises[None, ValueError]:
+    one_or_many()
+    galactic()
+    moving()
+    objects()

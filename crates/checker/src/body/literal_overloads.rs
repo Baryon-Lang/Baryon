@@ -247,7 +247,16 @@ impl<'db> Body<'db> {
 /// The candidate of `fitting` whose every argument's rank is no higher than another's, each with
 /// its ranks, or `None` when no one candidate is: point 4 of decision 0067.
 pub(super) fn nearest<T: Copy>(fitting: &[(T, Vec<u8>)]) -> Option<T> {
-    let best: Vec<T> = fitting
+    match all_nearest(fitting)[..] {
+        [chosen] => Some(chosen),
+        _ => None,
+    }
+}
+
+/// Every candidate of `fitting` whose every argument's rank is no higher than another's: more than
+/// one when a call is ambiguous.
+pub(super) fn all_nearest<T: Copy>(fitting: &[(T, Vec<u8>)]) -> Vec<T> {
+    fitting
         .iter()
         .filter(|(_, ranks)| {
             fitting
@@ -255,11 +264,7 @@ pub(super) fn nearest<T: Copy>(fitting: &[(T, Vec<u8>)]) -> Option<T> {
                 .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
         })
         .map(|&(candidate, _)| candidate)
-        .collect();
-    match best[..] {
-        [chosen] => Some(chosen),
-        _ => None,
-    }
+        .collect()
 }
 
 impl Given<'_> {

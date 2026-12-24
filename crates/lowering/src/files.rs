@@ -2,7 +2,8 @@
 //! `with open(...) as f:` and `for line in f:`, each a call of a [`Builtin::File`] that can fail
 //! with `OSError`.
 //!
-//! - `open(path, mode)` passes the mode as its number: 0 `"r"`, 1 `"w"`, 2 `"a"`, 3 `"x"`.
+//! - `open(path, mode)` passes the mode as its number: 0 `"r"`, 1 `"w"`, 2 `"a"`, 3 `"x"`, and 4
+//!   for `"r"` with `newline=""`, which changes nothing in the others.
 //! - `f.read()`, `f.write(text)` and the other methods borrow the file; `f.close()` moves it in,
 //!   so it is not dropped again.
 //! - `with value as f:` stores the file in `f`, lowers the body, and where the body falls
@@ -43,6 +44,11 @@ impl<'db> Builder<'db> {
         let Some(&(_, number)) = MODES.iter().find(|&&(known, _)| Some(known) == written) else {
             return self.unsupported(node, "this mode of `open`");
         };
+        let (_, keywords) = self.call_arguments(node);
+        let as_written = keywords.iter().any(|&(name, value)| {
+            name == "newline" && self.tree.kind(value) == SyntaxKind::StringLiteral
+        });
+        let number = if number == 0 && as_written { 4 } else { number };
         let int = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
@@ -66,6 +72,7 @@ impl<'db> Builder<'db> {
             ("readlines", [_]) => FileMethod::ReadLines,
             ("write", [_, _]) => FileMethod::Write,
             ("flush", [_]) => FileMethod::Flush,
+            ("_share", [_]) => FileMethod::Share,
             ("close", [_]) => FileMethod::Close,
             _ => return self.unsupported(node, &format!("the `File` method `{method}`")),
         };
@@ -86,11 +93,12 @@ impl<'db> Builder<'db> {
         self.file_call(method, passed, place, node);
     }
 
-    /// `with value as name:` and its body, the file closed on every way out of the body: where
+    /// `with value as name:` and what is inside it, the items `rest` after it and the body of
+    /// `statement`, the file closed on every way out of the body: where
     /// it falls through, and before `return`, `break`, `continue` or an error leaves it, as a
     /// context manager's `__exit__` is called (roadmap 1.9.369). A `NetCDF` `Dataset` is bound
     /// and left as it is, since its file is closed after each call.
-    pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId) {
+    pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId, rest: &[NodeId]) {
         let (Some(value), Some(target)) = (
             self.tree.child(item, Role::Value),
             self.tree.child(item, Role::Target),
@@ -109,11 +117,11 @@ impl<'db> Builder<'db> {
         self.store(target, value);
         self.leave(statement);
         if !is_file {
-            return self.block(statement, Role::Body);
+            return self.with_items(statement, rest);
         }
         let file = self.held_part(file, self.ty(value));
         self.enter_with(WithEnd::close(file, statement));
-        self.block(statement, Role::Body);
+        self.with_items(statement, rest);
         self.leave_with();
     }
 

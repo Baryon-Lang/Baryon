@@ -37,8 +37,13 @@ impl<'db> Builder<'db> {
             self.range_loop(statement, target, iterator, pass);
         } else if self.is_dict_loop(iterator) {
             self.dict_loop(statement, target, iterator, pass);
-        } else if !self.user_loop(statement, target, iterator, &mut *pass) {
-            self.collection_loop(statement, target, iterator, pass);
+        } else {
+            let bind = &mut |builder: &mut Self, given, element| {
+                builder.bind_given(target, given, element);
+            };
+            if !self.user_loop(statement, iterator, bind, &mut *pass) {
+                self.collection_loop(statement, target, iterator, pass);
+            }
         }
     }
 

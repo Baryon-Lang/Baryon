@@ -125,5 +125,5 @@ def light_curve_column(
             days[row] = 0.0
     jd1, jd2 = light_curve_parts(days, whole, fraction)
     made = Time(jd1, jd2, format="jd", scale="tdb")
-    made.format_code = ISOT
+    made._format_code = ISOT
     return made

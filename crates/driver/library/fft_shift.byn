@@ -1,0 +1,106 @@
+"""What a program does around a transform: `fftshift` and `ifftshift`, which put frequency 0 in the
+middle and back, and `next_fast_len` and `prev_fast_len` (roadmap 3.36.4), re-exported by `fft.byn`
+(decision 0062).
+"""
+
+
+def fftshift[T: Copy](x: Array[T, 1]) -> Array[T, 1]:
+    """`x` with its halves changed over, as `numpy.fft.fftshift`: the frequencies of a transform, or
+    its values, from the most negative to the most positive, which is the order a plot needs.
+
+    # Examples
+
+    ```python
+    from fft import fftfreq, fftshift
+
+
+    def main():
+        assert fftshift(fftfreq(4, 0.25))[0] == -2.0
+    ```
+    """
+    n = len(x)
+    return Array([x[(k + n - n // 2) % n] for k in range(n)])
+
+
+def fftshift(x: Array[f64, 2]) -> Array[f64, 2]:
+    """`fftshift` along both axes: the middle of the picture is frequency 0."""
+    return _rolled(x, x.shape[0] - x.shape[0] // 2, x.shape[1] - x.shape[1] // 2)
+
+
+def fftshift(x: Array[complex128, 2]) -> Array[complex128, 2]:
+    """`fftshift` along both axes: the middle of the picture is frequency 0."""
+    return _rolled(x, x.shape[0] - x.shape[0] // 2, x.shape[1] - x.shape[1] // 2)
+
+
+def ifftshift[T: Copy](x: Array[T, 1]) -> Array[T, 1]:
+    """Undoes `fftshift`, as `numpy.fft.ifftshift`. The two differ for an odd length."""
+    n = len(x)
+    return Array([x[(k + n // 2) % n] for k in range(n)])
+
+
+def ifftshift(x: Array[f64, 2]) -> Array[f64, 2]:
+    """`ifftshift` along both axes."""
+    return _rolled(x, x.shape[0] // 2, x.shape[1] // 2)
+
+
+def ifftshift(x: Array[complex128, 2]) -> Array[complex128, 2]:
+    """`ifftshift` along both axes."""
+    return _rolled(x, x.shape[0] // 2, x.shape[1] // 2)
+
+
+def _rolled[T: Copy](x: Array[T, 2], down: int, across: int) -> Array[T, 2]:
+    """`x` from row `down` and column `across` on, going round at the ends."""
+    result = x.copy()
+    rows, columns = x.shape
+    for i in range(rows):
+        for j in range(columns):
+            result[i, j] = x[(i + down) % rows, (j + across) % columns]
+    return result
+
+
+def _smooth(n: int, real: bool) -> bool:
+    """Whether `n` has small prime factors alone: up to 11, or up to 5 for a real transform."""
+    left = n
+    for prime in [2, 3, 5] if real else [2, 3, 5, 7, 11]:
+        while left % prime == 0:
+            left //= prime
+    return left == 1
+
+
+def next_fast_len(target: int, real: bool = False) -> int:
+    """The least length from `target` on whose transform is quick, as `scipy.fft.next_fast_len`:
+    make a signal that long with zeros, `fft(x, n)`. `real` is for a real transform.
+
+    # Panics
+
+    Panics if `target` is less than 1.
+
+    # Examples
+
+    ```python
+    from fft import next_fast_len
+
+
+    def main():
+        assert next_fast_len(10007) == 10080
+    ```
+    """
+    assert target >= 1, "Target length must be positive"
+    n = target
+    while not _smooth(n, real):
+        n += 1
+    return n
+
+
+def prev_fast_len(target: int, real: bool = False) -> int:
+    """The greatest length up to `target` whose transform is quick, as `scipy.fft.prev_fast_len`:
+    cut a signal to it.
+
+    # Panics
+
+    Panics if `target` is less than 1."""
+    assert target >= 1, "Target length must be positive"
+    n = target
+    while not _smooth(n, real):
+        n -= 1
+    return n

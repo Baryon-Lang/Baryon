@@ -283,12 +283,13 @@ impl<'a> Importer<'a> {
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
         }
-        // AstroPy's module gives these two, which Baryon builds in, so a program written with
-        // `u.Quantity` compiles unchanged (roadmap 3.35.3).
+        // AstroPy's module gives these three, which Baryon builds in, so a program written with
+        // `u.Quantity` or `u.Unit` compiles unchanged (roadmap 3.35.3, 3.35.9).
         if module == "astrobaryon.units" {
             match member {
                 "Quantity" => return Definition::Builtin("Quantity"),
                 "def_unit" => return Definition::Builtin("def_unit"),
+                "Unit" => return Definition::Builtin("Unit"),
                 _ => {}
             }
         }

@@ -64,9 +64,9 @@ def times_repeated(obstime: Time[f64] | None, n: int) -> Time[Array[f64, 1]] | N
 
 def sky_at(c: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
     """The position of `c` at `index`, from the end when it is negative."""
-    i = index if index >= 0 else c.position.lon.shape[0] + index
-    here = c.attributes.dated
-    if here is None or c.rows is None:
+    i = index if index >= 0 else c._position.lon.shape[0] + index
+    here = c._attributes.dated
+    if here is None or c._rows is None:
         return SkyCoord(c, i, here)
     # Only this position's frame is made, so a loop over `c` makes one for each and no more.
     alone = SkyCoord(c, Array([i]))
@@ -77,12 +77,12 @@ def sky_each(c: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
     """Every position of `c`, in order, each in its own time's frame when `c` is in a frame at
     many times."""
     found: list[SkyCoord[f64]] = []
-    here = c.attributes.dated
-    if here is None or c.rows is None:
-        for i in range(c.position.lon.shape[0]):
+    here = c._attributes.dated
+    if here is None or c._rows is None:
+        for i in range(c._position.lon.shape[0]):
             found.append(SkyCoord(c, i, here))
         return found
     each = many_frames(c, here)
-    for i in range(c.position.lon.shape[0]):
+    for i in range(c._position.lon.shape[0]):
         found.append(SkyCoord(c, i, each.frames[each.group[i]]))
     return found

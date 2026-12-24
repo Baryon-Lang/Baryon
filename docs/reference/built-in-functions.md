@@ -28,11 +28,36 @@ quotes, and can choose the number of digits.
 `str(f)` of an open file is a compile error that says to write `f.read()`, and so is `str` of a
 function. `str()` with nothing in the brackets is an error too: write `""`.
 
+## `repr`
+
+`repr(x)` is the text of `x` as a program writes it, so text keeps its quotes and shows a line end as
+`\n`. It shows what is in a value that looks odd when printed:
+
+```python
+def main():
+    name = "Sirius \n"
+    print(repr(name))                  # 'Sirius \n'
+    print(name.strip(), repr(1.5))     # Sirius 1.5
+    print(len("ab"), len(repr("ab")))  # 2 4
+```
+
+It is always the same text as [`f"{x!r}"`](types.md#indexing-slicing-and-methods), takes any value
+`str` takes, and only reads it. For most values it is what `str(x)` gives; text and a `Path`,
+`PosixPath('a/b')`, differ, and so does a class that
+[says how it is written](structs.md#how-a-class-prints-__str__-and-__repr__), whose `__repr__` it
+calls.
+
+## `len` of a tuple
+
+A tuple's type says how many items it has, so `len(t)` costs nothing: the compiler writes the
+number. `len` of [a list](collection-types.md#lists), a dict, text or an array counts as the program
+runs. A tuple that holds `*Ts`, whose number of items each call decides, has no `len` yet.
+
 ## `any` and `all`
 
 `any(values)` is `True` when at least one of the values is `True`, and `all(values)` when every one
-is. Give them a list or a rank-1 array of `bool`s, or a generator, the test written once with a
-loop beside it:
+is. Give them a list or a rank-1 array of `bool`s, `flags.values()` or anything else a `for` loop
+goes over, or a generator, the test written once with a loop beside it:
 
 ```python
 def main():
@@ -50,11 +75,11 @@ def main():
   `if`.
 - An array of rank 2 or more has the methods [`a.any()` and `a.all()`](array-methods.md#methods).
 
-## Generators in `sum`, `any` and `all`
+## Generators
 
-A generator is a list comprehension without the square brackets. `sum`, `any` and `all` take one as
-their first argument, and use each value as the loop makes it. No list is built, so the sum of a
-billion terms needs no memory:
+A generator is a list comprehension without the square brackets. A call that goes over its values
+once takes one as its first argument. `sum`, `any`, `all` and `next` use each value as the loop makes
+it. No list is built, so the sum of a billion terms needs no memory:
 
 ```python
 def main():
@@ -64,6 +89,7 @@ def main():
     print(sum(x > 3.5 for x in xs))                        # 1
     print(sum(i * j for i in range(4) for j in range(i)))  # 11
     print(sum((x for x in xs), 10.0))                      # 17.0
+    print(next((x for x in xs if x > 3.5), None))          # 4.0
 ```
 
 - **The loops** are those of a [list comprehension](collection-types.md#lists): any number of `for`
@@ -73,8 +99,31 @@ def main():
   CPython's. Of `bool`s it counts the `True`s.
 - **A start** follows the generator, which then needs brackets of its own, as in Python. The start
   may not call a function: compute it on the line before.
+- **`next` gives the first value** and ends the loops there. It needs a default, in case nothing
+  passes, and so the generator has brackets of its own. In Python the rest of the values could be
+  taken later; here they cannot, since the generator is no value.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
+
+`list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter` and the `join` of a `str` take a generator
+too. They need every value at hand, so the list of them is built first, and the call costs what it
+costs with the square brackets written:
+
+```python
+def main():
+    counts = [3, 1, 2]
+    print(", ".join(str(n) for n in counts))        # 3, 1, 2
+    print(sorted(n * n for n in counts))            # [1, 4, 9]
+    print(max(len(w) for w in ["star", "planet"]))  # 6
+    print(dict((n, n * n) for n in counts))         # {3: 9, 1: 1, 2: 4}
+```
+
+The `extend` of a list does not take one. Python adds each value before it makes the next, so
+`seen.extend(x for x in xs if x not in seen)` drops the repeats, and a list built first would not.
+Write a loop with `append`.
+
+To take the largest or smallest of many values with no list, keep the best so far in a loop of your
+own.
 
 ## `divmod`
 

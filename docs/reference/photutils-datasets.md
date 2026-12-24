@@ -138,7 +138,7 @@ print(seen.shape)
 
 | Function | Gives |
 | --- | --- |
-| `make_model_image(shape, model, params)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box |
+| `make_model_image(shape, model, params)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box, and where boxes overlap [the mean of theirs](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` pixels, one number or `(rows, columns)`, from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
 | `make_random_models_table(n_sources, param_ranges)` | A table of values drawn evenly between the limits of each name, places included |
 | `params_table_to_models(params, model)` | A list with a copy of the model for each source |
@@ -166,6 +166,9 @@ against 0.6 s for `"oversample"`. Photutils integrates one pixel after another t
 
 `Moffat2D`, `Sersic2D` and `AiryDisk2D` have no bounding box, in AstroPy too, as their light has no
 clear end; they need `model_shape` or `model_shapes`, and leaving both out is a compile error.
+
+A box is centred on its source, so for a model whose light lies to one side of its place, such as
+an `ImagePSF` with an `origin` near a corner, it is as large as it takes to hold the whole model.
 
 ```python
 from astrobaryon.modeling.models import Gaussian2D
@@ -275,7 +278,7 @@ messages. `tests/fixtures/photutils/seeded.byn` then prints noise, noisy images,
 random tables for several seeds, and every digit is what Photutils 3.1.1 prints.
 
 `tests/build/photutils_model_images.rs` checks 12 images that
-`tests/fixtures/model_images/record.py` recorded with Photutils 3.1.1, of five models, each way of
+`tests/fixtures/model_images/record.py` recorded with Photutils 3.2.0, of five models, each way of
 making a pixel and of choosing the boxes, sources off the edges and with missing values, and columns under other names:
 every pixel agrees to 1e-14 of the largest. The random tables are checked for their limits,
 separations and seeds, and the messages of the errors are Photutils'.

@@ -14,6 +14,7 @@ from images_modes import depth_in
 from images_ranks import median_bytes, median_words
 from images_smooth import Neighborhood, median_blurred
 from images_solid import solid_mode
+from images_whole import is_empty
 
 
 def gaussian_blur(
@@ -69,6 +70,8 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000.
     """
     check_count("radius", radius, 0, 1000)
+    if is_empty(image):
+        return image.convert(solid_mode(image))
     depth = depth_in(solid_mode(image))
     if depth == 8:
         return Image.fromarray(median_bytes(image.to_array(u8), radius))

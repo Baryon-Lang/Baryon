@@ -45,6 +45,15 @@ impl<'db> Body<'db> {
         self.unasked_copies(node, "a slice", (list, element), &hint);
     }
 
+    /// Reports `star`, the `*rest` of a pattern on a list of type `list`, when the new list it
+    /// makes would copy elements that own memory.
+    pub(super) fn rest_copied(&mut self, star: NodeId, list: Type<'db>) {
+        if let Some(element) = self.owning_element(list) {
+            let hint = "write `*_`, which copies nothing, and read the elements from the list";
+            self.unasked_copies(star, "a `*` capture", (list, element), hint);
+        }
+    }
+
     /// Reports `left operator right` at `node`, where one is a list of type `list`, when it would
     /// copy elements that own memory: those of a joined list that a variable holds, since a new
     /// list gives its elements up, and those of any repeated list.

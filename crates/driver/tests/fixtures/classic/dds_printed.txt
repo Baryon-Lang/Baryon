@@ -23,4 +23,4 @@ long-mask: DDS file: whole numbers of more than 16 bits are not supported
 strange-letters: DDS file: pixels of the kind 'UYVY' are not supported
 strange-code: DDS file: pixels of the kind 63 are not supported
 strange-number: DDS file: pixels of the kind DXGI 67 are not supported
-9 cut files and 53067 changed ones give a picture
+9 cut files and 53086 changed ones give a picture

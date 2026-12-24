@@ -134,6 +134,7 @@ error: expected `i64`, found `f64`
   |
 4 |     count = Array.fromfile("t.bin", f64, 2.5)
   |                                          ^^^ a count is `i64`
+  = note: say how it becomes whole: `int(2.5)` drops the fraction, `round(2.5)` rounds
 
 error: `Array.fromfile` takes a path and an optional `dtype`, `count` and `offset`
  --> main.byn:5:15

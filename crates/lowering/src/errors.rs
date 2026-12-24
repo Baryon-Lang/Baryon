@@ -191,9 +191,10 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The body and the `except` clauses of the `try` `statement`; the `finally` module lowers
-    /// the rest. The body runs with the clauses as the innermost handler; each clause's body
-    /// starts in its own block, and every path that finishes joins after them.
+    /// The body, the `except` clauses and the `else` of the `try` `statement`; the `finally`
+    /// module lowers the rest. The body runs with the clauses as the innermost handler, and
+    /// `else` straight after it, without them; each clause's body starts in its own block, and
+    /// every path that finishes joins after them.
     pub(crate) fn try_clauses(&mut self, statement: NodeId) {
         let nodes: Vec<NodeId> = self.tree.children_with(statement, Role::Handler).collect();
         let mut clauses = Vec::with_capacity(nodes.len());
@@ -225,6 +226,11 @@ impl<'db> Builder<'db> {
         });
         self.block(statement, Role::Body);
         self.handlers.pop();
+        // The clauses do not catch an error raised in `else`, and a body that never finishes
+        // never reaches it.
+        if !self.is_dead() {
+            self.block(statement, Role::Else);
+        }
         let mut end = None;
         self.jump(&mut end, statement);
         for clause in clauses {

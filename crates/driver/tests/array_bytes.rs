@@ -134,6 +134,7 @@ error: expected `i64`, found `f64`
   |
 6 |     d = Array.frombuffer(raw, f64, count=1.5)
   |                                          ^^^ a count is `i64`
+  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `tobytes` takes no arguments
  --> main.byn:7:9
@@ -185,6 +186,7 @@ error: expected `i64`, found `f64`
  --> main.byn:8:43
   |
 8 |     e = Array.frombuffer(raw, f64, stride=2.0)
-  |                                           ^^^ a stride is `i64`"#
+  |                                           ^^^ a stride is `i64`
+  = note: say how it becomes whole: `int(2.0)` drops the fraction, `round(2.0)` rounds"#
     );
 }

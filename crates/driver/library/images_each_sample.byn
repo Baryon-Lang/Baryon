@@ -126,7 +126,9 @@ def sharpened(
     samples: Array[u16, 3], soft: Array[u16, 3], percent: int, threshold: int
 ) -> Array[u16, 3]:
     """The same for 16-bit `samples`, with `threshold` on the scale of 0 to 255."""
-    return _sharpened(samples, soft, percent, threshold * 257, 65535, _word, _to_word)
+    # No two samples are further apart than 255, or less than 0.
+    steps = max(-1, min(threshold, 256)) * 257
+    return _sharpened(samples, soft, percent, steps, 65535, _word, _to_word)
 
 
 def _sharpened[T: Number](
@@ -136,14 +138,17 @@ def _sharpened[T: Number](
     """`sharpened` for whole samples from 0 to `top`. The part added is cut off towards 0."""
     rows, columns, channels = samples.shape
     out = samples.copy()
+    # A larger share than `most` changes no result, as a difference of 1 then goes all the way.
+    most = 100 * top
+    share = max(-most, min(percent, most))
     for row in prange(rows):
         for column in range(columns):
             for channel in range(channels):
                 old = number(samples[row, column, channel])
                 apart = old - number(soft[row, column, channel])
                 if abs(apart) > threshold:
-                    part = abs(apart * percent) // 100
-                    part = part if apart * percent >= 0 else -part
+                    part = abs(apart * share) // 100
+                    part = part if apart * share >= 0 else -part
                     out[row, column, channel] = sample(min(max(old + part, 0), top))
     return out
 

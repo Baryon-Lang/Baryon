@@ -42,7 +42,7 @@ Every line prints what AstroPy 8.0.3 prints. The module may also be imported as
   alias `pct`. `dimensionless_unscaled` is a unit divided by itself, which cancels to the plain
   number and prints no unit, as in AstroPy; `percent` is `0.01` of it and prints `%`. A plain
   number adds to, subtracts from and compares with either, converted to the plain number
-  first: `2.0 * u.percent + 1.0` is `1.02` ([Units of measure](units.md#dimensionless-units)).
+  first: `2.0 * u.percent + 1.0` is `1.02` ([Units of measure](units.md)).
 
 Each unit is defined by AstroPy's own decomposition into its irreducible units, so a
 conversion's factor is AstroPy's and its result has AstroPy's bits. A unit's name, the text a
@@ -261,7 +261,8 @@ unit's text is read with the names of [`astropy.units`](#units-as-text) alone.
 
 ## Units as text
 
-A unit decided when the program runs, such as a FITS file's `BUNIT`, is text, as `NDData` and
+Text written in the program, `u.Unit("km / s")`, is a unit as `u.km / u.s` is
+([Units written as text](units.md#units-written-as-text)). A unit decided when the program runs, such as a FITS file's `BUNIT`, is text, as `NDData` and
 `CCDData` hold it ([card 204](astrobaryon-nddata.md#units-are-text)). That text is read as
 AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, from a second table
 `record.py` generates, and written back as AstroPy's `str(unit)` writes it.
@@ -275,9 +276,10 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.Quantity[u.km]` in an annotation | The same, or `Quantity[u.km]` |
 | `u.def_unit("furlong", 201.168 * u.m)` | The same, at module level or [in a function](units.md#defining-units) |
 | `u.Quantity(5.0, u.km)`, `u.Quantity(q, u.m)` | The same ([Making one with `Quantity`](units.md#making-one-with-quantity)) |
-| `u.Quantity("15 m / s")`, `u.Quantity([1, 2], u.m)` | `15.0 * u.m / u.s` and `Array([1.0, 2.0]) * u.m` |
+| `u.Quantity([1, 2], u.m)` | `Array([1.0, 2.0]) * u.m` |
 | `Angle(1.0, u.deg)`, `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | A unit is given to the `unit` of these classes; a function of your own takes a quantity |
-| `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
+| `u.Unit("km / s")`, `q.to("m / s")`, `u.Quantity("15 m / s")` | The same, for text written in the program ([Units written as text](units.md#units-written-as-text)) |
+| `u.Unit(name)`, where the running program finds the text | Not yet (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
 | `np.sin(30 * u.deg)`, `np.exp(-h * nu / (k_B * T))`, `np.sqrt(area)` | `math.sin(30 * u.deg)` and so on, for one value or an array |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |

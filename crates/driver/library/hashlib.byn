@@ -1,5 +1,5 @@
-"""The `hashlib` module: SHA-1, SHA-256 and SHA-512 with Python's names and Python's digests
-(roadmap 1.13.22), written in Baryon from FIPS 180-4.
+"""The `hashlib` module: MD5, SHA-1, SHA-256 and SHA-512 with Python's names and Python's digests
+(roadmap 1.13.22 and 1.7.138), written in Baryon from RFC 1321 and FIPS 180-4.
 
     from hashlib import sha256
 
@@ -8,23 +8,27 @@
 A digest is a short number worked out from any amount of data, such that a change of one bit
 changes about half its bits. It names a file's content and shows that a download arrived whole.
 Bytes are `Array[u8, 1]` where Python has `bytes`, as in `zlib`. The rounds of each algorithm are
-in `hashlib_rounds`.
+in `hashlib_rounds`; SHA-256 uses the processor's own instructions where it has them.
 
-SHA-1 is broken as a signature: two files with one SHA-1 can be made on purpose. It is here to
-read formats that use it. None of these is a way to store passwords.
+MD5 and SHA-1 are broken as signatures: two files with one digest can be made on purpose. MD5 is
+here to find equal files and to check sums that others wrote, SHA-1 to read formats that use it.
+None of these is a way to store passwords.
 """
 
-from hashlib_rounds import round_constants, rounds_sha1, rounds_sha256, rounds_sha512, wide_words
+from hashlib_rounds import (
+    round_constants, rounds_md5, rounds_sha1, rounds_sha256, rounds_sha512, sine_constants,
+    wide_words,
+)
 
 
 class Hash(Struct):
-    """A digest under way, as `sha1`, `sha256` and `sha512` make it: `update` adds data, and
-    `digest` and `hexdigest` give the digest of all data so far, which more may follow."""
+    """A digest under way, as `md5`, `sha1`, `sha256` and `sha512` make it: `update` adds data,
+    and `digest` and `hexdigest` give the digest of all data so far, which more may follow."""
 
     name: str
-    """The algorithm: `"sha1"`, `"sha256"` or `"sha512"`."""
+    """The algorithm: `"md5"`, `"sha1"`, `"sha256"` or `"sha512"`."""
     digest_size: int
-    """The bytes in a digest: 20, 32 or 64."""
+    """The bytes in a digest: 16, 20, 32 or 64."""
     block_size: int
     """The bytes the algorithm takes at a time: 64, or 128 for SHA-512."""
     _state: Array[u64, 1]  # the words worked on, each in the low 32 bits but for SHA-512
@@ -58,19 +62,23 @@ class Hash(Struct):
         may go on."""
         # The data ends with the byte 128, zeros, and its length in bits, big end first, in the
         # last 8 bytes of a block; SHA-512 keeps 16 for it, of which the first 8 stay zero here.
+        # MD5 has the little end first, there and in the digest's words.
+        little = self.name == "md5"
         size = self.block_size
         blocks = 1 if self._count + 1 + size // 8 <= size else 2
         end = Array.zeros(blocks * size, u8)
         end[: self._count] = self._held[: self._count]
         end[self._count] = u8(128)
         for k in range(8):
-            end[len(end) - 1 - k] = u8((self._length * 8 >> 8 * k) & 255)
+            at = len(end) - 8 + k if little else len(end) - 1 - k
+            end[at] = u8((self._length * 8 >> 8 * k) & 255)
         state = self._state.copy()
         _blocks(state, self._constants, end, 0, blocks, self.name)
         width = size // 16
         out = Array.zeros(self.digest_size, u8)
         for k in range(len(out)):
-            out[k] = u8((state[k // width] >> u64(8 * (width - 1 - k % width))) & u64(255))
+            place = k % width if little else width - 1 - k % width
+            out[k] = u8((state[k // width] >> u64(8 * place)) & u64(255))
         return out
 
     def hexdigest(self) -> str:
@@ -95,9 +103,19 @@ def _blocks(
     if name == "sha512":
         rounds_sha512(state, constants, data, start, blocks)
     elif name == "sha256":
-        rounds_sha256(state, constants, data, start, blocks)
+        if blocks > 0 and _sha256(state, data, start, blocks) == 0:
+            rounds_sha256(state, constants, data, start, blocks)
+    elif name == "md5":
+        rounds_md5(state, constants, data, start, blocks)
     else:
         rounds_sha1(state, data, start, blocks)
+
+
+@builtin
+def _sha256(state: InOut[Array[u64, 1]], data: Array[u8, 1], start: int, blocks: int) -> int:
+    """`rounds_sha256` by the processor's own instructions, or 0 when it changed nothing: on a
+    processor without them, and for `data` that does not lie side by side."""
+    ...
 
 
 def _started(
@@ -105,12 +123,18 @@ def _started(
 ) -> Hash:
     """The hash `name` with digests of `size` bytes and blocks of `block`, from the words `state`,
     after `data`."""
-    made = Hash(
-        name.copy(), size, block, state.copy(), round_constants(), Array.zeros(block, u8), 0, 0
-    )
+    constants = sine_constants() if name == "md5" else round_constants()
+    made = Hash(name.copy(), size, block, state.copy(), constants, Array.zeros(block, u8), 0, 0)
     if data is not None:
         made.update(data)
     return made
+
+
+def md5(data: Array[u8, 1] | None = None) -> Hash:
+    """An MD5 hash of `data`, of nothing without it: 16 bytes. For finding equal files and for
+    sums that others wrote, not for security: use `sha256` for that."""
+    state = Array([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476]).astype(u64)
+    return _started("md5", 16, 64, state, data)
 
 
 def sha1(data: Array[u8, 1] | None = None) -> Hash:

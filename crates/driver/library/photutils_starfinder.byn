@@ -15,6 +15,7 @@ from math import isfinite, log10
 from ndimage_filters import convolve
 from photutils_daofind import brightest, warn_none
 from photutils_irafstats import Moments, moments_of
+from photutils_shown import array_text, brief_text, given_text, long_text
 from photutils_starkernel import Positions, cutout, footprint_peaks, pairwise
 
 
@@ -212,6 +213,25 @@ class StarFinder(Struct):
                 _star(i + 1, kept[order[i]], kept_x[order[i]], kept_y[order[i]], rows, columns),
             )
         return DataFrame(stars)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("threshold", given_text(self.thresholds, f"{self.threshold}")),
+            ("kernel", array_text(self.kernel.shape[0], self.kernel.shape[1])),
+            ("min_separation", f"{self.min_separation}"),
+            ("exclude_border", f"{self.exclude_border}"),
+            ("n_brightest", f"{self.n_brightest}"),
+            ("peak_max", f"{self.peak_max}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.detection.starfinder.StarFinder", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("StarFinder", self._words())
 
 
 def _x_centroid(measured: _Measured, x: int, columns: int) -> f64:

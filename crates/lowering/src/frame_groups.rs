@@ -13,15 +13,13 @@
 //! `run_starts` finds where each group starts without reading every row, and its
 //! `keyed_sums` sums floats in one pass over the rows as they are stored, on every core. When
 //! no reduction needs the rows of a group in order, they are not sorted either
-//! ([`Builder::needs_no_sort`], roadmap 3.13.28, 3.13.31 and 3.13.33). A key of `str` is
+//! ([`Builder::needs_no_sort`], roadmap 3.13.28, 3.13.31, 3.13.33 and 3.13.44). A key of `str` is
 //! grouped by the integers the library's `text_codes` gives for its text, and copied with
 //! `text_taken`; a column of `str` reduced by `agg` is read as those integers too. A row whose
-//! key is `None`
-//! is in no group, and a column that may hold `None` is reduced by the values that are there
+//! key is `None` is in no group, and a column that may hold `None` is reduced by the values that are there
 //! ([`Builder::group_optional`]).
 
 use crate::builder::Builder;
-use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
@@ -248,7 +246,7 @@ impl<'db> Builder<'db> {
     /// `read`, a column's place and its column, reduced the way `how` numbers, as the column
     /// `new` of the result. Integers are reduced as `i64` where the result is an integer and
     /// as `f64` where it is a mean, a spread or a median; floats always as `f64`.
-    fn group_column(
+    pub(crate) fn group_column(
         &mut self,
         groups: &Groups,
         (values, column): (Place, &Column<'db>),
@@ -310,11 +308,13 @@ impl<'db> Builder<'db> {
     /// of `read`, a column that may hold `None`, reduced the way `how` numbers, as the
     /// column `new` of the result.
     ///
-    /// The rows where the column is `None` leave the groups (the library's `present_rows`
-    /// and `present_starts`), and the values that stay are reduced as a column of them
-    /// would be ([`Builder::group_column`]). Where the checker made `new` a column that may
-    /// hold `None`, for `min`, `max`, `first` and `last`, the library's `group_bits` marks
-    /// the groups left with no value as `None`. Cost: two more passes over the rows.
+    /// Numbers of one key's groups that are not sorted are reduced by
+    /// [`Builder::unsorted_optional`]. Otherwise the rows where the column is `None` leave the
+    /// groups (the library's `present_rows` and `present_starts`), and the values that stay are
+    /// reduced as a column of them would be ([`Builder::group_column`]). Where the checker made
+    /// `new` a column that may hold `None`, for `min`, `max`, `first` and `last`, the library's
+    /// `group_bits` marks the groups left with no value as `None`. Cost: two more passes over the
+    /// rows.
     pub(crate) fn group_optional(
         &mut self,
         groups: &Groups,
@@ -326,6 +326,9 @@ impl<'db> Builder<'db> {
         let &TypeKind::Optional(element) = column.element.kind(self.db) else {
             return None;
         };
+        if groups.firsts {
+            return self.unsorted_optional(groups, (stored, element), how, new, node);
+        }
         let bits = stored.clone().project(Projection::Field(VALIDITY));
         let there = self.present_groups(groups, bits, node)?;
         let starts = there.starts;
@@ -356,11 +359,10 @@ impl<'db> Builder<'db> {
         ));
         let arguments = vec![Place::from(starts)];
         let marks = self.frame_call("group_bits", Vec::new(), arguments, bytes, node)?;
-        let whole = erase(self.db, new.array(self.db));
-        let parts = vec![Operand::Move(reduced), Operand::Move(Place::from(marks))];
-        let column = self.temporary(whole, node);
-        self.assign(Place::from(column), Rvalue::Aggregate(whole, parts), node);
-        Some(Place::from(column))
+        match self.with_bits(given, reduced.local, marks, node) {
+            Operand::Move(column) => Some(column),
+            _ => None,
+        }
     }
 
     /// The place of a new array holding one value for each group of `groups`: the texts or

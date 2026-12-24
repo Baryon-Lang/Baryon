@@ -3,12 +3,13 @@
 //! `ones` and `fill`.
 
 use crate::builder::Builder;
+use crate::evaluation_order::Evaluated;
 use crate::operators::{arithmetic, comparison};
 use mir::{
     BinaryOperator, Check, Constant, ConstantValue, Elementwise, Local, Operand, Place, Projection,
     Rvalue, TerminatorKind,
 };
-use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Shape, Type, TypeKind};
 
 /// How the lengths of an array's dimensions are known.
@@ -22,8 +23,8 @@ enum Lengths<'a> {
 impl<'db> Builder<'db> {
     /// The element `a[i, j]` names, after a bounds check of each index unless the program wrote
     /// `a.unchecked[i, j]` (decision 0010). A negative literal counts from the end. Indexing a
-    /// tuple with a constant names the item. A subscript with a slice or a `None` names a view
-    /// (the `slices` module).
+    /// tuple with a constant names the item. A subscript with a slice or a `None`, or with fewer
+    /// indices than the array has dimensions, names a view (the `slices` module).
     pub(crate) fn subscript(&mut self, node: NodeId) -> Option<Place> {
         if self.is_class_element(node) {
             return self.class_element(node);
@@ -32,20 +33,17 @@ impl<'db> Builder<'db> {
             self.tree.child(node, Role::Value)?,
             self.tree.child(node, Role::Index)?,
         );
-        let indices: Vec<NodeId> = if self.tree.kind(index) == SyntaxKind::Tuple
-            && !self.tree.node(index).flags().contains(Flags::PARENTHESIZED)
-        {
-            self.tree.children_with(index, Role::Item).collect()
-        } else {
-            vec![index]
-        };
+        let (value, indices) = self.joined_indices(value, self.index_parts(index));
         let (array, unchecked) = match self.unchecked_base(value) {
             Some(array) => (array, true),
             None => (value, false),
         };
-        if indices
-            .iter()
-            .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
+        let fewer =
+            self.is_array(self.ty(array)) && indices.len() < self.rank(self.ty(array)) as usize;
+        if fewer
+            || indices
+                .iter()
+                .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
         {
             // `v.unchecked[0:2]` views `v`: viewed as written, `.unchecked` was read as a
             // field (roadmap 1.9.1015).
@@ -298,6 +296,10 @@ impl<'db> Builder<'db> {
             return self.unit_tree(node, element, step);
         }
         let ty = self.ty(node);
+        // Computed early, to keep the source's order: read from there, not computed again.
+        if self.is_array(ty) && matches!(self.evaluated.get(&node), Some(Evaluated::Value(_))) {
+            return Some(Elementwise::Leaf(self.array_leaf(node)));
+        }
         let child = |role| self.tree.child(node, role);
         // An operator on a struct, or a comparison of one, is a call of its method (decision
         // 0081): a leaf.
@@ -323,6 +325,9 @@ impl<'db> Builder<'db> {
                 // (roadmap 1.9.472, issue #1626). Before, it took the outer float type, so
                 // `big - k` lost bits, `c % 2` was a float remainder and `5 // zero` gave `inf`.
                 let own = self.element(ty);
+                if self.refused_vectors(own, node) {
+                    return None;
+                }
                 let (left, right) = (child(Role::Left)?, child(Role::Right)?);
                 let left = self.tree_of(left, own)?;
                 let right = self.right_tree(operator, right, own)?;
@@ -368,6 +373,9 @@ impl<'db> Builder<'db> {
             }
         };
         let (left_element, right_element) = (element(self, left), element(self, right));
+        if self.refused_vectors(left_element, node) || self.refused_vectors(right_element, node) {
+            return None;
+        }
         let common = self.common(left_element, right_element);
         let side = |builder: &mut Self, side: NodeId, own: Type<'db>| {
             if builder.is_array(builder.ty(side)) {
@@ -527,6 +535,11 @@ impl<'db> Builder<'db> {
         }
         if self.optional_array_element(argument).is_some() {
             return self.optional_array_len(place, argument, node);
+        }
+        // The checker's own type: a frame or a unit's value is a tuple only from here on.
+        let written = self.typed.expression(argument).map(|ty| ty.kind(self.db));
+        if let Some(TypeKind::Tuple(items)) = written {
+            return self.tuple_length(place, items.len(), argument, node);
         }
         if !self.has_length(ty) {
             return self.unsupported(node, "`len` of this type");

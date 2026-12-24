@@ -1,0 +1,167 @@
+"""Pictures without pixels, floats that are no numbers, and settings no picture needs: each function
+gives a picture or a `ValueError`, and none stops the program."""
+
+from math import nan
+
+import images.ImageFilter as ImageFilter
+import images.ImageOps as ImageOps
+from images import Image, Resampling
+from images.figures import maze
+from images.filters import (
+    circular_blur, color_to_grey, dither, focus_blur, hurl, median_blur, noise_reduction, pick,
+    retinex, rgb_noise, slur, spread, stress, tone_map, variable_blur, zoom_blur,
+)
+from images.layers import Layer, merge_layers
+from images.render import cell_colors, cells, coupled_maps, noise
+
+FAR: Final = 9223372036854775807
+
+
+def shown(name: str, image: Image) -> None:
+    """Prints a picture's mode, its size and the sum of its samples."""
+    total = image.to_array(u8).astype(int).sum()
+    print(f"{name}: {image.mode} {image.size} {total}")
+
+
+def filled(kind: int, image: Image) -> Raises[Image, OSError | RuntimeError | ValueError]:
+    """`image` through one of the filters that look for the smallest or largest sample, or lay a
+    window on it."""
+    match kind:
+        case 0:
+            return noise_reduction(image)
+        case 1:
+            return retinex(image)
+        case 2:
+            return tone_map(image)
+        case 3:
+            return median_blur(image)
+        case 4:
+            return variable_blur(image, image)
+        case _:
+            return focus_blur(image)
+
+
+def refused(kind: int, image: Image) -> Raises[Image, OSError | RuntimeError | ValueError]:
+    """`image` through a function with a setting that it must refuse."""
+    made = image.copy()
+    match kind:
+        case 0:
+            return ImageOps.expand(image, FAR)
+        case 1:
+            return ImageOps.crop(image, -FAR)
+        case 2:
+            return ImageOps.cover(image, (17, FAR))
+        case 3:
+            return image.filter(ImageFilter.MedianFilter(FAR))
+        case 4:
+            return image.filter(ImageFilter.MaxFilter(-FAR))
+        case 5:
+            return image.rotate(33.0, center=(1e160, 1.0))
+        case 6:
+            return image.rotate(33.0, translate=(FAR, 0))
+        case 7:
+            made.paste(image, (3, -FAR))
+        case 8:
+            made.paste(image, (-FAR, 0, FAR, 5))
+        case 9:
+            made.paste("white", (0, 0, 2000000000, 2000000000), image.convert("L"))
+        case 10:
+            return image.crop((-FAR, 0, FAR, 1))
+        case 11:
+            return image.resize((FAR, 1), Resampling.BOX)
+        case 12:
+            return Image.new("L", (FAR, 2))
+        case 13:
+            return merge_layers([Layer(image), Layer(image, at=(-FAR, 3))], image.size)
+        case 14:
+            return zoom_blur(image, center=(1e160, 0.0))
+        case 15:
+            return circular_blur(image, center=(0.0, -1e10))
+        case 16:
+            return rgb_noise(image, seed=-1)
+        case 17:
+            return hurl(image, seed=-1)
+        case 18:
+            return pick(image, seed=-1)
+        case 19:
+            return slur(image, seed=-1)
+        case 20:
+            return spread(image, seed=-1)
+        case 21:
+            return stress(image, seed=-1)
+        case 22:
+            return color_to_grey(image, seed=-1)
+        case 23:
+            return dither(image, seed=-1)
+        case 24:
+            return noise((4, 4), seed=-1)
+        case 25:
+            return cells((4, 4), seed=-1)
+        case 26:
+            return cell_colors((4, 4), seed=-1)
+        case 27:
+            return coupled_maps((4, 4), seed=-1)
+        case _:
+            maze(3, 3, seed=-1)
+    return made
+
+
+def grey_dds(bits: int, flags: int, masks: list[int], samples: list[int]) -> Array[u8, 1]:
+    """The bytes of a DDS file of 2 by 1 pixels of light, whose header says `masks` for red, green,
+    blue and alpha."""
+    data: Array[u8, 1] = Array.zeros(128 + len(samples), u8)
+    head = [0x20534444, 124, 0x1007, 1, 2]
+    for k in range(5):
+        for i in range(4):
+            data[4 * k + i] = u8(head[k] >> (8 * i) & 255)
+    tail = [32, flags, 0, bits]
+    for mask in masks:
+        tail.append(mask)
+    for k in range(8):
+        for i in range(4):
+            data[76 + 4 * k + i] = u8(tail[k] >> (8 * i) & 255)
+    for i in range(len(samples)):
+        data[128 + i] = u8(samples[i])
+    return data
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    for mode in ["L", "RGBA", "RGB;16", "LA;F", "P"]:
+        for size in [(0, 0), (0, 4), (5, 0)]:
+            image = Image.new("RGB", size).convert(mode)
+            for kind in range(6):
+                made = filled(kind, image)
+                if made.size != size or made.to_array(f32).size != 0:
+                    print("a wrong size:", mode, size, kind)
+    print("pictures without pixels stay without")
+
+    odd: Array[f32, 3] = Array.ones((6, 6, 4), f32)
+    odd[2, 3, :] = f32(nan)
+    odd[4, 1, 3] = f32(1e38)
+    odd[0, 5, 3] = f32(-7.0)
+    shown("median of floats that are no shares", median_blur(Image.fromarray(odd), 2))
+
+    small: Array[u8, 3] = Array.zeros((5, 5, 3), u8)
+    small[2, 2, :] = u8(200)
+    image = Image.fromarray(small)
+    for kind in range(29):
+        try:
+            shown(f"{kind} is not refused", refused(kind, image))
+        except ValueError as error:
+            print(kind, error.message)
+
+    # Any share past 25500 percent takes the least difference to the end of the scale.
+    for percent in [25500, FAR, -FAR]:
+        for threshold in [0, FAR, -FAR]:
+            shown("sharp", image.filter(ImageFilter.UnsharpMask(1.0, percent, threshold)))
+            deep = image.convert("RGB;16")
+            shown("deep", deep.filter(ImageFilter.UnsharpMask(1.0, percent, threshold)))
+
+    # As Pillow writes them, with masks outside the pixel, and as the format says.
+    outside = 0xFF000000
+    grey_dds(8, 0x20000, [outside, outside, outside, 0], [7, 200]).tofile("grey.dds")
+    print(Image.open("grey.dds").mode, Image.open("grey.dds").to_array(u8)[0, :, 0])
+    grey_dds(16, 0x20001, [255, 255, 255, outside], [7, 9, 200, 100]).tofile("clear.dds")
+    print(Image.open("clear.dds").mode, Image.open("clear.dds").to_array(u8)[0, 1, :])
+    grey_dds(16, 0x20001, [255, 0, 0, 0xFF00], [7, 9, 200, 100]).tofile("clear.dds")
+    print(Image.open("clear.dds").mode, Image.open("clear.dds").to_array(u8)[0, 0, :])

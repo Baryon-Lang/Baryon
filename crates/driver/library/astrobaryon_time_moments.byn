@@ -1,0 +1,103 @@
+"""A `Time` as a `datetime` of the `datetime` module, and back (roadmap 4.2.18.61): AstroPy 8's
+`TimeDatetime`, step for step.
+
+A `datetime` counts microseconds, so a `Time` is rounded to the nearest one; it has no scale, so it
+shows what a clock in the time's own scale does; and it holds no second 60, so a time in a leap
+second raises or moves to the second after.
+
+The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from datetime import datetime, timezone
+
+from erfa import ErfaError
+from astrobaryon_time_formats import Fields, calendar_date, refused
+from astrobaryon_time_rules import scale_name
+from astrobaryon_time_texts import datetime_clock, leap_checked
+
+
+def to_moment(
+    jd1: f64, jd2: f64, scale: str, zone: timezone | None, leap_second_strict: str,
+) -> Raises[datetime, ValueError]:
+    """The `datetime` of a two-part date in `scale`, on the clock of `zone` when one is given, which
+    only a UTC time takes. A time in a leap second raises for a `leap_second_strict` of `"raise"`
+    and otherwise moves to the next second, for `"warn"` with a warning. Raises `ValueError` with
+    AstroPy's and `datetime`'s messages."""
+    if zone is not None and scale != "utc":
+        raise ValueError(f"scale is {scale}, must be 'utc' when timezone is supplied.")
+    clock, in_leap_second = datetime_clock(jd1, jd2, scale)
+    moment = datetime(
+        clock.year, clock.month, clock.day, clock.hour, clock.minute, clock.second,
+        clock.fraction,
+    )
+    if zone is not None:
+        moment = moment.replace(tzinfo=timezone.utc).astimezone(zone)
+    if in_leap_second:
+        leap_checked(str(moment), leap_second_strict)
+    return moment
+
+
+def to_moments(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int, zone: timezone | None,
+    leap_second_strict: str,
+) -> Raises[list[datetime], ValueError]:
+    """The `datetime` of each date, as `to_moment` gives one. Raises its `ValueError` for the first
+    date that raises."""
+    name = scale_name(scale)
+    n = jd1.shape[0]
+    moments = [datetime.min for _ in range(n)]
+    refused_at = n
+    for i in prange(n):
+        try:
+            moments[i] = to_moment(jd1[i], jd2[i], name, zone, leap_second_strict)
+        except ValueError:
+            refused_at = min(refused_at, i)
+    if refused_at < n:
+        to_moment(jd1[refused_at], jd2[refused_at], name, zone, leap_second_strict)
+    return moments
+
+
+def from_moment(moment: datetime, scale: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date of `moment` in `scale`: what its clock shows, or for one with a `tzinfo`,
+    what a UTC clock shows then. Raises `ValueError` for a date `erfa` refuses."""
+    ahead = moment.utcoffset()
+    shown = moment if ahead is None else (moment - ahead).replace(tzinfo=None)
+    second = float(shown.second) + float(shown.microsecond) / 1e6
+    fields = Fields(shown.year, shown.month, shown.day, shown.hour, shown.minute, second, True)
+    try:
+        return calendar_date(fields, scale)
+    except ErfaError as error:
+        raise refused("datetime", "ErfaError", error.message)
+
+
+def from_moments(
+    moments: list[datetime], scale: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The two-part dates of `moments`, as `from_moment` gives one's. Raises its `ValueError` for
+    the first that raises."""
+    n = len(moments)
+    jd1 = Array.zeros(n)
+    jd2 = Array.zeros(n)
+    refused_at = n
+    for i in prange(n):
+        try:
+            day, part = from_moment(moments[i], scale)
+            jd1[i] = day
+            jd2[i] = part
+        except ValueError:
+            refused_at = min(refused_at, i)
+    if refused_at < n:
+        from_moment(moments[refused_at], scale)
+    return (jd1, jd2)
+
+
+def check_format(format: str | None) -> Raises[None, ValueError]:
+    """Raises AstroPy's error for a `datetime` read in another format than its own."""
+    if format is not None and format != "datetime":
+        raise ValueError(
+            f"Input values did not match the format class {format}:\n"
+            + "TypeError: a datetime is read in the format datetime"
+        )

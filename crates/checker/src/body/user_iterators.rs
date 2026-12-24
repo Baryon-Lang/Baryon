@@ -11,14 +11,14 @@
 //! `for` statement. A comprehension's `for` clause follows the same rules, and its errors are
 //! errors of the statement the comprehension stands in.
 //!
-//! `next(it)` calls `it.__next__()` once, outside any loop, as Python's does.
+//! `next(it)` calls `it.__next__()` once, outside any loop (the `next_value` module).
 
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::embed::{self, Own};
 use syntax::NodeId;
-use types::{Callee, Declaration, Item, Key, Mode, Signature, StandardType, Type, TypeKind};
+use types::{Callee, Declaration, Item, Key, Mode, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The method `name` the class of `ty` defines itself, with the class's type arguments in
@@ -128,66 +128,6 @@ impl<'db> Body<'db> {
         };
         self.user_loops.insert(statement);
         Some(element)
-    }
-
-    /// The type of `next(it)` at the call `node`: that of `it.__next__()`, which it is recorded
-    /// as, so it raises `StopIteration` at the end of the iterator, as in Python. Python's
-    /// second argument, the value to give at the end, is not built.
-    pub(super) fn next_call(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let (&[iterator], []) = (
-            arguments.positional.as_slice(),
-            arguments.keywords.as_slice(),
-        ) else {
-            self.untyped(arguments);
-            return self.lowerer.error(
-                node,
-                "`next` takes one argument, an iterator",
-                "one iterator",
-                Some(
-                    "for a value at the end of the iterator, catch the error: `try:` around \
-                    `x = next(it)`, then `except StopIteration:`",
-                ),
-            );
-        };
-        let ty = self.expression(iterator, None);
-        if matches!(ty.kind(self.db), TypeKind::Unknown) {
-            return ty;
-        }
-        let Some((item, signature)) = self.dunder_method(ty, "__next__") else {
-            let message = format!("`next` cannot take a value from `{}`", self.show(ty));
-            let hint = if ty.kind(self.db) == &TypeKind::Standard(StandardType::File) {
-                "read one line with `f.readline()`, which gives `\"\"` at the end of the file"
-            } else {
-                "an iterator is a class with `def __next__(self: InOut[Self]) -> \
-                 Raises[T, StopIteration]`; take an element of a list or `str` by its position, \
-                 `xs[0]`"
-            };
-            return self
-                .lowerer
-                .error(iterator, &message, "not an iterator", Some(hint));
-        };
-        let mode = signature
-            .parameters
-            .first()
-            .map_or(Mode::Borrow, |parameter| parameter.mode);
-        let receiver = Passed {
-            node: iterator,
-            mode,
-            ty,
-        };
-        let nothing = Arguments {
-            positional: Vec::new(),
-            keywords: Vec::new(),
-        };
-        let method = Callee::Method(item);
-        self.check_call(
-            node,
-            "__next__",
-            &signature,
-            Some(receiver),
-            method,
-            &nothing,
-        )
     }
 
     /// The `T` a loop over `iterator`, an iterator of type `ty`, binds on each pass: the value

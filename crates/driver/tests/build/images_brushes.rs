@@ -20,6 +20,10 @@ fn marks_and_strokes_are_where_they_should_be() -> io::Result<()> {
                 "images_brushes_strokes.byn",
                 include_str!("../../library/images_brushes_strokes.byn"),
             ),
+            (
+                "images_checks.byn",
+                include_str!("../../library/images_checks.byn"),
+            ),
         ],
         &[],
     )?;

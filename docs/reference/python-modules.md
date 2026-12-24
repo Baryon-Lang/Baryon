@@ -1,0 +1,349 @@
+# Python's everyday modules
+
+The modules of Python's standard library that short programs use most, with Python's names. Each
+gives what Python gives, digit for digit, but where its section says otherwise. A name a module does
+not have yet is a compile error that says so, never a different answer.
+
+Python has chapters of their own for some:
+[`collections`](collection-types.md#counting-with-counter),
+[`csv`](csv-files.md#rows-as-text-the-csv-module), [`re`](regular-expressions.md), [`os` and
+`sys`](files-and-processes.md), [`subprocess`](subprocess.md), [`time`](time.md),
+[`datetime`](datetime.md), [`argparse`](command-line-tools.md) and [`hashlib`](hashlib.md).
+
+A program that imports none of these modules is compiled exactly as if they did not exist.
+
+## `itertools`
+
+Loops over choices, products and runs of values (roadmap 1.7.111):
+
+```python
+import itertools
+
+
+def main():
+    for a, b in itertools.combinations(["Vega", "Altair", "Deneb"], 2):
+        print(a, b)                                       # Vega Altair, then two more
+    print(list(itertools.product([0, 1], repeat=2)))      # [(0, 0), (0, 1), (1, 0), (1, 1)]
+    print(list(itertools.pairwise([1, 4, 9])))            # [(1, 4), (4, 9)]
+    print(itertools.accumulate([1, 2, 3]))                # [1, 3, 6]
+    for parity, run in itertools.groupby([2, 4, 5, 8], key=lambda n: n % 2):
+        print(parity, run)                                # 0 [2, 4], 1 [5], 0 [8]
+```
+
+| Function | What it gives |
+| --- | --- |
+| `combinations(xs, r)`, `combinations_with_replacement(xs, r)` | Every choice of `r` items in the order of `xs`, without and with an item chosen again |
+| `permutations(xs, r=None)` | Every order of every `r` items, or of all of them |
+| `product(xs, ys)`, `product(xs, ys, zs)`, `product(xs, repeat=r)` | Every pair, triple, or run of `r` items |
+| `count(start=0, step=1)`, `cycle(xs)`, `repeat(x, times=None)` | Values without end, or `x` that many times |
+| `chain(xs, ys, ...)` | The items of two, three or four lists, one list after another |
+| `accumulate(xs)`, `accumulate(xs, f)`, with `initial=` | The running sums, or the running results of `f` |
+| `pairwise(xs)`, `batched(xs, n)` | Each item with the next; lists of `n` items |
+| `islice(xs, stop)`, `islice(xs, start, stop, step)` | A part of `xs`; of an open file, its next `stop` lines |
+| `takewhile(f, xs)`, `dropwhile(f, xs)`, `filterfalse(f, xs)`, `compress(xs, flags)` | The items a test or a list of `bool`s keeps |
+| `starmap(f, pairs)` | `f(a, b)` of each pair |
+| `zip_longest(xs, ys)`, with `fillvalue=` | Pairs to the end of the longer list, with `None` or the fill value |
+| `groupby(xs)`, `groupby(xs, key=f)` | Each run of equal items, or of equal keys, as a key and a list |
+
+- **What they take.** A list, and whatever `list` makes one of: a `range`, a `str`, an array, a
+  tuple, a `dict` and its views, `zip` and `enumerate`.
+- **Tuples or lists.** A choice is a tuple, as in Python, when its length is written out as `1`,
+  `2`, `3` or `4`, since a tuple's length is part of its type. For any other length, a variable
+  included, it is a list with the same items.
+- **Memory.** `product`, `combinations`, `combinations_with_replacement`, `permutations`, `count`,
+  `cycle` and `repeat` make one value at a time, however many there are. The others give a new list
+  at once, where Python's give an iterator: loops read the same, and a list has a length and
+  prints as one.
+- **Copies.** Each value given is a copy, so the lists stay usable.
+
+### Differences from Python
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `product` of four or more iterables, `chain` of five or more, `zip_longest` of three or more | A compile error; nest two calls | Each needs a tuple type of its own |
+| `chain.from_iterable(xss)` | `[x for xs in xss for x in xs]` | A function has no methods |
+| `starmap` of longer tuples | Pairs only | As above |
+| `islice(count(), 5)`, a slice of an endless iterator | `[start + i * step for i in range(5)]` | `islice` takes a list |
+| `tee(xs)` | Not provided | A list can be read twice |
+
+## `statistics`
+
+The averages and spread of a list, rounded once at the end as Python rounds them (roadmap 1.7.113):
+
+```python
+from statistics import mean, median, quantiles, stdev
+
+
+def main():
+    seconds = [9.8, 10.1, 9.9, 14.2, 10.0]
+    print(mean(seconds), median(seconds))   # 10.8 10.0
+    print(round(stdev(seconds), 3))         # 1.904
+    print(quantiles(seconds, n=4))          # [9.850000000000001, 10.0, 12.149999999999999]
+```
+
+| Function | What it gives |
+| --- | --- |
+| `mean(xs)`, `fmean(xs, weights=None)` | The mean: exactly added and rounded once, or faster and rounded twice, with weights if given |
+| `geometric_mean(xs)`, `harmonic_mean(xs, weights=None)` | The means of growth rates and of speeds |
+| `median(xs)`, `median_low(xs)`, `median_high(xs)`, `median_grouped(xs, interval=1.0)` | The middle value: the mean of the two middle ones, the lower, the higher, or estimated inside its group |
+| `mode(xs)`, `multimode(xs)` | The value there most often, or every such value |
+| `stdev(xs, xbar=None)`, `variance(xs, xbar=None)` | The spread of the population a sample is from: `ddof=1` in NumPy |
+| `pstdev(xs, mu=None)`, `pvariance(xs, mu=None)` | The spread of a whole population: `ddof=0` in NumPy |
+| `quantiles(xs, n=4, method="exclusive")` | The `n - 1` values that cut the data into `n` equal parts |
+| `covariance(x, y)`, `correlation(x, y, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
+| `linear_regression(x, y, proportional=False)` | The `slope` and `intercept` of the line of least squares |
+
+They take a list, or whatever `list` makes one of, such as a `range`, an array or `d.values()`.
+
+**Which to use.** For an array of measurements, [`a.mean()` and
+`a.std()`](array-methods.md#means-and-variances) and [the `stats` module](statistics.md) round as
+NumPy does and are far faster. This module is for a list, or where the last digit must be the
+nearest one. `a.std()` divides by `n`, as `pstdev` does; `stdev` divides by `n - 1`.
+
+**Cost.** Of 1,000,000 floats, `mean` takes 0.020 s where Python takes 0.255 s, `stdev` 0.053 s
+against 0.400 s, `fmean` 0.009 s against 0.014 s, and `median` 0.075 s against 0.052 s, since it
+sorts a list whose order Python's sort takes advantage of.
+
+### Differences from Python
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `variance` past the largest float raises `OverflowError` | It is `inf`, as for a sum of floats that large | An infinity in a result shows |
+| `mean([1, 2, 3])` is the `int` `2` | It is `2.0`, and so are `median` and `variance` | A function's result has one type |
+| `StatisticsError` for a list too short | A panic with the same message | As `max([])` panics |
+| `mean` of `Fraction`s or `Decimal`s | Numbers only | Baryon has neither type |
+| `geometric_mean([54, 24, 36])` | The last digit may differ, by one | Baryon's `exp` and `log` round correctly, which the C library's do not always |
+| `stdev` of a list with a NaN or an infinity raises `ValueError` | It is NaN | A NaN in the data shows in the result |
+| `NormalDist`, `kde`, `kde_random` | Not built | `special` has the normal distribution's functions |
+
+## `string`
+
+Named sets of ASCII characters (roadmap 1.7.114): `ascii_letters`, `ascii_lowercase`,
+`ascii_uppercase`, `digits`, `hexdigits`, `octdigits`, `punctuation`, `whitespace` and `printable`,
+each a `str`. `capwords(s, sep=None)` gives each word a capital letter.
+
+```python
+import string
+
+
+def main():
+    text = "Hello, World!"
+    words = "".join([c.copy() for c in text if c not in string.punctuation])
+    print(words, string.capwords("the north star"))   # Hello World The North Star
+```
+
+`text.isalpha()` and `text.isdigit()` know the letters and digits of every script. A `Template` is
+an f-string's work, `f"Dear {name}"`, and a `Formatter` is not provided.
+
+## `functools`
+
+`reduce(function, iterable, initial=None)` combines the values of a list two at a time (roadmap
+1.7.116): `function` of the first two, then of that and the third, to the last.
+
+```python
+from functools import reduce
+
+
+def main():
+    digits = [1, 9, 6, 9]
+    print(reduce(lambda total, digit: total * 10 + digit, digits))   # 1969
+    print(reduce(lambda total, word: total + len(word), ["Sun", "Moon"], 0))   # 7
+```
+
+With `initial`, the result has its type, which may differ from the values'. Without it, an empty
+list panics, where Python raises `TypeError`. `sum`, `max`, `any` and `itertools.accumulate` say
+what they do, and are as fast; `reduce` is for the rest. It costs one direct call for each value.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `@lru_cache`, `@cache` | Keep a `dict` and pass it to the function | A program has no variables that every call shares |
+| `partial(f, 2)` | `lambda x: f(2, x)`, written in the call that takes it | A function value holds no arguments |
+| `cmp_to_key(f)` | `key=` with a tuple | A key is compared as a value |
+
+## `textwrap`
+
+Paragraphs broken into lines, and indentation added or taken off (roadmap 1.7.115):
+
+```python
+from textwrap import dedent, fill, indent, shorten
+
+
+def main():
+    note = "The comet brightened by two magnitudes overnight, so tonight's exposures are shorter."
+    print(fill(note, width=40, initial_indent="* ", subsequent_indent="  "))
+    print(shorten(note, width=40))    # The comet brightened by two [...]
+    print(indent("a\nb", "> "))
+```
+
+```text
+* The comet brightened by two magnitudes
+  overnight, so tonight's exposures are
+  shorter.
+The comet brightened by two [...]
+> a
+> b
+```
+
+| Function | What it gives |
+| --- | --- |
+| `wrap(text, width=70)` | The lines of the paragraph `text`, each at most `width` characters, as a list |
+| `fill(text, width=70)` | The same lines joined with line ends |
+| `shorten(text, width, placeholder=" [...]")` | One line, cut after the last word that fits |
+| `dedent(text)` | `text` without the spaces every line starts with, for a text written inside indented code |
+| `indent(text, prefix, predicate=None)` | `prefix` before every line that is not blank, or that `predicate` picks |
+| `TextWrapper(width=70, ...)` | The settings of `wrap`, kept for many paragraphs: `wrapper.fill(text)` |
+
+`wrap`, `fill` and `TextWrapper` take Python's options by name: `initial_indent`,
+`subsequent_indent`, `expand_tabs`, `tabsize`, `replace_whitespace`, `fix_sentence_endings`,
+`break_long_words`, `drop_whitespace`, `break_on_hyphens`, `max_lines` and `placeholder`. Lines
+break where Python breaks them, at hyphens and dashes too. A width counts characters, so a line of
+Chinese, whose characters are twice as wide, looks longer. A `width` of 0 or below, and a
+placeholder that does not fit after the indent of the last line, panic where Python raises
+`ValueError`.
+
+## `shutil`
+
+Files and whole folders copied, moved and removed (roadmap 1.7.117):
+
+```python
+import shutil
+
+
+def main() -> Raises[None, OSError]:
+    shutil.copytree("runs/2026", "backup/2026")
+    shutil.copy2("notes.txt", "backup")          # backup/notes.txt
+    shutil.move("report.pdf", "backup/final.pdf")
+    shutil.rmtree("runs/old")
+```
+
+| Function | What it does |
+| --- | --- |
+| `copyfile(src, dst)` | Copies the contents of a file to the file `dst` |
+| `copy(src, dst)` | Copies a file and who may read, write and run it, to `dst`, or into it when it is a folder |
+| `copy2(src, dst)` | As `copy`, and when the file was last read and changed |
+| `copytree(src, dst, symlinks=False, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists. A symbolic link gives a copy of what it names, or with `symlinks=True` a link to the same |
+| `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies, links as links, and then removes |
+| `rmtree(path)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes |
+
+A path is a `str` or a [`Path`](files-and-processes.md#paths-and-directories). Each that makes something gives its
+path as a `str`. Each raises [`OSError`](files-and-processes.md#errors-oserror) when the system
+refuses, with the `kind` that says why.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `copytree` goes on past a file it cannot copy, then raises an error listing all | It stops at the first | One error, raised where it happened |
+| `copytree(symlinks=True)` and `move` to another disk keep when a link was made | The new link has the time it was made | Few programs read it |
+| `copyfile(a, a)` raises `SameFileError` | It raises `OSError`; the file stays as it was | `OSError` is the one error of files |
+| `rmtree(path, ignore_errors=True)`, `copytree(ignore=...)` | Not built | Write the `try`, or a loop over `os.listdir` |
+| `disk_usage`, `which`, `make_archive`, `unpack_archive`, `get_terminal_size` | Not built | Add them to the roadmap's ideas when a program needs one |
+
+## `glob` and `fnmatch`
+
+`glob` finds the files whose paths match a pattern, and `fnmatch` asks the same of any text
+(roadmap 1.7.127):
+
+```python
+from fnmatch import fnmatch
+from glob import glob
+
+
+def main():
+    for path in sorted(glob("data/*.fits")):            # data/m31.fits, data/m33.fits
+        print(path)
+    raw = glob("data/**/*.fits", recursive=True)        # in data and every folder below it
+    print(len(raw), fnmatch("m31.fits", "m[0-9]?.*"))   # True for the name
+```
+
+| In a pattern | Stands for |
+| --- | --- |
+| `*` | Any characters, or none; in `glob`, within one name of the path |
+| `?` | Any one character |
+| `[abc]`, `[a-z]` | One of these characters |
+| `[!abc]` | One character that is none of these |
+| `**` as a whole part, with `recursive=True` | The folder it is in, and everything below it |
+
+| Function | What it gives |
+| --- | --- |
+| `glob(pathname, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does |
+| `iglob(pathname, recursive=False, include_hidden=False)` | The same list |
+| `escape(pathname)` | The pattern that matches that very name, for a name with `*`, `?` or `[` in it |
+| `fnmatch(name, pat)` | Whether all of `name` matches `pat` |
+| `fnmatchcase(name, pat)` | The same |
+| `filter(names, pat)` | Copies of those of `names` that match, in their order |
+
+The paths come in the order the system gives, which differs from disk to disk, so write
+`sorted(glob(...))` where the order matters. A name that starts with `.` is hidden: a pattern finds
+it when it starts with `.` too, or with `include_hidden=True`. A folder that cannot be read counts
+as empty, as in Python.
+
+`glob` reads each folder that a pattern reaches once, and with `**` every folder below: a folder of
+100,000 files takes about 0.07 s in a `--release` build. A pattern whose only mark is `*` is the
+fastest. For the files of a [`Path`](files-and-processes.md#paths-and-directories), `Path.glob` gives a list of
+`Path`s.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `iglob` gives an iterator | It gives the list | The list of names is made either way |
+| `root_dir=`, `dir_fd=` | Not built | Join the folder to the pattern |
+| `fnmatch` ignores the case of letters on Windows | It tells `A` from `a` | One answer on every system |
+| `fnmatch.translate`, `fnmatch.filterfalse`, `glob.translate` | Not built | Write a [regular expression](regular-expressions.md), or a comprehension with `not fnmatch(...)` |
+
+## `heapq`
+
+A list kept so that its smallest item is always the first (roadmap 1.7.132): the waiting list of a
+simulation of events or of a search for the shortest way.
+
+```python
+from heapq import heappop, heappush
+
+
+def main():
+    events: list[tuple[f64, str]] = []
+    heappush(events, (4.5, "close the dome"))
+    heappush(events, (0.5, "take a flat"))
+    heappush(events, (2.0, "point at M 31"))
+    while len(events) > 0:
+        time, action = heappop(events)
+        print(time, action)
+```
+
+| Function | What it does |
+| --- | --- |
+| `heappush(heap, item)`, `heappop(heap)` | Adds an item; takes out the smallest one |
+| `heapify(xs)` | Puts a list in the order of a heap, where it lies |
+| `heappushpop(heap, item)`, `heapreplace(heap, item)` | Adds one and takes one out in one step, in that order or the other |
+| `nsmallest(n, xs)`, `nlargest(n, xs)`, with `key=` | The first `n` of the sorted list, or of the list sorted from the largest |
+
+- **What it holds.** Any type that `<` orders: numbers, texts, tuples of them, or a struct with
+  `__lt__`. A type without an order is a compile error at the call.
+- **Cost.** Adding an item and taking one out each take about `log2(n)` steps. An item is moved in
+  and out, never copied. A million numbers go in and come out in 0.15 s, where Python takes 1.3 s.
+- **An empty heap** stops the program, where Python raises `IndexError`: test `len(heap) > 0`.
+- `merge` is not provided: `sorted(xs + ys)` gives the same values as a list.
+
+## `bisect`
+
+Where a value belongs in a sorted list, found by halving (roadmap 1.7.132):
+
+```python
+from bisect import bisect, insort
+
+
+def main():
+    limits = [60, 70, 80, 90]
+    for score in [33, 77, 90]:
+        print("FDCBA"[bisect(limits, score)])       # F, C, A
+    magnitudes = [0.03, 1.25]
+    insort(magnitudes, 0.76)
+    print(magnitudes)                               # [0.03, 0.76, 1.25]
+```
+
+| Function | What it gives |
+| --- | --- |
+| `bisect_left(xs, x)` | The first place for `x`, before any item equal to it |
+| `bisect_right(xs, x)`, `bisect(xs, x)` | The last place for `x`, after any item equal to it |
+| `insort_left(xs, x)`, `insort_right(xs, x)`, `insort(xs, x)` | Nothing; puts `x` in that place |
+
+The first three take `lo` and `hi`, the part of the list to search, and all take `key=`, a function of
+an item: `x` is then a key for `bisect`, and an item for `insort`, as in Python. `insort` takes no `lo`
+and `hi`. The items are of any type that `<` orders, as for `heapq`.

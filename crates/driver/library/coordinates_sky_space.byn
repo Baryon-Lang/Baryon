@@ -35,14 +35,14 @@ def in_frame_alone(c: SkyCoord[f64]) -> SkyCoord[f64]:
     frame and not the `SkyCoord`, so a turn keeps x, y and z, as in AstroPy, and rounds once
     less."""
     out = c
-    out.attributes.given = 0
+    out._attributes.given = 0
     return out
 
 
 def in_frame_alone(c: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
     """`in_frame_alone` of many positions."""
     out = c.copy()
-    out.attributes.given = 0
+    out._attributes.given = 0
     return out
 
 
@@ -79,15 +79,15 @@ def skies_moved(
     """The positions `c` moved by their motions, each from its time in `start` to its time in
     `end`, or to the one time there. Raises `ValueError` as `moved_many` does."""
     position, across, up, velocity = moved_many(
-        c.position, c.pm_lon_coslat, c.pm_lat, c.radial_velocity_km_s, start, end, c.moved,
-        c.frame_code,
+        c._position, c._pm_lon_coslat, c._pm_lat, c._radial_velocity_km_s, start, end, c._moved,
+        c._frame_code,
     )
     out = SkyCoord(c, position)
-    out.pm_lon_coslat = across
-    out.pm_lat = up
-    out.radial_velocity_km_s = velocity
+    out._pm_lon_coslat = across
+    out._pm_lat = up
+    out._radial_velocity_km_s = velocity
     out.obstime = times_filled(end.at(0), len(c)) if len(end) == 1 else end.copy()
-    out.rows = None
+    out._rows = None
     return out
 
 

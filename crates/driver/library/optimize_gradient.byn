@@ -1,0 +1,258 @@
+"""`minimize` with BFGS, conjugate gradients and Newton-CG (roadmap 3.20.9): the calls of the
+program's functions that `optimize_descent.byn` asks for. An internal file: a program imports
+`minimize` from `optimize`.
+
+A function cannot be left out, wrapped or stored (decision 0026), so there is one search for each
+set of functions a program can give: the value alone, with its gradient, and with the Hessian or
+its products too. They differ in the few lines that call them.
+"""
+
+from optimize_descent import BFGS, CG, DONE, NEWTON, PRODUCT, Descent, descent
+
+
+class BfgsResult(Struct):
+    """What `minimize` gives with `method="BFGS"`, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point found."""
+    jac: Array[f64, 1]
+    """The gradient there."""
+    hess_inv: Array[f64, 2]
+    """The method's estimate of the inverse of the Hessian there. For a sum of squared residuals
+    over twice their variance it is the covariance of the parameters."""
+    message: str
+    """What `status` means, in SciPy's words."""
+    fun: f64
+    """The least value found."""
+    nit: int
+    """How many steps the search took."""
+    nfev: int
+    """How many times `fun` was called, those for a gradient by differences among them."""
+    njev: int
+    """How many gradients were found."""
+    status: int
+    """0 for success, 1 for too many iterations, 2 where rounding stopped it, 3 for NaN."""
+    success: bool
+    """Whether `status` is 0."""
+
+
+class GradientResult(Struct):
+    """What `minimize` gives with `method="CG"` or `"Newton-CG"`, with the fields of SciPy's
+    result."""
+
+    x: Array[f64, 1]
+    """The best point found."""
+    jac: Array[f64, 1]
+    """The gradient there; for Newton-CG at the point before it, as in SciPy."""
+    message: str
+    """What `status` means, in SciPy's words."""
+    fun: f64
+    """The least value found."""
+    nit: int
+    """How many steps the search took."""
+    nfev: int
+    """How many times `fun` was called, those for a gradient by differences among them."""
+    njev: int
+    """How many gradients were found."""
+    nhev: int
+    """How many Hessians, or products of one, were found."""
+    status: int
+    """0 for success, 1 for too many iterations, 2 where rounding stopped it, 3 for NaN or a
+    Hessian that is not positive definite."""
+    success: bool
+    """Whether `status` is 0."""
+
+
+class _Calls(Struct):
+    """What is known at the last point, so nothing is found there twice, and how often the functions
+    were called."""
+
+    point: Array[f64, 1]
+    """The last point."""
+    value: f64
+    """The function there."""
+    gradient: Array[f64, 1]
+    """The gradient there."""
+    valued: bool
+    """Whether `value` is known."""
+    sloped: bool
+    """Whether `gradient` is known."""
+    nfev: int
+    """Calls of the function."""
+    njev: int
+    """Gradients found."""
+    nhev: int
+    """Hessians or products found."""
+
+    def at(self: InOut[Self], point: Array[f64, 1]):
+        """Moves to `point`, forgetting what was known unless it is the same."""
+        for k in range(len(point)):
+            if point[k] != self.point[k]:
+                self.point = point.copy()
+                self.valued = False
+                self.sloped = False
+                return
+
+
+def _no_calls(x0: Array[f64, 1]) -> _Calls:
+    """No calls yet."""
+    return _Calls(x0.copy(), 0.0, x0.copy(), False, False, 0, 0, 0)
+
+
+def bfgs_result(search: Descent, calls: tuple[int, int, int]) -> BfgsResult:
+    """The result of a BFGS search."""
+    return BfgsResult(
+        search.x.copy(), search.gradient.copy(), search.inverse.copy(), search.message.copy(),
+        search.value, search.iterations, calls[0], calls[1], search.status, search.status == 0,
+    )
+
+
+def gradient_result(search: Descent, calls: tuple[int, int, int]) -> GradientResult:
+    """The result of a search by conjugate gradients or Newton-CG."""
+    return GradientResult(
+        search.x.copy(), search.gradient.copy(), search.message.copy(), search.value,
+        search.iterations, calls[0], calls[1], calls[2], search.status, search.status == 0,
+    )
+
+
+def by_values[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    args: tuple[*Ts],
+    eps: f64,
+    search: InOut[Descent],
+) -> tuple[int, int, int]:
+    """Runs the search with gradients by differences of `eps` in each variable, and gives how often
+    the value, the gradient and the Hessian were found."""
+    calls = _no_calls(search.x)
+    while search.ask != DONE:
+        calls.at(search.point)
+        if not calls.valued:
+            calls.value = fun(calls.point, *args)
+            calls.nfev += 1
+            calls.valued = True
+        if search.ask != 1 and not calls.sloped:
+            moved = calls.point.copy()
+            for k in range(len(moved)):
+                start = moved[k]
+                moved[k] = start + eps
+                if moved[k] == start:
+                    sign = 1.0 if start >= 0.0 else -1.0
+                    moved[k] = start + 1.4901161193847656e-08 * sign * max(1.0, abs(start))
+                width = moved[k] - start
+                calls.gradient[k] = (fun(moved, *args) - calls.value) / width
+                moved[k] = start
+            calls.nfev += len(moved)
+            calls.njev += 1
+            calls.sloped = True
+        search.given(calls.value, calls.gradient)
+    return calls.nfev, calls.njev, 0
+
+
+def by_gradients[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    eps: f64,
+    args: tuple[*Ts],
+    search: InOut[Descent],
+) -> tuple[int, int, int]:
+    """Runs the search with the gradient `jac`. Newton-CG takes the Hessian's products by
+    differences of `eps` along a direction."""
+    calls = _no_calls(search.x)
+    while search.ask != DONE:
+        if search.ask == PRODUCT:
+            ahead = jac(search.x + eps * search.inner, *args)
+            calls.njev += 1
+            search.product((ahead - search.gradient) / eps)
+            continue
+        calls.at(search.point)
+        if search.ask != 2 and not calls.valued:
+            calls.value = fun(calls.point, *args)
+            calls.nfev += 1
+            calls.valued = True
+        if search.ask != 1 and not calls.sloped:
+            calls.gradient = jac(calls.point, *args)
+            assert len(calls.gradient) == len(calls.point), _SHAPE
+            calls.njev += 1
+            calls.sloped = True
+        search.given(calls.value, calls.gradient)
+    return calls.nfev, calls.njev, calls.nhev
+
+
+def by_hessians[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    hess: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    args: tuple[*Ts],
+    search: InOut[Descent],
+) -> tuple[int, int, int]:
+    """Runs Newton-CG with the gradient `jac` and the Hessian `hess`."""
+    calls = _no_calls(search.x)
+    matrix = Array.zeros((0, 0))
+    while search.ask != DONE:
+        if search.ask == PRODUCT:
+            if search.inner_rounds == 0:
+                matrix = hess(search.x, *args)
+                calls.nhev += 1
+            search.product(matrix @ search.inner)
+            continue
+        calls.at(search.point)
+        if search.ask != 2 and not calls.valued:
+            calls.value = fun(calls.point, *args)
+            calls.nfev += 1
+            calls.valued = True
+        if search.ask != 1 and not calls.sloped:
+            calls.gradient = jac(calls.point, *args)
+            assert len(calls.gradient) == len(calls.point), _SHAPE
+            calls.njev += 1
+            calls.sloped = True
+        search.given(calls.value, calls.gradient)
+    return calls.nfev, calls.njev, calls.nhev
+
+
+def by_products[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    hessp: Callable[[Array[f64, 1], Array[f64, 1], *Ts], Array[f64, 1]],
+    args: tuple[*Ts],
+    search: InOut[Descent],
+) -> tuple[int, int, int]:
+    """Runs Newton-CG with the gradient `jac` and the Hessian's products `hessp`."""
+    calls = _no_calls(search.x)
+    while search.ask != DONE:
+        if search.ask == PRODUCT:
+            calls.nhev += 1
+            search.product(hessp(search.x, search.inner, *args))
+            continue
+        calls.at(search.point)
+        if search.ask != 2 and not calls.valued:
+            calls.value = fun(calls.point, *args)
+            calls.nfev += 1
+            calls.valued = True
+        if search.ask != 1 and not calls.sloped:
+            calls.gradient = jac(calls.point, *args)
+            assert len(calls.gradient) == len(calls.point), _SHAPE
+            calls.njev += 1
+            calls.sloped = True
+        search.given(calls.value, calls.gradient)
+    return calls.nfev, calls.njev, calls.nhev
+
+
+def bfgs(
+    x0: Array[f64, 1], tol: f64, c1: f64, c2: f64, maxiter: int | None, xrtol: f64
+) -> Descent:
+    """A BFGS search from `x0`."""
+    return descent(BFGS, x0, tol, (c1, c2), maxiter, xrtol)
+
+
+def conjugate(x0: Array[f64, 1], tol: f64, c1: f64, c2: f64, maxiter: int | None) -> Descent:
+    """A search by conjugate gradients from `x0`."""
+    return descent(CG, x0, tol, (c1, c2), maxiter)
+
+
+def newton(x0: Array[f64, 1], tol: f64, c1: f64, c2: f64, maxiter: int | None) -> Descent:
+    """A Newton-CG search from `x0`."""
+    return descent(NEWTON, x0, tol, (c1, c2), maxiter)
+
+
+_SHAPE: Final = "`jac` must return an array with a value for each variable of `x0`"
+"""The message for a gradient of another length."""

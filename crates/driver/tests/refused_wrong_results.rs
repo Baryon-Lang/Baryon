@@ -51,7 +51,7 @@ error: this value may be `None`
    |
 14 |     print(h.f(0.5))
    |           ^^^ has type `Scale | None`
-   = note: give it a name and check it first: `if value is not None:`
+   = note: read it where it is, with `match h.f:`, `case None:` and `case value:`
 
 error: `xs` has type `list[i64]`, which cannot be called
   --> main.byn:16:11

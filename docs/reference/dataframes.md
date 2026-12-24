@@ -65,7 +65,8 @@ a frame of numbers: that page lists what.
 Any of those columns may also hold `None`: a field `bid: f64 | None` is a column read as
 an `Array[f64 | None, 1]`, and a field `name: str | None` is text with gaps.
 [Missing values](missing-values.md#in-a-dataframe) says
-what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps.
+what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps. A NaN in a
+column of floats counts as missing to them, as in pandas.
 
 A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
 read as a `Quantity[Array[f64, 1], u.pc]`. [Tables with units](astrobaryon-table.md) says what each
@@ -154,13 +155,71 @@ for price in trades.price:
     print(price)
 ```
 
-**`var()` and `std()` of a column divide by the count.** A column is an array, so
-`trades.price.std()` is the [array method](array-methods.md#means-and-variances), whose `ddof` is 0
-when left out, as NumPy's is ([decision 0042](../decisions/0042-statistics.md)). pandas's
-`Series.std()` divides by one less than the count: write `trades.price.std(ddof=1)` for the
-number pandas prints. The `"var"` and `"std"` of [`agg`](dataframe-operations.md#grouping) and
-the `std` row of [`describe`](dataframe-operations.md#describing-columns) divide by one less
-than the count, as pandas does.
+**`std()` and `var()` of a column say which kind they are.** pandas divides the squares by one less
+than the count, `ddof=1`; NumPy and AstroPy's tables divide by the count, `ddof=0`. On a few values
+the two are far apart, so a call that names neither is a compile error
+([decision 0042](../decisions/0042-statistics.md), point 6):
+
+```python
+spread = trades.price.std(ddof=1)   # what pandas prints
+spread = trades.price.std(ddof=0)   # what NumPy and AstroPy print
+```
+
+```text
+error: `std` of a table's column needs `ddof=0` or `ddof=1`
+ --> main.byn:3:11
+  |
+3 |     print(df.price.std())
+  |           ^^^^^^^^^^^^^^ divided by n, or by n - 1?
+  = note: pandas divides by n - 1: `df.price.std(ddof=1)`; NumPy and AstroPy divide by n: `df.price.std(ddof=0)`
+```
+
+The same holds for some of a column's values or a copy of them, `df.price[mask].std()` and
+`df.price.dropna().std()`. An array computed from a column, `(df.high - df.low).std()`, or kept
+under a name of its own first is an array like any other: its `ddof` is 0 when left out, as
+[NumPy's is](array-methods.md#means-and-variances). What pandas computes for a whole frame or for
+groups, `df.std()`, `df.groupby("symbol").price.std()`, the `"std"` of
+[`agg`](dataframe-operations.md#grouping) and the `std` row of
+[`describe`](dataframe-operations.md#describing-columns), divides by one less than the count, as
+in pandas.
+
+**A reduction of a column of plain numbers does not skip NaN.** Such a column is an array, so
+`trades.price.mean()`, `sum()`, `min()`, `max()`, `var()` and `std()` give NaN when the column
+holds one, as NumPy's do, where a pandas `Series` skips it. To leave the NaNs out, reduce the
+frame or drop them first:
+
+```python
+from math import nan
+
+
+class Star(Struct):
+    name: str
+    color: f64
+
+
+def main():
+    stars: DataFrame[Star] = DataFrame({
+        "name": Array(["a", "b", "c"]),
+        "color": Array([0.5, nan, 0.75]),
+    })
+    print(stars.color.mean())                         # nan
+    print(stars.color.dropna().mean())                # 0.625
+    print(stars[["color"]].mean())                    # skips it, as pandas does
+```
+
+This prints:
+
+```text
+nan
+0.625
+   color
+0  0.625
+```
+
+A reduction of a frame, `describe` and the reductions of a
+[`groupby`](dataframe-operations.md#grouping) skip NaN, as pandas's do. The reductions of a
+column whose field is `f64 | None` skip its `None`s and its NaNs
+([missing values](missing-values.md#reductions-skip-none)).
 
 A name the frame does not have is a compile error that lists the names it has:
 
@@ -541,6 +600,9 @@ options:
   1,000,000 and the column would be over 12 characters wide. A `NaN` prints as `NaN`.
 - **Missing values.** A `None` in a column that may hold one prints as `<NA>`, and that
   column's floats each have their own decimals: [missing values](missing-values.md#printing).
+- **Text.** A tab or a line end inside a text or a column's name prints as `\t`, `\n` or `\r`, so
+  every row stays on one line. A text of more than 49 characters, counted after that, prints
+  its first 46 and `...`.
 - **Long frames.** A frame of more than 60 rows prints its first 5 and last 5 rows, with a row
   of dots between them.
 - **Wide frames.** Columns that do not fit in 80 characters are left out of the middle, with

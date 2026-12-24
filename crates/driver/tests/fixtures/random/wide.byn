@@ -1,0 +1,25 @@
+from random import Random
+
+HIGH: Final = 9223372036854775807
+
+
+def main():
+    low = -HIGH - 1
+    for seed in range(20):
+        rng = Random(seed)
+        print(
+            rng.randint(0, HIGH), rng.randint(low, HIGH), rng.randint(-1, HIGH),
+            rng.randint(low, 0), rng.randint(low, -1), rng.randint(-5, HIGH - 5)
+        )
+        print(
+            rng.randint(low, low), rng.randint(HIGH, HIGH), rng.randint(0, 2**62),
+            rng.randint(0, 2**32 - 1), rng.randint(0, 2**32), rng.randrange(HIGH)
+        )
+        print(
+            rng.randrange(0, HIGH, 5), rng.randrange(low, HIGH), rng.randrange(low, HIGH, 7),
+            rng.randrange(low, HIGH, HIGH), rng.randrange(low, low + 1, HIGH)
+        )
+        print(
+            rng.randrange(HIGH, low, -1), rng.randrange(HIGH, low, -3),
+            rng.randrange(HIGH, low, low), rng.randrange(-3, -20, -4), rng.randrange(1, 0, low)
+        )

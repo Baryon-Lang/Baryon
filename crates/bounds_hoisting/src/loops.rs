@@ -323,7 +323,7 @@ fn whole(place: &Place, local: Local) -> bool {
                 step,
                 Projection::Index(_)
                     | Projection::Slice(_)
-                    | Projection::Transpose
+                    | Projection::Transpose(_)
                     | Projection::Reshape(_)
             )
         })

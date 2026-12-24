@@ -1,0 +1,137 @@
+"""Numbers written with a thousands separator or a decimal comma, for `DataFrame.read_csv` with
+`thousands=` or `decimal=`, in Baryon (roadmap 1.14.42). A program cannot import this file.
+
+`csv_plain_numbers` writes one column's cells the way the readers of `<std>/frame_csv.byn` expect
+numbers, `1234.5` for `1.234,5`. The compiler calls it only for a column of numbers and only when
+the program gives one of the two keywords, so a file read without them runs none of this.
+"""
+
+from frame_csv import csv_refused
+from frame_csv_parts import csv_cell, csv_column, csv_rows
+
+
+def _is_digit(byte: u8) -> bool:
+    """Whether `byte` is one of the digits `0`, which is 48, to `9`, which is 57."""
+    return byte >= u8(48) and byte <= u8(57)
+
+
+def _is_number(data: Array[u8, 1], start: int, end: int, thousands: int, decimal: int) -> bool:
+    """Whether the cell from `start` to `end` holds only bytes a number is written with: digits,
+    spaces, signs, `e`, points and the two marks. Any other cell, such as `inf` or `n/a`, is left
+    as it is for the column's reader."""
+    for at in range(start, end):
+        byte = int(data[at])
+        if _is_digit(data[at]) or byte == thousands or byte == decimal:
+            continue
+        if byte not in [9, 32, 43, 45, 46, 69, 101]:
+            return False
+    return True
+
+
+def _written(
+    data: Array[u8, 1], at: int, bounds: tuple[int, int], marks: tuple[int, int], whole: bool
+) -> int:
+    """The byte to write for byte `at` of `data`, which is not a digit, in the number between
+    `bounds`: 46, a point, for the decimal mark, -1 for none where it is a thousands separator
+    between two digits, and -2 when no number has it there. `whole` says whether the decimal mark
+    and the exponent are still to come.
+
+    `marks` holds the thousands separator, -1 for none, and the decimal mark."""
+    start, end = bounds
+    thousands, decimal = marks
+    byte = int(data[at])
+    if byte == thousands:
+        inside = whole and at > start and at + 1 < end
+        if inside and _is_digit(data[at - 1]) and _is_digit(data[at + 1]):
+            return -1
+        # A space around a number is no separator.
+        return 32 if byte == 32 else -2
+    if byte == decimal:
+        return 46 if whole else -2
+    return byte if byte in [9, 32, 43, 45, 69, 101] else -2
+
+
+def _misplaced(data: Array[u8, 1], start: int, end: int, marks: tuple[int, int]) -> bool:
+    """Whether the cell from `start` to `end` is a number with a mark where none belongs."""
+    whole = True
+    for at in range(start, end):
+        if _is_digit(data[at]):
+            continue
+        byte = _written(data, at, (start, end), marks, whole)
+        if byte == -2:
+            return _is_number(data, start, end, marks[0], marks[1])
+        whole = whole and byte not in [46, 69, 101]
+    return False
+
+
+def csv_plain_numbers(
+    data: Array[u8, 1],
+    bounds: Array[i64, 2],
+    column: int,
+    columns: int,
+    thousands: str,
+    decimal: str,
+    name: str,
+    kind: str,
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2]], OSError | ValueError]:
+    """The cells of column `column` of the `columns` that `bounds` holds, with each number written
+    without the character `thousands` between its digits and with a point where it has the
+    character `decimal`. `thousands` is empty when the program did not write it. Gives the new
+    bytes and their bounds, as those of a file of one column, for the reader of the column's type.
+
+    A number that has a mark where none belongs is a `ValueError` that shows the cell as the file
+    has it, in the column `name` of the type named `kind`: `1.5` with `decimal=","`, or `1,,2`
+    with `thousands=","`. A cell that is no number is copied as it is.
+
+    Cost: one pass over the column's cells, and a copy of them. The parts `csv_parts` cut the file
+    into are written at the same time, each into its own row of an array."""
+    marks = (-1 if len(thousands) == 0 else int(thousands.encode()[0]), int(decimal.encode()[0]))
+    parts = bounds.shape[0]
+    cells = csv_column(bounds, columns, column).start
+    sizes: Array[i64, 1] = Array.fill((parts,), 0)
+    for part in prange(parts):
+        size = 0
+        for row in range(bounds[part, 1]):
+            size += bounds[part, cells + 2 * row + 1] - bounds[part, cells + 2 * row]
+        sizes[part] = size
+    room = sizes.max()
+    out: Array[u8, 2] = Array.fill((parts, room), u8(0))
+    places: Array[i64, 2] = Array.fill((parts, 2 + (bounds.shape[1] - 2) // columns), 0)
+    failed = 0
+    for part in prange(parts):
+        places[part, 0] = bounds[part, 0]
+        places[part, 1] = bounds[part, 1]
+        write = 0
+        for row in range(bounds[part, 1]):
+            start = bounds[part, cells + 2 * row]
+            end = bounds[part, cells + 2 * row + 1]
+            first = write
+            whole = True
+            plain = True
+            for at in range(start, end):
+                byte = int(data[at])
+                if byte < 48 or byte > 57:
+                    byte = _written(data, at, (start, end), marks, whole)
+                    if byte == -1:
+                        continue
+                    if byte == -2:
+                        plain = False
+                        break
+                    whole = whole and byte not in [46, 69, 101]
+                out[part, write] = u8(byte)
+                write += 1
+            if not plain:
+                failed += int(_misplaced(data, start, end, marks))
+                write = first
+                for at in range(start, end):
+                    out[part, write] = data[at]
+                    write += 1
+            places[part, 2 + 2 * row] = part * room + first
+            places[part, 3 + 2 * row] = part * room + write
+    if failed > 0:
+        shares = csv_column(bounds, columns, column)
+        for row in range(csv_rows(bounds)):
+            start, end = csv_cell(bounds, shares, row)
+            if _misplaced(data, start, end, marks):
+                raise ValueError(csv_refused(data, start, end, name, row, kind))
+    return (out.reshape(parts * room).copy(), places)

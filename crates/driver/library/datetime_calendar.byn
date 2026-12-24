@@ -1,0 +1,166 @@
+"""The calendar and the clock behind the `datetime` module: days counted from January 1 of year 1,
+as Python's `toordinal` counts them, and the fields of a date and a time as plain numbers.
+
+The compiler reads this file for `<std>/datetime.byn`; a program cannot import it.
+"""
+
+MIN_YEAR: Final[int] = 1
+MAX_YEAR: Final[int] = 9999
+MAX_ORDINAL: Final[int] = 3652059  # December 31, 9999
+EPOCH: Final[int] = 719163  # January 1, 1970
+DAY_SECONDS: Final[int] = 86400
+SECOND: Final[int] = 1000000  # microseconds
+
+
+class Fields(Struct, Copy):
+    """A date and a time of day as numbers, with how far its clock is from UTC."""
+
+    year: int
+    month: int
+    day: int
+    hour: int
+    minute: int
+    second: int
+    microsecond: int
+    offset: int  # microseconds ahead of UTC, 0 where `aware` is false
+    aware: bool  # whether the clock's distance from UTC is known
+
+
+def is_leap(year: int) -> bool:
+    """Whether `year` has a February 29."""
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+
+def days_in_month(year: int, month: int) -> int:
+    """How many days `month` of `year` has."""
+    if month == 2:
+        return 29 if is_leap(year) else 28
+    return 30 if month in (4, 6, 9, 11) else 31
+
+
+def days_before_month(year: int, month: int) -> int:
+    """How many days of `year` come before the first of `month`."""
+    # As if February had 30 days, then without the ones it lacks.
+    before = (367 * month - 362) // 12
+    if month <= 2:
+        return before
+    return before - 1 if is_leap(year) else before - 2
+
+
+def days_before_year(year: int) -> int:
+    """How many days come before January 1 of `year`, from January 1 of year 1."""
+    before = year - 1
+    return before * 365 + before // 4 - before // 100 + before // 400
+
+
+def split(number: f64) -> tuple[f64, f64]:
+    """The fraction and the whole part of `number`, both with its sign; it must fit an `int`."""
+    whole = f64(int(number))
+    return (number - whole, whole)
+
+
+def to_ordinal(year: int, month: int, day: int) -> int:
+    """The number of a day, 1 for January 1 of year 1."""
+    return days_before_year(year) + days_before_month(year, month) + day
+
+
+def from_ordinal(ordinal: int) -> tuple[int, int, int]:
+    """The year, month and day of the day numbered `ordinal`."""
+    # 400 years have 146,097 days, a century in them 36,524, four years 1,461.
+    centuries4, rest = divmod(ordinal - 1, 146097)
+    centuries, rest = divmod(rest, 36524)
+    years4, rest = divmod(rest, 1461)
+    years, rest = divmod(rest, 365)
+    year = centuries4 * 400 + centuries * 100 + years4 * 4 + years + 1
+    if years == 4 or centuries == 4:
+        return (year - 1, 12, 31)
+    month = (rest + 50) // 32
+    if days_before_month(year, month) > rest:
+        month -= 1
+    return (year, month, rest - days_before_month(year, month) + 1)
+
+
+def iso_week_one(year: int) -> int:
+    """The number of the Monday that starts the ISO year `year`: its week 1 is the one with the
+    year's first Thursday."""
+    first = to_ordinal(year, 1, 1)
+    weekday = (first + 6) % 7
+    monday = first - weekday
+    return monday + 7 if weekday > 3 else monday
+
+
+def iso_calendar(year: int, month: int, day: int) -> tuple[int, int, int]:
+    """The ISO year, week and weekday, 1 for Monday, of a date."""
+    today = to_ordinal(year, month, day)
+    iso_year = year
+    week, weekday = divmod(today - iso_week_one(year), 7)
+    if week < 0:
+        iso_year -= 1
+        week, weekday = divmod(today - iso_week_one(iso_year), 7)
+    elif week >= 52 and today >= iso_week_one(year + 1):
+        iso_year += 1
+        week = 0
+    return (iso_year, week + 1, weekday + 1)
+
+
+def from_iso_calendar(year: int, week: int, weekday: int) -> Raises[int, ValueError]:
+    """The number of the day an ISO year, week and weekday name. Raises `ValueError` with Python's
+    message for one that does not exist."""
+    if not MIN_YEAR <= year <= MAX_YEAR:
+        raise ValueError(f"year must be in 1..9999, not {year}")
+    long_year = week == 53 and iso_week_one(year + 1) - iso_week_one(year) == 53 * 7
+    if not (0 < week < 53 or long_year):
+        raise ValueError(f"Invalid week: {week}")
+    if not 0 < weekday < 8:
+        raise ValueError(f"Invalid weekday: {weekday} (range is [1, 7])")
+    ordinal = iso_week_one(year) + (week - 1) * 7 + weekday - 1
+    if not 1 <= ordinal <= MAX_ORDINAL:
+        raise ValueError(f"year must be in 1..9999, not {0 if ordinal < 1 else 10000}")
+    return ordinal
+
+
+def check_date(year: int, month: int, day: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with Python's message when there is no such day."""
+    if not MIN_YEAR <= year <= MAX_YEAR:
+        raise ValueError(f"year must be in 1..9999, not {year}")
+    if not 1 <= month <= 12:
+        raise ValueError(f"month must be in 1..12, not {month}")
+    last = days_in_month(year, month)
+    if not 1 <= day <= last:
+        raise ValueError(f"day {day} must be in range 1..{last} for month {month} in year {year}")
+
+
+def check_time(
+    hour: int, minute: int, second: int, microsecond: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` with Python's message when a clock never shows that time."""
+    if not 0 <= hour <= 23:
+        raise ValueError(f"hour must be in 0..23, not {hour}")
+    if not 0 <= minute <= 59:
+        raise ValueError(f"minute must be in 0..59, not {minute}")
+    if not 0 <= second <= 59:
+        raise ValueError(f"second must be in 0..59, not {second}")
+    if not 0 <= microsecond <= 999999:
+        raise ValueError(f"microsecond must be in 0..999999, not {microsecond}")
+
+
+def clock_seconds(fields: Fields) -> int:
+    """The seconds from the start of year 1 to what the clock of `fields` shows, without its
+    microseconds and whatever its distance from UTC."""
+    days = to_ordinal(fields.year, fields.month, fields.day)
+    return days * DAY_SECONDS + fields.hour * 3600 + fields.minute * 60 + fields.second
+
+
+def after(fields: Fields, microseconds: int, days: int = 0, seconds: int = 0) -> Fields:
+    """`fields` as the clock shows it that much later, or earlier for negative numbers. Panics with
+    Python's message outside the years 1 to 9999."""
+    carried, microsecond = divmod(fields.microsecond + microseconds, SECOND)
+    total = clock_seconds(fields) + seconds + carried
+    more, second = divmod(total, DAY_SECONDS)
+    ordinal = more + days
+    assert 1 <= ordinal <= MAX_ORDINAL, "OverflowError: date value out of range"
+    year, month, day = from_ordinal(ordinal)
+    return Fields(
+        year, month, day, second // 3600, second // 60 % 60, second % 60, microsecond,
+        fields.offset, fields.aware,
+    )

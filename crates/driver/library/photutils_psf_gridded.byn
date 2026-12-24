@@ -14,6 +14,7 @@ from astrobaryon_models_parameter import Parameter
 from photutils_psf_plots import plot_grid
 from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
 from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
+from photutils_shown import model_brief
 
 
 class GriddedPSFModel(Struct, PSFModel):
@@ -280,6 +281,14 @@ class GriddedPSFModel(Struct, PSFModel):
                     x_rate * y_share, x_share * y_rate,
                 ))
         return corners
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        rows, columns = self._factors
+        others = [
+            ("oversampling", f"[{rows}, {columns}]"), ("fill_value", f"{self.fill_value}"),
+        ]
+        return model_brief("GriddedPSFModel", self.param_names, self.parameters, others)
 
 
 class _Grid(Struct):

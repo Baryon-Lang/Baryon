@@ -1,0 +1,116 @@
+HDU 0 PRIMARY 1
+SIMPLE  =                    T / conforms to FITS standard
+BITPIX  =                    8 / array data type
+NAXIS   =                    0 / number of array dimensions
+EXTEND  =                    T
+HDU 1 COMPRESSED_IMAGE 1
+XTENSION= 'IMAGE   '           / Image extension
+BITPIX  =                   16 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    9
+NAXIS2  =                    6
+PCOUNT  =                    0 / number of parameters
+GCOUNT  =                    1 / number of groups
+OBJECT  = 'new 1   '
+OBSERVER= 'me      '
+HDU 2 SCI 1
+XTENSION= 'IMAGE   '           / Image extension
+BITPIX  =                  -32 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    8
+NAXIS2  =                    5
+PCOUNT  =                    0 / number of parameters
+GCOUNT  =                    1 / number of groups
+EXTNAME = 'SCI     '           / name of this binary table extension
+OBJECT  = 'new 2   '           / the target
+CRVAL1  =                  1.5
+LONGTEXT= 'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc '
+OBSERVER= 'me      '
+COMMENT one
+HISTORY two
+HDU 3 COMPRESSED_IMAGE 1
+XTENSION= 'IMAGE   '           / Image extension
+BITPIX  =                   16 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    9
+NAXIS2  =                    6
+PCOUNT  =                    0 / number of parameters
+GCOUNT  =                    1 / number of groups
+OBJECT  = 'new 3   '           / the target
+CRVAL1  =                  1.5
+LONGTEXT= 'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc '
+OBSERVER= 'me      '
+BSCALE  =                    1
+BZERO   =                32768
+COMMENT one
+HISTORY two
+HDU 4 COMPRESSED_IMAGE 1
+XTENSION= 'IMAGE   '           / Image extension
+BITPIX  =                   32 / array data type
+NAXIS   =                    3 / number of array dimensions
+NAXIS1  =                    4
+NAXIS2  =                    3
+NAXIS3  =                    2
+PCOUNT  =                    0 / number of parameters
+GCOUNT  =                    1 / number of groups
+OBJECT  = 'new 4   '
+OBSERVER= 'me      '
+HDU 5 COMPRESSED_IMAGE 1
+SIMPLE  =                    T
+BITPIX  =                  -32 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    8
+NAXIS2  =                    5
+OBJECT  = 'new 5   '
+OBSERVER= 'me      '
+HDU 6 COMPRESSED_IMAGE 1
+XTENSION= 'IMAGE   '
+BITPIX  =                   16 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    9
+NAXIS2  =                    6
+PCOUNT  =                    0
+GCOUNT  =                    1
+BLANK   =                   -7
+HDU 7 COMPRESSED_IMAGE 1
+XTENSION= 'IMAGE   '           / Image extension
+BITPIX  =                  -32 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    8
+NAXIS2  =                    5
+PCOUNT  =                    0 / number of parameters
+GCOUNT  =                    1 / number of groups
+OBJECT  = 'new 7   '           / the target
+CRVAL1  =                  1.5
+LONGTEXT= 'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc '
+OBSERVER= 'me      '
+EXTEND  =                    T
+BLOCKED =                    T
+CHECKSUM= 'abcdefghijklmnop'
+DATASUM = '123     '
+COMMENT one
+HISTORY two
+HDU 8 COMPRESSED_IMAGE 1
+XTENSION= 'IMAGE   '           / Image extension
+BITPIX  =                   16 / array data type
+NAXIS   =                    2 / number of array dimensions
+NAXIS1  =                    9
+NAXIS2  =                    6
+PCOUNT  =                    0 / number of parameters
+GCOUNT  =                    1 / number of groups
+OBJECT  = 'M31     '           / the target
+EXPTIME =                 30.5
+CRVAL1  =                  1.5
+LONGTEXT= 'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc &'
+CONTINUE  'abc abc abc abc abc abc abc abc '
+BLOCKED =                    T
+BLANK   =                   12
+COMMENT one
+HISTORY two

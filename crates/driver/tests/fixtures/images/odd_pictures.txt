@@ -1,0 +1,52 @@
+pictures without pixels stay without
+median of floats that are no shares: RGBA;F (6, 6) 36720
+0 a place or a width is at most 2147483647
+1 a place or a width is at most 2147483647
+2 a place or a width is at most 2147483647
+3 bad filter size
+4 bad filter size
+5 the center is too far away
+6 a place or a width is at most 2147483647
+7 a place or a width is at most 2147483647
+8 a place or a width is at most 2147483647
+9 images do not match
+10 a place or a width is at most 2147483647
+11 a place or a width is at most 2147483647
+12 a place or a width is at most 2147483647
+13 a place or a width is at most 2147483647
+14 a center is at most 1e9 pictures away
+15 a center is at most 1e9 pictures away
+16 a seed is at least 0, not -1
+17 a seed is at least 0, not -1
+18 a seed is at least 0, not -1
+19 a seed is at least 0, not -1
+20 a seed is at least 0, not -1
+21 a seed is at least 0, not -1
+22 a seed is at least 0, not -1
+23 a seed is at least 0, not -1
+24 a seed is at least 0, not -1
+25 a seed is at least 0, not -1
+26 a seed is at least 0, not -1
+27 a seed is at least 0, not -1
+28 a seed is at least 0, not -1
+sharp: RGB (5, 5) 765
+deep: RGB;16 (5, 5) 765
+sharp: RGB (5, 5) 600
+deep: RGB;16 (5, 5) 600
+sharp: RGB (5, 5) 765
+deep: RGB;16 (5, 5) 765
+sharp: RGB (5, 5) 765
+deep: RGB;16 (5, 5) 765
+sharp: RGB (5, 5) 600
+deep: RGB;16 (5, 5) 600
+sharp: RGB (5, 5) 765
+deep: RGB;16 (5, 5) 765
+sharp: RGB (5, 5) 15300
+deep: RGB;16 (5, 5) 18360
+sharp: RGB (5, 5) 600
+deep: RGB;16 (5, 5) 600
+sharp: RGB (5, 5) 15300
+deep: RGB;16 (5, 5) 18360
+L [  7 200]
+LA [200 100]
+LA [7 9]

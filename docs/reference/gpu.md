@@ -31,6 +31,7 @@ def main() -> Raises[None, DeviceError]:
     host[500_000] = 1.0
     old = gpu.to_device(host)
     new = old.copy()
+    change = 0.0
     for step in range(100):
         change = smooth(old, new)
         old, new = new, old

@@ -16,7 +16,7 @@ from astrobaryon.utils.exceptions import AstropyUserWarning
 from fits_card_class import VerifyError
 from fits_checksum import fits_sum
 from fits_header_edit import edit_find
-from fits_make import extend_set, laid_out, scaling_set, summed_header
+from fits_make import extend_set, scaling_set, summed_header
 from fits_open import HDU, HDUList
 from fits_opening import fitsopen
 from fits_plan import Plan, file_sum
@@ -72,7 +72,7 @@ def _told(
     """Adds to a plan the parts of an HDU whose header is written: the header, the data and what
     fills its last block. `whole` is the bytes of the data and of what fills it when both are to be
     copied together, from the file that is saved; `extended` says that extensions follow."""
-    records = laid_out(hdu.header._cards, hdu._place.layout)
+    records = hdu._stored()
     if hdu._place.zero != "":
         scaling_set(records, "1", hdu._place.zero)
     if extended:

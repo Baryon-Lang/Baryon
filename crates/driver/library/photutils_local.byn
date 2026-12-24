@@ -41,6 +41,7 @@ from photutils_rms import (
     BiweightScaleBackgroundRMS, MADStdBackgroundRMS, RMSEstimator, StdBackgroundRMS,
 )
 from photutils_shapes import CircularAnnulus
+from photutils_shown import brief_text
 
 
 class RingStats(Struct, Copy):
@@ -360,3 +361,15 @@ class LocalBackground(Struct):
                 case _:
                     pass
         return result
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        estimator = f"{self._background!r}"
+        if self._background is None:
+            estimator = f"{self._rms!r}"
+        words = [
+            ("inner_radius", f"{self.inner_radius}"),
+            ("outer_radius", f"{self.outer_radius}"),
+            ("bkg_estimator", estimator),
+        ]
+        return brief_text("LocalBackground", words)

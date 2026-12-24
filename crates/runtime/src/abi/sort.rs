@@ -15,7 +15,7 @@ use super::print_array::{
     ELEMENT_BOOL, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64,
     ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
 };
-use crate::length_word::byte_count;
+use crate::length_word::{byte_count, no_bytes};
 use crate::panic::{Failure, panic};
 use crate::radix;
 use std::cmp::Ordering;
@@ -199,7 +199,7 @@ impl Text {
     unsafe fn bytes(&self) -> &[u8] {
         let length = byte_count(self.length);
         if length == 0 {
-            return &[];
+            return no_bytes();
         }
         // SAFETY: the caller guarantees `length` readable bytes at `bytes`.
         unsafe { std::slice::from_raw_parts(self.bytes, length) }

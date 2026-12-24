@@ -12,11 +12,19 @@ from pathlib import Path
 
 from fits import Header
 from fits_card_class import VerifyError
-from fits_make import image_reset, laid_out, layout_of
+from fits_gzip import gzipped, unchangeable
+from fits_make import image_reset, layout_of
 from fits_open import HDU, HDUList
 from fits_opening import fitsopen
 from fits_plan import Plan
 from fits_tiles_header import plain, text, value
+
+
+def _opened(name: str) -> Raises[HDUList, OSError]:
+    """The HDUs of the file `name`, which is to be changed. Raises `OSError` for a gzipped one."""
+    if gzipped(name):
+        raise unchangeable(name)
+    return fitsopen(name)
 
 
 def hdu_appended(
@@ -29,7 +37,7 @@ def hdu_appended(
     if not Path(name).exists() or os.path.getsize(name) == 0:
         hdu.writeto(name, overwrite=True, checksum=checksum)
         return
-    fitsopen(name)
+    _opened(name)
     added = (hdu._turned(False) if hdu._place.primary else hdu)._bytes(name, checksum, False)
     plan = Plan()
     plan.copied(name, 0, os.path.getsize(name))
@@ -43,7 +51,7 @@ def hdu_updated(
     """`fits.update(name, data, header, ext)`, `hdu` being the extension of `data` and `header`:
     the HDU `ext` of the file, counted from the end below 0, is replaced. Raises AstroPy's
     `IndexError` when there is none."""
-    hdul = fitsopen(name)
+    hdul = _opened(name)
     place = ext if ext >= 0 else len(hdul) + ext
     if place < 0 or place >= len(hdul):
         raise IndexError(f"Extension {ext} is out of bound or not found.")
@@ -55,7 +63,7 @@ def hdu_updated_named(
 ) -> Raises[None, OSError | KeyError | VerifyError]:
     """`fits.update(name, data, header, ext, ver)`: the first HDU of the name and the version is
     replaced. Raises AstroPy's `KeyError` when there is none."""
-    hdul = fitsopen(name)
+    hdul = _opened(name)
     _replaced(name, hdul, hdul.index_of((ext.copy(), ver)), hdu)
 
 
@@ -99,7 +107,7 @@ def hdu_data_set(hdu: InOut[HDU], made: Owned[HDU]) -> Raises[None, ValueError]:
     if not hdu._place.primary and text(value(hdu._place.layout, "XTENSION")) != "IMAGE":
         what = "a compressed image" if hdu._compressed() else "a table"
         raise ValueError(f"the HDU is {what}, whose data cannot be set to an image")
-    records = laid_out(hdu.header._cards, hdu._place.layout)
+    records = hdu._stored()
     image_reset(records, made._place.layout, made._place.zero)
     hdu.header = Header(records)
     hdu._place = made._place.copy()
