@@ -51,9 +51,9 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 
 | Call | Photutils 3.1.1 near 1e-17 | Photutils-Baryon |
 | --- | --- | --- |
-| `PSFPhotometry` without `error=`, `fit_2dgaussian`, `fit_fwhm`, `centroid_1dg` and `centroid_2dg` | The starting values, reported as a success | The fit ([PSF photometry](photutils-psf-photometry.md)) |
+| Fits: `PSFPhotometry` without `error=`, `fit_2dgaussian`, `fit_fwhm`, `centroid_1dg` and `centroid_2dg` | The starting values, reported as a success | The fit ([PSF photometry](photutils-psf-photometry.md)) |
 | The errors of a place from `PSFPhotometry` | 0 | The errors |
-| `DAOStarFinder` | Places up to 1.4 pixels off, since the rounding of a sum over its kernel is as large as the image | The places. A sum over the kernel that is rounding alone counts as 0, which can change the last digits for an ordinary image too ([Finding stars](photutils-detection.md)) |
+| Places from `DAOStarFinder` | Up to 1.4 pixels off, since the rounding of a sum over its kernel is as large as the image | The places. A sum over the kernel that is rounding alone counts as 0, which can change the last digits for an ordinary image too ([Finding stars](photutils-detection.md)) |
 
 ## `photutils`
 
