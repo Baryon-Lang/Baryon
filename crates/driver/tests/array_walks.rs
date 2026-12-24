@@ -80,7 +80,7 @@ error: `Array[f64, 2]` has no method `cumsum` taking these arguments
    |
 11 |     print(g.cumsum())
    |           ^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `cumsum`, `cumprod` and `sort`
+   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `cumsum`, `cumprod` and `sort`, and of floats `isna`, `notna`, `dropna` and `fillna`
 
 error: axis 1 is out of range for `Array[f64, 1]`, which has 1 axis
   --> main.byn:12:25

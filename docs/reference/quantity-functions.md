@@ -86,6 +86,8 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `q.clip(low, high)` | The same unit; the bounds are quantities and convert |
 | `q.round(digits)`, `q.unique()` | The same unit |
 | `q.fill(value)` | Sets every element to a quantity, which converts |
+| `q.dropna()`, `q.fillna(value)` | The same unit, without the elements that are NaN or with a quantity, which converts, in their place |
+| `q.isna()`, `q.notna()` | `bool`s: which elements are NaN, and which are not |
 | `q.argsort()`, `q.nunique()` | Plain integers |
 
 ## SI, CGS and base units

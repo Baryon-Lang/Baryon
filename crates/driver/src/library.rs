@@ -278,6 +278,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_members",
     "frame_middles",
     "frame_missing",
+    "frame_numbers",
     "frame_order",
     "frame_outer",
     "frame_parquet",

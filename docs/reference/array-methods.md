@@ -30,6 +30,7 @@ set.
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
 | `a.sort()` | Puts a rank-1 `Array` in rising order; `a` must be changeable. See [Sorting](array-order.md#sorting) |
 | `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
+| `a.isna()`, `a.notna()`, `a.dropna()`, `a.fillna(value)` | For a rank-1 `Array` of floats, with a NaN taken as missing as in pandas: a mask of `bool`s, a new array without the NaNs, and one with `value` in their place. See [Taking the gaps out](missing-values.md#taking-the-gaps-out) |
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |

@@ -948,6 +948,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **NaN counts as a missing number, as in pandas.** `isna`, `notna`, `dropna` and `fillna` take a
+  `NaN` as they take a `None`, in a column of floats, a column that may hold `None`, a column with a
+  unit and, for `dropna` and `fillna`, a whole `DataFrame`. `count`, `sum`, `mean`, `min`, `max`,
+  `var` and `std` of a column that may hold `None` skip it. A program changes its result where such
+  a column holds a `NaN`: `df.dropna()` now drops that row. Arithmetic, comparisons, reading one
+  element and the totals of a plain array do not change. To drop only the `None`s, write
+  `df[Array([bid is not None for bid in df.bid])]`
+  ([`None` and `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

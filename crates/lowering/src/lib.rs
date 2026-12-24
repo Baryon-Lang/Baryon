@@ -370,6 +370,7 @@ mod frame_joins;
 mod frame_lists;
 mod frame_members;
 mod frame_missing;
+mod frame_numbers;
 mod frame_outer;
 mod frame_parquet;
 mod frame_reshape;
