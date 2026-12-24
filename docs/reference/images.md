@@ -54,6 +54,7 @@ cells and fractals of nothing but numbers.
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture, or a colour, into this one |
+| [`image.text(xy, text, fill, font, anchor="la", ...)`](image-text.md#writing-on-a-picture) | Writes text on the picture |
 | [`image.save(fp, format=None, compress_level=6, quality=75)`](#saving) | Writes a file of the kind the name or `format` says: `.png`, `.jpg`, `.tif`, `.bmp` and more |
 
 ## A first picture
@@ -627,7 +628,8 @@ RGB
 
 ## Drawing
 
-`line`, `rectangle` and `ellipse` draw on the picture itself, changing it:
+`line`, `rectangle` and `ellipse` draw on the picture itself, changing it, and
+[`text`](image-text.md#writing-on-a-picture) writes on it:
 
 - `image.line(points, fill="white", width=1)` joins the points, each a column and a row, with
   straight lines. Wide lines have square ends, and a sharp corner shows a gap.

@@ -87,9 +87,12 @@ pub(crate) fn module_note(module: &str) -> Option<&'static str> {
     let note = match module {
         "ImageDraw" => {
             "shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill=\"red\")`, \
-             and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves"
+             and so with `rectangle`, `ellipse` and `text`; `images.paths` has polygons and curves"
         }
-        "ImageFont" => "`images.fonts` has it: `from images.fonts import Font`",
+        "ImageFont" => {
+            "`images.fonts` has it: `from images.fonts import Font`, then \
+             `Font.truetype(\"DejaVuSans.ttf\", 24.0)` or `Font.default(24.0)`"
+        }
         "ImageColor" => "a colour is written as text wherever one is wanted, such as `\"#ff8800\"`",
         "ImageSequence" => "`for frame in Image.open_all(path):` goes over the pictures of a file",
         "ImageMath" => {
