@@ -131,7 +131,13 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
         lat = atan2d(
             sin_theta * sin_delta + cos_theta * cos_delta * cos_turn, hypot(rise, run),
         )
-    if rotation.alpha >= 0.0:
+    return (beside(rotation.alpha, lng), lat)
+
+
+def beside(alpha: f64, lng: f64) -> f64:
+    """The longitude `lng` on the side of 0 where the native pole's, `alpha`, is: 0 to 360 when
+    `alpha` is at least 0, else -360 to 0."""
+    if alpha >= 0.0:
         if lng < 0.0:
             lng += 360.0
     elif lng > 0.0:
@@ -140,7 +146,7 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
         lng -= 360.0
     elif lng < -360.0:
         lng += 360.0
-    return (lng, lat)
+    return lng
 
 
 def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
@@ -151,9 +157,9 @@ def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
     if abs(rotation.delta) == 90.0:
         if rotation.delta > 0.0:
             shift = _within_turn(rotation.phi - 180.0 - rotation.alpha)
-            return (_wrapped(_within_turn(lng + shift)), lat)
+            return (wrapped(lng + shift), lat)
         shift = _within_turn(rotation.phi + rotation.alpha)
-        return (_wrapped(_within_turn(shift - lng)), -lat)
+        return (wrapped(shift - lng), -lat)
     turn = lng - rotation.alpha
     sin_lat = sind(lat)
     cos_lat = cosd(lat)
@@ -162,9 +168,14 @@ def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
     cos_turn = cosd(turn)
     rise = -cos_lat * sind(turn)
     run = sin_lat * cos_delta - cos_lat * sin_delta * cos_turn
-    phi = _within_turn(rotation.phi + atan2d(rise, run))
+    phi = wrapped(rotation.phi + atan2d(rise, run))
     theta = atan2d(sin_lat * sin_delta + cos_lat * cos_delta * cos_turn, hypot(rise, run))
-    return (_wrapped(phi), theta)
+    return (phi, theta)
+
+
+def wrapped(angle: f64) -> f64:
+    """`angle` without its whole turns, from -180 to 180; NaN when it is not finite."""
+    return _wrapped(_within_turn(angle))
 
 
 def _within_turn(angle: f64) -> f64:
