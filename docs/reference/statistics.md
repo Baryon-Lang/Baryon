@@ -22,6 +22,9 @@ rounds in the same places, not just to the same precision, so a test can compare
 NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, where NumPy's
 order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
 
+The module also has the [probability distributions](probability-distributions.md) of `scipy.stats`,
+such as `norm` and `t`.
+
 ```python
 from stats import median, percentile
 

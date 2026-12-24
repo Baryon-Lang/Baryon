@@ -1,0 +1,85 @@
+"""Records what SciPy 1.18.1 prints for the programs in this folder.
+
+Each `<name>.byn` is also a Python program: SciPy's names, called as SciPy has them. This script
+runs it in Python, with `Array` as NumPy's array, `default_rng` as NumPy's,
+and Baryon's modules, such as `stats`, as SciPy's, and writes the output to `<name>.txt`, which
+`crates/driver/tests/build/scipy.rs` compares with Baryon's.
+
+    python record.py distributions
+
+What a program needs besides is under its name in `PREPARE`.
+"""
+
+import importlib
+import sys
+import types
+from pathlib import Path
+
+import numpy as np
+
+FOLDER = Path(__file__).parent
+
+
+class Array:
+    """Baryon's `Array`, as far as the programs use it."""
+
+    def __new__(cls, values):
+        return np.array(values)
+
+    def __class_getitem__(cls, item):
+        return np.ndarray
+
+    zeros = staticmethod(np.zeros)
+    ones = staticmethod(np.ones)
+    linspace = staticmethod(np.linspace)
+    arange = staticmethod(np.arange)
+
+
+def plain(value):
+    """`value` with NumPy's numbers as Python's, whose text Baryon's equals."""
+    if isinstance(value, tuple):
+        return tuple(plain(item) for item in value)
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def draw_by_inverse():
+    """Makes the distributions NumPy has a sampler of its own for draw as Baryon's do: `ppf` of the
+    generator's next numbers."""
+    from scipy import stats
+
+    def rvs(self, *shapes, size=None, random_state=None):
+        return self._ppf(random_state.random(size), *shapes)
+
+    for name in ("t", "chi2", "gamma", "beta", "f", "weibull_min", "binom"):
+        type(getattr(stats, name))._rvs = rvs
+
+
+PREPARE = {"distributions": draw_by_inverse}
+"""What to change in SciPy before a program runs, by the program's name."""
+
+
+def record(name):
+    """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
+    PREPARE.get(name, lambda: None)()
+    random = types.ModuleType("random")
+    random.default_rng = np.random.default_rng
+    sys.modules["random"] = random
+    for module in ("stats", "signal", "optimize", "integrate", "fft"):
+        sys.modules[module] = importlib.import_module(f"scipy.{module}")
+    lines = []
+    scope = {
+        "Array": Array,
+        "f64": float,
+        "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
+        "Raises": {(None, ValueError): None},
+        "str": lambda value: str(plain(value)),
+    }
+    with np.errstate(all="ignore"):
+        exec(compile((FOLDER / f"{name}.byn").read_text(), name, "exec"), scope)
+        scope["main"]()
+    (FOLDER / f"{name}.txt").write_text("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    for program in sys.argv[1:]:
+        record(program)

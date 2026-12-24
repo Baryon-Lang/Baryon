@@ -1016,6 +1016,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   of arrays, `Array((2, 3, 4))` and `Array([(1.5, 2), (3, 4)])` of tuples
   ([Along an axis](docs/reference/array-methods.md#running-totals-along-an-axis),
   [From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.32).
+- Probability distributions in `stats`, with `scipy.stats`' names and calls: `norm`, `uniform`,
+  `expon`, `t`, `chi2`, `f`, `gamma`, `beta`, `lognorm`, `weibull_min`, `binom` and `poisson`, as
+  `norm.cdf(1.96)`, `t.ppf(0.975, df=9)` or `norm(loc=178.0, scale=7.0).sf(190.0)`
+  ([reference](docs/reference/probability-distributions.md), roadmap 3.23.1).
 
 ### Changed
 
