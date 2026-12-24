@@ -34,18 +34,7 @@ def centroided(
     found = located(data, threshold, thresholds, footprint, mask, search)
     if found is None:
         return None
-    x = found.x.astype(f64)
-    y = found.y.astype(f64)
-    if found.any_bad:
-        centres = centroid_sources(
-            nan_free(data, found.bad), x, y, box_size=box_size, footprint=footprint,
-            mask=found.bad, centroid_func=centroid_func,
-        )
-        return _table(found, centres)
-    centres = centroid_sources(
-        data, x, y, box_size=box_size, footprint=footprint, centroid_func=centroid_func,
-    )
-    return _table(found, centres)
+    return _table(found, centres(data, found, box_size, footprint, centroid_func))
 
 
 def centroided_with_error(
@@ -61,19 +50,50 @@ def centroided_with_error(
     found = located(data, threshold, thresholds, footprint, mask, search)
     if found is None:
         return None
+    return _table(
+        found, centres_with_error(data, found, box_size, footprint, error, centroid_func),
+    )
+
+
+def centres(
+    data: Array[f64, 2], found: Located, box_size: int, footprint: Array[bool, 2] | None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The centroids about the peaks `found`, their x and their y."""
     x = found.x.astype(f64)
     y = found.y.astype(f64)
     if found.any_bad:
-        centres = centroid_sources(
+        return centroid_sources(
+            nan_free(data, found.bad), x, y, box_size=box_size, footprint=footprint,
+            mask=found.bad, centroid_func=centroid_func,
+        )
+    return centroid_sources(
+        data, x, y, box_size=box_size, footprint=footprint, centroid_func=centroid_func,
+    )
+
+
+def centres_with_error(
+    data: Array[f64, 2], found: Located, box_size: int, footprint: Array[bool, 2] | None,
+    error: Array[f64, 2] | None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
+    ],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`centres` with a `centroid_func` that takes the errors of the pixels, `error`."""
+    x = found.x.astype(f64)
+    y = found.y.astype(f64)
+    if found.any_bad:
+        return centroid_sources(
             nan_free(data, found.bad), x, y, box_size=box_size, footprint=footprint,
             error=error, mask=found.bad, centroid_func=centroid_func,
         )
-        return _table(found, centres)
-    centres = centroid_sources(
+    return centroid_sources(
         data, x, y, box_size=box_size, footprint=footprint, error=error,
         centroid_func=centroid_func,
     )
-    return _table(found, centres)
 
 
 def _table(
