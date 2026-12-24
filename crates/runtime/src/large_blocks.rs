@@ -27,20 +27,27 @@
 //! one, and a text the runtime built, or that `text += piece` grew with the system's `realloc`
 //! (roadmap 1.13.37), lies in a block of its own that `place` never saw.
 //!
+//! The blocks of arrays of 32 MiB or more with small pages are kept for the next array of their size
+//! (`large_blocks/kept.rs`), since those pages take longest to fill, unless it is one of zeros.
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
+
+#[cfg(target_os = "linux")]
+mod kept;
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{place, plain, start, whole};
+pub(crate) use elsewhere::{allocate, deallocate, plain, whole};
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{place, plain, start, whole};
+pub(crate) use linux::{allocate, deallocate, plain, whole};
 
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
 mod linux {
-    use super::{Layout, NonNull};
+    use super::{Layout, NonNull, kept};
+    use std::alloc::{GlobalAlloc, System};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
@@ -82,14 +89,79 @@ mod linux {
         Layout::from_size_align(size, align_of::<usize>()).ok()
     }
 
+    /// Whether an array of `size` bytes keeps small pages, since a large power of two divides it.
+    pub(super) const fn scattered(size: usize) -> bool {
+        size.is_multiple_of(SCATTERED)
+    }
+
+    /// Memory for an array of `layout`, whose block is `whole`, with every byte zero when `zeroed`:
+    /// a kept block of that size, or a new one. Null when the system has none.
+    ///
+    /// Zeros always take a new block, whose pages the system clears one by one as they are first
+    /// used. A kept block would have to be cleared whole, and a program often writes only a few
+    /// places of such an array: finding the sources of an image took 1.3 times as long. A kept
+    /// block of that size goes back to the system first, which hands its pages on while the cache
+    /// still holds them: with others, separating blended sources took 1.2 times as long.
+    pub(crate) fn allocate(whole: Layout, layout: Layout, zeroed: bool) -> *mut u8 {
+        if let Some(block) = kept::take(whole) {
+            if !zeroed {
+                return place(block, whole, layout);
+            }
+            // SAFETY: a kept block came from `System` with the layout `whole`, and `take` gave up
+            // the only pointer to it.
+            #[allow(unsafe_code, reason = "frees memory through the system allocator")]
+            unsafe {
+                System.dealloc(block, whole);
+            }
+        }
+        let mut block = system_block(whole, zeroed);
+        if block.is_null() && kept::release() {
+            block = system_block(whole, zeroed);
+        }
+        place(block, whole, layout)
+    }
+
+    /// A new block of the layout `whole` from the system, null when it has none.
+    fn system_block(whole: Layout, zeroed: bool) -> *mut u8 {
+        if zeroed {
+            // SAFETY: a whole block is larger than its array, so its size is not zero.
+            #[allow(unsafe_code, reason = "calls the system allocator")]
+            unsafe {
+                System.alloc_zeroed(whole)
+            }
+        } else {
+            // SAFETY: as above.
+            #[allow(unsafe_code, reason = "calls the system allocator")]
+            unsafe {
+                System.alloc(whole)
+            }
+        }
+    }
+
+    /// Frees the array of `layout` at `array`, whose block is `whole`, or keeps its block for the
+    /// next array of that size.
+    ///
+    /// # Safety
+    ///
+    /// `array` came from [`allocate`] with these layouts and has not been freed since.
+    #[allow(unsafe_code, reason = "frees memory through the system allocator")]
+    pub(crate) unsafe fn deallocate(array: NonNull<u8>, whole: Layout, layout: Layout) {
+        // SAFETY: the caller guarantees that `place` put the array in its block, which is still
+        // allocated.
+        let block = unsafe { start(array) };
+        // SAFETY: the block came from `System` with the layout `whole`, and the caller gives up
+        // the only array in it.
+        unsafe { kept::keep(block, whole, layout.size()) }
+    }
+
     /// Where the array of `layout` starts in the block at `block`, which the system gave for
     /// `whole`: a pointer aligned to a line, with room for the array after it. Null when `block`
     /// is.
-    pub(crate) fn place(block: *mut u8, whole: Layout, layout: Layout) -> *mut u8 {
+    fn place(block: *mut u8, whole: Layout, layout: Layout) -> *mut u8 {
         if block.is_null() {
             return block;
         }
-        if !layout.size().is_multiple_of(SCATTERED) {
+        if !scattered(layout.size()) {
             advise_large_pages(block, whole.size());
         }
         let start = PLACED.fetch_add(1, Ordering::Relaxed) % STARTS;
@@ -122,7 +194,7 @@ mod linux {
     ///
     /// `array` came from [`place`], and its block is still allocated.
     #[allow(unsafe_code, reason = "reads the block's address before the array")]
-    pub(crate) unsafe fn start(array: NonNull<u8>) -> *mut u8 {
+    unsafe fn start(array: NonNull<u8>) -> *mut u8 {
         let before = array.as_ptr().wrapping_sub(size_of::<*mut u8>());
         // SAFETY: `place` wrote the block's address there, in the eight bytes before the array.
         unsafe { before.cast::<*mut u8>().read_unaligned() }
@@ -164,8 +236,8 @@ mod elsewhere {
     }
 
     /// Never called, since `whole` gives no block.
-    pub(crate) fn place(block: *mut u8, _: Layout, _: Layout) -> *mut u8 {
-        block
+    pub(crate) fn allocate(_: Layout, _: Layout, _: bool) -> *mut u8 {
+        std::ptr::null_mut()
     }
 
     /// The block, whose pages the system chose.
@@ -179,9 +251,7 @@ mod elsewhere {
     ///
     /// None is needed; the signature is that of Linux.
     #[allow(unsafe_code, reason = "has the signature of the Linux function")]
-    pub(crate) unsafe fn start(array: NonNull<u8>) -> *mut u8 {
-        array.as_ptr()
-    }
+    pub(crate) unsafe fn deallocate(_: NonNull<u8>, _: Layout, _: Layout) {}
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -235,6 +305,50 @@ mod tests {
                     deallocate(array, layout);
                 }
             }
+        }
+    }
+
+    /// An array of zeros holds zeros although a freed block of its size holds other values,
+    /// whichever thread freed it, and two arrays alive at once never share a block.
+    #[test]
+    fn zeros_hold_no_values_of_a_freed_array() {
+        // A size of its own, so no other test takes the block.
+        let layout = array_layout(1, 33 << 20, 8).unwrap();
+        let fill = |zeroed: bool| {
+            let array = if zeroed {
+                allocate_zeroed(layout)
+            } else {
+                allocate(layout)
+            };
+            let array = array.unwrap();
+            if !zeroed {
+                // SAFETY: the allocation has the layout's size, and nothing else refers to it.
+                #[allow(unsafe_code, reason = "clears the array under test")]
+                unsafe {
+                    array.as_ptr().write_bytes(0, layout.size());
+                }
+            }
+            // SAFETY: as above, and every byte has been written.
+            #[allow(unsafe_code, reason = "views the array under test as a slice")]
+            let bytes = unsafe { std::slice::from_raw_parts_mut(array.as_ptr(), layout.size()) };
+            assert!(bytes.iter().all(|&byte| byte == 0));
+            bytes.fill(7);
+            array
+        };
+        for zeroed in [true, false, true, true] {
+            std::thread::scope(|threads| {
+                threads.spawn(|| {
+                    let (first, second) = (fill(zeroed), fill(true));
+                    assert_ne!(first, second);
+                    for array in [first, second] {
+                        // SAFETY: the array came from this layout and is freed once.
+                        #[allow(unsafe_code, reason = "frees the array under test")]
+                        unsafe {
+                            deallocate(array, layout);
+                        }
+                    }
+                });
+            });
         }
     }
 }

@@ -8,7 +8,7 @@
 //!
 //! The system allocator maps big requests straight from the operating system, whose pages are only
 //! backed by memory once written. On Linux the `large_blocks` module decides where in such a block
-//! an array starts and how large its pages are.
+//! an array starts, how large its pages are and whether the block is kept once the array is freed.
 
 use crate::large_blocks;
 use crate::panic::Failure;
@@ -68,9 +68,7 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
         return Ok(dangling(layout));
     }
     let pointer = match large_blocks::whole(layout) {
-        // SAFETY: a whole block is larger than its array, so its size is not zero.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        Some(whole) => large_blocks::place(unsafe { System.alloc(whole) }, whole, layout),
+        Some(whole) => large_blocks::allocate(whole, layout, false),
         // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
         None => large_blocks::plain(unsafe { System.alloc(layout) }, layout),
@@ -109,9 +107,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         return Ok(pointer);
     }
     let pointer = match large_blocks::whole(layout) {
-        // SAFETY: a whole block is larger than its array, so its size is not zero.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        Some(whole) => large_blocks::place(unsafe { System.alloc_zeroed(whole) }, whole, layout),
+        Some(whole) => large_blocks::allocate(whole, layout, true),
         // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
         None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
@@ -132,16 +128,15 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
     if layout.size() == 0 {
         return;
     }
-    let (start, whole) = match large_blocks::whole(layout) {
+    if let Some(whole) = large_blocks::whole(layout) {
         // SAFETY: the caller guarantees `pointer` came from `allocate` with this layout, for which
-        // `whole` gives the same answer again, so `place` put the array in its block, which is
-        // still allocated.
-        Some(whole) => (unsafe { large_blocks::start(pointer) }, whole),
-        None => (pointer.as_ptr(), layout),
-    };
-    // SAFETY: `allocate` got the block at `start` from `System` with the layout `whole`, and the
-    // caller guarantees that it has not been freed.
-    unsafe { System.dealloc(start, whole) }
+        // `whole` gives the same answer again.
+        unsafe { large_blocks::deallocate(pointer, whole, layout) }
+        return;
+    }
+    // SAFETY: `allocate` got `pointer` from `System` with this layout, and the caller guarantees
+    // that it has not been freed.
+    unsafe { System.dealloc(pointer.as_ptr(), layout) }
 }
 
 /// Makes the block of a text at `pointer`, whose first `used` bytes are kept, `size` bytes long,
