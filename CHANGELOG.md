@@ -1672,6 +1672,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   change `ccd.meta`. Also `ccd.size`, `ccd.ndim`, `CCDData.read(name, hdu="SCI")`,
   `key_uncertainty_type=` in `read` and `write`, and None for a mask or an uncertainty to leave out
   ([reference](docs/reference/astrobaryon-nddata.md#the-header-and-the-hdus), roadmap 4.2.19.30).
+- **Python's random numbers.** `rng = random.Random(42)` draws what Python's draws for that seed:
+  `randint`, `choice`, `shuffle`, `sample`, `gauss` and the rest
+  ([Random](docs/reference/random-numbers.md#random), roadmap 1.7.124).
 
 ### Fixed
 

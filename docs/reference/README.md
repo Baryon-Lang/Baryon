@@ -81,7 +81,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var` and `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `a.tobytes()`, how `print` writes an array, the math functions, exact sums, `Array.interp` and random numbers |
 | [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`, with NumPy's results |
-| [Random numbers](random-numbers.md) | `default_rng(seed)` with NumPy's numbers for a seed: uniform, normal, exponential and Poisson numbers, whole numbers, orders and picks; and `Philox`, one stream for each chunk of a parallel loop |
+| [Random numbers](random-numbers.md) | `default_rng(seed)` with NumPy's numbers for a seed: uniform, normal, exponential and Poisson numbers, whole numbers, orders and picks; `Random(seed)` with Python's own; and `Philox`, one stream for each chunk of a parallel loop |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `Array.logspace`, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
