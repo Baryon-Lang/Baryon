@@ -61,12 +61,12 @@ corners, hold no other point. They are as far from thin as triangles between the
 | `find_simplex(xi)` | The triangle that holds each row of `xi`, -1 outside them all |
 | `vertex_neighbor_vertices()` | The points that share a side with point `k`: `indices[indptr[k] : indptr[k + 1]]` of the pair `(indptr, indices)` |
 
-To draw the triangles, go round each with `byplot`:
+To draw the triangles, go round each with [`byplot`](plotting.md), where `ax = plt.axes()`:
 
-```python
+```py
 for t in range(len(mesh.simplices)):
     corners = [mesh.simplices[t, k] for k in [0, 1, 2, 0]]
-    plt.plot(
+    ax.plot(
         Array([points[i, 0] for i in corners]), Array([points[i, 1] for i in corners]), color="C0"
     )
 ```
