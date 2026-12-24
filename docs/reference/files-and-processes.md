@@ -365,7 +365,8 @@ path does, `open` included:
 | `os.mkdir(path)` | makes one directory |
 | `os.makedirs(path)`, `os.makedirs(path, exist_ok=True)` | makes the directory and every missing one above it |
 | `os.remove(path)` | removes a file |
-| `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
+| `os.rmdir(path)` | removes an empty directory; [`shutil.rmtree`](python-modules.md#shutil) one with files in it |
+| `os.rename(source, destination)` | moves `source`, replacing a file at `destination`, on the same disk; [`shutil.move`](python-modules.md#shutil) goes to any |
 | `os.getcwd()` | the directory the program runs in, a `str` |
 
 ### `os.path`

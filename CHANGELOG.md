@@ -1592,6 +1592,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Whole numbers in `math`**: `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod`, exact
   or a panic past 64 bits ([Whole numbers](docs/reference/array-functions.md#whole-numbers), roadmap
   1.7.122).
+- **`shutil`**: `copy`, `copy2`, `copyfile`, `copytree`, `move` and `rmtree`, and `os.rmdir`
+  ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.7.117).
 
 ### Fixed
 
