@@ -75,7 +75,7 @@ def show_fourier(x: Array[f64, 1]):
         show(irfft(rfft(x), norm=norm))
 
 
-def main():
+def main() -> Raises[None, ValueError]:
     rng = default_rng(8)
     for n in [1, 2, 3, 8, 13, 30]:
         x = rng.standard_normal(n)

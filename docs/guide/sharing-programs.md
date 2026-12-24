@@ -7,6 +7,27 @@ compiled into it.
 
 This page says what Baryon knows about its own parts. It is not legal advice.
 
+Say this is your program:
+
+File `falling/main.byn`:
+
+```python
+from math import sqrt
+
+
+def main():
+    height = 20.0
+    print(f"It lands after {sqrt(2.0 * height / 9.81):.2f} s.")
+```
+
+This command writes the file you can share, `lands`. It runs on any computer with the same kind of
+processor and operating system, without Baryon:
+
+```text
+$ baryon build --release falling lands
+built lands from 1 file(s)
+```
+
 ## The short answer
 
 Put these four files beside your program, in a folder such as `licenses`. The first three are in the
