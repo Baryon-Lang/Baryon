@@ -995,6 +995,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Photutils-Baryon measures polygons of more than six corners up to 4 times as fast, with the same
   results: 100,000 of 16 corners take 0.18 s on four cores, where they took 0.66 and Photutils
   takes 0.51 (roadmap 4.7.60).
+- A guide page goes through [pandas's ten getting started tutorials](docs/guide/pandas-tutorials.md)
+  line by line. An array with missing values given to a function of plain arrays, such as a plot, is
+  an error that says how to fill it, `column.fillna(nan)`, or leave them out (roadmap 3.13.39).
 
 ### Changed
 
