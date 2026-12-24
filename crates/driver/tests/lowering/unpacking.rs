@@ -75,8 +75,8 @@ fn(_1: Fixed[f64, (2,)]) -> f64 {
     );
 }
 
-/// `a.copy()` is a whole-array expression with one leaf, and `a.sum()` of floats calls the
-/// pairwise `sum` built-in on it.
+/// `a.copy()` of an array of two dimensions calls the built-in copy, which moves memory that lies
+/// together at once, and `a.sum()` of floats calls the pairwise `sum` built-in on it.
 #[test]
 fn copy_and_sum_of_an_array() {
     let program = "\
@@ -91,17 +91,22 @@ fn(_1: Array[f64, 2]) -> f64 {
     let _1: Array[f64, 2]; // parameter a
     let _2: Array[f64, 2]; // b
     let _3: Array[f64, 2];
-    let _4: f64;
+    let _4: Array[f64, 2];
+    let _5: f64;
 
     bb0: {
-        _3 = elementwise copy _1;
-        drop(_2);
-        _2 = move _3;
-        _4 = call sum(_2) -> [return: bb1];
+        _4 = call copy through a type parameter(_1) -> [return: bb1];
     }
 
     bb1: {
-        _0 = copy _4;
+        _3 = move _4;
+        drop(_2);
+        _2 = move _3;
+        _5 = call sum(_2) -> [return: bb2];
+    }
+
+    bb2: {
+        _0 = copy _5;
         drop(_2);
         return;
     }
