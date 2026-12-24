@@ -1707,6 +1707,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `repr(x)` is the text `f"{x!r}"` writes, and
   [`len` of a tuple](docs/reference/built-in-functions.md#len-of-a-tuple) is the number of items its
   type gives (roadmap 1.7.121.4).
+- `float("nan")`, `float("inf")` and `int("42")`,
+  [a literal that writes a number](docs/reference/types.md#indexing-slicing-and-methods), need no `try`
+  and can be `Final` constants (roadmap 1.7.121.6).
 
 ### Fixed
 
