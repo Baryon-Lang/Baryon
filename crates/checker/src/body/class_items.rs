@@ -62,6 +62,7 @@ impl<'db> Body<'db> {
         let Some(method) = self.operator_method(base, "__getitem__", (index, found)) else {
             return Some(self.no_item_method(index, "__getitem__", base, found));
         };
+        let method = self.default_item((value, base), method);
         let operands = [(value, base), (index, found)];
         Some(self.reading_call(node, "__getitem__", method, &operands))
     }

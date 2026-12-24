@@ -347,6 +347,7 @@ def _angular(m: f64, n: f64, gamma2: f64, cv: f64, x: f64) -> tuple[f64, f64]:
     return (value, slope)
 
 
+@elementwise
 def pro_cv(m: f64, n: f64, c: f64) -> f64:
     """The characteristic value λ_mn(c) of the prolate spheroidal wave functions, as
     `scipy.special.pro_cv`: the λ for which the angular equation has a solution finite at
@@ -364,6 +365,7 @@ def pro_cv(m: f64, n: f64, c: f64) -> f64:
     return _cv(m, n, c * c)
 
 
+@elementwise
 def obl_cv(m: f64, n: f64, c: f64) -> f64:
     """The characteristic value λ_mn(c) of the oblate spheroidal wave functions, as
     `scipy.special.obl_cv`, with the same m, n and c as `pro_cv`.

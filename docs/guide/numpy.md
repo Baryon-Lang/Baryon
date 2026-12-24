@@ -184,19 +184,21 @@ names, imported from `math` rather than called as `np.sin`
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
 | `a[i, j]`, `a[-1]` | the same | A negative index works only as a literal. A negative index computed at run time panics |
+| `m[0]`, `m[1:3]`, `m[i][j]` on a matrix, `c[0]` on a stack of images | the same | The first two and `c[0]` are views, as in NumPy; `m[i][j]` is as fast as `m[i, j]` |
 | `a[i]` past the end | panics with the index and the length | NumPy raises `IndexError`; both stop |
 | `a[1:5]` past the end | panics | NumPy shortens the slice silently |
 | `np.array(rows)`, `rows` a list of lists | `Array(rows)` | A ragged `rows` panics where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives `(0,)` |
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
-| `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
+| `x[:, None] - x[None, :]` | the same | `x[None]` works too |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `np.vstack((a, b))`, `np.hstack((a, b))`, `np.column_stack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))`, `Array.column_stack((a, b))` | |
 | `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, tuples read as lists |
 | `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
-| `a.ndim`, `len(a.shape)` | `a.ndim` | |
-| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`, except that a new array, `Array.arange(15).reshape(3, 5)`, needs none; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `a.ndim`, `len(a.shape)` | the same | |
+| `np.moveaxis(c, 2, 0)`, `np.swapaxes(c, 0, 1)` | `c.transpose(2, 0, 1)`, `c.transpose(1, 0, 2)` | The whole order, written as constants |
+| `a.T`, `a.transpose()`, `c.transpose(1, 2, 0)`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`, except that a new array, `Array.arange(15).reshape(3, 5)`, needs none; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -222,7 +224,7 @@ error: a slice of an array cannot be kept
   |
 3 |     morning = readings[:2]
   |               ^^^^^^^^^^^^ a view of the array's memory
-  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `readings[:2].copy()`
+  = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `morning = readings[:2].copy()`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -248,9 +250,11 @@ checked 1 file(s): 1 error(s)
 | `np.unique(a, return_counts=True)` | `Array.unique(a, return_counts=True)`; `a.unique()` is pandas's, in the order of first appearance |
 | `np.flip(a)`, `np.searchsorted(a, v)` | `Array.flip(a)`, `Array.searchsorted(a, v)` |
 | `np.median(a)`, `np.median(m, axis=0)`, `np.percentile` | `median`, `median(m, axis=0)`, `percentile` from `stats` |
-| `m.cumsum(axis=1)`, `m.cumprod(axis=0)` | the same |
+| `m.cumsum(axis=1)`, `m.cumprod(axis=0)`, `c.cumsum(axis=2)` | the same |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
+| `np.eye(n)`, `np.diag(v)`, `np.zeros_like(a)`, `np.outer(a, b)`, `np.roll(a, 1)`, `np.gradient(f, x)` | `Array.eye(n)`, `Array.diag(v)` and so on: [NumPy's functions of arrays](../reference/numpy-functions.md) |
+| `np.allclose(a, b)`, `np.sign(a)`, `np.angle(z)`, `np.roots(p)`, `np.bincount(k)` | `Array.allclose(a, b)`, `Array.sign(a)` and so on; `Array.roots` always gives complex numbers |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
 | `rng = np.random.default_rng(42)`, `rng.normal(0, 1, (3, 4))`, `rng.integers(6, size=5)`, `rng.poisson(image)` | `rng = default_rng(42)` from `random`, then the same calls, which draw the same numbers |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |

@@ -1,0 +1,341 @@
+"""The `axes_fields` library file: the `Axes` methods that draw values over a plane, images,
+contours, meshes of cells and arrows, as matplotlib's `axes/_axes.py` has them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_fields.byn` is never hidden by it.
+
+`byplot`'s `Axes` embeds an `AxesFields`, which embeds the `AxesMarks` of lines, titles, ranges and
+ticks.
+"""
+
+from artist import Artist, Colorbar, Image, Kind, check_alpha
+from axes_extras import Extra
+from axes_marks import AxesMarks, axes_marks
+from cm import get_cmap, listed
+from colorbar import band_colorbar, make_colorbar
+from colors import to_hex
+from contour import band_image, contour_levels, contour_set, counted, plane
+from image import equal_aspect, first_color, make_image, make_point_values
+from mesh import line_of, mesh_image
+from quiver import Arrows, check_arrows, points_along
+from stats import histogram2d
+from transforms import nonsingular
+
+
+class AxesFields(Struct):
+    """What an axes holds beside its legend and second axes: an `AxesMarks`, the images and their
+    colorbars. Make an empty one with `axes_fields()`."""
+
+    base: Embed[AxesMarks]  # the lines, steps, bands, titles, ranges, scales and ticks
+    images: list[Image]  # every image, in the order drawn
+    _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
+    _extras: list[Extra]  # what only some programs draw, such as arrows, in the order drawn
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), colors: str = "", cmap: str = "viridis",
+        linewidths: f64 = 1.5,
+    ) -> None:
+        """Draws the contour lines of `Z[i, j]`, given at `(x[j], y[i])`, as matplotlib's
+        `contour(x, y, Z)`: one line wherever `Z` crosses each of `levels`, or, when `levels` is
+        empty, at about seven levels matplotlib would choose. Lines are `linewidths` points wide
+        and colored by `cmap` from the first level to the last, or all in `colors`, and then a
+        line at a negative level is dashed. The range shown fits the grid exactly.
+
+        Panics when `x` or `y` does not match `Z`'s columns or rows, or the levels do not rise,
+        where matplotlib raises `TypeError` or `ValueError`.
+        """
+        across, up = plane(x, y, Z)
+        self.contour(across, up, Z, levels, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), colors: str = "", cmap: str = "viridis",
+        linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` of `Z[i, j]` at `(x[i, j], y[i, j])`, as `Array.meshgrid` makes them or on any
+        other grid of four-sided cells, such as one in polar coordinates."""
+        hue = "" if colors == "" else to_hex(colors)
+        chosen = levels.copy() if len(levels) > 0 else Array(contour_levels(Z))
+        contour_set(x, y, Z, chosen, False, hue, cmap, linewidths, 1.0, self.artists)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` at no more than about `levels` levels, which matplotlib would choose."""
+        chosen = Array(contour_levels(Z, levels))
+        self.contour(x, y, Z, chosen, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` on a grid at no more than about `levels` levels."""
+        chosen = Array(contour_levels(Z, levels))
+        self.contour(x, y, Z, chosen, colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` of `Z[i, j]` at x = `j` and y = `i`, as matplotlib's `contour(Z)`."""
+        x, y = counted(Z)
+        self.contour(x, y, Z, levels, colors, cmap, linewidths)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """Fills the bands between neighbouring `levels` of `Z`, as matplotlib's
+        `contourf(x, y, Z)`: each band in `cmap`'s color at its middle value, at opacity `alpha`,
+        with no edge; a band holds its top level, and the lowest its bottom level too. A
+        `colorbar` then shows the bands. Picks the levels and panics as `contour` does, and also
+        with fewer than 2 levels or an `alpha` outside 0 to 1."""
+        across, up = plane(x, y, Z)
+        self.contourf(across, up, Z, levels, cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` of `Z[i, j]` at `(x[i, j], y[i, j])`, on a grid as `contour` takes one."""
+        check_alpha(alpha)
+        chosen = levels.copy() if len(levels) > 0 else Array(contour_levels(Z))
+        contour_set(x, y, Z, chosen, True, "", cmap, 0.0, alpha, self.artists)
+        self.images.append(band_image(chosen, cmap, alpha))
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` with no more than about `levels` bands, which matplotlib would choose."""
+        self.contourf(x, y, Z, Array(contour_levels(Z, levels)), cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` on a grid with no more than about `levels` bands."""
+        self.contourf(x, y, Z, Array(contour_levels(Z, levels)), cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
+        cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` of `Z[i, j]` at x = `j` and y = `i`, as matplotlib's `contourf(Z)`."""
+        x, y = counted(Z)
+        self.contourf(x, y, Z, levels, cmap, alpha)
+
+    def pcolormesh(
+        self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], C: Array[f64, 2],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0,
+    ) -> None:
+        """Draws a cell for each element of `C`, colored as `imshow` colors it, as matplotlib's
+        `pcolormesh`: column `j` from `X[j]` to `X[j + 1]` and row `i` from `Y[i]` to `Y[i + 1]`.
+        With as many `X` as columns and as many `Y` as rows they are the cells' middles, as
+        matplotlib's `shading="auto"` takes them. The cells may be of any sizes, row 0 is at the
+        bottom, a NaN cell is left clear, and the range shown fits the cells exactly.
+
+        Panics when `X` and `Y` are neither the edges nor the middles, or do not run one way."""
+        self.images.append(mesh_image(X, Y, C, cmap, vmin, vmax, alpha))
+
+    def pcolormesh(
+        self: InOut[Self], X: Array[f64, 2], Y: Array[f64, 2], C: Array[f64, 2],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0,
+    ) -> None:
+        """`pcolormesh` with `X` and `Y` as `Array.meshgrid` makes them. Panics on a grid whose
+        cells are not rectangles, which matplotlib draws and Baryon does not yet."""
+        across = line_of(X, True, "X")
+        up = line_of(Y, False, "Y")
+        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha)
+
+    def pcolormesh(
+        self: InOut[Self], C: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """`pcolormesh` with cells one unit wide and tall, from 0, as matplotlib's
+        `pcolormesh(C)`."""
+        across = Array([f64(j) for j in range(C.shape[1] + 1)])
+        up = Array([f64(i) for i in range(C.shape[0] + 1)])
+        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha)
+
+    def quiver(
+        self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], U: Array[f64, 1],
+        V: Array[f64, 1], C: Array[f64, 1] | None = None, *, angles: str = "uv",
+        scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
+        pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws an arrow from each point `(X[i], Y[i])` along `(U[i], V[i])`, as matplotlib's
+        `quiver`, black unless `color` says otherwise, or colored by the values `C` through
+        `cmap`, which `colorbar` then shows. An arrow with a NaN or infinite part is left out.
+
+        An arrow points along `(U, V)` on the page, so `U == V` is 45 degrees whatever the axes
+        show; `angles="xy"` points it from `(x, y)` to `(x + u, y + v)`. Lengths follow the
+        longest: `scale` is how much of `U` and `V` one unit of length holds, a larger one makes
+        shorter arrows, and that unit is the axes' width, or `scale_units`: `"height"`,
+        `"inches"`, `"dots"`, `"x"`, `"y"` or `"xy"`. To draw vectors in the units of the axes,
+        give `angles="xy", scale_units="xy", scale=1.0`. `width` is the shaft's, in widths of the
+        axes. `pivot` is the part of the arrow at its point, `"tail"`, `"middle"` or `"tip"`. The
+        range shown holds the points, not the arrows' tips, as matplotlib's does.
+
+        Panics when the lengths differ, or on a text that is not one of those, where matplotlib
+        raises `ValueError`."""
+        mapped = -1
+        if C is not None:
+            mapped = len(self.images)
+            places = X.copy()
+            self.images.append(make_point_values(places, Y, C, cmap, None, None, alpha))
+        arrows = Arrows(
+            X.copy(), Y.copy(), U.copy(), V.copy(), 0.0 if scale is None else scale,
+            scale_units.copy(), points_along(angles), 0.0 if width is None else width,
+            pivot.copy(), to_hex(color), alpha, mapped,
+        )
+        check_arrows(arrows)
+        self.artists.append(
+            Artist(
+                Kind.UNSEEN, X.copy(), Y.copy(), Array.zeros(0), "", 0.0, [], "", 0.0, "", alpha
+            )
+        )
+        self._extras.append(arrows)
+
+    def quiver(
+        self: InOut[Self], X: Array[f64, 2], Y: Array[f64, 2], U: Array[f64, 2],
+        V: Array[f64, 2], C: Array[f64, 2] | None = None, *, angles: str = "uv",
+        scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
+        pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`quiver` over a grid, as `Array.meshgrid` makes `X` and `Y`."""
+        values: Array[f64, 1] | None = None if C is None else C.flatten()
+        self.quiver(
+            X.flatten(), Y.flatten(), U.flatten(), V.flatten(), values, angles=angles, scale=scale,
+            scale_units=scale_units, width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha,
+        )
+
+    def quiver(
+        self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], U: Array[f64, 2],
+        V: Array[f64, 2], C: Array[f64, 2] | None = None, *, angles: str = "uv",
+        scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
+        pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`quiver` over a grid whose columns are at `X` and whose rows are at `Y`."""
+        across, up = plane(X, Y, U)
+        self.quiver(
+            across, up, U, V, C, angles=angles, scale=scale, scale_units=scale_units,
+            width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha,
+        )
+
+    def quiver(
+        self: InOut[Self], X: f64, Y: f64, U: f64, V: f64, *, angles: str = "uv",
+        scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
+        pivot: str = "tail", color: str = "k", alpha: f64 = 1.0,
+    ) -> None:
+        """`quiver` of one arrow, as for a vector from the origin."""
+        self.quiver(
+            Array([X]), Array([Y]), Array([U]), Array([V]), None, angles=angles, scale=scale,
+            scale_units=scale_units, width=width, pivot=pivot, color=color, alpha=alpha,
+        )
+
+    def hist2d(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: int = 10,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+        """Draws how many of the points `(x[i], y[i])` fall in each of `bins` by `bins` cells, as
+        matplotlib's `hist2d`: each cell colored by its count as `imshow` colors an element, the
+        axes fitted to the grid, and `colorbar` then showing the counts. Returns
+        `stats.histogram2d(x, y, bins)`: the counts, x along the rows, and the edges in x and in
+        y. Panics as `histogram2d` and `imshow` do."""
+        return self.hist2d(x, y, (bins, bins), cmap, vmin, vmax, alpha)
+
+    def hist2d(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: tuple[int, int],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+        """`hist2d` with `bins[0]` cells across and `bins[1]` up."""
+        counts, xedges, yedges = histogram2d(x, y, bins)
+        self.set_xlim(xedges[0], xedges[bins[0]])
+        self.set_ylim(yedges[0], yedges[bins[1]])
+        place = (xedges[0], xedges[bins[0]], yedges[0], yedges[bins[1]])
+        across = counts.T.copy()
+        self.images.append(make_image(across, get_cmap(cmap), vmin, vmax, "lower", place, alpha))
+        return counts, xedges, yedges
+
+    def imshow(
+        self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """Draws `X` as an image, as matplotlib's `imshow`: element `X[i, j]` is a cell centred
+        on x = `j` and y = `i`, colored by the colormap `cmap`, a name `cm.get_cmap` knows,
+        from `vmin` to `vmax`, which default to the smallest and largest finite element, at
+        opacity `alpha`. A NaN element is left transparent. `origin="upper"` puts row 0 at the
+        top, as matplotlib does, and `"lower"` at the bottom. `extent=(left, right, bottom,
+        top)` stretches the image over that rectangle of data coordinates instead.
+        `aspect="equal"` keeps a unit of x and of y the same length by narrowing the axes, and
+        `"auto"` lets the image fill the axes. An `X` with no rows or no columns draws no image.
+        Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
+        `ValueError` for."""
+        self._place_image(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha), aspect)
+
+    def imshow(
+        self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
+        1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
+        `vmax`, each over an equal part of the range between."""
+        self._place_image(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha), aspect)
+
+    def imshow(
+        self: InOut[Self], X: Array[i64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """`imshow` of whole numbers, such as counts or the spins of a lattice."""
+        self.imshow(X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha)
+
+    def _place_image(self: InOut[Self], image: Owned[Image], aspect: str) -> None:
+        """Adds `image`, whose extent now says which way round the axes run, and takes its
+        `aspect`."""
+        self.images.append(image)
+        self._turned_x = False
+        self._turned_y = False
+        self._aspect = 1.0 if equal_aspect(aspect) else 0.0
+        self._fit_box = True
+
+    def colorbar(
+        self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
+        ticklabels: list[str] = [],
+    ) -> None:
+        """Draws a colorbar of the last image so far, mesh, `contourf`, or `scatter` or `quiver`
+        with `c`, beside the axes, as matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the
+        axes' width on the right, after a gap of 5%, and `label` is written beside its ticks.
+        `ticks` places the ticks and `ticklabels` names each, as `set_yticklabels` does. An image
+        whose `vmin` equals its `vmax`, as when its values are all the same, gets a range a tenth
+        wider on each side, so the bar has ticks. Panics when there is neither yet or `ticklabels`
+        is not one per tick, where matplotlib raises."""
+        assert len(self.images) > 0, (
+            "colorbar needs an image: call imshow first, or pcolormesh, contourf or scatter with c"
+        )
+        last = len(self.images) - 1
+        if self.images[last].vmin <= self.images[last].vmax:
+            low, high = nonsingular(self.images[last].vmin, self.images[last].vmax, 0.1, 1e-15)
+            self.images[last].vmin = low
+            self.images[last].vmax = high
+            for i in range(len(self.artists)):
+                if self.artists[i].mapped == last:
+                    self.artists[i].color = first_color(self.images[last])
+        if len(self.images[last].levels) > 0:
+            self._colorbars.append(band_colorbar(self.images[last], label, ticks, ticklabels, last))
+        else:
+            self._colorbars.append(make_colorbar(label, ticks, ticklabels, last))
+
+
+def axes_fields() -> AxesFields:
+    """An axes with nothing drawn on it."""
+    return AxesFields(axes_marks(), [], [], [])

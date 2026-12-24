@@ -1,7 +1,9 @@
 """Internal file of `re` (roadmap 3.26): the groups of a pattern while it is read, and the escapes
 such as `\\d` and `\\x41`. A program cannot import this file.
 
-The messages, and the places they name, are Python 3.13's.
+It is derived from Python 3.13's `re/_parser.py`, copyright (c) 1998-2001 by Secret Labs AB, under
+CNRI's license for Python 1.6.1: `THIRD-PARTY-NOTICES.md` holds both and says what changed.
+The messages, and the places they name, are Python's.
 """
 
 from argparse_text import quoted

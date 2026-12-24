@@ -171,3 +171,29 @@ def main() -> Raises[None, OSError | ValueError]:
         "grid.png 640 480 True 0\n"
     );
 }
+
+/// The signs and letters of a physicist's labels are drawn as themselves, not as the empty box
+/// that stands for a letter the font lacks (roadmap 3.15.16).
+#[test]
+fn signs_of_formulas_are_drawn_in_labels() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    titles = [\"☃\", \"☂\", \"√\", \"²\", \"⁻\", \"₀\", \"ħ\", \"≈\", \"Å\", \"ö\", \"→\"]
+    for k, title in enumerate(titles):
+        ax = plt.axes()
+        ax.set_title(title)
+        ax.savefig(f\"{k}.png\")
+";
+    let (ran, directory) = run("plotting-png-signs", program, &[]).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let pictures: Vec<Vec<u8>> = (0..11)
+        .map(|k| fs::read(directory.join(format!("{k}.png"))).unwrap())
+        .collect();
+    assert_eq!(pictures[0], pictures[1], "the box for a letter that lacks");
+    for (k, picture) in pictures.iter().enumerate().skip(2) {
+        assert_ne!(picture, &pictures[0], "title {k} is drawn as the box");
+    }
+}

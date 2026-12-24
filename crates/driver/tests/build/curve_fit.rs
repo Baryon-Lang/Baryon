@@ -201,12 +201,12 @@ const BAD_INPUT: [(&str, &str); 5] = [
     (
         "curve_fit(lambda x, a, b: a * x + b, x, y, p0=Array([1.0]))",
         "panic: assertion failed: `p0` holds 1 values and the model takes 2\n  \
-         --> <std>/optimize_curve_fit.byn:253:5\n",
+         --> <std>/optimize_curve_fit.byn:507:5\n",
     ),
     (
         "curve_fit(line, x, y, Array([1.0, 1.0]), Array([0.1, 0.2]))",
         "panic: assertion failed: `sigma` has incorrect shape.\n  \
-         --> <std>/optimize_curve_fit.byn:277:9\n",
+         --> <std>/optimize_curve_fit.byn:530:9\n",
     ),
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
@@ -216,12 +216,12 @@ const BAD_INPUT: [(&str, &str); 5] = [
     (
         "curve_fit(line, x, Array([1.0, 2.9, 1e308 * 10.0 - 1e308 * 10.0, 7.1, 8.8]), Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize_curve_fit.byn:274:5\n",
+         --> <std>/optimize_curve_fit.byn:527:5\n",
     ),
     (
         "curve_fit(line, Array([0.0, 1.0, 1e308 * 10.0, 3.0, 4.0]), y, Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize_curve_fit.byn:274:5\n",
+         --> <std>/optimize_curve_fit.byn:527:5\n",
     ),
 ];
 
@@ -272,8 +272,8 @@ def main() -> Raises[None, RuntimeError]:
     assert_eq!(String::from_utf8_lossy(&run.stdout), "2.0 0.0\n");
 }
 
-/// A model of separate parameters takes the steps of the same model of one array, to the bit, and
-/// one of seven parameters is told which form takes it.
+/// A model of separate parameters takes the steps of the same model of one array, to the bit, also
+/// as a `lambda` that indexes its array: only the overload with an array lets it.
 #[test]
 fn both_ways_to_write_a_model_give_the_same_bits() {
     let program = "\
@@ -294,6 +294,10 @@ def main() -> Raises[None, RuntimeError]:
     one, spread_covariance = curve_fit(spread, x, y)
     other, packed_covariance = curve_fit(packed, x, y, Array([1.0, 1.0, 1.0]))
     print((one == other).all(), (spread_covariance == packed_covariance).all())
+    third, _ = curve_fit(
+        lambda x, p: p[0] * x * x / (1.0 + p[1] * x) + p[2], x, y, Array([1.0, 1.0, 1.0])
+    )
+    print((one == third).all())
 ";
-    prints("curve-fit-both-ways", program, "True True\n").unwrap();
+    prints("curve-fit-both-ways", program, "True True\nTrue\n").unwrap();
 }

@@ -40,7 +40,7 @@ mod values;
 mod walk;
 mod writing;
 
-pub(crate) use values::{Inflate, deflated_chunks, read_dataset};
+pub(crate) use values::{Deflated, Inflate, deflated_chunks, read_dataset};
 pub use writing::WritingFile;
 pub(crate) use writing::{ChangeFailure, worded};
 

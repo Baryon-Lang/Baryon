@@ -24,7 +24,7 @@ fn check_one(text: &str) -> String {
 
 /// A program with one mistake in a call of `dropna` or `fillna` on each line.
 const MISTAKES: &str = r#"
-def uses(bids: Array[f64 | None, 1], sizes: Array[i64 | None, 1], prices: Array[f64, 1]):
+def uses(bids: Array[f64 | None, 1], sizes: Array[i64 | None, 1], prices: Array[i64, 1]):
     kept = bids.dropna(0)
     filled = bids.fillna()
     wrong = bids.fillna("none")
@@ -52,9 +52,9 @@ const EXPECTED: &str = r#"error: `dropna` of an array takes no arguments
   |
 2 |     kept = bids.dropna(0)
   |            ^^^^^^^^^^^^^^ wrong arguments
-  = note: `values.dropna()` gives the elements that are not `None`
+  = note: `values.dropna()` gives the elements that are neither `None` nor NaN
 
-error: `fillna` takes the value that replaces each `None`
+error: `fillna` takes the value that replaces each `None` and NaN
  --> main.byn:3:14
   |
 3 |     filled = bids.fillna()
@@ -67,14 +67,14 @@ error: expected `f64`, found `str`
 4 |     wrong = bids.fillna("none")
   |                         ^^^^^^ the array holds `f64`
 
-error: `fillna` takes the value that replaces each `None`
+error: `fillna` takes the value that replaces each `None` and NaN
  --> main.byn:5:12
   |
 5 |     both = bids.fillna(0.0, 1.0)
   |            ^^^^^^^^^^^^^^^^^^^^^ wrong arguments
   = note: for example `values.fillna(0.0)`
 
-error: `DataFrame[bid: f64 | None, size: i64 | None, price: f64]` has no column `none`
+error: `DataFrame[bid: f64 | None, size: i64 | None, price: i64]` has no column `none`
  --> main.byn:7:30
   |
 7 |     rows = df.dropna(subset=["none"])
@@ -134,15 +134,15 @@ error: expected `i64`, found `f64`
    |
 15 |     mixed = df.fillna(0.0)
    |                       ^^^ a column holds `i64`
-   = note: one value fills every column that may hold `None`; give each column its own with a dict, `df.fillna({"bid": 0.0, "size": 0})`
+   = note: one value fills every column that may hold `None` or NaN; give each column its own with a dict, `df.fillna({"bid": 0.0, "size": 0})`
 
-error: the column `price` cannot hold `None`
+error: the column `price` cannot hold `None` or NaN
   --> main.byn:16:24
    |
 16 |     plain = df.fillna({"price": 1.0})
    |                        ^^^^^^^ has nothing to fill
 
-error: `DataFrame[bid: f64 | None, size: i64 | None, price: f64]` has no column `ask`
+error: `DataFrame[bid: f64 | None, size: i64 | None, price: i64]` has no column `ask`
   --> main.byn:17:26
    |
 17 |     unknown = df.fillna({"ask": 1.0})
@@ -155,7 +155,7 @@ error: expected `f64`, found `str`
 18 |     text = df.fillna({"bid": "none"})
    |                              ^^^^^^ the column holds `f64`
 
-error: `fillna` takes the value that replaces each `None`
+error: `fillna` takes the value that replaces each `None` and NaN
   --> main.byn:19:12
    |
 19 |     none = df.fillna()

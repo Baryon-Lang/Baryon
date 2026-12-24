@@ -1,6 +1,7 @@
 //! Reductions along one axis (roadmap 3.9): `a.sum(axis=k)`, `a.prod(axis=k)` (roadmap
-//! 1.14.21), `a.min(axis=k)` and `a.max(axis=k)` on an `Array` or a `Fixed` array, as loop
-//! nests, with `NumPy`'s results.
+//! 1.14.21), `a.min(axis=k)` and `a.max(axis=k)` on an `Array` or a `Fixed` array, and
+//! `mask.any(axis=k)` and `mask.all(axis=k)` of `bool`s (roadmap 1.14.37), as loop nests, with
+//! `NumPy`'s results.
 //!
 //! The result has the array's lengths without axis `k`, and each element reduces the line of
 //! elements along `k` that passes through it. The order of the additions is `NumPy`'s, so a float
@@ -43,8 +44,9 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::TypeKind;
 
 impl<'db> Builder<'db> {
-    /// `a.sum(axis)`, `a.prod(axis)`, `a.min(axis)` or `a.max(axis)`, the method `method` of
-    /// `array` called with the axis argument `axis`, one axis or a tuple of them, into `place`.
+    /// `a.sum(axis)`, `a.prod(axis)`, `a.min(axis)`, `a.max(axis)`, `a.any(axis)` or
+    /// `a.all(axis)`, the method `method` of `array` called with the axis argument `axis`, one
+    /// axis or a tuple of them, into `place`.
     /// A tuple that names every axis reduces the whole array, as the method without an axis
     /// does.
     pub(crate) fn axis_reduction(
@@ -63,6 +65,10 @@ impl<'db> Builder<'db> {
             return match method {
                 "sum" => self.array_sum(place, array, node),
                 "prod" => self.array_product(place, array, node),
+                "any" | "all" => {
+                    let source = self.borrow(array);
+                    self.truth_of(place, method == "all", (&source, ty), node);
+                }
                 _ => self.array_extreme(place, method == "min", array, node),
             };
         }
@@ -121,9 +127,9 @@ impl<'db> Builder<'db> {
         found
     }
 
-    /// The reduction `method`, `"sum"`, `"min"` or `"max"`, along `axes`, some but not all of
-    /// the dimensions of the array at `source`, in order, of type `ty` with real elements, into
-    /// `place` as `result_type`, the array's type without those axes. `a.mean(axis=k)` and
+    /// The reduction `method`, as [`axis_reduction`](Self::axis_reduction) names it, along `axes`,
+    /// some but not all of the dimensions of the array at `source`, in order, of type `ty` with real
+    /// elements, into `place` as `result_type`, the array's type without those axes. `a.mean(axis=k)` and
     /// `a.var(axis=k)` sum through here too.
     pub(crate) fn reduce_along(
         &mut self,
@@ -176,6 +182,7 @@ impl<'db> Builder<'db> {
             }
             "sum" => self.fold_along(&reduced, element, BinaryOperator::Add, node),
             "prod" => self.fold_along(&reduced, element, BinaryOperator::Multiply, node),
+            "any" | "all" => self.truth_along(&reduced, method == "all", node),
             _ => {
                 if self.may_be_empty(ty) {
                     self.not_empty(&along, false, node);
@@ -283,7 +290,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Sets each place of the result to `value`, 0 or 1, of the type `counted`.
-    fn zero_each(
+    pub(crate) fn zero_each(
         &mut self,
         reduced: &Reduced<'_, 'db>,
         counted: types::Type<'db>,

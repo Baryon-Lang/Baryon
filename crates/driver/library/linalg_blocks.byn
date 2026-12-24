@@ -1,0 +1,191 @@
+"""Internal file of `linalg` (decision 0040): factoring and triangular solving in halves, so that
+nearly all of the work is a matrix product (roadmap 3.10.16).
+
+Each function splits its matrix in two, works on one half, takes that half's part out of the other
+with one `@`, and goes on with the other half, down to `LEAF` rows, which the plain loops do. A
+product of large blocks runs in the processor's caches and on every core, where the plain loops
+read the whole matrix from memory once a column. Halving needs no block size to fit a machine, and
+the splits depend on the sizes alone, so the bits are the same on every machine and any number of
+cores. A matrix of at most `LEAF` rows gets the bits of the plain loops.
+"""
+
+from math import fabs, sqrt
+from linalg_common import LinAlgError
+
+# The most rows the plain loops take. Below it a call of `@` costs more than it saves.
+LEAF: Final = 16
+# The most rows of a whole matrix that the plain loops factor, which take less time up to here.
+SMALL: Final = 160
+
+
+def factor_panel[T: Float](
+    a: Array[T, 2],
+) -> Raises[tuple[Array[T, 2], Array[int, 1]], LinAlgError]:
+    """The LU factors, with partial pivoting, of a matrix `a` with at least as many rows as
+    columns, by the plain loops of LAPACK's `getf2`: `L` below the diagonal of the result, `U` on
+    and above it, and the row that each step swapped with.
+
+    Raises `LinAlgError` when a pivot is exactly zero.
+    """
+    m = a.shape[0]
+    n = a.shape[1]
+    lu = a.copy()
+    piv = Array.zeros(n, int)
+    for k in range(n):
+        pivot = k
+        largest = fabs(lu[k, k])
+        for i in range(k + 1, m):
+            if fabs(lu[i, k]) > largest:
+                largest = fabs(lu[i, k])
+                pivot = i
+        if largest == 0.0:
+            raise LinAlgError("Singular matrix")
+        piv[k] = pivot
+        if pivot != k:
+            for j in range(n):
+                swap = lu[k, j]
+                lu[k, j] = lu[pivot, j]
+                lu[pivot, j] = swap
+        for i in range(k + 1, m):
+            factor = lu[i, k] / lu[k, k]
+            lu[i, k] = factor
+            for j in range(k + 1, n):
+                lu[i, j] -= factor * lu[k, j]
+    return lu, piv
+
+
+def factor_columns[T: Float](
+    lu: InOut[Array[T, 2]], piv: InOut[Array[int, 1]], first: int, stop: int,
+) -> Raises[None, LinAlgError]:
+    """The steps `first` to `stop` of LU factoring with partial pivoting, on the square matrix
+    `lu`, whose columns from `first` on have the earlier steps taken out: columns `first` to
+    `stop` then hold their part of `L` and `U`, and `piv` the row each step swapped with. Whole
+    rows are swapped; the columns from `stop` on are otherwise left alone.
+
+    Raises `LinAlgError` when a pivot is exactly zero.
+    """
+    if stop - first <= LEAF:
+        panel, swaps = factor_panel(lu[first:, first:stop])
+        for k in range(stop - first):
+            pivot = first + swaps[k]
+            piv[first + k] = pivot
+            if pivot != first + k:
+                row = lu[first + k, :].copy()
+                lu[first + k, :] = lu[pivot, :]
+                lu[pivot, :] = row
+        lu[first:, first:stop] = panel
+        return
+    middle = first + (stop - first) // 2
+    factor_columns(lu, piv, first, middle)
+    above = lu[first:middle, middle:stop].copy()
+    solve_lower(lu[first:middle, first:middle], above, True)
+    lu[first:middle, middle:stop] = above
+    lu[middle:, middle:stop] -= lu[middle:, first:middle] @ above
+    factor_columns(lu, piv, middle, stop)
+
+
+def solve_lower[T: Float](lower: Array[T, 2], x: InOut[Array[T, 2]], unit: bool):
+    """Replaces the right-hand sides `x`, one a column, by the solutions of `lower @ y == x`,
+    reading only the lower triangle of the square `lower`, whose diagonal counts as ones when
+    `unit`. About n² multiply-adds a column.
+    """
+    n = lower.shape[0]
+    columns = x.shape[1]
+    if n <= LEAF:
+        for i in range(n):
+            for k in range(i):
+                factor = lower[i, k]
+                for j in range(columns):
+                    x[i, j] -= factor * x[k, j]
+            if not unit:
+                pivot = lower[i, i]
+                for j in range(columns):
+                    x[i, j] /= pivot
+        return
+    half = n // 2
+    solve_lower(lower[:half, :half], x[:half, :], unit)
+    x[half:, :] -= lower[half:, :half] @ x[:half, :]
+    solve_lower(lower[half:, half:], x[half:, :], unit)
+
+
+def solve_upper[T: Float](upper: Array[T, 2], x: InOut[Array[T, 2]]):
+    """Replaces the right-hand sides `x`, one a column, by the solutions of `upper @ y == x`,
+    reading only the upper triangle of the square `upper`. About n² multiply-adds a column.
+    """
+    n = upper.shape[0]
+    columns = x.shape[1]
+    if n <= LEAF:
+        for k in range(n - 1, -1, -1):
+            for i in range(k + 1, n):
+                factor = upper[k, i]
+                for j in range(columns):
+                    x[k, j] -= factor * x[i, j]
+            pivot = upper[k, k]
+            for j in range(columns):
+                x[k, j] /= pivot
+        return
+    half = n // 2
+    solve_upper(upper[half:, half:], x[half:, :])
+    x[:half, :] -= upper[:half, half:] @ x[half:, :]
+    solve_upper(upper[:half, :half], x[:half, :])
+
+
+def factor_small[T: Float](a: Array[T, 2]) -> Raises[Array[T, 2], LinAlgError]:
+    """The Cholesky factor of the symmetric positive definite `a`, by the plain loops of LAPACK's
+    `potf2`, reading only the lower triangle.
+
+    Raises `LinAlgError` when a diagonal entry is not positive.
+    """
+    n = a.shape[0]
+    l = Array.zeros((n, n), T)
+    for j in range(n):
+        diagonal = a[j, j]
+        for k in range(j):
+            diagonal -= l[j, k] * l[j, k]
+        if not diagonal > 0.0:
+            raise LinAlgError("Matrix is not positive definite")
+        pivot = sqrt(diagonal)
+        l[j, j] = pivot
+        for i in range(j + 1, n):
+            total = a[i, j]
+            for k in range(j):
+                total -= l[i, k] * l[j, k]
+            l[i, j] = total / pivot
+    return l
+
+
+def factor_symmetric[T: Float](l: InOut[Array[T, 2]]) -> Raises[None, LinAlgError]:
+    """Replaces the symmetric positive definite `l`, zeros above its diagonal, by its Cholesky
+    factor.
+
+    Raises `LinAlgError` when a diagonal entry is not positive.
+    """
+    n = l.shape[0]
+    if n <= LEAF:
+        l[:, :] = factor_small(l)
+        return
+    half = n // 2
+    factor_symmetric(l[:half, :half])
+    # The rows below solve `below @ topᵀ == a`: as columns, one system with `top`.
+    across = l[half:, :half].T.copy()
+    solve_lower(l[:half, :half], across, False)
+    l[half:, :half] = across.T
+    _take_out(l[half:, half:], across)
+    factor_symmetric(l[half:, half:])
+
+
+def _take_out[T: Float](l: InOut[Array[T, 2]], across: Array[T, 2]):
+    """Subtracts the lower triangle of `acrossᵀ @ across` from that of the square `l`, whose
+    entries above the diagonal stay as they are.
+    """
+    n = l.shape[0]
+    if n <= 2 * LEAF:
+        product = across.T @ across
+        for i in range(n):
+            for j in range(i + 1):
+                l[i, j] -= product[i, j]
+        return
+    half = n // 2
+    _take_out(l[:half, :half], across[:, :half])
+    l[half:, :half] -= across[:, half:].T @ across[:, :half]
+    _take_out(l[half:, half:], across[:, half:])

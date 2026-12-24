@@ -2,6 +2,7 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
+use database::library_module;
 use mir::{BinaryOperator, Constant, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
@@ -47,7 +48,9 @@ impl<'db> Builder<'db> {
         let Some((dict, part)) = self.dict_view(iterator) else {
             return;
         };
-        let ty = self.ty(dict);
+        let Some(ty) = self.dict_within(self.ty(dict)) else {
+            return;
+        };
         let Some((key, value)) = self.dict_types(ty, iterator) else {
             return;
         };
@@ -56,7 +59,7 @@ impl<'db> Builder<'db> {
             View::Values => value,
             View::Items => Type::new(self.db, TypeKind::Tuple(vec![key, value])),
         };
-        let base = self.borrow(dict);
+        let base = self.dict_place(dict);
         let int = self.int_type();
         let position = self.temporary(int, iterator);
         self.next_entry(
@@ -95,6 +98,38 @@ impl<'db> Builder<'db> {
         self.start(end);
     }
 
+    /// The `dict` inside a value of type `ty`: the first field of the library's `defaultdict` and
+    /// `Counter`, or `ty` itself for a `dict`. `None` for any other type.
+    pub(crate) fn dict_within(&self, ty: Type<'db>) -> Option<Type<'db>> {
+        let nominal = match ty.kind(self.db) {
+            TypeKind::Dict { .. } => return Some(ty),
+            TypeKind::Struct(nominal) => nominal,
+            _ => return None,
+        };
+        let source = nominal.file.source(self.db);
+        if library_module(source.name()) != Some("collections") {
+            return None;
+        }
+        let tree = self.db.parse(nominal.file).tree();
+        let class = tree.text(nominal.name, source.text());
+        let (key, value) = match nominal.arguments[..] {
+            [key, value] if class == "defaultdict" => (key, value),
+            [key] if class == "Counter" => (key, self.int_type()),
+            _ => return None,
+        };
+        Some(Type::new(self.db, TypeKind::Dict { key, value }))
+    }
+
+    /// The place of the `dict` inside the value `node`, borrowed, as
+    /// [`dict_within`](Self::dict_within) finds it.
+    pub(crate) fn dict_place(&mut self, node: NodeId) -> Place {
+        let holder = self.borrow(node);
+        match self.ty(node).kind(self.db) {
+            TypeKind::Struct(_) => holder.project(Projection::Field(0)),
+            _ => holder,
+        }
+    }
+
     /// The `dict` that `node`, a call of `keys`, `values` or `items`, looks into; `None` for any
     /// other expression.
     pub(crate) fn viewed_dict(&self, node: NodeId) -> Option<NodeId> {
@@ -115,7 +150,9 @@ impl<'db> Builder<'db> {
         let function = self.tree.child(iterator, Role::Function)?;
         let dict = self.tree.child(function, Role::Value)?;
         let attribute = self.tree.child(function, Role::Attribute)?;
-        if self.tree.kind(function) != SyntaxKind::Attribute || !is_dict(dict) {
+        if self.tree.kind(function) != SyntaxKind::Attribute
+            || self.dict_within(self.ty(dict)).is_none()
+        {
             return None;
         }
         let view = match self.text_of(attribute) {

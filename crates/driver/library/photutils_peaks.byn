@@ -21,7 +21,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 import warnings
 
-from math import inf, isnan, nan, sqrt
+from math import inf, isfinite, nan, sqrt
 
 from ndimage_measure import label
 from ndimage_rank import extreme_box, maximum_filter
@@ -230,14 +230,14 @@ def remove_tied(peaks: Peaks, values: Array[f64, 1], radius: f64) -> Array[bool,
     return keep
 
 
-def nan_free(data: Array[f64, 2], mask: Array[bool, 2]) -> Array[f64, 2]:
-    """`data` with each pixel `mask` marks set to the smallest pixel that is not NaN, as
+def filled_in(data: Array[f64, 2], mask: Array[bool, 2]) -> Array[f64, 2]:
+    """`data` with each pixel `mask` marks set to the smallest of the others, NaN without one, as
     `find_peaks` fills them so they neither are peaks nor hide one."""
     smallest = inf
     found = False
     for y in range(data.shape[0]):
         for x in range(data.shape[1]):
-            if not isnan(data[y, x]) and (not found or data[y, x] < smallest):
+            if not mask[y, x] and (not found or data[y, x] < smallest):
                 smallest = data[y, x]
                 found = True
     if not found:
@@ -256,7 +256,7 @@ class Peak(Struct):
     id: int  # 1, 2, 3, ... in the table's order
     x_peak: int  # the peak pixel's column
     y_peak: int  # the peak pixel's row
-    peak_value: f64  # the peak pixel's value, after masked and NaN pixels are filled
+    peak_value: f64  # the peak pixel's value, after the masked pixels are filled
 
 
 class Search(Struct):
@@ -291,9 +291,12 @@ def _constant(data: Array[f64, 2]) -> bool:
 def _left_out(
     data: Array[f64, 2], mask: Array[bool, 2] | None,
 ) -> Raises[tuple[Array[bool, 2], bool], ValueError]:
-    """The masked or NaN pixels, and whether there are any. Raises `ValueError` for a mask not
-    of `data`'s shape."""
-    bad = data != data
+    """The masked pixels and those that are not finite, and whether there are any. Raises
+    `ValueError` for a mask not of `data`'s shape."""
+    bad: Array[bool, 2] = Array.zeros(data.shape, bool)
+    for y in range(data.shape[0]):
+        for x in range(data.shape[1]):
+            bad[y, x] = not isfinite(data[y, x])
     if mask is not None:
         if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
             raise ValueError("data and mask must have the same shape")
@@ -322,7 +325,7 @@ class Located(Struct):
     x: Array[int, 1]  # each peak's column
     y: Array[int, 1]  # each peak's row
     values: Array[f64, 1]  # each peak's value
-    bad: Array[bool, 2]  # the masked and NaN pixels
+    bad: Array[bool, 2]  # the masked pixels and those that are not finite
     any_bad: bool  # whether `bad` marks any pixel
 
 
@@ -371,16 +374,15 @@ def located(
         if n_peaks <= 0:
             raise ValueError("n_peaks must be > 0")
         most = n_peaks
-    if _constant(data):
-        warnings.warn(
-            "Input data is constant. No local peaks can be found.", NoDetectionsWarning,
-        )
-        return None
     if thresholds is not None:
         if thresholds.shape[0] != rows or thresholds.shape[1] != columns:
             raise ValueError("threshold array must have the same shape as the input data")
     border = (0, 0)
     width = search.border_width
+    if search.box_size[0] < 1 or search.box_size[1] < 1:
+        raise ValueError(
+            f"box_size must be >= 1, got ({search.box_size[0]}, {search.box_size[1]})"
+        )
     if width is not None:
         if width[0] < 0 or width[1] < 0:
             raise ValueError("border_width must be >= 0")
@@ -390,7 +392,7 @@ def located(
         threshold=threshold, box_size=search.box_size, border=border, radius=radius, most=most,
     )
     if any_bad:
-        return _found(nan_free(data, bad), bad, any_bad, thresholds, footprint, limits)
+        return _found(filled_in(data, bad), bad, any_bad, thresholds, footprint, limits)
     return _found(data, bad, any_bad, thresholds, footprint, limits)
 
 
@@ -398,8 +400,13 @@ def _found(
     image: Array[f64, 2], bad: Owned[Array[bool, 2]], any_bad: bool,
     thresholds: Array[f64, 2] | None, footprint: Array[bool, 2] | None, limits: Limits,
 ) -> Raises[Located | None, RuntimeError | ValueError]:
-    """The peaks of `image`, its masked and NaN pixels `bad` already filled, with the arguments
+    """The peaks of `image`, its pixels `bad` already filled, with the arguments
     `find` checked."""
+    if _constant(image):
+        warnings.warn(
+            "Input data is constant. No local peaks can be found.", NoDetectionsWarning,
+        )
+        return None
     rows = image.shape[0]
     columns = image.shape[1]
     radius = limits.radius

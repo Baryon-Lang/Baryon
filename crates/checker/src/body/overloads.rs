@@ -11,15 +11,16 @@
 //! kind, at a rank after one in exactly its unit. Of the overloads that fit, the one whose every
 //! argument's rank is no higher than another's wins; when none is, the call is ambiguous. When
 //! nothing fits, a number literal is also taken as the number an optional holds, so `vmin=-1`
-//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A lambda fits a `Callable` of as many values as it
-//! takes, since its types come from there. A
+//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A lambda fits a `Callable` of as many values as
+//! it takes, since its types come from there, and what it gives chooses between overloads that
+//! nothing else does (`lambda_overloads`). A
 //! generic overload, whose bound excludes the concrete overloads' types (point 6), is chosen
 //! when no concrete one fits. The chosen overload is then checked as an ordinary call, so
 //! every error the call has is reported against it.
 
 use super::Body;
 use super::calls::Arguments;
-use super::literal_overloads::{nearest, picked_by_literal};
+use super::literal_overloads::{all_nearest, nearest, picked_by_literal};
 use super::relations::compatible;
 use crate::literals::Value;
 use database::{File, library_module};
@@ -172,19 +173,68 @@ impl<'db> Body<'db> {
             if let Some(chosen) = nearest(&fitting) {
                 return Ok(chosen);
             }
+            let each = self.of_elements(&given).map(|elements| fit(&elements));
+            if let Some(chosen) = self.nearest_elementwise(file, each.unwrap_or_default()) {
+                return Ok(chosen);
+            }
         }
         if fitting.is_empty() {
             return Err(self.no_overload(node, callee, file, &signatures, &given, arguments));
+        }
+        let best = all_nearest(&fitting);
+        let tied: Vec<&(NodeId, Signature<'db>)> = signatures
+            .iter()
+            .filter(|(overload, _)| best.contains(overload))
+            .collect();
+        let parameters: Vec<_> = tied.iter().map(|(_, tied)| &tied.parameters[..]).collect();
+        if let Some(exact) = self.exact_for_lambdas(&parameters, arguments) {
+            return Ok(tied[exact].0);
         }
         let shown: Vec<String> = fitting
             .iter()
             .map(|&(overload, _)| format!("`{}`", self.header(file, overload)))
             .collect();
         let message = format!("this call of `{callee}` fits more than one overload");
-        let hint = format!("the overloads are {}", shown.join(", "));
+        let hint = self
+            .def_for_lambda(&parameters, arguments)
+            .unwrap_or_else(|| format!("the overloads are {}", shown.join(", ")));
         Err(self
             .lowerer
             .error(node, &message, "ambiguous call", Some(&hint)))
+    }
+
+    /// The nearest of the overloads `fitting`, defined in `file`, that is `@elementwise`; `None`
+    /// when none is, or none is nearest.
+    fn nearest_elementwise(
+        &self,
+        file: File,
+        mut fitting: Vec<(NodeId, Vec<u8>)>,
+    ) -> Option<NodeId> {
+        fitting
+            .retain(|&(overload, _)| crate::elementwise::is_elementwise(self.db, file, overload));
+        nearest(&fitting)
+    }
+
+    /// The arguments `given` with the element in place of each array, by which an `@elementwise`
+    /// overload is chosen, `jv(v: f64, x: f64)` for `jv(0, xs)` (decision 0073); `None` when no
+    /// argument is an array.
+    fn of_elements(
+        &self,
+        given: &[(Option<String>, Given<'db>)],
+    ) -> Option<Vec<(Option<String>, Given<'db>)>> {
+        let arrays = given
+            .iter()
+            .any(|(_, argument)| self.is_any_array(argument.ty));
+        arrays.then(|| {
+            given
+                .iter()
+                .map(|(keyword, argument)| {
+                    let mut argument = argument.clone();
+                    argument.ty = self.element_of(argument.ty);
+                    (keyword.clone(), argument)
+                })
+                .collect()
+        })
     }
 
     /// The definition the function name `node`, read as a value, stands for: `name` itself when
@@ -335,6 +385,13 @@ impl<'db> Body<'db> {
                 },
             ) => rank == their_rank && self.unifies(*element, *theirs),
             (TypeKind::List(element), TypeKind::List(theirs)) => self.unifies(*element, *theirs),
+            (
+                TypeKind::Dict { key, value },
+                TypeKind::Dict {
+                    key: their_key,
+                    value: their_value,
+                },
+            ) => self.unifies(*key, *their_key) && self.unifies(*value, *their_value),
             _ => generic == concrete,
         }
     }
@@ -375,6 +432,10 @@ impl<'db> Body<'db> {
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
         if self.tree.kind(node) == SyntaxKind::Lambda {
             return self.unread_lambda();
+        }
+        // `defaultdict(int)`: the empty value `int` stands for is known already.
+        if let Some(&ty) = self.checked_early.get(&node) {
+            return ty;
         }
         match self.named_class(node) {
             Some(ty) => ty,

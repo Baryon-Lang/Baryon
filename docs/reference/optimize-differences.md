@@ -11,11 +11,14 @@ Signature, error-handling, and measured numerical accuracy differences between B
   gives whatever its C left in an unset variable.
 - `curve_fit` takes a model of separate parameters, `f(x, a, b)`, for up to six of them, each an
   `f64`. One with more takes them as one array, `f(x, p)`, and then needs `p0`, since the array does
-  not say how many there are. `p0` is an array: `Array([1.0, 2.0])`, not a list. One of the wrong
-  length panics, where SciPy raises `TypeError` when it calls the model.
+  not say how many there are, unless `bounds` have an element for each. `p0` is an array:
+  `Array([1.0, 2.0])`, not a list. One of the wrong length panics, where SciPy raises `TypeError`
+  when it calls the model. A `lambda x, a: ...` of one parameter with `p0` must be a `def`.
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
-  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
-  `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
+  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `jac`,
+  `check_finite`, `nan_policy`, `full_output` or `diag`. `method` is `"lm"` without `bounds` and
+  `"trf"` with them, also where every bound is infinite, for which SciPy takes `"lm"`; there is no
+  `"dogbox"`. A scalar bound is an array of one element, `Array([0.0])`.
   A NaN or infinite `xdata` or `ydata` panics with the message of the `ValueError` SciPy raises
   with its default `check_finite=True`.
 - `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
@@ -142,5 +145,4 @@ Signature, error-handling, and measured numerical accuracy differences between B
     from SciPy's.
   - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
     and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
-- `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
-  3.20.4 and 3.20.5).
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.5).

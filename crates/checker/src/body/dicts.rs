@@ -86,7 +86,16 @@ impl<'db> Body<'db> {
                             "dict {what} must share one type, found {}",
                             self.found_pair(first, found)
                         );
-                        self.lowerer.error(part, &message, "a different type", None);
+                        let named = self
+                            .tree
+                            .child(item, Role::Key)
+                            .is_some_and(|key| self.tree.kind(key) == SyntaxKind::StringLiteral);
+                        let record = named && role == Role::Value;
+                        let hint = record.then_some(
+                            "a dict maps every key to one type; for facts about one thing, write a \
+                             class with a field for each: `class Star(Struct):`",
+                        );
+                        self.lowerer.error(part, &message, "a different type", hint);
                     }
                     Some(_) => {}
                 }
@@ -209,60 +218,6 @@ impl<'db> Body<'db> {
         value
     }
 
-    /// `del d[k]`, which removes `k`'s entry from the `dict` `d` and drops its key and value; a
-    /// missing key panics, as `d[k]` does. The syntax check allows `del` only on one subscript,
-    /// and here the subscript must be of a `dict`: a list or an array keeps its length.
-    pub(super) fn delete(&mut self, statement: NodeId) {
-        let Some(target) = self.tree.child(statement, Role::Target) else {
-            return;
-        };
-        let (Some(receiver), Some(index)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return;
-        };
-        if self.environ_changed(target) {
-            return;
-        }
-        let base = self.expression(receiver, None);
-        if self.class_delete(target, (receiver, base), index) {
-            return;
-        }
-        let &TypeKind::Dict { key, .. } = base.kind(self.db) else {
-            self.expression(index, None);
-            if !matches!(base.kind(self.db), TypeKind::Unknown) {
-                let message = format!(
-                    "`del` removes a dict entry, not an element of `{}`",
-                    self.show(base)
-                );
-                let hint = self
-                    .class_hint(base, "__delitem__")
-                    .unwrap_or("a list shrinks with `xs.pop()`; an array keeps its length");
-                self.lowerer
-                    .error(target, &message, "not a dict", Some(hint));
-            }
-            return;
-        };
-        let found = self.expression(index, Some(key));
-        if base.set_item(self.db).is_some() {
-            let hint = "remove an element with `s.remove(x)`";
-            let message = "`del` removes a dict entry, not an element of a set";
-            self.lowerer
-                .error(target, message, "not a dict", Some(hint));
-            return;
-        }
-        self.expect(index, key, found, "the dict's keys are");
-        self.change(receiver);
-        // The parallel-loop rule reads writes off the places it visits, and it visits `d[k]`,
-        // not the `d` inside it, so the entry removed is the write it sees (roadmap 1.9.875).
-        // Before, `del d[k]` in a `prange` or `simd` loop counted as a read of `d`, and the
-        // workers removed entries of one dict at once.
-        for parallel in &mut self.parallel {
-            parallel.writes.insert(target);
-        }
-    }
-
     /// Checks `left in right` or `left not in right` when `right` is a `dict` or a `set`: `left`
     /// must be of the key or element type.
     pub(super) fn dict_contains(&mut self, left: NodeId, left_type: Type<'db>, right: Type<'db>) {
@@ -324,19 +279,20 @@ impl<'db> Body<'db> {
         match (name, positional) {
             ("get", [k]) => {
                 key_argument(self, *k);
-                if let Some(error) = self.copied_out(node, "`get` with no default", value) {
+                if let Some(error) = self.copied_out(node, "`get` with no default", (key, value)) {
                     return error;
                 }
                 types::optional(self.db, value)
             }
             ("get", [k, fallback]) => {
                 key_and_default(self, *k, *fallback);
-                self.copied_out(node, "`get`", value).unwrap_or(value)
+                self.copied_out(node, "`get`", (key, value))
+                    .unwrap_or(value)
             }
             ("setdefault", [k, fallback]) => {
                 key_and_default(self, *k, *fallback);
                 self.change(receiver);
-                self.copied_out(node, "`setdefault`", value)
+                self.copied_out(node, "`setdefault`", (key, value))
                     .unwrap_or(value)
             }
             ("update", [other]) => {
@@ -399,25 +355,44 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The error for `what`, a method that copies a value of type `value` out of a `dict`, when
-    /// the value cannot be copied out, or `None` when it can: a copy type, a `str`, or a tuple
-    /// of them. A `str` is copied as a key is, since it is short text. Copying a list or an
-    /// array out of a lookup would hide a large copy, so the program asks with `in` and borrows
-    /// `d[k]` instead (the chief designer's choice for roadmap 1.13.14).
-    fn copied_out(&mut self, node: NodeId, what: &str, value: Type<'db>) -> Option<Type<'db>> {
+    /// The error for `what`, a method that copies a value of type `value` out of a `dict` with keys
+    /// of type `key`, when the value cannot be copied out, or `None` when it can: a copy type, a
+    /// `str`, or a tuple of them. A `str` is copied as a key is, since it is short text. Copying a
+    /// list or an array out of a lookup would hide a large copy, so the program asks with `in` and
+    /// borrows `d[k]` instead (the chief designer's choice for roadmap 1.13.14).
+    fn copied_out(
+        &mut self,
+        node: NodeId,
+        what: &str,
+        (key, value): (Type<'db>, Type<'db>),
+    ) -> Option<Type<'db>> {
         if copies_out(self.db, value) {
             return None;
         }
+        let ask = "ask first, then borrow it: `if k in d:` and `d[k]`";
+        let makes = match value.kind(self.db) {
+            TypeKind::List(_) => "list",
+            TypeKind::Dict { .. } if value.set_item(self.db).is_some() => "set",
+            TypeKind::Dict { .. } => "dict",
+            _ => "",
+        };
+        let advice = if what == "`setdefault`" && !makes.is_empty() {
+            let types = format!("{}, {}", self.show(key), self.show(value));
+            format!(
+                "to group values, let the dict make each missing one: \
+                 `d: defaultdict[{types}] = defaultdict({makes})`, and then `d[k]`; or {ask}"
+            )
+        } else {
+            ask.to_owned()
+        };
         let message = format!(
             "{what} needs values that copy or are `str`, found `{}`",
             self.show(value)
         );
-        Some(self.lowerer.error(
-            node,
-            &message,
-            "would copy the value out",
-            Some("ask first, then borrow it: `if k in d:` and `d[k]`"),
-        ))
+        Some(
+            self.lowerer
+                .error(node, &message, "would copy the value out", Some(&advice)),
+        )
     }
 
     /// The element type of a `for` loop over `d.keys()`, `d.values()` or `d.items()`, or `None`
@@ -444,6 +419,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let dict = self.expression(value, None);
+        let dict = self.dict_within(dict)?;
         let &TypeKind::Dict { key, value: held } = dict.kind(self.db) else {
             return None;
         };
@@ -472,10 +448,10 @@ impl<'db> Body<'db> {
                 self.tree.text(attribute, self.text),
                 "keys" | "values" | "items"
             )
-            && matches!(
-                self.typed.expression(receiver).map(|ty| ty.kind(self.db)),
-                Some(TypeKind::Dict { .. })
-            );
+            && self
+                .typed
+                .expression(receiver)
+                .is_some_and(|ty| self.dict_within(ty).is_some());
         is_view.then_some(receiver)
     }
 }

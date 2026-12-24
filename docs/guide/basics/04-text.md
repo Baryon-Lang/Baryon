@@ -48,7 +48,7 @@ error: `+` cannot combine `str` and `i64`
   |
 2 |     print("7" + 1)
   |           ^^^^^^^ no such operation
-  = note: write the number inside an f-string: `f"n = {n}"`
+  = note: write the number inside an f-string, `f"n = {n}"`, or turn text that holds a number into one: `int(text)`
 
 checked 1 file(s): 1 error(s)
 ```

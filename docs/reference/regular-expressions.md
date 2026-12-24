@@ -192,7 +192,7 @@ Times with `--release`, on one core of a shared machine, the text being the line
 | `split` puts `None` in the list for a group that took no part | It stops the program: write `(?:...)`, or use `finditer` | The list is a `list[str]` |
 | `if m:` | `if m is not None:` | A condition is a `bool` |
 | `m.groups()` is a tuple | A list | The number of groups is not known when compiling |
-| `finditer` finds the next match when the loop asks | It gives a list of all matches | Baryon has no generators |
+| `finditer` finds the next match when the loop asks | It gives a list of all matches | Baryon has generators only [inside a call that uses them up](built-in-functions.md#generators) |
 | `m.string`, `m.re`, `m.regs`, `m.expand(...)` | Left out: `m` holds the texts of its groups alone | A list of matches would hold as many copies of the text |
 | `m.group(1, 2)` | `m.group(1)` and `m.group(2)` | |
 | `re.sub(p, r, s, 1)`, which Python 3.13 warns about | `count=1`, `maxsplit=1` and `flags=...` are written with their names | A flag in the place of `count` is a silent bug |

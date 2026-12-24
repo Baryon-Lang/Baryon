@@ -4,14 +4,15 @@ Ai, Ai′, Bi and Bi′ at once.
 Near 0 they come from their Maclaurin series. Elsewhere they are Bessel functions of order ⅓
 and ⅔ at ζ = ⅔|x|^{3/2} (DLMF 9.6): K and I above 0, J and Y below it, from
 `special_bessel_steed`. ζ is formed as two `f64`s, and the part that rounding would drop is put
-back by a first-order Taylor step, so the phase of the oscillation below 0 and the exponent above
-it are as exact as `x` itself: rounding ζ to one `f64` would lose up to ζ ULP, 1,900 at
-x = −200.
+back, by a first-order Taylor step above 0 and as a turn of the phase below it, so the exponent and
+the phase are as exact as `x` itself: rounding ζ to one `f64` would lose up to ζ ULP, 1,900 at
+x = −200. Two `f64`s hold the phase to x = −1e11; from there it is lost slowly, and by −1e20 it is
+good to 1 part in 100 (roadmap 1.9.2206).
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, fma, inf, isinf, isnan, nan, pi, sqrt
+from math import cos, exp, fma, inf, isinf, isnan, nan, pi, sin, sqrt
 from special_bessel_steed import bessel_ik, bessel_jy
 
 _AI_ZERO: Final = 0.35502805388781723926  # Ai(0) = 1/(3^{2/3} Γ(⅔))
@@ -19,6 +20,7 @@ _SLOPE_ZERO: Final = 0.25881940379280679840  # −Ai′(0) = 1/(3^{1/3} Γ(⅓))
 _ROOT_THREE: Final = 1.7320508075688772  # √3
 _SERIES_BELOW: Final = -2.0  # the series is used from here
 _SERIES_ABOVE: Final = 1.0  # to here, where its terms cancel by at most a factor of 3
+_PHASE_LOST: Final = -1.0e20  # below this, two `f64`s no longer hold the phase ζ
 
 
 def _zeta(t: f64) -> tuple[f64, f64]:
@@ -111,10 +113,17 @@ def _below(x: f64) -> tuple[f64, f64, f64, f64]:
     high, low = _zeta(t)
     j_third, y_third, j_third_slope, y_third_slope = bessel_jy(1.0 / 3.0, high)
     j_two, y_two, j_two_slope, y_two_slope = bessel_jy(2.0 / 3.0, high)
-    j_third += low * j_third_slope
-    y_third += low * y_third_slope
-    j_two += low * j_two_slope
-    y_two += low * y_two_slope
+    # Past ζ of about 1e8 a second-order term counts, and from 1e16 `low` may be a full turn and
+    # more; J and Y are waves there, so a step along them is a rotation.
+    turned = 1.0
+    step = low
+    if abs(low) > 1.0e-9:
+        turned = cos(low)
+        step = sin(low)
+    j_third = j_third * turned + step * j_third_slope
+    y_third = y_third * turned + step * y_third_slope
+    j_two = j_two * turned + step * j_two_slope
+    y_two = y_two * turned + step * y_two_slope
     half_root = sqrt(t) / 2.0
     half = t / 2.0
     return (
@@ -142,6 +151,8 @@ def _airy(x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
         high, low = _zeta(x)
         grow = exp(high) * (1.0 + low)
         return ai * grow, ai_slope * grow, bi / grow, bi_slope / grow
+    if x < _PHASE_LOST:
+        return nan, nan, nan, nan
     if isinf(_zeta(abs(x))[0]):
         return _far(x, scaled)
     if x < 0.0:
@@ -150,11 +161,8 @@ def _airy(x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
 
 
 def _far(x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
-    """Past |x| = 1.5e205, where ζ overflows: the first terms of the expansions for large x
-    (DLMF 9.7.5 and 9.7.6), which are exact there, for `airye` above 0 and 0 or ∞ for `airy`.
-    Below 0 the phase ζ is lost, so every value is NaN."""
-    if x < 0.0:
-        return nan, nan, nan, nan
+    """Past x = 1.5e205, where ζ overflows: the first terms of the expansions for large x
+    (DLMF 9.7.5 and 9.7.6), which are exact there, for `airye`, and 0 or ∞ for `airy`."""
     quarter = sqrt(sqrt(x))
     if not scaled:
         return 0.0, 0.0, inf, inf
@@ -171,7 +179,8 @@ def airy(x: f64) -> tuple[f64, f64, f64, f64]:
     """The Airy functions and their derivatives, (Ai(x), Ai′(x), Bi(x), Bi′(x)), as
     `scipy.special.airy` for a real `x`: the solutions of w″ = x w that fall and grow above 0
     and oscillate below it. Where `SciPy` gives NaN, from x = 103.9 for Bi and Bi′ and past
-    |x| = 1e8 or so for all four, this gives Bi = ∞ and the true values. At x = −∞, Ai and Bi are
+    |x| = 1e8 or so for all four, this gives Bi = ∞ and the true values, to x = −1e20, where it
+    gives NaN too, since the phase of the waves is lost. At x = −∞, Ai and Bi are
     0, and Ai′ and Bi′, which oscillate without bound, NaN.
 
     ```python

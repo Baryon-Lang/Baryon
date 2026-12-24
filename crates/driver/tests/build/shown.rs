@@ -68,7 +68,15 @@ fn an_error_is_written_as_its_message() -> io::Result<()> {
         ("plain", "Plain: the end"),
     ] {
         let ran = program_command(&program).arg(word).output()?;
-        assert_eq!(stderr(&ran), format!("error: {report}\n"));
+        let note = if word == "file" {
+            format!(
+                "  = note: there is no such file in {}, where the program was started\n",
+                std::env::current_dir()?.display()
+            )
+        } else {
+            String::new()
+        };
+        assert_eq!(stderr(&ran), format!("error: {report}\n{note}"));
         assert_eq!(ran.status.code(), Some(1));
     }
     Ok(())

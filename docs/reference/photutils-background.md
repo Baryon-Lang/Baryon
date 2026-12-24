@@ -31,7 +31,8 @@ pixels 5 sigma above it, and is run in CI.
    edge are cut short. NaN and infinite pixels and pixels under `mask` or `coverage_mask` are
    left out. A box with fewer good pixels than `(1 - exclude_percentile / 100)` of a full box
    is left out whole: the threshold counts a full box even for a box cut short at the edge, as
-   Photutils does.
+   Photutils does. A box with just that many is used, [as in Photutils
+   3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320).
 2. **Statistics.** Each box's good pixels are sigma clipped by `sigma_clip`, and
    `bkg_estimator` and `bkg_rms_estimator` give its background and its noise. These make the
    background mesh and the RMS mesh, one value per box.

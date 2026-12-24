@@ -38,6 +38,16 @@ fn library_calls_drop_their_arguments_when_a_later_one_raises() {
     );
 }
 
+/// A list, a `dict`, a sorted list and an extreme made from a class's iterator whose `__next__`
+/// raises after two items (roadmap 1.7.129): what was made of them so far is dropped.
+#[test]
+fn a_collection_made_from_an_iterator_is_dropped_when_it_raises() {
+    assert_eq!(
+        memchecked("unwind-iterators", ITERATED).unwrap(),
+        "bad pair\nbad pair\nbad word\nbad word\nbad word\nbad word\n"
+    );
+}
+
 /// Builds `program` as package `name`, runs it under Valgrind where there is one, checks that
 /// it ran cleanly and returns what it printed.
 ///
@@ -214,4 +224,50 @@ def main():
         _filled = gaps.fillna({"b": 42, "c": filler()})
     except Boom:
         print("caught")
+"#;
+
+/// The program of [`a_collection_made_from_an_iterator_is_dropped_when_it_raises`].
+const ITERATED: &str = r#"
+class Pairs(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[str, list[str]], StopIteration | ValueError]:
+        if self.left == 0:
+            raise ValueError("bad pair")
+        self.left -= 1
+        return (f"key-{self.left}-0123456789abcdef", [f"item-{self.left}-0123456789abcdef"])
+
+
+class Words(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration | ValueError]:
+        if self.left == 0:
+            raise ValueError("bad word")
+        self.left -= 1
+        return f"word-{self.left}-0123456789abcdef"
+
+
+def length(form: int) -> Raises[int, ValueError]:
+    match form:
+        case 0:
+            return len(list(Pairs(2)))
+        case 1:
+            return len(dict(Pairs(2)))
+        case 2:
+            return len(sorted(Words(2)))
+        case 3:
+            return len(max(Words(2)))
+        case 4:
+            return len(min(Words(2), key=lambda word: len(word)))
+        case _:
+            return len([list(Words(2)), list(Words(2))])
+
+
+def main():
+    for form in range(6):
+        try:
+            print(length(form))
+        except ValueError as error:
+            print(error.message)
 "#;

@@ -1,0 +1,137 @@
+"""New samples from old ones, densities and odds ratios (roadmap 3.23.3), with seeds. `record.py`
+records SciPy's lines, with a seed given to the sampler that SciPy takes one from."""
+
+from linalg import LinAlgError
+from random import Generator, default_rng
+from stats import bootstrap, gaussian_kde, monte_carlo_test, odds_ratio, pearsonr, permutation_test
+from stats import skew
+
+
+def spread(x: Array[f64, 1]) -> f64:
+    """A statistic of one sample."""
+    return x.std()
+
+
+def average(x: Array[f64, 1]) -> f64:
+    """Another."""
+    return x.mean()
+
+
+def gap(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    """A statistic of two."""
+    return x.mean() - y.mean()
+
+
+def together(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    """A statistic of pairs."""
+    return pearsonr(x, y).statistic
+
+
+def reach(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    """One that has the same bits in any order of the pairs, so that ties are ties."""
+    return x.max() - y.min()
+
+
+def normal(rng: InOut[Generator], size: int) -> Array[f64, 1]:
+    """A sample from a normal distribution."""
+    return rng.standard_normal(size)
+
+
+def show(values: Array[f64, 1]):
+    """Twelve digits."""
+    print(" ".join([f"{value:.12g}" for value in values]))
+
+
+def intervals(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Every method and alternative of `bootstrap`."""
+    for method in ["BCa", "percentile", "basic"]:
+        for alternative in ["two-sided", "less", "greater"]:
+            one = bootstrap((x.copy(),), spread, method=method, alternative=alternative, rng=1)
+            show(Array([one.confidence_interval.low, one.confidence_interval.high]))
+            show(Array([one.standard_error, one.bootstrap_distribution[17]]))
+            two = bootstrap(
+                (x.copy(), y.copy()), gap, method=method, alternative=alternative, n_resamples=500,
+                confidence_level=0.9, rng=2,
+            )
+            show(Array([two.confidence_interval.low, two.confidence_interval.high]))
+    pairs = bootstrap((x[:7].copy(), y.copy()), reach, paired=True, n_resamples=800, rng=3)
+    show(Array([pairs.confidence_interval.low, pairs.confidence_interval.high]))
+
+
+def swaps(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Every type of `permutation_test`, with all the ways and with some."""
+    for alternative in ["two-sided", "less", "greater"]:
+        for count in [9999, 300]:
+            free = permutation_test(
+                (x.copy(), y.copy()), gap, alternative=alternative, n_resamples=count, rng=4
+            )
+            show(Array([free.statistic, free.pvalue]))
+            show(free.null_distribution[:4].copy())
+        for count in [9999, 60]:
+            swapped = permutation_test(
+                (x[:7].copy(), y.copy()), gap, permutation_type="samples", alternative=alternative,
+                n_resamples=count, rng=5,
+            )
+            show(Array([swapped.pvalue]))
+            show(swapped.null_distribution[:4].copy())
+            signs = permutation_test(
+                (x[:7].copy(),), average, permutation_type="samples", alternative=alternative,
+                n_resamples=count, rng=6,
+            )
+            show(Array([signs.pvalue]))
+            show(signs.null_distribution[:4].copy())
+            paired = permutation_test(
+                (x[:4].copy(), y[:4].copy()), together, permutation_type="pairings",
+                alternative=alternative, n_resamples=count, rng=7,
+            )
+            show(Array([paired.pvalue]))
+            show(paired.null_distribution[:4].copy())
+        made = monte_carlo_test(x, normal, skew, alternative=alternative, n_resamples=2000, rng=8)
+        show(Array([made.statistic, made.pvalue, made.null_distribution[5]]))
+
+
+def densities() -> Raises[None, ValueError | LinAlgError]:
+    """In one, two and three dimensions."""
+    x = Array([-7.0, -5.0, 1.0, 4.0, 5.0])
+    at = Array([-10.0, -6.0, -1.5, 0.0, 4.5, 60.0])
+    for rule in ["scott", "silverman"]:
+        density = gaussian_kde(x, rule)
+        show(density(at))
+        show(density.logpdf(at))
+        show(Array([density.factor, density.covariance[0, 0], density.integrate_box_1d(-1.0, 6.0)]))
+    narrow = gaussian_kde(x, 0.2, weights=Array([1.0, 2.0, 1.0, 1.0, 3.0]))
+    show(narrow.evaluate(at))
+    show(Array([narrow.neff, narrow.scotts_factor(), narrow.silverman_factor()]))
+    rng = default_rng(9)
+    for d in [2, 3]:
+        points = rng.standard_normal((d, 40))
+        points[1, :] = points[1, :] + 0.7 * points[0, :]
+        cloud = gaussian_kde(points)
+        places = rng.standard_normal((d, 5))
+        show(cloud.pdf(places))
+        show(cloud.logpdf(places))
+        show(cloud(Array([0.1, 0.2, 0.3][:d])))
+
+
+def ratios() -> Raises[None, ValueError]:
+    """The guide's table and small ones."""
+    for table in [
+        Array([[176, 230], [21035, 21018]]), Array([[7, 17], [15, 5]]), Array([[3, 1], [2, 9]])
+    ]:
+        for kind in ["conditional", "sample"]:
+            found = odds_ratio(table, kind=kind)
+            print(f"{found.statistic:.9g}")
+            for alternative in ["two-sided", "less", "greater"]:
+                ends = found.confidence_interval(0.95, alternative)
+                print(f"{ends.low:.9g} {ends.high:.9g}")
+    print(odds_ratio(Array([[0, 4], [3, 2]])).statistic)
+    print(odds_ratio(Array([[0, 0], [3, 2]])).statistic)
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    x = Array([4.1, 5.25, 6.3, 5.85, 7.1, 2.2, 9.6, 4.4, 5.05])
+    y = Array([1.1, 2.05, 4.7, 5.5, 3.3, 2.65, 4.45])
+    intervals(x, y)
+    swaps(x, y)
+    densities()
+    ratios()

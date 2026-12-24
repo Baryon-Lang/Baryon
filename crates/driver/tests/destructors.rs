@@ -124,7 +124,7 @@ error: a field cannot be moved out of a value whose class has `__del__`
    |
 12 |     kept = log.name
    |            ^^^^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `log.name.copy()`"
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `kept = log.name.copy()`"
     );
 }
 

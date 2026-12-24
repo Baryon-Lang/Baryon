@@ -97,15 +97,15 @@ fn split_programs_print_the_same_bits() {
 }
 
 /// How many functions [`large_program`] writes, of [`LINES`] additions each: about 130 KB of LLVM
-/// IR each and 10 MB in all, past the 8 MB at which a release build is split.
+/// IR each and 10 MB in all, past the 4 MB at which a release build is split.
 const LARGE: usize = 80;
 
 /// How many additions each function of [`large_program`] makes for one element.
 const LINES: usize = 40;
 
 /// A program of [`LARGE`] large functions that all call the small `half` and `item`, and a `main`
-/// that prints each one's sum over ten numbers. With an argument, the last one then reads past the
-/// ten.
+/// that prints each one's sum over ten numbers. The small `start` has two calls, one in `main` and
+/// one in the first large function. With an argument, the last one then reads past the ten.
 fn large_program() -> String {
     let mut text = "\
 import sys
@@ -119,13 +119,22 @@ def item(x: Array[f64, 1], i: int) -> f64:
     return x[i]
 
 
+def start(value: f64) -> f64:
+    return value + 0.0
+
+
 "
     .to_owned();
     for number in 0..LARGE {
         let _ = write!(
             text,
-            "def total_{number}(x: Array[f64, 1], count: int) -> f64:\n    s = {number}.0\n    \
-             for i in range(count):\n        s += item(x, i) * 0.0\n"
+            "def total_{number}(x: Array[f64, 1], count: int) -> f64:\n    s = {}\n    \
+             for i in range(count):\n        s += item(x, i) * 0.0\n",
+            if number == 0 {
+                format!("start({number}.0)")
+            } else {
+                format!("{number}.0")
+            }
         );
         for line in 0..LINES {
             let _ = writeln!(text, "        s += half(x[i]) / {line}.7");
@@ -133,7 +142,7 @@ def item(x: Array[f64, 1], i: int) -> f64:
         text.push_str("    return s\n\n\n");
     }
     text.push_str("def main():\n    x = Array.zeros(10)\n");
-    text.push_str("    for i in range(10):\n        x[i] = 0.1 * i\n");
+    text.push_str("    for i in range(10):\n        x[i] = start(0.1 * i)\n");
     for number in 0..LARGE {
         let _ = writeln!(text, "    print(total_{number}(x, 10))");
     }
@@ -160,8 +169,9 @@ fn large_sums() -> String {
 
 /// In a large release build, each module has a private copy of the small function its own call,
 /// a large function called from another module is declared with all it promises about its
-/// arguments, one that no other module calls is private, and the program prints the same bits. A
-/// panic lists every call that led to it, across modules and in a copy.
+/// arguments, one that no other module calls is private, and the program prints the same bits. The
+/// two modules that hold one of a function's two calls say that there is another. A panic lists
+/// every call that led to it, across modules and in a copy.
 #[test]
 fn a_large_release_build_is_split() {
     build_runtime();
@@ -172,6 +182,9 @@ fn a_large_release_build_is_split() {
     assert!(modules.len() > 1, "{} module(s)", modules.len());
     let copy = "define internal double @main.half(double ";
     assert!(modules.iter().all(|module| module.contains(copy)));
+    let second = "  %result = call double @main.start(double ";
+    let one_call = modules.iter().filter(|module| module.contains(second));
+    assert_eq!(one_call.count(), 2);
     let declared = |module: &&String| module.contains("declare double @main.total_");
     let [module] = modules.iter().filter(declared).collect::<Vec<_>>()[..] else {
         panic!("`main` alone calls the large functions");

@@ -4,8 +4,9 @@
 //!
 //! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
 //!   the `Header`'s one field. An `ext` left out is 0, the primary HDU. The cards of a
-//!   tile-compressed image go through `<std>/fits_image_header.byn`'s `header_cards` on the way,
-//!   which gives the image's instead of its table's (roadmap 4.2.19.26).
+//!   tile-compressed image go through `<std>/fits_gzip.byn`'s `cards_read` on the way, which
+//!   gives the image's instead of its table's (roadmap 4.2.19.26), and reads those of a gzipped
+//!   file (roadmap 4.2.19.29).
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
@@ -57,7 +58,11 @@ impl<'db> Builder<'db> {
                 return self.frame_write_fits(place, path, frame, overwrite, node);
             }
             ("fits.getdata", &[Some(path), ext, checksum]) => {
-                return self.fits_getdata(place, path, (ext, checksum), node);
+                self.fits_getdata(place, path, (ext, checksum), node);
+                return;
+            }
+            ("fits.getdata_header", &[Some(path), ext, checksum]) => {
+                return self.fits_getdata_header(place, path, (ext, checksum), node);
             }
             ("fits.PrimaryHDU" | "fits.ImageHDU", &[data, header, name_given, version]) => {
                 let primary = name == "fits.PrimaryHDU";
@@ -80,12 +85,14 @@ impl<'db> Builder<'db> {
         }
         let given = match (name, arguments) {
             ("fits.getheader", &[Some(path), ext]) => {
-                let path = self.text_argument(path);
-                let ext = Argument::Owned(ext.map_or_else(
+                let path = self.borrow(path);
+                let ext = ext.map_or_else(
                     || Operand::Constant(Constant::integer(int, 0)),
                     |ext| self.operand_as(ext, int),
-                ));
-                return self.fits_getheader(place, vec![path, ext], node);
+                );
+                let ext = Place::from(self.held(int, ext, node));
+                let ty = self.ty(node);
+                return self.fits_getheader(place, (path, ext), ty, node);
             }
             ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
                 let path = self.text_argument(path);
@@ -104,19 +111,29 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsWrite), given, place, node);
     }
 
-    /// `fits.getheader(path, ext)` into `place`, `given` being its arguments: the runtime reads the
-    /// cards, and `<std>/fits_image_header.byn`'s `header_cards` turns those of a tile-compressed
-    /// image's table into the image's, as `AstroPy` gives them (roadmap 4.2.19.26). The header is
-    /// written at once, as [`Self::wrapped_call`] says.
-    fn fits_getheader(&mut self, place: Place, given: Vec<Argument<'db>>, node: NodeId) {
-        let Some(item) = self.library_item("fits_image_header", "header_cards") else {
+    /// `fits.getheader(path, ext)` into `place`, of the type `ty`: the runtime reads the cards, and
+    /// `<std>/fits_gzip.byn`'s `cards_read` turns those of a tile-compressed image's table into the
+    /// image's, as `AstroPy` gives them (roadmap 4.2.19.26), and reads those of a gzipped file, of
+    /// which the runtime gives none (roadmap 4.2.19.29). The header is written at once, as
+    /// [`Self::wrapped_call`] says.
+    pub(crate) fn fits_getheader(
+        &mut self,
+        place: Place,
+        (path, ext): (Place, Place),
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        let Some(item) = self.library_item("fits_gzip", "cards_read") else {
             return self.unsupported(node, "`fits.getheader` without the standard library");
         };
         let texts = Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)));
         let read = Place::from(self.temporary(texts, node));
         self.raising_call(
             Builtin::ArrayFile(ArrayFile::FitsHeader),
-            given,
+            vec![
+                Argument::Borrow(path.clone()),
+                Argument::Owned(Operand::Copy(ext.clone())),
+            ],
             read.clone(),
             node,
         );
@@ -125,9 +142,12 @@ impl<'db> Builder<'db> {
             item,
             type_arguments: Vec::new(),
         };
-        let given = vec![Argument::Owned(Operand::Move(read))];
+        let given = vec![
+            Argument::Borrow(path),
+            Argument::Borrow(ext),
+            Argument::Owned(Operand::Move(read)),
+        ];
         self.raising_callee(callee, given, cards.clone(), node);
-        let ty = self.ty(node);
         self.assign(
             place,
             Rvalue::Aggregate(ty, vec![Operand::Move(cards)]),
@@ -156,19 +176,21 @@ impl<'db> Builder<'db> {
     /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
     /// `ext` left out is what `_first_image(path)` gives, `AstroPy`'s choice: the primary HDU, or
     /// HDU 1 when the primary HDU has no axes, where a compressed image always is. Each call goes
-    /// to the `getdata` call's error edge.
-    fn fits_getdata(
+    /// to the `getdata` call's error edge. Gives the places that hold the path and the HDU, or
+    /// `None` after a report.
+    pub(crate) fn fits_getdata(
         &mut self,
         place: Place,
         path: NodeId,
         (ext, checksum): (Option<NodeId>, Option<NodeId>),
         node: NodeId,
-    ) {
+    ) -> Option<(Place, Place)> {
         let (Some(tiles), Some(first)) = (
             self.library_item("fits", "_tiles"),
             self.library_item("fits", "_first_image"),
         ) else {
-            return self.unsupported(node, "`fits.getdata` without the standard library");
+            self.unsupported(node, "`fits.getdata` without the standard library");
+            return None;
         };
         // An HDU that the program made has no file; the library function gives its bytes.
         let (hdu, path, given) = self.fits_place(path, ext, node);
@@ -195,11 +217,12 @@ impl<'db> Builder<'db> {
         let given = given.into_iter().map(Argument::Borrow).collect();
         self.raising_callee(callee, given, Place::from(decoded), node);
         let given = vec![
-            Argument::Borrow(path),
-            Argument::Owned(Operand::Copy(ext)),
+            Argument::Borrow(path.clone()),
+            Argument::Owned(Operand::Copy(ext.clone())),
             Argument::Borrow(Place::from(decoded)),
         ];
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsData), given, place, node);
+        Some((path, ext))
     }
 
     /// The path and the HDU number, held in a temporary, that a read of `node` names: the
@@ -255,7 +278,8 @@ impl<'db> Builder<'db> {
     /// checker recorded at it. A `NetCDF`
     /// `ds.variables[name]` is one too, and `var[:]` and the target of `var[:] = values`, each
     /// a built-in call (decision 0047), as are an HDF5 dataset's `dset[...]` and the target of
-    /// `f.attrs[name] = values` of an array (decision 0052).
+    /// `f.attrs[name] = values` of an array (decision 0052), and `Array.load(path)["x"]` of a
+    /// `.npz` archive (decision 0043).
     pub(crate) fn is_library_access(&self, node: NodeId) -> bool {
         matches!(
             self.tree.kind(node),
@@ -276,6 +300,7 @@ impl<'db> Builder<'db> {
                             | "netCDF4.write"
                             | "h5by.read"
                             | "h5by.set_array"
+                            | "Array.load[...]"
                             | "Unit.physical_type"
                             | "Unit.equals"
                             | "Unit.differs"
