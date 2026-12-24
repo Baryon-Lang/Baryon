@@ -44,8 +44,9 @@ class Font(Struct):
         """The font that plots are labelled with, `size` pixels large. It is part of Baryon, so it
         is the same on every computer and needs no file.
 
-        It is DejaVu Sans with 138 characters: the English letters, digits and signs, the Greek
-        letters, and `°`, `±`, `×`, `µ`, `·` and the minus sign. Text with any other is a
+        It is DejaVu Sans with 218 characters: the English letters, digits and signs, the Greek
+        letters, raised and lowered digits, the signs of formulas, such as `√` and `≈`, dashes,
+        arrows, and a few accented letters, such as `é` and `ö`. Text with any other is a
         `ValueError` that names it; read a font from a file for that. Take one font for many
         texts, since making it costs a few milliseconds.
 

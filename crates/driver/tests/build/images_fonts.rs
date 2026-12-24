@@ -70,13 +70,14 @@ const DEFAULT: &str = "\
 AVATAR To Type, LT: 376.40625
 Crater Tycho 43.3° S: 411.9140625
 Ty. We. αβ: 200.7421875
-183 bytes, 195 curves through 2193 points
+λ (Å) of Größe √½, B₀ in W m⁻²: 615.9375
+398 bytes, 344 curves through 3711 points
 (20.3125, 30.83984375, 169.19921875, 114.8828125)
 (1.07421875, -28.0859375, 117.20703125, 47.12890625)
 6
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
+the default font has no 'ő', U+0151: name a font file with Font.truetype
+the default font has no 'ő', U+0151: name a font file with Font.truetype
+the default font has no 'ő', U+0151: name a font file with Font.truetype
 the default font has no 'Ł', U+0141: name a font file with Font.truetype
 the default font has no 'Ł', U+0141: name a font file with Font.truetype
 the default font has no 'Ł', U+0141: name a font file with Font.truetype

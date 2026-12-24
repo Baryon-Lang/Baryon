@@ -67,8 +67,9 @@ break in the text, `"\n"`, starts a new line below, as far down as the font says
 ## The built-in font
 
 `Font.default` needs no file, and gives the same letters on every computer. It is DejaVu Sans, as in
-[plots](plotting.md), with 138 characters: the English letters, the digits and signs of a keyboard,
-the Greek letters but for the final `ς`, and `° ± × µ ·` and the minus sign.
+[plots](plotting.md), with 218 characters: the English letters, the digits and signs of a keyboard,
+the Greek letters, and [the signs, digits and accented letters](plot-files.md#png-files) that labels
+of plots use.
 
 ```python
 from images import Image
@@ -84,14 +85,14 @@ def main() -> Raises[None, OSError | ValueError]:
     photo = fill(Image.fromarray(paper).convert("RGB"), "gold", words.to_selection((200, 40)))
     photo.save("caption.png")
     try:
-        print(font.getlength("Größe"))
+        print(font.getlength("Łódź"))
     except ValueError as error:
         print(error.message)
 ```
 
 ```text
 171.7734375
-the default font has no 'ö', U+00F6: name a font file with Font.truetype
+the default font has no 'Ł', U+0141: name a font file with Font.truetype
 ```
 
 It draws no box for a character that it lacks, as a font from a file does: that is a `ValueError`,
