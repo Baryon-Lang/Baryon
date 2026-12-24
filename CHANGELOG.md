@@ -1071,6 +1071,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   program is compiled, with the types and the speed of `u.km / u.s`, and a misspelled unit is an
   error at the text ([Units written as text](docs/reference/units.md#units-written-as-text),
   roadmap 3.35.9). `u.Quantity(21.1, u.cm)` may be a module-level constant.
+- **`print` of Photutils' classes** writes Photutils' text: apertures on pixels and on the sky,
+  `SegmentationImage`, `SourceCatalog`, `ApertureStats`, `Background2D`, the star finders, profiles,
+  PSF models and photometry, where it wrote every private field, whole images included
+  ([reference](docs/reference/photutils-printing.md), roadmap 4.7.62).
 
 ### Changed
 

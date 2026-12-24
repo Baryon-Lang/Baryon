@@ -19,6 +19,7 @@ from photutils_apmeasure import measured_each, measured_one
 from photutils_nddata import AnyImage, image_parts
 from photutils_placing import PixelAperture, SkyAperture
 from photutils_segmimage import SegmentationImage
+from photutils_shown import brief_text, long_text
 
 
 class PhotometryRow(Struct):
@@ -453,6 +454,22 @@ class AperturePhotometry[V, F](Struct):
                 flags=self._flags[k],
             ))
         return DataFrame(rows)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("method", f"{self.method!r}"),
+            ("subpixels", f"{self.subpixels}"),
+            ("mask_method", f"{self.mask_method!r}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.aperture.photometry.AperturePhotometry", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("AperturePhotometry", self._words())
 
 
 def _together(sky: list[SkyCoord] | None) -> SkyCoord[Array[f64, 1]] | None:
