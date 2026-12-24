@@ -22,8 +22,9 @@ The rules:
 - A number literal fits a wider number type too, and takes its nearest one: an int literal an
   integer type, then `f64`, then `complex128`; a float literal `f64`, then `complex128`. So
   `loggamma(3)` is the real `loggamma`. A literal inside a tuple or list written in the call does
-  the same, so `CircularAperture((30, 40), 3.0)` takes `tuple[f64, f64]`. Where no overload takes
-  the literal so, it also fits a parameter that holds such a number or `None`: `ax.imshow(z, vmin=-1)`
+  the same, so `CircularAperture((30, 40), 3.0)` takes `tuple[f64, f64]`, and whole numbers beside
+  floats are floats, `percentile(x, [2, 50, 97.5])`. Where no overload takes the literal so, it
+  also fits a parameter that holds such a number or `None`: `ax.imshow(z, vmin=-1)`
   for a `vmin: f64 | None`. Any other call that fits two overloads equally well is an error naming
   both.
 - A [`lambda`](function-types.md#a-lambda) fits every overload that takes a function of as many
