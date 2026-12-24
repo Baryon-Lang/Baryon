@@ -30,6 +30,13 @@ def main() -> Raises[None, OSError | ValueError]:
     column: Array[f64, 1] = Array.loadtxt("c.txt", dtype=f64)
     Array.savetxt("t.txt", table, delimiter=",", newline="\n", header="x", footer="y", comments="# ")
     Array.savetxt(fname="c.txt", X=column)
+    both: Array[f64, 2] = Array.loadtxt("t.csv", usecols=(0, 2), delimiter=",")
+    one: Array[f64, 1] = Array.loadtxt("t.csv", usecols=1)
+    alone: Array[f64, 1] = Array.loadtxt("t.csv", usecols=[1])
+    wide: Array[f64, 2] = Array.loadtxt("t.csv", usecols=1)
+    Array.savetxt("t.txt", both, fmt=("%d", "%.3f"))
+    Array.savetxt("t.txt", fmt="%d", X=one)
+    print(alone.shape, wide.shape)
 "##;
     assert_eq!(check_one(program), "");
 }
@@ -40,10 +47,10 @@ def main() -> Raises[None, OSError | ValueError]:
 fn what_is_not_built_is_named() {
     let program = r##"
 def main() -> Raises[None, OSError | ValueError]:
-    a = Array.loadtxt("t.txt", usecols=1)
+    a = Array.loadtxt("t.txt", ndmin=1)
     b = Array.loadtxt("t.txt", i64)
     c = Array.loadtxt("t.txt", f64, "#")
-    Array.savetxt("t.txt", a, fmt="%d")
+    Array.savetxt("t.txt", a, encoding="utf8")
     cube = Array.zeros((2, 2, 2))
     Array.savetxt("t.txt", cube)
     counts = Array.zeros((2,), i64)
@@ -56,11 +63,11 @@ def careless() -> None:
 "##;
     assert_eq!(
         check_one(program),
-        r##"error: `Array.loadtxt` does not take `usecols` yet
+        r##"error: `Array.loadtxt` does not take `ndmin` yet
  --> main.byn:2:32
   |
-2 |     a = Array.loadtxt("t.txt", usecols=1)
-  |                                ^^^^^^^ not built yet
+2 |     a = Array.loadtxt("t.txt", ndmin=1)
+  |                                ^^^^^ not built yet
   = note: decision 0043 lists what the first version takes; until then, `open`, `str` methods and f-strings do it by hand
 
 error: `Array.loadtxt` reads `f64` numbers only in this version
@@ -77,11 +84,11 @@ error: `Array.loadtxt` takes `fname` and `dtype` by position
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ too many by position
   = note: pass the rest by keyword, such as `delimiter=","`
 
-error: `Array.savetxt` does not take `fmt` yet
+error: `Array.savetxt` does not take `encoding` yet
  --> main.byn:5:31
   |
-5 |     Array.savetxt("t.txt", a, fmt="%d")
-  |                               ^^^ not built yet
+5 |     Array.savetxt("t.txt", a, encoding="utf8")
+  |                               ^^^^^^^^ not built yet
   = note: decision 0043 lists what the first version takes; until then, `open`, `str` methods and f-strings do it by hand
 
 error: `Array.savetxt` writes an `Array[f64, 1]` or `Array[f64, 2]`, found `Array[f64, 3]`
@@ -118,6 +125,50 @@ error: `Array.loadtxt` can fail with `ValueError`, which is not handled here
 14 |     table = Array.loadtxt("t.txt")
    |             ^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"##
+    );
+}
+
+/// A `usecols` that is not a whole number or whole numbers, a `fmt` that is not text, and the
+/// `ValueError` a call with `fmt` can fail with, which one without it cannot (roadmap 1.14.48).
+#[test]
+fn wrong_columns_and_formats_are_named() {
+    let program = r#"
+def main() -> Raises[None, OSError | ValueError]:
+    a = Array.loadtxt("t.txt", usecols=1.5)
+    b = Array.loadtxt("t.txt", usecols="x")
+    Array.savetxt("t.txt", Array.zeros((2, 2)), fmt=3)
+
+
+def careless() -> Raises[None, OSError]:
+    Array.savetxt("t.txt", Array.zeros(2))
+    Array.savetxt("t.txt", Array.zeros(2), fmt="%d")
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `usecols` has type `list[i64]`, found `f64`
+ --> main.byn:2:40
+  |
+2 |     a = Array.loadtxt("t.txt", usecols=1.5)
+  |                                        ^^^ type `f64`
+
+error: `usecols` has type `list[i64]`, found `list[str]`
+ --> main.byn:3:40
+  |
+3 |     b = Array.loadtxt("t.txt", usecols="x")
+  |                                        ^^^ type `list[str]`
+
+error: `fmt` has type `str`, found `i64`
+ --> main.byn:4:53
+  |
+4 |     Array.savetxt("t.txt", Array.zeros((2, 2)), fmt=3)
+  |                                                     ^ type `i64`
+
+error: `Array.savetxt` can fail with `ValueError`, which is not handled here
+ --> main.byn:9:5
+  |
+9 |     Array.savetxt("t.txt", Array.zeros(2), fmt="%d")
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#
     );
 }
 

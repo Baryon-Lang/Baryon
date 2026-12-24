@@ -27,6 +27,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `Array.loadtxt(path, usecols=(0, 2))` reads some of a file's columns, past columns of text, and
+  `usecols=1` gives that column as a rank-1 array. `Array.savetxt(path, x, fmt="%.3f")` chooses how
+  the numbers are written, with one `%` format or one for each column. Both do what NumPy does
+  ([Text tables](docs/reference/data-files.md#text-tables), roadmap 1.14.48).
 - An error for a NumPy name without its import says where that name lives: `np.isnan(a)` shows
   `from math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its
   import. `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
