@@ -55,6 +55,32 @@ def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -
     return ((x[1:] - x[: n - 1]) * (y[1:] + y[: n - 1]) / 2.0).sum()
 
 
+def trapezoid(
+    y: Array[f64, 2], x: Array[f64, 1] | None = None, dx: f64 = 1.0, axis: int = -1
+) -> Array[f64, 1]:
+    """The trapezoidal rule along one axis of the matrix `y`: with `axis=0`, down each column, one
+    integral for each; with `axis=1`, or -1 as by default, along each row.
+
+    `x` and `dx` are as for one row of samples, and `x` is as long as that axis. Panics when it is
+    not, and on another axis. Reads `y` once, row by row, along either axis.
+    """
+    rows, columns = y.shape
+    assert axis >= -2 and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    if axis == 1 or axis == -1:
+        result = Array.zeros(rows)
+        for i in range(rows):
+            result[i] = trapezoid(y[i, :], x, dx)
+        return result
+    if x is not None:
+        assert len(x) == rows, "trapezoid needs x as long as y"
+    total = Array.zeros(columns)
+    for i in range(rows - 1):
+        width = dx if x is None else x[i + 1] - x[i]
+        for j in range(columns):
+            total[j] += width * (y[i + 1, j] + y[i, j]) / 2.0
+    return total
+
+
 def cumulative_trapezoid(
     y: Array[f64, 1],
     x: Array[f64, 1] | None = None,

@@ -15,7 +15,7 @@ times them against SciPy:
 
 | Function | Result | SciPy |
 | --- | --- | --- |
-| `trapezoid(y, x=None, dx=1.0)` | The integral of `y` by the trapezoidal rule | `scipy.integrate.trapezoid` |
+| `trapezoid(y, x=None, dx=1.0, axis=-1)` | The integral of `y` by the trapezoidal rule, of a matrix along one axis | `scipy.integrate.trapezoid` |
 | `cumulative_trapezoid(y, x=None, dx=1.0, initial=None)` | The running integral, one value per interval | `scipy.integrate.cumulative_trapezoid` |
 | `simpson(y, x=None, dx=1.0)` | The integral of `y` by Simpson's rule | `scipy.integrate.simpson` |
 | `romb(y, dx=1.0)` | The integral of `2**k + 1` evenly spaced samples by Romberg's method | `scipy.integrate.romb` |
@@ -43,7 +43,18 @@ Each reads its arrays once. `cumulative_trapezoid` stores its result, one `f64` 
 ## The rules
 
 `trapezoid` adds `(x[i + 1] - x[i]) * (y[i + 1] + y[i]) / 2.0` for each interval. Fewer than two
-samples give 0.0.
+samples give 0.0. Of a matrix, it gives one integral for each column with `axis=0`, and for each
+row with `axis=1` or without `axis`; `x` is then as long as that axis:
+
+```python
+from integrate import trapezoid
+
+
+def main() -> None:
+    times = Array([0.0, 0.5, 2.0])
+    signals = Array([[0.0, 1.0], [1.0, 1.0], [4.0, 1.0]])  # one column for each channel
+    print(trapezoid(signals, times, axis=0))  # [4. 2.]
+```
 
 `trapezoid` also takes [quantities](astrobaryon-units.md), as NumPy's does with AstroPy's: the
 result has the unit of `x`, or of `dx`, times that of `y`, and a plain number counts as having no

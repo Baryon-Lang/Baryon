@@ -751,6 +751,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_groups",
     "stats_kendall",
     "stats_kolmogorov",
+    "stats_histogram",
     "stats_ks",
     "stats_lognorm",
     "stats_norm",

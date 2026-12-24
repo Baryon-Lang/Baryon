@@ -262,6 +262,19 @@ fn gradient_methods_match_scipy() -> io::Result<()> {
     )
 }
 
+/// `stats.histogram` with a number of bins or their edges, `range=`, `density=` and `weights=`, and
+/// `integrate.trapezoid` along each axis of a matrix. Weights over edges differ from `NumPy`'s in
+/// the last digits, since it takes them from a running sum.
+#[test]
+fn histograms_and_matrix_integrals_match_numpy() -> io::Result<()> {
+    matches_scipy(
+        "histograms",
+        include_str!("../fixtures/scipy/histograms.byn"),
+        include_str!("../fixtures/scipy/histograms.txt"),
+        1e-13,
+    )
+}
+
 /// Systems of equations with and without a Jacobian, every way a search can end, and assignments of
 /// real and equal costs.
 #[test]

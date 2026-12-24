@@ -76,7 +76,15 @@ def take_options_as_keywords():
     optimize.root = with_keywords(root)
 
 
+def take_numpys_histogram():
+    """Gives `stats` the `histogram` of NumPy, which Baryon keeps there (decision 0042)."""
+    from scipy import stats
+
+    stats.histogram = np.histogram
+
+
 PREPARE = {
+    "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,
     "gradients": take_options_as_keywords,
     "roots": take_options_as_keywords,
