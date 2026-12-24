@@ -52,6 +52,7 @@ it by name. The first set:
 | --- | --- |
 | `baryon_rt_allocate(bytes, align, location)`, `baryon_rt_deallocate(pointer, bytes, align)` | Heap memory from the system allocator. Zero bytes allocate nothing |
 | `baryon_rt_allocate_array(count, element_size, align, location)` | An IR `NewArray`: checks the length is not negative and the size fits, then allocates |
+| `baryon_rt_allocate_zeroed_array(count, element_size, align, location)` | The same for an IR `ZeroedArray`, with every byte zero (added 2026-12-23 with roadmap 1.13.33) |
 | `baryon_rt_panic(message, length, location)` | A panic whose message compiled code wrote: overflow, division by zero, a failed `assert` |
 | `baryon_rt_panic_index(index, dimension, length, location)` | An `IndexInBounds` check that failed (decision 0010) |
 | `baryon_rt_panic_length_mismatch(dimension, expected, found, location)` | A `SameLength` check that failed |

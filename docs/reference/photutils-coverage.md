@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
 | `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own for PSF photometry has the trait [`PSFFinder`](photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice) |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); with `centroid_func` and `error`; `wcs` is not built: [`w.pixel_to_world`](photutils-detection.md#find_peaks) of the peaks gives the positions |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); with `centroid_func`, `error` and `wcs` |
 
 ## `photutils.isophote`
 

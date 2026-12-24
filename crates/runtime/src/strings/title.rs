@@ -1,5 +1,6 @@
 //! Title case, for `text.title()` (roadmap 1.7.74): the first letter of each word large and the
-//! rest small, as Python writes it.
+//! rest small, as Python writes it; and `text.capitalize()` and `text.swapcase()` (roadmap
+//! 1.7.91), which change case by the same rules.
 //!
 //! Rust's standard library maps characters to upper and lower case but not to title case, which
 //! differs for few of them, so the differences are written here.
@@ -25,6 +26,44 @@ pub(super) fn title(text: &str) -> String {
     titled
 }
 
+/// `text` with its first character in title case and every other in lower case, as Python's
+/// `text.capitalize()`.
+///
+/// The whole text is changed to lower case, where the standard library is fastest and knows the
+/// two small sigmas, and what that made of the first character is then left out.
+///
+/// Cost: two passes over the text.
+pub(crate) fn capitalize(text: &str) -> String {
+    let Some(first) = text.chars().next() else {
+        return String::new();
+    };
+    let lower = text.to_lowercase();
+    let left_out: usize = first.to_lowercase().map(char::len_utf8).sum();
+    let mut changed = String::with_capacity(lower.len());
+    push_title(&mut changed, first);
+    changed.push_str(&lower[left_out..]);
+    changed
+}
+
+/// `text` with its upper case letters in lower case and its lower case ones in upper case, as
+/// Python's `text.swapcase()`. A letter in title case, such as `"ǅ"`, is unchanged.
+///
+/// Cost: one pass over the text; a capital sigma also reads its word.
+pub(crate) fn swap_case(text: &str) -> String {
+    let mut changed = String::with_capacity(text.len());
+    for (at, character) in text.char_indices() {
+        match character {
+            'a'..='z' => changed.push(character.to_ascii_uppercase()),
+            'A'..='Z' => changed.push(character.to_ascii_lowercase()),
+            'Σ' => changed.push(small_sigma(text, at)),
+            _ if character.is_uppercase() => changed.extend(character.to_lowercase()),
+            _ if character.is_lowercase() => changed.extend(character.to_uppercase()),
+            _ => changed.push(character),
+        }
+    }
+    changed
+}
+
 /// Whether `character` has a case, Unicode's `Cased`: it is upper case, lower case, or one of
 /// the few title case letters, such as `"ǅ"`.
 fn is_cased(character: char) -> bool {
@@ -33,7 +72,7 @@ fn is_cased(character: char) -> bool {
 
 /// Whether `character` is a letter in title case, Unicode's category `Lt`: a pair of Latin
 /// letters with only the first large, or a Greek capital with a small iota beside it.
-fn is_title_letter(character: char) -> bool {
+pub(super) fn is_title_letter(character: char) -> bool {
     matches!(
         character,
         'ǅ' | 'ǈ'

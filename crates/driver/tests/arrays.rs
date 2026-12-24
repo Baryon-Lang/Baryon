@@ -87,7 +87,7 @@ error: `Array[f64, 2]` takes 2 indices, found 1
   |
 7 |     a = grid[1]
   |         ^^^^^^^ one index per dimension
-  = note: take a row or column with a slice, such as `a[i, :]`
+  = note: take a row or column with a slice: `grid[1, :]`
 
 error: `+` cannot mix `f64` and `f32`
  --> main.byn:8:9

@@ -36,6 +36,7 @@ mod sort;
 mod streams;
 mod string_lists;
 mod string_methods;
+mod string_searches;
 mod string_words;
 mod strings;
 mod subprocess;
@@ -83,7 +84,10 @@ pub use lanes::{
     baryon_rt_cos_f64x8, baryon_rt_exp_f64x8, baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8,
     baryon_rt_sin_f64x8,
 };
-pub use memory::{baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_deallocate};
+pub use memory::{
+    baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_allocate_zeroed_array,
+    baryon_rt_deallocate,
+};
 pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
     baryon_rt_netcdf_write,
@@ -138,17 +142,23 @@ pub use streams::{
     RaisedEndOfInput, baryon_rt_file_print, baryon_rt_file_standard, baryon_rt_input,
 };
 pub use string_lists::{
-    OwnedList, TextValue, baryon_rt_str_join, baryon_rt_str_split, baryon_rt_str_split_lines,
-    baryon_rt_str_split_whitespace,
+    OwnedList, TextValue, baryon_rt_str_join, baryon_rt_str_partition, baryon_rt_str_split,
+    baryon_rt_str_split_at_most, baryon_rt_str_split_lines, baryon_rt_str_split_whitespace,
+    baryon_rt_str_split_whitespace_at_most,
 };
 pub use string_methods::{
     baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_lower, baryon_rt_str_replace,
     baryon_rt_str_starts_with, baryon_rt_str_strip, baryon_rt_str_strip_characters,
     baryon_rt_str_take, baryon_rt_str_upper,
 };
+pub use string_searches::{
+    baryon_rt_str_find_within, baryon_rt_str_index, baryon_rt_str_remove_affix,
+    baryon_rt_str_replace_at_most,
+};
 pub use string_words::{
-    baryon_rt_str_code_of, baryon_rt_str_count, baryon_rt_str_from_code, baryon_rt_str_is_digit,
-    baryon_rt_str_pad, baryon_rt_str_title,
+    baryon_rt_str_capitalize, baryon_rt_str_code_of, baryon_rt_str_count, baryon_rt_str_from_code,
+    baryon_rt_str_is_digit, baryon_rt_str_is_kind, baryon_rt_str_pad, baryon_rt_str_swap_case,
+    baryon_rt_str_title, baryon_rt_str_zero_fill,
 };
 pub use strings::{baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_length};
 pub use subprocess::{CompletedProcess, baryon_rt_subprocess_run};

@@ -5,6 +5,7 @@ qoi: 76 pictures open
 icons: 35 pictures open
 raster: 85 pictures open
 hdr: 27 pictures open
+dds: 73 pictures open
 bmp: L= LA->RGBA RGB= RGBA=
 dib: L= LA->RGBA RGB= RGBA=
 pgm: L= RGB= I;16= RGB;16=

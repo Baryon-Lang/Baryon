@@ -109,6 +109,7 @@
 
 mod imports;
 mod items;
+mod python_names;
 mod scopes;
 mod walk;
 
