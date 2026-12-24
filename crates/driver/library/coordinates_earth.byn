@@ -242,6 +242,21 @@ class EarthLocation(Struct):
         self.z = xyz[2] * _m
         self.ellipsoid = ellipsoid.copy()
 
+    def __init__(
+        self, lon: str, lat: str, height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84",
+    ) -> Raises[None, ValueError]:
+        """The place whose longitude and latitude are written as text, in degrees unless the text
+        says otherwise: `EarthLocation(lat="52d09m16s", lon="4d29m01s", height=6.0 * u.m)`, or
+        `"4:29:01"`, or `"70d48mW"`. Raises `ValueError` for text that is not an angle, and as the
+        form with quantities does."""
+        place = earth_geocentric(
+            Angle(lon, "deg").degree, Angle(lat, "deg").degree, height.value, ellipsoid,
+        )
+        self.x = place[0] * _m
+        self.y = place[1] * _m
+        self.z = place[2] * _m
+        self.ellipsoid = ellipsoid.copy()
+
     def from_geodetic(
         lon: f64, lat: f64, height: f64 = 0.0, ellipsoid: str = "WGS84"
     ) -> Raises[EarthLocation, ValueError]:
@@ -272,6 +287,12 @@ class EarthLocation(Struct):
         """The same place from angles, `Angle("-70 48 23.49", "deg")`, and a height."""
         place = earth_geocentric(lon.degree, lat.degree, height.value, ellipsoid)
         return _location(place, ellipsoid)
+
+    def from_geodetic(
+        lon: str, lat: str, height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84"
+    ) -> Raises[EarthLocation, ValueError]:
+        """The same place from texts, `EarthLocation.from_geodetic("4d29m01s", "52d09m16s")`."""
+        return EarthLocation(lon, lat, height, ellipsoid)
 
     def of_site(site_name: str) -> Raises[EarthLocation, KeyError]:
         """The observatory `site_name` from the built-in list, matched ignoring case, spaces,

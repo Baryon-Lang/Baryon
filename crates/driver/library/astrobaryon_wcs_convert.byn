@@ -12,26 +12,24 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_sky import axis_order, celestial_frame, check_mode, framed_degrees
-from astrobaryon_wcs_sky import framed_many, sky_position
+from astrobaryon_wcs_sky import framed_many, sky_position, sky_positions
 from astrobaryon_wcs_solve import NoConvergence
 from astrobaryon_wcs_wcs import WCS
 
 
 def pixel_to_skycoord(
     xp: Array[f64, 1], yp: Array[f64, 1], wcs: WCS, origin: int = 0, mode: str = "all",
-) -> Raises[list[SkyCoord], ValueError]:
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """The positions of the pixels `(xp, yp)`, counted from `origin`, in the system's frame,
-    one `SkyCoord` each: through the distortion with `mode="all"`, without it with `"wcs"`.
-    Raises `ValueError` for another mode, a system without celestial axes or a frame that is
-    not built."""
+    all in one `SkyCoord`: through the distortion with `mode="all"`, without it with `"wcs"`,
+    NaN for a pixel outside the projection's domain. Raises `ValueError` for another mode, a
+    system without celestial axes or a frame that is not built."""
     frame = celestial_frame(wcs.wcs)
     ready = setup(wcs.wcs)
     first, second = _world(xp, yp, wcs, origin, mode, ready.lng == 1)
-    positions: list[SkyCoord] = []
-    for k in range(first.shape[0]):
-        lon, lat = axis_order(ready, first[k], second[k])
-        positions.append(sky_position(frame, lon, lat))
-    return positions
+    if ready.lng == 1:
+        return sky_positions(frame, second, first)
+    return sky_positions(frame, first, second)
 
 
 def pixel_to_skycoord(

@@ -1,0 +1,74 @@
+"""What an observer's first scripts write (roadmap 4.2.18.60): the sine, cosine and tangent of an
+angle, the mean of many, whether two positions are in one frame, positions from a table of two
+columns, a site written as text, and the positions of many pixels."""
+
+from math import cos, sin, tan
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, EarthLocation, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import pixel_to_skycoord
+
+
+def _sines() -> Raises[None, ValueError]:
+    """One angle and many, of each class and from other units."""
+    stars = SkyCoord([10.0, 20.0, 350.0] * u.deg, [-5.0, 5.5, 60.0] * u.deg)
+    star = stars[2]
+    angle = Angle(30.0, u.deg)
+    print(sin(angle), cos(angle), tan(angle), sin(-angle + 100.0 * u.deg))
+    print(sin(Angle("2h30m")), cos(Angle(1.0, u.rad)), tan(Angle(90.0, u.arcmin)))
+    print(sin(star.ra), cos(star.ra), tan(star.ra), sin(star.dec), cos(star.dec), tan(star.dec))
+    print(sin(stars.ra), cos(stars.ra), tan(stars.ra))
+    print(sin(stars.dec), cos(stars.dec), tan(stars.dec))
+    sep = stars.separation(star)
+    print(sin(sep), cos(sep) * 2.0, tan(sep))
+    print(stars.ra.mean(), stars.dec.mean(), sep.mean())
+
+
+def _frames() -> Raises[None, ValueError]:
+    """Whether positions share a frame, with one and many on each side."""
+    stars = SkyCoord([10.0, 20.0] * u.deg, [-5.0, 5.5] * u.deg)
+    later = stars.transform_to("fk5")
+    dated = SkyCoord(1.0 * u.deg, 2.0 * u.deg, obstime=Time("2020-01-01"))
+    old = SkyCoord(1.0 * u.deg, 2.0 * u.deg, frame="fk5", equinox="J1975")
+    new = SkyCoord(1.0 * u.deg, 2.0 * u.deg, frame="fk5", equinox="J2000")
+    print(stars.is_equivalent_frame(stars[1]), stars.is_equivalent_frame(later))
+    print(stars[0].is_equivalent_frame(stars), stars[0].is_equivalent_frame(stars[1]))
+    print(dated.is_equivalent_frame(stars[0]), dated.is_equivalent_frame(dated))
+    print(old.is_equivalent_frame(new), new.is_equivalent_frame(later[0]))
+
+
+def _corners() -> Raises[None, ValueError]:
+    """An image's corners as positions, and the positions of its pixels."""
+    w = WCS(naxis=2)
+    w.wcs.crpix = Array([50.0, 50.0])
+    w.wcs.cdelt = Array([-0.001, 0.001])
+    w.wcs.crval = Array([10.0, 41.0])
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    corners = SkyCoord(w.calc_footprint(axes=(100, 80)), unit="deg")
+    print(corners.to_string("hmsdms", precision=2))
+    print(SkyCoord(Array([[1.0, 2.0], [3.0, 4.0]]), unit="hourangle,deg").to_string())
+    print(SkyCoord(Array([[1.0, 2.0], [3.0, 4.0]]), unit="deg", frame="galactic"))
+    found = pixel_to_skycoord(Array([0.0, 10.0, 99.0]), Array([5.0, 6.0, 7.0]), w)
+    print(found.to_string("hmsdms", precision=3), found.separation(found[0]))
+    first = pixel_to_skycoord(Array([1.0, 11.0]), Array([6.0, 7.0]), w, origin=1, mode="wcs")
+    print(first.to_string("hmsdms", precision=3))
+    w.wcs.ctype = ["DEC--TAN", "RA---TAN"]
+    w.wcs.crval = Array([41.0, 10.0])
+    print(pixel_to_skycoord(Array([0.0, 10.0]), Array([5.0, 6.0]), w).to_string(precision=6))
+
+
+def _sites() -> Raises[None, ValueError]:
+    """Places on the Earth whose angles are texts."""
+    leiden = EarthLocation(lat="52d09m16s", lon="4d29m01s", height=6.0 * u.m)
+    print(leiden, leiden.lon, leiden.lat)
+    print(EarthLocation.from_geodetic("4:29:01", "52 09 16"))
+    print(EarthLocation(lon="70d48mW", lat="-30.17", height=2241.0 * u.m))
+
+
+def main() -> Raises[None, ValueError]:
+    _sines()
+    _frames()
+    _corners()
+    _sites()

@@ -25,6 +25,8 @@ here = pathlib.Path(__file__).parent
 for path in sorted(here.glob("*.byn")):
     text = path.read_text().replace("astrobaryon", "astropy")
     text = text.replace("\nimport fits\n", "\nfrom astropy.io import fits\n")
+    # Python's `math` takes no angle; NumPy's functions of the same names do.
+    text = text.replace("\nfrom math import cos, sin, tan\n", "\nfrom numpy import cos, sin, tan\n")
     # AstroPy raises errors of its own for a wrong unit, `ValueError`s among them but not all.
     text = text.replace("except ValueError", "except (ValueError, units.UnitsError, TypeError)")
     text = re.sub(r"-> Raises\[.*\]:", ":", text)

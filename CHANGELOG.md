@@ -60,6 +60,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
+- `pixel_to_skycoord(xs, ys, w)` gives one `SkyCoord` that holds every pixel's position, as
+  AstroPy's does, where it gave a list of them. Loops, `positions[0]` and `len(positions)` work as
+  before; where the type is written, `positions: list[SkyCoord]`, call `.each()` for the list
+  (roadmap 4.2.18.60).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
@@ -1846,6 +1850,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
   `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
   4.2.18.50).
+- **What an observer's first scripts write**, as in AstroPy: `sin`, `cos` and `tan` of an `Angle`, a
+  `Longitude` or a `Latitude`, and `mean()` of many
+  ([Sines and cosines](docs/reference/angles-and-locations.md#sines-and-cosines)); a site from
+  texts, `EarthLocation(lat="52d09m16s", lon="4d29m01s")`; positions from a table of two columns,
+  `SkyCoord(w.calc_footprint(), unit="deg")`; and `a.is_equivalent_frame(b)` (roadmap 4.2.18.60).
 - **An `Angle` holds arcminutes, arcseconds, `mas` and `uas`**, as in AstroPy:
   `Angle(30.0, "arcmin")`, `Angle(2.5 * u.arcsec)`, `Angle("5m")`, and `SkyCoord` and `Longitude`
   take these units. They raised `ValueError` or were a compile error

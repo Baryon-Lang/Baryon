@@ -33,6 +33,10 @@ def main() -> Raises[None, ValueError]:
   and `dec=`, or `l=` and `b=` in `"galactic"`, too. `SkyCoord(["0h42m44.3s +41d16m09s", "1h33m50.9s
   +30d39m37s"])` reads a list of positions, and `SkyCoord(ras, decs, unit="hourangle,deg")` two
   lists of texts, each as one position's text is read. `obstime` is one `Time` for all of them.
+- **From a table of two columns**: `SkyCoord(table, unit="deg")` takes an array with a row for each
+  position and its two angles in the columns, such as an image's corners,
+  `SkyCoord(w.calc_footprint(), unit="deg")`. Another number of columns raises `ValueError`; with
+  three AstroPy reads the last as distances.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.

@@ -273,7 +273,8 @@ A system without celestial axes, and axes AstroPy finds no frame for, raise `Val
 `world_to_pixel` and `skycoord_to_pixel` take one position, a list of them, or one `SkyCoord` that
 [holds many](sky-coordinate-arrays.md), which is the fastest: its positions are transformed
 together, on every core, and 100,000 take 0.013 s on 4 cores against 0.073 s as a list. Each pixel
-has the same bits either way. Arrays of pixels still give a list of `SkyCoord`s.
+has the same bits either way. `pixel_to_skycoord` of arrays of pixels gives one `SkyCoord` that
+holds them all, as `w.pixel_to_world` does, and `.each()` of it a list.
 
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
 projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees, 0
