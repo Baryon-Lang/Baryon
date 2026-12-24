@@ -20,7 +20,8 @@ def described(
     """The line of the HDU with the header `cards`, after its number: name, version, type,
     cards, size and what it holds. `path` names the file in an error. AstroPy shows an HDU that
     a program `made` by the array it holds: an image without `rescales to`, and a table's
-    columns in quotes. `packed` says that the HDU is shown as the compressed image its table holds."""
+    columns in quotes. `packed` says that the HDU is shown as the compressed image its table
+    holds."""
     kind = "CompImageHDU" if packed else _kind(cards)
     name = text(value(cards, "EXTNAME"))
     if name == "" and kind == "PrimaryHDU" or name == "" and kind == "GroupsHDU":

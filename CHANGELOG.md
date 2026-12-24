@@ -906,6 +906,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `fits.getheader` of a tile-compressed image gives the image's header, as AstroPy does. It gave that
+  of the table that stores the image, so `NAXIS1` was the length of a table row and
+  `WCS(header).pixel_shape` was wrong, with no error. **A program that read a card of the compression,
+  such as `ZCMPTYPE`, from it now needs `fits.open(name, disable_image_compression=True)`**
+  ([The header of a compressed image](docs/reference/fits-compressed.md#the-header-of-a-compressed-image),
+  [#2830](https://github.com/Baryon-Lang/Baryon/issues/2830), found by Claude, roadmap 4.2.19.26).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

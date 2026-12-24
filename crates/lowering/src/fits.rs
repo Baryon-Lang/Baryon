@@ -3,7 +3,9 @@
 //! writes of a `Header`'s values, each a call of a library function.
 //!
 //! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
-//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU.
+//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU. The cards of a
+//!   tile-compressed image go through `<std>/fits_image_header.byn`'s `header_cards` on the way,
+//!   which gives the image's instead of its table's (roadmap 4.2.19.26).
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type

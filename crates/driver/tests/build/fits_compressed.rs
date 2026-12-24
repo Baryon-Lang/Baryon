@@ -349,7 +349,11 @@ def main() -> Raises[None, OSError | ValueError]:
 #[test]
 fn a_compressed_image_has_the_image_s_header() -> io::Result<()> {
     let program = include_str!("../fixtures/fits_compressed_headers/headers.byn");
-    let (ran, _directory) = run_in("fits_compressed_headers", "fits-compressed-headers", program)?;
+    let (ran, _directory) = run_in(
+        "fits_compressed_headers",
+        "fits-compressed-headers",
+        program,
+    )?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let expected = [
         include_str!("../fixtures/fits_compressed_headers/headers.txt"),
