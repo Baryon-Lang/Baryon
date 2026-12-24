@@ -389,4 +389,5 @@ fn leaves_checks_it_cannot_hoist() {
 }
 
 mod pixels;
+mod shifts;
 mod unit;

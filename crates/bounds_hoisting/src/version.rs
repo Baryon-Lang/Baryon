@@ -2,7 +2,7 @@
 //! both that makes those checks once and picks the copy when they all pass.
 
 use crate::loops::{CountedLoop, for_each_target, statement_writes};
-use crate::values::{Base, Hoisted, Length, overflow_flag};
+use crate::values::{Base, Hoisted, Length, Shift, overflow_flag};
 use mir::{
     BinaryOperator, BlockId, Body, Check, Constant, ConstantValue, Local, LocalKind, Operand,
     Place, Rvalue, Statement, StatementKind, Terminator, TerminatorKind,
@@ -134,6 +134,12 @@ fn overflow_checked(
 /// 2³² of the index (the `values` module), stay inside `i64`.
 const LARGEST_LENGTH: i128 = 1 << 62;
 
+/// The largest size of a shift, a value the loop does not change that an index adds to its base,
+/// for the copy without checks to run. Three of them and the longest dimension add up to less
+/// than `i64::MAX`, so neither the sums made before the loop nor the steps to the index inside it
+/// overflow (roadmap 2.15).
+const LARGEST_SHIFT: i128 = 1 << 59;
+
 /// Builds the statements of the block that makes a loop's hoisted checks before it.
 struct PreCheck<'b, 'db> {
     /// The body, for new temporaries.
@@ -175,48 +181,60 @@ impl<'db> PreCheck<'_, 'db> {
     /// - for the counter, which runs over `start..stop`: `start >= -k` and `stop <= L - k`;
     /// - for a value the loop does not change, `v`: `v >= -k` and `v < L - k`;
     /// - for a constant, `k`, which is not negative: `k < L`.
+    ///
+    /// Shifts add to `k`: with `s` their sum, `row[c + shift]` needs `start >= -k - s` and
+    /// `stop <= L - k - s`. Each must lie within [`LARGEST_SHIFT`] of 0, and `L` within
+    /// [`LARGEST_LENGTH`], or those sums could overflow and pass a check that fails in the loop.
+    /// A shift too large sends control to the loop as it was, which stops where it always did.
     fn holds(&mut self, counted: &CountedLoop<'db>, check: &Hoisted) -> Operand<'db> {
         let length = self.length(&check.length);
         let offset = check.index.offset;
-        let (base, last, operator) = match check.index.base {
-            Base::Constant => {
+        let shifts = &check.index.shifts;
+        let (first, last, operator) = match check.index.base {
+            Base::Constant if shifts.is_empty() => {
                 let index = self.integer(offset);
                 return self.assign(
                     self.boolean,
                     Rvalue::Binary(BinaryOperator::Less, index, length),
                 );
             }
+            Base::Constant => (self.integer(0), self.integer(0), BinaryOperator::Less),
             Base::Counter => (
-                counted.counter,
+                Operand::Copy(Place::from(counted.counter)),
                 counted.stop.clone(),
                 BinaryOperator::LessEqual,
             ),
             Base::Invariant(local) => (
-                local,
+                Operand::Copy(Place::from(local)),
                 Operand::Copy(Place::from(local)),
                 BinaryOperator::Less,
             ),
         };
         let low = self.integer(-offset);
+        let low = self.unshifted(low, shifts);
         let above = self.assign(
             self.boolean,
-            Rvalue::Binary(
-                BinaryOperator::GreaterEqual,
-                Operand::Copy(Place::from(base)),
-                low,
-            ),
+            Rvalue::Binary(BinaryOperator::GreaterEqual, first, low),
         );
         let offset = self.integer(offset);
         let limit = self.assign(
             self.int,
             Rvalue::Binary(BinaryOperator::Subtract, length.clone(), offset),
         );
+        let limit = self.unshifted(limit, shifts);
         let below = self.assign(self.boolean, Rvalue::Binary(operator, last, limit));
-        let holds = self.assign(
+        let mut holds = self.assign(
             self.boolean,
             Rvalue::Binary(BinaryOperator::BitAnd, above, below),
         );
-        if check.computed.is_empty() {
+        for shift in shifts {
+            let small = self.within(shift.local, LARGEST_SHIFT);
+            holds = self.assign(
+                self.boolean,
+                Rvalue::Binary(BinaryOperator::BitAnd, holds, small),
+            );
+        }
+        if check.computed.is_empty() && shifts.is_empty() {
             return holds;
         }
         // The overflow checks of the steps are dropped only when the index stays far from
@@ -231,6 +249,37 @@ impl<'db> PreCheck<'_, 'db> {
         self.assign(
             self.boolean,
             Rvalue::Binary(BinaryOperator::BitAnd, holds, small),
+        )
+    }
+
+    /// `value` with each of `shifts` taken off: subtracted when the index adds it, and added when
+    /// the index takes it away.
+    fn unshifted(&mut self, value: Operand<'db>, shifts: &[Shift]) -> Operand<'db> {
+        shifts.iter().fold(value, |value, shift| {
+            let operator = if shift.negative {
+                BinaryOperator::Add
+            } else {
+                BinaryOperator::Subtract
+            };
+            let shift = Operand::Copy(Place::from(shift.local));
+            self.assign(self.int, Rvalue::Binary(operator, value, shift))
+        })
+    }
+
+    /// A `bool` that is `True` when `local` lies in `-size..=size`.
+    fn within(&mut self, local: Local, size: i128) -> Operand<'db> {
+        let read = Operand::Copy(Place::from(local));
+        let [above, below] = [
+            (BinaryOperator::GreaterEqual, -size),
+            (BinaryOperator::LessEqual, size),
+        ]
+        .map(|(operator, end)| {
+            let end = self.integer(end);
+            self.assign(self.boolean, Rvalue::Binary(operator, read.clone(), end))
+        });
+        self.assign(
+            self.boolean,
+            Rvalue::Binary(BinaryOperator::BitAnd, above, below),
         )
     }
 
