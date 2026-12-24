@@ -140,7 +140,10 @@ fn orders_pages_as_the_index_links_them() {
         .iter()
         .map(|page| page.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names[..3], ["README.md", "install.md", "coming-from-python.md"]);
+    assert_eq!(
+        names[..3],
+        ["README.md", "install.md", "coming-from-python.md"]
+    );
 }
 
 #[test]
