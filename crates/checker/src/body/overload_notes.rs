@@ -93,7 +93,8 @@ impl<'db> Body<'db> {
     }
 
     /// The note for the call `node` with `arguments`, of the types `given`, which none of
-    /// `candidates` takes. `fits` says whether an argument fits the parameter at a place of a candidate.
+    /// `candidates` takes. `fits` says whether an argument fits the parameter at a place of a
+    /// candidate.
     pub(super) fn refused_note(
         &self,
         node: NodeId,

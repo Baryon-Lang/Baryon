@@ -60,6 +60,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 | `delimiter` | `""` | the text between two numbers; `""` means any run of whitespace |
 | `skiprows` | `0` | how many lines to skip first, whatever they hold |
 | `max_rows` | `None` | how many rows to read at most; `None` means all |
+| `unpack` | `False` | `True` gives the columns, `t, v = Array.loadtxt("run.txt", unpack=True)` |
 | `usecols` | every column | the columns to read, counted from 0: `2`, `(0, 2)` or a list |
 
 `fname` and `dtype` may be given by position; the rest are given by keyword.
@@ -73,6 +74,10 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   from the end of each row. The other fields are never read, so they may hold text, and the rows
   may differ in length. One column, `usecols=2` or `usecols=(2,)`, gives a rank-1 array, as in
   NumPy, unless the context needs a table; NumPy gives a plain number when the file has one row.
+- **`unpack=True` gives each name a column.** The result is the table turned on its side, one row
+  for each column of the file, and [an array unpacks into its rows](arrays.md). A file with
+  another number of columns than there are names panics with both counts. From a file of one row
+  each name gets an array of one number, where NumPy gives the number itself.
 - **Lines are read as NumPy reads them.** After the first `skiprows` lines, everything from
   `comments` to the end of a line is dropped, and a line with nothing left is skipped, with the
   default `delimiter` one of whitespace alone too. Any other `delimiter` splits at each place it
@@ -157,12 +162,12 @@ several.
 
 ### Not built yet
 
-The first version reads and writes `f64` only. NumPy's other keywords, `unpack`, `converters`,
-`ndmin`, `encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are
-compile errors that name the keyword, never ignored. Until they come, `open`, the `str` methods
-and f-strings do the same work by hand ([Text files](files-and-processes.md#text-files)). NumPy also accepts `comments=None` and
-`delimiter=None`; a `str` argument cannot be `None` yet, so for now they are written
-`comments=""` and `delimiter=""`.
+The first version reads and writes `f64` only. NumPy's other keywords, `converters`, `ndmin`,
+`encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are compile errors
+that name the keyword, never ignored. Until they come, `open`, the `str` methods and f-strings do
+the same work by hand ([Text files](files-and-processes.md#text-files)). NumPy also accepts
+`comments=None` and `delimiter=None`; a `str` argument cannot be `None` yet, so for now they are
+written `comments=""` and `delimiter=""`.
 
 ## `.npy` files
 

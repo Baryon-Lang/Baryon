@@ -319,8 +319,8 @@ mean of the skies measured around them taken off, [as in Photutils 3.2.0](photut
 Photutils 3.1.1 counts it once for each box, which gives errors that are too small.
 
 In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
-keep `min_separation` as small as the field allows. `groups.plot(radius=5.0, ax=ax)` on a `SourceGroups`
-draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
+keep `min_separation` as small as the field allows. `groups.plot(radius=5.0, ax=ax)` on a
+`SourceGroups` draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
 `label_groups=True` each group's number.
 
 `IterativePSFPhotometry(psf_model, fit_shape, finder, aperture_radius=..., ...)` takes the same

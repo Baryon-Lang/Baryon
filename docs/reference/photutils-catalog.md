@@ -285,8 +285,8 @@ It prints, as Photutils does:
 47.57 by 8.11 pixels: 6159.3
 ```
 
-`catalog.plot_kron_apertures(ax=ax, color="w")` draws every Kron ellipse over an image shown on `ax`,
-and `catalog.plot_circular_apertures(5.0, ax)` a circle about every centroid.
+`catalog.plot_kron_apertures(ax=ax, color="w")` draws every Kron ellipse over an image shown on
+`ax`, and `catalog.plot_circular_apertures(5.0, ax)` a circle about every centroid.
 
 **A Kron aperture is always an ellipse.** Where the third of `kron_params`, the smallest circular
 radius, is larger than a source's Kron ellipse, Photutils gives that source a `CircularAperture`.

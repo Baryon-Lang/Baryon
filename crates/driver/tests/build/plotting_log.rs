@@ -66,7 +66,8 @@ def main() -> Raises[None, OSError | ValueError]:
                 ticks = LogLocator(subs=subs, numticks=9).tick_values(low, high)
                 print(\" \".join([f\"{t}\" for t in ticks]))
                 print(\"|\".join(formatter.format_ticks(ticks)))
-            print(\" \".join([f\"{t}\" for t in LogLocator(subs=[1.0], numticks=3).tick_values(low, high)]))
+            ticks = LogLocator(subs=[1.0], numticks=3).tick_values(low, high)
+            print(\" \".join([f\"{t}\" for t in ticks]))
 ";
     let (ran, _directory) = run("plotting-log-ticks", program).unwrap();
     assert_eq!(stderr(&ran), "");
