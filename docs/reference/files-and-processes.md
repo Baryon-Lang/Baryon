@@ -225,6 +225,10 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
   there panics: `` could not write out `out.txt` when it was dropped: No space left on device ``.
   Use `with` or `close()` where that failure must be handled.
 
+A `File` has methods and no attributes. For Python's `f.name`, keep the path in a variable; `f.closed`
+has nothing to say, since using a closed file is a compile error. `f.read(n)` is not built: loop over
+the lines to hold less than the whole file.
+
 The modes Python has and Baryon does not are errors that say what to write instead. A `"b"` mode
 points to `Array.fromfile` and `a.tofile`, since binary data is whole arrays
 ([decision 0036](../decisions/0036-files-and-processes.md)). A `"+"` mode says a file is opened to
