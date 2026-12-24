@@ -18,6 +18,7 @@ from math import cos, isfinite, pi, sin
 from random import Philox
 
 from images.paths import Path
+from images_checks import check_seed
 
 # How many pieces of a path go to one turn of the faster part of a curve: so many that the path is
 # within a hundred thousandth of its size of the curve.
@@ -133,12 +134,13 @@ def maze(
 
     # Errors
 
-    `ValueError` when there is no cell or more than 16 million, or `cell` is not above 0 and
-    finite.
+    `ValueError` when there is no cell or more than 16 million, `cell` is not above 0 and
+    finite, or `seed` is below 0.
     """
     _check(offset, cell, 0.0)
     if columns < 1 or rows < 1 or columns > 16000000 // rows:
         raise ValueError(f"a maze has from 1 to 16 million cells, not {columns} by {rows}")
+    check_seed(seed)
     below, right = _carved(columns, rows, growth, seed)
     path = Path([])
     left, top = offset
