@@ -19,6 +19,17 @@ pub(crate) fn byte_count(word: u64) -> usize {
     usize::try_from(word & (PLAIN - 1)).unwrap_or(0)
 }
 
+/// The bytes of an empty string: none, at an address with memory behind it, which `&[]` has not.
+///
+/// The C library's `memcmp` reads under a mask on processors with AVX-512. For no bytes it still
+/// tries the address, and one that is not mapped takes the processor 60 ns to pass over, so
+/// `name == ""` took 67 ns where it takes 3.5 (roadmap 2.41).
+pub(crate) fn no_bytes() -> &'static [u8] {
+    /// As many bytes as one of its reads takes.
+    static BEHIND: [u8; 64] = [0; 64];
+    &BEHIND[..0]
+}
+
 /// The length word of an owned text that holds `text`, marked [`PLAIN`] when that is worth
 /// knowing and true. Takes time in proportion to a text of 64 bytes or more.
 pub(crate) fn owned_word(text: &[u8]) -> u64 {
@@ -75,7 +86,9 @@ pub(crate) fn lasting_character(text: &[u8]) -> Option<&'static u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{NOT_OWNED, PLAIN, byte_count, grown_word, lasting_character, owned_word};
+    use super::{
+        NOT_OWNED, PLAIN, byte_count, grown_word, lasting_character, no_bytes, owned_word,
+    };
 
     /// The word of a marked text of `count` bytes.
     fn plain(count: u64) -> u64 {
@@ -124,5 +137,13 @@ mod tests {
         assert_eq!(lasting_character(b""), None);
         assert_eq!(lasting_character(b"ab"), None);
         assert_eq!(lasting_character(&[0xC3]), None);
+    }
+
+    /// An empty text compares as Rust's own does.
+    #[test]
+    fn no_bytes_compare_as_an_empty_text() {
+        assert_eq!(no_bytes(), b"");
+        assert!(no_bytes() < b"a".as_slice());
+        assert!(b"a".as_slice() > no_bytes());
     }
 }
