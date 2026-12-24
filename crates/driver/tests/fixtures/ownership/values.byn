@@ -385,3 +385,28 @@ def values_reshaped_array():
             print(values_reshaped_array_kept(k))
         except Oops as e:
             print("caught", e.what)
+
+
+# site: array_rows once
+# Rows named by one index, `m[0]` (roadmap 1.14.39): lent to a call, changed by one, assigned,
+# copied into a list, and taken of an array a call has just made and of one a list holds.
+def array_rows_scaled(row: InOut[Array[f64, 1]], by: f64):
+    row *= by
+
+
+def array_rows_made(n: int) -> Array[f64, 2]:
+    return Array.ones((n, 3), f64) * f64(n)
+
+
+def array_rows():
+    m = array_rows_made(3)
+    array_rows_scaled(m[1], 2.0)
+    array_rows_scaled(array_rows_made(2)[0], 2.0)
+    m[0] = array_rows_made(4)[3]
+    m[2] = m[1]
+    kept = [m[0].copy(), array_rows_made(2)[1].copy()]
+    kept[0] = m[1].copy()
+    held = [array_rows_made(2), m.copy()]
+    held[0][1] = held[1][0]
+    held[1][2][1] = 8.0
+    print(m, kept[0], kept[1], held[0], held[1][2], array_rows_made(5)[4][2])

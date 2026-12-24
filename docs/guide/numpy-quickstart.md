@@ -102,9 +102,9 @@ $ baryon run quickstart
 | `for i in a:`, `print(i**(1 / 3.))` | `for i in a:`, `print(i ** (1 / 3.0))` | |
 | `np.fromfunction(f, (5, 4), dtype=np.int_)` | `Array([[10 * x + y for y in range(4)] for x in range(5)])` | |
 | `b[2, 3]`, `b[0:5, 1]`, `b[:, 1]`, `b[1:3, :]` | `b[2, 3]`, `b[0:5, 1]`, `b[:, 1]`, `b[1:3, :]` | |
-| `b[-1]` | `b[-1, :]` | One place for each dimension |
+| `b[-1]` | `b[-1]` | |
 | `c[1, ...]`, `c[..., 2]` | `c[1, :, :]`, `c[:, :, 2]` | |
-| `for row in b:` | `for i in range(b.shape[0]):` | The row is `b[i, :]` |
+| `for row in b:` | `for i in range(b.shape[0]):` | The row is `b[i]` |
 | `for element in b.flat:` | `for element in b.reshape(-1):` | |
 
 ## Shape manipulation

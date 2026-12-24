@@ -317,14 +317,15 @@ Still out, and not asked for: `transform`, `apply`, `filter`, `get_group`, `head
 
 Part 3 kept `NaN` out of the missing values, so `df.dropna()` left the row of a `NaN` in, where the
 same line of pandas drops it, and gave no sign of the difference. Data read from other tools marks
-gaps with `NaN`, and a [quantity](0100-frames-with-units-times-and-positions.md) that is missing is always one.
+gaps with `NaN`, and a [quantity](0100-frames-with-units-times-and-positions.md) that is missing is
+always one.
 
 The chief designer chose on 2026-12-24 that all the methods for missing values treat `NaN` like
 `None`, "everywhere pandas says so", over leaving part 3 as it was and over a compile error for the
 cases that differ.
 
-- **`isna`, `notna`, `dropna` and `fillna`** take a `NaN` as missing: in an array of floats of rank 1,
-  with or without `None`, in a column with a unit, and, for `dropna` and `fillna`, in a frame.
+- **`isna`, `notna`, `dropna` and `fillna`** take a `NaN` as missing: in an array of floats of rank
+  1, with or without `None`, in a column with a unit, and, for `dropna` and `fillna`, in a frame.
 - **`count` and the reductions of an array that may hold `None`** skip it: `sum`, `mean`, `min`,
   `max`, `var` and `std`.
 - **They change together, for arrays of every size,** so `values.count()` is always

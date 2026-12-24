@@ -80,11 +80,11 @@ def indexing() -> None:
     for i in a:
         print(i ** (1 / 3.0))
     b = Array([[10 * x + y for y in range(4)] for x in range(5)])
-    print(b[2, 3], b[0:5, 1], b[:, 1], b[1:3, :], b[-1, :])
+    print(b[2, 3], b[0:5, 1], b[:, 1], b[1:3, :], b[-1])
     c = Array([[[0, 1, 2], [10, 12, 13]], [[100, 101, 102], [110, 112, 113]]])
     print(c.shape, c[1, :, :], c[:, :, 2])
     for i in range(b.shape[0]):
-        show(b[i, :])
+        show(b[i])
     for element in b.reshape(-1):
         print(element)
 
