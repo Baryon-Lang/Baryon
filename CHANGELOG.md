@@ -40,9 +40,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   place near |x| = 7.8, now keeps to its 16
   ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
   3.18.47).
-- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as
-  fast near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our
-  own; its results move by at most 7e-16 (roadmap 3.18.50).
 - **The inverse functions of `special` reach their answer in fewer steps**: `stdtrit` is 10 times
   faster, `betaincinv` 4, and `gammaincinv`, `gammainccinv`, `chdtri`, `fdtri` and `kolmogi` 3 to 4,
   and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
@@ -177,7 +174,21 @@ Changes merged since 0.5.0. They become the notes of the next release.
   with the same results. In 100,000 rows with 20,000 different floats a `mean` takes 2.8 ms on one
   core, from 4.2, and a `first` 2.3, from 3.9. `drop_duplicates` takes 1.9 ms there, from 2.9, and
   `unique` 0.9, from 2.3; a `unique` of a million floats, 200,000 of them different, takes 17 ms,
-  from 47 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56).
+  from 47 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56 and
+  3.13.58).
+- **The Bessel functions of real order are now ported from Boost.Math**, and with them those of a
+  complex argument, the Kelvin and the Airy functions. The last digits of about a third of the
+  results change, and move closer to the exact value slightly more often than away from it. On
+  1,613 random arguments the worst error of the Airy functions falls from 67 to 13 units in the
+  last place. `jv`, `yv`, `iv` and `airy` take up to 45% less time, and functions of a complex
+  argument about half; `kv` is level, 1 to 3 ns slower at some arguments
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 3.18.51).
+- The Gauss rules, `roots_legendre` and its relatives, take their nodes from `linalg`'s
+  `eigvalsh_tridiagonal`. The last digits of a few nodes and weights change
+  ([Gauss quadrature](docs/reference/special-integrals-and-polynomials.md), roadmap 3.18.51).
+- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as
+  fast near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our
+  own; its results move by at most 7e-16 (roadmap 3.18.50).
 
 ### What may need a change in your program
 
@@ -411,9 +422,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
   1.9.2168).
 - Arguments that AstroPy and matplotlib keep in other places are given by name alone, so a value by
-  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
-  and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
-  them by place is told to name them (roadmap 4.2.19.28).
+  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`
+  and of one sky axis's, `ax.coords[0].grid`, and `errorbar`'s from `color` on, which matplotlib
+  also takes by name alone. A program that gave them by place is told to name them (roadmap
+  4.2.19.28).
 - **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and
   `f"{error}"` of a `ValueError("no such mass")` write `no such mass`, where they wrote
   `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
@@ -450,6 +462,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   3.2.0, because a frame may be galactic: `sky_centroid_lon_err` and `sky_centroid_lat_err` were
   `sky_centroid_ra_err` and `sky_centroid_dec_err`, and the same for `sky_centroid_win_` and
   `sky_centroid_quad_`. An old name is an error that shows the new one (roadmap 1.14.62).
+- **Changing the numbers of a quantity through `q.value` is an error.** `q.value` is a copy, so
+  `q.value[0] = 9.0`, `q.value.fill(0.0)` and lending `q.value` to a function that changes it did
+  nothing, where AstroPy changes `q`. Change `q` itself, `q[0] = 9.0 * u.m`, or name the copy first,
+  `numbers = q.value` ([Changing an element](docs/reference/units.md#changing-an-element), roadmap
+  3.35.10).
 
 ### Added
 
@@ -1049,7 +1066,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   write: `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with
   `df[1:3]`, and `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0`
   are errors that show the form for one column
-  ([Coming from NumPy](docs/guide/numpy.md#5-not-built-yet), roadmap 1.7.99).
+  ([Coming from NumPy](docs/guide/numpy.md#5-coming), roadmap 1.7.99).
 - **Sets**: `{1, 2}`, `set()`, `set(words)` and `{len(w) for w in words}`, with `in`, `add`,
   `remove`, `discard`, `update`, `|`, `&`, `-`, `^` and the comparisons. A set keeps the order its
   elements were added in, as a `dict` does
@@ -1466,7 +1483,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The errors for the lines of NumPy's quickstart that are written another way show that way: `a[:, j]`
   and `a[i, j]` with arrays of positions, `c[1, ...]`, `Array(1, 2, 3)`, `Array.fromfunction`,
   `Array.ix_`, `newaxis`, `a.resize`, `a.view`, `id` and `exp` of complex numbers
-  ([Not built yet](docs/guide/numpy.md#5-not-built-yet), roadmap 1.14.36).
+  ([Coming](docs/guide/numpy.md#5-coming), roadmap 1.14.36).
 - A guide page sets each line of NumPy's quickstart beside what you write in Baryon
   ([NumPy's quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
 - `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
@@ -4747,7 +4764,7 @@ Each fix, as merged. The list of bug issues closed comes after it.
   ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
 - Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
   `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
-  ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
+  ([Units of measure](docs/reference/units.md#coming), issue #1216, roadmap 1.9.453).
 - Fixed: a unit written from named units, such as `u.AU / (u.km / u.s)`, could convert one
   unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
   gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in

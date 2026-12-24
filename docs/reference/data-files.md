@@ -160,7 +160,7 @@ several.
 - **An array of whole numbers** is converted first: `Array.savetxt("n.txt", n.astype(f64),
   fmt="%d")` writes whole numbers up to 2**53 exactly.
 
-### Not built yet
+### Coming
 
 The first version reads and writes `f64` only. NumPy's other keywords, `converters`, `ndmin`,
 `encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are compile errors
@@ -722,14 +722,13 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **`ext`** is a number. AstroPy's `extname=` and `extver=`, an index for `before` and `after`,
   and `info`'s `output=` are not built.
 
-### Not built yet
+### Coming
 
-ASCII tables, `HCOMPRESS_1` tiles
-[smoothed on reading](fits-compressed.md#compressed-images), compressed images of more than
-three dimensions, memory maps and the header methods [FITS
-headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
-ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
-pixels.
+ASCII tables, `HCOMPRESS_1` tiles [smoothed on reading](fits-compressed.md#compressed-images),
+compressed images of more than three dimensions, memory maps and the header methods [FITS
+headers](fits-headers.md#coming) lists are roadmap 4.2.5's or come later. Each is an error that
+names it, never silently ignored: `getdata` of a table into an array raises `OSError` naming the
+table, not its bytes as pixels.
 
 ## NetCDF files
 
@@ -924,7 +923,7 @@ the same calls, fill values and padding included; the tests compare them.
   anywhere but first. So does any write to a damaged file whose header puts one variable over
   another, or over the header, before a byte of the file is changed.
 
-### Not built yet
+### Coming
 
 Listing `ds.variables` and `ds.dimensions`, attributes set as `var.units = "K"`, `fill_value=` and
 compression in `createVariable`, subscripts of arrays of indices, booleans or `...`, text variables,

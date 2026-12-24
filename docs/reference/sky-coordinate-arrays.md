@@ -146,4 +146,4 @@ comparing every pair.
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do
-yet under [Not built yet](sky-coordinates.md#not-built-yet).
+yet under [Coming](sky-coordinates.md#coming).

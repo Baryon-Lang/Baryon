@@ -11,7 +11,7 @@ to write. The names are those in a literal `__all__` of Photutils' source outsid
 Each name is one of:
 
 - **Mapped**: built, with Photutils' name; the link goes to its reference page.
-- **Not yet built**: planned, in the roadmap row named.
+- **Coming**: planned, in the roadmap row named.
 - **Not provided**: left out, with the reason and what to use instead.
 
 Photutils-Baryon keeps Photutils' module, class, function and argument names (the chief

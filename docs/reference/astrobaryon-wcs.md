@@ -688,7 +688,7 @@ linear system, all agree within 5e-10 degrees and 1e-6 pixels but those of the s
 `NCP`: there AstroPy's own pixels come back up to 1.3e-4 pixels off, and Baryon's within 4e-9.
 Arrays of 200,000 points give the same bits on one core and on four, and the bits of single points.
 
-## Not built yet
+## Coming
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's `WCS`:
 `to_header`'s `key` for alternate systems, `SpectralCoord` from `pixel_to_world`, spectral axes such

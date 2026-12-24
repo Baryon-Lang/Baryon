@@ -273,14 +273,14 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | --- | --- |
 | `import astropy.units as u` | `from astrobaryon import units as u` |
 | `5.0 * u.km / u.s`, `q.to(u.pc / u.Myr)`, `q.value`, `q.unit` | The same |
-| `q.value[0] = 9.0`, which changes `q` | `q[0] = 9.0 * u.m`: `q.value` is a copy, so changing it leaves `q` as it was ([Changing an element](units.md#changing-an-element)) |
+| `q.value[0] = 9.0`, which changes `q` | `q[0] = 9.0 * u.m`: `q.value` is a copy, so changing it is a compile error ([Changing an element](units.md#changing-an-element)) |
 | `u.Quantity[u.km]` in an annotation | The same, or `Quantity[u.km]` |
 | `u.def_unit("furlong", 201.168 * u.m)` | The same, at module level or [in a function](units.md#defining-units) |
 | `u.Quantity(5.0, u.km)`, `u.Quantity(q, u.m)` | The same ([Making one with `Quantity`](units.md#making-one-with-quantity)) |
 | `u.Quantity([1, 2], u.m)` | `Array([1.0, 2.0]) * u.m` |
 | `Angle(1.0, u.deg)`, `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | A unit is given to the `unit` of these classes; a function of your own takes a quantity |
 | `u.Unit("km / s")`, `q.to("m / s")`, `u.Quantity("15 m / s")` | The same, for text written in the program ([Units written as text](units.md#units-written-as-text)) |
-| `u.Unit(name)`, where the running program finds the text | Not yet (roadmap 4.2.3) |
+| `u.Unit(name)`, where the running program finds the text | Coming (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
 | `np.sin(30 * u.deg)`, `np.exp(-h * nu / (k_B * T))`, `np.sqrt(area)` | `math.sin(30 * u.deg)` and so on, for one value or an array |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
@@ -288,7 +288,7 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
-| `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |
+| `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Coming ([Magnitudes](#magnitudes)) |
 | `u.imperial.inch`, `from astropy.units import imperial` | The same ([Imperial units](#imperial-units)); `imperial.enable()` is not built |
-| `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in a module of their own |
+| `u.cds.mmHg` | Coming: AstroPy keeps these out of `astropy.units` too, in a module of their own |
 | `astropy.constants` | `astrobaryon.constants` ([AstroPy's constants](astrobaryon-constants.md)) |

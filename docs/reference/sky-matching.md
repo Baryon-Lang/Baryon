@@ -115,7 +115,7 @@ s on 4 cores and 1.4 s on one, against AstroPy's 2.5 s. AstroPy searches two tre
 other; AstroBaryon searches one tree for each position, neighbours one after another, so that the
 parts of the tree they share are still in the processor's cache.
 
-## Not yet built
+## Coming
 
 - `search_around_sky` for one position, and a k-d tree kept between calls.
 - Positions matched to a catalog in FK4 or FK4NoETerms with a different `obstime` for each

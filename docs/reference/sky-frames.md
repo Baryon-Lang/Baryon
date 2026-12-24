@@ -270,7 +270,7 @@ three standards of rest, between them and back. The 227 lines agree with AstroPy
 of the velocity. AstroPy's radial velocity picks up a rounding in the last digits from a turn;
 here a turn leaves it as it was given.
 
-## Not built yet
+## Coming
 
 - Velocities carried into the frames centred on the Sun or the Earth.
 - These six frames at many times at once, as `GCRS` can be: positions that carry different

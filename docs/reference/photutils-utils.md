@@ -5,9 +5,8 @@ morphology of one source and its utilities (roadmap 4.7.14): the Gini coefficien
 properties of a whole image as one source, each pixel's total error, a circular footprint, a
 cutout of an image, inverse-distance-weighted interpolation, an image's limiting depth, a table
 of random colours, and the areas of pixels on the sky. This page describes each, what it costs,
-and what differs from Photutils. What is not yet built is listed under [Not built
-yet](#not-built-yet). [Photutils-Baryon coverage](photutils-coverage.md) lists every public name
-of Photutils and what Baryon has for it.
+and what differs from Photutils. [Photutils-Baryon coverage](photutils-coverage.md) lists every
+public name of Photutils and what Baryon has for it.
 
 ```python
 from math import exp
@@ -294,7 +293,7 @@ designer approved (2026-12-20): the Jacobian's half-pixel differences magnify th
 differences. Photutils' error messages are checked too, and the page's pixel area example prints
 what Photutils prints.
 
-## Not built yet
+## Coming
 
-Everything in Photutils 3.1.1's `photutils.morphology` and `photutils.utils` is built; the
+Nothing: everything in Photutils 3.1.1's `photutils.morphology` and `photutils.utils` is built; the
 [coverage page](photutils-coverage.md) lists what is mapped differently.

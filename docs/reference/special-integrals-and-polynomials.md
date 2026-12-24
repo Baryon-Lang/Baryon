@@ -375,10 +375,10 @@ does, reads as SciPy's. SciPy's `mu=True`, which also returns the integral of th
 not built.
 
 **How they work.** The nodes are the eigenvalues of the family's Jacobi matrix, the symmetric
-tridiagonal matrix of its three-term recurrence (Golub and Welsch, 1969), found by the
-implicit QL method in about 30n² operations. Two steps of Newton's method on the polynomial
-then sharpen each node, as SciPy does. Laguerre's polynomials are evaluated there in the
-difference form SciPy's `eval_genlaguerre` uses, which keeps the relative precision of nodes
+tridiagonal matrix of its three-term recurrence (Golub and Welsch, 1969), found by
+[`eigvalsh_tridiagonal`](banded-matrices.md) in about 25n² operations. Two steps of Newton's method
+on the polynomial then sharpen each node, as SciPy does. Laguerre's polynomials are evaluated there
+in the difference form SciPy's `eval_genlaguerre` uses, which keeps the relative precision of nodes
 near 0.
 
 Each weight is μ₀ / Σ qₖ(xᵢ)², where the qₖ are the orthonormal polynomials and μ₀ is the integral

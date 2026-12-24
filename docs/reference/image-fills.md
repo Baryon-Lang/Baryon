@@ -175,7 +175,7 @@ On 4 cores and 24 million pixels, `render` takes 0.4 seconds for a linear gradie
 conic one. `fill` takes 1.5 to 3 seconds for the whole picture, and 0.1 for a small selection, since
 only the box around that is mixed.
 
-## Not built yet
+## Coming
 
 Gradients that follow the outline of a selection, and dithering. Gradients and patterns from files
 are under [Image resources](image-resources.md).
