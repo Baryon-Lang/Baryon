@@ -7,6 +7,8 @@ Each kind is a struct of its own, and not a member of `artist`'s `Kind`, for the
 that do not draw it: the compiler leaves out the arm of a `match` for a struct that nothing makes,
 and all it calls. """
 
+from annotation import Annotation
+from artist import Text
 from quiver import Arrows
 
 
@@ -14,4 +16,4 @@ class Nothing(Struct):
     """The kind that draws nothing."""
 
 
-Extra = Nothing | Arrows
+Extra = Nothing | Arrows | Text | Annotation

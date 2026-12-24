@@ -76,6 +76,40 @@ True
     prints("complex-array-parts", program, &expected[1..]).unwrap();
 }
 
+/// `prod` of complex numbers multiplies from 1 in row-major order, as `NumPy` does, whole and
+/// along an axis, of an `Array` and of a `Fixed` array, and `copy` copies one.
+#[test]
+fn complex_products_and_fixed_copies_are_numpys() {
+    let program = "\
+from math import inf
+
+Pair = Fixed[complex128, (2,)]
+Vec3 = Fixed[f64, (3,)]
+Grid = Fixed[complex64, (2, 2)]
+
+
+def main():
+    m = Array([[1.0 + 2.0j, 3.0], [4.0j, 5.0 - 1.0j]])
+    print(m.prod(), m.prod(axis=0), m.prod(axis=-1), m[:, 0].prod(), m.astype(complex64).prod())
+    print(m.prod(axis=(0, 1)), m.prod(axis=0, keepdims=True), Array.zeros(0, dtype=complex128).prod())
+    print(Array([complex(inf, 0.0)]).prod(), Pair(1.0j, 2.0 + 1.0j).prod())
+    g = Grid((complex64(1.0j), complex64(2.0)), (complex64(3.0), complex64(1.0 + 1.0j)))
+    print(g.prod(), g.prod(axis=1))
+    v = Vec3(1.0, 2.0, 3.0)
+    w = v.copy()
+    w[0] = 9.0
+    print(v, w, (v + w).copy().sum(), g.copy()[1, 1])
+";
+    let expected = "\
+(-108+84j) [-8.+4.j 15.-3.j] [3. +6.j 4.+20.j] (-8+4j) (-108+84j)
+(-108+84j) [[-8.+4.j 15.-3.j]] (1+0j)
+(inf+nanj) (-1+2j)
+(-6+6j) [0.+2.j 3.+3.j]
+[1. 2. 3.] [9. 2. 3.] 20.0 (1+1j)
+";
+    prints("complex_products_and_fixed_copies", program, expected).unwrap();
+}
+
 /// Sums and means have the bits of `NumPy` 2.5.5's: at every length that takes another path through
 /// its pairwise tree, whose blocks hold 64 complex numbers, in `complex128` and `complex64`; and of
 /// a matrix, a row, a column and a stepped view, the last as `NumPy` sums a copy of it.

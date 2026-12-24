@@ -21,6 +21,11 @@ no extrema -> the picture has no pixels
 no stat -> there is no pixel to measure
 matrix mode -> a matrix of 4 numbers makes the mode L
 matrix of -> a matrix takes a picture in mode RGB, not L
+matrix 1e36 -> the numbers of the matrix must be finite, and not too large
+HSV -> image has wrong mode: no picture is in HSV, but `decompose(image, Model.HSV)` in `images.filters` gives its channels, and `compose` a picture
+LAB -> image has wrong mode: no picture is in LAB, but `decompose(image, Model.LAB)` in `images.filters` gives its channels, and `compose` a picture
+1 -> image has wrong mode: there is no mode 1, but `convert("L")` and then `point` make a picture black and white
+F -> image has wrong mode: there is no mode 'F'
 matrix inf -> the numbers of the matrix must be finite, and not too large
 matrix grey -> a matrix of 12 numbers makes the mode RGB
 fillcolor -> unknown color specifier: 'rad'

@@ -79,6 +79,11 @@ least `max_reject` of the samples, are left, the limits are the median minus and
 line's slope, divided by `contrast`, times half the samples, kept within the minimum and
 maximum; otherwise they are the minimum and maximum.
 
+Where more than half the samples are one repeated value, such as a simulated sky without noise, the
+line is flat and both limits are that value. AstroPy gives the same limits for some of these images
+and the minimum and maximum for others, as the rounding of its fit decides. Any noise in the image
+makes the two agree; without noise, use `PercentileInterval`.
+
 ## Stretches
 
 Each stretch is called on a number, a row of values or an image, `stretch(values, clip=True)`,

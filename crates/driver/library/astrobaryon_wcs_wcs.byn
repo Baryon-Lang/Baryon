@@ -247,6 +247,13 @@ class WCS(Struct):
         return distorted_to_world(setup(self.wcs), None, None, x, y, origin)
 
     def wcs_pix2world(
+        self, x: f64, y: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the one pixel `(x, y)`, counted from `origin`."""
+        ones, others = self.wcs_pix2world(Array([x]), Array([y]), origin)
+        return (ones[0], others[0])
+
+    def wcs_pix2world(
         self, points: Array[f64, 2], origin: int,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The world coordinates of the pixels in the rows of `points`, one column for each axis,
@@ -265,6 +272,13 @@ class WCS(Struct):
         return world_to_pixels(setup(self.wcs), first, second, origin)
 
     def wcs_world2pix(
+        self, first: f64, second: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The one pixel, counted from `origin`, of the world coordinates `(first, second)`."""
+        ones, others = self.wcs_world2pix(Array([first]), Array([second]), origin)
+        return (ones[0], others[0])
+
+    def wcs_world2pix(
         self, points: Array[f64, 2], origin: int,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The pixels of the world coordinates in the rows of `points`, one column for each axis."""
@@ -279,6 +293,13 @@ class WCS(Struct):
         """`wcs_pix2world` after the SIP distortion, as AstroPy's `all_pix2world`: the pixels
         moved to the focal plane, then mapped to the sky."""
         return distorted_to_world(setup(self.wcs), self.sip, self._tables, x, y, origin)
+
+    def all_pix2world(
+        self, x: f64, y: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the one pixel `(x, y)`, through the distortion."""
+        ones, others = self.all_pix2world(Array([x]), Array([y]), origin)
+        return (ones[0], others[0])
 
     def all_pix2world(
         self, points: Array[f64, 2], origin: int,
@@ -316,6 +337,13 @@ class WCS(Struct):
         if not quiet and found.message != "":
             raise failure(found)
         return (found.x.copy(), found.y.copy())
+
+    def all_world2pix(
+        self, first: f64, second: f64, origin: int,
+    ) -> Raises[tuple[f64, f64], ValueError | NoConvergence]:
+        """The one pixel of the world coordinates `(first, second)`, through the distortion."""
+        ones, others = self.all_world2pix(Array([first]), Array([second]), origin)
+        return (ones[0], others[0])
 
     def all_world2pix(
         self, points: Array[f64, 2], origin: int,

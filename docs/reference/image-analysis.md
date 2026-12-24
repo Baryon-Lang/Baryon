@@ -476,6 +476,9 @@ It prints:
 - **Results are those of scikit-image 0.26.0**, compared over photographs and small random pictures.
   Masks, labels, peaks, contours and pictures of bytes are the same. Floats can differ in their last
   digits, by about 1 part in 10^13 at most.
+- **A threshold is always an `f64`**, `127.0`, where some of scikit-image's thresholds of a picture
+  of bytes are whole numbers, `127`. So are the values `histogram` and `cumulative_distribution`
+  count.
 - **`remove_small_objects(mask, 64)`** removes objects of 64 pixels too, as in 0.26. Before 0.26 the
   number was called `min_size` and objects of that size stayed. `min_size=` and `area_threshold=`
   are not taken.

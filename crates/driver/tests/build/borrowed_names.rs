@@ -128,3 +128,73 @@ rows and columns
 ";
     prints("borrowed-names-frames", program, expected).unwrap();
 }
+
+/// What the notes for pandas's functions, for a column's methods and for a grouping's show.
+#[test]
+fn the_notes_for_columns_and_groups_show_code_that_runs() {
+    let program = r#"
+from stats import cov
+
+
+class Sale(Struct):
+    shop: str
+    price: f64
+
+
+def main() -> Raises[None, ValueError]:
+    days = Array(["2024-01-05", "2024-02-01", "2024-01-09"])
+    df = DataFrame({"b": Array(["x", "y", "x"]), "d": days.copy(), "a": Array([1.0, 2.0, 4.0])})
+    a = df["a"].copy()
+    b = Array([3.0, 1.0, 2.0])
+    print(Array.where(a > b, a, b), Array.where(a < b, a, b), a.clip(min=2.0), a.clip(max=1.0))
+    print(Array.where(a > 1.0, a, 0.0), Array.where(a > 1.0, 0.0, a), cov(a, b), a.corr(b))
+    codes = {"x": 1, "y": 2}
+    full = {"x": "ex", "y": "why"}
+    names = df["b"].copy()
+    print(Array([codes[name] for name in names]), Array([full[name].copy() for name in names]))
+    print(Array([float(text) for text in ["1.5", "2"]]), Array([day[:7] for day in days]))
+    print(df.count(), df.take([2, 0]), df.copy().assign(is_x=df["b"] == "x"))
+    for key, rows in df.groupby("b"):
+        print(key, rows["a"].quantile(0.9))
+    print(df[df.groupby("b")["a"].transform("count") > 1])
+    print(df.groupby("b").agg(low=("a", "min"), high=("a", "max")))
+    print(df.groupby(["b", "d"]).size(), Array([[1, 2], [3, 5]]).astype(f64).mean(axis=1))
+    print(df.copy().assign(c=df["a"] * 2.0)[["c", "a", "b"]])
+    sales: DataFrame[Sale] = DataFrame({"shop": names.copy(), "price": a.copy()})
+    for row in sales.itertuples():
+        print(row.shop, row.price)
+"#;
+    let expected = r"[3. 2. 4.] [1. 1. 2.] [2. 2. 4.] [1. 1. 1.]
+[0. 2. 4.] [1. 0. 0.] [[ 2.33333333 -0.5       ]
+ [-0.5         1.        ]] -0.3273268353539886
+[1 2 1] ['ex' 'why' 'ex']
+[1.5 2. ] ['2024-01' '2024-02' '2024-01']
+   b  d  a
+0  3  3  3    b           d    a
+0  x  2024-01-09  4.0
+1  x  2024-01-05  1.0    b           d    a   is_x
+0  x  2024-01-05  1.0   True
+1  y  2024-02-01  2.0  False
+2  x  2024-01-09  4.0   True
+x 3.7
+y 2.0
+   b           d    a
+0  x  2024-01-05  1.0
+1  x  2024-01-09  4.0
+   b  low  high
+0  x  1.0   4.0
+1  y  2.0   2.0
+   b           d  size
+0  x  2024-01-05     1
+1  x  2024-01-09     1
+2  y  2024-02-01     1 [1.5 4. ]
+     c    a  b
+0  2.0  1.0  x
+1  4.0  2.0  y
+2  8.0  4.0  x
+x 1.0
+y 2.0
+x 4.0
+";
+    prints("borrowed-names-columns", program, expected).unwrap();
+}

@@ -20,6 +20,8 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 `MaxNLocator` and `ScalarFormatter`, as matplotlib's are.
 """
 
+from annotation import FancyArrowPatch as FancyArrowPatch
+from annotation import FancyBboxPatch as FancyBboxPatch
 from artist import (
     Artist, Kind, check_alpha, dashes, drawn_size, error_bars, filled,
     histogram_bars, plot_format, takes_label, uneven,
@@ -179,6 +181,13 @@ class Axes(Struct):
     ) -> None:
         """`bar` over whole numbers."""
         self.bar(x.astype(f64), height, width, color, label, alpha)
+
+    def bar(
+        self: InOut[Self], x: Array[str, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`bar` over the names in a column of text, as `bar` of a list of names draws them."""
+        self.bar([name.copy() for name in x], height, width, color, label, alpha)
 
     def hist(
         self: InOut[Self], x: Array[f64, 1], bins: int = 10, color: str = "", label: str = "",

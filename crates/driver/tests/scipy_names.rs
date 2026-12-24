@@ -46,6 +46,7 @@ fn a_name_that_is_not_here_says_which_to_write() {
         "print(integrate.simps(start))",
         "print(interpolate.pchip_interpolate(start, start, start))",
         "print(signal.oaconvolve(start, start))",
+        "print(signal.StateSpace(start, start, start, start))",
         "print(spatial.distance_matrix(start, start))",
         "print(stats.percentileofscore(start, 1.0))",
         "print(ndimage.white_tophat(start))",
@@ -53,11 +54,12 @@ fn a_name_that_is_not_here_says_which_to_write() {
     assert_eq!(
         notes(imports, &body),
         [
-            "write `minimize(f, x0, method=\"Nelder-Mead\").x`",
             "bounds are a tuple of the lowest and the highest values: `bounds=(Array([0.0, -0.5]), Array([1.0, 2.0]))`",
+            "write `minimize(f, x0, method=\"Nelder-Mead\").x`",
             "it has a longer name: `simpson`",
             "write `PchipInterpolator(x, y)(xi)`",
             "write `fftconvolve(x, h)`",
+            "a system is `TransferFunction(num, den)`; `num, den = zpk2tf(z, p, k)` makes the two from zeros and poles",
             "write `cdist(a, b)`, from `spatial.distance`",
             "count them: `100.0 * (x <= score).sum() / len(x)`",
             "write `a - grey_opening(a, size=3)`",

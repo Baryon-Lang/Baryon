@@ -1,0 +1,70 @@
+"""The `text_box` library file: where the lines of a text go on the page, as matplotlib's
+`Text._get_layout` places them (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `text_box.byn` is never hidden by it.
+"""
+
+from artist import Text
+from backend_bases import RendererBase
+
+LINE_HEIGHT: Final = 1.2  # from one line of several to the next, in font sizes: DejaVu Sans's own
+
+
+class TextBox(Struct):
+    """The rectangle a text takes on the page, in points, and the baseline of its first line."""
+
+    left: f64  # its left edge
+    top: f64  # its top edge
+    right: f64  # its right edge
+    bottom: f64  # its bottom edge
+    baseline: f64  # the first line's baseline
+
+
+def text_box[R: RendererBase](text: Text, x: f64, y: f64, renderer: InOut[R]) -> TextBox:
+    """The box of `text` when its anchor is at `(x, y)` on the page. A text of several lines, which
+    `"\\n"` parts, has a tenth of a font size more above and below, as matplotlib leaves."""
+    lines = text.text.split("\n")
+    width = 0.0
+    tall = 0.0
+    below = 0.0
+    for line in lines:
+        wide, height, descent = renderer.get_text_width_height_descent(line, text.size)
+        width = max(width, wide)
+        tall = max(tall, height)
+        below = max(below, descent)
+    if text.text == "":
+        return TextBox(x, y, x, y, y)
+    count = len(lines)
+    lead = 0.5 * (LINE_HEIGHT * text.size - tall) if count > 1 else 0.0
+    whole = f64(count) * (tall + 2.0 * lead)
+    top = y - whole + below + lead  # the last line's baseline is at y
+    if text.va == "bottom":
+        top = y - whole
+    elif text.va == "top":
+        top = y
+    elif text.va == "center":
+        top = y - 0.5 * whole
+    left = x
+    if text.ha == "center":
+        left = x - 0.5 * width
+    elif text.ha == "right":
+        left = x - width
+    return TextBox(left, top, left + width, top + whole, top + lead + tall - below)
+
+
+def draw_lines[R: RendererBase](text: Text, box: TextBox, renderer: InOut[R]) -> None:
+    """Writes `text` in its `box`, each line on the side of it that `ha` names."""
+    anchor = "start"
+    x = box.left
+    if text.ha == "center":
+        anchor = "middle"
+        x = 0.5 * (box.left + box.right)
+    elif text.ha == "right":
+        anchor = "end"
+        x = box.right
+    lines = text.text.split("\n")
+    for k in range(len(lines)):
+        if lines[k] != "":
+            y = box.baseline + f64(k) * LINE_HEIGHT * text.size
+            renderer.draw_text(x, y, lines[k], text.size, anchor, False, text.color)

@@ -25,11 +25,12 @@ picks the reader and the writer of a file; `gif_write` writes the pictures of an
 `images_palette` picks their colours.
 """
 
+from io import BytesIO
 from math import isfinite
 from os import ErrorKind
 from pathlib import Path
 
-from gif_write import GifFrame, save_gif
+from gif_write import GifFrame, gif_file
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -48,8 +49,8 @@ from images_fonts_setting import DefaultFont, Setting, TextFont
 from images_index import check_indexes, chosen, looked_up
 from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
-from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, picked
-from images_modes import regrouped, with_alpha
+from images_modes import channels_in, check_channels, depth_in, mode_name, no_such_mode
+from images_modes import one_channel, picked, regrouped, with_alpha
 from images_named import color_of
 from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
@@ -267,9 +268,7 @@ class Image(Struct):
         """
         data = Array.fromfile(fp, u8)
         try:
-            held = samples_in(data, upright, max_pixels, page)
-            format = format_in(data)
-            return Image(held.bytes, held.words, held.floats, held.palette, held.depth, format)
+            return _picture_in(data, upright, max_pixels, page)
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 
@@ -284,6 +283,17 @@ class Image(Struct):
         """
         return Image.open(str(fp), upright, max_pixels, page)
 
+    def open(
+        fp: BytesIO, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
+    ) -> Raises[Image, OSError]:
+        """The same for a file in memory, read from its beginning wherever its position is.
+
+        # Errors
+
+        `OSError` as for a file on disk, but for its name.
+        """
+        return _picture_in(fp.getvalue(), upright, max_pixels, page)
+
     def open_all(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS
     ) -> Raises[list[Image], OSError]:
@@ -297,16 +307,7 @@ class Image(Struct):
         """
         data = Array.fromfile(fp, u8)
         try:
-            format = format_in(data)
-            found: list[Image] = []
-            for held in all_samples_in(data, upright, max_pixels):
-                found.append(
-                    Image(
-                        held.bytes.copy(), held.words.copy(), held.floats.copy(),
-                        held.palette.copy(), held.depth, format.copy(),
-                    )
-                )
-            return found
+            return _pictures_in(data, upright, max_pixels)
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 
@@ -320,6 +321,17 @@ class Image(Struct):
         `OSError` as for `open`.
         """
         return Image.open_all(str(fp), upright, max_pixels)
+
+    def open_all(
+        fp: BytesIO, upright: bool = True, max_pixels: int = MOST_PIXELS
+    ) -> Raises[list[Image], OSError]:
+        """The same for a file in memory.
+
+        # Errors
+
+        `OSError` as for `open`.
+        """
+        return _pictures_in(fp.getvalue(), upright, max_pixels)
 
     def fromarray(obj: Array[u8, 2]) -> Image:
         """The grey picture in `obj`, height by width, with 0 as black and 255 as white. Copies
@@ -503,7 +515,7 @@ class Image(Struct):
             return self._colored().convert(mode)
         depth = depth_in(mode)
         if depth == 0:
-            raise ValueError("image has wrong mode")
+            raise ValueError(no_such_mode(mode))
         channels = channels_in(mode)
         # Colour is weighed into grey in the finer of the two number types, to round once.
         between = max(depth, self._depth)
@@ -557,7 +569,7 @@ class Image(Struct):
         if self.mode != "RGB":
             raise ValueError(f"a matrix takes a picture in mode RGB, not {self.mode}")
         for number in matrix:
-            if not isfinite(f64(f32(number))):
+            if not isfinite(f64(f32(number) * f32(1000))):
                 raise ValueError("the numbers of the matrix must be finite, and not too large")
         return _of_bytes(mixed(self._bytes, matrix))
 
@@ -1530,13 +1542,7 @@ class Image(Struct):
         alpha, 16 bits or floats in JPEG, or when the file cannot be written.
         """
         extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
-        if extension == ".gif":
-            save_gif(fp, [self._gif_frame(0)], self.size, None)
-            return
-        file_of(
-            extension, self._bytes, self._words, self._floats, self._palette, self._depth,
-            compress_level, quality,
-        ).tofile(fp)
+        self._file(extension, compress_level, quality).tofile(fp)
 
     def save(
         self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75
@@ -1548,6 +1554,29 @@ class Image(Struct):
         `ValueError` and `OSError` as for the name as text.
         """
         self.save(str(fp), format, compress_level, quality)
+
+    def save(
+        self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75
+    ) -> Raises[None, OSError | ValueError]:
+        """The same into a file in memory, from its position on. It has no name, so `format` says
+        what kind of file it is, such as `"PNG"` or `"JPEG"`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for a file on disk.
+        """
+        fp.write(self._file("." + format.lower(), compress_level, quality))
+
+    def _file(
+        self, extension: str, compress_level: int, quality: int
+    ) -> Raises[Array[u8, 1], OSError | ValueError]:
+        """The bytes of the file that `save` writes under a name with `extension`."""
+        if extension == ".gif":
+            return gif_file([self._gif_frame(0)], self.size, None)
+        return file_of(
+            extension, self._bytes, self._words, self._floats, self._palette, self._depth,
+            compress_level, quality,
+        )
 
     def save_all(
         fp: str, frames: list[Image], duration: int = 100, loop: int | None = None
@@ -1578,7 +1607,7 @@ class Image(Struct):
             if frame.width != size[0] or frame.height != size[1]:
                 raise ValueError("images do not match")
             held.append(frame._gif_frame(duration // 10))
-        save_gif(fp, held, size, loop)
+        gif_file(held, size, loop).tofile(fp)
 
     def save_all(
         fp: Path, frames: list[Image], duration: int = 100, loop: int | None = None
@@ -1746,6 +1775,31 @@ def _check_alike(im1: Image, im2: Image) -> Raises[None, ValueError]:
     """Raises `ValueError` unless the two pictures have one size and one mode."""
     if im1.mode != im2.mode or im1.width != im2.width or im1.height != im2.height:
         raise ValueError("images do not match")
+
+
+def _picture_in(
+    data: Array[u8, 1], upright: bool, max_pixels: int, page: int
+) -> Raises[Image, OSError]:
+    """The picture in the bytes `data` of a file, as `Image.open` says."""
+    held = samples_in(data, upright, max_pixels, page)
+    format = format_in(data)
+    return Image(held.bytes, held.words, held.floats, held.palette, held.depth, format)
+
+
+def _pictures_in(
+    data: Array[u8, 1], upright: bool, max_pixels: int
+) -> Raises[list[Image], OSError]:
+    """Every picture in the bytes `data` of a file, as `Image.open_all` says."""
+    format = format_in(data)
+    found: list[Image] = []
+    for held in all_samples_in(data, upright, max_pixels):
+        found.append(
+            Image(
+                held.bytes.copy(), held.words.copy(), held.floats.copy(), held.palette.copy(),
+                held.depth, format.copy(),
+            )
+        )
+    return found
 
 
 def _of_bytes(samples: Owned[Array[u8, 3]]) -> Image:
