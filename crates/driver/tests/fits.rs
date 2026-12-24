@@ -386,3 +386,42 @@ error: `fits.writeto` does not take `checksum` for a table yet
    = note: `checksum` applies to images; a table's checksums come later"#
     );
 }
+
+/// A section is of a type an image holds, is indexed by integers and slices, and can fail.
+#[test]
+fn sections_of_an_image_are_checked() {
+    assert_eq!(
+        check_one(
+            r#"
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    hdul = fits.open("a.fits")
+    flags: Array[bool, 2] = hdul[0].section[0:2, 0:2]
+    named: Array[f32, 2] = hdul[0].section["x", 0:2]
+    part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
+"#
+        ),
+        r#"error: `section` cannot read a FITS image into an `Array[bool, 2]`
+ --> main.byn:6:29
+  |
+6 |     flags: Array[bool, 2] = hdul[0].section[0:2, 0:2]
+  |                             ^^^^^^^^^^^^^^^^^^^^^^^^^ not a type a FITS image holds
+  = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
+
+error: a section of an image is indexed by integers and slices, found `str`
+ --> main.byn:7:44
+  |
+7 |     named: Array[f32, 2] = hdul[0].section["x", 0:2]
+  |                                            ^^^ not an integer
+  = note: for example `hdu.section[1000:1100, ::4]` or `hdu.section[0, ...]`
+
+error: reading a section can fail with `IndexError`, which is not handled here
+ --> main.byn:8:27
+  |
+8 |     part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `IndexError`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | IndexError]`"#
+    );
+}

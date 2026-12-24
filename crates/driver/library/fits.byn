@@ -44,6 +44,7 @@ from fits_open import HDUList as HDUList
 from fits_open import info as info
 from fits_open import fitsopen as fitsopen
 from fits_open import open as open
+from fits_section import Section as Section
 from fits_tiles import tiles as _decoded
 from fits_tiles_header import first_image
 
