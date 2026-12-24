@@ -679,6 +679,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
   in arcseconds, are read too. All raised `ValueError` before
   ([reference](docs/reference/astrobaryon-wcs.md#cubes-and-radio-images), roadmap 4.2.18.48).
+- **13 more map projections in `WCS`**: Mollweide `MOL`, `SFL`, `PAR` and HEALPix's `HPX` for maps
+  of the whole sky, `ZPN` of the VISTA and UKIRT cameras, the slant `SIN` and `NCP` of
+  interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
+  `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
+  4.2.18.50).
 - **`WCS` maps the points of spectra and cubes**: `w.pixel_to_world_values(channel)` for one axis,
   `(x, y, z)` for three, and arrays with a row for each point for any number; `w.spectral` takes the
   spectrum's axis out of a cube. Wavelengths, frequencies and velocities come in metres, hertz and

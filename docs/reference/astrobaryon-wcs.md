@@ -100,6 +100,20 @@ of these projections of paper II:
 | `CEA` | Cylindrical equal area, with `PV2_1` its lambda | Cylindrical |
 | `MER` | Mercator | Cylindrical |
 | `AIT` | Hammer-Aitoff, for maps of the whole sky | All-sky |
+| `MOL` | Mollweide, equal area, the usual ellipse of the whole sky | All-sky |
+| `SFL` | Sanson-Flamsteed, the sinusoidal map, equal area | All-sky |
+| `PAR` | Parabolic, equal area | All-sky |
+| `HPX` | HEALPix, equal area: its pixels are squares on this map. `PV2_1` facets around, 4, and `PV2_2` rows, 3 | All-sky |
+| `ZPN` | A polynomial of the distance from the centre, `PV2_0`, `PV2_1` and on: the wide-field cameras of VISTA and UKIRT | Zenithal |
+| `CYP` | Cylindrical perspective, from a point `PV2_1` radii from the centre onto a cylinder of `PV2_2` | Cylindrical |
+| `COP`, `COE`, `COD`, `COO` | Conic perspective, equal area, equidistant and orthomorphic, touching or cutting the sphere at the latitudes `PV2_1` ± `PV2_2` | Conic |
+| `BON` | Bonne, equal area, with the standard parallel `PV2_1` | Polyconic |
+| `PCO` | Polyconic | Polyconic |
+
+`SIN` with `PV2_1` or `PV2_2` is the slant projection of an interferometer that is not flat, and the
+older `NCP` of an east-west one, such as Westerbork's, is read as that, as in AstroPy. A projection
+whose parameter has no default, `PV2_1` of `BON` and the conics and the coefficients of `ZPN`,
+raises `ValueError` without it.
 
 ## Mapping points
 
@@ -119,12 +133,12 @@ of these projections of paper II:
 | `print(w)` | AstroPy's list of the keywords: the axes, `CTYPE`, `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the image's size as `NAXIS` |
 
 Each takes two arrays of the same length and gives two, or two numbers and gives two. A point
-outside a projection's domain, such as a pixel past the edge of a SIN or AIT map, or the far
-side of the sky under TAN, gives NaN, as in AstroPy. A point past the edge of an all-sky map (ARC,
-ZEA, AIT, CAR, CEA or MER) by rounding alone, about 1e-13 degrees, counts as on it, so a pole
-and the antimeridian come back from their own pixels. A system that cannot map raises
-`ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that does
-not fit the reference point, a reference latitude past 90 or -90, or NaN, under TAN, SIN, ARC,
+outside a projection's domain, such as a pixel past the edge of a SIN or AIT map, or the far side of
+the sky under TAN, gives NaN, as in AstroPy. A point past the edge of an all-sky map (ARC, ZEA, AIT,
+CAR, CEA, MER and those after them in the table) by rounding alone, about 1e-13 degrees, counts as
+on it, so a pole and the antimeridian come back from their own pixels. A system that cannot map
+raises `ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that
+does not fit the reference point, a reference latitude past 90 or -90, or NaN, under TAN, SIN, ARC,
 ZEA or STG, or what is not built yet.
 
 `pixel_to_world_values` and `world_to_pixel_values` go through the distortion, as AstroPy's
@@ -561,12 +575,13 @@ from the image, a footprint, and what `to_header` writes.
 
 `tests/fixtures/sky_guide/cubes.byn` does the same for headers of 3 and 4 axes, with turned, `CD`
 and `CROTA2` matrices, and for solar images in each unit of angle, and `spectra.byn` for spectra in
-20 types and units and the points of cubes.
+20 types and units and the points of cubes. `projections.byn` maps pixels across
+and past each map of the parameterized and all-sky projections, and places on the whole sky back.
 
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's `WCS`:
 `to_header`'s `key` for alternate systems, `SpectralCoord` from `pixel_to_world`, spectral axes such
-as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and `WAVE-GRI`, the other projections (ZPN, the
-conic and polyconic ones), a projection's reference point moved by `PVi_1` and `PVi_2` of the
-longitude, SIN's slant parameters, and the distortion paper's lookup tables.
+as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and `WAVE-GRI`, the projections AZP, SZP, AIR,
+TSC, CSC, QSC and XPH and the older GLS, a projection's reference point moved by `PVi_1` and `PVi_2`
+of the longitude, and the distortion paper's lookup tables.

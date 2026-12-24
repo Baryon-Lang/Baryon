@@ -5,6 +5,7 @@ says: `"RA---TAN"` is a longitude under the projection TAN. Internal to `astroba
 from math import nan, pi
 
 from astrobaryon_wcs_project import projection_code
+from astrobaryon_wcs_shapes import shape_code
 
 
 def axis_kind(ctype: str) -> int:
@@ -114,7 +115,7 @@ def check_linear(ctype: str, unit: str, axis: int) -> Raises[None, ValueError]:
     grism = code in ["GRA", "GRI"] and ctype[:4] in spectral
     if grism or code == "LOG" or code == "TAB" or code[1:2] == "2":
         raise ValueError(f"the axis type {ctype} is not built yet")
-    if projection_code(code) != 0:
+    if projection_code(code) != 0 or shape_code(code) != 0:
         raise ValueError(f"Unrecognized celestial type ({ctype} in CTYPE{axis}).")
     raise ValueError(f"Unrecognized projection code ({code} in CTYPE{axis}).")
 

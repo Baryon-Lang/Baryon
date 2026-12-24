@@ -1,0 +1,434 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.50): the projections of FITS WCS paper II
+(Calabretta and Greisen 2002) that take parameters, and those of all-sky maps: SFL, PAR, MOL, CYP,
+PCO, BON, the conic COP, COE, COD and COO, ZPN, the slant form of SIN, and HEALPix's HPX (Calabretta
+and Roukema 2007), written from the papers' formulas. The others are in `astrobaryon_wcs_project`,
+and `to_native` and `to_plane` take any. Internal to `astrobaryon.wcs`.
+
+A map of a whole sphere ends at native longitude 180 on both sides and at latitude 90: a plane point
+past its edge has no position.
+"""
+
+from math import copysign, floor, hypot, isfinite, log, nan, sqrt
+
+from astrobaryon_wcs_project import AIT, CEA, ROUNDING, SIN, held, is_zenithal, native, projected
+from astrobaryon_wcs_trig import R2D, asind, atan2d, atand, cosd, sind, tand
+from astrobaryon_wcs_zpn import Polynomial, polynomial_distance, polynomial_of, zenith_distance
+
+SFL: Final = 10  # Sanson-Flamsteed, the sinusoidal map
+PAR: Final = 11  # parabolic
+MOL: Final = 12  # Mollweide
+CYP: Final = 13  # cylindrical perspective, `PV2_1` and `PV2_2`
+PCO: Final = 14  # polyconic
+BON: Final = 15  # Bonne, `PV2_1` its standard parallel
+HPX: Final = 16  # HEALPix, `PV2_1` facets around and `PV2_2` rows
+COP: Final = 17  # conic perspective, as the next three `PV2_1` and `PV2_2`
+COE: Final = 18  # conic equal area
+COD: Final = 19  # conic equidistant
+COO: Final = 20  # conic orthomorphic
+ZPN: Final = 21  # zenithal polynomial, zenithal, every `PV2_m`
+SLANT: Final = 22  # SIN with `PV2_1` or `PV2_2`, zenithal
+ROOT2: Final = 1.4142135623730951  # the square root of 2
+
+
+class Shape(Struct):
+    """A projection with its parameters worked into the numbers its formulas take."""
+
+    code: int  # the projection, as numbered here and in `astrobaryon_wcs_project`
+    theta0: f64  # the native latitude of the reference point, degrees
+    first: f64  # the first parameter, or a cone's constant C
+    second: f64  # the second parameter, or where a cone's or BON's axis meets the plane
+    third: f64  # a cone's scale, by the projection
+    fourth: f64  # COE's product of sines; HPX's latitude between its two zones
+    terms: Polynomial  # ZPN's polynomial, empty for the others
+
+
+def shape_code(name: str) -> int:
+    """The number of the projection `name` among those of this module, 0 for another."""
+    names = ["SFL", "PAR", "MOL", "CYP", "PCO", "BON", "HPX", "COP", "COE", "COD", "COO", "ZPN"]
+    for k in range(len(names)):
+        if names[k] == name:
+            return SFL + k
+    return 0
+
+
+def shape_of(code: int, values: list[tuple[int, f64]]) -> Raises[Shape, ValueError]:
+    """The projection `code` with the parameters `values` of its latitude axis, `(m, PV2_m)`. Raises
+    `ValueError` for parameters it cannot take, and without those that have no default."""
+    first = _value(values, 1, nan)
+    second = _value(values, 2, nan)
+    made = Shape(
+        code=code, theta0=0.0, first=0.0, second=0.0, third=0.0, fourth=0.0,
+        terms=polynomial_of([]),
+    )
+    if is_zenithal(code) or code == ZPN:
+        made.theta0 = 90.0
+    if code == SIN and (_given(first, 0.0) != 0.0 or _given(second, 0.0) != 0.0):
+        made.code = SLANT
+        made.first = _given(first, 0.0)
+        made.second = _given(second, 0.0)
+        if not isfinite(made.second):  # the cotangent of a reference latitude of 0
+            raise ValueError("Invalid projection: NCP blows up on the equator.")
+    elif code == CEA:
+        made.first = _given(first, 1.0)
+        if made.first <= 0.0 or made.first > 1.0:
+            raise ValueError("Invalid parameters for cylindrical equal area projection.")
+    elif code == CYP:
+        made.first = _given(first, 1.0)
+        made.second = _given(second, 1.0)
+        if made.second == 0.0 or made.first == 0.0 - made.second:
+            raise ValueError("Invalid parameters for cylindrical perspective projection.")
+    elif code == HPX:
+        made.first = _given(first, 4.0)
+        made.second = _given(second, 3.0)
+        if made.first <= 0.0 or made.second <= 0.0:
+            raise ValueError("Invalid parameters for HEALPix projection.")
+        made.fourth = asind((made.second - 1.0) / made.second)
+    elif code == BON:
+        if first != first:
+            raise ValueError("Invalid parameters for Bonne's projection.")
+        made.first = first
+        if first == 0.0:
+            made.code = SFL
+        else:
+            made.second = R2D * cosd(first) / sind(first) + first
+    elif code == ZPN:
+        coefficients: list[f64] = []
+        for number, value in values:
+            while len(coefficients) <= number:
+                coefficients.append(0.0)
+            coefficients[number] = value
+        made.terms = polynomial_of(coefficients)
+        if len(made.terms.values) < 2:
+            raise ValueError("Invalid parameters for zenithal/azimuthal polynomial projection.")
+    elif code >= COP and code <= COO:
+        _set_cone(made, first, _given(second, 0.0))
+    return made
+
+
+def _value(values: list[tuple[int, f64]], number: int, default: f64) -> f64:
+    """The parameter numbered `number`, or `default` when it is not among `values`."""
+    for index, value in values:
+        if index == number:
+            return value
+    return default
+
+
+def _given(value: f64, default: f64) -> f64:
+    """`value`, or `default` where it is NaN."""
+    return default if value != value else value
+
+
+def _set_cone(made: InOut[Shape], middle: f64, half: f64) -> Raises[None, ValueError]:
+    """Sets the constants of a conic projection whose standard parallels are `middle - half` and
+    `middle + half`: the cone's C, the distance of its apex from the reference point and its
+    scale. Raises `ValueError` without a middle latitude, and for parallels with no cone."""
+    names = ["conic perspective", "conic equal area", "conic equidistant", "conic orthomorphic"]
+    low = middle - half
+    high = middle + half
+    slope = sind(middle)
+    if made.code == COE:
+        slope = (sind(low) + sind(high)) / 2.0
+        made.third = R2D / slope
+        made.fourth = sind(low) * sind(high)
+    elif made.code == COD:
+        made.third = half * cosd(half) / sind(half) if half != 0.0 else R2D
+        if half != 0.0:
+            slope = R2D * sind(middle) * sind(half) / half
+    elif made.code == COO and half != 0.0:
+        low_reach = tand((90.0 - low) / 2.0)
+        slope = log(cosd(high) / cosd(low)) / log(tand((90.0 - high) / 2.0) / low_reach)
+    if not isfinite(slope) or slope == 0.0:
+        name = names[made.code - COP].copy()
+        raise ValueError(f"Invalid parameters for {name} projection.")
+    made.theta0 = middle
+    made.first = slope
+    if made.code == COP:
+        made.third = R2D * cosd(half)
+    elif made.code == COO:
+        made.third = R2D * cosd(low) / (slope * tand((90.0 - low) / 2.0) ** slope)
+    made.second = _cone_radius(made, middle)
+
+
+def _cone_radius(shape: Shape, theta: f64) -> f64:
+    """The distance from a cone's apex, on the plane, of the native latitude `theta`."""
+    middle = shape.theta0
+    if shape.code == COP:
+        return shape.third * (cosd(middle) / sind(middle) - tand(theta - middle))
+    if shape.code == COE:
+        return shape.third * sqrt(1.0 + shape.fourth - 2.0 * shape.first * sind(theta))
+    if shape.code == COD:
+        return middle - theta + shape.third * cosd(middle) / sind(middle)
+    return shape.third * tand((90.0 - theta) / 2.0) ** shape.first
+
+
+def _cone_latitude(shape: Shape, radius: f64) -> f64:
+    """The native latitude at the distance `radius` from a cone's apex; NaN where there is none."""
+    middle = shape.theta0
+    if shape.code == COP:
+        return middle + atand(cosd(middle) / sind(middle) - radius / shape.third)
+    if shape.code == COE:
+        across = radius / shape.third
+        sine = held((1.0 + shape.fourth - across * across) / (2.0 * shape.first), 1.0)
+        return asind(sine) if abs(sine) <= 1.0 else nan
+    if shape.code == COD:
+        return middle + shape.third * cosd(middle) / sind(middle) - radius
+    if radius == 0.0:
+        return 90.0 if shape.first > 0.0 else -90.0
+    return 90.0 - 2.0 * atand((radius / shape.third) ** (1.0 / shape.first))
+
+
+def to_native(shape: Shape, x: f64, y: f64) -> tuple[f64, f64, bool]:
+    """The native `(phi, theta)` of the plane point `(x, y)`, and whether the map has it."""
+    if shape.code <= AIT:
+        return native(shape.code, x, y, shape.first)
+    if shape.code >= ZPN:
+        if shape.code == SLANT:
+            return _slant_native(shape, x, y)
+        return _polynomial_native(shape, x, y)
+    phi = 0.0
+    theta = 0.0
+    if shape.code == SFL:
+        theta = y
+        width = cosd(theta)
+        phi = x / width if width != 0.0 else x * 0.0
+        if width == 0.0 and abs(x) > ROUNDING:
+            return (phi, theta, False)
+    elif shape.code == PAR:
+        rise = y / 180.0
+        width = 1.0 - 4.0 * rise * rise
+        if abs(rise) > 1.0:
+            return (0.0, 0.0, False)
+        theta = 3.0 * asind(rise)
+        phi = x / width if width != 0.0 else x * 0.0
+        if width == 0.0 and abs(x) > ROUNDING:
+            return (phi, theta, False)
+    elif shape.code == MOL:
+        return _mollweide_native(x, y)
+    elif shape.code == CYP:
+        rise = y / (R2D * (shape.first + shape.second))
+        phi = x / shape.second
+        reach = rise * shape.first / sqrt(rise * rise + 1.0)
+        if abs(reach) > 1.0:
+            return (phi, 0.0, False)
+        theta = atan2d(rise, 1.0) + asind(reach)
+    elif shape.code == PCO:
+        return _polyconic_native(x, y)
+    elif shape.code == BON:
+        apart = shape.second - y
+        radius = copysign(hypot(x, apart), shape.first)
+        theta = shape.second - radius
+        turn = atan2d(x / radius, apart / radius) if radius != 0.0 else 0.0
+        width = cosd(theta)
+        phi = turn * (radius / R2D) / width if width != 0.0 else 0.0
+    elif shape.code == HPX:
+        return _healpix_native(shape, x, y)
+    else:
+        apart = shape.second - y
+        radius = copysign(hypot(x, apart), shape.theta0)
+        theta = _cone_latitude(shape, radius)
+        turn = atan2d(x / radius, apart / radius) if radius != 0.0 else 0.0
+        phi = turn / shape.first
+    return _on_sphere(phi, theta)
+
+
+def _on_sphere(phi: f64, theta: f64) -> tuple[f64, f64, bool]:
+    """`(phi, theta)` and whether it is a place on the sphere, one a rounding error past an edge
+    moved to it."""
+    lng = held(phi, 180.0, 1.0e-12)
+    lat = held(theta, 90.0, 1.0e-12)
+    return (lng, lat, abs(lng) <= 180.0 and abs(lat) <= 90.0)
+
+
+def to_plane(shape: Shape, phi: f64, theta: f64) -> tuple[f64, f64, bool]:
+    """The plane point `(x, y)` of the native `(phi, theta)`, and whether the map has it."""
+    if shape.code <= AIT:
+        return projected(shape.code, phi, theta, shape.first)
+    if shape.code == SFL:
+        return (phi * cosd(theta), theta, True)
+    if shape.code == PAR:
+        return (phi * (2.0 * cosd(2.0 * theta / 3.0) - 1.0), 180.0 * sind(theta / 3.0), True)
+    if shape.code == MOL:
+        return _mollweide_plane(phi, theta)
+    if shape.code == CYP:
+        below = shape.first + cosd(theta)
+        if below == 0.0:
+            return (0.0, 0.0, False)
+        rise = R2D * (shape.first + shape.second) * sind(theta) / below
+        return (shape.second * phi, rise, True)
+    if shape.code == PCO:
+        slope = sind(theta)
+        if slope == 0.0:
+            return (phi, theta, True)
+        reach = R2D * cosd(theta) / slope
+        half = sind(phi * slope / 2.0)
+        return (reach * sind(phi * slope), theta + 2.0 * reach * half * half, True)
+    if shape.code == BON:
+        radius = shape.second - theta
+        turn = R2D * phi * cosd(theta) / radius if radius != 0.0 else 0.0
+        return (radius * sind(turn), shape.second - radius * cosd(turn), True)
+    if shape.code == HPX:
+        return _healpix_plane(shape, phi, theta)
+    if shape.code == ZPN:
+        radius = R2D * polynomial_distance(shape.terms, (90.0 - theta) / R2D)
+        inside = (90.0 - theta) / R2D <= shape.terms.reach
+        return (radius * sind(phi), -radius * cosd(phi), inside)
+    if shape.code == SLANT:
+        lift = 1.0 - sind(theta)
+        x = cosd(theta) * sind(phi) + shape.first * lift
+        y = cosd(theta) * cosd(phi) - shape.second * lift
+        edge = -atand(shape.first * sind(phi) - shape.second * cosd(phi))
+        return (R2D * x, -R2D * y, theta >= edge)
+    if shape.code == COP and abs(theta - shape.theta0) >= 90.0:
+        return (0.0, 0.0, False)
+    away = -90.0 if shape.first > 0.0 else 90.0
+    if shape.code == COO and theta == away:
+        return (0.0, 0.0, False)
+    radius = _cone_radius(shape, theta)
+    turn = shape.first * phi
+    x = radius * sind(turn)
+    y = shape.second - radius * cosd(turn)
+    if shape.code == COP and radius * shape.theta0 < 0.0:
+        return (x, y, False)
+    return (x, y, True)
+
+
+def _mollweide_plane(phi: f64, theta: f64) -> tuple[f64, f64, bool]:
+    """MOL's plane point: the angle `gamma` with `2 gamma + sin(2 gamma) = pi sin(theta)`, found by
+    halving an interval until it is empty."""
+    if abs(theta) == 90.0:
+        return (0.0, copysign(ROOT2 * R2D, theta), True)
+    wanted = 180.0 * sind(theta)
+    low = -90.0
+    high = 90.0
+    gamma = theta
+    for _ in range(100):
+        excess = 2.0 * gamma + R2D * sind(2.0 * gamma) - wanted
+        if excess == 0.0:
+            break
+        if excess < 0.0:
+            low = gamma
+        else:
+            high = gamma
+        # Newton's step, or the middle where it leaves the interval or stands still.
+        slope = 2.0 + 2.0 * cosd(2.0 * gamma)
+        following = gamma - excess / slope if slope > 0.0 else low
+        if not (following > low and following < high):
+            following = 0.5 * (low + high)
+        if following == gamma:
+            break
+        gamma = following
+    return (ROOT2 * R2D * phi * cosd(gamma) / 90.0, ROOT2 * R2D * sind(gamma), True)
+
+
+def _mollweide_native(x: f64, y: f64) -> tuple[f64, f64, bool]:
+    """MOL's native place of a plane point."""
+    sine = held(y / (ROOT2 * R2D), 1.0)
+    if abs(sine) > 1.0:
+        return (0.0, 0.0, False)
+    gamma = asind(sine)
+    width = cosd(gamma)
+    if width == 0.0:
+        return (0.0, gamma, abs(x) <= ROUNDING)
+    height = held((2.0 * gamma + R2D * sind(2.0 * gamma)) / 180.0, 1.0)
+    return _on_sphere(x * 90.0 / (ROOT2 * R2D * width), asind(height))
+
+
+def _polyconic_native(x: f64, y: f64) -> tuple[f64, f64, bool]:
+    """PCO's native place of a plane point: on the parallel `theta` its distance from that
+    parallel's centre is the parallel's own radius, an equation solved by halving an interval."""
+    if y == 0.0:
+        return _on_sphere(x, 0.0)
+    if abs(y) >= 90.0 and abs(abs(y) - 90.0) <= ROUNDING:
+        return (0.0, copysign(90.0, y), abs(x) <= ROUNDING)
+    low = 0.0
+    high = copysign(90.0, y)
+    if _polyconic_excess(x, y, high) * copysign(1.0, y) < 0.0:
+        return (0.0, 0.0, False)
+    theta = 0.0
+    for _ in range(200):
+        theta = 0.5 * (low + high)
+        if theta == low or theta == high:
+            break
+        if _polyconic_excess(x, y, theta) * copysign(1.0, y) > 0.0:
+            high = theta
+        else:
+            low = theta
+    slope = sind(theta)
+    reach = R2D * cosd(theta) / slope
+    return _on_sphere(atan2d(x / reach, 1.0 - (y - theta) / reach) / slope, theta)
+
+
+def _polyconic_excess(x: f64, y: f64, theta: f64) -> f64:
+    """What the equation of PCO's parallel leaves at the latitude `theta`: 0 on the point's own, and
+    of `y`'s sign past it."""
+    away = y - theta
+    return 2.0 * R2D * cosd(theta) * (0.0 - away) + sind(theta) * (x * x + away * away)
+
+
+def _healpix_plane(shape: Shape, phi: f64, theta: f64) -> tuple[f64, f64, bool]:
+    """HPX's plane point: equal area by the sine of the latitude about the equator, and triangles
+    that narrow to a point at each pole."""
+    around, rows = shape.first, shape.second
+    if abs(theta) <= shape.fourth:
+        return (phi, 90.0 * rows / around * sind(theta), True)
+    narrow = sqrt(rows * (1.0 - abs(sind(theta))))
+    centre = _facet_centre(shape, phi, theta)
+    height = copysign(180.0 / around * ((rows + 1.0) / 2.0 - narrow), theta)
+    return (centre + (phi - centre) * narrow, height, True)
+
+
+def _facet_centre(shape: Shape, phi: f64, theta: f64) -> f64:
+    """The native longitude of the middle of the polar facet that holds `phi`, in the half of the
+    map `theta` or a plane point's `y` is in."""
+    around, rows = shape.first, shape.second
+    odd = 1.0 if theta > 0.0 or floor(rows + 0.5) % 2.0 != 0.0 else 0.0
+    turns = floor((phi + 180.0) * around / 360.0 + (1.0 - odd) / 2.0)
+    centre = -180.0 + (2.0 * turns + odd) * 180.0 / around
+    # Longitude 180 is the end of the last facet, not the start of another.
+    return centre - 360.0 / around if centre > 180.0 else centre
+
+
+def _healpix_native(shape: Shape, x: f64, y: f64) -> tuple[f64, f64, bool]:
+    """HPX's native place of a plane point."""
+    around, rows = shape.first, shape.second
+    if abs(y) <= 90.0 * (rows - 1.0) / around:
+        return _on_sphere(x, asind(y * around / (90.0 * rows)))
+    narrow = (rows + 1.0) / 2.0 - abs(y) * around / 180.0
+    if narrow < 0.0 - ROUNDING or abs(x) > 180.0 + ROUNDING:
+        return (0.0, 0.0, False)
+    centre = _facet_centre(shape, x, y)
+    if narrow <= 0.0:
+        return (centre, copysign(90.0, y), abs(x - centre) <= ROUNDING)
+    apart = held((x - centre) / narrow, 180.0 / around, 1.0e-12)
+    theta = copysign(asind(1.0 - narrow * narrow / rows), y)
+    if abs(apart) > 180.0 / around:
+        return (0.0, 0.0, False)
+    return _on_sphere(centre + apart, theta)
+
+
+def _polynomial_native(shape: Shape, x: f64, y: f64) -> tuple[f64, f64, bool]:
+    """ZPN's native place of a plane point."""
+    radius = hypot(x, y)
+    phi = atan2d(x, 0.0 - y) if radius != 0.0 else 0.0
+    distance = zenith_distance(shape.terms, radius / R2D)
+    return (phi, 90.0 - distance * R2D, distance == distance)
+
+
+def _slant_native(shape: Shape, x: f64, y: f64) -> tuple[f64, f64, bool]:
+    """The slant SIN's native place of a plane point: `lift`, 1 less the sine of the latitude, is
+    the smaller root of the sphere's equation, in the form that keeps its digits near the pole."""
+    right, up = x / R2D, y / R2D
+    square = right * right + up * up
+    size = shape.first * shape.first + shape.second * shape.second + 1.0
+    middle = shape.first * right + shape.second * up + 1.0
+    under = middle * middle - size * square
+    if not (under >= 0.0):
+        return (0.0, 0.0, False)
+    below = middle + sqrt(under)
+    if below == 0.0:
+        return (0.0, 0.0, False)
+    lift = square / below
+    across = right - shape.first * lift
+    along = up - shape.second * lift
+    phi = atan2d(across, 0.0 - along) if across != 0.0 or along != 0.0 else 0.0
+    return (phi, atan2d(1.0 - lift, hypot(across, along)), lift <= 2.0)

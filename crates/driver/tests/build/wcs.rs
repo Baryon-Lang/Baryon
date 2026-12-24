@@ -553,3 +553,50 @@ fn a_spectrum_says_what_it_cannot_do() -> io::Result<()> {
          a TPV distortion of a cube is not built: `celestial` gives the two axes it bends\n",
     )
 }
+
+/// Sets up projections without the parameters they need, or with ones no map has.
+const PARAMETER_ERRORS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def tried(name: str, values: list[tuple[int, int, f64]]) -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [\"RA---\" + name, \"DEC--\" + name]
+    w.wcs.set_pv(values)
+    print(name, w.pixel_to_world_values(0.0, 0.0))
+
+
+def main():
+    for name in [\"COP\", \"COE\", \"COD\", \"COO\", \"BON\", \"ZPN\", \"NCP\", \"AZP\", \"GLS\"]:
+        try:
+            tried(name, [])
+        except ValueError as error:
+            print(name, error)
+    for name, first, second in [(\"CYP\", 1.0, 0.0), (\"HPX\", 0.0, 3.0), (\"COE\", 0.0, 10.0)]:
+        try:
+            tried(name, [(2, 1, first), (2, 2, second)])
+        except ValueError as error:
+            print(name, error)
+";
+
+/// A projection without a parameter that has no default says so, and so do parameters that give no
+/// map (roadmap 4.2.18.50).
+#[test]
+fn projections_say_which_parameters_they_cannot_take() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-parameters",
+        PARAMETER_ERRORS,
+        "COP Invalid parameters for conic perspective projection.\n\
+         COE Invalid parameters for conic equal area projection.\n\
+         COD Invalid parameters for conic equidistant projection.\n\
+         COO Invalid parameters for conic orthomorphic projection.\n\
+         BON Invalid parameters for Bonne's projection.\n\
+         ZPN Invalid parameters for zenithal/azimuthal polynomial projection.\n\
+         NCP Invalid projection: NCP blows up on the equator.\n\
+         AZP the AZP projection is not built yet\n\
+         GLS the GLS projection is not built yet\n\
+         CYP Invalid parameters for cylindrical perspective projection.\n\
+         HPX Invalid parameters for HEALPix projection.\n\
+         COE Invalid parameters for conic equal area projection.\n",
+    )
+}

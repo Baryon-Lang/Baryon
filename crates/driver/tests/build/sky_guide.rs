@@ -249,3 +249,15 @@ fn spectra_and_cubes_match_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/spectra.txt"));
     Ok(())
 }
+
+/// Every projection of `astrobaryon_wcs_shapes`, across its map and past the edge, and the whole
+/// sky back (roadmap 4.2.18.50).
+#[test]
+fn all_sky_and_parameterized_projections_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-projections",
+        include_str!("../fixtures/sky_guide/projections.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/projections.txt"));
+    Ok(())
+}

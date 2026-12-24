@@ -15,7 +15,7 @@ from math import isnan, nan
 
 from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, in_standard_units
-from astrobaryon_wcs_prm import reference_frame, takes_frame
+from astrobaryon_wcs_prm import reference_frame, take_ncp, takes_frame
 from astrobaryon_wcs_trig import cosd, sind
 
 
@@ -65,6 +65,7 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
         if lat >= 0 and f"CROTA{lat + 1}" in header:
             _rotate(prm, lng, lat, header[f"CROTA{lat + 1}"])
     in_standard_units(prm)
+    take_ncp(prm)
     prm.lonpole = header.get("LONPOLE", nan)
     prm.latpole = header.get("LATPOLE", 90.0)
     _dated(prm, header)
