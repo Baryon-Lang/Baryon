@@ -145,7 +145,7 @@ fn wrong_grids_formats_sizes_and_opacities_panic() {
         (
             "plotting-format",
             "plt.axes().errorbar(Array.zeros(2), Array.zeros(2), fmt=\"bogus\")",
-            "panic: assertion failed: 'bogus' is not a format",
+            "panic: assertion failed: 'bogus' is not a valid format string",
         ),
         (
             "plotting-alignment",

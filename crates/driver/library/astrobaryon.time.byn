@@ -44,7 +44,7 @@ from astrobaryon_time_rules import (
     JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI,
     GPS as _GPS, CXCSEC as _CXCSEC, DECIMALYEAR as _DECIMALYEAR, JYEAR as _JYEAR,
     BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR, YDAY as _YDAY,
-    FITS as _FITS, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
+    FITS as _FITS, DATETIME as _DATETIME, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
     scale_code as _scale_code, delta_scales as _delta_scales, at_geocentre as _convert,
     with_table as _with_table, format_name as _format_name,
     checked_precision as _checked_precision, rescaled as _rescaled,
@@ -52,6 +52,7 @@ from astrobaryon_time_rules import (
 from coordinates_earth import EarthLocation
 from coordinates_light_time import seconds_at_times, seconds_toward, seconds_toward_many
 from coordinates_sky import SkyCoord
+from time import time as _clock
 from astrobaryon_time_texts import (
     AstropyDatetimeLeapSecondWarning as AstropyDatetimeLeapSecondWarning,
     to_datetime as _to_datetime, to_fits as _to_fits, to_yday as _to_yday,
@@ -134,6 +135,19 @@ class Time[V](Struct, Copy):
         self.scale_code = read.scale
         self.format_code = read.format
         self.precision = digits
+
+    def now() -> Time[f64]:
+        """The moment the call runs, in UTC by the system's clock, AstroPy's `Time.now()` (roadmap
+        4.2.18.10): `Time.now().iso`. Its format is `datetime`, as AstroPy's is, and it is good to
+        a microsecond of what the clock says."""
+        moment: Time[f64] | None = None
+        try:
+            moment = Time(_clock(), format="unix")
+        except ValueError as error:
+            assert False, error.message
+        assert moment is not None
+        moment.format_code = _DATETIME
+        return moment
 
     @property
     def scale(self: Time[f64]) -> str:

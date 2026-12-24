@@ -47,6 +47,8 @@ impl<'db> Body<'db> {
             "getval" => self.fits_getval(node, arguments, expected),
             "writeto" => self.fits_writeto(node, arguments),
             "PrimaryHDU" | "ImageHDU" => self.fits_image_hdu(node, member, arguments),
+            "append" => self.fits_append(node, arguments),
+            "update" => self.fits_update(node, arguments),
             "BinTableHDU" => self.fits_table_hdu(node, arguments),
             _ => {
                 self.untyped(arguments);
@@ -56,8 +58,8 @@ impl<'db> Body<'db> {
                     &message,
                     "not built yet",
                     Some(
-                        "`fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read \
-                         and write files; the rest is roadmap 4.2.5's",
+                        "`fits.open`, `getdata`, `getheader`, `getval`, `setval`, `writeto`, \
+                         `append` and `update` read and write files; the rest is roadmap 4.2.5's",
                     ),
                 )
             }
@@ -242,7 +244,7 @@ impl<'db> Body<'db> {
     }
 
     /// Types `flag`, an argument that must be a `bool`, `what` naming it for an error.
-    fn fits_flag(&mut self, flag: NodeId, what: &str) {
+    pub(super) fn fits_flag(&mut self, flag: NodeId, what: &str) {
         let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         let found = self.expression(flag, Some(bool));
         self.expect(flag, bool, found, what);
@@ -336,6 +338,8 @@ impl<'db> Body<'db> {
             let hint = if callee == "fits.writeto" {
                 "for example `fits.writeto(\"image.fits\", image, header, overwrite=True)`"
                     .to_owned()
+            } else if callee == "fits.append" {
+                "for example `fits.append(\"image.fits\", image, header)`".to_owned()
             } else if callee.ends_with("HDU") {
                 format!("for example `{callee}(data)`")
             } else {

@@ -510,6 +510,71 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and its centroid's with a `centroid_func`
   ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
   roadmap 4.7.49).
+- **Plots take matplotlib's color names**: `color="red"` and the other 147 names of CSS, `"#abc"`, grays
+  such as `"0.75"`, and `"C10"` on, where only letters, `tab:` names and `"#rrggbb"` were known.
+  `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
+  ([Colors](docs/reference/plotting.md#colors-and-line-styles),
+  [PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
+- **The plots of matplotlib's beginner tutorials draw**: `ax.plot(x, y, "r--")` and `ax.plot(y)`;
+  `ax.bar(names, values)` over a `list[str]`, `scatter` and `plot` too; `loglog`, `semilogx` and
+  `semilogy`; `axhline` and `axvline`; `axis`, `fig.suptitle` and titles of several lines;
+  `legend(["model", "data"])`; `alpha` for lines, markers and bars; `hist(density=True)`; and
+  `errorbar` with one number as an error, and `ecolor`
+  ([Plotting](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
+- Nine more of AstroPy's unit equivalencies: `u.beam_angular_area`, `u.pixel_scale`,
+  `u.plate_scale`, `u.zero_point_flux`, `u.thermodynamic_temperature`, `u.magnetic_flux_field`,
+  `u.doppler_redshift`, `u.logarithmic` and `u.molar_mass_amu`, AstroPy 8.0.3's to the last bit
+  ([reference](docs/reference/astrobaryon-units.md#scales-of-a-telescope-and-constants)); and
+  `cosmology_equal` in `astrobaryon.cosmology`
+  ([reference](docs/reference/astrobaryon-cosmology.md#comparing-two-cosmologies), roadmap 4.2.18.4).
+- `fit_wcs_from_points` in `astrobaryon.wcs.utils`: the world coordinate system of an image from
+  stars of known position, with a SIP distortion when asked, within 4e-11 degrees of AstroPy
+  8.0.3's; `pixel_to_pixel`, the pixels of one image in another; `celestial_frame_to_wcs`,
+  `is_proj_plane_distorted`, `non_celestial_pixel_scales` and `local_partial_pixel_derivatives`;
+  and images in FK4 give and take `SkyCoord`s
+  ([reference](docs/reference/astrobaryon-wcs.md#fitting-a-system-to-stars), roadmap 4.2.18.5).
+- `return_status=True` in `IERS_A`'s `ut1_utc` and `pm_xy` says whether a value is final, measured
+  or predicted, with AstroPy's codes, `FROM_IERS_B` to `TIME_BEYOND_IERS_RANGE`
+  ([reference](docs/reference/earth-orientation.md#how-a-value-is-found), roadmap 4.2.18.6).
+- **`HADec`**, the hour angle and declination an equatorial mount points by, from and to every
+  other frame, with refraction, and `SkyCoord` made from what an instrument reads,
+  `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
+  position or a night's log of them, AstroPy 8.0.3's to the bit
+  ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
+- The lines most AstroPy programs begin with, as AstroPy writes them:
+  `SkyCoord(ra=10.684, dec=41.269, unit="deg")` from plain numbers or arrays,
+  `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` from one text,
+  `EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 * u.m)`, `Time.now()`, and
+  an angle's `hms`, `dms` and `signed_dms`
+  ([positions](docs/reference/sky-coordinates.md#making-a-position),
+  [angles](docs/reference/angles-and-locations.md#angles), roadmap 4.2.18.10).
+- **`TETE` and `TEME`**, the apparent right ascension and declination an almanac prints and the
+  frame satellite orbits come in, from and to every other frame, and `SkyCoord` made in a frame of a
+  time from what the program has there: `SkyCoord(ra=..., dec=..., frame=TETE(obstime=t))`, or
+  `SkyCoord(x=..., y=..., z=..., frame=TEME(obstime=t))`, whose `earth_location` in `ITRS` is the
+  ground below a satellite ([reference](docs/reference/sky-of-date.md), roadmap 4.2.18.8 and
+  4.2.18.9).
+- **`Distance`**, from a length, a parallax, a distance modulus or a redshift, one or many, and
+  `SkyCoord(..., distance=Distance(parallax=p))`; and `concatenate`, which joins the positions of
+  several `SkyCoord`s in one ([distances](docs/reference/angles-and-locations.md#distances),
+  [joining](docs/reference/sky-coordinate-arrays.md#joining-positions), roadmap 4.2.18.11 and
+  4.2.18.12).
+- **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in
+  its own unit; units of different kinds are a compile error
+  ([reference](docs/reference/astrobaryon-units.md#comparing-within-a-tolerance), roadmap
+  4.2.18.13).
+- **Proper motions and radial velocities go through a transform** between ICRS, FK5, Galactic,
+  Supergalactic, the barycentric ecliptics and offset frames, `star.galactic.pm_l_cosb`, and many
+  positions have `pm_ra_cosdec`, `pm_dec` and the rest and `radial_velocity` to read
+  ([reference](docs/reference/sky-coordinates.md#reading-a-position), roadmap 4.2.18.14). Reading
+  one stopped the program before.
+- **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
+  ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
+- **FITS files changed in place**, as AstroPy changes them: `fits.append(name, image, header)`,
+  `fits.update(name, image, header, "SCI")`, `hdu.data = image`, `hdul.insert(1, hdu)`,
+  `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a
+  cutout's WCS ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap
+  4.2.19.5).
 
 ### Changed
 
@@ -708,6 +773,29 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
   24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
   where it took 0.051 s (roadmap 2.29).
+- Faster: a loop that indexes with an offset, `row[c + shift]`, makes its index checks once before
+  it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048
+  values took 0.20 s. An index out of range stops the program at the same element as before
+  ([Bounds checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
+- Faster: the same for an index with a fixed step. Over 2,048 values, a loop that reads
+  `grid[row * width + i]` takes 0.4 times as long, one that reads `a[n - 1 - i]` half, and one that
+  reads `a[i * step]` two thirds (roadmap 2.17).
+- Faster: the index checks of a nest of loops are made once, before the outermost loop, also for an
+  index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
+  the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
+  takes 0.81 times as long on one core (roadmap 2.22).
+- **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
+  color name there still colors the line; a line width given fourth without its name needs
+  `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
+- **A cutout off its image raises `NoOverlapError`, and one partly off it in `"strict"` mode
+  `PartialOverlapError`,** AstroPy's names, where `Cutout2D`, `overlap_slices`, `extract_array`,
+  `add_array` and Photutils' `CutoutImage` raised `ValueError`. A function that uses one of them
+  catches both or lists them in `Raises`; the compiler names each place
+  ([Cutout2D](docs/reference/astrobaryon-nddata.md#cutout2d), roadmap 4.2.19.6).
+- **A tuple of quantities written out converts item by item,** as a quantity alone does, so
+  `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
+  ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
+  4.2.19.6).
 
 ### Fixed
 
@@ -788,19 +876,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   check now says so ([Comparing tuples and
   lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
   1.9.1442).
-### Changed
-
-- Faster: a loop that indexes with an offset, `row[c + shift]`, makes its index checks once before
-  it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048
-  values took 0.20 s. An index out of range stops the program at the same element as before
-  ([Bounds checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
-- Faster: the same for an index with a fixed step. Over 2,048 values, a loop that reads
-  `grid[row * width + i]` takes 0.4 times as long, one that reads `a[n - 1 - i]` half, and one that
-  reads `a[i * step]` two thirds (roadmap 2.17).
-- Faster: the index checks of a nest of loops are made once, before the outermost loop, also for an
-  index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
-  the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
-  takes 0.81 times as long on one core (roadmap 2.22).
+- A whole number fits an `f64 | None` parameter of an overloaded function or method,
+  `ax.imshow(z, vmin=-1)`, as it does where there is one definition ([#2578](https://github.com/Baryon-Lang/Baryon/issues/2578)).
+- `d.update(other)` takes dicts of lists, structs and any other value with a copy. `d | e`, `==` of
+  optional structs without an `__eq__`, `len` of a function or of one number with a unit, `sum` of
+  complex numbers and `Fixed([1.0, 2.0])` are errors of the check, which says what to write; each
+  passed it and stopped the build
+  ([#2582](https://github.com/Baryon-Lang/Baryon/issues/2582), found by Claude, roadmap 1.9.2164).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

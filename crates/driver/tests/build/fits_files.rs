@@ -206,6 +206,35 @@ fn what_a_made_file_refuses_is_told() -> io::Result<()> {
     Ok(())
 }
 
+/// `fits.append`, `fits.update`, `hdu.data = image` and the changes of an `HDUList`, with
+/// `Header.update`, leave the file `AstroPy` leaves, byte for byte, and raise its errors.
+#[test]
+fn updated_files_are_astropy_s() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/update.byn");
+    let (shown, written) =
+        super::time_columns::run("fits-updated", program, &[], &["updated.fits"])?;
+    assert_eq!(shown, include_str!("../fixtures/fits_files/update.txt"));
+    let updated = include_bytes!("../fixtures/fits_files/updated.fits");
+    assert!(
+        timeless(&written[0]) == timeless(updated),
+        "updated.fits differs"
+    );
+    Ok(())
+}
+
+/// The page's example of changing the HDUs of a file runs and prints the output the page shows.
+#[test]
+fn the_page_s_example_of_changing_hdus_runs() -> io::Result<()> {
+    let (program, shown) = example("### Changing the HDUs of a file\n");
+    let mut trimmed = String::new();
+    for line in printed("fits-update-page", program, &[])?.lines() {
+        trimmed.push_str(line.trim_end());
+        trimmed.push('\n');
+    }
+    assert_eq!(trimmed, shown);
+    Ok(())
+}
+
 /// The first program and the first output of the section `title` of the data files page.
 fn example(title: &str) -> (&'static str, &'static str) {
     let page = include_str!("../../../../docs/reference/data-files.md");

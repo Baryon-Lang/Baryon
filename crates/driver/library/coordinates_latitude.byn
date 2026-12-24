@@ -1,0 +1,177 @@
+"""AstroPy's `Latitude` (roadmap 4.2.4.1), an angle that may not pass ±90°, beside `Angle` and
+`Longitude` in `coordinates_angle`, which re-exports it and whose limits it shares.
+
+    from astrobaryon.coordinates import Latitude
+
+    print(Latitude("-16d42m58.0s").degree)
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import deg as _deg
+from coordinates_angle import Angle
+from coordinates_angle_many import angles_to, latitudes_check
+from coordinates_angle_parts import checked_latitude, checked_unit, made_angle
+from coordinates_angle_text import latitude_text
+from coordinates_angles import angle_to
+from coordinates_sexagesimal import dms_tuple, hms_tuple, many_dms, many_hms, many_signed_dms
+from coordinates_sexagesimal import one_dms, one_hms, one_signed_dms, signed_dms_tuple
+
+
+@default_types(f64)
+class Latitude[V](Struct):
+    """A latitude, AstroPy's `Latitude`: an angle from -90° to 90°, with `Angle`'s properties
+    and methods. Making one past either pole raises `ValueError`."""
+
+    value: V  # the latitude in `unit`, one or many
+    unit: str  # "deg", "hourangle" or "rad"
+
+    def __init__(self: Latitude[f64], value: f64, unit: str) -> Raises[None, ValueError]:
+        """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
+        unit and for a latitude past ±90°, with AstroPy's message."""
+        angle = Angle(value, unit)
+        checked_latitude(angle)
+        self.value = angle.value
+        self.unit = angle.unit.copy()
+
+    def __init__(self: Latitude[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
+        """The latitude the text `text` writes, read as `Angle(text, unit)` reads it. Raises
+        `ValueError` as that `Angle` does, for a latitude past ±90° and for text that ends in
+        `E` or `W`, a longitude's."""
+        latitude_text(text)
+        angle = Angle(text, unit)
+        checked_latitude(angle)
+        self.value = angle.value
+        self.unit = angle.unit.copy()
+
+    def __init__(self: Latitude[f64], latitude: Quantity[_deg]) -> Raises[None, ValueError]:
+        """The latitude of a quantity in degrees, `Latitude(-30.2 * u.deg)`. Raises
+        `ValueError` past ±90°."""
+        checked_latitude(made_angle(latitude.value, "deg"))
+        self.value = latitude.value
+        self.unit = "deg"
+
+    @property
+    def degree(self: Latitude[f64]) -> f64:
+        """The latitude in degrees."""
+        return angle_to(self.value, self.unit, "deg")
+
+    @property
+    def hour(self: Latitude[f64]) -> f64:
+        """The latitude in hours."""
+        return angle_to(self.value, self.unit, "hourangle")
+
+    @property
+    def hourangle(self: Latitude[f64]) -> f64:
+        """The same as `hour`."""
+        return angle_to(self.value, self.unit, "hourangle")
+
+    @property
+    def radian(self: Latitude[f64]) -> f64:
+        """The latitude in radians."""
+        return angle_to(self.value, self.unit, "rad")
+
+    @property
+    def deg(self: Latitude[f64]) -> f64:
+        """The same as `degree`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self: Latitude[f64]) -> f64:
+        """The same as `radian`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "rad")
+
+    @property
+    def hms(self: Latitude[f64]) -> hms_tuple[f64]:
+        """The latitude in hours, minutes and seconds: `.hms.h`, `.hms.m`, `.hms.s`."""
+        return one_hms(self.value, self.unit)
+
+    @property
+    def dms(self: Latitude[f64]) -> dms_tuple[f64]:
+        """The latitude in degrees, minutes and seconds of arc, `.dms.d` and so on."""
+        return one_dms(self.value, self.unit)
+
+    @property
+    def signed_dms(self: Latitude[f64]) -> signed_dms_tuple[f64]:
+        """`dms` without its sign, and the sign."""
+        return one_signed_dms(self.value, self.unit)
+
+    # Many latitudes, `Latitude[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(
+        self: Latitude[Array[f64, 1]], values: Array[f64, 1], unit: str,
+    ) -> Raises[None, ValueError]:
+        """Many latitudes, `values` in `unit`. Raises `ValueError` for a unit that is not an
+        angle unit and for any latitude past ±90°, with AstroPy's message."""
+        unit_checked = checked_unit(unit)
+        latitudes_check(values, unit_checked)
+        self.value = values.copy()
+        self.unit = unit_checked
+
+    def __init__(
+        self: Latitude[Array[f64, 1]], latitudes: Quantity[Array[f64, 1], _deg],
+    ) -> Raises[None, ValueError]:
+        """Many latitudes from a quantity in degrees. Raises `ValueError` past ±90°."""
+        latitudes_check(latitudes.value, "deg")
+        self.value = latitudes.value.copy()
+        self.unit = "deg"
+
+    @property
+    def degree(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in degrees."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def hour(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in hours."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def hourangle(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `hour`."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def radian(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in radians."""
+        return angles_to(self.value, self.unit, "rad")
+
+    @property
+    def deg(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `degree`."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `radian`."""
+        return angles_to(self.value, self.unit, "rad")
+
+    @property
+    def hms(self: Latitude[Array[f64, 1]]) -> hms_tuple[Array[f64, 1]]:
+        """The latitudes in hours, minutes and seconds, an array of each."""
+        return many_hms(self.value, self.unit)
+
+    @property
+    def dms(self: Latitude[Array[f64, 1]]) -> dms_tuple[Array[f64, 1]]:
+        """The latitudes in degrees, minutes and seconds of arc."""
+        return many_dms(self.value, self.unit)
+
+    @property
+    def signed_dms(self: Latitude[Array[f64, 1]]) -> signed_dms_tuple[Array[f64, 1]]:
+        """`dms` without the signs, and the signs."""
+        return many_signed_dms(self.value, self.unit)
+
+    def to_string(
+        self: Latitude[f64],
+        unit: str = "",
+        decimal: bool = False,
+        sep: str = "fromunit",
+        precision: int | None = None,
+        alwayssign: bool = False,
+        pad: bool = False,
+        fields: int = 3,
+    ) -> Raises[str, ValueError]:
+        """The latitude as `Angle.to_string` writes an angle, keyword for keyword."""
+        angle = made_angle(self.value, self.unit)
+        return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)

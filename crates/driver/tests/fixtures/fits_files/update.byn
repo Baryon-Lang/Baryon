@@ -1,0 +1,82 @@
+"""A FITS file changed by `fits.append`, `fits.update` and the list of its HDUs, for the test of
+roadmap 4.2.19.5; `record.py` makes the same calls with AstroPy."""
+
+import fits
+
+
+class Star(Struct):
+    name: str
+    mag: f64
+
+
+def missing() -> Raises[None, OSError | fits.VerifyError]:
+    """Each HDU that is not there, and the first one, which cannot be replaced."""
+    image = Array.zeros((2, 2))
+    try:
+        fits.update("updated.fits", image, 9)
+    except IndexError as error:
+        print(error.message)
+    try:
+        fits.update("updated.fits", image, "NOPE")
+    except KeyError as error:
+        print(error.message)
+    try:
+        fits.update("updated.fits", image, ("SCI", 7))
+    except KeyError as error:
+        print(error.message)
+    try:
+        fits.update("updated.fits", image, ext=0)
+    except IndexError:
+        print("not reached")
+    except fits.VerifyError as error:
+        print(error.message.strip())
+    try:
+        with fits.open("updated.fits") as hdul:
+            hdul[1].data = image
+    except ValueError:
+        print("a table")
+
+
+def main() -> Raises[
+    None, OSError | ValueError | KeyError | IndexError | fits.VerifyError
+]:
+    image = Array.zeros((2, 3), f32)
+    for row in range(2):
+        for column in range(3):
+            image[row, column] = f32(row * 3 + column)
+    header = fits.Header()
+    header["OBJECT"] = ("M31", "the target")
+    header["GAIN"] = 2.0
+    solved = fits.Header()
+    solved["GAIN"] = (1.5, "electrons")
+    solved["CRVAL1"] = 10.7
+    solved.add_history("solved")
+    header.update(solved)
+    stars: DataFrame[Star] = DataFrame([Star("Vega", 0.03), Star("Sirius", -1.46)])
+
+    fits.append("updated.fits", image, header)
+    fits.append("updated.fits", stars)
+    fits.append("updated.fits", image + 1.0, header, checksum=True)
+    for ver in range(1, 4):
+        named = fits.Header()
+        named["EXTNAME"] = "SCI"
+        named["EXTVER"] = ver
+        fits.append("updated.fits", Array.fill((2, 2), u16(ver)), named)
+    fits.update("updated.fits", Array.fill((3,), i64(7)), 2)
+    fits.update("updated.fits", image, header, "sci")
+    fits.update("updated.fits", stars, "SCI", 2)
+    fits.update("updated.fits", Array.fill((2, 2, 2), 0.5), header=header, ext=("SCI", 3))
+    missing()
+
+    with fits.open("updated.fits") as hdul:
+        hdul[0].data = image[:, :2] * 2.0
+        hdul[2].data = Array.fill((2, 2), u16(9))
+        hdul.insert(1, fits.ImageHDU(image, name="FIRST"))
+        hdul.insert(-1, fits.PrimaryHDU(image, header))
+        hdul[3] = fits.ImageHDU(name="EMPTY")
+        hdul["FIRST"] = fits.BinTableHDU(stars, name="CAT")
+        del hdul[-1]
+        hdul.insert(0, fits.ImageHDU(image))
+        print(hdul[1].data.sum())
+        hdul.writeto("updated.fits", overwrite=True)
+    fits.info("updated.fits")

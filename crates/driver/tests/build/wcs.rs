@@ -109,7 +109,7 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Both AP and BP SIP transform must be defined.\n\
          SIP object does not have coefficients for pix2foc transformation (A and B)\n\
          SIP object does not have coefficients for foc2pix transformation (AP and BP)\n\
-         the FK4 frame is not built yet\n\
+         fk4\n\
          Could not determine celestial frame corresponding to the specified WCS object\n\
          fk5\n\
          WCS should contain celestial component\n\

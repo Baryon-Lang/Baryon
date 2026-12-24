@@ -1,0 +1,84 @@
+error: `s` and `km` are different kinds of unit
+  --> main.byn:10:25
+   |
+10 |     print(u.allclose(a, 1.0 * u.s))
+   |                         ^^^^^^^^^ cannot be converted
+   = note: `s` reduces to `s` and `km` to `1000 m`
+
+error: `b` has no unit, and is compared with a quantity in `km`
+  --> main.byn:11:25
+   |
+11 |     print(u.allclose(a, 1000.0))
+   |                         ^^^^^^ a plain number
+   = note: multiply it by a unit of the same kind, as in `0.1 * u.arcsec`
+
+error: `b` is in `km`, and `a` has no unit
+  --> main.byn:12:29
+   |
+12 |     print(u.isclose(1000.0, a))
+   |                             ^ a value with a unit
+   = note: multiply `a` by a unit of the same kind
+
+error: `atol` has no unit, and is compared with a quantity in `km`
+  --> main.byn:13:32
+   |
+13 |     print(u.isclose(a, a, atol=0.1))
+   |                                ^^^ a plain number
+   = note: multiply it by a unit of the same kind, as in `0.1 * u.arcsec`
+
+error: `s` and `km` are different kinds of unit
+  --> main.byn:14:32
+   |
+14 |     print(u.isclose(a, a, atol=0.1 * u.s))
+   |                                ^^^^^^^^^ cannot be converted
+   = note: `s` reduces to `s` and `km` to `1000 m`
+
+error: `rtol` is a plain number, not a quantity in `m`
+  --> main.byn:15:32
+   |
+15 |     print(u.isclose(a, a, rtol=0.1 * u.m))
+   |                                ^^^^^^^^^ a value with a unit
+   = note: a tolerance with a unit is `atol`
+
+error: no overload of `u.isclose` takes these arguments
+  --> main.byn:16:11
+   |
+16 |     print(u.isclose(a, many))
+   |           ^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def isclose(a: f64, b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> bool`, `def isclose(a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 1], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`, `def isclose(a: Array[f64, 2], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`
+
+error: no overload of `u.isclose` takes these arguments
+  --> main.byn:17:11
+   |
+17 |     print(u.isclose(a, u.km))
+   |           ^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def isclose(a: f64, b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> bool`, `def isclose(a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 1], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`, `def isclose(a: Array[f64, 2], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`
+
+error: no overload of `u.isclose` takes these arguments
+  --> main.byn:18:11
+   |
+18 |     print(u.isclose(a, "1 km"))
+   |           ^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def isclose(a: f64, b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> bool`, `def isclose(a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 1], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`, `def isclose(a: Array[f64, 2], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`
+
+error: no overload of `u.isclose` takes these arguments
+  --> main.byn:19:11
+   |
+19 |     print(u.isclose(a))
+   |           ^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def isclose(a: f64, b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> bool`, `def isclose(a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 1], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`, `def isclose(a: Array[f64, 2], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`
+
+error: no overload of `u.isclose` takes these arguments
+  --> main.byn:20:11
+   |
+20 |     print(u.isclose(a, a, tolerance=0.1))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def isclose(a: f64, b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> bool`, `def isclose(a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 1], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`, `def isclose(a: Array[f64, 2], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`
+
+error: no overload of `u.isclose` takes these arguments
+  --> main.byn:21:11
+   |
+21 |     print(u.isclose(1.0, u.km))
+   |           ^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def isclose(a: f64, b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> bool`, `def isclose(a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 1], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 1]`, `def isclose(a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`, `def isclose(a: Array[f64, 2], b: f64, rtol: f64 = 1e-5, atol: f64 = 0.0, equal_nan: bool = False) -> Array[bool, 2]`
+
