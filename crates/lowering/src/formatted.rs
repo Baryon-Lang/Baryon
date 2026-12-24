@@ -237,7 +237,7 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(value);
         let place = self.borrow(value);
-        let shown = self.shown_place(value, place.clone(), ty);
+        let shown = self.shown_place(value, place.clone(), ty, matches!(form, Form::Repr));
         match form {
             // `print` writes a path inside a list as Python does too.
             Form::Repr if self.is_path(ty) => pieces.extend([
