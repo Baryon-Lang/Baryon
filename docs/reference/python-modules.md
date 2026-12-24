@@ -84,3 +84,28 @@ def main():
 
 `text.isalpha()` and `text.isdigit()` know the letters and digits of every script. A `Template` is
 an f-string's work, `f"Dear {name}"`, and a `Formatter` is not provided.
+
+## `functools`
+
+`reduce(function, iterable, initial=None)` combines the values of a list two at a time (roadmap
+1.7.116): `function` of the first two, then of that and the third, to the last.
+
+```python
+from functools import reduce
+
+
+def main():
+    digits = [1, 9, 6, 9]
+    print(reduce(lambda total, digit: total * 10 + digit, digits))   # 1969
+    print(reduce(lambda total, word: total + len(word), ["Sun", "Moon"], 0))   # 7
+```
+
+With `initial`, the result has its type, which may differ from the values'. Without it, an empty
+list panics, where Python raises `TypeError`. `sum`, `max`, `any` and `itertools.accumulate` say
+what they do, and are as fast; `reduce` is for the rest. It costs one direct call for each value.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `@lru_cache`, `@cache` | Keep a `dict` and pass it to the function | A program has no variables that every call shares |
+| `partial(f, 2)` | `lambda x: f(2, x)`, written in the call that takes it | A function value holds no arguments |
+| `cmp_to_key(f)` | `key=` with a tuple | A key is compared as a value |

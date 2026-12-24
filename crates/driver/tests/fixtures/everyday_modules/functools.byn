@@ -1,0 +1,17 @@
+import math
+from functools import reduce
+
+
+def add(a: int, b: int) -> int:
+    return a + b
+
+
+def main():
+    print(reduce(add, [1, 2, 3, 4]), reduce(lambda a, b: a * b, range(1, 6)))
+    print(reduce(lambda a, b: a * b, [2.0, 3.0], 1.0), reduce(lambda a, b: max(a, b), [3, 9, 4]))
+    print(reduce(lambda a, w: a + len(w), ["ab", "cde"], 0), reduce(add, [7]))
+    print(reduce(lambda a, b: a + b, ["x", "y"], "-"), reduce(lambda a, b: b + a, "abc"))
+    empty: list[int] = []
+    print(reduce(add, empty, 5), reduce(lambda a, d: a * 10 + d, [1, 9, 6, 9]))
+    lists = [[1, 2], [3], [4, 5]]
+    print(reduce(lambda a, b: a + b, lists), lists, math.hypot(3.0, 4.0))

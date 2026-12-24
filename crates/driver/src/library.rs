@@ -241,6 +241,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_parquet_write",
     "frame_sums",
     "frames",
+    "functools",
     "gif_read",
     "gif_write",
     "gpu",
