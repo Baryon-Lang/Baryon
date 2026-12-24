@@ -55,7 +55,7 @@
 //! | [`baryon_rt_environment_entries`] | List every environment variable's name and value, for `os.environ.copy()` |
 //! | [`baryon_rt_path_part`], [`baryon_rt_path_join`], [`baryon_rt_path_is`] | The parts of a `pathlib.Path` as CPython's `pathlib` gives them, joining with `/`, and whether a path names a file or a directory (decision 0036) |
 //! | [`baryon_rt_path_list`], [`baryon_rt_path_glob`], [`baryon_rt_path_remove`], [`baryon_rt_path_rename`], [`baryon_rt_path_make_directory`], [`baryon_rt_path_size`], [`baryon_rt_current_directory`] | List a directory, find the paths that match a pattern, remove and rename a file, make directories, read a file's size and read the current directory, each failure written as an `OSError` |
-//! | [`baryon_rt_array_from_file`], [`baryon_rt_array_to_file`] | Read a file of raw elements into a new array and write an array's elements to a file, as `NumPy`'s `fromfile` and `tofile` do, each failure an `OSError` (decision 0036) |
+//! | [`baryon_rt_array_from_file`], [`baryon_rt_array_to_file`] | Read a file of raw elements into a new array and write an array's elements to a file, as `NumPy`'s `fromfile` and `tofile` do, or save a FITS file opened with `mode="update"`, each failure an `OSError` (decision 0036) |
 //! | [`baryon_rt_array_load`], [`baryon_rt_array_save`] | Read a `.npy` file into a new array of the element type and rank the program names, and write an array as one, as `NumPy`'s `load` and `save` do, each failure an `OSError` (decision 0043) |
 //! | [`baryon_rt_fits_cards`], [`baryon_rt_fits_read`], [`baryon_rt_fits_write`], [`baryon_rt_fits_verify`] | Read the header cards and the image of one HDU of a FITS file, write an array as a FITS image with a program's cards, and check a file's `CHECKSUM` and `DATASUM` cards, as `AstroPy`'s `getheader`, `getdata`, `writeto` and `checksum=True` do, each failure an `OSError` (decision 0044) |
 //! | [`baryon_rt_netcdf_open`], [`baryon_rt_netcdf_chunks`], [`baryon_rt_netcdf_read`] | Describe the header of a `NetCDF` file, classic or NetCDF-4, list a NetCDF-4 variable's deflated chunks for the standard library's `zlib` to inflate, and read one of its variables into a new array, scaled as `netCDF4` scales it, for the `netCDF4` module's `Dataset`, each failure an `OSError` (decisions 0047 and 0052) |
@@ -116,7 +116,9 @@ mod format;
 mod globs;
 mod gpu;
 mod large_blocks;
+mod length_word;
 mod location;
+mod matrix;
 mod memory;
 mod numbers;
 mod panic;
@@ -167,8 +169,9 @@ pub use abi::{
     baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32,
     baryon_rt_hypot_f64, baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32,
     baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
-    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
-    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32,
+    baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
+    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
     baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,

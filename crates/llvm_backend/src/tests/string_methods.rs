@@ -44,7 +44,8 @@ fn split_checks_the_separator_and_writes_the_list() {
 
 /// `def middle(name: str, start: int, count: int) -> str: return name[start:start + count]`,
 /// reduced to its call: the text, then three `i64` positions; the runtime returns a new owned
-/// `str`, stored as it is. The positions are registers: `start` is the parameter itself, and
+/// `str`, stored as it is. A plain text's bytes are copied from the position first, with no call
+/// to find it. The positions are registers: `start` is the parameter itself, and
 /// `count`, a temporary this reduced body never assigns, reads as `poison`.
 #[test]
 fn take_passes_positions_and_returns_owned_text() {
@@ -74,8 +75,49 @@ fn take_passes_positions_and_returns_owned_text() {
     body.push_block(end(TerminatorKind::Return));
     let written = module(&database, &[("middle", body)]);
     for expected in [
-        "call { ptr, i64 } @baryon_rt_str_take(ptr %t1, i64 %t3, i64 %a2, i64 poison, i64 1)\n",
+        "  %t9 = call { ptr, i64 } @baryon_rt_text_copy(ptr %t8, i64 poison)\n",
+        "call { ptr, i64 } @baryon_rt_str_take(ptr %t14, i64 %t16, i64 %a2, i64 poison, i64 1)\n",
         "declare { ptr, i64 } @baryon_rt_str_take(ptr, i64, i64, i64, i64) nounwind\n",
+    ] {
+        assert!(
+            written.contains(expected),
+            "{expected} missing from\n{written}"
+        );
+    }
+}
+
+/// `def at(name: str, index: int) -> str: return name[index]`, reduced to its call: the character
+/// of a plain text is a constant, flagged as not owned and plain, and any other text's comes
+/// from the runtime.
+#[test]
+fn a_character_of_plain_text_is_a_constant() {
+    let database = Database::default();
+    let str = Type::new(&database, TypeKind::Str);
+    let int = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = Body::new(str, span());
+    let name = body.push_local(str, parameter("name", Mode::Borrow), span());
+    let index = body.push_local(int, parameter("index", Mode::Owned), span());
+    let one = || Argument::Owned(Operand::Constant(Constant::integer(int, 1)));
+    body.push_block(end(TerminatorKind::Call {
+        callee: Callee::Builtin(Builtin::Text(TextMethod::Take)),
+        arguments: vec![
+            Argument::Borrow(name.into()),
+            Argument::Owned(Operand::Copy(index.into())),
+            one(),
+            one(),
+        ],
+        destination: Local::RETURN.into(),
+        target: BlockId::new(1),
+        error: None,
+    }));
+    body.push_block(end(TerminatorKind::Return));
+    let written = module(&database, &[("at", body)]);
+    for expected in [
+        "  %t9 = load i8, ptr %t8\n",
+        "  %t11 = getelementptr inbounds i8, ptr @baryon.str.0, i64 %t10\n",
+        "  %t13 = insertvalue { ptr, i64 } %t12, i64 -4611686018427387903, 1\n",
+        "@baryon.str.0 = private unnamed_addr constant [128 x i8] c\"\\00\\01",
+        "@baryon_rt_str_take(ptr %t15, i64 %t17, i64 %a2, i64 1, i64 1)\n",
     ] {
         assert!(
             written.contains(expected),
@@ -127,9 +169,9 @@ start:
   %_2 = alloca { i8, [1 x i64] }
   br label %bb0
 bb0:
-  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775806 }, 0
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775806 }, 1
-  %t2 = and i64 %t1, 9223372036854775807
+  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387902 }, 0
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387902 }, 1
+  %t2 = and i64 %t1, 4611686018427387903
   %t3 = call zeroext i1 @baryon_rt_str_parse_int(ptr %t0, i64 %t2, ptr %_1, ptr %_2)
   br i1 %t3, label %bb2, label %bb1
 bb1:

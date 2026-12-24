@@ -64,6 +64,7 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         let grouped = self.grouped_frame(function);
         let grouped = grouped.and_then(|frame| self.frame_agg(node, frame, arguments));
+        let grouped = grouped.or_else(|| self.group_rows(node, function, arguments));
         grouped.or_else(|| {
             let method = self.grouped_method(function)?;
             self.frame_group_method(node, method, arguments)

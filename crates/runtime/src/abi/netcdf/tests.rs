@@ -5,6 +5,7 @@ use super::super::print_array::{ELEMENT_F32, ELEMENT_I16, ELEMENT_I32};
 use super::*;
 use crate::baryon_rt_deallocate;
 use crate::files::ErrorKind;
+use crate::length_word::byte_count;
 use std::mem::MaybeUninit;
 
 /// No inflated chunks, an empty `Array[u8, 1]` or `Array[i64, 1]`: a classic file has none.
@@ -64,13 +65,11 @@ fn read(
 fn raised(error: &RaisedError) -> (u8, String) {
     let message = &error.error.strerror;
     // SAFETY: an owned `str` is `length` bytes of UTF-8 at `bytes`.
-    let text = unsafe {
-        std::slice::from_raw_parts(message.bytes, usize::try_from(message.length).unwrap())
-    };
+    let text = unsafe { std::slice::from_raw_parts(message.bytes, byte_count(message.length)) };
     let text = String::from_utf8(text.to_vec()).unwrap();
     for owned in [&error.error.strerror, &error.error.filename] {
         // SAFETY: each is an owned `str` the runtime allocated, freed once.
-        unsafe { baryon_rt_deallocate(owned.bytes, usize::try_from(owned.length).unwrap(), 1) };
+        unsafe { baryon_rt_deallocate(owned.bytes, byte_count(owned.length), 1) };
     }
     (error.error.kind, text)
 }
@@ -254,7 +253,7 @@ fn a_subscript_that_picks_nothing_raises_index_error_or_value_error() {
             tag: written,
             message: text,
         } = unsafe { error.as_ptr().cast::<RaisedMessage>().read() };
-        let length = usize::try_from(text.length).unwrap();
+        let length = byte_count(text.length);
         // SAFETY: an owned `str` is `length` bytes of UTF-8 at `bytes`, freed once here.
         let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) }.to_vec();
         // SAFETY: as above.

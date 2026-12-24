@@ -93,7 +93,7 @@ impl<'db> Builder<'db> {
 
     /// Branches on `condition`: `run` lowers what runs when it holds, given `true`, and what runs
     /// otherwise, given `false`, and control meets again after both.
-    fn choose(
+    pub(crate) fn choose(
         &mut self,
         condition: Operand<'db>,
         node: NodeId,

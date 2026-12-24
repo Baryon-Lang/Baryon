@@ -15,6 +15,7 @@ use super::print_array::{
     ELEMENT_BOOL, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64,
     ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
 };
+use crate::length_word::byte_count;
 use crate::panic::{Failure, panic};
 use crate::radix;
 use std::cmp::Ordering;
@@ -183,7 +184,7 @@ unsafe fn sort_texts(
 struct Text {
     /// The address of the UTF-8 bytes.
     bytes: *const u8,
-    /// The number of bytes, with the top bit set when they are not owned.
+    /// The length word: the number of bytes, and two flags above it.
     length: u64,
 }
 
@@ -192,11 +193,11 @@ impl Text {
     ///
     /// # Safety
     ///
-    /// `bytes` points to as many readable bytes as `length` says, with the top bit masked off,
+    /// `bytes` points to as many readable bytes as `length` says, with its flags masked off,
     /// that stay readable while the slice lives.
     #[allow(unsafe_code, reason = "reads memory compiled code passes")]
     unsafe fn bytes(&self) -> &[u8] {
-        let length = usize::try_from(self.length & !(1 << 63)).unwrap_or(0);
+        let length = byte_count(self.length);
         if length == 0 {
             return &[];
         }

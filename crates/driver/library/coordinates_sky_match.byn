@@ -306,7 +306,7 @@ def point_parsecs(h: Held[f64]) -> Vec3:
     return s2p(angles[0], angles[1], held_parsecs(h, h.distance))
 
 
-def _parsecs(here: Held[f64], there: Held[f64]) -> f64:
+def parsecs_between(here: Held[f64], there: Held[f64]) -> f64:
     """The distance in parsecs between `here` and `there`, already in one frame, as AstroPy's
     `here.separation_3d(there)` measures it: each as a point in parsecs, then the length of
     their difference with ERFA's `pm`. NaN when either has no distance, asked of each pair,
@@ -377,7 +377,7 @@ def matched(
         degrees[i] = held_apart(held_at(catalog, indices[i]), held_at(seen, i))
     parsecs = Array.zeros(n)
     for i in prange(n):
-        parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
+        parsecs[i] = parsecs_between(held_at(catalog, indices[i]), held_at(spaced, i))
     return (indices, degrees, parsecs)
 
 
@@ -457,5 +457,5 @@ def pairs_near(
         degrees[k] = held_apart(held_at(first, ones[k]), held_at(back, twos[k]))
     parsecs = Array.zeros(total)
     for k in prange(total):
-        parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))
+        parsecs[k] = parsecs_between(held_at(first, ones[k]), held_at(back, twos[k]))
     return (ones, twos, degrees, parsecs)

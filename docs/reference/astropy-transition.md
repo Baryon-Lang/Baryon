@@ -45,12 +45,12 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
    ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
 5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
-   u.deg)` or `SkyCoord(ra=10.68, dec=41.27, unit="deg")`, the unit as text rather than
-   `unit=u.deg`; `Time(2460690.5, format="jd")`, as a bare number raises
+   u.deg)` or `SkyCoord(ra=10.68, dec=41.27, unit=u.deg)`; `Time(2460690.5, format="jd")`, as a bare number raises
    ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
-6. **A plain list has no unit.** Write `Array([10.0, 20.0]) * u.deg`, not `[10.0, 20.0] * u.deg`.
-   `Time([...])`, `SkyCoord(Array([...]) * u.deg, ...)` and `Angle(Array([...]) * u.deg)` then hold
+6. **A list takes a unit, and only by `*` or `/`.** `[10.0, 20.0] * u.deg` is an array, as in AstroPy;
+   `SkyCoord([10.0, 20.0], [1.0, 2.0], unit="deg")`, a list with the unit apart, is not built.
+   `Time([...])`, `SkyCoord([...] * u.deg, ...)` and `Angle([...] * u.deg)` then hold
    many times, positions or angles, chosen as in AstroPy: `stars[2]`, `stars[1:5]`, `stars[mask]`
    ([Many positions on the sky](sky-coordinate-arrays.md),
    [Many times at once](astrobaryon-time.md#many-times-at-once)).
@@ -101,6 +101,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
 | `astropy.io.fits`: `open`, `HDUList` | `fits`; one type `fits.HDU` for every kind of HDU | [Opening a file](data-files.md#opening-a-file) |
 | `astropy.io.fits`: `PrimaryHDU`, `ImageHDU`, `BinTableHDU`, `hdul.append`, `hdul.writeto` | `fits`, a table made of a `DataFrame` | [Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus) |
+| `astropy.io.fits`: `fits.open(name, mode="update")` | `fits` | [Changing a FITS file in place](fits-updates.md) |
+| `astropy.io.fits`: `FITSDiff`, `HDUDiff`, `HeaderDiff`, `printdiff` | `fits` | [Comparing FITS files](fits-compare.md) |
+| `astropy.io.fits`: `Column`, `ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | `fits` | [Tables made of columns](fits-tables.md#tables-made-of-columns) |
 | `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |

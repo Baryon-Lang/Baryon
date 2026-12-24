@@ -254,6 +254,9 @@ impl<'db> Body<'db> {
         if let Some(frame) = self.schema_method(function, base, callee, arguments) {
             return frame;
         }
+        if let Some(frame) = self.reshape_method(function, base, callee, arguments) {
+            return frame;
+        }
         if let Some(frame) = self.sort_method(function, base, callee, arguments) {
             return frame;
         }
@@ -274,6 +277,9 @@ impl<'db> Body<'db> {
         }
         if let Some(nothing) = self.parquet_method(function, base, callee, arguments) {
             return nothing;
+        }
+        if let Some(result) = self.everyday_method(function, base, callee, arguments) {
+            return result;
         }
         let given = arguments.positional.len() + arguments.keywords.len();
         self.untyped(arguments);
@@ -302,10 +308,10 @@ impl<'db> Body<'db> {
                     "not defined yet",
                     Some(pandas_names::method_note(callee).unwrap_or(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
-                         `rename`, `sort_values`, `groupby(...).agg(...)`, `merge`, \
-                         `drop_duplicates`, `dropna`, `fillna` and `to_csv`, and `sum`, `min`, \
-                         `max`, `count`, `mean`, `var`, `std`, `median` and `nunique` of every column, \
-                         today; the rest of decision \
+                         `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, \
+                         `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` \
+                         and `to_csv`, and `sum`, `min`, `max`, `count`, `mean`, `var`, `std`, \
+                         `median` and `nunique` of every column, today; the rest of decision \
                          0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9",
                     )),
                 )

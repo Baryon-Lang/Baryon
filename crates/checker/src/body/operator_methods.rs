@@ -180,7 +180,10 @@ impl<'db> Body<'db> {
                 .map(|&(_, index)| index)
                 .collect();
             if tied.len() > 1 {
-                self.ambiguous_operator(operand.0, name, ty, &methods, &tied);
+                // An operand with an error of its own fits every method: that error is enough.
+                if !matches!(operand.1.kind(self.db), TypeKind::Unknown) {
+                    self.ambiguous_operator(operand.0, name, ty, &methods, &tied);
+                }
                 return Some(methods[chosen].clone());
             }
             // A literal whose value does not fit the parameter's number type, such as `300`

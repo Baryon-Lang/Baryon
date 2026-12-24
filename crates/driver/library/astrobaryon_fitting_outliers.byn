@@ -13,6 +13,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon.modeling.fitting import LevMarLSQFitter, LinearLSQFitter, TRFLSQFitter
 from astrobaryon_fitting import NonFiniteValueError
+from astrobaryon_fitting_least_squares import DogBoxLSQFitter, LMLSQFitter
 from astrobaryon_fitting_runs import grid_raveled
 from astrobaryon_fitting_simplex import SimplexLSQFitter
 from astrobaryon_models_fittable import (
@@ -22,7 +23,9 @@ from astrobaryon_stats_clip import SigmaClip
 from linalg import LinAlgError
 
 # The fitters of any model, which `NonlinearOutlierRemoval` runs.
-NonlinearFitter = LevMarLSQFitter | TRFLSQFitter | SimplexLSQFitter
+NonlinearFitter = (
+    LevMarLSQFitter | TRFLSQFitter | SimplexLSQFitter | DogBoxLSQFitter | LMLSQFitter
+)
 
 
 class OutlierFitInfo(Struct, Copy):
@@ -41,7 +44,8 @@ class _Kept(Struct):
 
 class NonlinearOutlierRemoval(Struct):
     """A fit of any model that drops outliers, as `FittingWithOutlierRemoval` makes it from a
-    `LevMarLSQFitter`, a `TRFLSQFitter` or a `SimplexLSQFitter`."""
+    `LevMarLSQFitter`, a `TRFLSQFitter`, a `SimplexLSQFitter`, a `DogBoxLSQFitter` or an
+    `LMLSQFitter`."""
 
     fitter: NonlinearFitter  # the fitter, whose own `fit_info` tells of its last fit
     outlier_func: SigmaClip  # what clips the residuals
@@ -267,6 +271,16 @@ def _fit_line[M: Fittable1DModel](
             fitted = simplex(model, x, y, weights)
             fitter = simplex
             return fitted
+        case DogBoxLSQFitter():
+            dogbox = DogBoxLSQFitter()
+            fitted = dogbox(model, x, y, weights)
+            fitter = dogbox
+            return fitted
+        case LMLSQFitter():
+            lm = LMLSQFitter()
+            fitted = lm(model, x, y, weights)
+            fitter = lm
+            return fitted
 
 
 def _fit_plane[M: Fittable2DModel](
@@ -290,6 +304,16 @@ def _fit_plane[M: Fittable2DModel](
             fitted = simplex(model, x, y, z, weights)
             fitter = simplex
             return fitted
+        case DogBoxLSQFitter():
+            dogbox = DogBoxLSQFitter()
+            fitted = dogbox(model, x, y, z, weights)
+            fitter = dogbox
+            return fitted
+        case LMLSQFitter():
+            lm = LMLSQFitter()
+            fitted = lm(model, x, y, z, weights)
+            fitter = lm
+            return fitted
 
 
 def _fit_grid[M: Fittable2DModel](
@@ -312,6 +336,16 @@ def _fit_grid[M: Fittable2DModel](
             simplex = SimplexLSQFitter()
             fitted = simplex(model, x, y, z, weights)
             fitter = simplex
+            return fitted
+        case DogBoxLSQFitter():
+            dogbox = DogBoxLSQFitter()
+            fitted = dogbox(model, x, y, z, weights)
+            fitter = dogbox
+            return fitted
+        case LMLSQFitter():
+            lm = LMLSQFitter()
+            fitted = lm(model, x, y, z, weights)
+            fitter = lm
             return fitted
 
 

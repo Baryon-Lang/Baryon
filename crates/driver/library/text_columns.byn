@@ -1,0 +1,183 @@
+"""Work on every element of a text array, written in Baryon (roadmap 3.13.39): pandas's
+`names.str.lower()`, `names.str.contains("a")` and the rest, and `values.replace(old, new)`.
+
+The compiler calls these functions; a program cannot import this file. `each_` and a method's name
+is the function for `names.str.name(...)`. An array that may hold `None` is given here as its
+values, an empty text under each `None`; the compiler puts its bitmap beside the result. Each text
+is looked for as it is written, never as a pattern. Cost of each: one pass over the text and one
+new array, with one `str` for each element on the way where the result is text.
+"""
+
+
+def each_lower(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element in lower case."""
+    return Array([text.lower() for text in column])
+
+
+def each_upper(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element in upper case."""
+    return Array([text.upper() for text in column])
+
+
+def each_title(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element with every word capitalized."""
+    return Array([text.title() for text in column])
+
+
+def each_capitalize(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element with its first character in upper case and the rest in lower case."""
+    return Array([text.capitalize() for text in column])
+
+
+def each_strip(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element without the spaces at its ends."""
+    return Array([text.strip() for text in column])
+
+
+def each_lstrip(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element without the spaces it starts with."""
+    return Array([text.lstrip() for text in column])
+
+
+def each_rstrip(column: Array[str, 1]) -> Array[str, 1]:
+    """Each element without the spaces it ends with."""
+    return Array([text.rstrip() for text in column])
+
+
+def each_strip_of(column: Array[str, 1], characters: str) -> Array[str, 1]:
+    """Each element without the characters of `characters` at its ends."""
+    return Array([text.strip(characters) for text in column])
+
+
+def each_lstrip_of(column: Array[str, 1], characters: str) -> Array[str, 1]:
+    """Each element without the characters of `characters` it starts with."""
+    return Array([text.lstrip(characters) for text in column])
+
+
+def each_rstrip_of(column: Array[str, 1], characters: str) -> Array[str, 1]:
+    """Each element without the characters of `characters` it ends with."""
+    return Array([text.rstrip(characters) for text in column])
+
+
+def each_replace(column: Array[str, 1], old: str, new: str) -> Array[str, 1]:
+    """Each element with every `old` in it replaced by `new`."""
+    return Array([text.replace(old, new) for text in column])
+
+
+def each_contains(column: Array[str, 1], part: str) -> Array[bool, 1]:
+    """Whether `part` is in each element."""
+    return Array([part in text for text in column])
+
+
+def each_startswith(column: Array[str, 1], start: str) -> Array[bool, 1]:
+    """Whether each element starts with `start`."""
+    return Array([text.startswith(start) for text in column])
+
+
+def each_endswith(column: Array[str, 1], end: str) -> Array[bool, 1]:
+    """Whether each element ends with `end`."""
+    return Array([text.endswith(end) for text in column])
+
+
+def each_len(column: Array[str, 1]) -> Array[i64, 1]:
+    """How many characters each element has."""
+    return Array([len(text) for text in column])
+
+
+def each_count(column: Array[str, 1], part: str) -> Array[i64, 1]:
+    """How many times `part` is in each element, none overlapping."""
+    return Array([text.count(part) for text in column])
+
+
+def each_find(column: Array[str, 1], part: str) -> Array[i64, 1]:
+    """The position of the first `part` in each element, or -1."""
+    return Array([text.find(part) for text in column])
+
+
+def _within(count: int, at: int) -> bool:
+    """Whether a list of `count` items has an item `at`, counted from the end when negative."""
+    return at < count if at >= 0 else at >= -count
+
+
+def _character(text: str, at: int) -> str:
+    """Character `at` of `text`, or an empty text when it has none."""
+    if _within(len(text), at):
+        return text[at if at >= 0 else at + len(text)].copy()
+    return ""
+
+
+def each_get(column: Array[str, 1], at: int) -> Array[str, 1]:
+    """Character `at` of each element, and an empty text where `each_get_bits` has a 0."""
+    return Array([_character(text, at) for text in column])
+
+
+def each_get_bits(column: Array[str, 1], at: int) -> Array[u8, 1]:
+    """The validity bitmap of `each_get`: 1 for an element that has a character `at`."""
+    return _bitmap(Array([_within(len(text), at) for text in column]))
+
+
+def _part(parts: list[str], at: int) -> str:
+    """A copy of item `at` of `parts`, or an empty text when there is none."""
+    if _within(len(parts), at):
+        return parts[at if at >= 0 else at + len(parts)].copy()
+    return ""
+
+
+def each_word(column: Array[str, 1], at: int) -> Array[str, 1]:
+    """Word `at` of each element, split at spaces, and an empty text where `each_word_bits` has a
+    0."""
+    return Array([_part(text.split(), at) for text in column])
+
+
+def each_word_bits(column: Array[str, 1], at: int) -> Array[u8, 1]:
+    """The validity bitmap of `each_word`: 1 for an element that has a word `at`."""
+    return _bitmap(Array([_within(len(text.split()), at) for text in column]))
+
+
+def each_piece(column: Array[str, 1], separator: str, at: int) -> Array[str, 1]:
+    """Piece `at` of each element, split at each `separator`, and an empty text where
+    `each_piece_bits` has a 0. An empty `separator` stops the program."""
+    assert separator != "", "the text to split at is empty"
+    return Array([_part(text.split(separator), at) for text in column])
+
+
+def each_piece_bits(column: Array[str, 1], separator: str, at: int) -> Array[u8, 1]:
+    """The validity bitmap of `each_piece`: 1 for an element that has a piece `at`."""
+    return _bitmap(Array([_within(text.count(separator) + 1, at) for text in column]))
+
+
+def _bitmap(there: Array[bool, 1]) -> Array[u8, 1]:
+    """The validity bitmap with a 1 for each element of `there` that is true."""
+    bits = Array.fill(((len(there) + 7) // 8,), u8(0))
+    for at in range(len(there)):
+        if there[at]:
+            bits[at // 8] = bits[at // 8] | (u8(1) << u8(at % 8))
+    return bits
+
+
+def _exchanged(text: str, changes: dict[str, str]) -> str:
+    """What `changes` has for `text`, or a copy of `text` when it has nothing."""
+    if text in changes:
+        return changes[text].copy()
+    return text.copy()
+
+
+def each_exchanged(column: Array[str, 1], changes: dict[str, str]) -> Array[str, 1]:
+    """`column` with each element that is a key of `changes` replaced by its value."""
+    return Array([_exchanged(text, changes) for text in column])
+
+
+def each_changed(column: Array[str, 1], old: str, new: str) -> Array[str, 1]:
+    """`column` with each element that is the whole of `old` replaced by `new`."""
+    return Array([new.copy() if text == old else text.copy() for text in column])
+
+
+def each_number_changed[T: Number](column: Array[T, 1], old: T, new: T) -> Array[T, 1]:
+    """`column` with each element equal to `old` replaced by `new`. NaN equals NaN here, as in
+    pandas."""
+    missing = old != old
+    result = column.copy()
+    for at in range(len(result)):
+        if result[at] == old or (missing and result[at] != result[at]):
+            result[at] = new
+    return result

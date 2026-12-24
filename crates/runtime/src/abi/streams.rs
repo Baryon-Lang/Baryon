@@ -111,6 +111,7 @@ pub unsafe extern "C" fn baryon_rt_input(
 mod tests {
     use super::{baryon_rt_file_print, baryon_rt_file_standard};
     use crate::abi::files::RaisedError;
+    use crate::length_word::byte_count;
     use crate::{
         baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_open, baryon_rt_file_read,
         baryon_rt_file_write, baryon_rt_print_i64, baryon_rt_print_str,
@@ -120,7 +121,7 @@ mod tests {
     /// The `strerror` of a raised error, which it frees.
     fn message(raised: &RaisedError) -> String {
         let text = |text: &crate::abi::text::OwnedText| {
-            let length = usize::try_from(text.length).unwrap();
+            let length = byte_count(text.length);
             // SAFETY: the runtime made the text with `length` initialized bytes.
             let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) };
             let copy = String::from_utf8(bytes.to_vec()).unwrap();

@@ -40,7 +40,8 @@ def main() -> None:
 - **The element type** is `dtype`; with none it is the type the context needs, as for `halves`
   above; otherwise `f64`, as in NumPy. It is a type every pattern of bytes is a value of: a
   number, a `bool`, a `Fixed` array of them or a `Copy` struct of them, as for
-  [`Array.fromfile`](files-and-processes.md#array-files). A byte read as a `bool` is `True`
+  [`Array.fromfile`](files-and-processes.md#array-files). In a generic
+  function it may be a `T` bounded by `Number` or `Float`. A byte read as a `bool` is `True`
   unless it is 0. `tobytes` and `a.tofile` take an array of the same element types, of any
   rank. The padding of a struct, the bytes alignment leaves between its fields, is zero in an
   array a program builds, and keeps the bytes read in an array `frombuffer` or `fromfile`

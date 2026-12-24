@@ -3,7 +3,7 @@
 //!
 //! A window is an `int` to Baryon: its number among the open windows, 1 or more. A call with any
 //! other number does nothing, because a program can write one into a `Window` of its own. No type
-//! of Xlib appears here.
+//! of Xlib or `AppKit` appears here.
 //!
 //! # Example
 //!
@@ -40,7 +40,7 @@ const NUMBERS: i64 = 6;
 pub struct WindowTitle {
     /// The UTF-8 bytes.
     pub bytes: *const u8,
-    /// How many there are. The top bit marks a constant of the program.
+    /// How many there are, with the two flags of a `str`'s length word in the top bits.
     pub length: u64,
 }
 
@@ -76,15 +76,15 @@ pub struct WindowNumbers {
 unsafe fn written<'a>(title: *const WindowTitle) -> &'a str {
     // SAFETY: the caller guarantees that the pointer is readable.
     let title = unsafe { &*title };
-    let length = usize::try_from(title.length & !(1 << 63)).unwrap_or(0);
+    let length = crate::length_word::byte_count(title.length);
     // SAFETY: the caller guarantees the bytes.
     unsafe { text(title.bytes, length) }
 }
 
 /// Opens a window named `title` with `width` by `height` pixels inside, each brought into 1 to
 /// 32767. Gives the window, or a number below 0 that says what failed: -1 no library for
-/// windows, -2 no screen, -3 a screen without 8-bit colours, -4 a system
-/// Baryon has no windows for.
+/// windows, -2 no screen, -3 a screen without 8-bit colours, -4 a system Baryon has no windows
+/// for, -5 a Mac's thread other than the first.
 ///
 /// Cost: a few milliseconds.
 ///

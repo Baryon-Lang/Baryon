@@ -38,8 +38,17 @@ as AstroPy writes it.
 | `header.remove(keyword, ignore_missing=False, remove_all=False)` | removes the first card `keyword`, or every one |
 | `header.rename_keyword(oldkeyword, newkeyword, force=False)` | renames the first card `oldkeyword`, keeping its value, comment and place |
 | `header.update(other)` | takes in every card of the header `other`: a keyword that is there gets its value and its comment, a new one is appended, and `COMMENT`, `HISTORY` and blank cards are added. The usual last step of a cutout, `header.update(cutout.wcs.to_header())` |
+| `header.set(keyword, value=None, comment=None, before=None, after=None)` | sets a card, or adds one: without a `value` or a `comment` the card keeps its own; `before` or `after`, a keyword, puts a new card there, or moves one that is there already |
+| `del header[key]` | takes out every card with the keyword `key`, every one a wildcard such as `"CR*"` fits, or the card at an index |
+| `header.pop(key)`, `header.pop(key, default)` | the value, typed as `header[key]` and `header.get` are, and every card `key` taken out. `exposure: float = header.pop("EXPTIME")` |
+| `header.extend(cards, strip=True, unique=False, update=False, update_first=False, useblanks=True, bottom=False, end=False)` | appends the cards of a header or a `list[fits.Card]`, without those `strip()` takes out; with `unique`, only those whose keyword is new; with `update`, a keyword that is there gets the value and comment instead; a `COMMENT` or `HISTORY` that is there already is then left out. `useblanks`, `bottom` and `end` place them as `append` does |
+| `header.clear()` | takes out every card |
+| `for keyword in header:` | goes over the keyword of each card, in order |
 | `header.count(keyword)` | how many cards have the keyword |
 | `header.index(keyword)` | the index of the first card `keyword` |
+| `len(header)` | how many cards it has |
+| `header.copy()`, `header.copy(strip=True)` | a new header of the same cards; with `strip`, without those `strip()` takes out |
+| `header.strip()` | takes out the cards that say how an HDU's data is laid out, such as `NAXISn` and `TFORMn`, so that the header can serve another HDU |
 | `header.keys()` | each card's keyword, in order, as a `list[str]` |
 | `header.add_comment(text)`, `add_history(text)`, `add_blank(text="")` | adds a commentary card after the last of its kind, or at the end; text longer than 72 characters goes on further cards |
 | `header.tostring(sep="", endcard=True, padding=True)` | the header as text: each card's 80 characters joined by `sep`, `END`, and spaces to a whole number of 2,880, as a FITS file holds it |
@@ -97,6 +106,11 @@ def main() -> Raises[None, KeyError | IndexError | ValueError]:
 
 - **`header[index]`** reads or sets the card at `index`. A commentary card reads as its text,
   and setting it replaces its text.
+- **Several cards at once** come from a read whose type says so: `places: fits.Header =
+  header["CR*"]` is a new header of the cards whose keyword the wildcard fits, where `*` is any
+  text, `?` one character and `...` at the end any text without a space; `notes: list[str] =
+  header["HISTORY"]` is the text of each `HISTORY`, `COMMENT` or blank card, none when there is no
+  such card.
 - **`header.comments[key]`** reads or sets a card's comment, `key` a keyword or an index. A
   commentary card has no comment: it reads as `""`, and setting one leaves the card as it is.
 - **A header held elsewhere** works as one in a variable does: `ccd.meta["EXPTIME"] = 30.0`,
@@ -148,8 +162,8 @@ header holds is raised, as in AstroPy:
 
 | Error | Raised by | Message |
 | --- | --- | --- |
-| `KeyError` | `remove`, `count` and `insert` of a missing keyword, and `header.comments[key]` | `Keyword 'NOPE' not found.` |
-| `IndexError` | `header[index]` past the end | `Header index out of range.` when reading, `list index out of range` when setting |
+| `KeyError` | `remove`, `count`, `insert`, `del`, `pop` and `set(..., before=)` of a missing keyword, and `header.comments[key]` | `Keyword 'NOPE' not found.` |
+| `IndexError` | `header[index]` past the end | `Header index out of range.` when reading or deleting, `list index out of range` when setting |
 | `IndexError` | `header.comments[index]` past the end | `Header index out of range.` |
 | `fits.VerifyError` | `card.verify(option)` of a card with a fault it may not fix | AstroPy's report |
 | `ValueError` | `index` and `rename_keyword` of a missing keyword | `The keyword 'NOPE' is not in the  header.` |
@@ -186,6 +200,11 @@ has tens or hundreds of cards, so each call takes microseconds.
   comes after it in the report, as the last line decides.
 - **`card.image`** is the card's text as it was made or read; AstroPy fixes a card it read
   when its image is read, and Baryon only when `verify` fixes it or the header is written.
+- **`header.extend(other)` and `header.update(other)` copy the cards.** In AstroPy both headers
+  hold the same new cards, so changing one changes the other.
+- **`"CR???"`** fits three characters after `CR`, as AstroPy's documentation says of `?`; AstroPy
+  8.0.3 reads three of them as `...`, any text.
+- **`header.set` takes `before` and `after` as keywords**, not as indices: `insert` takes both.
 - **A record-valued keyword card**, such as `DP1 = 'AXIS.1: 1'`, reads as a string card;
   AstroPy reads it as a keyword `DP1.AXIS.1` holding a number.
 
@@ -199,9 +218,7 @@ These wait on decisions or on parts of Baryon that are still to come:
 
 - An HDU's `verify`; `Card.fromstring`, and setting
   `card.value` or `card.comment`.
-- `Header.fromstring`, `fromfile`, `fromtextfile` and `fromkeys`, which wait for class methods;
-  `len(header)` and `for card in header`.
-- `header.set` and the `before` and `after` of `set`, `add_comment` and the like; `extend`,
-  `pop`, `popitem`, `setdefault`, `copy`, `clear`, `strip`, `items`, `values`,
-  `tofile`, wildcards and slices.
+- `Header.fromstring`, `fromfile`, `fromtextfile` and `fromkeys`, which wait for class methods.
+- `before` and `after` of `add_comment` and the like; `popitem`, `setdefault`, `tofile`, slices,
+  and `items` and `values`, whose values would have several types: loop over `header.cards`.
 - Complex values in cards a program writes; they read as no type.

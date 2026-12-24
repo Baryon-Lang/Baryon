@@ -30,6 +30,7 @@ pub(crate) mod fits;
 pub(crate) mod hdf5;
 pub(crate) mod netcdf;
 pub(crate) mod npy;
+mod replacing;
 
 /// The size of a file's buffer: one system call per 64 KiB read or written.
 const BUFFER: usize = 64 * 1024;

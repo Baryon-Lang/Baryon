@@ -174,7 +174,7 @@ impl<'db> Body<'db> {
     /// every list of one depth, after reporting where not. The lengths are those of the first
     /// list at each depth, as far down as the first lists are written out; a list held in a
     /// variable, and what lies below it, is checked when the program runs.
-    fn rectangular(&mut self, values: NodeId, rank: u32) -> bool {
+    pub(in crate::body) fn rectangular(&mut self, values: NodeId, rank: u32) -> bool {
         let mut shape = Vec::new();
         let mut level = Some(values);
         for _ in 0..rank {

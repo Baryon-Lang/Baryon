@@ -39,6 +39,7 @@ Read them in order:
 | [Look at a FITS image and measure a star](astronomy-viewer.md) | A FITS viewer in a window: stretch and limits, zoom, the place in the sky under the mouse, and a star's flux on a click |
 | [Coming from Pillow](coming-from-pillow.md) | The jobs of Pillow's tutorial as Baryon programs: a folder of thumbnails, cutting and joining, colours, animations, and what is written another way |
 | [Coming from scikit-image](coming-from-scikit-image.md) | The jobs of scikit-image's tutorials as Baryon programs: thresholds, objects found and measured, edges, touching things parted, and dull pictures made clear |
+| [Coming from AstroPy's tables](astropy-tables.md) | AstroPy's guide to data tables section by section: what to write for each thing it does, what works in another way, and what is not here |
 | [Coming from GIMP](coming-from-gimp.md) | Which call does the work of each entry in GIMP's menus, from Levels to Fuzzy Select, what is not here, and a picture brightened in its dark parts only |
 | [From a raw frame to a catalog](astronomy-survey.md) | One image measured from start to finish by an astronomer who knows Photutils: take the sky away, find and split the sources, measure and fit them, and check the answer against the stars that were drawn, beside the Photutils program |
 

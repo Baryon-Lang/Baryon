@@ -1,0 +1,143 @@
+# Functions of quantities
+
+What `math`, the built-in functions, `%`, an array's methods and an f-string do with a value that
+has a unit, and how a unit is brought to SI or CGS or written as LaTeX. The rules are AstroPy's,
+and the unit of every result is worked out when the program is compiled
+([Units of measure](units.md), [decision 0078](../decisions/0078-units-syntax.md)).
+
+```python
+import math
+
+from astrobaryon import constants as const
+from astrobaryon import units as u
+
+
+def main():
+    # The speed of a circular orbit 1 AU from the Sun.
+    speed = math.sqrt(const.G * const.M_sun / (1.0 * u.au))
+    print(speed.to(u.km / u.s))                       # 29.78469182967693 km / s
+    print(speed.si)                                   # 29784.691829676933 m / s
+
+    # How the energy of a photon compares with the heat of a cloud: h nu / (k T) has no unit left.
+    nu = 115.27 * u.GHz
+    heat = const.k_B * (10.0 * u.K)
+    print(math.exp(-const.h * nu / heat))             # 0.5751014901984652
+
+    height = 40.0 * u.pc * math.sin(30.0 * u.deg)
+    print(f"{height:.1f}, {max(height, 1.0 * u.kpc)}")
+    print(f"{speed.to(u.km / u.s):latex}")
+```
+
+The program prints:
+
+```text
+29.78469182967693 km / s
+29784.691829676933 m / s
+0.5751014901984652
+20.0 pc, 1000.0 pc
+$29.784692 \; \mathrm{\frac{km}{s}}$
+```
+
+## `math`
+
+| Functions | Take | Give |
+| --- | --- | --- |
+| `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh` | An angle in any unit: `30.0 * u.deg` | A dimensionless quantity, as AstroPy |
+| `asin`, `acos`, `atan`, `asinh`, `acosh`, `atanh` | A quantity whose unit reduces to a plain number | An angle in `rad` |
+| `atan2` | Two quantities of one kind | An angle in `rad` |
+| `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `erf`, `erfc`, `gamma`, `lgamma` | A quantity whose unit reduces to a plain number, such as `x / y` of two lengths | A dimensionless quantity |
+| `sqrt`, `cbrt` | Any quantity | The root of the number, in the root of the unit: `sqrt(3.0 * u.m)` is in `m(1/2)` |
+| `pow` | A quantity and a power written out | As `q ** 2` |
+| `hypot`, `fmod` | Two quantities of one kind | The first one's unit |
+| `fabs`, `floor`, `ceil`, `trunc` | Any quantity | The same unit. The number stays a float, `math.floor(1.5 * u.km)` is `1.0 km` |
+| `copysign` | Any two | The first one's unit |
+| `isnan`, `isinf`, `isfinite` | Any quantity | A `bool`, or an array of them |
+| `degrees`, `radians` | An angle | The angle in `deg` or `rad` |
+
+Each takes a quantity that stores an array too. An argument is converted by one multiply, and the
+function is then the one a plain number gets, at the same cost. A quantity of the wrong kind is a
+compile error: ``error: `sin` takes an angle, not a quantity in `km` ``.
+
+A dimensionless quantity goes wherever a plain number is added to it or compared with it,
+`math.sin(a) + 1.0`. `f64(x)`, or `x.value`, makes it a plain number where one is asked for.
+
+## Built-in functions and operators
+
+| Form | Gives |
+| --- | --- |
+| `min(a, b)`, `max(a, b)`, `min(values)`, `max(values)` | The smallest or largest, in the unit of the first |
+| `sum(values)`, `sum(values, 0.0 * u.s)` | The sum, in the unit of the values |
+| `sorted(values)`, `values.sort()` | The quantities in order |
+| `abs(q)`, `round(q)`, `round(q, 2)` | The same unit; `round(q)` keeps a float |
+| `f64(q)`, `int(q)` | The number of a quantity whose unit reduces to a plain number, once it is reduced: `f64(3.0 * u.km / (4.0 * u.m))` is 750. For any other write `q.value` or `q.to_value(unit)` |
+| `a % b` | In the unit of `a` |
+| `a // b` | A dimensionless quantity |
+| `divmod(a, b)` | Both |
+| `2.0 ** q`, `p ** q` | For a `q`, and a `p`, whose units reduce to a plain number |
+
+## Methods of an array
+
+Besides [those that keep the unit](units.md#members-of-a-quantity):
+
+| Method | Gives |
+| --- | --- |
+| `q.var()` | The variance, in the square of the unit |
+| `q.dot(other)`, `q @ other` | In the product of the two units |
+| `q.clip(low, high)` | The same unit; the bounds are quantities and convert |
+| `q.round(digits)`, `q.unique()` | The same unit |
+| `q.fill(value)` | Sets every element to a quantity, which converts |
+| `q.argsort()`, `q.nunique()` | Plain integers |
+
+## SI, CGS and base units
+
+| Form | Gives |
+| --- | --- |
+| `q.si`, `u.Jy.si` | In SI units, as few as describe it: `(3.0 * u.J / u.mol / u.K).si` stays so, and an erg is in `J` |
+| `q.cgs`, `u.Pa.cgs` | In CGS units |
+| `q.decompose()`, `u.Ry.decompose()` | In base units: `m`, `s`, `kg`, `A`, `K`, `mol`, `cd`, `rad` |
+| `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)` | The number a unit is worth in another, times a value or an array |
+| `u.m.is_equivalent(u.pc)` | Whether the two are of one kind |
+| `u.m.physical_type` | The kind by name, `"length"`, or `"unknown"` |
+
+An electric unit has no CGS form, since AstroPy keeps three CGS systems for charge; asking for one
+is a compile error.
+
+## Units and quantities as text
+
+| Form | Example |
+| --- | --- |
+| `unit.to_string(format)` | `"generic"`, `"console"`, `"unicode"`, `"latex"` or `"latex_inline"`, with `fraction=False`, `"inline"` or `"multiline"` |
+| `q.to_string(format="latex", precision=4)` | `$1.248 \times 10^{12} \; \mathrm{\frac{pc}{Myr}}$` |
+| `f"{unit:unicode}"`, `f"{q:latex}"` | The same formats in an f-string; a quantity takes `latex` and `latex_inline` |
+| `f"{q:.2f}"` | The number so, then the unit: `2.35 km` |
+| `f"{q:>20s}"`, `f"{unit:>20}"` | The whole text padded |
+
+The text of a unit is made when compiling, so writing one costs nothing but the copy.
+
+## Where the answers differ from AstroPy's
+
+- **`min` and `max` of quantities in two units** give the first one's unit. Python's functions give
+  back the winner as it was written, `max(5.0 * u.m, 1.0 * u.km)` in `km`, which a compiled program
+  cannot know before it runs. The values are equal.
+- **`sum(values, start)`** is in the unit of the values, where Python starts from `start` and keeps
+  its unit: `sum(lengths, 0.0 * u.m)` of kilometres is in `km`.
+- **The last digit of a factor to CGS** can differ: of 925 products of up to four random units, 183
+  factors to CGS did, by one unit in the last place, or up to four with a unit cubed, and none to
+  SI.
+- **Which of several equally short forms** `.si` and `.cgs` pick can differ for products of four
+  unusual units, 3 of the 925. For a few, such as `u.Gy / u.K`, AstroPy's own answer changes from
+  one run to the next.
+- **`numbers.dot(q)`**, a plain array times a quantity, keeps the unit, which AstroPy drops.
+
+## Not built yet
+
+- `prod`: its unit depends on how many elements the array holds when the program runs.
+- `decompose(bases=...)`, `represents`, `u.Quantity(...)`, `repr(q)` in AstroPy's form,
+  `u.Unit("km / s")` in a program, `u.imperial`, and `def_unit` inside a function.
+- `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
+  and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
+- The formats `fits`, `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
+  an array as LaTeX.
+
+The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare
+every digit.

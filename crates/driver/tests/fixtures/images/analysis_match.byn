@@ -1,0 +1,109 @@
+"""Local contrast, matched histograms, rebuilt pictures, shifts and transforms from points of
+`images.analysis` (roadmap 4.8.49 and 4.8.52) on two drawn pictures, one line each: the name and a
+sum of the result's numbers, each weighted by its place. `record_analysis_match.py` prints the same
+lines with scikit-image."""
+
+from images.analysis import (
+    SimilarityTransform, equalize_adapthist, estimate_transform, gaussian, img_as_float,
+    match_histograms, phase_cross_correlation, reconstruction, warp,
+)
+
+
+def out(name: str, a: Array[f64, 2]):
+    """The line of a result with two axes."""
+    total = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            total += a[i, j] * f64((i * a.shape[1] + j) % 97 + 1)
+    print(f"{name} {a.shape[0]} {a.shape[1]} {total:.8e}")
+
+
+def line(name: str, a: Array[f64, 1]):
+    """The line of a result with one axis."""
+    whole: Array[f64, 2] = Array.zeros((1, len(a)))
+    whole[0, :] = a
+    out(name, whole)
+
+
+def layers(name: str, a: Array[f64, 3]):
+    """The lines of a colour picture, one for each channel."""
+    for channel in range(3):
+        out(f"{name}{channel}", a[:, :, channel].copy())
+
+
+def coins(rows: int, columns: int) -> Array[u8, 2]:
+    """Bright discs, some touching and some cut by the edge, on ground that brightens downward,
+    with a pattern of noise over both."""
+    places = [
+        (20, 22, 14), (24, 52, 12), (22, 90, 16), (58, 18, 10), (60, 44, 13), (66, 66, 12),
+        (56, 100, 15), (94, 30, 12), (88, 120, 9), (84, 84, 3), (40, 70, 2),
+    ]
+    picture: Array[u8, 2] = Array.zeros((rows, columns), dtype=u8)
+    for i in range(rows):
+        for j in range(columns):
+            level = 30 + i // 3 + (i * 73 + j * 151 + i * j * 7) % 23
+            for row, column, radius in places:
+                if (i - row) ** 2 + (j - column) ** 2 <= radius ** 2:
+                    level = 150 + column // 2 + (i * 31 + j * 17) % 29
+            picture[i, j] = u8(level)
+    return picture
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    c = coins(96, 128)
+    m = coins(61, 83)
+    f = gaussian(m, 1.0)
+    rgb: Array[u8, 3] = Array.zeros((61, 83, 3), dtype=u8)
+    rgb[:, :, 0] = m
+    rgb[:, :, 1] = c[0:61, 0:83]
+    rgb[:, :, 2] = c[20:81, 30:113]
+    turned = rgb.copy()
+    turned[:, :, 0] = rgb[:, :, 2]
+    turned[:, :, 2] = rgb[:, :, 0]
+    out("adapt", equalize_adapthist(c))
+    out("adapt_f", equalize_adapthist(f, clip_limit=0.03))
+    out("adapt_k", equalize_adapthist(c, (17, 40), 0.02, 100))
+    out("adapt_free", equalize_adapthist(f, (8, 8), 0.0))
+    out("adapt_large", equalize_adapthist(m, (200, 7)))
+    out("adapt_even", equalize_adapthist(f * 0.0 + 0.3))
+    out("match", match_histograms(c, m))
+    out("match_f", match_histograms(f, img_as_float(c)))
+    layers("match_rgb", match_histograms(rgb, turned).astype(f64))
+    smooth = gaussian(c, 1.0)
+    out("peaks", reconstruction(smooth - 0.1, smooth))
+    frame = m.astype(f64) * 0.0 + f64(m.max())
+    edge = m.copy()
+    brightest = m.max()
+    for i in range(1, m.shape[0] - 1):
+        for j in range(1, m.shape[1] - 1):
+            edge[i, j] = brightest
+    out("filled", reconstruction(edge, m, "erosion"))
+    out("seeded", reconstruction((m.astype(f64) - 40.0).clip(0.0, 255.0).astype(u8), m) + frame)
+    away = SimilarityTransform(translation=(-3.0, 5.0))
+    moved = warp(f, away, mode="wrap")
+    slight = warp(f, SimilarityTransform(translation=(2.4, -1.3)), mode="wrap", order=3)
+    found: Array[f64, 2] = Array.zeros((5, 4))
+    for k in range(5):
+        shift, error, phase = phase_cross_correlation(f, moved)
+        if k == 1:
+            shift, error, phase = phase_cross_correlation(f, slight, 100)
+        elif k == 2:
+            shift, error, phase = phase_cross_correlation(f, slight, 20, None)
+        elif k == 3:
+            shift, error, phase = phase_cross_correlation(m, m)
+        elif k == 4:
+            shift, error, phase = phase_cross_correlation(slight, f, 7)
+        found[k, 0], found[k, 1] = shift[0], shift[1]
+        found[k, 2], found[k, 3] = round(error, 3), round(phase, 3)
+    out("shifts", found)
+    points = Array([
+        [10.0, 20.0], [80.0, 15.0], [95.0, 70.0], [12.0, 88.0], [50.0, 41.0], [33.0, 77.0],
+    ])
+    goals = Array([
+        [22.0, 9.0], [90.0, 26.0], [83.0, 90.0], [4.0, 79.0], [55.0, 48.0], [27.0, 73.0],
+    ])
+    for kind in ["euclidean", "similarity", "affine", "projective"]:
+        out(kind, estimate_transform(kind, points, goals).params)
+    out("three", estimate_transform("affine", points[:3, :].copy(), goals[:3, :].copy()).params)
+    out("four", estimate_transform("projective", points[:4, :].copy(), goals[:4, :].copy()).params)
+    out("two", estimate_transform("similarity", points[:2, :].copy(), goals[:2, :].copy()).params)

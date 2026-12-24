@@ -5,11 +5,17 @@
 //! The array rules never see a unit. Where a quantity's array is indexed or reduced, the
 //! checker looks at the array it stores ([`Body::unit_view`]) and puts the unit back on the
 //! result ([`Body::with_unit`]). Anything whose unit is not built yet is reported rather than
-//! computed without one: a built-in such as `f64(distance)`, or a method such as `var`.
+//! computed without one: a method such as `prod`.
 
 mod closeness;
 mod equivalencies;
+mod formats;
+mod functions;
+mod members;
+mod methods;
+mod operators;
 mod standing;
+mod systems;
 
 use super::Body;
 use super::operator_methods::Operand;
@@ -17,23 +23,6 @@ use super::units::Side;
 use crate::units::holds_floats;
 use syntax::{NodeId, Operator, Role};
 use types::{Declaration, Integer, Item, Key, Primitive, Type, TypeKind, Unit, UnitStep};
-
-/// The array methods whose result is in the array's own unit.
-const KEEPS_UNIT: [&str; 10] = [
-    "sum",
-    "mean",
-    "min",
-    "max",
-    "std",
-    "cumsum",
-    "copy",
-    "reshape",
-    "transpose",
-    "flatten",
-];
-
-/// The array methods whose result has no unit.
-const NO_UNIT: [&str; 2] = ["argmin", "argmax"];
 
 impl<'db> Body<'db> {
     /// Whether the item `name` of `file` is a constant that is a unit, such as `km`, or a
@@ -50,7 +39,7 @@ impl<'db> Body<'db> {
 
     /// `ty` as the unit rules let the array rules see it: the array a quantity stores, with
     /// its unit, or `ty` itself and no unit. Indexing, `len`, a loop and the methods in
-    /// [`KEEPS_UNIT`] work on the array, and [`with_unit`](Self::with_unit) puts the unit
+    /// `KEEPS_UNIT` work on the array, and [`with_unit`](Self::with_unit) puts the unit
     /// back on what they give.
     pub(super) fn unit_view(&self, ty: Type<'db>) -> (Type<'db>, Option<Unit>) {
         match self.quantity_parts(ty) {
@@ -89,30 +78,6 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The array a method `name` is looked up on when `base` is an array quantity, with the
-    /// unit its result takes; `None` after reporting a method whose result's unit is not
-    /// built yet, such as `var`, whose unit is the square.
-    pub(super) fn unit_method_view(
-        &mut self,
-        node: NodeId,
-        base: Type<'db>,
-        name: &str,
-    ) -> Option<(Type<'db>, Option<Unit>)> {
-        let (value, unit) = self.unit_view(base);
-        if unit.is_none() || KEEPS_UNIT.contains(&name) {
-            return Some((value, unit));
-        }
-        if NO_UNIT.contains(&name) {
-            return Some((value, None));
-        }
-        let message = format!("`{name}` on a quantity is not built yet");
-        let hint =
-            format!("call it on the numbers, `.value.{name}(...)`, and give the result its unit");
-        self.lowerer
-            .error(node, &message, "not built yet", Some(&hint));
-        None
-    }
-
     /// Reports the target `target`, of type `held`, when it is a quantity's `value` or
     /// `unit`, as in `distance.value = 3.0`, and returns whether it did. Both are read from
     /// the quantity; a new quantity is built with `*`.
@@ -130,11 +95,12 @@ impl<'db> Body<'db> {
         part
     }
 
-    /// The type of the built-in `name` called with `arguments` of `types`, when
-    /// one of them is a quantity or a unit and the unit rules decide the call: `len` of a
-    /// quantity's array, `abs`, which keeps the unit, and an error for a built-in whose
-    /// result's unit is not built yet, such as `f64(distance)`, which would drop the unit
-    /// without a word. `None` leaves `print` and `str` to their own rules.
+    /// The type of the built-in `name` called with `arguments` of `types`, when one of them is a
+    /// quantity or a unit and the unit rules decide the call: `len` of a quantity's array, `abs`,
+    /// which keeps the unit, and an error for a built-in whose result's unit is not built yet,
+    /// such as `sorted(distance)`. The built-ins that compute with numbers are
+    /// [`builtin_units`](Self::builtin_units)'s. `None` leaves `print` and `str` to their own
+    /// rules.
     pub(super) fn unit_builtin(
         &mut self,
         name: &str,

@@ -4,6 +4,7 @@
 use super::*;
 use crate::baryon_rt_deallocate;
 use crate::files::fits::BLOCK;
+use crate::length_word::byte_count;
 use std::mem::MaybeUninit;
 
 /// A path for one test's file, named after it and this process.
@@ -106,7 +107,7 @@ fn read(
 fn kind(error: &RaisedError) -> u8 {
     for text in [&error.error.strerror, &error.error.filename] {
         // SAFETY: each is an owned `str` the runtime allocated, freed once.
-        unsafe { baryon_rt_deallocate(text.bytes, usize::try_from(text.length).unwrap(), 1) };
+        unsafe { baryon_rt_deallocate(text.bytes, byte_count(text.length), 1) };
     }
     error.error.kind
 }

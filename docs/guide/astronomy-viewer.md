@@ -21,8 +21,8 @@ baryon build --release viewer look
 
 Without a file it shows Photutils' made-up image of 100 stars, so you can try it at once. It shows
 the first image of two axes in the file, tile-compressed (`.fits.fz`) or not, and the button Open
-asks for another file. Unpack a `.fits.gz` first, with `gunzip`. It needs a screen: Linux with X11
-or XWayland for now, as the [`window` module](../reference/window.md) says.
+asks for another file. Unpack a `.fits.gz` first, with `gunzip`. It needs a screen: a Mac's, or
+Linux with X11 or XWayland, as the [`window` module](../reference/window.md) says.
 
 | To | Do |
 | --- | --- |

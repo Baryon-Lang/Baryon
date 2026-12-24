@@ -1,0 +1,610 @@
+new
+del|Z*
+del|...
+ext|FTFFTTF
+set|CRVAL1|s|abc  |~|~|~
+blank
+oset|tfields|i|2|units|NAXIS1|~
+popd|EXTEND
+clear
+oset|D-E|f|3.0|units|~|~
+hist
+set|SIMPLE|i|951|units|~|CRVAL2
+deli|-4
+set|A|s|word word word word word word word word word word word word word word word word word word word word |note|~|NAXIS
+oset|bitpix|f|1.5|~|~|NAXIS1
+set|B|b|T|~|~|CRPIX1
+deli|-3
+deli|7
+oset|A|n||units|HISTORY|~
+clear
+set|B|i|805|note|~|~
+set|crval1|n||~|COMMENT|~
+clear
+ext|FTTFTFF
+oset|OBJECT|n|||~|~
+wild|CR*
+set|crval2|f|-2e+30|~|~|~
+blank
+ext|TTFTTFF
+blank
+set|SIMPLE|i|-66||~|OBJECT
+ext|TTTFFFF
+clear
+set|tform1|s|word word word word word word word word word word word word word word word word word word word word |~|~|~
+set|TFIELDS|i|1||~|~
+set|ESO DET DIT|s|M31 it's|~|~|~
+ext|FFFFFFF
+deli|6
+clear
+set|tfields|i|0|~|~|~
+popd|ESO INS
+clear
+del|...
+del|Z*
+set|D-E|s||~|~|CRVAL2
+blank
+ext|TTTFTTF
+del|...
+oset|BITPIX|f|-2e+30|~|~|~
+oset|NAXIS|i|2|~|CRPIX1|~
+set|CRVAL1|f|-2e+30||~|
+ext|TTFFTTT
+blank
+set|SIMPLE|f|1.5|~|~|SIMPLE
+set|B|s|word word word word word word word word word word word word word word word word word word word word |note|~|~
+set|NAXIS|i|1|note|ESO INS|NAXIS1
+del|EXTEND
+ext|TFTFTFF
+deli|-2
+del|...
+oset|A|n||~|~|~
+new
+popd|EXTEND
+popd|NAXIS
+set|CRVAL2|b|F|~|~|~
+popd|SIMPLE
+set|COMMENT|s|note one|~|~|~
+ext|FTFFTFF
+set|eso ins|n||~|~|~
+del|...
+clear
+set|NAXIS1|n||note|~|D-E
+hist
+oset|XTENSION|n||units|~|~
+clear
+ext|TFFFTFF
+deli|11
+clear
+set|eso ins|i|35|~|~|~
+deli|2
+oset|ESO INS|f|3.0|~|~|~
+ext|TTFFTFT
+oset|CRPIX1|f|0.1|~|eso ins|~
+set|D-E|i|987|~||~
+hist
+oset|EXTEND|n||note|~|~
+oset|COMMENT|s|note two|~|~|NAXIS
+set|naxis1|s|||~|~
+set|NAXIS|i|2|~|TFORM1|~
+del|CRVAL2
+popd|TFIELDS
+oset|CRVAL1|s|x|~|~|~
+ext|TTTFFFT
+set|CRPIX1|b|T||~|~
+wild|NAX...
+blank
+del|A
+set|NAXIS|i|1||~|object
+set|BITPIX|b|F|note|~|~
+oset|SIMPLE|i|731||~|~
+wild|C?VAL?
+deli|0
+oset|CRVAL1|f|3.0||~|~
+set|NAXIS1|f|0.1||~|~
+deli|10
+ext|FFFFTFF
+oset|ESO DET DIT|s|M31 it's|~|SIMPLE|~
+hist
+hist
+ext|TFFTTFF
+set|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |units|~|~
+blank
+set||s|a||~|~
+pop|TFORM1
+oset|EXTEND|f|1.5|units|~|~
+wild|crv*
+deli|-5
+popd|ESO INS
+set|TFORM1|f|1.5|~|ESO INS|~
+set|d-e|b|T|~|crval2|~
+set|NAXIS|i|1|~|eso det dit|~
+blank
+new
+oset|TFORM1|f|-2e+30|~|~|CRVAL2
+pop|TFIELDS
+blank
+del|SIMPLE
+clear
+clear
+oset|SIMPLE|i|410|~|~|B
+set|SIMPLE|s|abc  |units|~|CRVAL1
+oset|EXTEND|f|3.0|~|BITPIX|CRVAL1
+del|crv*
+oset|ESO DET DIT|f|3.0|~|~|~
+blank
+popd|XTENSION
+hist
+oset||s|note one|~|~|~
+wild|Z*
+clear
+ext|FFFTTFF
+pop|TFORM1
+popd|XTENSION
+set|NAXIS1|f|0.1|~|~|~
+blank
+oset|ESO DET DIT|f|3.0||~|~
+ext|TTTFTFT
+clear
+del|HISTORY
+clear
+clear
+oset|object|b|F|units|B|~
+set||s|note two|~|CRVAL1|bitpix
+set|CRVAL2|b|T|note|~|~
+del|BITPIX
+popd|CRPIX1
+ext|TFTFTFF
+del|A
+set|ESO DET DIT|s|abc  |units|~|~
+wild|C?VAL?
+oset|OBJECT|b|F||~|~
+set|ESO INS|s||~|~|B
+set|TFORM1|s||units|~|~
+blank
+ext|TTTTTFF
+hist
+hist
+ext|FFFFTFT
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|~
+ext|FFTFFFF
+del|NAX...
+wild|Z*
+oset||s|note two|note|TFIELDS|~
+set|TFORM1|s|M31 it's|~|~|~
+set|COMMENT|s|note one|~|~|TFORM1
+ext|TFFFTFF
+hist
+wild|...
+ext|TFTFTFF
+set|COMMENT|s|long text long text long text long text long text long text long text long text long text long text long text long text ||~|~
+set|eso det dit|b|F|~|~|A
+oset|TFIELDS|i|2|note|~|~
+deli|11
+new
+set|SIMPLE|b|F||~|~
+popd|EXTEND
+deli|-4
+set|CRPIX1|i|268||ESO DET DIT|naxis1
+set||s|note one||~|NAXIS
+deli|9
+popd|D-E
+blank
+set|HISTORY|s|note two|~|~|~
+blank
+ext|TTTFTFF
+pop|CRVAL2
+blank
+oset|SIMPLE|f|-2e+30|note|~|~
+oset|D-E|i|-45|~|crval1|~
+wild|N?XIS*
+popd|BITPIX
+set|COMMENT|s|note one|~|~|TFORM1
+hist
+set|EXTEND|i|586|~|A|~
+oset|TFORM1|i|281|~|~|~
+deli|-1
+set|XTENSION|b|F|~|~|
+set|D-E|n||~|~|NAXIS1
+popd|B
+set|CRPIX1|b|F|~|~|~
+clear
+wild|*
+ext|FFFFFTT
+ext|TFFTFFF
+wild|N?XIS*
+deli|13
+popd|XTENSION
+clear
+set|naxis1|b|T|~|~|~
+set|D-E|n|||~|~
+del|EXTEND
+oset|NAXIS1|b|F|~|crpix1|~
+del|CR*
+pop|NAXIS1
+pop|A
+popd|OBJECT
+set|ESO DET DIT|n|||~|xtension
+popd|XTENSION
+popd|TFORM1
+set|ESO INS|i|505|~|~|BITPIX
+del|eso ins
+hist
+oset|EXTEND|i|3|~|~|~
+oset||s|long text long text long text long text long text long text long text long text long text long text long text long text ||~|xtension
+oset|SIMPLE|i|927|~|~|~
+ext|FFTFFFF
+set|ESO DET DIT|b|F|units|TFORM1|~
+clear
+set|OBJECT|i|404|note|~|CRPIX1
+set|TFIELDS|i|2||CRVAL1|~
+del|BITPIX
+set|D-E|n||~|~|~
+oset|CRVAL2|i|803|~|~|~
+oset|SIMPLE|i|922|units|~|~
+new
+clear
+del|C?VAL?
+popd|CRPIX1
+blank
+set|TFIELDS|i|1|~|~|~
+set|crval1|i|388|~||~
+blank
+ext|FFFFTFF
+ext|FFFTTFF
+set|CRPIX1|n||~|ESO DET DIT|~
+set|NAXIS1|n|||~|~
+set|B|n|||NAXIS1|NAXIS1
+popd|NAXIS
+set|OBJECT|s||~|~|~
+oset|ESO DET DIT|i|681|units|COMMENT|~
+oset|ESO INS|i|858|~|~|~
+oset|ESO INS|b|T||~|~
+set|D-E|f|3.0|~|~|CRVAL2
+set|COMMENT|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|BITPIX
+del|*1
+deli|4
+oset|D-E|f|3.0|~|~|D-E
+set|NAXIS|i|1|~|~|~
+hist
+oset|BITPIX|b|T||~|~
+set|HISTORY|s|note two||~|~
+set|B|b|F|~|~|~
+set|NAXIS|i|1|~|~|~
+oset|simple|b|T|~|~|~
+pop|TFORM1
+oset|NAXIS1|b|T|~|~|~
+ext|TTFTTFF
+set|HISTORY|s|note one|~|~|~
+clear
+pop|TFORM1
+popd|SIMPLE
+set|a|f|0.1|~|~|~
+oset|ESO INS|f|0.1|note|~|~
+set|TFIELDS|i|2|~|~|~
+del|?
+deli|-5
+set|D-E|b|T|~|NAXIS|~
+oset|NAXIS1|n||~|EXTEND|~
+hist
+set|TFIELDS|i|2|~|~|~
+set|BITPIX|i|712|~|~|~
+oset|BITPIX|b|F||~|~
+hist
+ext|TTTTTTT
+set|CRVAL2|f|1.5|~|~|~
+set|OBJECT|b|F||~|~
+deli|2
+oset|COMMENT|s|note two|units|~|~
+clear
+wild|crv*
+set|TFIELDS|i|1|~|HISTORY|~
+oset|A|i|449|~|~|~
+deli|6
+set|B|s|x||~|~
+set|HISTORY|s|note one|~|~|CRVAL1
+new
+pop|NAXIS1
+deli|17
+blank
+wild|C?VAL?
+clear
+deli|15
+oset|EXTEND|i|806|units|~|~
+ext|TTFTTFF
+popd|NAXIS1
+set|ESO INS|n||units|A|~
+set|A|b|T|~|~|~
+set||s|a|~|TFIELDS|~
+oset|NAXIS|i|0|~|~|~
+set|OBJECT|i|144|~|~|EXTEND
+ext|TFTFFFF
+ext|TFFFFTF
+deli|20
+wild|*
+blank
+set|A|i|563||~|~
+del|ESO DET DIT
+oset|CRVAL1|f|1.5|units|~|CRPIX1
+oset|OBJECT|i|193|units|~|d-e
+set|BITPIX|i|-57|~|~|~
+set|TFORM1|b|T|~|~|~
+oset|simple|b|F|units|~|~
+set|CRPIX1|b|F|note|~|~
+wild|...
+clear
+set|CRVAL2|b|T|~|~|~
+deli|13
+hist
+clear
+set|D-E|n||~|~|~
+blank
+set|BITPIX|b|T|note|~|~
+hist
+deli|-5
+set|eso ins|i|192|~|~|~
+oset|CRVAL1|s|||~|~
+wild|NAX...
+ext|TFTFFFF
+ext|FFFFFTF
+set|bitpix|f|-2e+30|~|OBJECT|TFIELDS
+ext|TFTFFFT
+wild|E...
+set|BITPIX|f|-2e+30|~|CRPIX1|~
+set|CRPIX1|f|0.1|~|~|CRVAL1
+del|XTENSION
+oset|crpix1|f|3.0|note|~|~
+ext|TTFFTTT
+pop|CRVAL1
+del|NAX...
+ext|TFFFTFF
+del|N?XIS*
+oset|XTENSION|s|abc  ||~|~
+oset|HISTORY|s|note two|note|CRVAL2|COMMENT
+set|TFORM1|f|1.5|~|CRVAL1|~
+popd|TFORM1
+blank
+new
+set|NAXIS1|b|T|note|~|~
+set|ESO DET DIT|i|961|~|COMMENT|~
+set|crval1|n||~|~|~
+ext|FTFTFFF
+set|CRVAL2|n||~|~|~
+set|XTENSION|n||note|CRVAL1|~
+del|NAXIS1
+wild|?
+set|NAXIS|i|0|~|~|~
+set|D-E|n||~|~|~
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text |units|~|~
+oset|XTENSION|s|word word word word word word word word word word word word word word word word word word word word ||~|~
+set|HISTORY|s|note one|note||~
+hist
+set|TFORM1|s|word word word word word word word word word word word word word word word word word word word word |~|~|~
+oset|COMMENT|s|a|note|~|~
+set|XTENSION|s|M31 it's|~|~|~
+oset|CRVAL2|s||units|~|~
+set|COMMENT|s|note one|note|~|TFIELDS
+pop|NAXIS
+blank
+clear
+set|BITPIX|s|abc  |~|~|~
+oset|SIMPLE|b|F|units|~|~
+set|HISTORY|s|note two||CRPIX1|~
+set|eso ins|n||units|~|~
+set|TFIELDS|i|0|~|ESO INS|~
+set|OBJECT|b|F||~|~
+del|E...
+set|CRVAL2|f|1.5|~|~|~
+hist
+set|naxis|i|1|~|~|SIMPLE
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|~
+deli|10
+ext|TFTFTFT
+del|HISTORY
+ext|FFFFFTF
+deli|4
+set|ESO INS|f|0.1|~|~|~
+set|SIMPLE|i|787|~|OBJECT|~
+del|?
+ext|TTFFTTF
+del|TFORM1
+ext|TTFFFTF
+oset|NAXIS|i|2|~|NAXIS|~
+del|BITPIX
+pop|SIMPLE
+set|NAXIS1|i|420|~|~|~
+oset|eso ins|s||~|~|HISTORY
+hist
+set|tfields|i|2|note|~|~
+oset|xtension|f|-2e+30|~|~|~
+oset|D-E|f|-2e+30|note|CRVAL1|TFORM1
+oset|COMMENT|s|long text long text long text long text long text long text long text long text long text long text long text long text |note|~|
+ext|TFFTTFF
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text ||extend|~
+oset|BITPIX|f|-2e+30|~|~|~
+wild|CR*
+blank
+ext|FFFFTTF
+new
+oset|b|f|0.1|~|b|TFIELDS
+clear
+set|A|i|710|~|~|~
+del|HISTORY
+oset|simple|f|0.1|~|~|~
+wild|C?VAL?
+oset|CRPIX1|b|T|~|~|TFIELDS
+ext|TFTFTFF
+oset|B|n||note|~|naxis
+hist
+set|COMMENT|s|note one|~|~|~
+set||s|long text long text long text long text long text long text long text long text long text long text long text long text |units|~|~
+clear
+set|ESO INS|s|x|~|~|object
+oset|OBJECT|i|553|units|BITPIX|CRPIX1
+oset|ESO DET DIT|s||units|~|~
+set|CRVAL2|i|152|note|~|~
+ext|TTFTFFF
+ext|TFFTTFF
+del|TFIELDS
+ext|TTFFTFF
+set|XTENSION|i|722|~|a|~
+ext|FTTFTFF
+blank
+hist
+del|ESO INS
+popd|OBJECT
+del|CRPIX1
+clear
+blank
+wild|E...
+hist
+clear
+del|ES*D*
+popd|TFORM1
+oset|TFIELDS|i|2|note|~|~
+oset|BITPIX|n||~|~|~
+set|A|n||note|~|~
+deli|15
+set|ESO INS|b|F|~|~|ESO INS
+set|CRPIX1|f|3.0||~|HISTORY
+oset|NAXIS|i|2||~|~
+ext|FTTFTFF
+del|ES*D*
+set|NAXIS1|f|0.1|~|ESO INS|A
+popd|TFORM1
+blank
+deli|23
+set|object|f|3.0|units|~|~
+oset|TFIELDS|i|2|~||~
+set|TFORM1|b|F|~|~|~
+set|OBJECT|i|373|~|~|~
+ext|TFFTTFT
+popd|B
+set|XTENSION|n||~|~|~
+popd|CRVAL2
+oset|NAXIS|i|1|units|~|~
+ext|FFTFTFF
+popd|B
+del|XTENSION
+new
+hist
+wild|NAX...
+wild|NAX...
+ext|FTFFTFF
+ext|FTFFTTF
+set|TFIELDS|i|2|~|~|~
+popd|SIMPLE
+set|B|b|F|~|SIMPLE|crval1
+del|crv*
+del|C?VAL?
+wild|?
+clear
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|tform1
+set|TFORM1|s|word word word word word word word word word word word word word word word word word word word word ||~|~
+oset|NAXIS1|b|F|~|~|~
+popd|XTENSION
+set|NAXIS1|n||~|~|~
+oset|simple|s||~|~|~
+del|?
+popd|NAXIS
+blank
+set||s|note one|~|~|~
+del|N?XIS*
+deli|15
+ext|FFFFFFF
+blank
+del|?
+oset|XTENSION|s|abc  |~|~|~
+deli|-6
+wild|ES*D*
+wild|*
+set|TFIELDS|i|1|units|~|~
+ext|TFFFTFF
+del|TFORM1
+oset|EXTEND|i|-48|note|~|~
+set|SIMPLE|f|3.0|note|~|~
+ext|TFFTTFF
+del|crv*
+set|XTENSION|s|x|note|~|~
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |note|~|~
+deli|15
+deli|-2
+pop|NAXIS1
+oset|object|s|x|~|~|~
+clear
+set|XTENSION|i|643|~|~|~
+oset|ESO INS|s|word word word word word word word word word word word word word word word word word word word word |~|~|~
+ext|FTTFTFF
+del|?
+oset|OBJECT|i|869|note|~|~
+popd|NAXIS1
+ext|TTFTTTF
+hist
+clear
+set|CRVAL2|n|||~|~
+set|CRVAL2|n|||CRPIX1|~
+del|ES*D*
+oset|extend|i|638||~|COMMENT
+clear
+oset|SIMPLE|i|98|~|~|~
+new
+blank
+del|Z*
+oset||s|note two|~|~|~
+hist
+oset|xtension|f|3.0|units|~|~
+oset|COMMENT|s|a|~|~|~
+deli|10
+hist
+oset|TFORM1|i|53|note|~|~
+ext|TTTFFFT
+set|HISTORY|s|note one|~|~|~
+clear
+hist
+clear
+set|TFORM1|s|word word word word word word word word word word word word word word word word word word word word |~|ESO INS|~
+hist
+popd|A
+set|NAXIS1|i|50||~|~
+hist
+ext|TFTFFFT
+set|CRPIX1|s|M31 it's|~|~|~
+oset|OBJECT|s|abc  |note|TFORM1|~
+oset|HISTORY|s|long text long text long text long text long text long text long text long text long text long text long text long text |~|~|TFORM1
+oset|crval1|i|386|note|~|~
+deli|23
+popd|TFORM1
+set|B|n||note|~|COMMENT
+del|EXTEND
+set|TFORM1|n||note|TFORM1|~
+ext|FTFTTFF
+blank
+deli|17
+oset|COMMENT|s|note one|units|OBJECT|~
+oset|HISTORY|s|note one||~|~
+set|tform1|f|-2e+30|units|~|D-E
+oset|EXTEND|b|T|~|~|~
+ext|TFTFFFF
+deli|3
+hist
+pop|CRPIX1
+oset|HISTORY|s|note two|~|B|~
+oset|CRVAL2|i|706|~|~|~
+hist
+set||s|note two|~|~|~
+clear
+oset|NAXIS1|f|-2e+30||~|B
+clear
+oset|NAXIS|i|2||~|~
+set|SIMPLE|n||~|SIMPLE|~
+popd|A
+set|A|f|0.1|~|~|
+oset|ESO INS|b|F|~|~|~
+deli|1
+popd|EXTEND
+hist
+blank
+set|naxis|i|2|units|~|~
+hist
+oset|TFORM1|f|1.5|units|SIMPLE|~
+del|crval2

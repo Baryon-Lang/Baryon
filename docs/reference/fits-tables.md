@@ -219,6 +219,88 @@ written in 0.157 seconds, the fastest of five runs; AstroPy 8.0.3's `Table.write
 table, the same bytes, takes 0.41 seconds there, so Baryon is 2.6 times faster. Both are timed
 inside the process, on one core, from the frame or table in memory to the file closed.
 
+## Tables made of columns
+
+`fits.BinTableHDU.from_columns` makes a table of a list of `fits.Column`s, as in AstroPy (roadmap
+4.2.19.7). A frame's fields are known when a program is compiled; a list of columns can be built, and
+their names and formats chosen, while it runs.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    fluxes = Array([1.5, 0.25])
+    columns = [
+        fits.Column(name="target", format="8A", array=["M31", "M33"]),
+        fits.Column(name="flux", format="E", unit="Jy", array=fluxes),
+        fits.Column(name="counts", format="3J", array=Array([[1, 2, 3], [4, 5, 6]])),
+    ]
+    table = fits.BinTableHDU.from_columns(columns, name="CATALOG")
+    fits.HDUList([fits.PrimaryHDU(), table]).writeto("catalog.fits", overwrite=True)
+
+    with fits.open("catalog.fits") as hdul:
+        stored = hdul["CATALOG"].columns
+        print(stored.names, stored.formats, stored["flux"].unit)
+        ratio = fits.ColDefs([fits.Column(name="ratio", format="D", array=fluxes / 2.0)])
+        wider = fits.BinTableHDU.from_columns(stored + ratio)
+        print(wider.columns.names, len(wider.header))
+```
+
+It prints:
+
+```text
+['target', 'flux', 'counts'] ['8A', 'E', '3J'] Jy
+['target', 'flux', 'counts', 'ratio'] 17
+```
+
+| Code | Gives | Does |
+| --- | --- | --- |
+| `fits.Column(name, format, unit="", *, null=None, disp="", dim="", bzero=0.0, array=...)` | `fits.Column` | a column and its cells. `array` is a list or an `Array` of numbers, `bool`s or text, or a rank-2 `Array` of numbers with a row for each cell; without it the column has no rows |
+| `column.name`, `.unit`, `.disp`, `.dim`, `.null` | `str`, and `int` or None | what the column's cards say, `""` for none. They can be set |
+| `column.format`, `.bzero`, `.bscale` | `str`, and `f64` or None | how its cells are stored. They cannot be set |
+| `fits.ColDefs(columns)` | `fits.ColDefs` | a list of columns with AstroPy's names on it |
+| `columns.names`, `.formats`, `.units` | `list[str]` | one for each column |
+| `columns["flux"]`, `columns[0]`, `len(columns)`, `a + b` | | a column by its name, as written or else in any case, or by its place; how many there are; the columns of both. No such name raises AstroPy's `KeyError` |
+| `columns.add_col(column)`, `.del_col(name)`, `.change_name(name, new_name)`, `.change_unit(name, new_unit)` | `None` | change the columns, not a table made of them |
+| `columns.info()` | `None` | prints what the columns' cards say, as AstroPy does |
+| `hdu.columns` | `fits.ColDefs` | the columns of a table, of a file or made here. Raises `ValueError` for an image |
+| `fits.BinTableHDU.from_columns(columns, header=None, name=None, *, ver=None)` | `fits.HDU` | the table of a list of columns or a `ColDefs`. The cards of `header` follow the table's own, without those that say how a table is laid out |
+
+- **`format`** is a count and a letter: `L` for `bool`, `B` for `u8`, `I`, `J` and `K` for `i16`,
+  `i32` and `i64`, `E` and `D` for `f32` and `f64`, `C` and `M` for `complex64` and `complex128`, and
+  `20A` for text of up to 20 characters. NumPy's `f4`, `f8`, `i2`, `i4` and `i8` are taken too.
+- **The numbers are converted to the format**, a float to a whole number by cutting its fraction.
+  Text is cut to the format's length, and spaces at its end are left out.
+- **`bzero=32768`** in an `I` column, `2147483648` in a `J` or `2.0**63` in a `K` stores unsigned
+  numbers, and `-128` in a `B` column signed bytes.
+- **`null`** is the stored whole number that stands for a missing one, and `dim="(3,2)"` says that the
+  six numbers of a cell are two rows of three.
+- **A shorter column is filled up** with 0, or empty text, to the length of the longest.
+- **`array` is not kept.** A column holds its cells as a file stores them, so that one type,
+  `fits.Column`, serves every kind and a list can mix them. Read the values from `hdu.data`.
+- **`hdu.columns` reads no cell.** `from_columns` reads them from the file, which must still be
+  there, and copies them as they are stored.
+- **A column of a list needs a copy** to go in another one, `stored["flux"].copy()`, as any element
+  does.
+- **`print(columns)`** writes AstroPy's text, a line for each column, such as
+  `name = 'flux'; format = 'E'; unit = 'Jy'`, and `print(columns["flux"])` that line alone.
+
+What differs from AstroPy:
+
+- A number the format cannot hold raises `ValueError`; AstroPy stores another number, `40000` as
+  `-25536` in an `I` column, without a word. NaN and infinity in a column of whole numbers do too.
+- A row with more or fewer numbers than the format says raises `ValueError`; AstroPy fills it up, or
+  gives a flat array one number for each cell.
+- Unsigned numbers of a file's column are filled up with 0, as are those of a new one; AstroPy fills
+  the first with 32768.
+- `dim` must be the shape of the format's count.
+- **Not built yet:** columns of bits (`X`) and of rows of different lengths (`P`, `Q`), text of
+  several strings in a cell, `bscale=`, ASCII tables, `nrows=` and `fill=`. `hdu.columns` names such
+  columns of a file, and `from_columns` of one raises `ValueError`.
+
+**Cost:** each column copies its cells once and `from_columns` once more.
+
 ## For AstroPy users
 
 | AstroPy | Baryon | Differences |
@@ -231,7 +313,7 @@ inside the process, on one core, from the frame or table in memory to the file c
 | Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
 | `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; a `header` goes to `fits.BinTableHDU` |
 | `BinTableHDU(table, header, name="STARS")` | `fits.BinTableHDU(frame, header, name="STARS")` | A `DataFrame` ([Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus)) |
-| `BinTableHDU.from_columns` and `fits.Column` | Not built | The columns come from the frame's fields |
+| `fits.Column`, `fits.ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | The same names | [Tables made of columns](#tables-made-of-columns) |
 
 The worked example is [`observing_list.byn`](../examples/observing_list.byn), which reads a
 table AstroPy wrote into a frame and prints the values AstroPy reads, side by side with its

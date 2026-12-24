@@ -1,0 +1,45 @@
+# Ownership sweep sites (roadmap 1.18.2): elements of an array of text, chosen into a new array
+# and set through a mask, positions or a slice (roadmap 3.24.3 and 3.24.6).
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: text_elements_set once
+# Setting many elements makes the array once more and drops the old one: on a variable and
+# a parameter, with a text that is a variable, a new value and an array, and nothing chosen.
+def relabel(names: InOut[Array[str, 1]], text: str):
+    names[names != text] = text
+
+
+def text_elements_set():
+    labels = Array([f"a{i}" for i in range(4)])
+    notes = Array([f"n{1}", None, f"n{3}"])
+    text = f"new{1}"
+    labels[labels == "a1"] = text
+    labels[Array([0, 3, 0])] = f"at{2}"
+    labels[1:3] = [f"p{5}", f"q{6}"]
+    labels[labels == "none of them"] = text
+    print([name.copy() for name in labels])
+    notes[0:2] = f"both{2}"
+    notes[Array([2])] = None
+    print(notes)
+    names = labels[1:]
+    relabel(names, text)
+    print(text, len(names), names[2])
+
+
+# site: text_elements_chosen once
+# A new array of chosen texts, kept, lent to a call and dropped unread, from arrays with and
+# without `None`.
+def longest(names: Array[str, 1]) -> int:
+    return max([len(name) for name in names])
+
+
+def text_elements_chosen():
+    names = Array([f"star {i}" for i in range(5)])
+    kept = names[names != "star 1"]
+    print(longest(kept[Array([3, 0, 3])]), len(names[4:0:-2]), len(names[names == ""]))
+    kept = kept[1:]
+    print(kept[0])
+    gaps = Array([f"g{1}", None, f"g{3}"])
+    print(gaps.dropna()[1], gaps.fillna(f"f{0}")[1], gaps[1:][Array([1, 0])])

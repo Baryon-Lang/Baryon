@@ -10,7 +10,8 @@
 
 use super::Body;
 use super::calls::Arguments;
-use syntax::{NodeId, SyntaxKind};
+use database::Definition;
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -63,11 +64,24 @@ impl<'db> Body<'db> {
         hdu
     }
 
-    /// `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` of a frame.
-    pub(super) fn fits_table_hdu(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let names = ["data", "header", "name", "ver"];
+    /// `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` of a frame, or, when `member`
+    /// is `table_to_hdu`, `fits.table_to_hdu(table, *, name=None)`: the same HDU (roadmap
+    /// 4.2.19.13).
+    pub(super) fn fits_table_hdu(
+        &mut self,
+        node: NodeId,
+        member: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
         let callee = "fits.BinTableHDU";
-        let Some(given) = self.fits_arguments(node, arguments, &names, 1, callee) else {
+        let given = if member == "table_to_hdu" {
+            self.fits_arguments(node, arguments, &["table", "name"], 1, "fits.table_to_hdu")
+                .map(|given| vec![given[0], None, given[1], None])
+        } else {
+            let names = ["data", "header", "name", "ver"];
+            self.fits_arguments(node, arguments, &names, 1, callee)
+        };
+        let Some(given) = given else {
             return self.lowerer.unknown();
         };
         let (given, data) = self.fits_hdu_arguments(given);
@@ -103,6 +117,33 @@ impl<'db> Body<'db> {
         }
         self.record_fits(node, callee, given);
         self.raises_library_error(node, hdu, "ValueError")
+    }
+
+    /// `fits.BinTableHDU.from_columns(columns, header=None, name=None, *, ver=None)`, `AstroPy`'s
+    /// class method (roadmap 4.2.19.7): a call of `from_columns` in
+    /// `<std>/fits_columns_table.byn`. `None` when `function` names something else.
+    pub(super) fn fits_from_columns(
+        &mut self,
+        node: NodeId,
+        function: NodeId,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let method = self.tree.child(function, Role::Attribute)?;
+        if self.tree.text(method, self.text) != "from_columns" {
+            return None;
+        }
+        let class = self.tree.child(function, Role::Value)?;
+        let named = self.tree.child(class, Role::Attribute).unwrap_or(class);
+        match self.lowerer.definition(named) {
+            Some(Definition::Standard {
+                module: "fits",
+                member: Some(member),
+            }) if member == "BinTableHDU" => {}
+            _ => return None,
+        }
+        let (file, name) = self.library_function("fits_columns_table", "from_columns")?;
+        let callee = "fits.BinTableHDU.from_columns";
+        Some(self.call_item(node, callee, file, name, arguments))
     }
 
     /// Types the arguments `given` of an HDU, its data, header, name and version, in the order

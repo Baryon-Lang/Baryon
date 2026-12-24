@@ -28,9 +28,10 @@ finds the stars in the smoothed image.
 
 | Name | What it does |
 | --- | --- |
-| `sigma_clip(data, sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", axis=None, grow=None)` | Returns `data` with every value further than `sigma_lower` standard deviations below the centre, or `sigma_upper` above it, replaced by NaN, finding the centre and spread again from the values left, up to `maxiters` times or until nothing changes. NaN and infinite values are clipped too, with an `AstropyUserWarning`. `data` is a line or an image; with `axis`, each line along that axis of an image is clipped on its own. `grow` clips too every value within that many pixels of a clipped one, in each pass |
+| `sigma_clip(data, sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", axis=None, grow=None)` | Returns `data` with every value further than `sigma_lower` standard deviations below the centre, or `sigma_upper` above it, replaced by NaN, finding the centre and spread again from the values left, up to `maxiters` times or until nothing changes. NaN and infinite values are clipped too, with an `AstropyUserWarning`. `data` is a line, an image or a stack of images; with `axis`, each line along that axis is clipped on its own: `axis=0` of a stack clips each pixel over the images. `grow` clips too every value within that many pixels of a clipped one, in each pass, in a line or an image |
 | `SigmaClip(sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", grow=None)` | The same settings kept in a struct: `clipper(data, axis=None)` clips, and `clipper.bounds(data, axis=None)` gives the final lower and upper bounds of a line, which AstroPy returns with `return_bounds=True` |
 | `sigma_clipped_stats(data, mask=None, mask_value=None, sigma=3.0, ..., std_ddof=0)` | The mean, median and standard deviation of `data` after clipping, as a tuple, leaving out first the elements `mask` marks True and those close to `mask_value` (NumPy's `isclose`) |
+| `sigma_clipped_stats(data, ..., std_ddof=0, axis=0)` | The mean, median and standard deviation of each line of an image or a stack along `axis` after clipping it: three arrays with that axis gone, NaN where nothing is left. `axis` is given by name |
 | `median_absolute_deviation(data, ignore_nan=False)` | The median of the absolute deviations from the median |
 | `mad_std(data, ignore_nan=False)` | `median_absolute_deviation(data) * 1.482602218505602`: the standard deviation it implies for normally distributed data |
 | `biweight_location(data, c=6.0, M=None, ignore_nan=False)` | A robust centre: each value weighed down by its distance from `M` (the median unless given), in units of `c` median absolute deviations, to zero beyond `c` |
@@ -45,6 +46,27 @@ with NumPy's. As in AstroPy, a `sigma_lower` or `sigma_upper` of 0 takes `sigma`
 paths do with it: with no axis nothing is clipped, and along an axis -1 clips until nothing changes
 and any other runs one pass. Without `ignore_nan`, a NaN makes the
 median, and so each robust statistic, NaN.
+
+### Combining images
+
+Several exposures of one field make a stack, `(images, rows, columns)`. Clipping along `axis=0`
+drops the pixels of single exposures that a cosmic ray or a satellite hit, and the mean of the rest
+is the combined image:
+
+```python
+from astrobaryon.stats import sigma_clipped_stats
+
+
+def main() -> Raises[None, ValueError]:
+    stack = Array.ones((8, 60, 80)) * 100.0
+    stack[2, 10, 20] = 5000.0  # a cosmic ray
+    mean, median, std = sigma_clipped_stats(stack, sigma=2.5, axis=0)
+    print(mean.shape, mean[10, 20], stack.mean(axis=0)[10, 20])    # (60, 80) 100.0 712.5
+```
+
+Each line is read into a small buffer and the lines run on every core, so nothing the size of the
+stack is copied. Fifteen images of 1500 by 1500 take 0.27 s on four cores with `--release`, where
+AstroPy takes 2.5 s. [Stacking images](astropy-data-programs.md#stacking-images) is a whole program.
 
 ### Two ways of clipping
 
@@ -100,10 +122,13 @@ values, `sigma_clipped_stats` takes 8 ms on one core, `mad_std` 4 and `biweight_
 | `sigma_clip(data, axis=1, masked=False)` | `sigma_clip(data, axis=1)` | None, to the last bit |
 | `sigma_clip(data, masked=False)` with no axis, the values kept | `clipped = sigma_clip(data)`, then `clipped[~isnan(clipped)]` | The values kept are the same, in the same order |
 | `sigma_clip(data, return_bounds=True)` | `SigmaClip(...).bounds(data)` | Lines only |
+| `print(sigclip)` | The same | The same text |
 | `SigmaClip(...)(data)`, `sigclip.sigma`, `sigclip.maxiters` | The same | `maxiters` is None, not `inf`, when unlimited |
 | `cenfunc=np.nanmean`, `stdfunc=my_function` | Not yet | Only the names `"median"`, `"mean"`, `"std"` and `"mad_std"` |
-| `sigma_clip(data, grow=1.5)`, `SigmaClip(grow=...)`, `sigma_clipped_stats(data, grow=...)` | The same | None, to the last bit; no growth is `None` or 0, not `False`; a negative or non-finite `grow` raises `ValueError` |
-| `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values; no `axis=` |
+| `sigma_clip(data, grow=1.5)`, `SigmaClip(grow=...)`, `sigma_clipped_stats(data, grow=...)` | The same | None, to the last bit; no growth is `None` or 0, not `False`; a negative or non-finite `grow` raises `ValueError`, as does a stack of images with one: clip each image |
+| `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values |
+| `sigma_clipped_stats(stack, axis=0)` | The same | `axis` is one number, given by name; NaN for each line when every value is masked |
+| `axis=(1, 2)` | Not yet | One axis at a time |
 | `SigmaClippedStats(data).mode()` and its other methods | The same | With no axis: see [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) |
 | `mad_std(data, ignore_nan=True)`, `median_absolute_deviation(data)` | The same | Of the whole array: `axis=` and `func=` are not taken |
 | `biweight_location(data, c=6.0, M=m)`, `biweight_scale`, `biweight_midvariance` | The same | Of the whole array; `M` may be a plain float, which AstroPy 8.0.2 refuses with no axis; with a given `M`, NaN or no data gives NaN as AstroPy 8.0.3 does, where 8.0.2 gave `M` |

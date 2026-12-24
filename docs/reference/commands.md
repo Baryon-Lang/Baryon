@@ -190,18 +190,11 @@ such as array bounds, stays on in both ([Integer overflow](types.md#integer-over
 `--blas`, anywhere after `build`, `run`, `test` or `watch`, makes `a @ b` of two `Array`
 matrices of `f64`, or of `f32`, call the system BLAS: `cblas_dgemm` or `cblas_sgemm` from
 OpenBLAS on Linux and from Accelerate on macOS
-([decision 0040](../decisions/0040-linear-algebra-and-fft.md)). BLAS is tuned for each
-processor and uses every core, so large products run many times faster:
-
-| `a @ b`, two `f64` matrices, Linux x86_64, 4 cores | Without `--blas` | With `--blas` | Faster by |
-| --- | --- | --- | --- |
-| 256 × 256 | 0.007 s | 0.006 s | about the same |
-| 1024 × 1024 | 0.51 s | 0.037 s | 14 times |
-| 2048 × 2048 | 4.1 s | 0.19 s | 22 times |
-
-Each time is a whole release-build program that fills both matrices and multiplies them, the
-best of three runs. OpenBLAS on one thread (`OPENBLAS_NUM_THREADS=1`) takes 0.056 s at 1024.
-macOS on Apple silicon, with Accelerate, is not measured yet.
+([decision 0040](../decisions/0040-linear-algebra-and-fft.md)). Without the flag Baryon
+multiplies in blocks on every core too
+([The matrix product](array-methods.md#the-matrix-product) has the times). BLAS may round a
+product and its sum once, where the processor can, and add in any order, so it takes about 0.6 of
+that time for matrices of 500 × 500 and more.
 
 What changes with the flag:
 
@@ -226,9 +219,9 @@ What changes with the flag:
   `--blas` links with OpenBLAS, which was not found: install it with `sudo apt install libopenblas-dev` on Debian or Ubuntu, or `sudo dnf install openblas-devel` on Fedora
   ```
 
-Only a product of two `Array` matrices of one float type goes to BLAS. A matrix times a vector,
-`Fixed` arrays, integers and mixed `f32` and `f64` stay compiled loops. A program built without
-the flag never refers to a BLAS library.
+Every product of two `Array` matrices of one float type goes to BLAS, small ones too. A matrix
+times a vector, `Fixed` arrays, integers and mixed `f32` and `f64` stay compiled loops. A program
+built without the flag never refers to a BLAS library.
 
 ### Timing a build
 

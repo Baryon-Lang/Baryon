@@ -1,0 +1,49 @@
+"""Parameters, `SigmaClip`, and a FITS table's columns and header, printed. `record.py` runs this
+file with AstroPy for `values.txt`."""
+
+import fits
+
+from astrobaryon.modeling.models import Gaussian1D
+from astrobaryon.stats import SigmaClip
+
+
+def settings() -> Raises[None, ValueError]:
+    """A parameter with each constraint, and the settings of a clipping."""
+    line = Gaussian1D(1.0, 2.0, 0.1)
+    line.amplitude.fixed = True
+    line.mean.max = 4.0
+    print(line.amplitude, line.mean, line.stddev)
+    print([line.amplitude])
+    clip = SigmaClip(sigma=2.5, sigma_lower=2.0, maxiters=None, cenfunc="mean", grow=1.5)
+    print(clip)
+    print(f"{clip!r}", f"{SigmaClip(3.0)!r}")
+
+
+def table() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    """Columns with every attribute that is shown, before and after a file holds them."""
+    columns = fits.ColDefs([
+        fits.Column(name="count", format="I", bzero=32768, array=[1, 2]),
+        fits.Column(name="star's flux", format="E", unit="Jy", disp="F8.3", array=[1.5, 0.25]),
+        fits.Column(name="grid", format="6E", dim="(3,2)"),
+        fits.Column(name="id", format="J", null=-1, array=[7, -1]),
+        fits.Column(name="name", format="8A", array=["M31", "M33"]),
+    ])
+    print(columns)
+    print(columns[1])
+    hdu = fits.BinTableHDU.from_columns(columns)
+    hdu.header["OBSERVER"] = ("Hubble", "who looked")
+    hdu.header["EXPTIME"] = 1.5e-7
+    hdu.header.add_history("made for a test")
+    hdu.writeto("table.fits", overwrite=True)
+    with fits.open("table.fits") as hdul:
+        print(hdul[1].columns)
+        header = hdul[1].header.copy()
+        print(header.cards[1])
+        print(header)
+        print(f"{header!r}")
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    """Prints them all."""
+    settings()
+    table()
