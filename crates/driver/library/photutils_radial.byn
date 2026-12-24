@@ -65,7 +65,7 @@ class Annuli(Struct):
         self.xycen = xycen
         self.radii = setup.radii.copy()
         self.error = copied_image(error)
-        self.mask = setup.mask.copy()
+        self.mask = setup.mask
         self.method = method.copy()
         self.subpixels = subpixels
         self.normalization_value = 1.0

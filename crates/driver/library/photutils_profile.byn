@@ -48,17 +48,22 @@ def checked_setup(
     if mask is not None and not _same_shape(mask.shape, data.shape):
         raise ValueError("mask must have the same shape as data")
     left_out: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
+    if mask is not None:
+        left_out = mask.copy()
     nonfinite = False
     for i in range(data.shape[0]):
-        for j in range(data.shape[1]):
-            bad = not isfinite(data[i, j])
-            if error is not None:
-                bad = bad or not isfinite(error[i, j])
-            masked = False
-            if mask is not None:
-                masked = mask[i, j]
-            nonfinite = nonfinite or (bad and not masked)
-            left_out[i, j] = bad or masked
+        # A NaN or an infinity makes its row's sum one, so most rows need no look at each pixel.
+        clean = isfinite(data[i, :].sum())
+        if error is not None:
+            clean = clean and isfinite(error[i, :].sum())
+        if not clean:
+            for j in range(data.shape[1]):
+                bad = not isfinite(data[i, j])
+                if error is not None:
+                    bad = bad or not isfinite(error[i, j])
+                if bad and not left_out[i, j]:
+                    left_out[i, j] = True
+                    nonfinite = True
     if nonfinite:
         warn_nonfinite()
     return Setup(method=found, radii=radii.copy(), mask=left_out)
@@ -129,8 +134,8 @@ class Curve(Struct):
     _errors: Array[f64, 1]  # its error, or empty without an error image
 
     def __init__(
-        self, data: Array[f64, 2], xycen: tuple[f64, f64], shapes: list[Shape], setup: Setup,
-        error: Array[f64, 2] | None, method: str, subpixels: int,
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], shapes: list[Shape],
+        setup: Owned[Setup], error: Array[f64, 2] | None, method: str, subpixels: int,
     ) -> Raises[None, ValueError]:
         """The curve of the apertures `shapes` about `xycen`, with inputs `checked_setup` has
         checked. Raises `ValueError` for a centre that is not finite. Cost: the pixels of every
@@ -142,7 +147,7 @@ class Curve(Struct):
         self.data = data.copy()
         self.xycen = xycen
         self.error = copied_image(error)
-        self.mask = setup.mask.copy()
+        self.mask = setup.mask
         self.method = method.copy()
         self.subpixels = subpixels
         self.normalization_value = 1.0
