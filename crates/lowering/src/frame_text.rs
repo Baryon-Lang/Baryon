@@ -86,11 +86,12 @@ impl<'db> Builder<'db> {
     /// `optional_single_cells` for `f32` and `optional_cells` for integers and `bool`, each
     /// of which writes `<NA>` for a missing value. The cells of text are those of its
     /// values, from `text_cells`, with `<NA>` put in by `gap_cells`; that list is added to
-    /// `made`, for the caller to drop. `None` after a report.
+    /// `made`, for the caller to drop. `whole` holds whether every row is written. `None` after a
+    /// report.
     fn optional_cells(
         &mut self,
         column: &Place,
-        element: Type<'db>,
+        (element, whole): (Type<'db>, &Place),
         made: &mut Vec<Local>,
         node: NodeId,
     ) -> Option<Local> {
@@ -98,13 +99,19 @@ impl<'db> Builder<'db> {
         let list = Type::new(self.db, TypeKind::List(text));
         if matches!(element.kind(self.db), TypeKind::Str) {
             let values = column.clone().project(Projection::Field(VALUES));
-            let plain = self.frame_call("text_cells", Vec::new(), vec![values], list, node)?;
+            let plain = self.frame_call(
+                "text_cells",
+                Vec::new(),
+                vec![values, whole.clone()],
+                list,
+                node,
+            )?;
             made.push(plain);
             let int = self.int_type();
             let count = self.optional_array_length(column, element, node);
             let count = Place::from(self.held(int, count, node));
             let bits = column.clone().project(Projection::Field(VALIDITY));
-            let arguments = vec![Place::from(plain), bits, count];
+            let arguments = vec![Place::from(plain), bits, count, whole.clone()];
             return self.frame_call("gap_cells", Vec::new(), arguments, list, node);
         }
         let (function, type_arguments) = match element.kind(self.db) {
@@ -119,8 +126,35 @@ impl<'db> Builder<'db> {
         let arguments = vec![
             column.clone().project(Projection::Field(VALUES)),
             column.clone().project(Projection::Field(VALIDITY)),
+            whole.clone(),
         ];
         self.frame_call(function, type_arguments, arguments, list, node)
+    }
+
+    /// The cells, a new `list[str]`, of the column of `element`s stored at `column`, every row's
+    /// when `whole` holds true; see [`Builder::optional_cells`] for `made`. `None` after a report.
+    fn column_cells(
+        &mut self,
+        column: Place,
+        (element, whole): (Type<'db>, &Place),
+        made: &mut Vec<Local>,
+        node: NodeId,
+    ) -> Option<Local> {
+        let list = Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)));
+        let (function, types) = match *element.kind(self.db) {
+            TypeKind::Optional(inner) => {
+                return self.optional_cells(&column, (inner, whole), made, node);
+            }
+            TypeKind::Struct(_) => {
+                let arguments = vec![column, whole.clone()];
+                return self.object_call(("cells", element), arguments, list, node);
+            }
+            TypeKind::Primitive(Primitive::Float(Float::F64)) => ("float_cells", Vec::new()),
+            TypeKind::Primitive(Primitive::Float(Float::F32)) => ("single_cells", Vec::new()),
+            TypeKind::Str => ("text_cells", Vec::new()),
+            _ => ("cells", vec![element]),
+        };
+        self.frame_call(function, types, vec![column, whole.clone()], list, node)
     }
 
     /// Whether a column whose elements are of type `element` holds text: `str`, or `str` that
@@ -141,7 +175,7 @@ impl<'db> Builder<'db> {
     /// costs the same for a frame of any length.
     fn frame_text(&mut self, node: NodeId, frame: &Place) -> Option<Place> {
         let columns = self.checked_columns(node)?;
-        let (result, made) = self.table_text(columns, self.ty(node), frame, node)?;
+        let (result, made) = self.table_text(columns, self.ty(node), (frame, false), node)?;
         for local in made {
             self.drop_later(local);
         }
@@ -154,14 +188,15 @@ impl<'db> Builder<'db> {
     /// new `str` the caller owns, with the lists made on the way, which the caller drops
     /// once the text is made. A frame printed alone leaves them to the statement's end; one
     /// inside a list is written in a loop, so each turn drops its own (the `shown_holders`
-    /// module). `None` after a report.
+    /// module). The flag beside `frame` asks for every row and column, as `to_string` does. `None` after a report.
     pub(crate) fn table_text(
         &mut self,
         columns: &[Column<'db>],
         storage: Type<'db>,
-        frame: &Place,
+        (frame, whole): (&Place, bool),
         node: NodeId,
     ) -> Option<(Local, Vec<Local>)> {
+        let whole = Place::from(self.held_flag(whole, node));
         let mut made = Vec::new();
         let text = Type::new(self.db, TypeKind::Str);
         let list = Type::new(self.db, TypeKind::List(text));
@@ -192,24 +227,7 @@ impl<'db> Builder<'db> {
             } else {
                 unit
             });
-            let formatted = match column.element.kind(self.db) {
-                TypeKind::Optional(element) => {
-                    self.optional_cells(&stored, *element, &mut made, node)?
-                }
-                TypeKind::Primitive(Primitive::Float(Float::F64)) => {
-                    self.frame_call("float_cells", Vec::new(), vec![stored], list, node)?
-                }
-                TypeKind::Primitive(Primitive::Float(Float::F32)) => {
-                    self.frame_call("single_cells", Vec::new(), vec![stored], list, node)?
-                }
-                TypeKind::Str => {
-                    self.frame_call("text_cells", Vec::new(), vec![stored], list, node)?
-                }
-                TypeKind::Struct(_) => {
-                    self.object_call(("cells", column.element), vec![stored], list, node)?
-                }
-                _ => self.frame_call("cells", vec![column.element], vec![stored], list, node)?,
-            };
+            let formatted = self.column_cells(stored, (column.element, &whole), &mut made, node)?;
             cells.push(Operand::Move(Place::from(formatted)));
             names.push(Operand::Constant(Constant {
                 ty: text,
@@ -249,6 +267,7 @@ impl<'db> Builder<'db> {
             Place::from(table),
             Place::from(text_columns),
             Place::from(count),
+            whole,
         ];
         let result = self.frame_call("frame_text", Vec::new(), arguments, text, node)?;
         Some((result, made))
@@ -433,6 +452,7 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
             "frame_choice",
+            "frame_everyday",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",

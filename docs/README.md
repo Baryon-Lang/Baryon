@@ -76,6 +76,8 @@ each as written, so every program in them builds and prints what the page shows.
     Baryon programs, and lists what is written another way.
 21. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
     measuring things in pictures.
+22. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
+    AstroPy's guide to data tables does.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
