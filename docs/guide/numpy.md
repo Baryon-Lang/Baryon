@@ -236,6 +236,7 @@ checked 1 file(s): 1 error(s)
 | `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
 | `np.median`, `np.percentile` | `median`, `percentile` from `stats` |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
+| `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
 
