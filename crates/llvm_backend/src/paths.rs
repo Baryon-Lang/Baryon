@@ -13,6 +13,7 @@
 //! | [`Join`](PathMethod::Join) | `baryon_rt_path_join(path, length, other, other_length)` |
 //! | [`Exists`](PathMethod::Exists), [`IsFile`](PathMethod::IsFile), [`IsDirectory`](PathMethod::IsDirectory) | `baryon_rt_path_is(path, length, what)`, `what` 0 to 2 in that order |
 //! | [`ListDirectory`](PathMethod::ListDirectory), [`IterateDirectory`](PathMethod::IterateDirectory) | `baryon_rt_path_list(path, length, joined, out, error)`, `joined` for `iterdir` |
+//! | [`ListEntries`](PathMethod::ListEntries) | `baryon_rt_path_entries(path, length, out, error)` |
 //! | [`Glob`](PathMethod::Glob) | `baryon_rt_path_glob(path, length, pattern, pattern_length, location, out, error)` |
 //! | [`Remove`](PathMethod::Remove) | `baryon_rt_path_remove(path, length, error)` |
 //! | [`Rename`](PathMethod::Rename) | `baryon_rt_path_rename(source, length, destination, destination_length, error)` |
@@ -100,6 +101,11 @@ impl<'db> Function<'_, '_, 'db> {
                 let (out, _) = self.place(destination)?;
                 parameters.extend([format!("i1 zeroext {joined}"), format!("ptr {out}")]);
                 ("baryon_rt_path_list", None)
+            }
+            PathMethod::ListEntries => {
+                let (out, _) = self.place(destination)?;
+                parameters.push(format!("ptr {out}"));
+                ("baryon_rt_path_entries", None)
             }
             PathMethod::Glob => {
                 let location = self.constants.location(self.span);

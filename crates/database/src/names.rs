@@ -202,8 +202,9 @@ pub const BUILTINS: [&str; 78] = [
 /// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
 /// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
 /// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
-/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
-pub const STANDARD_MODULES: [&str; 106] = [
+/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers. `heapq` and `bisect`, a
+/// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
+pub const STANDARD_MODULES: [&str; 108] = [
     "math",
     "random",
     "sys",
@@ -300,6 +301,8 @@ pub const STANDARD_MODULES: [&str; 106] = [
     "collections",
     "csv",
     "itertools",
+    "heapq",
+    "bisect",
     "statistics",
     "string",
     "textwrap",

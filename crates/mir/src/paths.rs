@@ -55,6 +55,12 @@ pub enum PathMethod {
     /// the entries' names, in the order the operating system gives, without `.` and `..`. A
     /// name that is not UTF-8 fails with the kind `INVALID_DATA`.
     ListDirectory,
+    /// `os._entries(path)`, which the library's `os.walk` is made of: one argument, the directory;
+    /// the destination is a new `list[str]` of the entries' names, as
+    /// [`ListDirectory`](Self::ListDirectory) gives them, with `/` after the name of a directory
+    /// and `//` after that of a symbolic link to one. It asks the system about an entry only where
+    /// that is a link.
+    ListEntries,
     /// `path.glob(pattern)`: two arguments, the directory and a pattern, any text; the
     /// destination is a new `list` of the paths below the directory that match, sorted part by
     /// part and each given once. A path that matches and is not UTF-8 fails with the kind
@@ -127,6 +133,7 @@ impl PathMethod {
             Self::IsDirectory => "Path.is_dir",
             Self::IterateDirectory => "Path.iterdir",
             Self::ListDirectory => "os.listdir",
+            Self::ListEntries => "os._entries",
             Self::Glob => "Path.glob",
             Self::Remove => "os.remove",
             Self::Rename => "os.rename",
@@ -157,6 +164,7 @@ impl PathMethod {
             self,
             Self::IterateDirectory
                 | Self::ListDirectory
+                | Self::ListEntries
                 | Self::Glob
                 | Self::Remove
                 | Self::Rename

@@ -139,6 +139,28 @@ fn lists_a_directory_by_name_or_joined() {
 
 #[cfg(unix)]
 #[test]
+fn marks_directories_and_links_to_them() {
+    let directory = scratch("marks");
+    fs::write(join(&directory, "file"), "").unwrap();
+    fs::create_dir(join(&directory, "folder")).unwrap();
+    for (target, link) in [
+        ("folder", "to-folder"),
+        ("file", "to-file"),
+        ("none", "to-none"),
+    ] {
+        std::os::unix::fs::symlink(target, join(&directory, link)).unwrap();
+    }
+    let mut names = marked_entries(&directory).unwrap();
+    names.sort();
+    let expected = ["file", "folder/", "to-file", "to-folder//", "to-none"];
+    assert_eq!(names, expected);
+    let failure = marked_entries(&join(&directory, "none")).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::FileNotFound);
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn a_name_that_is_not_utf8_fails_the_listing() {
     use std::os::unix::ffi::OsStrExt;
 
