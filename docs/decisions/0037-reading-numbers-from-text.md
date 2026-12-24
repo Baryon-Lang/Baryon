@@ -1,6 +1,6 @@
 # 0037. `int(text)` and `float(text)` raise a built-in `ValueError`
 
-Status: Accepted
+Status: Accepted, amended on 2026-12-24
 Date: 2026-11-10
 Roadmap: 1.13.12
 
@@ -97,3 +97,11 @@ class ValueError(Exception):
   that panic today, such as `split` with an empty separator, stay panics until a decision says
   otherwise, since changing them makes a call fallible.
 - `int(text, base)` is not part of this record; it would add a parameter, not a new error.
+
+**Amended 2026-12-24** (roadmap 1.7.121.6). `float(text)` and `int(text)` of a literal that writes a
+number, such as `float("nan")` or `int("42")`, have the plain type, with no `Raises`: the compiler
+reads the literal, so there is no failure to handle. Python programs start a search with
+`best = float("inf")`, and a `try` around it handled nothing. The compiler reads only what needs no
+rule of its own: digits, a sign, a point, an exponent, and `inf`, `infinity` and `nan` in any case.
+Every other literal, `float("abc")` included, still can fail, since
+`try: int("abc")` is how a lesson shows an error being caught.

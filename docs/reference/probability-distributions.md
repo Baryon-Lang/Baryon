@@ -1,7 +1,7 @@
 # Probability distributions
 
 The `stats` module has the common probability distributions under `scipy.stats`' names and with its
-arguments ([decision 0042](../decisions/0042-statistics.md), roadmap 3.23.1), so
+arguments ([decision 0042](../decisions/0042-statistics.md), roadmap 3.23.1 and 3.23.4), so
 `from scipy.stats import norm` becomes `from stats import norm` and the calls stay as they are:
 
 ```python
@@ -35,11 +35,35 @@ def main():
 | `beta` | Beta, of a value from 0 to 1 | `a, b` |
 | `lognorm` | Log-normal: the logarithm is normal with standard deviation `s` | `s` |
 | `weibull_min` | Weibull | `c` |
+| `truncnorm` | Normal, cut off at `a` and `b` standard deviations from `loc` | `a, b` |
 | `binom` | Binomial: successes in `n` tries of probability `p` | `n, p` |
 | `poisson` | Poisson: events where `mu` are expected | `mu` |
+| `hypergeom` | Hypergeometric: marked things among `N` drawn at once from `M`, of which `n` are marked | `M, n, N` |
 
 After its own parameters each takes `loc`, which is added to every value, and `scale`, which every
-value is multiplied by. `binom` and `poisson` take whole numbers and have a `loc` alone.
+value is multiplied by. `binom`, `poisson` and `hypergeom` take whole numbers and have a `loc`
+alone.
+
+The ends of `truncnorm` are easy to get wrong, in SciPy too: they count standard deviations. To cut
+a normal distribution of mean 10 and standard deviation 2 to the values from 9 to 15, subtract the
+mean and divide:
+
+```python
+from stats import truncnorm
+
+
+def main():
+    a = (9.0 - 10.0) / 2.0
+    b = (15.0 - 10.0) / 2.0
+    cut = truncnorm(a, b, loc=10.0, scale=2.0)
+    print(cut.ppf(Array([0.0, 0.5, 1.0])))
+    print(cut.mean(), cut.std())
+```
+
+```text
+[ 9.         10.77692952 15.        ]
+10.97639010960271 1.3279007512718917
+```
 
 ## The two ways to call
 
@@ -54,11 +78,11 @@ As in SciPy, a distribution is used in one of two ways, with the same methods an
 
 | Method | Gives |
 | --- | --- |
-| `pdf(x)` | The density at `x`; `binom` and `poisson` have `pmf(k)`, the probability of `k`, instead |
+| `pdf(x)` | The density at `x`; `binom`, `poisson` and `hypergeom` have `pmf(k)`, the probability of `k`, instead |
 | `logpdf(x)`, `logpmf(k)` | Its logarithm, finite where the density is too small for an `f64` |
 | `cdf(x)` | The probability of a value of at most `x` |
 | `sf(x)` | The probability of a value above `x`. It keeps its digits where `1 - cdf(x)` has none left, so take p-values from it |
-| `logcdf(x)`, `logsf(x)` | Their logarithms; not on `binom` and `poisson` |
+| `logcdf(x)`, `logsf(x)` | Their logarithms; not on `binom`, `poisson` and `hypergeom` |
 | `ppf(q)` | The value whose `cdf` is `q`; for whole numbers the smallest whose `cdf` is at least `q`, as an `f64` |
 | `isf(q)` | The value whose `sf` is `q` |
 | `mean()`, `var()`, `std()`, `median()` | One number each |
@@ -104,12 +128,14 @@ without one.
 The results agree with SciPy 1.18's to about 1 part in 10^13 for everyday parameters. Densities use
 Catherine Loader's formulas, which keep their digits for large parameters: `poisson.pmf(100000,
 100000.0)` is right to 13 digits. For the F distribution a small `q` in `isf` keeps its digits too,
-where SciPy 1.18's `f.isf(1e-20, 3, 10)` is infinite. For `t` with a million degrees of freedom
+where SciPy 1.18's `f.isf(1e-20, 3, 10)` is infinite. `truncnorm` works with logarithms, so a cut
+30 standard deviations out keeps its digits. For `t` with a million degrees of freedom
 `cdf` is right to about 11 digits.
 
 Each method costs what its special function costs, from a few nanoseconds for `expon` and `norm` to
-about a microsecond for `ppf` of `beta`, `gamma` or `f`; `ppf` of `binom` and `poisson` halves a
-range until one number is left, about 20 calls of `cdf`.
+about a microsecond for `ppf` of `beta`, `gamma` or `f`; `ppf` of `binom`, `poisson` and `hypergeom`
+halves a range until one number is left, about 20 calls of `cdf`. `cdf` of `hypergeom` adds up the
+shorter tail, a few hundred terms for numbers in the thousands.
 
 ## Tests
 

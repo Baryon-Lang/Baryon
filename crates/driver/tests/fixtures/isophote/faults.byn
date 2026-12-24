@@ -1,0 +1,83 @@
+"""Faults of Photutils 3.1.1's isophotes that 3.2.0 fixed (roadmap 4.7.65), each on a small galaxy
+without noise, with what 3.2.0 gives (see `fault_lines` in `record.py`)."""
+
+from math import cos, exp, nan, sin, sqrt
+from photutils.isophote import (
+    Ellipse, EllipseGeometry, EllipseSample, IsophoteList, build_ellipse_model,
+)
+
+
+def galaxy(size: int, x0: f64, y0: f64, eps: f64, pa: f64) -> Array[f64, 2]:
+    """An exponential galaxy of scale 10 pixels."""
+    image: Array[f64, 2] = Array.zeros((size, size))
+    for y in range(size):
+        for x in range(size):
+            dx = f64(x) - x0
+            dy = f64(y) - y0
+            u = dx * cos(pa) + dy * sin(pa)
+            v = (dy * cos(pa) - dx * sin(pa)) / (1.0 - eps)
+            image[y, x] = 1000.0 * exp(-sqrt(u * u + v * v) / 10.0)
+    return image
+
+
+def shown(name: str, isolist: IsophoteList) -> None:
+    """The count and the last isophote's ellipse."""
+    count = len(isolist)
+    if count == 0:
+        print(name, "0")
+        return
+    last = count - 1
+    centre = f"{isolist.x0[last]:.4f} {isolist.y0[last]:.4f}"
+    shape = f"{isolist.eps[last]:.4f} {isolist.pa[last]:.4f}"
+    print(f"{name} {count} {isolist.sma[last]:.4f} {centre} {shape}")
+
+
+def main() -> Raises[None, ValueError]:
+    image = galaxy(61, 30.3, 29.8, 0.35, 0.7)
+    geometry = EllipseGeometry(30.0, 30.0, 8.0, 0.3, 0.75)
+    for mode in ["bilinear", "nearest_neighbor", "mean", "median"]:
+        iso = Ellipse(image, geometry).fit_isophote(15.0, step=0.3, integrmode=mode)
+        print(f"{mode} {iso.x0:.4f} {iso.y0:.4f} {iso.intens:.4f}")
+
+    start = EllipseGeometry(28.0, 32.0, 8.0, 0.3, 0.75)
+    start.find_center(image, verbose=False)
+    print(f"centre {start.x0} {start.y0}")
+    edge = EllipseGeometry(3.0, 58.0, 8.0, 0.3, 0.75)
+    edge.find_center(image, verbose=False)
+    print(f"near an edge {edge.x0} {edge.y0}")
+
+    sample = EllipseSample(image, 8.0, x0=0.0, y0=29.8)
+    print(f"x0 of 0 stays {sample.geometry.x0} {sample.geometry.y0}")
+
+    ellipse = Ellipse(image, geometry)
+    shown("fixed", ellipse.fit_image(maxsma=20.0, fix_center=True, fix_pa=True))
+    shown("free again", ellipse.fit_image(maxsma=20.0))
+    round_start = EllipseGeometry(30.0, 30.0, 8.0, 0.0, 0.0)
+    shown("eps held at 0", Ellipse(image, round_start).fit_image(maxsma=20.0, fix_eps=True))
+    shown("from a circle", Ellipse(image, round_start).fit_image(maxsma=20.0))
+
+    mask: Array[bool, 2] = Array.zeros((61, 61)) != 0.0
+    mask[30, 30] = True
+    centreless = Ellipse(image, geometry, mask=mask).fit_image(maxsma=20.0)
+    print(f"masked centre {len(centreless)} {centreless[0].intens} {centreless[0].stop_code}")
+
+    broken = image.copy()
+    broken[35, 38] = nan
+    found = Ellipse(broken, geometry).fit_image(maxsma=20.0)
+    shown("a pixel of NaN", found)
+    last = len(found) - 1
+    print(f"flux {found.tflux_e[last]:.3f} {found.npix_e[last]}")
+
+    flat: Array[f64, 2] = Array.zeros((61, 61)) + 5.0
+    shown("flat", Ellipse(flat, geometry).fit_image())
+    away = Ellipse(image, EllipseGeometry(500.0, 500.0, 8.0, 0.3, 0.75))
+    shown("off the image", away.fit_image())
+
+    level = galaxy(61, 30.0, 30.0, 0.35, 0.0)
+    isolist = Ellipse(level, EllipseGeometry(30.0, 30.0, 8.0, 0.3, 0.05)).fit_image(maxsma=20.0)
+    model = build_ellipse_model((61, 61), isolist)
+    worst = 0.0
+    for y in range(20, 41):
+        for x in range(20, 41):
+            worst = max(worst, abs(model[y, x] / level[y, x] - 1.0))
+    print(f"model of a level galaxy within {worst:.4f}, centre {model[30, 30]:.3f}")

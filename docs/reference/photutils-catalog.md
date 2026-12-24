@@ -4,8 +4,8 @@
 source catalog (roadmap 4.7.10). Given an image and a *segmentation image*, an image of labels
 that says which pixels belong to which source (as [`detect_sources`](photutils-segmentation.md)
 makes), it measures each source: its centroid, shape, fluxes, background and quality flags. This
-page describes what it measures, how, what it costs, and what differs from Photutils. What is not
-yet built is listed under [Not built yet](#not-built-yet).
+page describes what it measures, how, what it costs, and what differs from Photutils. What it leaves
+out is listed under [Not provided](#not-provided).
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
 
@@ -203,9 +203,9 @@ Each cutout is a copy, so changing it leaves the catalog as it was. The `make_cu
 `SourceCatalog(data, segm, detection_catalog=detection)` measures `data` at the sources another
 catalog of the same segmentation image found, as for photometry in one band at the sources of
 another. As in Photutils, the centroids and their errors, the moments, the shape, `area`,
-`perimeter`, `gini` and the Kron radius are the detection catalog's, and so are its
+`perimeter` and the Kron radius are the detection catalog's, and so are its
 `aperture_mask_method` and `kron_params`, which replace those given; the values, fluxes,
-backgrounds, local background and every photometry are measured on `data` in the detection
+`gini`, backgrounds, local background and every photometry are measured on `data` in the detection
 catalog's apertures. A source is wholly masked when this catalog's `mask` covers it. A detection
 catalog of another segmentation image raises `ValueError`.
 
@@ -513,7 +513,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
 | `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
-| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
+| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError`. `gini`, and the apertures and cutouts of a source masked in this image alone, are [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
 | Photutils' warnings | The same | `AstropyUserWarning`, with Photutils' text |
@@ -521,7 +521,8 @@ up to 16 passes over a Gaussian window per source.
 ## Validation
 
 `crates/driver/tests/build/source_catalog.rs` checks `SourceCatalog` against 60 catalogs that
-`tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1: images of blended Gaussian
+`tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1, and 3.2.0 for the values it
+corrects: images of blended Gaussian
 sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks, NaN
 and infinite pixels, error and background images, convolved data, local backgrounds of several
 widths, every aperture mask method and random Kron parameters, and in 35 of them a second image

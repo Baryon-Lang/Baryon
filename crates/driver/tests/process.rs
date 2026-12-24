@@ -82,14 +82,14 @@ error: `sys.path` is not in Baryon yet
    |
 14 |     line = sys.path
    |                ^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path` and `ErrorKind` (decision 0036)
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)
 
 error: `os.environ.setdefault` is not in Baryon yet
   --> main.byn:15:5
    |
 15 |     os.environ.setdefault("A", "B")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"#
     );
 }
 
@@ -213,7 +213,7 @@ def fail() -> Raises[None, OSError]:
 /// A call of a member a standard module does not have is reported at the call, as `os` and
 /// `sys` report theirs (roadmap 1.9.52): a `math` function, a name imported from a module
 /// written in Baryon, and one reached through the module. Before, each passed the checker
-/// with an unknown type and the build stopped on "lowering does not handle this call yet".
+/// with an unknown type and the build stopped on "the compiler cannot handle this call yet".
 #[test]
 fn missing_members_of_standard_modules_are_reported() {
     let program = r"

@@ -1,0 +1,58 @@
+1394109296.789000 -270251.108193644 1394109296.789000 -270251.108193644
+[1.38810240e+09 1.00000000e+09 1.20961759e+10] [-270425.89467307 -281718.75603869   41153.70086546]
+315964800.0
+0.0 utc 2444244.0 0.5
+<Time object: scale='utc' format='galexsec' value=0.0> 1980-01-06T00:00:00
+1980-01-06T00:00:51.184085
+1000000000.0 utc 2455819.0 -0.42592592592592593
+<Time object: scale='utc' format='galexsec' value=1000000000.0> 2011-09-14T01:46:40
+2011-09-14T01:47:46.182470
+1388102400.25 utc 2460311.0 -0.49999710648148143
+<Time object: scale='utc' format='galexsec' value=1388102400.25> 2024-01-01T00:00:00
+2024-01-01T00:01:09.433881
+0.0 tai 2567877.0 -0.041666666666666685
+<Time object: scale='tai' format='stardate' value=0.0> 2318-07-05T10:59:23.000
+41153.7 tai 2584247.0 -0.46380489946918046
+<Time object: scale='tai' format='stardate' value=41153.7> 2363-04-30T00:51:30.257
+-270425.89467307 tai 2460311.0 -0.49957176085841964
+<Time object: scale='tai' format='stardate' value=-270425.89467307> 2024-01-01T00:00:00.000
+<Time object: scale='tai' format='stardate' value=[1.00000e+00 4.11537e+04]>
+1394109296.789 [-270425.89467307 -281718.75603869   41153.70086546]
+-0.004761508436460648 -0.004761508436460648 s -0.004761508436460648 s
+-0.004761508436
+[-0.40870249  0.5912975  -0.0041262 ] [-0.40870249  0.5912975  -0.0041262 ] s
+True 1 0 False 3 1 (3,)
+True 1 0 False 3 1 (3,)
+True 1 0 False 2 1 (2,)
+True 1 (2,) 2 1
+True 0 False 1 (1,) 1
+False (2,) 2 1 True 1 0
+False True
+True True
+False False
+False True
+True False
+True
+True False
+False False
+True False
+False True
+[False  True False] [ True  True False] [False False  True] [ True False  True] [ True False False]
+[False  True  True] [False False  True] [False  True False] [ True  True False]
+[ True  True  True] [False False False] [False  True  True]
+[ True False] [False  True] [False  True] [ True False]
+1814985.000000 30.168892302827
+1814985.000000 -5213917.000000 3187688.000000
+-5213917.000000 -70.806792045222
+<Angle [ 9.96194698e-04, -3.53538806e-01,  3.14154002e-05] deg> <Angle [ 7.57682868e-10, -3.09078578e-03, -9.99999992e-02] deg>
+<Angle [-167.34304176,   -0.35150892, -173.29357219] deg> <Angle [-3.91768769e+01,  3.79570086e-02,  4.41241683e+01] deg>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [( 10.01673054,   5.00833312), (200.04714045, -44.9999903 ),
+     (352.87393465,  89.59688721)]>
+<SkyCoord (Galactic): (l, b) in deg
+    [(117.6345434 , -57.78633642), (308.24838244,  17.54482568),
+     (122.83538087,  26.60740404)]>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [( 10.62850086,   6.08221149), (200.86756208, -43.91414342),
+     (132.98694907,  89.14562401)]>
+two frames

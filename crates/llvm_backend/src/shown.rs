@@ -116,15 +116,18 @@ impl<'db> Function<'_, '_, 'db> {
             self.free_shown(&text);
         }
         self.print_text(STDERR, b"\n");
-        if names.class == "OSError" {
+        // The class itself and not one of the program's own of that name, whose fields may hold
+        // anything.
+        let builtin = nominal.file.source(self.types.db).name() == "<std>/builtins.byn";
+        if builtin && names.class == "OSError" {
             self.note_missing_file(value, ty, &names)?;
         }
         Ok(())
     }
 
-    /// Prints, under the report of the `OSError` `value`, of type `ty` with the fields `names`
-    /// lists, which folder a missing file was looked for in. The runtime decides whether there is
-    /// anything to say. Nothing is printed for a program's own class of the same name.
+    /// Prints, under the report of the built-in `OSError` `value`, of type `ty` with the fields
+    /// `names` lists, which folder a missing file was looked for in. The runtime decides whether
+    /// there is anything to say.
     fn note_missing_file(
         &mut self,
         value: &str,

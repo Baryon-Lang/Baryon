@@ -89,11 +89,10 @@ Signature, error-handling, and measured numerical accuracy differences between B
   `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
   `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
   is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
-- `minimize` requires `method` to be passed by keyword as a literal (`"Nelder-Mead"`,
-  `"nelder-mead"`, `"L-BFGS-B"`, or `"l-bfgs-b"`); SciPy's default BFGS and other methods are
-  not built yet. Options are keyword arguments rather than an `options` dict, and `callback`,
-  `return_all`, `disp`, `iprint` and `jac=True` (a single callable returning `(fun, jac)`) are
-  not built.
+- `minimize` takes `method` by keyword as a literal. What BFGS, CG, Newton-CG and `root` do
+  differently is on [their page](optimize-methods.md#differences-from-scipy). Options are keyword
+  arguments rather than an `options` dict, and `callback`, `return_all`, `disp`, `iprint` and
+  `jac=True` (a single callable returning `(fun, jac)`) are not built.
 - Both `"Nelder-Mead"` and `"L-BFGS-B"` take `bounds` as a `(lb, ub)` pair of 1D arrays with
   `-inf` and `inf` for unbounded coordinates (and length-1 broadcast), rather than SciPy
   `minimize`'s list of pairs or `Bounds` object. Invalid `bounds` panic in `"Nelder-Mead"` and
@@ -141,5 +140,4 @@ Signature, error-handling, and measured numerical accuracy differences between B
     from SciPy's.
   - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
     and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
-- `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
-  3.20.4 and 3.20.5).
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.5).

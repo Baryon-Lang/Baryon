@@ -22,7 +22,8 @@ It writes `background.txt`, ten lines a case:
 
 Every float is written with `repr`, so it reads back to the same bits. A case Photutils
 refuses writes its error message on line 5 as `error: message`, with NumPy 2's `np.int64(7)`
-written `7`, and `-` on lines 6 to 10.
+written `7`, and `-` on lines 6 to 10. The number of pixels in the message of a mesh without a good box is that of
+Photutils 3.2.0, which works it out without a rounding error (roadmap 4.7.64).
 
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
 library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).

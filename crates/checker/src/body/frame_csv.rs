@@ -20,7 +20,8 @@
 //! 0045), so no index column is written. It can fail with `OSError`.
 //!
 //! Each takes the path and `sep=`, the character between fields; `read_csv` takes
-//! `na_values=`, more cells to read as missing, `nrows=` and `skiprows=`, and `to_csv` takes
+//! `na_values=`, more cells to read as missing, `nrows=`, `skiprows=`, `comment=`,
+//! `thousands=` and `decimal=`, and `to_csv` takes
 //! `na_rep=`, the text to write for a missing value, `header=` and `columns=` (roadmap
 //! 3.14.4.2). Every other keyword pandas has is an error that names it, never silently
 //! ignored.
@@ -129,12 +130,13 @@ impl<'db> Body<'db> {
 
     /// Checks the keyword arguments of `read_csv` when `reading`, or else of `to_csv`, on a
     /// frame of type `frame`, which `read_csv` may still lack (roadmap 3.14.4.2), and adds to
-    /// `given` the nodes lowering computes. Eight are built. `sep=`, on both, is the character
+    /// `given` the nodes lowering computes. Eleven are built. `sep=`, on both, is the character
     /// between fields. `na_values=` of `read_csv` is a `str` or a `list[str]`: the cells
     /// read as missing besides the empty one. Its `nrows=` and `skiprows=` are each an
     /// `int`: how many rows to read at most, and how many lines to pass over before the
     /// header, and its `columns=` a dict from a field to the name its column has in the file, as
-    /// `renamed_columns` checks it. `na_rep=` of `to_csv` is the `str` written for a missing value, its
+    /// `renamed_columns` checks it; the `csv_marks` module checks its `comment=`, `thousands=` and
+    /// `decimal=`. `na_rep=` of `to_csv` is the `str` written for a missing value, its
     /// `header=` a `bool` that says whether the header row is written, and its `columns=`
     /// the columns to write, as `written_columns` checks them. `Err`, with the unknown type
     /// and every argument marked untyped, after reporting a keyword that is not built yet
@@ -155,6 +157,9 @@ impl<'db> Body<'db> {
         for &(keyword, value) in &arguments.keywords {
             match (self.tree.text(keyword, self.text), reading) {
                 ("sep", _) => self.csv_separator(function, value, arguments)?,
+                (name @ ("comment" | "thousands" | "decimal"), true) => {
+                    self.csv_mark(name, value, arguments)?;
+                }
                 ("na_values", true) => {
                     let found = self.expression(value, None);
                     let list = Type::new(self.db, TypeKind::List(str));
@@ -192,7 +197,8 @@ impl<'db> Body<'db> {
                             note
                         } else if reading {
                             "this version takes the path, `sep=`, `na_values=`, `nrows=`, \
-                         `skiprows=` and `columns=`, for a file with a header row"
+                         `skiprows=`, `columns=`, `comment=`, `thousands=` and `decimal=`, for a \
+                         file with a header row"
                         } else {
                             "this version takes the path, `sep=`, `na_rep=`, `header=` and \
                          `columns=`, and writes no index column"
@@ -203,6 +209,9 @@ impl<'db> Body<'db> {
                 }
             }
             given.push(value);
+        }
+        if reading {
+            self.csv_marks_differ(arguments)?;
         }
         Ok(())
     }

@@ -17,12 +17,13 @@
 
 use super::Body;
 use super::calls::Arguments;
-use super::literal_overloads::nearest;
+use super::literal_overloads::all_nearest;
 use super::operator_methods::Method;
 use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
+use database::library_module;
 use syntax::NodeId;
 use types::{Declaration, Item, Parameter, Type, TypeKind};
 
@@ -65,8 +66,29 @@ impl<'db> Body<'db> {
         if fitting.is_empty() {
             fitting = fit(&Given::climbing(&given));
         }
-        if let Some(chosen) = nearest(&fitting) {
+        let best = all_nearest(&fitting);
+        if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
+        }
+        // A library class whose overloads all have defaults, as `timedelta` has one for whole
+        // numbers and one for fractions, is built from nothing by the first.
+        if let (&[first, _, ..], true) = (&best[..], given.is_empty())
+            && library_module(candidates[first].0.file(self.db).source(self.db).name()).is_some()
+        {
+            return Ok(candidates[first].clone());
+        }
+        let tied: Vec<_> = best
+            .iter()
+            .map(|&index| {
+                candidates[index]
+                    .1
+                    .parameters
+                    .get(skip..)
+                    .unwrap_or_default()
+            })
+            .collect();
+        if let Some(exact) = self.exact_for_lambdas(&tied, arguments) {
+            return Ok(candidates[best[exact]].clone());
         }
         if fitting.is_empty() {
             let overloads: Vec<&[Parameter<'db>]> = candidates
@@ -271,7 +293,8 @@ impl<'db> Body<'db> {
             TypeKind::Parameter { .. }
             | TypeKind::Array { .. }
             | TypeKind::DeviceArray { .. }
-            | TypeKind::List(_) => self.unifies(parameter, argument),
+            | TypeKind::List(_)
+            | TypeKind::Dict { .. } => self.unifies(parameter, argument),
             _ => true,
         }
     }

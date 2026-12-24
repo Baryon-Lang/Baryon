@@ -31,21 +31,21 @@ def celestial_frame_to_wcs(frame: ICRS, projection: str = "TAN") -> WCS:
 def celestial_frame_to_wcs(frame: FK5, projection: str = "TAN") -> WCS:
     """The system for an image in FK5 at the frame's equinox, J2000 unless it has one."""
     made = _equatorial("FK5", projection)
-    made.wcs.equinox = epj(frame.equinox1, frame.equinox2)
+    made.wcs.equinox = epj(frame._equinox1, frame._equinox2)
     return made
 
 
 def celestial_frame_to_wcs(frame: FK4, projection: str = "TAN") -> WCS:
     """The system for an image in FK4 at the frame's equinox, B1950 unless it has one."""
     made = _equatorial("FK4", projection)
-    made.wcs.equinox = epb(frame.equinox1, frame.equinox2)
+    made.wcs.equinox = epb(frame._equinox1, frame._equinox2)
     return made
 
 
 def celestial_frame_to_wcs(frame: FK4NoETerms, projection: str = "TAN") -> WCS:
     """The system for an image in FK4 without the E-terms, as for `FK4`."""
     made = _equatorial("FK4-NO-E", projection)
-    made.wcs.equinox = epb(frame.equinox1, frame.equinox2)
+    made.wcs.equinox = epb(frame._equinox1, frame._equinox2)
     return made
 
 

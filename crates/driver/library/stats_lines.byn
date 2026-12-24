@@ -1,0 +1,62 @@
+"""Medians of the lines of an image and of a stack of images, for `stats.median` and
+`stats.nanmedian` along an axis (roadmap 4.2.19.31).
+
+The first axis of a stack is the usual one: each pixel of the result is the median of that pixel in
+every image. Its values lie an image apart in memory, so one row of the images is copied at a time,
+turned so that each pixel's values lie together. The rows run on every core.
+
+Internal to the standard library; a program cannot import this file.
+"""
+
+from math import isnan, nan
+from stats_select import median_of, unmoved_median
+
+_SMALL: Final = 20000  # below this many elements, one core is faster than starting the others
+
+
+def median_left(values: Array[f64, 1]) -> f64:
+    """The median of the elements of `values` that are not NaN; NaN when there is none."""
+    kept = Array.zeros(len(values))
+    count = 0
+    for i in range(len(values)):
+        kept[count] = values[i]
+        count += int(not isnan(values[i]))
+    if count == 0:
+        return nan
+    return median_of(kept, count)
+
+
+def _row_medians(rows: Array[f64, 2], leave_out: bool) -> Array[f64, 1]:
+    """The median of each row of `rows`, without its NaNs when they are to be left out."""
+    result = Array.zeros(rows.shape[0])
+    for i in range(rows.shape[0]):
+        if leave_out:
+            result[i] = median_left(rows[i, :])
+        else:
+            result[i] = unmoved_median(rows[i, :], rows.shape[1])
+    return result
+
+
+def _plane_medians(a: Array[f64, 3], place: int, axis: int, leave_out: bool) -> Array[f64, 1]:
+    """Row `place` of `stack_medians`."""
+    if axis == 0:
+        return _row_medians(a[:, place, :].T.copy(), leave_out)
+    if axis == 1:
+        return _row_medians(a[place, :, :].T.copy(), leave_out)
+    return _row_medians(a[place, :, :], leave_out)
+
+
+def stack_medians(a: Array[f64, 3], axis: int, leave_out: bool) -> Array[f64, 2]:
+    """The median of each line of `a` along `axis`, 0 to 2, without its NaNs when they are to be
+    left out and NaN for a line that holds one otherwise. Copies one row's lines at a time."""
+    planes, rows, columns = a.shape
+    height = rows if axis == 0 else planes
+    width = rows if axis == 2 else columns
+    result: Array[f64, 2] = Array.zeros((height, width))
+    if a.size < _SMALL:
+        for i in range(height):
+            result[i, :] = _plane_medians(a, i, axis, leave_out)
+        return result
+    for i in prange(height):
+        result[i, :] = _plane_medians(a, i, axis, leave_out)
+    return result

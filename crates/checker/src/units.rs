@@ -57,7 +57,9 @@ impl<'db> Lowerer<'db> {
     fn unit_expression(&mut self, node: NodeId, scaled: bool) -> Option<Unit> {
         match self.tree.kind(node) {
             SyntaxKind::Name | SyntaxKind::Attribute => self.unit_constant(node),
-            SyntaxKind::Call => self.defined_unit(node),
+            SyntaxKind::Call => self
+                .defined_unit(node)
+                .or_else(|| self.unit_from_text(node)),
             SyntaxKind::BinaryOperation => {
                 let left = self.tree.child(node, Role::Left)?;
                 let right = self.tree.child(node, Role::Right)?;

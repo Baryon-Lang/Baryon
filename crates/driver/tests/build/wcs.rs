@@ -78,6 +78,18 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
+/// Six headers with the plate solution of a Digitized Sky Survey image, alone or beside a system
+/// near to it, give `AstroPy`'s reference pixels, frames and world coordinates to ten decimals of a
+/// degree, 4e-7 arcseconds, and the pixels come back (issue #2862).
+#[test]
+fn survey_plates_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/plates.byn");
+    let printed = fixture_output("astrobaryon-wcs-plates", program, &["plates.fits"])?;
+    let expected = include_str!("../fixtures/wcs/plates.txt");
+    assert_eq!(printed, format!("{expected}True\n"));
+    Ok(())
+}
+
 /// 42 headers with older or unusual cards read as `AstroPy` reads them, world coordinates and
 /// poles to nine decimals: `CROTAi` of either axis, `PC00i00j` and `CD00i00j`, one `CD` card,
 /// `RADECSYS`, a `LATPOLE` as near to both poles, `LONPOLE` 999 and 90, `PVi_m` of the longitude,
@@ -115,14 +127,14 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-errors",
         include_str!("../fixtures/wcs/errors.byn"),
-        "the TPV projection is not built yet\n\
+        "a TPV distortion without PV1_1 is not built: the convention takes it as 1, AstroPy as 0\n\
          Inconsistent projection types (expected DEC--TAN, got GLAT-TAN in CTYPE2).\n\
          Inconsistent projection types (expected DEC--TAN, got DEC--SIN in CTYPE2).\n\
          PCi_ja matrix is singular.\n\
          Ill-conditioned coordinate transformation parameters\n\
-         celestial axes in arcsec are not built yet; use deg\n\
+         celestial axes in Hz are not built; use deg\n\
          Invalid parameters for cylindrical equal area projection.\n\
-         only two-axis world coordinate systems are built yet\n\
+         a system of 3 axes takes a coordinate for each, or an array with a row for each point\n\
          Coordinate arrays are not broadcastable to each other\n\
          Ill-conditioned coordinate transformation parameters\n\
          Ill-conditioned coordinate transformation parameters\n\
@@ -276,6 +288,7 @@ from astrobaryon.wcs import WCS
 def shown(first: str, second: str, pv: list[tuple[int, int, f64]]) -> None:
     w = WCS(naxis=2)
     w.wcs.ctype = [first.copy(), second.copy()]
+    w.wcs.cdelt = Array([0.5, 0.5])
     w.wcs.set_pv(pv.copy())
     try:
         print(w.pixel_to_world_values(0.0, 0.0), w.has_celestial)
@@ -285,6 +298,8 @@ def shown(first: str, second: str, pv: list[tuple[int, int, f64]]) -> None:
 
 def main() -> None:
     shown(\"RA---TAN\", \"DEC--TAN\", [(1, 1, 1.0), (1, 5, 0.1)])
+    shown(\"RA---TPV\", \"DEC--TPV\", [(1, 1, 1.0), (2, 1, 1.0)])
+    shown(\"DEC--TPV\", \"RA---TPV\", [(1, 1, 1.0), (2, 1, 1.0)])
     shown(\"RA---TAN\", \"DEC--TAN\", [(1, 1, 30.0)])
     shown(\"WAVE-LOG\", \"X\", [(1, 1, 1.0)])
     shown(\"ra---tan\", \"dec--tan\", [(1, 1, 1.0)])
@@ -304,7 +319,11 @@ fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-refused-cards",
         REFUSED_CARDS,
-        "the TPV distortion of a TAN projection, PVi_5 and up, is not built yet True\n\
+        "a TPV distortion without PV2_1 is not built: the convention takes it as 1, AstroPy as 0 \
+         True\n\
+         a TPV distortion with CDELTi other than 1 is not built: write the matrix as CDi_j, in \
+         degrees True\n\
+         a TPV distortion with the latitude first is not built yet True\n\
          a projection's own reference point, PVi_1 and PVi_2 of the longitude, is not built yet \
          True\n\
          the axis type WAVE-LOG is not built yet False\n\
@@ -441,6 +460,174 @@ fn solar_axes_are_named_in_their_comments() -> io::Result<()> {
     )
 }
 
+/// Asks a cube for a point, for its system without a partner on the sky and for a distortion.
+const CUBE_ERRORS: &str = "\
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> None:
+    header = fits.Header()
+    header[\"NAXIS\"] = 3
+    header[\"CTYPE1\"] = \"RA---SIN\"
+    header[\"CTYPE2\"] = \"DEC--SIN\"
+    header[\"CTYPE3\"] = \"FREQ\"
+    for case in range(6):
+        try:
+            w = WCS(header)
+            if case == 0:
+                print(w.pixel_to_world_values(1.0, 2.0))
+            elif case == 1:
+                print(w.sub([1, 3]).naxis)
+            elif case == 2:
+                print(w.sub(4).naxis)
+            elif case == 3:
+                print(WCS(naxis=2).celestial.naxis)
+            elif case == 4:
+                w.wcs.pc[0, 2] = 0.5
+                print(w.celestial.naxis)
+            else:
+                header[\"A_ORDER\"] = 2
+                header[\"B_ORDER\"] = 2
+                print(WCS(header).naxis)
+        except KeyError as missing:
+            print(missing)
+        except ValueError as error:
+            print(error)
+    print(WCS(naxis=3).has_celestial)
+";
+
+/// A system of more than two axes says how to take out the image's, and `sub` says why it cannot
+/// (roadmap 4.2.18.48).
+#[test]
+fn a_cube_says_what_it_cannot_do() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-cube-errors",
+        CUBE_ERRORS,
+        "a system of 3 axes takes a coordinate for each, or an array with a row for each point\n\
+         Unmatched celestial axes.\n\
+         Invalid subimage specification.\n\
+         a system without a longitude and a latitude has no celestial part\n\
+         Non-zero off-diagonal matrix elements excluded from the subimage.\n\
+         a SIP distortion is of two axes, and the header has 3: take the image's with `naxis=2`\n\
+         False\n",
+    )
+}
+
+/// Asks spectra for points they cannot give.
+const SPECTRUM_ERRORS: &str = "\
+import fits
+from astrobaryon.wcs import WCS
+
+
+def spectrum(kind: str, unit: str) -> fits.Header:
+    header = fits.Header()
+    header[\"NAXIS\"] = 1
+    header[\"CTYPE1\"] = kind
+    header[\"CUNIT1\"] = unit
+    return header
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    cases = [
+        (\"WAVE\", \"furlong\"), (\"FREQ\", \"mHz\"), (\"VRAD\", \"KM/S\"), (\"WAVE-LOG\", \"m\"),
+        (\"RA---TAN\", \"deg\"),
+    ]
+    for kind, unit in cases:
+        try:
+            print(WCS(spectrum(kind, unit)).pixel_to_world_values(1.0))
+        except ValueError as error:
+            print(error)
+    w = WCS(spectrum(\"WAVE\", \"nm\"))
+    try:
+        print(w.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+    try:
+        print(WCS(naxis=2).spectral.naxis)
+    except ValueError as error:
+        print(error)
+    cube = WCS(naxis=3)
+    cube.wcs.pc[2, 2] = 0.0
+    try:
+        print(cube.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+    cube.wcs.pc[2, 2] = 1.0
+    cube.wcs.ctype = [\"RA---TPV\", \"DEC--TPV\", \"FREQ\"]
+    cube.wcs.set_pv([(1, 1, 1.0), (2, 1, 1.0)])
+    try:
+        print(cube.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+";
+
+/// A spectral axis in a unit that is not its kind's, a type that is not built and the wrong number
+/// of coordinates each say so (roadmap 4.2.18.49).
+#[test]
+fn a_spectrum_says_what_it_cannot_do() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-spectrum-errors",
+        SPECTRUM_ERRORS,
+        "CUNIT1: 'furlong' is not a unit of WAVE that is read\n\
+         CUNIT1: 'mHz' is not a unit of FREQ that is read\n\
+         CUNIT1: 'KM/S' is not a unit of VRAD that is read\n\
+         the axis type WAVE-LOG is not built yet\n\
+         Unmatched celestial axes.\n\
+         When providing two arguments, the array must be of shape (N, 1)\n\
+         a system without a frequency, wavelength or velocity has no spectrum\n\
+         PCi_ja matrix is singular.\n\
+         a TPV distortion of a cube is not built: `celestial` gives the two axes it bends\n",
+    )
+}
+
+/// Sets up projections without the parameters they need, or with ones no map has.
+const PARAMETER_ERRORS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def tried(name: str, values: list[tuple[int, int, f64]]) -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [\"RA---\" + name, \"DEC--\" + name]
+    w.wcs.set_pv(values)
+    print(name, w.pixel_to_world_values(0.0, 0.0))
+
+
+def main():
+    for name in [\"COP\", \"COE\", \"COD\", \"COO\", \"BON\", \"ZPN\", \"NCP\", \"AZP\", \"GLS\"]:
+        try:
+            tried(name, [])
+        except ValueError as error:
+            print(name, error)
+    for name, first, second in [(\"CYP\", 1.0, 0.0), (\"HPX\", 0.0, 3.0), (\"COE\", 0.0, 10.0)]:
+        try:
+            tried(name, [(2, 1, first), (2, 2, second)])
+        except ValueError as error:
+            print(name, error)
+";
+
+/// A projection without a parameter that has no default says so, and so do parameters that give no
+/// map (roadmap 4.2.18.50).
+#[test]
+fn projections_say_which_parameters_they_cannot_take() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-parameters",
+        PARAMETER_ERRORS,
+        "COP Invalid parameters for conic perspective projection.\n\
+         COE Invalid parameters for conic equal area projection.\n\
+         COD Invalid parameters for conic equidistant projection.\n\
+         COO Invalid parameters for conic orthomorphic projection.\n\
+         BON Invalid parameters for Bonne's projection.\n\
+         ZPN Invalid parameters for zenithal/azimuthal polynomial projection.\n\
+         NCP Invalid projection: NCP blows up on the equator.\n\
+         AZP the AZP projection is not built yet\n\
+         GLS the GLS projection is not built yet\n\
+         CYP Invalid parameters for cylindrical perspective projection.\n\
+         HPX Invalid parameters for HEALPix projection.\n\
+         COE Invalid parameters for conic equal area projection.\n",
+    )
+}
+
 /// More points than one core takes alone, both ways, each beside the same point sent alone.
 const MANY_POINTS: &str = "\
 from astrobaryon.wcs import WCS, NoConvergence, Sip
@@ -487,4 +674,74 @@ def main() -> Raises[None, ValueError | NoConvergence]:
 #[test]
 fn many_points_map_as_each_does_alone() -> io::Result<()> {
     prints("astrobaryon-wcs-many", MANY_POINTS, "1400\n")
+}
+
+/// Points through the projections that need no parameters and the TPV distortion, in both orders of
+/// the axes, about both celestial poles and elsewhere, on pixels and angles whole and not, past the
+/// maps' edges too; each beside the same point sent alone.
+const MANY_PROJECTIONS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def same(a: f64, b: f64) -> bool:
+    return a == b or (a != a and b != b)
+
+
+def main() -> Raises[None, ValueError]:
+    checked, outside = 0, 0
+    zenithal = [\"TAN\", \"SIN\", \"ARC\", \"ZEA\", \"STG\", \"TPV\"]
+    others = [\"CAR\", \"CEA\", \"MER\", \"AIT\", \"SFL\", \"PAR\"]
+    newer = [\"MOL\", \"CYP\", \"PCO\", \"HPX\"]
+    for code in zenithal + others + newer:
+        for case in range(4):
+            w = WCS(naxis=2)
+            swapped = case % 2 == 1 and code != \"TPV\"
+            w.wcs.ctype = [\"RA---\" + code, \"DEC--\" + code]
+            lon = [0.0, 150.1, 210.0, -30.0][case]
+            lat = [0.0, 2.2, 90.0, -90.0][case]
+            if code not in zenithal:
+                lat = 0.0
+            w.wcs.crval = Array([lon, lat])
+            if swapped:
+                w.wcs.ctype = [\"DEC--\" + code, \"RA---\" + code]
+                w.wcs.crval = Array([lat, lon])
+            w.wcs.crpix = Array([9.0, 9.0])
+            w.wcs.cdelt = Array([-9.0, 5.0])
+            if code == \"TPV\":
+                w.wcs.cdelt = Array([1.0, 1.0])
+                w.wcs.cd = Array([[-9.0, 0.1], [0.2, 5.0]])
+                w.wcs.set_pv([(1, 1, 1.01), (1, 7, 1.0e-5), (2, 1, 0.99), (2, 4, 1.0e-4)])
+            for count in [15, 16, 300]:
+                x, y = Array.zeros(count), Array.zeros(count)
+                first, second = Array.zeros(count), Array.zeros(count)
+                for k in range(count):
+                    x[k] = float(k % 17) + (0.3 if k % 3 == 0 else 0.0)
+                    y[k] = float(k // 17)
+                    first[k] = float((k * 45) % 720 - 360) + (0.7 if k % 5 == 0 else 0.0)
+                    second[k] = float((k * 15) % 195 - 90)
+                if swapped:
+                    first, second = second.copy(), first.copy()
+                a, b = w.wcs_pix2world(x, y, 0)
+                c, d = w.wcs_world2pix(first, second, 0)
+                for k in range(count):
+                    e, f = w.pixel_to_world_values(x[k], y[k])
+                    assert same(a[k], e) and same(b[k], f)
+                    e, f = w.world_to_pixel_values(first[k], second[k])
+                    assert same(c[k], e) and same(d[k], f)
+                    checked += 1
+                    outside += int(a[k] != a[k]) + int(c[k] != c[k])
+    print(checked, outside > 1000)
+    none = Array.zeros(0)
+    a, b = WCS(naxis=2).wcs_pix2world(none, none, 0)
+    print(len(a), len(b))
+";
+
+/// Points mapped a block at a time come out as each does alone, bit for bit (roadmap 4.2.14.14).
+#[test]
+fn blocks_of_points_map_as_each_does_alone() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-blocks",
+        MANY_PROJECTIONS,
+        "21184 True\n0 0\n",
+    )
 }

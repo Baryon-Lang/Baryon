@@ -91,8 +91,7 @@ impl<'db> Body<'db> {
         let converted = self.standing_quantity(function, (value, base), &callee);
         if let Some(result) = self
             .quantity_to(node, converted, &callee, arguments)
-            .or_else(|| self.unit_method(node, (value, base), &callee, arguments))
-            .or_else(|| self.quantity_dot(node, base, &callee, arguments))
+            .or_else(|| self.quantity_or_column(node, (value, base), &callee, arguments))
         {
             return result;
         }
@@ -169,6 +168,21 @@ impl<'db> Body<'db> {
             return self.called_destructor(function, arguments);
         }
         self.struct_member_call(node, function, attribute, &nominal, receiver, arguments)
+    }
+
+    /// The methods decided before the receiver's own: those of a quantity, `dot` of two quantity
+    /// arrays, and `std` and `var` of a frame's column that do not name `ddof`. `None` for every
+    /// other call.
+    fn quantity_or_column(
+        &mut self,
+        node: NodeId,
+        (value, base): (NodeId, Type<'db>),
+        callee: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        self.unit_method(node, (value, base), callee, arguments)
+            .or_else(|| self.quantity_dot(node, base, callee, arguments))
+            .or_else(|| self.column_spread(node, (value, base), callee, arguments))
     }
 
     /// The call `node` of the member `attribute` of a struct `nominal`, the callee `function`,

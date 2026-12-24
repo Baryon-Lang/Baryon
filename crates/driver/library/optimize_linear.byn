@@ -1,0 +1,335 @@
+"""`linprog` and `milp`, programs whose cost and constraints are sums (roadmap 3.20.13). An internal
+file: a program imports from `optimize`. The method is in `optimize_simplex.byn`; whole numbers are
+found by branch and bound.
+"""
+
+from math import ceil, floor, inf, isfinite, isinf, isnan, nan
+from optimize_simplex import INFEASIBLE, OPTIMAL, Program, Solution, solved
+
+
+class Marginals(Struct):
+    """What the limits of one kind are worth, as in SciPy's result."""
+
+    residual: Array[f64, 1]
+    """How much room each limit has left."""
+    marginals: Array[f64, 1]
+    """How much the least cost changes for a unit more at each limit; 0 where there is room."""
+
+
+class LinprogResult(Struct):
+    """What `linprog` gives, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point; NaN without one."""
+    fun: f64
+    """The cost there."""
+    slack: Array[f64, 1]
+    """`b_ub - A_ub @ x`, the room each inequality has left."""
+    con: Array[f64, 1]
+    """`b_eq - A_eq @ x`, 0 but for rounding."""
+    ineqlin: Marginals
+    """What the inequalities are worth."""
+    eqlin: Marginals
+    """What the equalities are worth."""
+    lower: Marginals
+    """What the lower bounds are worth."""
+    upper: Marginals
+    """What the upper bounds are worth."""
+    nit: int
+    """How many steps the search took."""
+    status: int
+    """0 for success, 1 for too many steps, 2 where nothing meets the constraints, 3 where the cost
+    falls for ever."""
+    success: bool
+    """Whether `status` is 0."""
+    message: str
+    """What `status` means."""
+
+
+class LinearConstraint(Struct):
+    """`lb <= A @ x <= ub`, as `scipy.optimize.LinearConstraint`. Infinite limits leave a side open;
+    a limit of one value is for every row."""
+
+    A: Array[f64, 2]
+    """A row for each constraint."""
+    lb: Array[f64, 1]
+    """The least value of each."""
+    ub: Array[f64, 1]
+    """The greatest."""
+
+
+class MilpResult(Struct):
+    """What `milp` gives, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point; NaN without one."""
+    fun: f64
+    """The cost there."""
+    status: int
+    """0 for success, 1 for too many nodes, 2 where nothing meets the constraints, 3 where the cost
+    falls for ever."""
+    success: bool
+    """Whether `status` is 0."""
+    message: str
+    """What `status` means."""
+    mip_node_count: int
+    """How many programs were solved on the way."""
+    mip_dual_bound: f64
+    """A cost that no point can beat."""
+
+
+def _message(status: int) -> str:
+    """The words for a status."""
+    return [
+        "Optimization terminated successfully.",
+        "The limit was reached before an answer was found.",
+        "The problem is infeasible.",
+        "The problem is unbounded.",
+    ][status].copy()
+
+
+def _spread(limit: Array[f64, 1], size: int, name: str) -> Array[f64, 1]:
+    """A limit for each of `size` places, from one value or as many."""
+    assert len(limit) == 1 or len(limit) == size, f"`{name}` has the wrong number of values"
+    for value in limit:
+        assert not isnan(value), f"`{name}` must not contain values nan"
+    return Array.fill(size, limit[0]) if len(limit) == 1 else limit.copy()
+
+
+def _limits(
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None, size: int
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The bounds of each variable, from 0 up without any."""
+    if bounds is None:
+        return Array.zeros(size), Array.fill(size, inf)
+    return _spread(bounds[0], size, "bounds"), _spread(bounds[1], size, "bounds")
+
+
+def _check_finite(values: Array[f64, 1], name: str):
+    """Stops the program if a value is NaN or infinite. A comparison with NaN is never true, so the
+    solver would pass over such a limit without a word."""
+    for value in values:
+        assert isfinite(value), f"`{name}` must not contain values inf or nan"
+
+
+def _check_finite(values: Array[f64, 2], name: str):
+    """The same for a matrix."""
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            assert isfinite(values[i, j]), f"`{name}` must not contain values inf or nan"
+
+
+def _rows(
+    a: Array[f64, 2] | None, b: Array[f64, 1] | None, n: int, name: str
+) -> tuple[Array[f64, 2], Array[f64, 1]]:
+    """A matrix and its right-hand sides, or none of either."""
+    if a is None or b is None:
+        assert a is None and b is None, f"give `A_{name}` and `b_{name}` together"
+        return Array.zeros((0, n)), Array.zeros(0)
+    assert a.shape[1] == n, f"`A_{name}` must have a column for each value of `c`"
+    assert len(b) == a.shape[0], f"`b_{name}` must have a value for each row of `A_{name}`"
+    _check_finite(a, f"A_{name}")
+    _check_finite(b, f"b_{name}")
+    return a.copy(), b.copy()
+
+
+def _worth(room: Array[f64, 1], marginals: Array[f64, 1]) -> Marginals:
+    """What limits are worth, with nothing for one that has room."""
+    return Marginals(room.copy(), marginals.copy())
+
+
+def linprog(
+    c: Array[f64, 1],
+    A_ub: Array[f64, 2] | None = None,
+    b_ub: Array[f64, 1] | None = None,
+    A_eq: Array[f64, 2] | None = None,
+    b_eq: Array[f64, 1] | None = None,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    *,
+    maxiter: int = 100000,
+) -> LinprogResult:
+    """The `x` with the least `c @ x` for which `A_ub @ x <= b_ub`, `A_eq @ x == b_eq` and
+    `lb <= x <= ub` with `bounds=(lb, ub)`, as `scipy.optimize.linprog`. Without `bounds` every
+    value is 0 or above. For the greatest `c @ x` give `-c`; for `>=` change the sign of the row.
+    The result has the point as `x`, the cost as `fun`, and what one unit more of each limit is
+    worth in `ineqlin.marginals` and its relatives.
+
+    # Panics
+
+    Panics if the shapes do not fit, a matrix comes without its right-hand side, `c`, a matrix or a
+    right-hand side holds an infinity or a NaN, or `bounds` holds a NaN.
+
+    # Examples
+
+    ```python
+    from optimize import linprog
+
+
+    def main():
+        # Two products, 3 and 5 a piece, on machines with 4, 12 and 18 hours.
+        best = linprog(
+            Array([-3.0, -5.0]), Array([[1.0, 0.0], [0.0, 2.0], [3.0, 2.0]]),
+            Array([4.0, 12.0, 18.0]),
+        )
+        assert abs(best.fun + 36.0) < 1e-9 and abs(best.x[1] - 6.0) < 1e-9
+    ```
+    """
+    n = len(c)
+    _check_finite(c, "c")
+    upper_rows, b_upper = _rows(A_ub, b_ub, n, "ub")
+    equal_rows, b_equal = _rows(A_eq, b_eq, n, "eq")
+    lower, upper = _limits(bounds, n)
+    m = len(b_upper)
+    rows = Array.zeros((m + len(b_equal), n))
+    row_lower = Array.fill(m + len(b_equal), -inf)
+    row_upper = row_lower.copy()
+    for i in range(m + len(b_equal)):
+        for j in range(n):
+            rows[i, j] = upper_rows[i, j] if i < m else equal_rows[i - m, j]
+        row_upper[i] = b_upper[i] if i < m else b_equal[i - m]
+        if i >= m:
+            row_lower[i] = b_equal[i - m]
+    program = Program(c.copy(), rows, row_lower, row_upper, lower.copy(), upper.copy())
+    found = solved(program, maxiter)
+    slack = b_upper - upper_rows @ found.x
+    con = b_equal - equal_rows @ found.x
+    below = found.slopes.copy()
+    above = found.slopes.copy()
+    for j in range(n):
+        at_lower = found.x[j] == lower[j] and (found.x[j] != upper[j] or below[j] >= 0.0)
+        if at_lower:
+            above[j] *= 0.0
+        else:
+            below[j] *= 0.0
+    return LinprogResult(
+        found.x.copy(), c.dot(found.x), slack.copy(), con.copy(),
+        _worth(slack, found.prices[:m]), _worth(con, found.prices[m:]),
+        _worth(found.x - lower, below), _worth(upper - found.x, above), found.steps, found.state,
+        found.state == OPTIMAL, _message(found.state),
+    )
+
+
+def _split(x: Array[f64, 1], integrality: Array[int, 1]) -> int:
+    """The variable that should be whole and is farthest from it, or -1."""
+    found = -1
+    most = 1.0e-6
+    for j in range(len(x)):
+        if integrality[j] != 0 and abs(x[j] - round(x[j])) > most:
+            most = abs(x[j] - round(x[j]))
+            found = j
+    return found
+
+
+def milp(
+    c: Array[f64, 1],
+    *,
+    integrality: Array[int, 1] | None = None,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    constraints: LinearConstraint | None = None,
+    node_limit: int = 1000000,
+) -> MilpResult:
+    """`linprog` where some values must be whole numbers, as `scipy.optimize.milp`: those whose
+    `integrality` is 1. The constraints are one `LinearConstraint`, `lb <= A @ x <= ub`. It solves
+    the program without the wish for whole numbers, splits it at a value that is not whole, and
+    leaves out the halves that cannot beat the best point so far; that can take a time that doubles
+    with every variable.
+
+    # Panics
+
+    Panics if the shapes do not fit, an `integrality` is neither 0 nor 1, `c` or the matrix holds an
+    infinity or a NaN, or a limit is a NaN.
+
+    # Examples
+
+    ```python
+    from optimize import LinearConstraint, milp
+
+
+    def main():
+        # What to pack: worth 60, 100 and 120, of weight 10, 20 and 30, up to 50.
+        weights = LinearConstraint(Array([[10.0, 20.0, 30.0]]), Array([0.0]), Array([50.0]))
+        best = milp(
+            Array([-60.0, -100.0, -120.0]), integrality=Array([1, 1, 1]),
+            bounds=(Array([0.0]), Array([1.0])), constraints=weights,
+        )
+        assert best.fun == -220.0
+    ```
+    """
+    n = len(c)
+    _check_finite(c, "c")
+    whole = Array.fill(n, 0) if integrality is None else integrality.copy()
+    assert len(whole) == n, "`integrality` must have a value for each value of `c`"
+    for kind in whole:
+        assert kind == 0 or kind == 1, "`integrality` must contain integers 0 or 1"
+    lower, upper = _limits(bounds, n)
+    for j in range(n):
+        if whole[j] == 1:
+            lower[j] = lower[j] if isinf(lower[j]) else 1.0 * ceil(lower[j] - 1.0e-9)
+            upper[j] = upper[j] if isinf(upper[j]) else 1.0 * floor(upper[j] + 1.0e-9)
+    rows = Array.zeros((0, n))
+    row_lower = Array.zeros(0)
+    row_upper = Array.zeros(0)
+    if constraints is not None:
+        assert constraints.A.shape[1] == n, "`A` must have a column for each value of `c`"
+        _check_finite(constraints.A, "A")
+        rows = constraints.A.copy()
+        row_lower = _spread(constraints.lb, rows.shape[0], "lb")
+        row_upper = _spread(constraints.ub, rows.shape[0], "ub")
+    program = Program(c.copy(), rows, row_lower, row_upper, lower.copy(), upper.copy())
+    # Halves still to look at: their bounds and a cost they cannot beat. The last goes first.
+    open_nodes: list[tuple[Array[f64, 1], Array[f64, 1], f64]] = []
+    open_nodes.append((lower, upper, -inf))
+    best = Array.fill(n, nan)
+    cost = inf
+    nodes = 0
+    state = INFEASIBLE
+    while len(open_nodes) > 0 and nodes < node_limit:
+        low, high, bound = open_nodes.pop()
+        if bound >= cost - 1.0e-9 * max(1.0, abs(cost)) and not isinf(cost):
+            continue
+        nodes += 1
+        program.lower = low.copy()
+        program.upper = high.copy()
+        found = solved(program, 100000)
+        if found.state != OPTIMAL:
+            if found.state != INFEASIBLE:
+                return _ended(c, best, found.state, nodes, -inf)
+            continue
+        value = c.dot(found.x)
+        if value >= cost - 1.0e-9 * max(1.0, abs(cost)) and not isinf(cost):
+            continue
+        place = _split(found.x, whole)
+        if place < 0:
+            for j in range(n):
+                if whole[j] == 1:
+                    found.x[j] = 1.0 * round(found.x[j])
+            best = found.x.copy()
+            cost = c.dot(best)
+            state = OPTIMAL
+            continue
+        down = high.copy()
+        down[place] = 1.0 * floor(found.x[place])
+        up = low.copy()
+        up[place] = down[place] + 1.0
+        # The nearer half last, so that it is looked at first.
+        if found.x[place] - down[place] > 0.5:
+            open_nodes.append((low.copy(), down, value))
+            open_nodes.append((up, high.copy(), value))
+        else:
+            open_nodes.append((up, high.copy(), value))
+            open_nodes.append((low.copy(), down, value))
+    limit = cost
+    for k in range(len(open_nodes)):
+        limit = min(limit, open_nodes[k][2])
+    if len(open_nodes) > 0 and limit < cost:
+        state = 1
+    return _ended(c, best, state, nodes, limit if state != INFEASIBLE else nan)
+
+
+def _ended(
+    c: Array[f64, 1], x: Array[f64, 1], status: int, nodes: int, limit: f64
+) -> MilpResult:
+    """The result of `milp`."""
+    return MilpResult(
+        x.copy(), c.dot(x), status, status == OPTIMAL, _message(status), nodes, limit
+    )

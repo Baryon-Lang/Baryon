@@ -1,0 +1,123 @@
+"""`minimize` by the methods that follow a gradient, from `optimize` (roadmap 3.20.9). `record.py`
+records SciPy's lines."""
+
+from math import cos, exp, sin
+from optimize import minimize, rosen, rosen_der, rosen_hess, rosen_hess_prod
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Values to 5 decimals: a search ends where the slope is small, not at the last digit."""
+    print(name, " ".join([f"{value + 10.0:.5f}" for value in values]))
+
+
+def bowl(x: Array[f64, 1], a: f64, b: f64) -> f64:
+    """A bowl with its bottom at `a` and `b`."""
+    return (x[0] - a) ** 2 + 3.0 * (x[1] - b) ** 2 + (x[0] - a) * (x[1] - b)
+
+
+def bowl_der(x: Array[f64, 1], a: f64, b: f64) -> Array[f64, 1]:
+    """Its gradient."""
+    return Array([2.0 * (x[0] - a) + x[1] - b, 6.0 * (x[1] - b) + x[0] - a])
+
+
+def waves(x: Array[f64, 1]) -> f64:
+    """A hilly function with a curvature of both signs."""
+    return sin(x[0]) * cos(x[1]) + 0.05 * (x[0] ** 2 + x[1] ** 2) + exp(-(x[0] ** 2))
+
+
+def waves_der(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Its gradient."""
+    slope = cos(x[0]) * cos(x[1]) + 0.1 * x[0] - 2.0 * x[0] * exp(-(x[0] ** 2))
+    return Array([slope, 0.1 * x[1] - sin(x[0]) * sin(x[1])])
+
+
+def steep(x: Array[f64, 1]) -> f64:
+    """A function whose lowest value is at the edge of a very long plain."""
+    return exp(-0.01 * x[0]) + (x[1] - 1.0) ** 4
+
+
+def falling(x: Array[f64, 1]) -> f64:
+    """A function without a minimum."""
+    return -x[0] - 2.0 * x[1]
+
+
+def falling_der(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Its gradient."""
+    return Array([-1.0, -2.0])
+
+
+def show_first(x0: Array[f64, 1]):
+    """BFGS and conjugate gradients on Rosenbrock's function."""
+    a = minimize(rosen, x0)
+    show("bfgs", a.x * 0.1)
+    print(a.status, a.success, a.message)
+    b = minimize(rosen, x0, method="BFGS", jac=rosen_der)
+    show("bfgs", b.x)
+    print(b.nit, b.nfev, b.njev, b.status, b.success, b.message)
+    show("bfgs", minimize(rosen, x0, jac=rosen_der, gtol=1.0e-9).x)
+    c = minimize(rosen, x0, jac=rosen_der, maxiter=5)
+    show("bfgs", c.x)
+    print(c.nit, c.nfev, c.njev, c.status, c.success, c.message)
+    d = minimize(rosen, x0, jac=rosen_der, xrtol=1.0e-2)
+    show("bfgs", d.x * 0.1)
+    print(d.nit, d.status)
+    e = minimize(rosen, x0, method="CG", jac=rosen_der)
+    show("cg", e.x)
+    print(e.status, e.success, e.message)
+    f = minimize(rosen, x0, method="CG", tol=1.0e-4)
+    show("cg", f.x * 0.01)
+    g = minimize(rosen, x0, method="CG", jac=rosen_der, maxiter=3)
+    show("cg", g.x)
+    print(g.nit, g.nfev, g.njev, g.status, g.message)
+
+
+def show_newton(x0: Array[f64, 1]):
+    """Newton-CG with each kind of second derivative."""
+    a = minimize(rosen, x0, method="Newton-CG", jac=rosen_der, hess=rosen_hess, xtol=1.0e-8)
+    show("newton", a.x)
+    print(a.nit, a.nfev, a.njev, a.nhev, a.status, a.success, a.message)
+    b = minimize(rosen, x0, method="Newton-CG", jac=rosen_der, hessp=rosen_hess_prod)
+    show("newton", b.x)
+    print(b.nit, b.nfev, b.njev, b.nhev, b.status)
+    c = minimize(rosen, x0, method="Newton-CG", jac=rosen_der, tol=1.0e-6)
+    show("newton", c.x)
+    print(c.status)
+    d = minimize(rosen, x0, method="Newton-CG", jac=rosen_der, hess=rosen_hess, maxiter=4)
+    show("newton", d.x)
+    print(d.nit, d.nfev, d.njev, d.nhev, d.status, d.message)
+
+
+def main():
+    show_first(Array([1.3, 0.7, 0.8, 1.9, 1.2]))
+    show_first(Array([-1.2, 1.0]))
+    show_newton(Array([1.3, 0.7, 0.8, 1.9, 1.2]))
+    show_newton(Array([-1.2, 1.0]))
+    start = Array([4.0, -3.0])
+    a = minimize(bowl, start, args=(1.5, 2.5), jac=bowl_der)
+    show("bowl", a.x)
+    show("bowl", a.jac)
+    show("bowl", a.hess_inv[0, :])
+    print(a.nit, a.nfev, a.njev)
+    b = minimize(bowl, start, args=(1.5, 2.5), method="CG", jac=bowl_der)
+    show("bowl", b.x)
+    print(b.nit, b.nfev, b.njev)
+    c = minimize(bowl, start, args=(1.5, 2.5), method="Newton-CG", jac=bowl_der)
+    show("bowl", c.x)
+    print(c.nit, c.nfev)
+    for x0 in [Array([0.1, 0.2]), Array([3.0, 3.0]), Array([-1.0, 2.0]), Array([0.0, 0.0])]:
+        d = minimize(waves, x0, jac=waves_der)
+        show("waves", d.x)
+        print(d.nit, d.nfev, d.njev, d.status, f"{d.fun:.9f}")
+        e = minimize(waves, x0, method="CG", jac=waves_der)
+        show("waves", e.x)
+        print(e.nit, e.nfev, e.njev, e.status, f"{e.fun:.9f}")
+        f = minimize(waves, x0, method="Newton-CG", jac=waves_der)
+        show("waves", f.x)
+        print(f.nit, f.nfev, f.status, f"{f.fun:.9f}")
+        g = minimize(waves, x0)
+        show("waves", g.x)
+        print(g.nit, g.nfev, g.njev, g.status)
+    h = minimize(steep, Array([0.0, 3.0]), gtol=1.0e-3)
+    print(h.status, h.x[0] > 100.0)
+    k = minimize(falling, Array([1.0, 1.0]), jac=falling_der, maxiter=20)
+    print(k.nit, k.nfev, k.status)

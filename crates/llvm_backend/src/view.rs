@@ -8,11 +8,11 @@
 //! the data pointer by `i * stride` and drops the dimension; a range moves it by
 //! `start * stride` and keeps the dimension with the range's length and `stride * step` as its
 //! stride; a new axis, `None` in the subscript, adds a dimension of length 1 and stride 0 and
-//! uses up no dimension of the base. A transpose, `a.T`, swaps the two lengths and the two
-//! strides; a reshape, of a base in row-major order, takes new lengths and their row-major
-//! strides (decision 0074). The base may be an `Array`, whose pointer, lengths and strides are
-//! read from its header, or a `Fixed`, whose elements are in place in row-major order, so its
-//! lengths and strides are constants.
+//! uses up no dimension of the base. A transpose, `a.T` or `c.transpose(1, 2, 0)`, puts the
+//! lengths and the strides in another order; a reshape, of a base in row-major order, takes new
+//! lengths and their row-major strides (decision 0074). The base may be an `Array`, whose
+//! pointer, lengths and strides are read from its header, or a `Fixed`, whose elements are in
+//! place in row-major order, so its lengths and strides are constants.
 //!
 //! A slice of a `DeviceArray` is the same with the header the `device` module describes: it keeps
 //! the runtime's handle of the memory and moves the address on the device, in bytes. Only a
@@ -104,22 +104,32 @@ impl<'db> Function<'_, '_, 'db> {
         self.header(element, &start, &lengths, &steps)
     }
 
-    /// The address of the header of `a.T`, the transpose of the rank-2 array of type `ty` at
-    /// `address`, and its type: the base's lengths and strides in the other order, over the
-    /// same elements.
+    /// The address of the header of `a.T` or `c.transpose(1, 2, 0)`, the array of type `ty` at
+    /// `address` with its dimensions in `order`, and its type: the base's lengths and strides
+    /// in that order, over the same elements.
     ///
     /// Cost: a store of the header; nothing is copied.
     pub(crate) fn transpose(
         &mut self,
         address: &str,
         ty: Type<'db>,
+        order: &[u32],
     ) -> Result<(String, Type<'db>), Unsupported> {
-        let (element, data, mut lengths, mut strides) = self.base(address, ty, true)?;
-        if lengths.len() != 2 {
-            return Err(Unsupported::new("a transpose of an array not of rank 2"));
+        let (element, data, lengths, strides) = self.base(address, ty, true)?;
+        let mut named = order.to_vec();
+        named.sort_unstable();
+        if !named.into_iter().eq((0..).take(lengths.len())) {
+            return Err(Unsupported::new(
+                "a transpose that does not name each dimension once",
+            ));
         }
-        lengths.reverse();
-        strides.reverse();
+        let ordered = |of_base: &[String]| -> Vec<String> {
+            order
+                .iter()
+                .filter_map(|&dimension| of_base.get(dimension as usize).cloned())
+                .collect()
+        };
+        let (lengths, strides) = (ordered(&lengths), ordered(&strides));
         self.header(element, &data, &lengths, &strides)
     }
 

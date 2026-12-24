@@ -168,7 +168,7 @@ def main():
 
 /// An argument that cannot fix a type parameter because it has the wrong shape is reported at
 /// the call (roadmap 1.9.27). Before, the unfixed `T` became unknown, matched anything, and the
-/// call reached the backend: "the LLVM backend does not compile values of type `unknown` yet".
+/// call reached the backend: "the compiler cannot handle values of type `unknown` yet".
 /// A `None` for a `T | None` still fits.
 #[test]
 fn an_argument_of_the_wrong_shape_is_reported_at_the_call() {
@@ -246,7 +246,7 @@ error: `self` has type `Bag[i64]`, found `Bag[f64]`
 /// on a type parameter with no trait that has it (`copy` is the one exception, roadmap 1.9.60),
 /// and a generic function whose arguments do
 /// not fix its type parameter. Before, each got an unknown type with no error, and the build
-/// stopped on "lowering does not handle this call yet" or "the LLVM backend does not compile
+/// stopped on "the compiler cannot handle this call yet" or "the compiler cannot handle
 /// values of type `unknown` yet".
 #[test]
 fn calls_the_checker_cannot_type_are_reported() {

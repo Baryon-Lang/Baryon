@@ -12,6 +12,7 @@ ordered one or find its distinct elements, under NumPy's names and with its resu
 | `a.sort()` | Sorts the rank-1 array `a` itself and gives nothing back |
 | `Array.flip(a)` | A new array with the elements in reverse order, along every axis |
 | `Array.flip(m, axis=0)`, `Array.flip(m, axis=1)` | A new matrix with its rows, or its columns, in reverse order |
+| `Array.flip(c, axis=k)` | The same of an array of rank 3, along axis 0, 1 or 2 |
 | `Array.searchsorted(a, v)` | Where `v`, a number or an array of them, goes in the ordered array `a` |
 | `Array.unique(a)` | The distinct elements of `a` in rising order |
 | `Array.unique(a, return_counts=True)` | Those, and how many times each appears |
@@ -53,14 +54,18 @@ def main() -> None:
   ([Sorting positions](array-methods.md#sorting-positions)).
 - `a` holds whole numbers or floats and has rank 1 or 2. An array of `str` is sorted by its
   positions, `words[words.argsort()]`. NumPy's `kind=` and `order=` are not built.
-- **Cost:** that of `a.argsort()` and one more pass: a million random `f64`s take 34 ms on four
-  cores, where NumPy takes 15.
+- **Cost:** that of `a.argsort()` and one more pass: a million random `f64`s take 19 ms on four
+  cores and 49 on one, where NumPy takes 6 with AVX-512, and a million `i64`s below 1,000 take 9,
+  where it takes 3. An array of another
+  type, such as `f32`, takes about `n log n` comparisons, 0.13 s for a million;
+  `a[a.argsort()]` gives the same array and converts it first, which is faster for a long one.
 
 ## Reversing
 
 `Array.flip` copies, where NumPy's gives a view. For a view, which costs nothing, write the slice:
 `a[::-1]`, `m[::-1, :]` for the rows and `m[:, ::-1]` for the columns. An array of any copy type can
-be flipped, of rank 1 or 2.
+be flipped, of rank 1, 2 or 3: `Array.flip(photo, axis=1)` mirrors an image of rows, columns and
+colours. NumPy's tuple of axes is not built; the slice `photo[::-1, ::-1, :]` reverses two.
 
 ## Looking numbers up
 

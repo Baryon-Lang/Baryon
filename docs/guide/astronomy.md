@@ -60,28 +60,19 @@ def main() -> Raises[None, NameResolveError | OSError | ValueError | IERSRangeEr
     print(f"              azimuth {m33_then.az.degree:.2f} deg")
 
     midnight = Time("2012-07-13 00:00:00") - utc_offset
-    n = 241
-    hours = Array.zeros(n)
-    galaxy = Array.zeros(n)
-    sun = Array.zeros(n)
-    moon = Array.zeros(n)
-    dark = Array.zeros(n)
-    best = 0
-    for i in range(n):
-        hours[i] = -12.0 + 0.1 * f64(i)
-        when = midnight + TimeDelta(hours[i] * u.hour)
-        frame = AltAz(obstime=when, location=bear_mountain, table=table)
-        galaxy[i] = m33.transform_to(frame).alt.degree
-        sun[i] = get_sun(when).transform_to(frame).alt.degree
-        moon[i] = get_body("moon", when, bear_mountain, table).transform_to(frame).alt.degree
-        dark[i] = 90.0 if sun[i] < -18.0 else -90.0
-        if sun[i] < -18.0 and (sun[best] >= -18.0 or galaxy[i] > galaxy[best]):
-            best = i
+    hours = Array.linspace(-12.0, 12.0, 241)
+    times = midnight + hours * u.hour
+    frame = AltAz(obstime=times, location=bear_mountain, table=table)
+    galaxy = m33.transform_to(frame).alt.degree
+    sun = get_sun(times).transform_to(frame).alt.degree
+    moon = get_body("moon", times, bear_mountain, table).transform_to(frame).alt.degree
+    best = Array.where(sun < -18.0, galaxy, -90.0).argmax()
     print(f"highest in full darkness: {galaxy[best]:.1f} deg,", end=" ")
     print(f"{hours[best]:+.1f} h from midnight")
 
+    dark = Array.where(sun < -18.0, 90.0, -90.0)
     ax = plt.axes()
-    ax.fill_between(hours, dark, Array.fill(n, -90.0), color="k", alpha=0.15, label="night")
+    ax.fill_between(hours, dark, Array.fill(len(hours), -90.0), color="k", alpha=0.15, label="night")
     ax.plot(hours, sun, color="r", label="Sun")
     ax.plot(hours, moon, color="tab:gray", linestyle="--", label="Moon")
     ax.plot(hours, galaxy, label="M33")
@@ -117,9 +108,8 @@ picture, `m33.png`, shows the shaded night with the Moon rising behind M33.
   `get_body` takes it. AstroPy reads its table behind the scenes; passing it makes the cost
   visible, and lets a date past the table's end raise `IERSRangeError` that the program can
   catch.
-- **One time at a time.** AstroPy makes the 241 times as one array and transforms them in one
-  call. A `Time` can hold many times, but adding an interval to many is not built yet, so the
-  program loops over them
+- **241 times at once.** `midnight + hours * u.hour` is one `Time` that holds them all, and each
+  `transform_to` gives the altitude at every one, as in AstroPy
   ([Many times at once](../reference/astrobaryon-time.md#many-times-at-once)).
 
 The AstroPy program that prints the same two numbers:

@@ -22,6 +22,7 @@ from fits import Header
 from fits_card_class import VerifyError
 from fits_columns import ColDefs
 from fits_columns_table import columns_told
+from fits_image_header import compressed, stored_cards
 from fits_info import described
 from fits_made import made_empty
 from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out
@@ -35,14 +36,16 @@ from fits_tiles_header import damaged, plain, text, value
 class Place(Struct):
     """Where an HDU's data is."""
 
-    path: str  # the file, as the program named it; `""` for an HDU the program made
+    path: str  # the file, or `""` for an HDU the program made or read from a gzipped file
     ext: int  # the HDU's place in the file, the first being 0, or in what `hdu_held` gives
     start: int  # where its data starts in the file
     size: int  # the bytes of its data, without what fills the last block
     primary: bool  # whether it is a primary HDU, which starts a file
-    layout: list[str]  # the cards that say how the data is laid out
+    # The cards that say how the data is laid out; for a compressed image, every card of its table.
+    layout: list[str]
     zero: str  # the `BZERO` of the numbers the program gave, `""` for none and for a file's
-    held: Array[u8, 1]  # the data of an HDU the program made, as a file stores it
+    held: Array[u8, 1]  # the data of an HDU whose path is `""`, as a file stores it
+    cards: list[str]  # for an HDU read from a gzipped file, every card it has there
 
 
 class HDU(Struct):
@@ -100,8 +103,14 @@ class HDU(Struct):
 
     def _compressed(self) -> bool:
         """Whether the HDU is a table that holds a compressed image."""
-        kind = text(value(self.header._cards, "XTENSION"))
-        return kind == "BINTABLE" and plain(value(self.header._cards, "ZIMAGE")) == "T"
+        return compressed(self._place.layout)
+
+    def _stored(self) -> list[str]:
+        """The header as a file stores it: the layout's cards first, and for a compressed image
+        the table's header."""
+        if self._compressed():
+            return stored_cards(self._place.layout, self.header._cards)
+        return laid_out(self.header._cards, self._place.layout)
 
     def writeto(
         self, name: str, overwrite: bool = False, checksum: bool = False
@@ -118,7 +127,7 @@ class HDU(Struct):
         self, name: str, checksum: bool, first: bool
     ) -> Raises[Array[u8, 1], OSError | VerifyError]:
         """The HDU as the file `name` holds it. `first` says that extensions follow it."""
-        records = laid_out(self.header._cards, self._place.layout)
+        records = self._stored()
         if self._place.zero != "":
             scaling_set(records, "1", self._place.zero)
         if first:
@@ -154,7 +163,7 @@ class HDU(Struct):
         turned.header = Header(cards)
         scale = plain(value(self.header._cards, "BSCALE"))
         zero = plain(value(self.header._cards, "BZERO"))
-        if self._place.path != "" and scale + zero != "":
+        if self._place.start > 0 and scale + zero != "":
             # The numbers are copied as the file stores them, so they keep their scale.
             scaling_set(
                 turned.header._cards, scale if scale != "" else "1", zero if zero != "" else "0"
@@ -275,7 +284,9 @@ class HDUList(Struct):
         lines = [f"Filename: {path}"]
         lines.append("No.    Name      Ver    Type      Cards   Dimensions   Format")
         for place, hdu in enumerate(self._hdus):
-            line = described(hdu.header._cards, path, hdu._place.path == "")
+            packed = hdu._compressed()
+            cards = hdu._stored() if packed else [card.copy() for card in hdu.header._cards]
+            line = described(cards, path, hdu._place.start == 0, packed)
             lines.append(f"{place:3d}  {line}")
         print("\n".join(lines))
 
@@ -431,7 +442,7 @@ def hdu_made(
     """The HDU with the header `cards` and the data `held`."""
     layout = layout_of(cards)
     ext = 0 if primary else 1
-    place = Place("", ext, 0, len(held), primary, layout, zero.copy(), held)
+    place = Place("", ext, 0, len(held), primary, layout, zero.copy(), held, [])
     return HDU(place, Header(cards))
 
 

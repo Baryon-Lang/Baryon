@@ -50,6 +50,14 @@ def fpback(a: Array[f64, 1], n: int, k: int, nest: int, c: InOut[Array[f64, 1]])
         i -= 1
 
 
+def fpback_columns(a: Array[f64, 1], n: int, k: int, nest: int, c: InOut[Array[f64, 2]]):
+    """`fpback` for each column of `c`, which hold the right-hand sides of one matrix."""
+    for d in range(c.shape[1]):
+        column = c[:n, d].copy()
+        fpback(a, n, k, nest, column)
+        c[:n, d] = column
+
+
 def fpdisc(t: Array[f64, 1], n: int, k2: int, nest: int, b: InOut[Array[f64, 1]]):
     """The jumps of the `k`-th derivative of each B-spline of degree `k = k2 - 2` at the inner
     knots `t(k + 2)` to `t(n - k - 1)`, FITPACK's `fpdisc`, scaled by the mean knot spacing to

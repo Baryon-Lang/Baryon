@@ -1,0 +1,189 @@
+"""The header of the image that a tile-compressed HDU holds (roadmap 4.2.19.26), from AstroPy
+8.0.3's `astropy/io/fits/hdu/compressed/header.py`. A program cannot import this file.
+
+The file stores such an image as a binary table, whose header describes the table: `NAXIS1` is
+the bytes of a row and `BITPIX` 8. The image's own cards are there with a `Z` in front, `ZNAXIS1`
+and `ZBITPIX`. AstroPy gives a program the image's header, and so do `fits.getheader` and
+`fits.open`, through `image_cards`. `stored_cards` goes back, when an HDU whose header the program
+changed is written.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_tiles_header import plain, text, value
+
+
+def compressed(cards: list[str]) -> bool:
+    """Whether `cards` are the header of a table that holds a compressed image."""
+    return text(value(cards, "XTENSION")) == "BINTABLE" and plain(value(cards, "ZIMAGE")) == "T"
+
+
+def header_cards(cards: Owned[list[str]]) -> list[str]:
+    """What `fits.getheader` gives for an HDU whose header is `cards` in the file: the image's
+    header for a compressed image, and the cards as they are for any other."""
+    return image_cards(cards) if compressed(cards) else cards
+
+
+def image_cards(cards: list[str]) -> list[str]:
+    """The header of the image that the compressed table with the header `cards` holds, as AstroPy
+    gives it: the image's layout first, then the cards that are not the table's, in their order,
+    and before the comments at the end those that AstroPy adds."""
+    out: list[str] = []
+    _add(cards, "ZSIMPLE", "SIMPLE", "", out)
+    primary = len(out) > 0
+    if not primary:
+        _add(cards, "ZTENSION", "XTENSION", "'IMAGE   '", out)
+    _add(cards, "ZBITPIX", "BITPIX", "", out)
+    _add(cards, "ZNAXIS", "NAXIS", "", out)
+    for axis in range(1, _axes(cards) + 1):
+        _add(cards, f"ZNAXIS{axis}", f"NAXIS{axis}", "", out)
+    if not primary:
+        _add(cards, "ZPCOUNT", "PCOUNT", "0", out)
+        _add(cards, "ZGCOUNT", "GCOUNT", "1", out)
+    kept = [record.copy() for record in cards if _of_image(record)]
+    end = len(kept)
+    while end > 0 and kept[end - 1][:8].rstrip() in ["", "COMMENT", "HISTORY"]:
+        end -= 1
+    for place, record in enumerate(kept):
+        if place == end:
+            _add_anew(cards, out)
+        out.append(record.copy())
+    if end == len(kept):
+        _add_anew(cards, out)
+    return out
+
+
+def _of_image(record: str) -> bool:
+    """Whether the card `record` of the table is one of the image's own."""
+    keyword = record[:8].rstrip()
+    if _of_table(keyword):
+        return False
+    return keyword != "EXTNAME" or text(record[10:]) != "COMPRESSED_IMAGE"
+
+
+def _add_anew(cards: list[str], out: InOut[list[str]]) -> None:
+    """Adds to `out` the cards AstroPy sets anew in the header of the image in the compressed table
+    with the header `cards`: its scale, the table's note of the image's own cards, and `BLANK`."""
+    for name in ["BSCALE", "BZERO"]:
+        number = plain(value(cards, name))
+        if number != "" and not _is_zero(number):
+            out.append(_card(name, number))
+    _add(cards, "ZEXTEND", "EXTEND", "", out)
+    _add(cards, "ZBLOCKED", "BLOCKED", "", out)
+    _add(cards, "ZHECKSUM", "CHECKSUM", "", out)
+    _add(cards, "ZDATASUM", "DATASUM", "", out)
+    lowest = _lowest(plain(value(cards, "ZBITPIX")))
+    if lowest != "" and value(cards, "BLANK") == "":
+        blank = plain(value(cards, "ZBLANK"))
+        if blank != "" or _holds_blanks(cards):
+            out.append(_card("BLANK", blank if blank != "" else lowest))
+
+
+def _add(
+    cards: list[str], keyword: str, name: str, default: str, out: InOut[list[str]]
+) -> None:
+    """Adds the card `keyword` of `cards` to `out` under the keyword `name`, its value and comment
+    as they are; without one, a card of the value `default`, or none when that is `""`."""
+    for record in cards:
+        if record[:8].rstrip() == keyword:
+            out.append(f"{name:<8}{record[8:]}")
+            return
+    if default != "":
+        out.append(_card(name, default))
+
+
+def _lowest(bitpix: str) -> str:
+    """The lowest whole number of `bitpix` bits, which marks a missing pixel; `""` for floats."""
+    if bitpix == "8":
+        return "-128"
+    if bitpix == "16":
+        return "-32768"
+    if bitpix == "32":
+        return "-2147483648"
+    return "-9223372036854775808" if bitpix == "64" else ""
+
+
+def stored_cards(table: list[str], image: list[str]) -> list[str]:
+    """The header of the compressed table that a file holds with the header `table`, after a program
+    changed the image's header to `image`: the cards of the table and of the compression stay, and
+    every other card is the program's."""
+    before = image_cards(table)
+    if before == image:
+        return [record.copy() for record in table]
+    named = value(image, "EXTNAME") != ""
+    out: list[str] = []
+    for record in table:
+        keyword = record[:8].rstrip()
+        if _of_table(keyword):
+            if keyword != "BSCALE" and keyword != "BZERO":
+                out.append(record.copy())
+        elif keyword == "EXTNAME" and not named and text(record[10:]) == "COMPRESSED_IMAGE":
+            out.append(record.copy())
+    # `BLANK` and `BLOCKED` say again what the table's `ZBLANK` and `ZBLOCKED` say, unless the table
+    # has them too.
+    repeated = [name.copy() for name in ["BLANK", "BLOCKED"] if value(table, name) == ""]
+    for record in image:
+        keyword = record[:8].rstrip()
+        if keyword in ["BSCALE", "BZERO"]:
+            out.append(record.copy())
+        elif _of_table(keyword):
+            continue
+        elif keyword not in repeated:
+            out.append(record.copy())
+    return out
+
+
+def _axes(cards: list[str]) -> int:
+    """How many axes the image has, up to the first that the header `cards` gives no length."""
+    count = 0
+    try:
+        count = int(plain(value(cards, "ZNAXIS")))
+    except ValueError:
+        return 0
+    axes = 0
+    while axes < count and value(cards, f"ZNAXIS{axes + 1}") != "":
+        axes += 1
+    return axes
+
+
+def _is_zero(written: str) -> bool:
+    """Whether a card's number `written` is 0."""
+    try:
+        return float(written.upper().replace("D", "E")) == 0.0
+    except ValueError:
+        return False
+
+
+def _card(keyword: str, written: str) -> str:
+    """The card of a value without a comment, a number to the right of its 20 columns."""
+    field = f"{written:<20}" if written.startswith("'") else f"{written:>20}"
+    return f"{keyword:<8}= {field:<70}"
+
+
+def _of_table(keyword: str) -> bool:
+    """Whether a card `keyword` of a compressed image's table is not the image's: it is the table's,
+    the compression's, or one the image writes for itself. The keywords are in one text, which
+    compiles to less code than a list, for programs that only read a header."""
+    alone = (
+        " SIMPLE XTENSION BITPIX NAXIS EXTEND PCOUNT GCOUNT GROUPS BSCALE BZERO TFIELDS THEAP "
+        + "CHECKSUM DATASUM ZSIMPLE ZTENSION ZBITPIX ZNAXIS ZEXTEND ZBLOCKED ZPCOUNT ZGCOUNT "
+        + "ZHECKSUM ZDATASUM ZIMAGE ZCMPTYPE ZMASKCMP ZQUANTIZ ZDITHER0 ZBLANK ZSCALE ZZERO "
+    )
+    # An axis, a column or a setting goes on with its number.
+    numbered = (
+        " NAXIS TTYPE TFORM TUNIT TNULL TSCAL TZERO TDISP TBCOL TDIM TCTYP TCUNI TCRPX TCRVL TCDLT "
+        + "TRPOS ZNAXIS ZTILE ZNAME ZVAL "
+    )
+    letters = keyword.rstrip("0123456789")
+    if keyword == "" or letters == "":
+        return False
+    return f" {keyword} " in alone or keyword != letters and f" {letters} " in numbered
+
+
+def _holds_blanks(cards: list[str]) -> bool:
+    """Whether the table has a column `ZBLANK`, the missing pixel of each tile."""
+    for record in cards:
+        if record.startswith("TTYPE") and text(record[10:]) == "ZBLANK":
+            return True
+    return False

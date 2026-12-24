@@ -1,39 +1,50 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): reading a `Wcsprm` from the cards of a
 FITS header, as FITS WCS papers I and II name them. Internal to `astrobaryon.wcs`.
 
-Read: `WCSAXES` or `NAXIS`, `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`, `CUNITi`, `PCi_j`, `CDi_j`, the
+Read: `WCSAXES` and `NAXIS`, `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`, `CUNITi`, `PCi_j`, `CDi_j`, the
 older `PC00i00j`, `CD00i00j` and `CROTAi`, `LONPOLE`, `LATPOLE`, `RADESYS` or the older `RADECSYS`,
-whichever comes last, `EQUINOX` or `EPOCH`, `DATE-OBS` and `MJD-OBS`, and `PVi_m` for `m` up to 99,
+whichever comes last, `EQUINOX` or `EPOCH`, `DATE-OBS`, `MJD-OBS`, `RESTFRQ` or the older
+`RESTFREQ`, `RESTWAV` and `SPECSYS`, and `PVi_m` for `m` up to 99,
 SCAMP's distortion among them, so that one no projection takes is refused, not left out. A header
 with `CDi_j` uses it in place of `PCi_j` and `CDELTi`; one with the `CROTAi` of its latitude axis
 and no `PCi_j` turns the rotation into a `PC` matrix as paper II's appendix does. The steps and
 reference values of celestial axes in arcseconds or another angle are turned into degrees, as
-wcslib turns them.
+wcslib turns them. The plate solution of a Digitized Sky Survey image (`astrobaryon_wcs_plate`)
+comes before all of these but the frame's and the date's.
 """
 
 import fits
-from math import isnan, nan, pi
+from math import isnan, nan
 
 from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
-from astrobaryon_wcs_prm import Wcsprm, latitude_axis, reference_frame, takes_frame
+from astrobaryon_wcs_plate import has_plate, plate_wcsprm
+from astrobaryon_wcs_prm import Wcsprm, in_standard_units, reference_frame
+from astrobaryon_wcs_prm import sky_axes, take_ncp, takes_frame
 from astrobaryon_wcs_trig import cosd, sind
+from astrobaryon_wcs_types import axis_kind
 
 
 def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     """The keywords of `header`'s world coordinate system. Raises `KeyError` for a card of the
-    wrong type and `ValueError` for anything but two axes, and for a celestial axis in a unit
-    that is not an angle."""
-    naxis: int = header.get("NAXIS", 2)
-    if "WCSAXES" in header:
-        naxis = header["WCSAXES"]
+    wrong type and `ValueError` for a number of axes below 1 or above 99, for a celestial
+    axis in a unit that is not an angle, and for the distortion paper's lookup tables, which are
+    arrays in the file's other parts."""
+    size: int = header.get("NAXIS", 0)
+    axes: int = header.get("WCSAXES", 0)
+    # As wcslib, the most of the three; 2 for a header that says nothing.
+    naxis = max(size, axes, _highest_axis(header))
     if naxis == 0:
         naxis = 2
-    if naxis != 2:
-        raise ValueError("only two-axis world coordinate systems are built yet")
-    prm = Wcsprm(2)
+    if naxis < 1 or naxis > 99:
+        raise ValueError(f"a world coordinate system has 1 to 99 axes, not {naxis}")
+    for i in range(1, naxis + 1):
+        for name in [f"CPDIS{i}", f"CQDIS{i}"]:
+            if name in header:
+                raise ValueError(f"the distortion {name} names, a table in the file, is not built")
+    prm = Wcsprm(naxis)
     has_pc = False
     has_cd = False
-    for i in range(1, 3):
+    for i in range(1, naxis + 1):
         prm.crpix[i - 1] = header.get(f"CRPIX{i}", 0.0)
         prm.cdelt[i - 1] = header.get(f"CDELT{i}", 1.0)
         prm.crval[i - 1] = header.get(f"CRVAL{i}", 0.0)
@@ -43,7 +54,7 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
         prm.cunit[i - 1] = unit.strip()
         if prm.cunit[i - 1].lower() in ["deg", "degree", "degrees"]:
             prm.cunit[i - 1] = "deg"
-        for j in range(1, 3):
+        for j in range(1, naxis + 1):
             if f"PC{i}_{j}" in header or f"PC00{i}00{j}" in header:
                 has_pc = True
                 prm.pc[i - 1, j - 1] = _element(header, "PC", i, j)
@@ -54,22 +65,31 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
                 value: f64 = header[f"PV{i}_{m}"]
                 prm.pv.append((i, m, value))
     if has_cd and not has_pc:
-        for i in range(1, 3):
-            for j in range(1, 3):
+        for i in range(1, naxis + 1):
+            for j in range(1, naxis + 1):
                 prm.cd[i - 1, j - 1] = _element(header, "CD", i, j)
-        if prm.cd[0, 1] == 0.0 and prm.cd[1, 0] == 0.0:
+        for i in range(naxis):
             # As wcslib, an axis no card scales has a step of 1.
-            for i in range(2):
-                if prm.cd[i, i] == 0.0:
-                    prm.cd[i, i] = 1.0
-    _in_degrees(prm)
-    if not has_pc and not has_cd:
-        lat = latitude_axis(prm)
+            if _is_unscaled(prm.cd, i):
+                prm.cd[i, i] = 1.0
+    in_standard_units(prm)
+    for i in range(naxis):
+        if axis_kind(prm.ctype[i]) != 0 and prm.cunit[i] != "deg":
+            raise ValueError(f"CUNIT{i + 1}: a celestial axis needs an angle, not '{prm.cunit[i]}'")
+    if not has_pc and not has_cd:  # in one unit, as the rotation takes the ratio of two CDELTi
+        lng, lat = sky_axes(prm)
         if lat >= 0 and f"CROTA{lat + 1}" in header:
-            _rotate(prm, lat, header[f"CROTA{lat + 1}"])
+            _rotate(prm, lng, lat, header[f"CROTA{lat + 1}"])
+    take_ncp(prm)
     prm.lonpole = header.get("LONPOLE", nan)
     prm.latpole = header.get("LATPOLE", 90.0)
+    if has_plate(header):
+        prm = plate_wcsprm(header)
     _dated(prm, header)
+    prm.restfrq = header.get("RESTFRQ", header.get("RESTFREQ", 0.0))
+    prm.restwav = header.get("RESTWAV", 0.0)
+    system: str = header.get("SPECSYS", "")
+    prm.specsys = system.strip()
     if takes_frame(prm):
         prm.radesys = _frame_name(header)
         prm.equinox = header.get("EQUINOX", nan)
@@ -77,6 +97,42 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             prm.equinox = header["EPOCH"]
         prm.radesys, prm.equinox = reference_frame(prm)
     return prm
+
+
+def _highest_axis(header: fits.Header) -> int:
+    """The highest axis a card of `header` describes, 0 without one: `CTYPE3` alone makes a system
+    of three axes, whatever `NAXIS` says of the array."""
+    each = ["CRPIX", "CRVAL", "CDELT", "CUNIT", "CTYPE", "CROTA", "CNAME", "CRDER", "CSYER"]
+    highest = 0
+    for card in header._cards:
+        if len(card) < 8:
+            continue
+        name = card[:5]
+        rest = card[2:8].strip()
+        numbers: list[str] = []
+        if name in each:
+            numbers = [card[5:8].strip().copy()]
+        elif card[:4] in ["PC00", "CD00"] and card[5:7] == "00":
+            numbers = [card[4:5].copy(), card[7:8].copy()]
+        elif card[:2] in ["PC", "CD"] and rest.count("_") == 1:
+            numbers = rest.split("_")
+        elif card[:2] in ["PV", "PS"] and "_" in rest:
+            numbers = [rest.split("_")[0].copy()]
+        axes = [_axis_number(number) for number in numbers]
+        if len(axes) > 0 and min(axes) > 0:
+            highest = max(highest, max(axes))
+    return highest
+
+
+def _axis_number(text: str) -> int:
+    """The number of an axis a keyword ends with, 0 for text that is not one: `"3A"` is of another
+    system of the same header."""
+    if not text.isdigit() or len(text) > 2 or text.startswith("0"):
+        return 0
+    try:
+        return int(text)
+    except ValueError:
+        return 0
 
 
 def _dated(prm: InOut[Wcsprm], header: fits.Header):
@@ -97,46 +153,6 @@ def _dated(prm: InOut[Wcsprm], header: fits.Header):
         prm.dateobs = mjd_date(prm.mjdobs)
 
 
-def _in_degrees(prm: InOut[Wcsprm]) -> Raises[None, ValueError]:
-    """Turns the steps and the reference values of celestial axes into degrees, by the `CUNITi` of
-    each, which becomes `"deg"`, as one without a card does. Linear axes keep their units."""
-    if latitude_axis(prm) < 0:
-        return
-    for i in range(2):
-        unit = prm.cunit[i].copy()
-        prm.cunit[i] = "deg"
-        if unit == "" or unit == "deg":
-            continue
-        degrees = _degrees(unit)
-        if degrees == 0.0:
-            raise ValueError(f"CUNIT{i + 1}: a celestial axis needs an angle, not '{unit}'")
-        prm.crval[i] = prm.crval[i] * degrees
-        prm.cdelt[i] = prm.cdelt[i] * degrees
-        for j in range(2):
-            prm.cd[i, j] = prm.cd[i, j] * degrees
-
-
-def _degrees(unit: str) -> f64:
-    """The degrees in one `unit`, 0 for a unit that is not an angle or not one wcslib reads. As
-    there, the common units may be in capitals."""
-    name = unit.lower() if unit == unit.upper() else unit.copy()
-    if name in ["arcmin", "arcmins"]:
-        return 1.0 / 60.0
-    if name in ["arcsec", "arcsecs"]:
-        return 1.0 / 3600.0
-    if name in ["rad", "radian", "radians"]:
-        return 180.0 / pi
-    if unit == "mas":
-        return 1.0 / 3600000.0
-    if unit == "mrad":
-        return 180.0 / pi * 1e-3
-    if unit == "urad":
-        return 180.0 / pi * 1e-6
-    if unit == "turn":
-        return 360.0
-    return 0.0
-
-
 def _frame_name(header: fits.Header) -> Raises[str, KeyError | ValueError]:
     """`RADESYS`, or the older `RADECSYS` when that card comes after it or is the only one; empty
     with neither. The last card holds even when it is blank, as in AstroPy."""
@@ -155,10 +171,17 @@ def _element(header: fits.Header, name: str, i: int, j: int) -> Raises[f64, KeyE
     return header.get(f"{name}{i}_{j}", older)
 
 
-def _rotate(prm: InOut[Wcsprm], lat: int, rho: f64):
-    """Sets `prm.pc` from the `CROTAi` of the latitude axis `lat`, the rotation `rho` degrees, as
-    paper II's appendix C does with the axes' `CDELT`s."""
-    lng = 1 - lat
+def _is_unscaled(cd: Array[f64, 2], axis: int) -> bool:
+    """Whether the row and the column of `axis` in the matrix `cd` are all 0."""
+    for j in range(cd.shape[0]):
+        if cd[axis, j] != 0.0 or cd[j, axis] != 0.0:
+            return False
+    return True
+
+
+def _rotate(prm: InOut[Wcsprm], lng: int, lat: int, rho: f64):
+    """Sets `prm.pc` from the `CROTAi` of the latitude axis `lat`, the rotation `rho` degrees about
+    the longitude axis `lng` and it, as paper II's appendix C does with the axes' `CDELT`s."""
     ratio = prm.cdelt[lat] / prm.cdelt[lng]
     prm.pc[lng, lng] = cosd(rho)
     prm.pc[lng, lat] = -sind(rho) * ratio

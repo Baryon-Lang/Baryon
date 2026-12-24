@@ -86,6 +86,8 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `q.clip(low, high)` | The same unit; the bounds are quantities and convert |
 | `q.round(digits)`, `q.unique()` | The same unit |
 | `q.fill(value)` | Sets every element to a quantity, which converts |
+| `q.dropna()`, `q.fillna(value)` | The same unit, without the elements that are NaN or with a quantity, which converts, in their place |
+| `q.isna()`, `q.notna()` | `bool`s: which elements are NaN, and which are not |
 | `q.argsort()`, `q.nunique()` | Plain integers |
 
 ## SI, CGS and base units
@@ -152,8 +154,7 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
 - `prod`: its unit depends on how many elements the array holds when the program runs.
 - `find_equivalent_units`, `compose`, `to_system`, `get_converter`, `get_physical_type`, arithmetic
   on a `physical_type`, and `<` between two units.
-- `decompose(bases=...)`, `represents`, `repr(q)` in AstroPy's form, and `u.Unit("km / s")` in a
-  program.
+- `decompose(bases=...)`, `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
 - The formats `fits`, `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and

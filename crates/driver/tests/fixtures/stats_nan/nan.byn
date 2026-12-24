@@ -1,0 +1,34 @@
+from math import inf, nan
+from stats import median, nanmax, nanmean, nanmedian, nanmin, nanpercentile, nanstd, nansum
+from stats import percentile
+
+
+def main():
+    stack = Array.zeros((4, 3, 5))
+    for i in range(4):
+        for j in range(3):
+            for k in range(5):
+                stack[i, j, k] = ((i * 7919 + j * 104729 + k * 1299709) % 97) * 0.1 - 3.0
+    print(median(stack), median(stack, axis=0), median(stack, axis=1), median(stack, axis=-1))
+    stack[1, 2, 3] = nan
+    stack[:, 0, 0] = nan
+    stack[2, 1, :] = nan
+    stack[3, 0, 1] = inf
+    image = stack[:, 1, :].copy()
+    line = stack[0, 0, :].copy()
+    print(median(stack, axis=0))
+    print(nansum(stack[:3, :, :]), nanmean(stack[:3, :, :]), nanstd(stack[:3, :, :], ddof=1))
+    print(nanmin(stack), nanmax(stack), nanmedian(stack))
+    print(nansum(image), nanmean(image), nanstd(image), nanmin(image), nanmax(image))
+    print(nanmedian(image), nanpercentile(image, 90.0))
+    print(nansum(line), nanmean(line), nanstd(line), nanmin(line), nanmax(line))
+    print(nanmedian(line), nanpercentile(line, 10.0))
+    print(nansum(stack, axis=0), nanmean(stack, axis=1), nanstd(stack[:3, :, :], axis=2))
+    print(nanmin(stack, axis=0), nanmax(stack, axis=1), nanmedian(stack, axis=2))
+    print(nansum(image, axis=0), nanmean(image, axis=1), nanstd(image, axis=-2, ddof=1))
+    print(nanmin(image, axis=0), nanmax(image, axis=1), nanmedian(image, axis=0))
+    whole = Array([4.0, 1.0, 3.0, 2.0])
+    print(percentile(whole, [16.0, 50.0, 84.0]), percentile(whole, Array([25.0, 100.0])))
+    square = whole.reshape((2, 2)).copy()
+    print(percentile(square, 30.0), percentile(square, [5.0, 95.0]))
+    print(percentile(line, [5.0, 95.0]))

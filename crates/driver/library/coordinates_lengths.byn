@@ -13,6 +13,8 @@ one multiplication from unit to unit and never two:
 The units are numbers, so a loop over many positions compares no text.
 """
 
+from astrobaryon import units as u
+
 LENGTH_PC: Final = 0  # parsecs
 LENGTH_AU: Final = 1  # astronomical units
 LENGTH_KM: Final = 2  # kilometres
@@ -39,3 +41,18 @@ def length_factor(source: int, target: int) -> f64:
     if target == LENGTH_PC:
         return 1000.0
     return 206264806.24709633 if target == LENGTH_AU else 3.085677581491367e+16
+
+
+def unit_metres(unit: str) -> Raises[f64, ValueError]:
+    """The length of one `unit` in metres. Raises `ValueError` for a unit that is no length."""
+    names = ["m", "km", "cm", "au", "AU", "lyr", "pc", "kpc", "Mpc", "Gpc", "solRad"]
+    lengths = [
+        1.0, (1.0 * u.km).to_value(u.m), (1.0 * u.cm).to_value(u.m), (1.0 * u.au).to_value(u.m),
+        (1.0 * u.au).to_value(u.m), (1.0 * u.lyr).to_value(u.m), (1.0 * u.pc).to_value(u.m),
+        (1.0 * u.kpc).to_value(u.m), (1.0 * u.Mpc).to_value(u.m), (1.0 * u.Gpc).to_value(u.m),
+        (1.0 * u.solRad).to_value(u.m),
+    ]
+    for i in range(len(names)):
+        if names[i] == unit:
+            return lengths[i]
+    raise ValueError(f"'{unit}' is not a unit of length here; the units are " + ", ".join(names))

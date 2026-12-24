@@ -197,11 +197,14 @@ def header_sip(header: fits.Header, prm: Wcsprm) -> Raises[Sip | None, KeyError 
     `A_ORDER` above 1 with `A_p_q` and `B_ORDER` with `B_p_q`, and the same for `AP` and `BP`;
     a pair whose second order is 1 or less is dropped. None without any. Raises AstroPy's
     `ValueError` for an order without its partner or a distortion without `CRPIX1` and
-    `CRPIX2`, and `KeyError` for a card of the wrong type."""
+    `CRPIX2` or of another number of axes than two, and `KeyError` for a card of the wrong type."""
     a, b = _pair(header, "A", "B")
     ap, bp = _pair(header, "AP", "BP")
     if a is None and ap is None:
         return None
+    if prm.naxis != 2:
+        message = f"a SIP distortion is of two axes, and the header has {prm.naxis}: "
+        raise ValueError(message + "take the image's with `naxis=2`")
     if "CRPIX1" not in header or "CRPIX2" not in header:
         raise ValueError("Header has SIP keywords without CRPIX keywords")
     return Sip(a, b, ap, bp, prm.crpix.copy())
@@ -242,3 +245,13 @@ def _read(header: fits.Header, name: str, order: int) -> Raises[Array[f64, 2], K
                 value: f64 = header[key]
                 coefficients[p, q] = value
     return coefficients
+
+
+def moved_sip(sip: Sip | None, x: f64, y: f64) -> Raises[Sip | None, ValueError]:
+    """A copy of `sip` with its reference pixel moved back by `x` and `y`, or None."""
+    if sip is None:
+        return None
+    crpix = sip.crpix.copy()
+    crpix[0] = crpix[0] - x
+    crpix[1] = crpix[1] - y
+    return Sip(sip.a, sip.b, sip.ap, sip.bp, crpix)

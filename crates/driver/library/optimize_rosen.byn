@@ -1,0 +1,55 @@
+"""Rosenbrock's function, a narrow curved valley with its lowest point, 0, where every variable is
+1: what `minimize` is tried on (roadmap 3.20.9). An internal file: a program imports from
+`optimize`.
+"""
+
+
+def rosen(x: Array[f64, 1]) -> f64:
+    """Rosenbrock's function of two or more variables, as `scipy.optimize.rosen`.
+
+    # Examples
+
+    ```python
+    from optimize import rosen
+
+
+    def main():
+        assert rosen(Array([1.0, 1.0, 1.0])) == 0.0
+    ```
+    """
+    total = 0.0
+    for k in range(len(x) - 1):
+        total += 100.0 * (x[k + 1] - x[k] ** 2) ** 2 + (1.0 - x[k]) ** 2
+    return total
+
+
+def rosen_der(x: Array[f64, 1]) -> Array[f64, 1]:
+    """The gradient of `rosen`, as `scipy.optimize.rosen_der`."""
+    gradient = Array.zeros(len(x))
+    for k in range(len(x) - 1):
+        off = x[k + 1] - x[k] ** 2
+        gradient[k] += -400.0 * x[k] * off - 2.0 * (1.0 - x[k])
+        gradient[k + 1] += 200.0 * off
+    return gradient
+
+
+def rosen_hess(x: Array[f64, 1]) -> Array[f64, 2]:
+    """The Hessian of `rosen`, as `scipy.optimize.rosen_hess`."""
+    n = len(x)
+    matrix = Array.zeros((n, n))
+    for k in range(n - 1):
+        matrix[k, k] += 1200.0 * x[k] ** 2 - 400.0 * x[k + 1] + 2.0
+        matrix[k + 1, k + 1] += 200.0
+        matrix[k, k + 1] = -400.0 * x[k]
+        matrix[k + 1, k] = -400.0 * x[k]
+    return matrix
+
+
+def rosen_hess_prod(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    """The Hessian of `rosen` times `p`, as `scipy.optimize.rosen_hess_prod`."""
+    product = Array.zeros(len(x))
+    for k in range(len(x) - 1):
+        side = -400.0 * x[k]
+        product[k] += (1200.0 * x[k] ** 2 - 400.0 * x[k + 1] + 2.0) * p[k] + side * p[k + 1]
+        product[k + 1] += side * p[k] + 200.0 * p[k + 1]
+    return product

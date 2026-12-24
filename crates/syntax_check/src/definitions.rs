@@ -286,9 +286,9 @@ impl Checker<'_> {
             }
             if name == Some("dataclass") {
                 self.error(
-                    "a class needs no `@dataclass`",
+                    "`@dataclass` is not needed",
                     span,
-                    "leave this out",
+                    "",
                     &["a class with the base `Struct` is one already: `class Star(Struct):`"],
                 );
                 continue;

@@ -22,8 +22,10 @@ from astrobaryon_stats_nan import numbers
 from ndimage_morphology import binary_dilation
 from photutils_calc import default_clip
 from photutils_errors import circular_footprint
-from photutils_photometry import aperture_sums, circle_shape
+from photutils_photometry import circle_shape
+from photutils_sums import aperture_sums
 from photutils_shapes import CircularAperture
+from photutils_shown import brief_text
 from random import Generator, default_rng
 from spatial_kdtree import KDTree
 
@@ -220,6 +222,21 @@ class ImageDepth(Struct):
                     found[at, 1] = float(i)
                     at += 1
         return found
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("aper_radius", f"{self.aper_radius}"),
+            ("n_sigma", f"{self.n_sigma}"),
+            ("mask_pad", f"{self.mask_pad}"),
+            ("n_apertures", f"{self.n_apertures}"),
+            ("n_iters", f"{self.n_iters}"),
+            ("overlap", f"{self.overlap}"),
+            ("seed", f"{self.seed}"),
+            ("zeropoint", f"{self.zeropoint}"),
+            ("sigma_clip", f"{self.sigma_clip!r}"),
+        ]
+        return brief_text("ImageDepth", words)
 
 
 def _checked(aper_radius: f64, mask_pad: f64, n_apertures: int, n_iters: int) -> Raises[

@@ -1,0 +1,33 @@
+"""The text of a `WCS`: an empty one, one filled in and one with a `CD` matrix from a header."""
+
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    print(WCS(naxis=2))
+    w = WCS(naxis=2)
+    w.wcs.crpix = Array([512.0, 512.5])
+    w.wcs.cdelt = Array([-0.00005, 0.00005])
+    w.wcs.crval = Array([10.5, 41.2])
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.cunit = ["deg", "deg"]
+    w.pixel_shape = (1024, 512)
+    print(w)
+    print(f"{w}" == f"{w!r}", w.array_shape)
+
+    header = fits.Header()
+    header["NAXIS"] = 2
+    header["NAXIS1"] = 100
+    header["NAXIS2"] = 50
+    header["CTYPE1"] = "RA---TAN"
+    header["CTYPE2"] = "DEC--TAN"
+    header["CRVAL1"] = 1.0
+    header["CRVAL2"] = 1e-7
+    header["CRPIX1"] = 50
+    header["CRPIX2"] = 25.0
+    header["CD1_1"] = -0.0001
+    header["CD1_2"] = 0.0
+    header["CD2_1"] = 0.0
+    header["CD2_2"] = 0.0001
+    print(WCS(header))

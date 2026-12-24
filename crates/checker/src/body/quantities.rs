@@ -113,7 +113,7 @@ impl<'db> Body<'db> {
             .iter()
             .position(|&ty| !matches!(self.side(ty), Side::Number | Side::Other))?;
         match (name, types) {
-            ("print" | "str", _) => None,
+            ("print" | "str" | "repr", _) => None,
             // `abs` of a quantity is a quantity in the same unit, before the check of built-ins
             // given a kind they never take, which knows no units (roadmap 1.9.425).
             ("abs", &[ty]) => Some(ty),
@@ -304,6 +304,10 @@ impl<'db> Body<'db> {
             return None;
         }
         let (number, unit) = self.quantity_parts(value.1)?;
+        // The argument is reported already.
+        if target.is_some_and(|(_, ty)| matches!(ty.kind(self.db), TypeKind::Unknown)) {
+            return Some(self.lowerer.unknown());
+        }
         let target_unit = target.and_then(|(_, ty)| match ty.kind(self.db) {
             TypeKind::Unit(unit) => Some(unit.clone()),
             _ => None,

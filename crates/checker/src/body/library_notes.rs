@@ -8,7 +8,7 @@ use super::calls::Arguments;
 use crate::outline::{Kind, outline};
 use crate::{astropy_names, matplotlib_names, pillow_names};
 use database::{File, library_module};
-use types::{Nominal, Parameter, Type, TypeKind};
+use types::{Callee, Nominal, Parameter, Type, TypeKind};
 
 /// Whether the library file `module` is part of `byplot`.
 fn is_byplot(module: &str) -> bool {
@@ -44,6 +44,21 @@ impl<'db> Body<'db> {
             .then(|| astropy_names::parameter_note(callee, wanted))
             .flatten()
             .map(str::to_owned)
+    }
+
+    /// [`library_parameter_note`](Self::library_parameter_note) for a call of `target`, whose
+    /// parameters are `parameters`.
+    pub(super) fn unknown_parameter_note(
+        &self,
+        target: &Callee<'db>,
+        callee: &str,
+        wanted: &str,
+        parameters: &[Parameter<'db>],
+    ) -> Option<String> {
+        let file = self.callee_file(target)?;
+        self.library_parameter_note(file, callee, wanted, |name| {
+            parameters.iter().any(|parameter| parameter.name == name)
+        })
     }
 
     /// What the library has in place of `wanted`, a member that the class `class` of `file` has

@@ -1,0 +1,65 @@
+"""Offsets from each of many positions (roadmap 4.2.18.45): `spherical_offsets_to` and
+`spherical_offsets_by` of a `SkyCoord` of many, whose offset frame has an origin for each position.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord
+
+    ours = SkyCoord([10.0, 20.0] * u.deg, [5.0, -5.0] * u.deg)
+    theirs = SkyCoord([10.001, 20.0] * u.deg, [5.0, -5.002] * u.deg)
+    east, north = ours.spherical_offsets_to(theirs)
+    print(east.arcsec, north.arcsec)
+
+A `SkyOffsetFrame` has one origin, so each row makes its own and takes the step of one position.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from coordinates_angle import Angle
+from coordinates_dated_paths import Held
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky import SkyCoord
+from coordinates_sky_apart import as_many
+from coordinates_sky_offset import many_moved, offsets_by
+from math import nan
+
+
+def each_offsets_to(
+    c: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]],
+) -> Raises[tuple[Angle[Array[f64, 1]], Angle[Array[f64, 1]]], ValueError]:
+    """The offsets from each position of `c` to the one of `other` at its place. Raises
+    `ValueError` when the counts or the frames differ."""
+    n = len(c)
+    as_many(n, len(other))
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    for i in range(n):
+        east, north = c.at(i).spherical_offsets_to(other.at(i))
+        lon[i] = east.degree
+        lat[i] = north.degree
+    return (Angle(lon * u.deg), Angle(lat * u.deg))
+
+
+def each_offsets_by(
+    c: SkyCoord[Array[f64, 1]], d_lon: Array[f64, 1], d_lat: Array[f64, 1],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The position at the offsets `d_lon` and `d_lat`, in degrees, at its place from each position
+    of `c`. Raises `ValueError` for a latitude past ±90° and when the counts differ."""
+    n = len(c)
+    as_many(n, len(d_lon))
+    as_many(n, len(d_lat))
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    unit_code = 0
+    for i in range(n):
+        moved = offsets_by(c.at(i), d_lon[i], d_lat[i])._position
+        lon[i] = moved.lon
+        lat[i] = moved.lat
+        unit_code = moved.unit_code
+    zeros = Array.zeros(n)
+    place = Held(
+        lon, lat, unit_code, Array.fill(n, nan), LENGTH_PC, False, zeros.copy(), zeros.copy(),
+        zeros.copy(),
+    )
+    return many_moved(c, place)

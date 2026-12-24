@@ -1,0 +1,127 @@
+"""Sums and products of floats without any rounding, and one correct rounding at the end.
+
+A value is a list of floats whose exact sum it is, from the smallest to the largest, no two of
+which overlap: Shewchuk's expansions ("Adaptive Precision Floating-Point Arithmetic and Fast
+Robust Geometric Predicates", 1997), as `math.fsum` keeps them. Most values here are two or three
+floats long. The `statistics` module takes means and deviations of them, which Python computes with
+fractions, so both give the float nearest the true value.
+
+Everything here is exact while no product of two floats is below 2^-1022 or above 2^1023; the
+callers scale their data for that. An internal module: programs have no reason to import it.
+"""
+
+from math import fma, inf, sqrt
+
+from optimize_trf_bounds import nextafter_f64
+
+
+def add(total: InOut[list[f64]], value: f64) -> None:
+    """Adds `value` to `total`."""
+    x = value
+    kept = 0
+    for i in range(len(total)):
+        y = total[i]
+        high = x + y
+        # The larger of the two loses nothing when the other is taken from the sum.
+        low = y - (high - x) if abs(x) >= abs(y) else x - (high - y)
+        if low != 0.0:
+            total[kept] = low
+            kept += 1
+        x = high
+    while len(total) > kept:
+        total.pop()
+    if x != 0.0:
+        total.append(x)
+
+
+def add_product(total: InOut[list[f64]], x: f64, y: f64) -> None:
+    """Adds `x * y` to `total`."""
+    high = x * y
+    add(total, fma(x, y, -high))
+    add(total, high)
+
+
+def product(a: list[f64], b: list[f64]) -> list[f64]:
+    """The product of `a` and `b`."""
+    total: list[f64] = []
+    for x in a:
+        for y in b:
+            add_product(total, x, y)
+    return total
+
+
+def difference(a: list[f64], b: list[f64]) -> list[f64]:
+    """`a - b`."""
+    total = a.copy()
+    for y in b:
+        add(total, -y)
+    return total
+
+
+def nearly(a: list[f64]) -> f64:
+    """The value of `a` as a float, the nearest one or a neighbour of it."""
+    total = 0.0
+    for x in a:
+        total += x
+    return total
+
+
+def _sign(a: list[f64]) -> f64:
+    """The largest part of `a`, which has its sign; zero for zero."""
+    return a[-1] if len(a) > 0 else 0.0
+
+
+def _between(low: f64, high: f64) -> list[f64]:
+    """The value halfway between the neighbours `low` and `high`."""
+    half: list[f64] = []
+    add(half, 0.5 * (high - low))
+    add(half, low)
+    return half
+
+
+def _is_even(x: f64) -> bool:
+    """Whether the last bit of `x` is 0, so that a value halfway to a neighbour rounds to `x`."""
+    # Half a unit in the last place more is a tie, which the hardware rounds to the even float.
+    up = nextafter_f64(abs(x), inf)
+    return abs(x) + 0.5 * (up - abs(x)) == abs(x)
+
+
+def quotient(a: list[f64], b: list[f64]) -> f64:
+    """`a / b`, `b` above zero, rounded once to the nearest float, a tie to the even one."""
+    if len(a) == 0:
+        return 0.0
+    divisor = nearly(b)
+    q = nearly(a) / divisor
+    # The remainder is exact, so the float this leaves is the nearest one or beside it.
+    q += nearly(difference(a, product([q], b))) / divisor
+    while True:
+        step = _sign(difference(a, product([q], b)))
+        if step == 0.0:
+            return q
+        neighbour = nextafter_f64(q, inf if step > 0.0 else -inf)
+        past = _sign(difference(a, product(_between(q, neighbour), b)))
+        if past == 0.0:
+            return q if _is_even(q) else neighbour
+        if (past > 0.0) != (step > 0.0):
+            return q
+        q = neighbour
+
+
+def root(a: list[f64], b: list[f64]) -> f64:
+    """The square root of `a / b`, `a` not negative and `b` above zero, rounded once to the nearest
+    float."""
+    if len(a) == 0:
+        return 0.0
+    r = sqrt(nearly(a) / nearly(b))
+    while True:
+        step = _sign(difference(a, product(product([r], [r]), b)))
+        if step == 0.0:
+            return r
+        neighbour = nextafter_f64(r, inf if step > 0.0 else 0.0)
+        middle = _between(r, neighbour)
+        past = _sign(difference(a, product(product(middle, middle), b)))
+        if (past > 0.0) != (step > 0.0):
+            # The root of a fraction is never halfway between two floats unless it is a fraction
+            # with one more bit, and then the even neighbour is nearest.
+            return r if past != 0.0 or _is_even(r) else neighbour
+        r = neighbour

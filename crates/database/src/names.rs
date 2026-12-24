@@ -26,7 +26,7 @@ use syntax::{NodeId, SyntaxTree};
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
 /// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
 /// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
-pub const BUILTINS: [&str; 78] = [
+pub const BUILTINS: [&str; 79] = [
     "f64",
     "f32",
     "i64",
@@ -84,6 +84,7 @@ pub const BUILTINS: [&str; 78] = [
     "complex",
     "bool",
     "str",
+    "repr",
     "list",
     "dict",
     "set",
@@ -130,7 +131,8 @@ pub const BUILTINS: [&str; 78] = [
 /// Python's `lzma` is. `integrate` is roadmap 3.19's numerical integration, named as `SciPy`'s
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `ndimage` is roadmap 3.22.1's image processing and
-/// `spatial` roadmap 3.22.2's k-d tree, named as `scipy.ndimage` and `scipy.spatial` are.
+/// `spatial` roadmap 3.22.2's k-d tree and 3.22.9's triangles, with `spatial.distance` its
+/// distances, named as `scipy.ndimage` and `scipy.spatial` are.
 /// `time` is roadmap 1.13.19's clocks, named as Python's `time` is. `optimize` is roadmap
 /// 3.20's root finding and optimization, named as `scipy.optimize` is (decision 0071).
 /// `base64` is roadmap 3.29.1's base64 text, named as Python's `base64` is. `erfa` is roadmap
@@ -200,7 +202,11 @@ pub const BUILTINS: [&str; 78] = [
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
 /// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
 /// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
-pub const STANDARD_MODULES: [&str; 100] = [
+/// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
+/// `string`, `textwrap`, `functools`, `shutil` and `datetime` are the other modules that short
+/// Python programs use most (roadmap 1.7.112 to 1.7.118), with Python's names and answers. `glob`
+/// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern.
+pub const STANDARD_MODULES: [&str; 110] = [
     "math",
     "random",
     "sys",
@@ -238,6 +244,7 @@ pub const STANDARD_MODULES: [&str; 100] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "spatial.distance",
     "signal",
     "signal.windows",
     "optimize",
@@ -296,6 +303,15 @@ pub const STANDARD_MODULES: [&str; 100] = [
     "enum",
     "collections",
     "csv",
+    "itertools",
+    "statistics",
+    "string",
+    "textwrap",
+    "functools",
+    "shutil",
+    "datetime",
+    "glob",
+    "fnmatch",
     "warnings",
     "bytest",
     "gpu",

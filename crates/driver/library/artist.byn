@@ -260,12 +260,14 @@ def uneven(call: str, other: str, first: int, second: int) -> str:
 
 
 def error_bars(
-    x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], across: bool, color: str, capsize: f64
+    x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], across: bool, color: str,
+    capsize: f64, alpha: f64,
 ) -> Artist:
     """`byplot.errorbar`'s bars of `error` about each point `(x[i], y[i])`, across in x when
-    `across` is set and up and down in y otherwise, in `color`, with caps `capsize` points long
-    on each side, as matplotlib's `errorbar` draws them: three points a bar, the low end, the
-    high end and a NaN to lift the pen. Panics when `error` and `x` differ in length."""
+    `across` is set and up and down in y otherwise, in `color` at opacity `alpha`, with caps
+    `capsize` points long on each side, as matplotlib's `errorbar` draws them: three points a bar,
+    the low end, the high end and a NaN to lift the pen. Panics when `error` and `x` differ in
+    length."""
     count = len(error)
     assert count == len(x), f"errorbar needs an error for each point: {len(x)}, not {count}"
     ends_x = Array.fill(3 * len(x), nan)
@@ -278,7 +280,7 @@ def error_bars(
     cap = "|" if across else "_"
     hue = color.copy()
     size = drawn_size(2.0 * drawn_size(capsize))
-    return Artist(Kind.ERRORS, ends_x, ends_y, Array.zeros(0), hue, 1.5, [], cap, size, "", 1.0)
+    return Artist(Kind.ERRORS, ends_x, ends_y, Array.zeros(0), hue, 1.5, [], cap, size, "", alpha)
 
 
 def filled(

@@ -1,6 +1,6 @@
 //! Calls the checker cannot give a type to, reported where they are written (roadmap 1.9.48 and
 //! 1.9.49) instead of passing on an unknown type that a later stage stops on with a message
-//! about itself, such as "lowering does not handle this call yet":
+//! about itself, such as "the compiler cannot handle this call yet":
 //!
 //! - a type parameter called as a conversion, `T(0)`, under a bound other than `Number` or
 //!   `Float`, the two that allow it (decision 0066);
@@ -235,9 +235,15 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
-            "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
-            | "shuffle" | "sample" | "rand" | "randn" | "normal" | "integers",
-        ) => Some(
+            "random" | "seed" | "uniform" | "randint" | "randrange" | "gauss" | "normalvariate"
+            | "choice" | "choices" | "shuffle" | "sample" | "expovariate" | "triangular"
+            | "getrandbits",
+        ) => Some(format!(
+            "every random number comes from a generator you make with its seed: \
+             `rng = random.Random(42)`, then `rng.{member}(...)` gives Python's numbers for that \
+             seed"
+        )),
+        ("random", "rand" | "randn" | "normal" | "integers") => Some(
             "every random number comes from a generator you make with its seed: \
              `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is \
              the next number from 0 up to 1"

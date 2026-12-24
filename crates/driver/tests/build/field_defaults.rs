@@ -175,7 +175,7 @@ def main():
     assert!(!output.status.success());
     assert!(
         stderr(&output).starts_with(
-            "error: lowering does not handle leaving out a field default of a generic struct \
+            "error: the compiler cannot handle leaving out a field default of a generic struct \
              that is not a literal or a `Final` constant yet\n"
         ),
         "{}",

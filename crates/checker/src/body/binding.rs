@@ -73,7 +73,12 @@ impl<'db> Body<'db> {
             let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
             self.advise_new_column(target, reported);
+            self.advise_new_field(target, reported);
             if self.property_changed(target) {
+                self.expression(value, None);
+                return;
+            }
+            if self.unchanging_assigned(target) {
                 self.expression(value, None);
                 return;
             }
@@ -303,7 +308,7 @@ impl<'db> Body<'db> {
         if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
-        if self.property_changed(target) {
+        if self.property_changed(target) || self.unchanging_assigned(target) {
             self.expression(value, None);
             return;
         }
@@ -545,6 +550,7 @@ impl<'db> Body<'db> {
         if self.property_changed(target)
             || self.unit_part_changed(target, held)
             || self.shared_part_target(target)
+            || self.unchanging_assigned(target)
         {
             return;
         }

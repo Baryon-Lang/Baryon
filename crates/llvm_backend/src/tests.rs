@@ -445,7 +445,7 @@ fn inout_parameters_checked_arithmetic_and_calls() {
     assert_eq!(
         text,
         "\
-define void @step(ptr noalias align 8 dereferenceable(8) %a1, i64 %a2) {
+define void @step(ptr noalias nocapture align 8 dereferenceable(8) %a1, i64 %a2) {
 start:
   %_3 = alloca { i64, i1 }
   br label %bb0
@@ -513,7 +513,7 @@ fn unsupported_types_are_named() {
     let result = module.define("make", &Body::new(unknown, span()), &[]);
     assert_eq!(
         result.map_err(|error: Unsupported| error.to_string()),
-        Err("the LLVM backend does not compile values of type `unknown` yet".to_owned())
+        Err("the compiler cannot handle values of type `unknown` yet".to_owned())
     );
     assert_eq!(module.finish(), "");
 }

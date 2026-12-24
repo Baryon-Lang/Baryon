@@ -285,3 +285,52 @@ fn gives_the_current_directory() {
     let expected = std::env::current_dir().unwrap();
     assert_eq!(current_directory().unwrap(), expected.to_str().unwrap());
 }
+
+/// `copy` copies the bytes, permissions and times asked for, or a link itself, refuses a file onto
+/// itself without emptying it, and `remove_tree` leaves what a link inside names.
+#[test]
+fn files_and_trees_are_copied_and_removed() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let scratch = std::env::temp_dir().join(format!("baryon-copies-{}", std::process::id()));
+    fs::create_dir_all(scratch.join("tree/inner")).unwrap();
+    let path = |name: &str| scratch.join(name).to_str().unwrap().to_owned();
+    fs::write(path("run.sh"), "echo\n").unwrap();
+    fs::set_permissions(path("run.sh"), fs::Permissions::from_mode(0o750)).unwrap();
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    let times = fs::FileTimes::new().set_modified(long_ago);
+    let file = fs::File::open(path("run.sh")).unwrap();
+    file.set_times(times).unwrap();
+
+    copy(&path("run.sh"), &path("bytes"), COPY_BYTES).unwrap();
+    assert_eq!(fs::read_to_string(path("bytes")).unwrap(), "echo\n");
+    assert_ne!(
+        fs::metadata(path("bytes")).unwrap().modified().unwrap(),
+        long_ago
+    );
+    let everything = COPY_BYTES + COPY_PERMISSIONS + COPY_TIMES;
+    copy(&path("run.sh"), &path("tree/inner/all"), everything).unwrap();
+    let copied = fs::metadata(path("tree/inner/all")).unwrap();
+    assert_eq!(copied.permissions().mode() & 0o777, 0o750);
+    assert_eq!(copied.modified().unwrap(), long_ago);
+
+    assert!(copy(&path("run.sh"), &path("run.sh"), COPY_BYTES).is_err());
+    assert_eq!(fs::read_to_string(path("run.sh")).unwrap(), "echo\n");
+    assert!(copy(&path("tree"), &path("other"), COPY_BYTES).is_err());
+    assert!(copy(&path("missing"), &path("other"), COPY_BYTES).is_err());
+
+    symlink(path("run.sh"), path("tree/link")).unwrap();
+    symlink("nowhere", path("lost")).unwrap();
+    copy(&path("lost"), &path("tree/lost"), COPY_LINK).unwrap();
+    let named = fs::read_link(path("tree/lost")).unwrap();
+    assert_eq!(named, std::path::Path::new("nowhere"));
+    assert!(copy(&path("lost"), &path("bytes"), COPY_LINK).is_err());
+    let refused = copy(&path("run.sh"), &path("other"), COPY_LINK).unwrap_err();
+    assert_eq!(refused.errno, 22);
+    symlink(path("tree"), path("shortcut")).unwrap();
+    assert!(remove_tree(&path("shortcut")).is_err());
+    assert!(remove_tree(&path("run.sh")).is_err());
+    assert!(remove_directory(&path("tree")).is_err());
+    remove_tree(&path("tree")).unwrap();
+    assert!(!scratch.join("tree").exists() && scratch.join("run.sh").exists());
+    fs::remove_dir_all(&scratch).unwrap();
+}

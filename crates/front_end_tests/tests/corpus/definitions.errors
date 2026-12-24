@@ -84,11 +84,11 @@ error: this expression's value is never used
    |     ^^^ computed, then thrown away
    = note: write `pass` for an empty block
 
-error: a class needs no `@dataclass`
+error: `@dataclass` is not needed
   --> definitions.byn:48:1
    |
 48 | @dataclass
-   | ^^^^^^^^^^ leave this out
+   | ^^^^^^^^^^
    = note: a class with the base `Struct` is one already: `class Star(Struct):`
 
 error: `@layout` takes one argument, `"C"`

@@ -400,3 +400,37 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, expected.concat());
 }
+
+/// A tab, line feed or carriage return inside a text or a column's name prints as its
+/// escape, so every row stays on one line, and a text is cut to 46 characters after that, as
+/// pandas 3.1.2 prints both. The character itself used to end the row in the middle.
+#[test]
+fn a_line_end_inside_a_text_does_not_break_the_table() {
+    let program = r#"
+def main():
+    notes = Array(["one\ttwo", "line one\nline two", "a\r\nb", "back\\slash \"q\"", ""])
+    print(DataFrame({"a\tb": Array([1, 2, 3, 4, 5]), "note": notes.copy()}))
+    start = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    print(DataFrame({"s": Array([start + "\tcccc", start + "b\tcccc", start + "bbb\t"])}))
+    maybe: Array[str | None, 1] = Array(["x\ny", None])
+    print(DataFrame({"m": maybe.copy()}))
+"#;
+    let expected = [
+        "   a\\tb                note\n",
+        "0     1            one\\ttwo\n",
+        "1     2  line one\\nline two\n",
+        "2     3              a\\r\\nb\n",
+        "3     4      back\\slash \"q\"\n",
+        "4     5                    \n",
+        "                                                   s\n",
+        "0  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\t...\n",
+        "1  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\...\n",
+        "2  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\t\n",
+        "      m\n",
+        "0  x\\ny\n",
+        "1  <NA>\n",
+    ];
+    let (code, stdout, report) = run("frames-print-line-ends", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, expected.concat());
+}

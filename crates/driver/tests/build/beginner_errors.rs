@@ -1,5 +1,5 @@
 //! What a program prints when it ends with one of the errors a beginner meets first (roadmap
-//! 4.2.19.35): a file that is not there, a folder that is not there, a file that is there already,
+//! 4.2.19.37): a file that is not there, a folder that is not there, a file that is there already,
 //! a column the file does not have, and two arrays of different lengths. Each says what to do.
 
 use super::{baryon_build, package, stderr};
@@ -43,6 +43,30 @@ fn a_missing_file_says_where_it_was_looked_for() -> io::Result<()> {
         )?,
         "error: OSError: [Errno 2] No such file or directory: '/m31.txt'\n"
     );
+    Ok(())
+}
+
+/// A program's own class called `OSError`, whose `errno` and `filename` are of other types, is
+/// reported as any error is, without the note.
+#[test]
+fn a_class_called_oserror_of_the_program_gets_no_note() -> io::Result<()> {
+    let program = "\
+class OSError(Exception):
+    errno: str
+    filename: int
+
+    def __str__(self) -> str:
+        return f\"{self.errno} on page {self.filename}\"
+
+
+def main() -> Raises[None, OSError]:
+    raise OSError(\"torn\", 2)
+";
+    let directory = package("own-oserror", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "error: OSError: torn on page 2\n");
     Ok(())
 }
 
