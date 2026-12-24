@@ -326,11 +326,7 @@ impl fmt::Display for Unsupported {
         if self.whole {
             return formatter.write_str(&self.what);
         }
-        write!(
-            formatter,
-            "the LLVM backend does not compile {} yet",
-            self.what
-        )
+        write!(formatter, "the compiler cannot handle {} yet", self.what)
     }
 }
 

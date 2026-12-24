@@ -7,7 +7,7 @@ for your machine and follow its steps in order:
 | Your machine | Section |
 | --- | --- |
 | A Mac with Apple silicon (M1 or later), macOS 13.5 or newer | [macOS](#macos) |
-| Linux on x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later) | [Linux](#linux) |
+| Linux on x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 37 and later) | [Linux](#linux) |
 | Anything else, such as an Intel Mac or Alpine Linux, or to follow the `main` branch | [Build from source](#build-from-source) |
 
 Windows is not supported yet; roadmap item R.4 tracks it. The release is tested on Ubuntu 22.04
@@ -87,8 +87,9 @@ to optimize and link the programs it builds.
    | Ubuntu 22.04 and Debian 12, whose `clang` is version 14 | `sudo apt install clang-15 curl` |
    | Fedora | `sudo dnf install clang curl` |
 
-   The same command installs `curl`, which step 3 downloads with and a new system may not have.
-   Then check the version, with `clang-15 --version` on Ubuntu 22.04 and Debian 12:
+   On Ubuntu and Debian, run `sudo apt update` first: a new system does not know its packages yet
+   and answers `Unable to locate package`. The same command installs `curl`, which step 3 downloads
+   with and a new system may not have. Then check the version, with `clang-15 --version` on Ubuntu 22.04 and Debian 12:
 
    ```sh
    clang --version

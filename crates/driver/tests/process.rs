@@ -213,7 +213,7 @@ def fail() -> Raises[None, OSError]:
 /// A call of a member a standard module does not have is reported at the call, as `os` and
 /// `sys` report theirs (roadmap 1.9.52): a `math` function, a name imported from a module
 /// written in Baryon, and one reached through the module. Before, each passed the checker
-/// with an unknown type and the build stopped on "lowering does not handle this call yet".
+/// with an unknown type and the build stopped on "the compiler cannot handle this call yet".
 #[test]
 fn missing_members_of_standard_modules_are_reported() {
     let program = r"
