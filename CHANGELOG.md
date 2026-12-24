@@ -27,6 +27,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **More of Pillow in `images`** (preview): `image.reduce(2)`, `Image.composite`,
+  `Image.alpha_composite`, `getextrema`, `getcolors`, `convert("RGB", matrix)`,
+  `rotate(30, fillcolor="white")` and `ImageStat.Stat(image)`, with Pillow's results exactly in 8
+  bits. `line`, `rectangle`, `ellipse` and `paste` take a colour as numbers too, `fill=255` on a grey
+  picture and `fill=(255, 0, 0)` on one in colour
+  ([Pillow's filters and tools](docs/reference/image-pillow.md#measures-of-a-picture)).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

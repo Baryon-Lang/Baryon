@@ -231,7 +231,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |
 | [Image resources](image-resources.md) | The `images.resources` module: palettes, gradients, patterns and brushes read from GIMP's files |
 | [Images](images.md) | The `images` module: PNG, JPEG and TIFF files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
-| [Pillow's filters and tools](image-pillow.md) | The `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance` and `images.ImageChops` modules, under Pillow's names and with its results |
+| [Pillow's filters and tools](image-pillow.md) | The `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance`, `images.ImageChops` and `images.ImageStat` modules, under Pillow's names and with its results |
 | [Finding and measuring things in pictures](image-analysis.md) | The `images.analysis` module: scikit-image's thresholds, edges, labels, watershed, peaks, corners, contours, measurements, resizing and noise, under its names, and where each of its import lines went |
 | [Moving pictures](image-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
 | [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |

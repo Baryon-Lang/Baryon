@@ -192,9 +192,9 @@ pub const BUILTINS: [&str; 78] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter` and `images.ImageOps` are
-/// roadmap 4.8.39's modules of Pillow's names, and `images.analysis` roadmap 4.8.42's functions of
-/// scikit-image's names (decision 0109).
+/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter`, `images.ImageOps` and
+/// `images.ImageStat` are the modules of Pillow's names (roadmap 4.8.39 and 4.8.59), and
+/// `images.analysis` roadmap 4.8.42's functions of scikit-image's names (decision 0109).
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
@@ -203,7 +203,7 @@ pub const BUILTINS: [&str; 78] = [
 /// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
 /// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
 /// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
-pub const STANDARD_MODULES: [&str; 106] = [
+pub const STANDARD_MODULES: [&str; 107] = [
     "math",
     "random",
     "sys",
@@ -223,6 +223,7 @@ pub const STANDARD_MODULES: [&str; 106] = [
     "images.ImageEnhance",
     "images.ImageFilter",
     "images.ImageOps",
+    "images.ImageStat",
     "images.analysis",
     "images.brushes",
     "images.figures",
