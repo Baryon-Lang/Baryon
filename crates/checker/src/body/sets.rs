@@ -24,9 +24,9 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Mode, Type, TypeKind};
 
 /// The methods a `set` has, for the error on any other.
-const SET_METHODS: &str = "`add`, `remove`, `discard`, `update`, `clear`, `copy`, `union`, \
-                           `intersection`, `difference`, `symmetric_difference`, `issubset`, \
-                           `issuperset` and `isdisjoint`";
+const SET_METHODS: &str = "`add`, `remove`, `discard`, `pop`, `update`, `clear`, `copy`, \
+                           `union`, `intersection`, `difference`, `symmetric_difference`, \
+                           `issubset`, `issuperset` and `isdisjoint`";
 
 /// What to write for `set()` where nothing says what the set holds.
 const WRITTEN: &str = "for example `seen: set[str] = set()`";
@@ -195,6 +195,10 @@ impl<'db> Body<'db> {
             ("clear", [], []) => {
                 self.change(receiver);
                 nothing
+            }
+            ("pop", [], []) => {
+                self.change(receiver);
+                item
             }
             ("copy", [], []) => base,
             _ => {

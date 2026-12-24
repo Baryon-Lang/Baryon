@@ -56,6 +56,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
   `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
   ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
+- `s.pop()` takes the newest element out of a set and gives it, at the same cost at any size. Python
+  promises no order there ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

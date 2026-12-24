@@ -222,7 +222,7 @@ def main():
     s = {1, 2}
     s.union([3])
     s.issubset({3}, {4})
-    s.pop()
+    s.pop(0)
     print(s[0])
     s[0] = 1
     del s[1]
@@ -246,9 +246,9 @@ error: `issubset` takes one set
 error: `set[i64]` has no method `pop` taking these arguments
  --> main.byn:5:5
   |
-5 |     s.pop()
-  |     ^^^^^^^ not defined
-  = note: a set has `add`, `remove`, `discard`, `update`, `clear`, `copy`, `union`, `intersection`, `difference`, `symmetric_difference`, `issubset`, `issuperset` and `isdisjoint`
+5 |     s.pop(0)
+  |     ^^^^^^^^ not defined
+  = note: a set has `add`, `remove`, `discard`, `pop`, `update`, `clear`, `copy`, `union`, `intersection`, `difference`, `symmetric_difference`, `issubset`, `issuperset` and `isdisjoint`
 
 error: a set has no index
  --> main.byn:6:11

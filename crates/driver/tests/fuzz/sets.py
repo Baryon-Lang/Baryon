@@ -41,9 +41,26 @@ def early(s: set[{T}], n: int) -> set[{T}]:
     return kept
 
 
+def drained(s: set[{T}], n: int) -> int:
+    left = s.copy()
+    for k in range(n):
+        left.pop()
+        left.add(make(k))
+    result = 0
+    while len(left) > 0:
+        x = left.pop()
+        if x in left or x not in s and x not in some(0, n):
+            print("wrong")
+        result += {read}
+        if len(left) == 0 and n > 0:
+            return result * 0
+    return result
+
+
 """
-"""The functions every program calls. `early` leaves its loop with a set alive; which elements it
-kept depends on the order, so a program prints only how many."""
+"""The functions every program calls. Which element `pop` takes is the program's own business in
+Python, so `drained` prints nothing that depends on it. `early` leaves its loop with a set alive;
+which elements it kept depends on the order, so a program prints only how many."""
 
 
 METHODS = ["union", "intersection", "difference", "symmetric_difference"]
@@ -88,7 +105,7 @@ class Writer:
     def statement(self):
         """One statement of the loop's body, as lines."""
         name = self.random.choice("ab")
-        kind = self.random.randrange(11)
+        kind = self.random.randrange(12)
         if kind < 2:
             return [f"{name}.add({self.value()})"]
         if kind == 2:
@@ -115,6 +132,8 @@ class Writer:
             return [f"held[{self.random.randrange(4)}] = make({self.number()})"]
         if kind == 9:
             return [f"print(len(early({self.set()}, {self.random.randrange(4)})))"]
+        if kind == 10:
+            return [f"print(drained({name}, min(len({name}), {self.random.choice([0, 0, 2])})))"]
         return [f"if len({name}) > 9:", f"    {name}.clear()", f"print(total({self.set()}))"]
 
 
