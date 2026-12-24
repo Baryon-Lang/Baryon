@@ -21,7 +21,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isnan
 
 
-class _Entry(Struct, Copy):
+class Entry(Struct, Copy):
     """A pixel that waits in the heap. The three numbers lie together in memory, since every step
     reads two of them or all."""
 
@@ -30,14 +30,14 @@ class _Entry(Struct, Copy):
     index: int  # the pixel
 
 
-def _less(a: _Entry, b: _Entry) -> bool:
+def _less(a: Entry, b: Entry) -> bool:
     """Whether `a` comes before `b`: the smaller value, then the smaller age."""
     if a.value != b.value:
         return a.value < b.value
     return a.age < b.age
 
 
-def _push(heap: InOut[list[_Entry]], entry: _Entry) -> None:
+def push(heap: InOut[list[Entry]], entry: Entry) -> None:
     """Adds a pixel. Those it comes before move down one after another, and it takes the place left,
     which ends as Photutils' exchanges do with half the writes."""
     position = len(heap)
@@ -51,7 +51,7 @@ def _push(heap: InOut[list[_Entry]], entry: _Entry) -> None:
     heap[position] = entry
 
 
-def _pop(heap: InOut[list[_Entry]]) -> _Entry:
+def pop(heap: InOut[list[Entry]]) -> Entry:
     """Removes the first pixel. The last entry goes to the top and down again, past the earlier of
     its two children each time that one comes before it."""
     last = heap.pop()
@@ -87,13 +87,13 @@ def watershed(
     steps = 4
     if eight:
         steps = 8
-    heap: list[_Entry] = []
+    heap: list[Entry] = []
     for p in range(total):
         if output[p] != 0 and mask[p]:
-            _push(heap, _Entry(image[p], 0, p))
+            push(heap, Entry(image[p], 0, p))
     age = 0
     while len(heap) > 0:
-        first = _pop(heap)
+        first = pop(heap)
         p = first.index
         y = p // columns
         x = p % columns
@@ -112,7 +112,7 @@ def watershed(
             value = image[neighbour]
             if value < first.value:
                 value = first.value
-            _push(heap, _Entry(value, age, neighbour))
+            push(heap, Entry(value, age, neighbour))
 
 
 def _fluxes(
