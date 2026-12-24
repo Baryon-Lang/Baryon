@@ -426,7 +426,9 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
-    /// of a type, which is an error anywhere but at a parameter that takes one.
+    /// of a type, which is an error anywhere but at a parameter that takes one. A list written
+    /// out in whole numbers and floats is one of floats in any order, `[2, 50, 97.5]`, since no
+    /// overload can take it as anything else.
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
         if self.tree.kind(node) == SyntaxKind::Lambda {
             return self.unread_lambda();
@@ -435,10 +437,11 @@ impl<'db> Body<'db> {
         if let Some(&ty) = self.checked_early.get(&node) {
             return ty;
         }
-        match self.named_class(node) {
-            Some(ty) => ty,
-            None => self.expression(node, None),
+        if let Some(ty) = self.named_class(node) {
+            return ty;
         }
+        let floats = self.mixed_floats(node);
+        self.expression(node, floats)
     }
 
     /// The argument `node`, already checked to have type `ty`, as a call's overloads are

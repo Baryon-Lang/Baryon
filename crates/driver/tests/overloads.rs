@@ -114,6 +114,33 @@ def main() -> Raises[None, ValueError]:
     );
 }
 
+/// Whole numbers and floats written in one list are floats in any order, as in `Array(...)`, and a
+/// whole-number variable beside a float stays an error (issue #3151, roadmap
+/// 1.9.2231).
+#[test]
+fn whole_numbers_beside_floats_in_a_list_fit_a_list_of_floats() {
+    let program = "
+from stats import percentile
+
+
+def main():
+    x = Array([1.0, 2.0, 3.0])
+    first = percentile(x, [2.5, 50, 97.5])
+    later = percentile(x, [2, 50, 97.5])
+    signed = percentile(x, q=[-0, 100.0])
+    half = 50
+    print(first, later, signed, percentile(x, [half, 97.5]))
+";
+    assert_eq!(
+        messages(&check_one(program)),
+        [
+            "error: list items must share one type, found `i64` and `f64`",
+            "   = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an \
+             integer `n`",
+        ]
+    );
+}
+
 /// A function of one number given an array says what to do, and a call whose argument has no type,
 /// after an error of its own, reports nothing more about its type parameters.
 #[test]

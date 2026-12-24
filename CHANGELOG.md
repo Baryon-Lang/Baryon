@@ -2636,6 +2636,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as AstroPy does, and `PSFPhotometry` said that no error was known. `DAOStarFinder` finds the same
   places in such images, where Photutils is off by up to 1.4 pixels
   ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
+- A function with several forms takes a list of whole numbers and floats in any order, as one with a
+  single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
+  ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap
+  1.9.2231).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
