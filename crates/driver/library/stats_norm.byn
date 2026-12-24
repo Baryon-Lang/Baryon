@@ -8,7 +8,7 @@ from math import exp, log, pi, sqrt
 from random import Generator
 
 from special import log_ndtr, ndtr, ndtri
-from stats_densities import positive
+from stats_densities import positive, squared_scale
 
 
 @elementwise
@@ -212,7 +212,7 @@ class norm(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, as `scipy.stats.norm.var`."""
-        return positive(self.scale) * self.scale
+        return squared_scale(self.loc, self.scale)
 
     def var(loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""
