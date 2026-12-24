@@ -655,6 +655,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of an
   archive's times, Gaia's `TCB` days from 2455197.5 included
   ([reference](docs/reference/votable-files.md#times-and-positions), roadmap 4.2.6.18).
+- Faster: a release build keeps its functions private to the program, which lets the compiler fit
+  each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
+  program that uses much of the library is 4 to 5% smaller. Build time is the same
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
 
 ### Changed
 
