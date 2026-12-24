@@ -18,6 +18,7 @@ from astrobaryon_models_blackbody import peak_frequency, peak_wavelength, per_wa
 from astrobaryon_models_blackbody import temperature_error, usable, warn_invalid_light
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_black_body
 from astrobaryon_units_equivalencies import C
 
 
@@ -78,6 +79,10 @@ class BlackBodyLambda(Struct, Fittable1DModel):
         `BlackBody`, it does not check that the temperature is positive until it is called."""
         self.temperature = Parameter("temperature", temperature.value, min=0.0)
         self.scale = Parameter("scale", scale, min=0.0)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_black_body(self.temperature.value, self.scale.value)
 
     @property
     def param_names(self) -> list[str]:

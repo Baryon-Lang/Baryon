@@ -283,8 +283,8 @@ It prints:
   there, and copies them as they are stored.
 - **A column of a list needs a copy** to go in another one, `stored["flux"].copy()`, as any element
   does.
-- **`print(columns)`** shows the fields of the struct, the bytes of the cells among them:
-  `columns.info()` is for reading.
+- **`print(columns)`** writes AstroPy's text, a line for each column, such as
+  `name = 'flux'; format = 'E'; unit = 'Jy'`, and `print(columns["flux"])` that line alone.
 
 What differs from AstroPy:
 

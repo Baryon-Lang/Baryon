@@ -48,6 +48,11 @@ class CompoundModel1D[U: Fittable1DModel](Struct, Fittable1DModel):
         `Fittable1DModel`. The operators join it to other models."""
         self.tree = own_leaf_of_one(model)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text: the expression, the models and a table of the
+        parameters."""
+        return self.tree.text()
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, as `AstroPy` gives them: each leaf's, followed by `_` and

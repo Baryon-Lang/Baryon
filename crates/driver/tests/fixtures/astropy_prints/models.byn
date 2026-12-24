@@ -1,0 +1,68 @@
+"""Every model of `astrobaryon.modeling.models`, and compounds of them, printed. `record.py` runs
+this file with AstroPy for `models.txt`."""
+
+from astrobaryon.modeling import fix_inputs
+from astrobaryon.modeling.models import (
+    AiryDisk2D, ArcCosine1D, ArcSine1D, ArcTangent1D, BlackBody, Box1D, Box2D, BrokenPowerLaw1D,
+    Chebyshev1D, Chebyshev2D, Const1D, Const2D, Cosine1D, Disk2D, Drude1D, Ellipse2D, Exponential1D,
+    ExponentialCutoffPowerLaw1D, Gaussian1D, Gaussian2D, GeneralSersic2D, Hermite1D,
+    KingProjectedAnalytic1D, Legendre1D, Legendre2D, Linear1D, Logarithmic1D, LogParabola1D,
+    Lorentz1D, Lorentz2D, Moffat1D, Moffat2D, Multiply, Planar2D, Plummer1D, Polynomial1D,
+    Polynomial2D, PowerLaw1D, RedshiftScaleFactor, RickerWavelet1D, RickerWavelet2D, Ring2D, Scale,
+    Schechter1D, Sersic1D, Sersic2D, Shift, Sine1D, SmoothlyBrokenPowerLaw1D, Tangent1D,
+    Trapezoid1D, TrapezoidDisk2D, Voigt1D,
+)
+
+
+def one_input() -> Raises[None, ValueError]:
+    """The models of one input: numbers short and long, tiny and huge."""
+    print(Gaussian1D(amplitude=1.2345678901234567, mean=0.0, stddev=1e-20))
+    print(Lorentz1D(amplitude=2.5e20, x_0=6562.8, fwhm=0.1))
+    print(Moffat1D(), Voigt1D(), Const1D(-3.0), Linear1D(0.1, 1e16), Box1D(), Trapezoid1D())
+    print(PowerLaw1D(), BrokenPowerLaw1D(), SmoothlyBrokenPowerLaw1D())
+    print(ExponentialCutoffPowerLaw1D(), LogParabola1D(), Schechter1D(), Sersic1D())
+    print(Sine1D(), Cosine1D(), Tangent1D(), ArcSine1D(), ArcCosine1D(), ArcTangent1D())
+    print(Exponential1D(), Logarithmic1D(), RedshiftScaleFactor(0.0312))
+    print(KingProjectedAnalytic1D(), Plummer1D(), Drude1D(), RickerWavelet1D())
+    print(Shift(2.5), Scale(3.0), Multiply(0.25), BlackBody())
+
+
+def two_inputs() -> None:
+    """The models of two inputs."""
+    print(Gaussian2D(50.0, 4.0, 6.0, 1.2, 1.2), Moffat2D(), Const2D(10.0), Box2D(), Planar2D())
+    print(AiryDisk2D(), Sersic2D(), Disk2D(), Ring2D(), TrapezoidDisk2D(), Ellipse2D())
+    print(Lorentz2D(), RickerWavelet2D(), GeneralSersic2D())
+
+
+def series() -> None:
+    """The polynomials, with the domains and windows that are shown and those that are not."""
+    print(Polynomial1D(2), Polynomial1D(0, domain=(-1.0, 1.0), window=(0.0, 2.5)))
+    print(Chebyshev1D(3), Chebyshev1D(1, domain=(-1.0, 1.0)), Legendre1D(2, domain=(0.5, 9.0)))
+    print(Hermite1D(1, domain=(0.0, 5.0), window=(0.0, 1.0)))
+    print(Polynomial2D(1), Polynomial2D(2, x_domain=(0.0, 1.5), y_window=(0.0, 3.5)))
+    print(Chebyshev2D(1, 0, y_domain=(-1.0, 1.0)), Legendre2D(1, 1, x_window=(0.0, 1.0)))
+
+
+def compounds() -> Raises[None, ValueError]:
+    """How the parts are joined, tables too wide to show whole, and short numbers in the parts."""
+    line = Gaussian1D(2.0, 4.0, 0.3)
+    print(line + Const1D(0.5) * Shift(1.0) | Scale(2.0))
+    print(line - (line - line))
+    print((line + line) * line ** Const1D(2.0))
+    print(line * (line / Const1D(1e-9)))
+    print(line | Shift(0.00001234) | (Scale(123456789.0) | Multiply(1e8)))
+    print(Polynomial1D(1, domain=(0.5, 2.5)) + Chebyshev1D(1, domain=(0.5, 9.5), window=(0.5, 1.5)))
+    star = Gaussian2D(50.0, 4.0, 6.0, 1.2, 1.2)
+    print((star + Const2D(10.0)) | Scale(2.0) + Shift(1.0))
+    print(star + star + Polynomial2D(1) + Legendre2D(1, 0))
+    print(fix_inputs(star, {"y": 2.0}))
+    print(fix_inputs(star + Const2D(1.0), {"x": 0.25}) + Const1D(1.0))
+    print(Shift(1.0) | fix_inputs(star, {"y": 2.0}))
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints them all."""
+    one_input()
+    two_inputs()
+    series()
+    compounds()

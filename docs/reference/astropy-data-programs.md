@@ -153,7 +153,7 @@ HISTORY img03.fits
 | `header['EXPTIME']` in an f-string | `exposure: float = hdul[0].header["EXPTIME"]` | A card's type comes from where its value goes ([decision 0044](../decisions/0044-fits-images-and-headers.md)) |
 | `clipped.mask.sum()` | `isnan(clipped).sum()` | There are no masked arrays: a clipped value is NaN ([sigma clipping](astrobaryon-stats.md)) |
 | `clipped.mean(axis=0).filled(np.nan)` | `sigma_clipped_stats(cube, ..., axis=0)` | It gives the mean, median and spread of the values kept, NaN where none is |
-| `print(repr(header))` | `print(header.tostring(sep="\n", endcard=False, padding=False))` | The same text: there is no `repr` |
+| `print(repr(header))` | `print(f"{header!r}")`, or `header.tostring(sep="\n", endcard=False, padding=False)` | The same text: there is no `repr` |
 
 ## Editing headers in a folder
 
@@ -403,7 +403,7 @@ rms 0.0540, reduced chi2 1.194
 | `start.stddev_2.tied = lambda ...` | `width.tied = True`, and `tied=same_width` in the call | The fitter takes the function ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
 | `fit["halpha"]` | A `Gaussian1D` of `fit.value("mean_1")` and the others | Models have no names; `fit.submodel(1)` gives the leaf as a union of every model |
 | `fitter.fit_info["param_cov"]` | `info.param_cov`, after `if info is not None:` | Before the first fit there is none |
-| `print(fit)` | `print(fit.param_names)` and `print(fit.parameters)` | `print` shows a Baryon model's fields, not AstroPy's table |
+| `print(fit)` | The same | The same text ([printing a model](astrobaryon-modeling.md#printing-a-model)) |
 
 ## A cutout saved to a file
 
