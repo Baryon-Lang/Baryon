@@ -2184,9 +2184,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
   `"*"`, and contour `levels` in a list
   ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
-
-### Fixed
-
+- `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a `prange`
+  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
+  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- Faster on Linux: loops that make arrays of 32 KiB to 2.5 MiB on each pass. A new array gets the
+  memory of a freed one, where the system often had to find and clear its pages again.
+  `b = a + 1.0`, `c = b * a` and `d = c - b` together take 0.4 of the time for 100 by 100 numbers, a
+  third for 300 by 300 and two thirds for 500 by 500, and a list that grows to 200,000 numbers takes
+  a third. Memory that no array uses goes back to the system when arrays take 64 MiB less than they
+  once did ([Layout](docs/reference/arrays.md#layout), roadmap 2.51).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
