@@ -333,8 +333,9 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
-runs eight iterations at a time in a release build (`baryon build --release`):
+A loop that takes `exp`, `sin`, `cos` or a power (`x ** y` or `math.pow`) of an `f64`, and calls
+nothing but mathematical functions, runs eight iterations at a time in a release build
+(`baryon build --release`):
 
 ```python
 import math
@@ -351,8 +352,8 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
 an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
-and both of one angle 3.2 and 7.8. On an x86-64 processor without AVX2 and fused multiply-add, those
-from before 2013, the loop takes as long as the calls.
+both of one angle 3.2 and 7.8, and a power 7.5 and 13 to 19. On an x86-64 processor without AVX2
+and fused multiply-add, those from before 2013, the loop takes as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but

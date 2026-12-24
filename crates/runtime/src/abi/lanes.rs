@@ -1,5 +1,6 @@
-//! The functions compiled code calls for `math.exp`, `math.sin` and `math.cos` in a loop it
-//! computes eight iterations of at once (the `rounded::lanes` module, roadmap 1.13.26).
+//! The functions compiled code calls for `math.exp`, `math.sin`, `math.cos` and powers in a loop
+//! it computes eight iterations of at once (the `rounded::lanes` module, roadmap 1.13.26, 1.13.28
+//! and 1.13.31).
 //!
 //! Which functions a loop called never shows in its results: these give the same bits as the
 //! functions of one number, for every argument and on every processor.
@@ -106,4 +107,56 @@ exported_lanes! {
     /// assert_eq!(results[5][1], runtime::baryon_rt_cos_f64(2.5));
     /// ```
     sin_and_cos -> [f64; 2], baryon_rt_sin_and_cos_f64x8
+}
+
+/// [`baryon_rt_pow_f64`](crate::baryon_rt_pow_f64) of eight pairs of numbers, as
+/// [`baryon_rt_exp_f64x8`]: the bases in the first four registers and the exponents in the last
+/// four (roadmap 1.13.28).
+///
+/// # Example
+///
+/// ```
+/// // Compiled code has the numbers in registers; here an array is read as one.
+/// let pair = |x: f64| unsafe { std::mem::transmute::<[f64; 2], _>([x, x + 0.5]) };
+/// let (x, y) = ([1.0, 2.0, 3.0, 4.0].map(pair), [0.0, 0.25, 1.0, 3.0].map(pair));
+/// let mut results = [0.0; 8];
+/// runtime::baryon_rt_pow_f64x8(
+///     &mut results, x[0], x[1], x[2], x[3], y[0], y[1], y[2], y[3], 255,
+/// );
+/// assert_eq!(results[3], runtime::baryon_rt_pow_f64(2.5, 0.75));
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[allow(
+    improper_ctypes_definitions,
+    reason = "both C calling conventions pass two floats in a vector register"
+)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "an array of registers would go through memory"
+)]
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_pow_f64x8(
+    results: &mut [f64; LANES],
+    first: Two,
+    second: Two,
+    third: Two,
+    fourth: Two,
+    first_exponents: Two,
+    second_exponents: Two,
+    third_exponents: Two,
+    fourth_exponents: Two,
+    needed: u32,
+) {
+    lanes::pow(
+        results,
+        first,
+        second,
+        third,
+        fourth,
+        first_exponents,
+        second_exponents,
+        third_exponents,
+        fourth_exponents,
+        needed,
+    );
 }

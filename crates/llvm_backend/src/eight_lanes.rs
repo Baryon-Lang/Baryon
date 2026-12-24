@@ -1,5 +1,5 @@
-//! `math.exp`, `math.sin` and `math.cos` of an `f64` in a loop, computed for eight iterations at
-//! once (roadmap 1.13.26).
+//! `math.exp`, `math.sin`, `math.cos` and powers of an `f64` in a loop, computed for eight
+//! iterations at once (roadmap 1.13.26, and 1.13.28 for powers).
 //!
 //! The runtime's functions of eight numbers, such as `baryon_rt_exp_f64x8`, give the same bits as
 //! those of one, so whether LLVM uses them never shows in a result. Two marks let it:
@@ -44,7 +44,7 @@ use std::collections::BTreeSet;
 /// The loops of a function's body that could compute eight iterations at a time.
 #[derive(Default)]
 pub(crate) struct Lanes {
-    /// Every loop of a body that takes an exponential, a sine or a cosine; none for another.
+    /// Every loop of a body that takes one of the functions of [`EIGHT`]; none for another.
     pub(crate) loops: Vec<Loop>,
     /// The headers of the loops that hold a call written so far with a function of eight.
     pub(crate) wanted: BTreeSet<BlockId>,
@@ -286,7 +286,12 @@ pub(crate) fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunctio
 }
 
 /// The functions that have a form for eight numbers.
-const EIGHT: [MathFunction; 3] = [MathFunction::Exp, MathFunction::Sin, MathFunction::Cos];
+const EIGHT: [MathFunction; 4] = [
+    MathFunction::Exp,
+    MathFunction::Sin,
+    MathFunction::Cos,
+    MathFunction::Power,
+];
 
 /// Whether `terminator` calls a function that has a form for eight numbers.
 pub(crate) fn has_eight(terminator: &TerminatorKind<'_>) -> bool {

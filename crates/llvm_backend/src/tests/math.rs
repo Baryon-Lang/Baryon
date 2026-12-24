@@ -75,6 +75,13 @@ typedef double pair __attribute__((vector_size(16)));
         } \\
     }
 EIGHT(exp) EIGHT(sin) EIGHT(cos)
+void baryon_rt_pow_f64x8(double *y, pair a, pair b, pair c, pair d, pair e, pair f, pair g,
+                         pair h, int needed) {
+    for (int i = 0; i < 2; i++) {
+        y[i] = pow(a[i], e[i]); y[2 + i] = pow(b[i], f[i]);
+        y[4 + i] = pow(c[i], g[i]); y[6 + i] = pow(d[i], h[i]);
+    }
+}
 struct both { double sine, cosine; };
 struct both baryon_rt_sin_and_cos_f64(double x) { return (struct both){sin(x), cos(x)}; }
 void baryon_rt_sin_and_cos_f64x8(struct both *y, pair a, pair b, pair c, pair d, int needed) {
