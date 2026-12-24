@@ -71,7 +71,7 @@ impl<'db> Builder<'db> {
         let (value, attribute) = self.view_parts(node)?;
         let base = self.borrow(value);
         if attribute == "T" {
-            return Some(base.project(Projection::Transpose));
+            return Some(base.project(Projection::Transpose(vec![1, 0])));
         }
         let lengths = self.reshape_lengths(node)?;
         self.check_reshape(&base, value, &lengths, node);
