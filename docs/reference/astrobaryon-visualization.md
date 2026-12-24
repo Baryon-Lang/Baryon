@@ -192,12 +192,13 @@ array of edges, or a rule that fits them to the data: `"blocks"`, `"knuth"`, `"s
 
 ## Cost
 
-A stretch or interval makes one new array the size of its input and visits each value once;
-the percentile intervals copy the finite values once and select both limits in that copy; zscale
-sorts its values, `O(n log n)`, and fits at most `max_iterations` lines through at most
-`n_samples` values. `HistEqStretch` sorts its data once and finds each value by bisection. For
-a 2048 by 2048 image the percentile limits take 0.06 s, as AstroPy's do, and `HistEqStretch`
-0.25 s, where AstroPy takes 0.08 s.
+A stretch or interval makes one new array the size of its input and visits each value once; the
+stretches and `ImageNormalize` take an image's rows on every core, so a million pixels through
+`AsinhStretch` take 31 ms on one core and 8 on four. The percentile intervals copy the finite
+values once and find each limit in two passes; zscale sorts at most `n_samples` values, taken at
+even steps, and fits at most `max_iterations` lines through them. `HistEqStretch` sorts its data
+once and finds each value by bisection: 0.25 s for a 2048 by 2048 image, where AstroPy takes
+0.08 s.
 
 ## For AstroPy users
 

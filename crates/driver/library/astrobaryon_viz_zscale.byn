@@ -14,7 +14,7 @@ same least squares by singular value decomposition, so the slope can differ in i
 
 from stats import median
 
-from astrobaryon_viz_steps import finite_values, flat, image_scaled, limits_scaled
+from astrobaryon_viz_steps import finite_count, finite_values, flat, image_scaled, limits_scaled
 
 
 class ZScaleInterval(Struct):
@@ -62,10 +62,15 @@ class ZScaleInterval(Struct):
         """The zscale limits of the finite `values`; their minimum and maximum when too many
         samples are rejected. Raises `ValueError` with NumPy's `IndexError` message when no
         value is finite."""
-        finite = finite_values(values)
-        if len(finite) == 0:
+        finite = finite_count(values)
+        if finite == 0:
             raise ValueError("index 0 is out of bounds for axis 0 with size 0")
-        samples = _samples(finite, self.n_samples)
+        # An image without gaps is sampled where it lies.
+        samples = (
+            _samples(values, self.n_samples)
+            if finite == len(values)
+            else _samples(finite_values(values), self.n_samples)
+        )
         npix = len(samples)
         vmin = samples[0]
         vmax = samples[npix - 1]
