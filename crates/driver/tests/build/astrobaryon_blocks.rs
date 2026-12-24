@@ -84,7 +84,7 @@ def main() -> Raises[None, ValueError]:
 /// NaN out without saying so.
 #[test]
 fn knuth_s_rule_keeps_a_nan() -> io::Result<()> {
-    let printed = "(nan, [nan nan nan]) ([0 0], [nan nan nan])\n";
+    let printed = "(nan, [nan nan nan]) ([0 4], [nan nan nan])\n";
     prints("astrobaryon-blocks-nan", ONE_NAN, printed)
 }
 
@@ -100,7 +100,8 @@ fn the_blocks_page_s_example_runs() -> io::Result<()> {
 }
 
 /// Degenerate histograms raise `NumPy`'s message or count nothing instead of panicking: a range
-/// too wide for finite bins, a single bin past the largest f64, and all-NaN or empty data.
+/// too wide for finite bins, a single bin past the largest f64, and empty data. All-NaN data has NaN
+/// edges, and the last bin holds every value, as in `AstroPy` 8.0.3 (issue #3051).
 #[test]
 fn degenerate_histograms_raise_instead_of_panicking() -> io::Result<()> {
     prints(
@@ -111,7 +112,7 @@ fn degenerate_histograms_raise_instead_of_panicking() -> io::Result<()> {
          Too many bins for data range. Cannot create 1 finite-sized bins.\n\
          nan\n\
          (nan, [nan nan nan])\n\
-         ([0 0], [nan nan nan])\n\
+         ([0 4], [nan nan nan])\n\
          ([], [])\n",
     )
 }

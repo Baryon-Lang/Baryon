@@ -226,3 +226,44 @@ nan 145.26280906869124
 ";
     prints("astrobaryon-stats-many", MANY_VALUES, expected)
 }
+
+/// A `mask_value` that is an infinity masks that infinity alone, and a histogram counts the
+/// values beside NaN edges, given or found by a rule, as NumPy does (issues #3050 and #3051,
+/// roadmap 4.2.9.10). `astropy` 8.0.3 with NumPy 2.5.5 prints the same numbers.
+#[test]
+fn infinite_mask_values_and_nan_edges_are_read_as_astropy_reads_them() {
+    let program = "\
+from math import inf, nan
+
+from astrobaryon.stats import histogram, sigma_clipped_stats
+
+
+def main() -> Raises[None, ValueError]:
+    line = Array([1.0, 2.0, inf, 4.0, 5.0, 9.0])
+    print(sigma_clipped_stats(line, mask_value=inf))
+    print(sigma_clipped_stats(line, mask_value=-inf))
+    gaps = Array([nan, 1.0, 5.0, 2.0, 3.0, nan, 4.0])
+    for edges in [Array([0.0, 2.0, nan]), Array([0.0, nan, nan]), Array([nan, nan]),
+                  Array([0.0, 2.5, 5.0])]:
+        print(histogram(gaps, bins=edges)[0])
+    print(histogram(gaps, \"scott\")[0])
+    print(histogram(gaps, \"freedman\")[0])
+    print(histogram(Array([1.0, 2.0, 4.0]), bins=Array([0.0, 2.0, nan]))[0])
+";
+    prints_and_warns(
+        "astrobaryon-stats-infinite-mask-value",
+        program,
+        "(4.2, 4.0, 2.7856776554368237)\n\
+         (4.2, 4.0, 2.7856776554368237)\n\
+         [1 6]\n\
+         [5 2]\n\
+         [2]\n\
+         [2 3]\n\
+         [2]\n\
+         [2]\n\
+         [1 2]\n",
+        "AstropyUserWarning: Input data contains invalid values (NaNs or infs), which \
+         were automatically clipped.\n",
+    )
+    .unwrap();
+}
