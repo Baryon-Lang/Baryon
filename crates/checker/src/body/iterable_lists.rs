@@ -41,7 +41,9 @@ impl<'db> Body<'db> {
                 .then(|| self.walked_call(*argument))
                 .flatten();
             let ty = walked.unwrap_or_else(|| self.expression(*argument, None));
-            let taken = (values == Some(argument))
+            // `dict(groups)` copies the `dict` inside a `defaultdict`, whose loop gives only keys.
+            let table = name == "dict" && self.dict_within(ty).is_some();
+            let taken = (values == Some(argument) && !table)
                 .then(|| self.taken_from(node, *argument, ty))
                 .flatten();
             types.push(taken.unwrap_or(ty));
@@ -83,9 +85,9 @@ impl<'db> Body<'db> {
     /// The type of `dict(source)`, whose argument has type `ty`: a new `dict` of the pairs a
     /// loop over it gives, or a copy of a `dict`. `None` for anything else, which gives no pairs.
     pub(super) fn dict_made(&mut self, source: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
-        if matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
-            self.refuse_no_copy(source, ty);
-            return Some(ty);
+        if let Some(dict) = self.dict_within(ty) {
+            self.refuse_no_copy(source, dict);
+            return Some(dict);
         }
         let TypeKind::List(pair) = ty.kind(self.db) else {
             return None;

@@ -83,8 +83,8 @@ impl<'db> Builder<'db> {
     /// Cost: one pass over the pairs, copying each, with the inserts that grow the table.
     pub(crate) fn dict_call(&mut self, place: &Place, source: NodeId, node: NodeId) {
         let ty = self.ty(node);
-        if matches!(self.ty(source).kind(self.db), TypeKind::Dict { .. }) {
-            let dict = Argument::Borrow(self.borrow(source));
+        if self.dict_within(self.ty(source)).is_some() {
+            let dict = Argument::Borrow(self.dict_place(source));
             return self.builtin_call(Builtin::Copy, vec![dict], place.clone(), node);
         }
         let made = Place::from(self.temporary(ty, node));

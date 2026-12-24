@@ -21,8 +21,7 @@ impl<'db> Builder<'db> {
         if let Some(one) = self.unit_constant(node) {
             return self.assign(place, Rvalue::Use(one), node);
         }
-        let ty = self.ty(node);
-        let kind = self.tree.kind(node);
+        let (ty, kind) = (self.ty(node), self.tree.kind(node));
         if kind == SyntaxKind::Conditional {
             return self.conditional(&place, to, node);
         }
@@ -121,6 +120,9 @@ impl<'db> Builder<'db> {
         }
         if let Some(one) = self.unit_constant(node) {
             return one;
+        }
+        if let Some(empty) = self.empty_value(node) {
+            return empty;
         }
         if let Some(constant) = self.named_constant(node) {
             return Operand::Constant(constant);

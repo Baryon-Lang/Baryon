@@ -408,6 +408,65 @@ the struct, `Counter(counts={'the': 3, ...})`, in the order first seen; `element
 `values()` and `items()` are lists; and `Counter(d)` of a `dict`, keyword counts, `a & b` and
 `a | b` are not built. `c.counts` is the `dict` itself, for what only a `dict` does.
 
+### Grouping with `defaultdict`
+
+`collections.defaultdict` is a `dict` that makes the value of a key it does not have when the key is
+asked for (roadmap 1.7.112), so grouping needs no `if`:
+
+```python
+from collections import defaultdict
+
+
+def main():
+    stars = [("Vega", "A"), ("Sirius", "A"), ("Sun", "G")]
+    groups: defaultdict[str, list[str]] = defaultdict(list)
+    for name, kind in stars:
+        groups[kind].append(name.copy())
+    for kind, names in groups.items():
+        print(kind, names)                         # A ['Vega', 'Sirius'], then G ['Sun']
+    lengths: defaultdict[str, int] = defaultdict(int)
+    for name, kind in stars:
+        lengths[kind] += len(name)
+    print(dict(lengths), max(lengths.values()))    # {'A': 10, 'G': 3} 10
+```
+
+- **Its type is written on the variable**, since `defaultdict(list)` alone does not say what the
+  keys are or what the lists hold.
+- **What makes a value** is `list`, `dict`, `int`, `float`, `str` or `bool`, for an empty one of the
+  values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is called
+  once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python calls
+  it for each key, which differs only for a function that gives something new each time.
+- **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
+  parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
+  `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing.
+- It has the `dict`'s `in`, `len`, `del`, `get`, `keys()`, `values()`, `items()`, `clear()` and
+  loops, and `dict(groups)` is a plain `dict` with copies of its entries.
+- **Cost:** two lookups for a key that is there, where a `dict` takes one.
+
+### A queue with `deque`
+
+`collections.deque` is a list that grows and shrinks at both ends at the same small cost, where
+`xs.pop(0)` moves every item. Use it for a queue, or with `maxlen` for the last values of a stream:
+
+```python
+from collections import deque
+
+
+def main():
+    waiting = deque([3, 4, 5])
+    waiting.append(6)
+    print(waiting.popleft(), waiting.pop(), len(waiting))   # 3 6 2
+    recent: deque[float] = deque(maxlen=3)
+    for flux in [1.0, 2.0, 6.0, 4.0]:
+        recent.append(flux)
+    print(list(recent), sum(recent) / len(recent))          # [2.0, 6.0, 4.0] 4.0
+```
+
+`append`, `appendleft`, `pop`, `popleft`, `extend`, `extendleft`, `rotate`, `reverse`, `clear`,
+`len(d)`, `d[i]`, `d[i] = x`, loops and `maxlen` work as in Python. `d[i]` gives a copy. An index
+past either end, and `pop` of an empty one, panic as a list's do. Not built: `insert`, `remove`,
+`index`, `count`, `x in d` and `==`; put the items in a list, `list(d)`, for those.
+
 ## Optional values
 
 `T | None` holds either a `T` or `None`. Before using the `T`, the program must check, and the
