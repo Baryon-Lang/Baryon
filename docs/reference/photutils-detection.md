@@ -264,7 +264,7 @@ the fewest pixels above the sky a star may have.
 | `fwhm` | `2 * sqrt(ln 2 * (mu20 + mu02))`, from the second central moments, pixels |
 | `sharpness` | `fwhm` over the kernel's |
 | `roundness` | `sqrt((mu20 - mu02)**2 + 4 * mu11**2) / (mu20 + mu02)`: 0 for a round star |
-| `orientation` | The major axis's angle from the x axis, degrees |
+| `orientation` | The major axis's angle from the x axis, a plain number of degrees: write `theta=stars.orientation[0] * u.deg` for an aperture, which reads a plain number as radians |
 | `n_pixels` | The pixels above the sky inside the cut |
 | `peak` | The largest pixel above the sky |
 | `flux` | The sum of the pixels above the sky |
@@ -319,7 +319,7 @@ This prints:
 | `x_centroid`, `y_centroid` | The centre, from the first moments |
 | `fwhm` | `2 * sqrt(ln 2 * (mu20 + mu02))`, pixels |
 | `roundness` | `sqrt((mu20 - mu02)**2 + 4 * mu11**2) / (mu20 + mu02)`: 0 for a round star |
-| `orientation` | The major axis's angle from the x axis, degrees |
+| `orientation` | The major axis's angle from the x axis, a plain number of degrees: write `theta=stars.orientation[0] * u.deg` for an aperture, which reads a plain number as radians |
 | `max_value` | The largest pixel of the cutout |
 | `flux` | The cutout's sum |
 | `mag` | `-2.5 * log10(flux)` |
@@ -353,7 +353,7 @@ every core.
 | `min_separation` past the image, `inf` too | The brightest pixel, of any separation that holds the image | Photutils raises `MemoryError`, `ValueError` or `OverflowError` |
 | A kernel past any array: `fwhm=1e20`, `sigma_radius=inf`, `fwhm=inf` | `ValueError`, `Maximum allowed dimension exceeded` | Photutils raises it, or `OverflowError`; for `fwhm=inf` it makes a kernel of NaN |
 | `sharplo=`, `sharphi=`, `roundlo=`, `roundhi=`, `minsep_fwhm=` | Not taken | Deprecated in Photutils 3; use `sharpness_range`, `roundness_range` and `min_separation` |
-| The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees |
+| The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees, so an aperture needs `theta=stars.orientation[0] * u.deg` |
 | Stars of equal flux cut by `n_brightest` | Brightest first, equal fluxes in reverse order | As for `n_peaks` |
 | A smoothed value that equals the threshold but for rounding, as in an image of one constant value and a threshold of 0 | A star or none | The smoothed image is 0 to about 17 digits, and the last bit decides in both |
 | `StarFinder(threshold, kernel, min_separation=5.0)` | The same | None: the same stars, to the bit; the later arguments by keyword only, as for the other two |
