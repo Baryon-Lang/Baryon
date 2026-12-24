@@ -1127,6 +1127,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   from 1.7; a column with no gap adds up four times as fast or more, and one of 16 rows with a
   gap more than twice as fast ([Missing values](docs/reference/missing-values.md#reductions-skip-none),
   roadmap 3.13.41).
+- `mask.any(axis=0)` and `mask.all(axis=1)`, along one axis or a tuple of them, with `keepdims=`,
+  for arrays of any rank, as in NumPy
+  ([reference](docs/reference/array-methods.md#reductions-along-an-axis), roadmap 1.14.37).
 
 ### Changed
 
