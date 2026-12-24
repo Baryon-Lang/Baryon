@@ -184,7 +184,7 @@ pub const BUILTINS: [&str; 74] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 86] = [
+pub const STANDARD_MODULES: [&str; 87] = [
     "math",
     "random",
     "sys",
@@ -265,6 +265,7 @@ pub const STANDARD_MODULES: [&str; 86] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "ccdproc",
     "regions",
     "argparse",
     "enum",

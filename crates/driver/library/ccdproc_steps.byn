@@ -1,0 +1,388 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): the steps that turn a raw frame into a measured
+one. A program cannot import this file.
+
+Ported from `ccdproc` 2.5.1's `core.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan, sqrt
+
+from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.models import Chebyshev1D, Legendre1D, Polynomial1D
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from astrobaryon.units import adu, electron, s
+from ccdproc_section import fits_slices
+import fits
+from linalg import LinAlgError
+from stats_select import median_of
+
+# The curve that `subtract_overscan` fits along the overscan.
+OverscanModel = Polynomial1D | Chebyshev1D | Legendre1D
+
+
+def subtract_overscan(
+    ccd: CCDData, overscan: CCDData | None = None, overscan_axis: int = 1,
+    fits_section: str | None = None, median: bool = False, model: OverscanModel | None = None,
+    *, add_keyword: bool = True,
+) -> Raises[CCDData, ValueError]:
+    """The frame `ccd` without the level of its overscan, the columns or rows a camera reads after
+    the light-sensitive ones. The overscan is given as a part of the frame, `overscan=ccd[:, 2055:]`,
+    or as the FITS header writes it, `fits_section="[2056:2080, :]"`.
+
+    With `overscan_axis` 1, the mean of each row's overscan is subtracted from that row, or its
+    median when `median` is true; with 0, each column's from that column. With a `model`, such as
+    `Polynomial1D(1)`, a smooth curve is fitted to those levels and subtracted in their place, which
+    adds less noise.
+
+    The result has its own `meta`: that of `ccd`, and a card that says what was done, unless
+    `add_keyword` is false. The uncertainty is unchanged, as in ccdproc.
+
+    # Errors
+
+    `ValueError` when both or neither of `overscan` and `fits_section` are given, the overscan is
+    empty or its levels do not match the frame, the axis is neither 0 nor 1, or the section or the
+    curve cannot be made.
+    """
+    if overscan_axis != 0 and overscan_axis != 1:
+        raise ValueError("overscan_axis must be 0 or 1")
+    words = "ccd=<CCDData>"
+    if overscan is not None:
+        if fits_section is not None:
+            raise ValueError("specify either overscan or fits_section, but not both.")
+        words = words + ", overscan=<CCDData>"
+        levels = _levels(overscan.data, overscan_axis, median)
+    elif fits_section is not None:
+        rows, columns = fits_slices(fits_section)
+        levels = _levels(ccd.data[rows, columns], overscan_axis, median)
+    else:
+        raise ValueError("specify either overscan or fits_section, but not both.")
+    if len(levels) != (ccd.data.shape[0] if overscan_axis == 1 else ccd.data.shape[1]):
+        raise ValueError(
+            f"the overscan has {len(levels)} levels, and the frame is {ccd.data.shape[0]} by "
+            f"{ccd.data.shape[1]} pixels"
+        )
+    if overscan_axis != 1:
+        words = words + f", overscan_axis={overscan_axis}"
+    if fits_section is not None:
+        words = words + f", fits_section={fits_section}"
+    if median:
+        words = words + ", median=True"
+    if model is not None:
+        levels = _fitted(model, levels)
+        words = words + ", model=<Model>"
+    out = ccd[:, :]
+    height, width = out.data.shape
+    for row in prange(height):
+        for column in range(width):
+            out.data[row, column] -= levels[row if overscan_axis == 1 else column]
+    _log(out.meta, add_keyword, "subtract_overscan", "suboscan", words)
+    return out
+
+
+def _levels(part: Array[f64, 2], axis: int, median: bool) -> Raises[Array[f64, 1], ValueError]:
+    """The mean, or the median, of `part` along `axis`."""
+    if part.shape[0] == 0 or part.shape[1] == 0:
+        raise ValueError("the overscan is empty")
+    if not median:
+        return part.mean(axis=0) if axis == 0 else part.mean(axis=1)
+    levels = Array.zeros(part.shape[1] if axis == 0 else part.shape[0])
+    for i in range(len(levels)):
+        line = part[:, i].copy() if axis == 0 else part[i, :].copy()
+        if isnan(line.sum()):
+            levels[i] = nan
+        else:
+            levels[i] = median_of(line, len(line))
+    return levels
+
+
+def _fitted(model: OverscanModel, levels: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """`model` fitted to `levels` against their numbers, at each."""
+    places = Array.arange(len(levels)).astype(f64)
+    fitter = LinearLSQFitter()
+    try:
+        match model:
+            case Polynomial1D() as polynomial:
+                return fitter(polynomial, places, levels)(places)
+            case Chebyshev1D() as chebyshev:
+                return fitter(chebyshev, places, levels)(places)
+            case Legendre1D() as legendre:
+                return fitter(legendre, places, levels)(places)
+    except LinAlgError:
+        raise ValueError("the curve cannot be fitted to the overscan")
+
+
+def trim_image(
+    ccd: CCDData, fits_section: str | None = None, *, add_keyword: bool = True
+) -> Raises[CCDData, ValueError]:
+    """A copy of the part of `ccd` that `fits_section` names, such as `"[1:2048, :]"`, or of all of
+    it: `trim_image(ccd[:, :2048])` is the same. The mask, the uncertainty and the world coordinate
+    system are cut to match. Raises `ValueError` for a section that is none."""
+    words = "ccd=<CCDData>"
+    if fits_section is None:
+        out = ccd[:, :]
+    else:
+        out = ccd[fits_slices(fits_section)]
+        words = words + f", fits_section={fits_section}"
+    _log(out.meta, add_keyword, "trim_image", "trimim", words)
+    return out
+
+
+def subtract_bias(
+    ccd: CCDData, master: CCDData, *, add_keyword: bool = True
+) -> Raises[CCDData, ValueError]:
+    """The frame `ccd` without the bias `master`, with both uncertainties and both masks. Raises
+    `ValueError` when the two differ in shape or unit."""
+    out = _without(ccd, master)
+    _log(out.meta, add_keyword, "subtract_bias", "subbias", "ccd=<CCDData>, master=<CCDData>")
+    return out
+
+
+def _without(ccd: CCDData, master: CCDData) -> Raises[CCDData, ValueError]:
+    """`ccd` minus `master`, with the cards of `ccd`."""
+    if ccd.data.shape[0] != master.data.shape[0] or ccd.data.shape[1] != master.data.shape[1]:
+        raise ValueError(
+            f"operands could not be subtracted with shapes {ccd.data.shape} {master.data.shape}"
+        )
+    if ccd.unit != master.unit:
+        raise ValueError(
+            f"Unit '{ccd.unit}' of the uncalibrated image does not match unit '{master.unit}' of "
+            "the calibration image"
+        )
+    return ccd.subtract(master, handle_meta="first_found")
+
+
+def subtract_dark(
+    ccd: CCDData, master: CCDData, dark_exposure: Quantity[s] | None = None,
+    data_exposure: Quantity[s] | None = None, exposure_time: str | None = None,
+    scale: bool = False, *, add_keyword: bool = True,
+) -> Raises[CCDData, ValueError]:
+    """The frame `ccd` without the dark frame `master`, which must be free of bias when `scale` is
+    true: it is then multiplied by the ratio of the two exposure times first.
+
+    The exposure times are given as `data_exposure` and `dark_exposure`, or read from the card
+    `exposure_time` of both frames, in one unit. ccdproc's `exposure_unit` is not needed, since only
+    their ratio counts.
+
+    # Errors
+
+    `ValueError` when the frames differ in shape or unit, when both ways to give the times or
+    neither are used, when a card is missing or not a number, and when `scale` is true and the ratio
+    is not finite.
+    """
+    words = "ccd=<CCDData>, master=<CCDData>"
+    ratio = 1.0
+    if exposure_time is not None:
+        if data_exposure is not None or dark_exposure is not None:
+            raise ValueError(
+                "specify either exposure_time or (dark_exposure and data_exposure), not both."
+            )
+        ratio = _card(ccd.meta, exposure_time) / _card(master.meta, exposure_time)
+        words = words + f", exposure_time={exposure_time}"
+    elif data_exposure is not None and dark_exposure is not None:
+        ratio = data_exposure.value / dark_exposure.value
+        words = words + f", dark_exposure={dark_exposure}, data_exposure={data_exposure}"
+    else:
+        raise ValueError(
+            "must specify either exposure_time or both dark_exposure and data_exposure."
+        )
+    if scale:
+        if isnan(ratio - ratio):
+            raise ValueError("the exposure time of the dark frame must be > 0 to scale it")
+        words = words + ", scale=True"
+        out = _without(ccd, master.multiply(ratio))
+    else:
+        out = _without(ccd, master)
+    _log(out.meta, add_keyword, "subtract_dark", "subdark", words)
+    return out
+
+
+def _card(meta: fits.Header, key: str) -> Raises[f64, ValueError]:
+    """The number of the card `key` of `meta`."""
+    try:
+        number: f64 = meta[key]
+        return number
+    except KeyError:
+        raise ValueError(f"the frame's meta has no number in a card {key}")
+
+
+def gain_correct(
+    ccd: CCDData, gain: Quantity[electron / adu], *, add_keyword: bool = True
+) -> Raises[CCDData, ValueError]:
+    """The frame `ccd` and its uncertainty times `gain`, the electrons that one count stands for: a
+    frame in `adu` becomes one in `electron`."""
+    out = _times(ccd, gain.value, "electron / adu")
+    _log(out.meta, add_keyword, "gain_correct", "gaincor", f"ccd=<CCDData>, gain={gain}")
+    return out
+
+
+def gain_correct(
+    ccd: CCDData, gain: f64, gain_unit: str, *, add_keyword: bool = True
+) -> Raises[CCDData, ValueError]:
+    """The same for a gain in another unit, which `gain_unit` names, such as `"photon / adu"`.
+    Raises `ValueError` for a text that names no unit."""
+    out = _times(ccd, gain, gain_unit)
+    words = f"ccd=<CCDData>, gain={gain}, gain_unit={gain_unit}"
+    _log(out.meta, add_keyword, "gain_correct", "gaincor", words)
+    return out
+
+
+def _times(ccd: CCDData, number: f64, unit: str) -> Raises[CCDData, ValueError]:
+    """`ccd` times `number` in the unit `unit`, with the cards of `ccd`."""
+    factor = CCDData(Array.fill((1, 1), number), unit=unit)
+    return ccd.multiply(factor, handle_meta="first_found")
+
+
+def flat_correct(
+    ccd: CCDData, flat: CCDData, min_value: f64 | None = None, norm_value: f64 | None = None,
+    *, add_keyword: bool = True,
+) -> Raises[CCDData, ValueError]:
+    """The frame `ccd` divided by `flat`, a frame of an evenly lit field, once the flat is divided
+    by its mean, or by `norm_value`. Values of the flat below `min_value` are raised to it first.
+    Pixels that the flat masks are divided by 1 and masked. Both uncertainties are carried.
+
+    **The mean takes the flat's masked pixels too, and is NaN when one of its pixels is**, as in
+    ccdproc: give `norm_value` for such a flat.
+
+    # Errors
+
+    `ValueError` when the frames differ in shape, and for a `norm_value` that is not above 0.
+    """
+    words = "ccd=<CCDData>, flat=<CCDData>"
+    even = flat[:, :]
+    if min_value is not None:
+        for row in range(even.data.shape[0]):
+            for column in range(even.data.shape[1]):
+                if even.data[row, column] < min_value:
+                    even.data[row, column] = min_value
+        words = words + f", min_value={min_value}"
+    level = 0.0
+    if norm_value is None:
+        level = even.data.mean()
+    elif norm_value > 0.0:
+        level = norm_value
+        words = words + f", norm_value={norm_value}"
+    else:
+        raise ValueError("norm_value must be greater than zero.")
+    even.unit = ""
+    normed = even.divide(level)
+    _set_masked(normed.data, normed.mask)
+    out = ccd.divide(normed, handle_meta="first_found")
+    _log(out.meta, add_keyword, "flat_correct", "flatcor", words)
+    return out
+
+
+def _set_masked(data: InOut[Array[f64, 2]], mask: Array[bool, 2] | None) -> None:
+    """Sets the pixels of `data` that `mask` marks to 1."""
+    if mask is not None:
+        for row in range(data.shape[0]):
+            for column in range(data.shape[1]):
+                if mask[row, column]:
+                    data[row, column] = 1.0
+
+
+def create_deviation(
+    ccd_data: CCDData, gain: Quantity[electron / adu] | None = None,
+    readnoise: Quantity[electron] | None = None, disregard_nan: bool = False,
+    *, add_keyword: bool = True,
+) -> Raises[CCDData, ValueError]:
+    """The frame `ccd_data` with an uncertainty for each pixel from the noise of its light and of
+    the camera: the root of the pixel's electrons plus `readnoise` squared. The pixels themselves
+    are not changed.
+
+    A frame in `adu` needs its `gain`; one in `electron` takes none. The uncertainty is in the
+    frame's own unit. **A pixel below 0 has no such noise**: its uncertainty is NaN, or that of 0
+    when `disregard_nan` is true.
+
+    # Errors
+
+    `ValueError` without a `readnoise`, and when the frame's unit times the gain's is not electrons.
+    """
+    if readnoise is None:
+        raise ValueError("must provide a readnoise.")
+    if ccd_data.unit != ("electron" if gain is None else "adu"):
+        raise ValueError("units of data, gain and readnoise do not match.")
+    words = "ccd_data=<CCDData>"
+    electrons = 1.0
+    if gain is not None:
+        electrons = gain.value
+        words = words + f", gain={gain}"
+    words = words + f", readnoise={readnoise}"
+    if disregard_nan:
+        words = words + ", disregard_nan=True"
+    noise = readnoise.value * readnoise.value
+    out = ccd_data[:, :]
+    rows, columns = out.data.shape
+    error: Array[f64, 2] = Array.zeros((rows, columns))
+    for row in prange(rows):
+        for column in range(columns):
+            light = electrons * ccd_data.data[row, column]
+            if light < 0.0:
+                light = 0.0 if disregard_nan else nan
+            error[row, column] = sqrt(light + noise) / electrons
+    out.uncertainty = StdDevUncertainty(error, out.unit)
+    _log(out.meta, add_keyword, "create_deviation", "creatvar", words)
+    return out
+
+
+def ccd_process(
+    ccd: CCDData, oscan: str | None = None, trim: str | None = None, error: bool = False,
+    master_bias: CCDData | None = None, dark_frame: CCDData | None = None,
+    master_flat: CCDData | None = None, bad_pixel_mask: Array[bool, 2] | None = None,
+    gain: Quantity[electron / adu] | None = None, readnoise: Quantity[electron] | None = None,
+    oscan_median: bool = True, oscan_model: OverscanModel | None = None,
+    min_value: f64 | None = None, dark_exposure: Quantity[s] | None = None,
+    data_exposure: Quantity[s] | None = None, exposure_key: str | None = None,
+    dark_scale: bool = False, gain_corrected: bool = True,
+) -> Raises[CCDData, ValueError]:
+    """All the steps in one call, each made only when what it needs is given, in this order:
+    `subtract_overscan` of the section `oscan`, `trim_image` to the section `trim`,
+    `create_deviation` when `error` is true, the mask `bad_pixel_mask` in place of the frame's own,
+    `gain_correct`, `subtract_bias`, `subtract_dark` and `flat_correct`.
+
+    `master_bias`, `dark_frame` and `master_flat` are in electrons, as the frame is by then. When
+    they are in counts, set `gain_corrected` to false, and the gain is applied last.
+
+    # Errors
+
+    Those of the steps, and `ValueError` when `error` is true without `gain` and `readnoise`.
+    """
+    out = ccd[:, :]
+    if oscan is not None:
+        out = subtract_overscan(out, fits_section=oscan, median=oscan_median, model=oscan_model)
+    if trim is not None:
+        out = trim_image(out, fits_section=trim)
+    if error:
+        if gain is None or readnoise is None:
+            raise ValueError("gain and readnoise must be specified to create error frame.")
+        out = create_deviation(out, gain=gain, readnoise=readnoise)
+    if bad_pixel_mask is not None:
+        if (
+            bad_pixel_mask.shape[0] != out.data.shape[0]
+            or bad_pixel_mask.shape[1] != out.data.shape[1]
+        ):
+            raise ValueError("bad_pixel_mask must have the shape of the trimmed frame")
+        out.mask = bad_pixel_mask.copy()
+    if gain is not None and gain_corrected:
+        out = gain_correct(out, gain)
+    if master_bias is not None:
+        out = subtract_bias(out, master_bias)
+    if dark_frame is not None:
+        out = subtract_dark(
+            out, dark_frame, dark_exposure=dark_exposure, data_exposure=data_exposure,
+            exposure_time=exposure_key, scale=dark_scale,
+        )
+    if master_flat is not None:
+        out = flat_correct(out, master_flat, min_value=min_value)
+    if gain is not None and not gain_corrected:
+        out = gain_correct(out, gain)
+    _log(out.meta, True, "ccd_process", "ccdproc", "ccd=<CCDData>")
+    return out
+
+
+def _log(meta: InOut[fits.Header], wanted: bool, name: str, short: str, words: str) -> None:
+    """Records in `meta` that the step `name` was made with the arguments `words`, as ccdproc does:
+    a card of the step's whole name that gives a short one, and a card of that name with the
+    arguments. A FITS card cannot hold both a long keyword and a long value."""
+    if wanted:
+        meta["HIERARCH " + name.upper()] = (short, "Shortened name for ccdproc command")
+        meta[short] = words

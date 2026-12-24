@@ -1,0 +1,356 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): `combine`, which combines frames held in memory or
+in files, some rows of every frame at a time. A program cannot import this file.
+
+Ported from `ccdproc` 2.5.1's `combiner.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`. It
+reads each file again for each part, whole. Here only the rows that are needed are read, by
+`images_stack_files`, and every core reads files and combines rows.
+"""
+
+from math import inf
+
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from ccdproc_combiner import checked_frame, filled_frame, recipe_of, set_extrema, set_sigma
+from ccdproc_pixels import Method, Recipe, Rejection, combine_strips, nothing_rejected
+from fits_tiles_header import damaged, hdu_at, image_hdu, text, value, whole
+from images_stack_files import FrameFile, frame_file, read_rows
+
+# The most bytes of the frames held at once, whatever `mem_limit` allows: more is no faster.
+_MOST: Final = 268435456
+
+
+def combine(
+    img_list: list[str], output_file: str | None = None, method: str = "average", *,
+    weights: Array[f64, 1] | None = None, scale: Array[f64, 1] | None = None,
+    mem_limit: f64 = 16e9, clip_extrema: bool = False, nlow: int = 1, nhigh: int = 1,
+    minmax_clip: bool = False, minmax_clip_min: f64 | None = None,
+    minmax_clip_max: f64 | None = None, sigma_clip: bool = False,
+    sigma_clip_low_thresh: f64 = 3.0, sigma_clip_high_thresh: f64 = 3.0,
+    sigma_clip_func: str = "mean", sigma_clip_dev_func: str = "std",
+    overwrite_output: bool = False, unit: str | None = None,
+) -> Raises[CCDData, OSError | ValueError]:
+    """Combines the FITS files `img_list` to one frame, as ccdproc's `combine`: at each pixel the
+    `"average"`, the `"median"` or the `"sum"` of the files' values, without those that a clip
+    throws out. The frames need not fit in memory: some rows of every file are read and combined,
+    then the next, so that they take at most `mem_limit` bytes, and never more than 256 MiB.
+
+    ```
+    from ccdproc import combine
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        biases = [f"bias-{i}.fits" for i in range(1, 11)]
+        master = combine(
+            biases, "master-bias.fits", method="average", sigma_clip=True,
+            sigma_clip_low_thresh=5, sigma_clip_high_thresh=5, sigma_clip_func="median",
+            sigma_clip_dev_func="mad_std",
+        )
+        print(master.data.mean())
+    ```
+
+    The clips are made in this order, each only when its switch is true: `clip_extrema` throws out
+    the `nlow` lowest and the `nhigh` highest values at each pixel; `minmax_clip` those below
+    `minmax_clip_min` or above `minmax_clip_max`; `sigma_clip` those far from the centre of the
+    rest, as `Combiner.sigma_clipping` tells them. Then each file's values are multiplied by its
+    entry of `scale`. **The clips see the values before `scale`**, as in ccdproc: to throw out what
+    is far off among flats of different brightness, use `images.stacking`'s `stack`, which scales
+    first.
+
+    The result has the cards and the world coordinate system of the first file, the uncertainty
+    that `average_combine`, `median_combine` or `sum_combine` of a `Combiner` gives, and a mask that
+    is true where no value is left. Uncertainties in the files are not used. `unit` is for files
+    without a `BUNIT` card. The result is also written to `output_file`, when it is given, over one
+    that is there only with `overwrite_output`.
+
+    # Errors
+
+    `OSError` when a file cannot be read or written; `ValueError` when there are no files, they
+    differ in shape or unit or have none, `method` is another word, `mem_limit` is not above 0, or
+    as `Combiner`'s methods raise it.
+    """
+    rejection = _rejection(
+        clip_extrema, nlow, nhigh, minmax_clip, minmax_clip_min, minmax_clip_max, sigma_clip,
+        sigma_clip_low_thresh, sigma_clip_high_thresh, sigma_clip_func, sigma_clip_dev_func,
+    )
+    recipe = recipe_of(len(img_list), _method(method), weights, scale)
+    out = _combined_files(img_list, rejection, recipe, mem_limit, unit)
+    if output_file is not None:
+        out.write(output_file, overwrite=overwrite_output)
+    return out
+
+
+def combine(
+    img_list: list[str], output_file: str | None = None, method: str = "average", *,
+    scale: Callable[[Array[f64, 2]], f64], weights: Array[f64, 1] | None = None,
+    mem_limit: f64 = 16e9, clip_extrema: bool = False, nlow: int = 1, nhigh: int = 1,
+    minmax_clip: bool = False, minmax_clip_min: f64 | None = None,
+    minmax_clip_max: f64 | None = None, sigma_clip: bool = False,
+    sigma_clip_low_thresh: f64 = 3.0, sigma_clip_high_thresh: f64 = 3.0,
+    sigma_clip_func: str = "mean", sigma_clip_dev_func: str = "std",
+    overwrite_output: bool = False, unit: str | None = None,
+) -> Raises[CCDData, OSError | ValueError]:
+    """The same with a function `scale`, which gives what a file's values are multiplied by from its
+    pixels, such as one over their median. Each file is read whole for it, one at a time."""
+    scales = Array.zeros(len(img_list))
+    for k in range(len(img_list)):
+        scales[k] = scale(_whole(img_list[k]))
+    return combine(
+        img_list, output_file, method, weights=weights, scale=scales, mem_limit=mem_limit,
+        clip_extrema=clip_extrema, nlow=nlow, nhigh=nhigh, minmax_clip=minmax_clip,
+        minmax_clip_min=minmax_clip_min, minmax_clip_max=minmax_clip_max, sigma_clip=sigma_clip,
+        sigma_clip_low_thresh=sigma_clip_low_thresh,
+        sigma_clip_high_thresh=sigma_clip_high_thresh, sigma_clip_func=sigma_clip_func,
+        sigma_clip_dev_func=sigma_clip_dev_func, overwrite_output=overwrite_output, unit=unit,
+    )
+
+
+def combine(
+    img_list: list[CCDData], output_file: str | None = None, method: str = "average", *,
+    weights: Array[f64, 1] | None = None, scale: Array[f64, 1] | None = None,
+    mem_limit: f64 = 16e9, clip_extrema: bool = False, nlow: int = 1, nhigh: int = 1,
+    minmax_clip: bool = False, minmax_clip_min: f64 | None = None,
+    minmax_clip_max: f64 | None = None, sigma_clip: bool = False,
+    sigma_clip_low_thresh: f64 = 3.0, sigma_clip_high_thresh: f64 = 3.0,
+    sigma_clip_func: str = "mean", sigma_clip_dev_func: str = "std",
+    overwrite_output: bool = False,
+) -> Raises[CCDData, OSError | ValueError]:
+    """The same for frames held in memory."""
+    rejection = _rejection(
+        clip_extrema, nlow, nhigh, minmax_clip, minmax_clip_min, minmax_clip_max, sigma_clip,
+        sigma_clip_low_thresh, sigma_clip_high_thresh, sigma_clip_func, sigma_clip_dev_func,
+    )
+    recipe = recipe_of(len(img_list), _method(method), weights, scale)
+    out = _combined_frames(img_list, rejection, recipe, mem_limit)
+    if output_file is not None:
+        out.write(output_file, overwrite=overwrite_output)
+    return out
+
+
+def combine(
+    img_list: list[CCDData], output_file: str | None = None, method: str = "average", *,
+    scale: Callable[[Array[f64, 2]], f64], weights: Array[f64, 1] | None = None,
+    mem_limit: f64 = 16e9, clip_extrema: bool = False, nlow: int = 1, nhigh: int = 1,
+    minmax_clip: bool = False, minmax_clip_min: f64 | None = None,
+    minmax_clip_max: f64 | None = None, sigma_clip: bool = False,
+    sigma_clip_low_thresh: f64 = 3.0, sigma_clip_high_thresh: f64 = 3.0,
+    sigma_clip_func: str = "mean", sigma_clip_dev_func: str = "std",
+    overwrite_output: bool = False,
+) -> Raises[CCDData, OSError | ValueError]:
+    """The same for frames held in memory, with a function `scale`."""
+    scales = Array.zeros(len(img_list))
+    for k in range(len(img_list)):
+        scales[k] = scale(img_list[k].data)
+    return combine(
+        img_list, output_file, method, weights=weights, scale=scales, mem_limit=mem_limit,
+        clip_extrema=clip_extrema, nlow=nlow, nhigh=nhigh, minmax_clip=minmax_clip,
+        minmax_clip_min=minmax_clip_min, minmax_clip_max=minmax_clip_max, sigma_clip=sigma_clip,
+        sigma_clip_low_thresh=sigma_clip_low_thresh,
+        sigma_clip_high_thresh=sigma_clip_high_thresh, sigma_clip_func=sigma_clip_func,
+        sigma_clip_dev_func=sigma_clip_dev_func, overwrite_output=overwrite_output,
+    )
+
+
+def _method(name: str) -> Raises[Method, ValueError]:
+    """The method that ccdproc calls `name`."""
+    if name == "average":
+        return Method.AVERAGE
+    if name == "median":
+        return Method.MEDIAN
+    if name == "sum":
+        return Method.SUM
+    raise ValueError(f"unrecognised combine method : {name}.")
+
+
+def _rejection(
+    extrema: bool, nlow: int, nhigh: int, minmax: bool, least: f64 | None, most: f64 | None,
+    sigma: bool, low: f64, high: f64, func: str, dev_func: str,
+) -> Raises[Rejection, ValueError]:
+    """What `combine` throws out, from its arguments of the same names, checked."""
+    out = nothing_rejected()
+    if extrema:
+        set_extrema(out, nlow, nhigh)
+    if minmax:
+        out.least = -inf if least is None else least
+        out.most = inf if most is None else most
+    if sigma:
+        set_sigma(out, low, high, func, dev_func, 1)
+    return out
+
+
+def _rows_at_once(
+    mem_limit: f64, width: int, count: int, height: int
+) -> Raises[int, ValueError]:
+    """How many rows of each of `count` frames of `height` by `width` are held at once: 9 bytes a
+    pixel, for its value and its mask."""
+    if not mem_limit > 0.0:
+        raise ValueError("mem_limit must be > 0")
+    most = _MOST if mem_limit > f64(_MOST) else int(mem_limit)
+    return min(max(most // (9 * max(width, 1) * count), 1), height)
+
+
+def _combined_frames(
+    frames: list[CCDData], rejection: Rejection, recipe: Recipe, mem_limit: f64
+) -> Raises[CCDData, ValueError]:
+    """`frames` combined."""
+    count = len(frames)
+    if count == 0:
+        raise ValueError("there are no frames to combine")
+    for frame in frames:
+        checked_frame(frame, frames[0])
+    height, width = frames[0].data.shape
+    rows = _rows_at_once(mem_limit, width, count, height)
+    data: Array[f64, 2] = Array.zeros((height, width))
+    mask: Array[bool, 2] = Array.fill((height, width), False)
+    error: Array[f64, 2] = Array.zeros((height, width))
+    strips: list[Array[f64, 2]] = [Array.zeros((rows, width)) for _ in range(count)]
+    masks: list[Array[bool, 2]] = []
+    for frame in frames:
+        masks.append(Array.fill((0 if frame.mask is None else rows, width), False))
+    for top in range(0, height, max(rows, 1)):
+        there = min(rows, height - top)
+        for k in prange(count):
+            for row in range(there):
+                for column in range(width):
+                    strips[k][row, column] = frames[k].data[top + row, column]
+            _copy_mask(frames[k].mask, top, there, masks[k])
+        combine_strips(strips, masks, top, there, rejection, recipe, data, mask, error)
+    # What the first frame has besides its pixels, as ccdproc keeps it.
+    out = frames[0][0:0, 0:0]
+    out.uncertainty = StdDevUncertainty(error, out.unit)
+    out.data = data
+    out.mask = mask
+    return out
+
+
+def _copy_mask(
+    mask: Array[bool, 2] | None, top: int, count: int, out: InOut[Array[bool, 2]]
+) -> None:
+    """Puts the `count` rows of `mask` from row `top` on in the first rows of `out`."""
+    if mask is None:
+        return
+    for row in range(count):
+        for column in range(mask.shape[1]):
+            out[row, column] = mask[top + row, column]
+
+
+def _combined_files(
+    paths: list[str], rejection: Rejection, recipe: Recipe, mem_limit: f64, unit: str | None
+) -> Raises[CCDData, OSError | ValueError]:
+    """The files `paths` combined."""
+    count = len(paths)
+    if count == 0:
+        raise ValueError("there are no frames to combine")
+    out = _read(paths[0], unit)
+    height, width = out.data.shape
+    named = _unit_of(paths[0])
+    files: list[FrameFile] = []
+    flags: list[FrameFile] = []
+    has: list[bool] = []
+    for path in paths:
+        file = frame_file(path)
+        if file.height != height or file.width != width:
+            raise ValueError(
+                f"CCDData objects are not the same size: {path} is {file.height} by {file.width} "
+                f"pixels, and {paths[0]} is {height} by {width}"
+            )
+        own = _unit_of(path)
+        if unit is None and own != named:
+            raise ValueError(
+                f"CCDData objects don't have the same unit: {path} is in '{own}', and {paths[0]} "
+                f"in '{named}'"
+            )
+        found, masked = _mask_file(path, height, width)
+        files.append(file)
+        flags.append(found)
+        has.append(masked)
+    rows = _rows_at_once(mem_limit, width, count, height)
+    tall = max([file.tall for file in files])
+    if rows > tall:
+        rows = rows // tall * tall  # so that no tile is decoded twice
+    data: Array[f64, 2] = Array.zeros((height, width))
+    mask: Array[bool, 2] = Array.fill((height, width), False)
+    error: Array[f64, 2] = Array.zeros((height, width))
+    strips: list[Array[f64, 2]] = [Array.zeros((rows, width)) for _ in range(count)]
+    masks: list[Array[bool, 2]] = []
+    for masked in has:
+        masks.append(Array.fill((rows if masked else 0, width), False))
+    for top in range(0, height, max(rows, 1)):
+        there = min(rows, height - top)
+        again: Array[bool, 1] = Array.fill(count, False)
+        for k in prange(count):
+            try:
+                read_rows(files[k], top, there, strips[k])
+                if masks[k].shape[0] > 0:
+                    _read_mask(flags[k], top, there, masks[k])
+            except OSError:
+                again[k] = True
+        # A parallel loop cannot raise, so what failed in it is read once more, for its error.
+        for k in range(count):
+            if again[k]:
+                read_rows(files[k], top, there, strips[k])
+                if masks[k].shape[0] > 0:
+                    _read_mask(flags[k], top, there, masks[k])
+        combine_strips(strips, masks, top, there, rejection, recipe, data, mask, error)
+    out.uncertainty = StdDevUncertainty(error, out.unit)
+    out.data = data
+    out.mask = mask
+    return out
+
+
+def _read(path: str, unit: str | None) -> Raises[CCDData, OSError | ValueError]:
+    """The frame in the file `path`."""
+    try:
+        return CCDData.read(path, unit=unit)
+    except KeyError:
+        raise ValueError(f"a card of {path} cannot be read")
+
+
+def _whole(path: str) -> Raises[Array[f64, 2], OSError]:
+    """The pixels of the file `path`."""
+    file = frame_file(path)
+    out: Array[f64, 2] = Array.zeros((file.height, file.width))
+    read_rows(file, 0, file.height, out)
+    return out
+
+
+def _unit_of(path: str) -> Raises[str, OSError]:
+    """The unit that the `BUNIT` card of the file `path` names, in small letters: `""` for none."""
+    cards, _, _ = image_hdu(path)
+    return text(value(cards, "BUNIT")).strip().lower()
+
+
+def _mask_file(
+    path: str, height: int, width: int
+) -> Raises[tuple[FrameFile, bool], OSError]:
+    """Where the pixels of the extension `MASK` of the file `path` are, and whether it has one."""
+    extension = 1
+    while True:
+        cards, start, _ = hdu_at(path, extension)
+        if len(cards) == 0:
+            return FrameFile(path.copy(), 0, 0, 0, "u1", 1.0, 0.0, 0.0, True, False, 1, None), False
+        if text(value(cards, "EXTNAME")).strip().upper() == "MASK":
+            if whole(cards, "BITPIX", 0, path) != 8 or whole(cards, "NAXIS", 0, path) != 2:
+                raise damaged(path, "its MASK extension is not an image of bytes")
+            if (
+                whole(cards, "NAXIS1", 0, path) != width
+                or whole(cards, "NAXIS2", 0, path) != height
+            ):
+                raise damaged(path, "its MASK extension has another shape than its image")
+            return (
+                FrameFile(
+                    path.copy(), start, height, width, "u1", 1.0, 0.0, 0.0, True, False, 1, None
+                ),
+                True,
+            )
+        extension += 1
+
+
+def _read_mask(
+    file: FrameFile, top: int, count: int, out: InOut[Array[bool, 2]]
+) -> Raises[None, OSError]:
+    """Puts the `count` rows of the mask from row `top` on in the first rows of `out`."""
+    rows: Array[f64, 2] = Array.zeros((count, file.width))
+    read_rows(file, top, count, rows)
+    for row in range(count):
+        for column in range(file.width):
+            out[row, column] = rows[row, column] != 0.0

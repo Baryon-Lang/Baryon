@@ -1,0 +1,53 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): parts of a frame written as FITS writes them,
+`"[201:232, 1:100]"`. A program cannot import this file.
+
+Ported from `ccdproc` 2.5.1's `utils/slices.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def fits_slices(section: str) -> Raises[tuple[slice, slice], ValueError]:
+    """The rows and the columns that `section` names, as FITS and IRAF write them in cards such as
+    `BIASSEC` and `TRIMSEC`: the columns first, counted from 1, the last one included. `:` or `*` is
+    all of them, `-*` all backwards, and `1:9:2` every second one. A range from high to low runs
+    backwards.
+
+    Raises `ValueError` when it is not two such ranges in square brackets, or counts from below
+    1."""
+    packed = section.replace(" ", "")
+    if not (packed.startswith("[") and packed.endswith("]")):
+        raise ValueError("Slice string must be enclosed in square brackets.")
+    packed = packed[1:-1].replace("-*:", "::-").replace("-*", "::-1").replace("*", ":")
+    ranges = packed.split(",")
+    if len(ranges) != 2:
+        raise ValueError(f"a section of a frame has two ranges, and '{section}' has {len(ranges)}")
+    return _range(ranges[1]), _range(ranges[0])
+
+
+def _range(written: str) -> Raises[slice, ValueError]:
+    """The places that the range `written` names, counted from 0."""
+    parts = written.split(":")
+    if len(parts) < 2 or len(parts) > 3:
+        raise ValueError(f"'{written}' is not a range of a section, such as '1:100'")
+    start = _number(parts[0])
+    stop = _number(parts[1])
+    step = _number(parts[2]) if len(parts) == 3 else None
+    if start is not None and start < 1:
+        raise ValueError("Smallest permissible FITS index is 1")
+    if stop is not None and stop < 0:
+        raise ValueError("Negative final index not allowed for FITS slice")
+    if start is None:
+        return slice(None, stop, step)
+    if stop is None or start <= stop:
+        return slice(start - 1, stop, step)
+    back = -1 if step is None else -step
+    if stop == 1:
+        return slice(start - 1, None, back)
+    return slice(start - 1, stop - 2, back)
+
+
+def _number(written: str) -> Raises[int | None, ValueError]:
+    """The whole number `written`, or None when there is none."""
+    if written == "":
+        return None
+    return int(written)
