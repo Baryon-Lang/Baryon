@@ -268,6 +268,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_compimage",
     "fits_files",
     "fits_gzip",
+    "fits_hcompress",
     "fits_header_access",
     "fits_header_edit",
     "fits_header_moves",
