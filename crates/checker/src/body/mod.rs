@@ -154,6 +154,7 @@ mod netcdf;
 mod netcdf_writing;
 mod next_value;
 mod npy;
+mod npz;
 mod number_builtins;
 mod number_conversions;
 mod numbered_loops;

@@ -1642,6 +1642,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `NearestNDInterpolator`, for values at points that lie anywhere. A picture of 1,000 by 1,000 from
   100,000 points takes 0.16 s, where SciPy takes 1.5 s
   ([reference](docs/reference/scattered-interpolation.md), roadmap 3.21.13).
+- **NumPy's `.npz` archives**: `Array.savez("run.npz", x=x, y=y)` and `Array.savez_compressed` write
+  several arrays into one file, and `Array.load("run.npz")["x"]` reads one of them. NumPy reads the
+  files Baryon writes and the other way round ([`.npz`
+  archives](docs/reference/data-files.md#npz-archives), roadmap 1.9.2200).
 
 ### Fixed
 

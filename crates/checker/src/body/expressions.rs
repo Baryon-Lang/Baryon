@@ -302,6 +302,7 @@ impl<'db> Body<'db> {
         }
         let library = self.file_item(node, expected);
         let special = library.or_else(|| self.h5by_item(node, expected));
+        let special = special.or_else(|| self.npz_item(node, expected));
         let special = special.or_else(|| self.function_instance(node));
         if let Some(ty) = special.or_else(|| self.class_subscripted(node)) {
             return ty;

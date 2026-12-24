@@ -2,6 +2,7 @@
 //! constructor; of a number type, which converts; and of the built-ins lowering handles.
 //! `print` is lowered with the streams it writes to (the `streams` module).
 
+use crate::array_files::is_npy_call;
 use crate::builder::Builder;
 use crate::frames::erase;
 use mir::{Argument, Operand, Place, Rvalue, TerminatorKind};
@@ -95,10 +96,8 @@ impl<'db> Builder<'db> {
             return self.h5by_call(place, &name, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
-            && let ("Array.load" | "Array.save", Some(arguments)) = (
-                name.as_str(),
-                given.iter().copied().collect::<Option<Vec<_>>>(),
-            )
+            && is_npy_call(name)
+            && let Some(arguments) = given.iter().copied().collect::<Option<Vec<_>>>()
         {
             return self.array_npy(place, name, &arguments, node);
         }
