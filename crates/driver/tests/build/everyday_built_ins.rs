@@ -345,10 +345,10 @@ def main():
     .unwrap();
 }
 
-/// `dict`, `Counter` and the `extend` of a list take a generator, whose values they list first
+/// `dict` and `Counter` take a generator, whose values they list first
 /// (roadmap 1.7.133).
 #[test]
-fn dicts_counters_and_extend_take_a_generator() {
+fn dicts_and_counters_take_a_generator() {
     let program = r#"
 from collections import Counter
 
@@ -357,16 +357,14 @@ def main():
     words = ["pear", "fig", "apple", "fig"]
     print(dict((word.upper(), len(word)) for word in words))
     print(Counter(len(word) for word in words).most_common(1))
-    numbers = [3, 1, 2]
-    numbers.extend(n * 10 for n in range(2))
-    print(numbers, len(set(word[0] for word in words)))
+    print(len(set(word[0] for word in words)))
 "#;
     prints(
         "built-ins-dict-counter-generators",
         program,
         "{'PEAR': 4, 'FIG': 3, 'APPLE': 5}\n\
          [(3, 2)]\n\
-         [3, 1, 2, 0, 10] 3\n",
+         3\n",
     )
     .unwrap();
 }

@@ -52,7 +52,10 @@ impl Checker<'_> {
                     source::Span::new(self.tree.file(), start, start + 5),
                 );
             }
-            SyntaxKind::Call => self.taken_generator = self.generator_taken(id),
+            SyntaxKind::Call => {
+                self.taken_generator = self.generator_taken(id);
+                self.added_generator = self.generator_added(id);
+            }
             // `f(lambda x: x)` and `f(key=lambda x: x)`: nothing keeps a lambda past the call that
             // runs it, so what it reads outlives it (the decision 0026 amendment of 2026-12-23).
             SyntaxKind::Lambda
@@ -115,10 +118,25 @@ impl Checker<'_> {
         let function = self.tree.child(call, Role::Function)?;
         let named = self.tree.kind(function) == SyntaxKind::Name
             && matches!(self.text(function), "sum" | "any" | "all" | "next");
+        self.first_generator(call).filter(|_| named)
+    }
+
+    /// The generator expression that `call` gives to a method `extend`. Python adds each of its
+    /// values before the next is made, so a list comprehension is not the same: with
+    /// `seen.extend(x for x in xs if x not in seen)` it would keep repeats.
+    fn generator_added(&self, call: NodeId) -> Option<NodeId> {
+        let function = self.tree.child(call, Role::Function)?;
+        let method = self.tree.child(function, Role::Attribute)?;
+        self.first_generator(call)
+            .filter(|_| self.text(method) == "extend")
+    }
+
+    /// The first argument of `call` when it is a generator expression.
+    fn first_generator(&self, call: NodeId) -> Option<NodeId> {
         let arguments = (self.tree.children(call))
             .find(|&child| self.tree.kind(child) == SyntaxKind::Arguments)?;
         let first = self.tree.children(arguments).next()?;
-        (named && self.tree.kind(first) == SyntaxKind::Generator).then_some(first)
+        (self.tree.kind(first) == SyntaxKind::Generator).then_some(first)
     }
 
     /// Whether every node of this kind is rejected, wherever it appears, but for a generator
@@ -140,14 +158,20 @@ impl Checker<'_> {
         let span = self.tree.span(id);
         match self.tree.kind(id) {
             SyntaxKind::Generator => {
-                let suggestion = self.list_comprehension(id);
+                let suggestion = if self.added_generator == Some(id) {
+                    "write a loop with `append` instead, since `extend` adds each value before \
+                     the next is made"
+                        .to_owned()
+                } else {
+                    self.list_comprehension(id)
+                };
                 self.error(
                     "generator expressions are not supported",
                     span,
                     "",
                     &[
-                        "`sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, \
-                         `join` and `extend` take one, as their first argument",
+                        "`sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max` \
+                         and `join` take one, as their first argument",
                         &suggestion,
                     ],
                 );

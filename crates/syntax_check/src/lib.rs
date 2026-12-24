@@ -88,6 +88,7 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
         source,
         diagnostics: Vec::new(),
         taken_generator: None,
+        added_generator: None,
     };
     let context = Context {
         scope: Scope::Module,
@@ -138,6 +139,9 @@ struct Checker<'a> {
     /// The generator expression that the last call visited may take, `x * x for x in xs` in
     /// `sum(x * x for x in xs)`.
     taken_generator: Option<NodeId>,
+    /// The generator expression given to the `extend` of the call being checked, whose error says
+    /// what to write there.
+    added_generator: Option<NodeId>,
 }
 
 impl<'a> Checker<'a> {
@@ -349,6 +353,7 @@ mod tests {
             source: text,
             diagnostics: Vec::new(),
             taken_generator: None,
+            added_generator: None,
         };
         let fallback = Span::new(file, 0, 1);
         let found = checker.keyword("else", 0, 22, fallback);
