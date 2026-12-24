@@ -3,3 +3,5 @@ a column far outside the rows: damaged.fits: the column 2 is not inside the tabl
 a cell of 10^27 values: False
 a heap before the table: damaged.fits: the heap starts at byte -1 of a table's data
 a heap after the table: damaged.fits: the heap starts at byte 9000000000000000000 of a table's data
+a column far before the rows: damaged.fits: the column 2 is not inside the table's rows
+a table of 2^63 columns: damaged.fits: the FITS header has TFIELDS = 9223372036854775807

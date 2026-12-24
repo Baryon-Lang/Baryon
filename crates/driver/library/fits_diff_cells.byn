@@ -76,10 +76,13 @@ def table_of(hdu: HDU) -> Raises[Table, OSError]:
     rows = whole(cards, "NAXIS2", 0, path)
     fields: list[Field] = []
     offset = 0
-    for number in range(1, whole(cards, "TFIELDS", 0, path) + 1):
+    columns = whole(cards, "TFIELDS", 0, path)
+    if columns < 0 or columns > 999:  # the most the standard allows
+        raise damaged(path, f"the FITS header has TFIELDS = {columns}")
+    for number in range(1, columns + 1):
         field = _field(cards, number, ascii, path)
         if ascii:
-            field.offset = whole(cards, f"TBCOL{number}", 1, path) - 1
+            field.offset = max(whole(cards, f"TBCOL{number}", 1, path), 0) - 1
         else:
             field.offset = offset
         offset += field.width

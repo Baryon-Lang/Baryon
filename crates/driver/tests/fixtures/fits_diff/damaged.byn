@@ -45,3 +45,7 @@ def main() -> Raises[None, OSError]:
     compared("a heap before the table:")
     altered(4, "TUNIT", "THEAP   =  9000000000000000000")
     compared("a heap after the table:")
+    altered(5, "TBCOL2", "TBCOL2  = -9223372036854775808")
+    compared("a column far before the rows:")
+    altered(5, "TFIELDS", "TFIELDS =  9223372036854775807")
+    compared("a table of 2^63 columns:")
