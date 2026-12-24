@@ -2,28 +2,30 @@
 //! the program slower (roadmap 2.30).
 //!
 //! `clang -O2` works on one module, on one core. A program that opens and saves a picture holds
-//! the readers and writers of 20 file formats, 28 MB of LLVM IR, and took 19.6 s to compile that
-//! way on a machine with four cores. Cut in eight, it takes 4.9 s.
+//! the readers and writers of 20 file formats, 31 MB of LLVM IR, and took 28 s to build that way
+//! on a machine with four cores. Cut in seven, it takes 8 s, and a fifth more memory: 520 MB.
 //!
 //! A cut could cost speed where a function calls one in another module, since there LLVM sees only
 //! a declaration. So:
 //!
-//! - **A function with one caller stays beside it** where it can, since LLVM inlines such a one
-//!   whatever its size once it is private to the module (the `linkage` module).
+//! - **A function with one caller stays beside it**, with all that it alone calls in turn, since
+//!   LLVM inlines such a one whatever its size once it is private to the module (the `linkage`
+//!   module). Only a chain of calls too long for one module is cut.
 //! - **A module has a copy of each small function it calls** that another module defines, and of
 //!   the small ones those call, so LLVM inlines the same calls as in a whole program. A copy is
 //!   `internal`: LLVM drops it once every call is inlined, and may conclude as much from its body
 //!   as from the original's, which it does not for an `available_externally` one. Without these
-//!   conclusions a loop that wrote a BMP file took half as long again.
+//!   conclusions a loop that wrote a BMP file took half as long again. One that alone calls a
+//!   large function has no copy: it is only as fast beside that one.
 //! - **The declaration of a large one says all that its definition promises**, not types alone:
 //!   which arguments it only reads, that no other pointer reaches them, and that it keeps no
 //!   pointer to them, which in a whole program LLVM works out from the body. A caller's array then
 //!   stays as known after the call as before it, its shape above all.
 //!
-//! What is left is what LLVM concludes from a large body alone, such as an `InOut` argument that is
-//! never changed. Opening, saving and changing pictures in 21 ways takes 1.2% more instructions
-//! than the whole program does, and the nine cases of `bench/photutils` take the same time, within
-//! the 2% that two runs differ by.
+//! What is left is what LLVM concludes from all calls of a large function together, such as an
+//! argument that is the same number in each: `zlib_deflate.deflate` takes 1.3% more instructions
+//! where only the writers of pictures call it, and opening, saving and changing pictures in 21 ways
+//! takes 0.3% more.
 //!
 //! The results are the same to the bit, as for any split (the `parts` module). The number of
 //! modules depends on the program alone, never on the machine's cores, so a program is compiled to
@@ -33,24 +35,21 @@ use crate::module::Definition;
 use crate::{Module, linkage, split};
 use std::collections::{BTreeSet, HashMap};
 
-/// The function text one module holds, in bytes, before a program gets another: about a second of
-/// `clang -O2`. A program with less than twice this stays whole.
-const PART: usize = 2_000_000;
+/// The function text one module holds, in bytes, before a program gets another: about two seconds
+/// of `clang -O2`. A program with less than twice this stays whole. Half as much built no faster,
+/// and left `linalg.eigh` 4% slower where its largest part did not fit beside it.
+const PART: usize = 4_000_000;
 
 /// The largest function a module gets a copy of, in bytes of text: about 200 instructions, or five
 /// times what LLVM inlines at `-O2` once it has simplified it. Copies up to twice this size changed
 /// no running time and took longer to compile.
 const COPIED: usize = 20_000;
 
-/// The largest function kept beside its only caller, in bytes of text: about 4,000 instructions,
-/// near the most LLVM inlines of a function called once.
-const FOLLOWS: usize = 400_000;
-
 impl Module<'_, '_> {
     /// The program as at most `parts` modules that `clang` can optimize at once and link together,
     /// running as fast as one module would (the `optimized_parts` module says how). Each function
     /// is defined in one module, with internal copies of small ones where others call them. A
-    /// program with less than 4 MB of function text comes back as one module, the same text
+    /// program with less than 8 MB of function text comes back as one module, the same text
     /// [`finish`](Self::finish) writes.
     ///
     /// Splitting changes no result: each function's text is the same in any module.
@@ -87,7 +86,9 @@ impl Module<'_, '_> {
         let sizes: Vec<usize> = (self.definitions.iter())
             .map(|definition| definition.text.len())
             .collect();
-        let units = units(&sizes, &self.only_callers());
+        let part = PART.max(sizes.iter().sum::<usize>() / parts.max(1));
+        let callers = self.only_callers();
+        let units = units(&sizes, &callers, part / 2);
         let mut assigned = runs(&units, &sizes, parts);
         if assigned.len() < 2 {
             return self.split(&assigned);
@@ -98,7 +99,14 @@ impl Module<'_, '_> {
                 self.declarations.insert(definition.symbol.clone(), text);
             }
         }
-        self.copy_small(&mut assigned);
+        // A small function that alone calls a large one is only as fast beside it.
+        let mut stays = vec![false; sizes.len()];
+        for (&size, caller) in sizes.iter().zip(callers) {
+            if let Some(caller) = caller.filter(|_| size > COPIED) {
+                stays[caller] = true;
+            }
+        }
+        self.copy_small(&mut assigned, &stays);
         if self.private {
             self.keep_uncalled_private(&assigned);
         }
@@ -144,8 +152,9 @@ impl Module<'_, '_> {
     }
 
     /// Adds to each of `assigned`, one module's definitions, an internal copy of every small
-    /// function they reach in another module through small ones alone.
-    fn copy_small(&mut self, assigned: &mut [Vec<usize>]) {
+    /// function they reach in another module through small ones alone, but for those that `stays`
+    /// marks.
+    fn copy_small(&mut self, assigned: &mut [Vec<usize>], stays: &[bool]) {
         let numbers = self.numbers();
         // Where each definition's copy is in `definitions`, once a module needed one.
         let mut copies: HashMap<usize, usize> = HashMap::new();
@@ -157,7 +166,7 @@ impl Module<'_, '_> {
                     .filter_map(|symbol| numbers.get(symbol).copied())
                     .collect();
                 for callee in called {
-                    if held.contains(&callee) {
+                    if held.contains(&callee) || stays[callee] {
                         continue;
                     }
                     let Some(copy) = internal(&self.definitions[callee]) else {
@@ -182,25 +191,42 @@ impl Module<'_, '_> {
 /// size, up to about 3,000 instructions. Without this a program's `zlib.compress` lost the fifth of
 /// its time that roadmap 2.25 won.
 ///
-/// A program is a tree of such calls in large part, so a group takes no function longer than
-/// [`FOLLOWS`] and grows to half of [`PART`] at most.
-fn units(sizes: &[usize], callers: &[Option<usize>]) -> Vec<Vec<usize>> {
+/// A program is a tree of such calls in large part, so a group holds at most `limit` bytes. Where a
+/// caller has no room for a function, that one starts a group of its own with all that it alone
+/// calls.
+fn units(sizes: &[usize], callers: &[Option<usize>], limit: usize) -> Vec<Vec<usize>> {
+    let mut alone_calls: Vec<Vec<usize>> = vec![Vec::new(); sizes.len()];
+    for (index, caller) in callers.iter().enumerate() {
+        // A caller comes before what only it calls, except in a cycle of calls, where nothing is
+        // gained by following.
+        if let Some(caller) = caller.filter(|&caller| caller < index) {
+            alone_calls[caller].push(index);
+        }
+    }
+    // Each definition's length with all that follows it. The last come first, so what a function
+    // alone calls is complete before the function joins its own caller.
+    let mut lengths = sizes.to_vec();
+    let mut followed = vec![None; sizes.len()];
+    for (caller, called) in alone_calls.iter_mut().enumerate().rev() {
+        // The shortest join first, since more of them fit. In the order found, finding sources
+        // in a picture took 4% more instructions: a longer function had taken their place.
+        called.sort_by_key(|&index| lengths[index]);
+        for &mut index in called {
+            if lengths[caller] + lengths[index] <= limit {
+                lengths[caller] += lengths[index];
+                followed[index] = Some(caller);
+            }
+        }
+    }
     let mut units: Vec<Vec<usize>> = Vec::new();
-    let mut lengths: Vec<usize> = Vec::new();
-    // The group of each definition so far. A caller comes before what only it calls, except in a
-    // cycle of calls, where nothing is gained by following.
+    // The group of each definition so far.
     let mut held: Vec<usize> = Vec::with_capacity(sizes.len());
-    for (index, &size) in sizes.iter().enumerate() {
-        let followed = callers[index]
-            .and_then(|caller| held.get(caller).copied())
-            .filter(|&unit| size <= FOLLOWS && lengths[unit] + size <= PART / 2);
-        let unit = followed.unwrap_or(units.len());
+    for (index, caller) in followed.into_iter().enumerate() {
+        let unit = caller.map_or(units.len(), |caller| held[caller]);
         if unit == units.len() {
             units.push(Vec::new());
-            lengths.push(0);
         }
         units[unit].push(index);
-        lengths[unit] += size;
         held.push(unit);
     }
     units
@@ -269,7 +295,7 @@ fn declaration(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{COPIED, Definition, FOLLOWS, PART, declaration, internal, runs, units};
+    use super::{COPIED, Definition, PART, declaration, internal, runs, units};
     use crate::split::Pieces;
     use std::collections::BTreeSet;
 
@@ -289,7 +315,7 @@ mod tests {
 
     /// Each definition in a group of its own.
     fn alone(sizes: &[usize]) -> Vec<Vec<usize>> {
-        units(sizes, &vec![None; sizes.len()])
+        units(sizes, &vec![None; sizes.len()], PART)
     }
 
     #[test]
@@ -312,27 +338,21 @@ mod tests {
     #[test]
     fn a_function_stays_beside_its_only_caller() {
         assert_eq!(
-            units(&[10, 10, 10, 10], &[None, None, Some(0), Some(2)]),
+            units(&[10; 4], &[None, None, Some(0), Some(2)], 30),
             [vec![0, 2, 3], vec![1]]
         );
-        let long = FOLLOWS + 1;
         assert_eq!(
-            units(&[10, long], &[None, Some(0)]),
-            [[0], [1]],
-            "too long to be inlined"
+            units(&[10; 4], &[None, Some(0), Some(0), Some(1)], 30),
+            [vec![0, 2], vec![1, 3]],
+            "the longer one leaves, with what it alone calls"
         );
         assert_eq!(
-            units(&[PART / 2, 1], &[None, Some(0)]),
-            [[0], [1]],
-            "the group is full"
-        );
-        assert_eq!(
-            units(&[10, 10], &[Some(1), Some(0)]),
+            units(&[10, 10], &[Some(1), Some(0)], 30),
             [[0, 1]],
             "a cycle of two calls"
         );
         let sizes = [PART, 10, PART, 10, PART, PART];
-        let groups = units(&sizes, &[None, None, None, Some(1), None, None]);
+        let groups = units(&sizes, &[None, None, None, Some(1), None, None], PART);
         assert_eq!(runs(&groups, &sizes, 2), [vec![0, 1, 2, 3], vec![4, 5]]);
     }
 

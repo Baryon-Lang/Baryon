@@ -90,10 +90,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
   program that uses much of the library is 4 to 5% smaller. Build time is the same
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
-- Release builds of programs that use much of the library take a quarter of the time on four cores,
-  and run as fast: a program that opens, resizes and saves a picture builds in 5 s where it took
-  17, one with nine Photutils measurements in 9 s where it took 35, and one with AstroBaryon's
-  coordinates, times and FITS tables in 4.4 s where it took 16. Results are the same to the bit, and
+- Release builds of programs that use much of the library take a third of the time on four cores,
+  and run as fast: a program that opens, resizes and saves a picture builds in 8 s where it took
+  28, one with nine Photutils measurements in 13 s where it took 40, and one with AstroBaryon's
+  coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
   the machine code does not depend on the machine's cores
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.30).
 - `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
