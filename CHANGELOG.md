@@ -1041,6 +1041,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `q.unit == u.km` compares two units; and an equivalency needs no name, `q.to(u.pc, u.parallax())`
   ([Functions of quantities](docs/reference/quantity-functions.md#the-kind-of-a-unit), roadmap
   3.35.8).
+- Errors that say what to write in a script moved from AstroPy and matplotlib. An error nothing
+  handles names the import it needs, ``write `from astrobaryon.wcs import NoConvergence` ``, where
+  it said "from the module that raises it"; `lw=`, `ls=`, `c=` and `ms=` are answered with the full
+  name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`,
+  `Time(..., location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that
+  works (roadmap 4.2.19.32).
 
 ### Changed
 
