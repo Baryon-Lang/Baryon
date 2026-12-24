@@ -28,7 +28,7 @@ from special import comb, expit, kl_div
 def main():
     print(expit(2.0))                       # 0.8807970779778823
     print(comb(10, 3))                      # 120.0
-    print(kl_div(1.0, 1.000001))            # 4.999996665846501e-13
+    print(kl_div(1.0, 1.000001))            # 4.999996665846502e-13
 ```
 
 `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` and `binom` also
@@ -76,9 +76,9 @@ from special import exp1, fresnel, spence, zeta
 
 
 def main():
-    print(exp1(1.0))            # 0.21938393439552029
+    print(exp1(1.0))            # 0.2193839343955205
     s, c = fresnel(1.0)
-    print(s, c)                 # 0.4382591473903548 0.7798934003768228
+    print(s, c)                 # 0.43825914739035476 0.7798934003768228
     print(zeta(2.0))            # 1.6449340668482264, which is π²/6
     print(spence(2.0))          # -0.8224670334241132
 ```
