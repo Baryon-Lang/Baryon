@@ -16,6 +16,12 @@ kind = "runtime"
 # own tests and doc tests.
 crate-type = ["staticlib", "rlib"]
 
+# Windows on a Mac work only on the thread a program starts on, which the usual harness keeps for
+# itself, so this test is a program of its own.
+[[test]]
+name = "mac_window"
+harness = false
+
 [features]
 # Builds the thread pool on POSIX thread locks, which Valgrind's Helgrind understands, instead of
 # the standard library's. Only the nightly race check turns it on (roadmap 1.18.5,
