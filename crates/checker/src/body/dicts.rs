@@ -86,7 +86,16 @@ impl<'db> Body<'db> {
                             "dict {what} must share one type, found {}",
                             self.found_pair(first, found)
                         );
-                        self.lowerer.error(part, &message, "a different type", None);
+                        let named = self
+                            .tree
+                            .child(item, Role::Key)
+                            .is_some_and(|key| self.tree.kind(key) == SyntaxKind::StringLiteral);
+                        let record = named && role == Role::Value;
+                        let hint = record.then_some(
+                            "a record of values of several types is a class: `class Item(Struct):` \
+                             with a field for each key",
+                        );
+                        self.lowerer.error(part, &message, "a different type", hint);
                     }
                     Some(_) => {}
                 }

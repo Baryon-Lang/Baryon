@@ -208,20 +208,21 @@ def decide(dt: f64, steps: int) -> bool:
   |
 2 |     if steps:
   |        ^^^^^ not a `bool`
-  = note: compare explicitly, such as `n != 0` or `x is not None`
+  = note: compare explicitly: `steps != 0`
 
 error: `and` needs `bool` operands, found `f64`
  --> main.byn:4:11
   |
 4 |     while dt and steps > 0:
   |           ^^ not a `bool`
-  = note: compare explicitly, such as `n != 0` or `x is not None`
+  = note: compare explicitly: `dt != 0.0`
 
 error: `not` does not apply to `i64`
  --> main.byn:6:12
   |
 6 |     flag = not steps
   |            ^^^^^^^^^ no such operation
+  = note: compare explicitly: `steps == 0`
 
 error: both branches must have one type, found `f64` and `str`
  --> main.byn:7:12

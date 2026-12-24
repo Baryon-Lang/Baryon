@@ -156,7 +156,7 @@ error: a condition must be a `bool`, found `Array[bool | None, 1]`
    |
 13 |     if bids > 1.0:
    |        ^^^^^^^^^^ not a `bool`
-   = note: compare explicitly, such as `n != 0` or `x is not None`
+   = note: compare explicitly: `x is not None`
 
 error: choosing elements with it, other than of an array of one dimension by a mask, is not built for an array with missing values yet
   --> main.byn:15:9

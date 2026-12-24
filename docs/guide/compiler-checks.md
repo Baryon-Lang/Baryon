@@ -98,7 +98,7 @@ error: a condition must be a `bool`, found `list[f64]`
    |
 22 |     if items:
    |        ^^^^^ not a `bool`
-   = note: compare explicitly, such as `n != 0` or `x is not None`
+   = note: compare explicitly: `len(items) > 0`
 
 error: `f64` cannot be a dict key
   --> main.byn:24:14

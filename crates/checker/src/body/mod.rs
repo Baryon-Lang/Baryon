@@ -172,6 +172,7 @@ mod places;
 mod private_warnings;
 mod process;
 mod properties;
+mod python_classes;
 mod quantities;
 mod random;
 mod reductions;
@@ -201,6 +202,7 @@ mod text;
 mod text_arrays;
 mod text_columns;
 mod text_tables;
+mod truth_notes;
 mod unbuilt_builtins;
 mod unhandled;
 mod union_methods;
@@ -209,7 +211,7 @@ mod unit_names;
 mod units;
 mod unpacked_copies;
 mod unrelated;
-mod untyped_calls;
+pub(crate) mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
@@ -398,6 +400,9 @@ struct Body<'db> {
     /// The errors reported as neither handled nor declared, whose notes are written at the end
     /// of the body (the `unhandled` module).
     unhandled: Vec<unhandled::Unhandled<'db>>,
+    /// What the first `return` of a function with no return type gives, which the note of an
+    /// unhandled error writes in the `Raises` it asks for.
+    undeclared_return: Option<Type<'db>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,

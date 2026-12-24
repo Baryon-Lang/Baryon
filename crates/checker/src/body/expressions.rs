@@ -412,8 +412,9 @@ impl<'db> Body<'db> {
                     || self.no_arithmetic(base) =>
             {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
-                let hint = self.class_hint(base, "__getitem__");
-                self.lowerer.error(node, &message, "not a sequence", hint)
+                let hint = self.no_items_hint(node, base);
+                self.lowerer
+                    .error(node, &message, "not a sequence", hint.as_deref())
             }
             _ => unknown,
         }

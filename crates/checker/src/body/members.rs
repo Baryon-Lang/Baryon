@@ -454,6 +454,8 @@ impl<'db> Body<'db> {
             }
             Lookup::Ambiguous(_) => None,
             Lookup::Missing if wanted == "copy" => Some(Member::Copy),
+            // `__init__` reports the field nobody declared (the `python_classes` module).
+            Lookup::Missing if self.set_by_initializer(nominal.file, nominal.name, wanted) => None,
             Lookup::Missing => {
                 let message = format!("`{}` has no field or method `{wanted}`", self.show(base));
                 let package = self.lowerer.package;

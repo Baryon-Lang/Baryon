@@ -292,9 +292,13 @@ impl<'db> Body<'db> {
                 operator.symbol(),
                 self.show(operand)
             );
+            let comparison = (operator == Operator::Not)
+                .then(|| self.tree.child(node, Role::Value))
+                .flatten()
+                .map(|value| self.truth_note(value, operand, true));
             return self
                 .lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", comparison.as_deref());
         }
         if self.is_scalar(operand) {
             operand
@@ -310,7 +314,7 @@ impl<'db> Body<'db> {
         let and = self.tree.node(node).operator() == Operator::And;
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let entry = self.state.narrowed.clone();
-        for item in items {
+        for &item in &items {
             let found = self.expression(item, Some(boolean));
             // `x is not None and x > 0`: each operand runs only when those before it allow.
             let (yes, no) = self.facts(item);
@@ -320,12 +324,11 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "not a `bool`",
-                    Some("compare explicitly, such as `n != 0` or `x is not None`"),
-                );
+                let question = self
+                    .repeated_question(&items, item)
+                    .unwrap_or_else(|| self.truth_note(item, found, false));
+                self.lowerer
+                    .error(item, &message, "not a `bool`", Some(&question));
             }
         }
         self.state.narrowed = entry;

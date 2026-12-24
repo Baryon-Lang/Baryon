@@ -1044,6 +1044,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Errors in a program written as Python show what to write here**: `if word:` gets
+  `word != ""`, `while queue:` gets `len(queue) > 0`, a field that only `__init__` names gets the
+  line that declares it, and `Raises[None, OSError, ValueError]` gets
+  `Raises[None, OSError | ValueError]`. A function without a return type and a field no class
+  declares are reported once, not again at every use (roadmap 1.7.130).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

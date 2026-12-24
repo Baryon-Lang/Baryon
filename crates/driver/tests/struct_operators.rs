@@ -108,6 +108,7 @@ error: `not` does not apply to `V`
    |
 10 |     print(not a)
    |           ^^^^^ no such operation
+   = note: compare explicitly, such as `n != 0` or `x is not None`
 
 error: `~` does not apply to `V`
   --> main.byn:11:9

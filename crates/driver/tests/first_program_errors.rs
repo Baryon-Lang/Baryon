@@ -238,3 +238,223 @@ def main() -> Raises[None, OSError | ValueError]:
         Some("make `NAMES` in the function that uses it, or pass it in")
     );
 }
+
+/// Where a `bool` is needed, the note writes the comparison that Python's truth of the value
+/// stands for, and what `not` stands for.
+#[test]
+fn a_value_tested_for_truth_gets_its_comparison() {
+    let program = r#"
+def main():
+    word = "a"
+    items = [1.5]
+    seen: dict[str, int] = {}
+    best: f64 | None = None
+    count = 3
+    if word:
+        print(1)
+    while items:
+        print(2)
+    if not seen or not word:
+        print(3)
+    if best:
+        print(4)
+    if count and count % 2:
+        print(5)
+    if word == "red" or "blue":
+        print(6)
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "compare explicitly: `word != \"\"`",
+            "compare explicitly: `len(items) > 0`",
+            "compare explicitly: `len(seen) == 0`",
+            "compare explicitly: `word == \"\"`",
+            "compare explicitly: `best is not None`",
+            "compare explicitly: `count != 0`",
+            "compare explicitly: `x != 0`",
+            "write the whole question again: `word == \"blue\"`",
+        ]
+    );
+}
+
+/// A function without a return type is reported where it returns, and not again by each caller
+/// that uses what it gives.
+#[test]
+fn a_missing_return_type_is_reported_once() {
+    let program = r#"
+def totals(rows: list[f64]):
+    found = {"all": 0.0}
+    for row in rows:
+        found["all"] += row
+    return found
+
+
+def pair():
+    return 1, 2
+
+
+def main():
+    print(totals([1.0])["all"] + 1.0)
+    for name in totals([2.0]):
+        print(name)
+    print(pair()[0] + 1)
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "declare what it returns: `-> dict[str, f64]`",
+            "declare what it returns: `-> tuple[i64, i64]`",
+        ]
+    );
+}
+
+/// The `Raises` that an unhandled error asks for has the type the function returns, declared or
+/// not, and says so when that type is not known.
+#[test]
+fn an_unhandled_error_names_an_undeclared_return_type() {
+    let program = r"
+def lines(path: str):
+    found = open(path).read().splitlines()
+    return [line.strip() for line in found]
+
+
+def table(path: str):
+    found = {}
+    print(open(path).read())
+    return found
+
+
+def main():
+    pass
+";
+    let whole = "catch it with `try:` and `except OSError:`, or let it pass on by declaring";
+    assert_eq!(
+        notes(program),
+        [
+            format!("{whole} `-> Raises[list[str], OSError]`"),
+            format!("{whole} `-> Raises[list[str], OSError]`"),
+            "declare what it returns: `-> list[str]`".to_owned(),
+            "for example `counts: dict[str, i64] = {}`".to_owned(),
+            format!("{whole} `-> Raises[T, OSError]`, with what the function returns for `T`"),
+            format!("{whole} `-> Raises[T, OSError]`, with what the function returns for `T`"),
+        ]
+    );
+}
+
+/// Error types separated by commas are joined in the note, and then count as declared.
+#[test]
+fn error_types_separated_by_commas_are_joined() {
+    let program = r"
+def read(path: str) -> Raises[int, OSError, ValueError]:
+    return int(open(path).read())
+
+
+def main():
+    pass
+";
+    assert_eq!(
+        check_one(program),
+        "error: `Raises` takes its error types as one union
+ --> main.byn:1:24
+  |
+1 | def read(path: str) -> Raises[int, OSError, ValueError]:
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ separated by commas
+  = note: join them with `|`: `Raises[int, OSError | ValueError]`"
+    );
+}
+
+/// A class whose fields only `__init__` names, as in Python: each is reported once, with the
+/// line that declares it, and the methods that read it add nothing.
+#[test]
+fn fields_that_only_initializers_name_are_reported_once() {
+    let program = r#"
+class Account(Struct):
+    def __init__(self, owner: str, balance: int):
+        self.owner = owner
+        self.balance = balance
+        self.last = None
+
+    def shown(self) -> str:
+        return f"{self.owner} has {self.balance}"
+
+
+def main():
+    account = Account("Ann", 5)
+    print(account.shown(), account.balance)
+"#;
+    let above = "the class declares its fields above `__init__`, each on a line with its type:";
+    assert_eq!(
+        notes(program),
+        [
+            format!("{above} `owner: str`"),
+            format!("{above} `balance: i64`"),
+            format!("{above} `last: f64 | None`"),
+        ]
+    );
+}
+
+/// An exception with only `pass` that is raised with a message, `type(value)`, and a record
+/// written as a `dict` each show the class to write.
+#[test]
+fn python_classes_and_records_show_what_to_write() {
+    let program = r#"
+class Broke(Exception):
+    pass
+
+
+def main():
+    item = {"name": "bolt", "price": 0.25}
+    print(type(item))
+    try:
+        raise Broke("no money")
+    except Broke:
+        print(len(item))
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "a record of values of several types is a class: `class Item(Struct):` with a field \
+             for each key",
+            "a variable's type is known when the program is compiled; write the class's name, or \
+             `match` on a union of classes",
+            "give the class a field for its message: `message: str` in place of `pass`",
+        ]
+    );
+}
+
+/// The call that ends a Python program, a variable filled in later, and names of Python's
+/// modules that Baryon spells another way.
+#[test]
+fn the_shape_of_a_python_program_is_explained() {
+    let program = r"
+import argparse
+import re
+
+
+def search(pattern) -> Raises[None, re.error]:
+    print(pattern)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    best = None
+    print(best[0])
+
+
+main()
+";
+    assert_eq!(
+        notes(program),
+        [
+            "the program starts at its `main` function; remove this line",
+            "every parameter's type is written: `pattern: str`",
+            "it is `re.PatternError` here, and only `re.try_compile` raises it",
+            "the arguments are the fields of a class, `class Options(Struct, Fields):` with \
+             `path: str` and `lines: int = 10`, and `options = argparse.parse_args(Options)` \
+             reads them",
+            "a variable filled in later is declared with what it will hold, such as \
+             `best: list[f64] | None = None`",
+        ]
+    );
+}

@@ -385,9 +385,12 @@ impl<'db> Body<'db> {
                 arguments.positional.len() + arguments.keywords.len()
             );
             self.untyped(arguments);
-            return self
-                .lowerer
-                .error(node, &message, "too many arguments", None);
+            return self.lowerer.error(
+                node,
+                &message,
+                "too many arguments",
+                self.no_field_note(&target),
+            );
         }
         let mut pairs: Vec<(NodeId, usize)> =
             arguments.positional.iter().copied().zip(0..).collect();
