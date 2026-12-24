@@ -2042,6 +2042,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   bits. `line`, `rectangle`, `ellipse` and `paste` take a colour as numbers too, `fill=255` on a grey
   picture and `fill=(255, 0, 0)` on one in colour
   ([Pillow's filters and tools](docs/reference/image-pillow.md#measures-of-a-picture)).
+- Release builds of programs that use a part of the library, such as tables, take less than half the
+  time on four cores: a program that reads, groups and joins tables builds in 2.0 s where it took
+  4.6, and the example `find_stars.byn` in 1.9 s where it took 4.0. They run as fast as before
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.44).
 
 ### Fixed
 
