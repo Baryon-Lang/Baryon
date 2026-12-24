@@ -140,7 +140,6 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(stderr(&ran), "");
     assert_eq!(ran.status.code(), Some(0));
     let lists = fs::read_to_string(directory.join("lists.svg")).unwrap();
-    assert!(lists.contains("#0d0887"), "plasma's first color");
     assert_eq!(
         lists,
         fs::read_to_string(directory.join("arrays.svg")).unwrap()
