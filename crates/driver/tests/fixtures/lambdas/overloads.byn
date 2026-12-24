@@ -1,0 +1,28 @@
+class Pixels(Struct):
+    values: list[int]
+
+    def point(self, change: Callable[[int], int]) -> list[int]:
+        """The values after `change`, which gives whole numbers."""
+        return [change(v) for v in self.values]
+
+    def point(self, change: Callable[[int], f64]) -> list[f64]:
+        """The values after `change`, which gives fractions."""
+        return [change(v) for v in self.values]
+
+    def point(self, change: Callable[[int], str], end: str = "") -> str:
+        """The texts `change` gives, joined."""
+        return "".join([change(v) for v in self.values]) + end
+
+
+def halved(v: int) -> f64:
+    return v / 2
+
+
+def main():
+    pixels = Pixels([1, 2, 3])
+    gain = 1.5
+    print(pixels.point(lambda v: v * 20))
+    print(pixels.point(lambda v: v * gain))
+    print(pixels.point(change=lambda v: v / 2))
+    print(pixels.point(lambda v: str(v) + ","))
+    print(pixels.point(halved))

@@ -127,6 +127,7 @@ mod iterable_lists;
 mod joining;
 mod keys;
 mod keyword_overloads;
+mod lambda_overloads;
 mod lambdas;
 mod lent;
 mod library;
