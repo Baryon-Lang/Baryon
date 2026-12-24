@@ -175,7 +175,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   core, from 4.2, and a `first` 2.3, from 3.9. `drop_duplicates` takes 1.9 ms there, from 2.9, and
   `unique` 0.9, from 2.3; a `unique` of a million floats, 200,000 of them different, takes 17 ms,
   from 47 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.56 and
-  3.13.58).
+  3.13.58). Whole numbers past 2⁵³, such as Gaia's source ids, are sorted once where they were
+  sorted by each half: with 300,000 rows of 150,000 ids in order, a `mean` takes 11 ms on one core,
+  from 23 (roadmap 3.13.59).
 
 ### What may need a change in your program
 
