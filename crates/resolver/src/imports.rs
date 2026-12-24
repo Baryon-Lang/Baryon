@@ -270,11 +270,13 @@ impl<'a> Importer<'a> {
     /// [`standard_member`](Self::standard_member), after passing through `depth` re-exports
     /// already.
     fn standard_member_at(&self, module: &'static str, member: &str, depth: usize) -> Definition {
-        self.library_at(module, member, depth)
-            .unwrap_or_else(|| Definition::Standard {
-                module,
-                member: Some(member.to_owned()),
-            })
+        self.library_at(module, member, depth).unwrap_or_else(|| {
+            let submodule = standard(&format!("{module}.{member}"));
+            Definition::Standard {
+                module: submodule.unwrap_or(module),
+                member: submodule.is_none().then(|| member.to_owned()),
+            }
+        })
     }
 
     /// The definition of `name` in the standard library's source file for `module`, if the

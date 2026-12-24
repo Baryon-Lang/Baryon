@@ -6,7 +6,7 @@ median or mean in standard deviations; `mad_std` and the biweight statistics est
 centre and spread of data with outliers in it. Each gives `AstroPy` 8.0's results to the last
 bit (`biweight_midvariance` explains one exception). Baryon has no masked arrays, so
 a clipped value is NaN in the array `sigma_clip` returns. The functions take one-dimensional
-arrays and images; the statistics are of the whole array.
+arrays, images and stacks of images; the robust statistics are of the whole array.
 
 `bayesian_blocks` and `histogram` with fitted bins are roadmap 4.2.9.2's, from
 `astrobaryon_stats_blocks.byn` and `astrobaryon_stats_histogram.byn`.
