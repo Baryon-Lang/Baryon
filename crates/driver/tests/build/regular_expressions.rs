@@ -79,6 +79,14 @@ def main():
         print(p.split("ab"))
     if m is not None and which == "number":
         print(m.group(3))
+    if m is not None and which == "item":
+        print(m["word"], m[1], m[2])
+    if m is not None and which == "missing":
+        print(m[3])
+    if m is not None and which == "absent":
+        named = re.search("(?P<x>a)?b", "b")
+        if named is not None:
+            print(named["x"])
     if m is not None and which == "name":
         print(m.start("words"))
 "#;
@@ -167,6 +175,15 @@ fn stops_say_why() -> io::Result<()> {
         ),
         ("number", "no such group: 3, the pattern has 2"),
         ("name", "no such group: 'words'"),
+        (
+            "item",
+            "the group 2 matched nothing: `group(2)` gives `None`",
+        ),
+        ("missing", "no such group: 3, the pattern has 2"),
+        (
+            "absent",
+            "the group 'x' matched nothing: `group('x')` gives `None`",
+        ),
     ] {
         let ran = program_command(&program).arg(case).output()?;
         assert_eq!(ran.status.code(), Some(101), "{case}");
@@ -175,6 +192,17 @@ fn stops_say_why() -> io::Result<()> {
         assert_eq!(first, format!("panic: assertion failed: {reason}"));
     }
     Ok(())
+}
+
+/// `m[1]` and `m["name"]` give plain text, which is kept, passed and compared without a test for
+/// `None`, and Python prints the same for the same program.
+#[test]
+fn groups_by_index_are_plain_text() -> io::Result<()> {
+    prints(
+        "regular-expressions-items",
+        include_str!("../fixtures/regular_expressions/items.byn"),
+        include_str!("../fixtures/regular_expressions/items.txt"),
+    )
 }
 
 /// Flags that Python refuses with `ValueError` are refused with its message (issue #2527), given
@@ -225,6 +253,7 @@ fn the_reference_examples_run() -> io::Result<()> {
     let outputs = [
         printed.split("```").next().unwrap_or_default(),
         "2-4-6\n",
+        "Vega 1.03 False\nMira 4.04 True\n",
         "name flux\nsign =\nnumber 2.5\nsign *\nname counts\n",
         "unterminated character set at position 0\n",
     ];
