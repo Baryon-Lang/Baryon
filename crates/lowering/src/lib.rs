@@ -415,6 +415,7 @@ mod methods;
 mod named_constants;
 mod nested_arrays;
 mod netcdf;
+mod next_value;
 mod number_builtins;
 mod numbered_loops;
 mod numpy_methods;

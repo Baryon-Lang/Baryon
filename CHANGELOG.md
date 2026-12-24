@@ -1112,6 +1112,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
+- **`next(it, default)`**, which gives the default at the end of an iterator, and
+  `next((s for s in stars if s.hot), None)`, the first value that passes a test
+  ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
 
 ### Changed
 
