@@ -1,6 +1,6 @@
 """`Ellipse.fit_image` against the 40 cases Photutils 3.2.0 recorded in `fit.txt` (see
-`record.py`): every isophote's 34 quantities, NaN meeting NaN and None meeting None, or the same
-error; `build_ellipse_model` of the fits in `model.txt`, every pixel; and
+`record.py`): every isophote's 34 quantities, NaN meeting NaN, or the same error;
+`build_ellipse_model` of the fits in `model.txt`, every pixel; and
 `EllipseGeometry.find_center` of each image from the five starts of `centre.txt`. The two numbers
 in `tolerance.txt` set the comparison: `0 0` asks for every bit; else the first is how many times
 the larger stated error a quantity with one may differ by, the rest compared for shape only, and
@@ -35,26 +35,21 @@ def _errors() -> list[int]:
     return found
 
 
-def _close(
-    got: list[f64 | None], want: list[str], q: int, bound: f64,
-) -> Raises[bool, ValueError]:
+def _close(got: list[f64], want: list[str], q: int, bound: f64) -> Raises[bool, ValueError]:
     """Whether quantity `q` is the recorded one within `bound` times its size or, where it has
     a stated error, times that error when larger, since an amplitude or an angle near 0 has no
-    size to compare with; or both are missing: None here, and None or NaN in Photutils, which
-    gives NaN for most missing numbers since 3.2.0."""
+    size to compare with; or both are missing: NaN here, and NaN or None in the recording."""
     value = got[q]
-    if value is None or want[q] == "None":
-        return value is None and (want[q] == "None" or want[q] == "nan")
+    if want[q] == "None":
+        return isnan(value)
     expected = float(want[q])
     if isnan(expected) or isnan(value):
         return isnan(expected) and isnan(value)
     scale = abs(expected)
     error = _errors()[q]
     if error >= 0:
-        stated = got[error]
-        if stated is not None:
-            if stated > scale:
-                scale = stated
+        if got[error] > scale:
+            scale = got[error]
     return abs(value - expected) <= bound * scale
 
 
@@ -68,14 +63,7 @@ def _tolerance() -> Raises[list[f64], OSError | ValueError]:
     return bounds
 
 
-def _count(value: int | None) -> f64 | None:
-    """`value` as a float, or None."""
-    if value is None:
-        return None
-    return f64(value)
-
-
-def _values(iso: Isophote) -> list[f64 | None]:
+def _values(iso: Isophote) -> list[f64]:
     """The isophote's quantities in `record.py`'s order."""
     valid = 0.0
     if iso.valid:
@@ -86,8 +74,8 @@ def _values(iso: Isophote) -> list[f64 | None]:
         iso.x_center_err, iso.y_center, iso.y_center_err, iso.rms, iso.pixel_stddev, iso.gradient,
         iso.gradient_err, iso.gradient_rel_err, iso.sector_area, f64(iso.n_data),
         f64(iso.n_discarded), f64(iso.n_iter), valid, f64(iso.stop_code), iso.total_flux_ellipse,
-        iso.total_flux_circle, _count(iso.n_pixels_ellipse), _count(iso.n_pixels_circle), iso.a3,
-        iso.b3, iso.a4, iso.b4, iso.a3_err, iso.b3_err, iso.a4_err, iso.b4_err,
+        iso.total_flux_circle, iso.n_pixels_ellipse, iso.n_pixels_circle, iso.a3, iso.b3, iso.a4,
+        iso.b4, iso.a3_err, iso.b3_err, iso.a4_err, iso.b4_err,
     ]
 
 
