@@ -54,10 +54,11 @@ fn digests_match_python_optimized() -> io::Result<()> {
     Ok(())
 }
 
-/// SHA-256 is the same by the processor's own instructions and by the rounds in Baryon, for every
-/// length to 300. On a processor without them, both sides are the rounds in Baryon.
+/// SHA-1, SHA-256 and SHA-512 are the same by the runtime and by the rounds in Baryon, for every
+/// length to 300. On a processor without instructions for the first two, both sides of those are the
+/// rounds in Baryon.
 #[test]
-fn both_ways_of_sha256_agree() -> io::Result<()> {
+fn both_ways_agree() -> io::Result<()> {
     build_runtime();
     let directory = package(
         "hashlib-both-ways",

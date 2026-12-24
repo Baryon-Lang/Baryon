@@ -8,7 +8,7 @@
 A digest is a short number worked out from any amount of data, such that a change of one bit
 changes about half its bits. It names a file's content and shows that a download arrived whole.
 Bytes are `Array[u8, 1]` where Python has `bytes`, as in `zlib`. The rounds of each algorithm are
-in `hashlib_rounds`; SHA-256 uses the processor's own instructions where it has them.
+in `hashlib_rounds`; SHA-1 and SHA-256 use the processor's own instructions where it has them.
 
 MD5 and SHA-1 are broken as signatures: two files with one digest can be made on purpose. MD5 is
 here to find equal files and to check sums that others wrote, SHA-1 to read formats that use it.
@@ -100,21 +100,40 @@ def _blocks(
 ):
     """Works `blocks` blocks of `data`, from the byte `start`, into `state` by the algorithm
     `name`."""
+    if blocks == 0:
+        return
     if name == "sha512":
-        rounds_sha512(state, constants, data, start, blocks)
+        if _sha512(state, constants, data, start, blocks) == 0:
+            rounds_sha512(state, constants, data, start, blocks)
     elif name == "sha256":
-        if blocks > 0 and _sha256(state, data, start, blocks) == 0:
+        if _sha256(state, data, start, blocks) == 0:
             rounds_sha256(state, constants, data, start, blocks)
     elif name == "md5":
         rounds_md5(state, constants, data, start, blocks)
-    else:
+    elif _sha1(state, data, start, blocks) == 0:
         rounds_sha1(state, data, start, blocks)
+
+
+@builtin
+def _sha1(state: InOut[Array[u64, 1]], data: Array[u8, 1], start: int, blocks: int) -> int:
+    """`rounds_sha1` as `_sha256` does `rounds_sha256`."""
+    ...
 
 
 @builtin
 def _sha256(state: InOut[Array[u64, 1]], data: Array[u8, 1], start: int, blocks: int) -> int:
     """`rounds_sha256` by the processor's own instructions, or 0 when it changed nothing: on a
     processor without them, and for `data` that does not lie side by side."""
+    ...
+
+
+@builtin
+def _sha512(
+    state: InOut[Array[u64, 1]], constants: Array[u64, 1], data: Array[u8, 1], start: int,
+    blocks: int,
+) -> int:
+    """`rounds_sha512` with each sum in one step, or 0 when it changed nothing: for `data` that
+    does not lie side by side."""
     ...
 
 

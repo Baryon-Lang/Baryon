@@ -58,13 +58,16 @@ core, beside Python's `hashlib`, which calls OpenSSL, on the same machine:
 | `sha256`, with the processor's instructions | 1,300 MB | 1,100 MB |
 | `sha256`, without them | 200 MB | |
 | `md5` | 600 MB | 660 MB |
-| `sha1` | 340 MB | 1,100 MB |
-| `sha512` | 220 MB | 690 MB |
+| `sha1`, with the processor's instructions | 1,200 MB | 1,100 MB |
+| `sha1`, without them | 310 MB | |
+| `sha512` | 410 MB | 690 MB |
 
-`sha256` uses the processor's own instructions for SHA-256 where it has them: AMD processors since
+`sha256` and `sha1` use the processor's own instructions where it has them: AMD processors since
 2017, Intel's since about 2019 and every Apple one. It asks the processor when the program runs, so
 one executable works on all, with the same digests. Bytes that do not lie side by side, as in
-`data[::2]`, are worked without them.
+`data[::2]`, are worked without them, and `sha512` takes twice as long for such bytes. `sha512` is
+behind OpenSSL, which has it in assembly for each kind of processor; where you may choose, `sha256`
+serves the same uses and is three times as fast.
 
 ## Differences from Python
 
@@ -77,5 +80,6 @@ one executable works on all, with the same digests. Bytes that do not lie side b
 ## Validation
 
 MD5, SHA-1, SHA-256 and SHA-512 of data of 101 lengths up to 257 bytes, and of 5,000 bytes added in
-pieces of nine sizes from 1 byte up, are Python 3.13's. SHA-256 with and without the processor's
-instructions gives the same digest for every length up to 300 bytes.
+pieces of nine sizes from 1 byte up, are Python 3.13's. SHA-1 and SHA-256 with and without the
+processor's instructions, and SHA-512 for bytes side by side and apart, give the same digest for
+every length up to 300 bytes.

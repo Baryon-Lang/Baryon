@@ -1123,8 +1123,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
   ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
 - **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
-  and `sha256` uses the processor's own instructions where it has them, several times as fast
-  ([reference](docs/reference/hashlib.md), roadmap 1.7.138).
+  and `sha256` and `sha1` use the processor's own instructions where it has them, several times as
+  fast; `sha512` takes half the time
+  ([reference](docs/reference/hashlib.md), roadmap 1.7.138 and 1.7.146).
 
 ### Changed
 

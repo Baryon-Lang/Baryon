@@ -1,45 +1,58 @@
-"""SHA-256 of data whose end falls about a block's edge, by `hashlib` and by the library's rounds
-in Baryon alone, which `hashlib` leaves to the processor where it can. `rounds.byn` is the library's
-`hashlib_rounds.byn`."""
+"""The digests of `hashlib` beside the same ones by the rounds written in Baryon alone."""
 
-from hashlib import sha256
-from rounds import round_constants, rounds_sha256
+from hashlib import sha1, sha256, sha512
+from rounds import round_constants, rounds_sha1, rounds_sha256, rounds_sha512
 
 
-def data(count: int) -> Array[u8, 1]:
-    """`count` bytes with no pattern."""
-    out = Array.zeros(count, u8)
-    x = 17
-    for i in range(count):
-        x = (x * 1103515245 + 12345) % 2147483648
-        out[i] = u8((x >> 16) & 255)
+def padded(data: Array[u8, 1], block: int) -> Array[u8, 1]:
+    """`data` with the byte 128, zeros and its length in bits after it, in whole blocks of `block`
+    bytes, whose last eighth holds the length."""
+    count = len(data)
+    text = Array.zeros((count + block // 8) // block * block + block, u8)
+    text[:count] = data
+    text[count] = u8(128)
+    for k in range(8):
+        text[len(text) - 1 - k] = u8(8 * count >> 8 * k & 255)
+    return text
+
+
+def digest(state: Array[u64, 1], size: int) -> Array[u8, 1]:
+    """The words of `state`, `size` bytes each, as bytes."""
+    out = Array.zeros(size * len(state), u8)
+    for k in range(len(out)):
+        out[k] = u8(state[k // size] >> u64(8 * (size - 1 - k % size)) & u64(255))
     return out
 
 
-def in_baryon(text: Array[u8, 1], constants: Array[u64, 1]) -> str:
-    """The digest of `text` by the rounds in Baryon."""
-    state = Array([
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-    ]).astype(u64)
-    blocks = (len(text) + 72) // 64
-    whole = Array.zeros(64 * blocks, u8)
-    whole[: len(text)] = text
-    whole[len(text)] = u8(128)
-    for k in range(8):
-        whole[len(whole) - 1 - k] = u8((len(text) * 8 >> 8 * k) & 255)
-    rounds_sha256(state, constants, whole, 0, blocks)
-    return "".join([f"{int(word):08x}" for word in state])
-
-
 def main():
-    """Compares both for every length to 300, and for bytes that do not lie side by side."""
+    """The number of digests, of data of every length to 300, that are not the same."""
     constants = round_constants()
-    text = data(600)
-    different = 0
-    for n in range(301):
-        if sha256(text[:n]).hexdigest() != in_baryon(text[:n], constants):
-            different += 1
-        if sha256(text[: 2 * n : 2]).hexdigest() != in_baryon(text[: 2 * n : 2], constants):
-            different += 1
-    print(different)
+    starts = [
+        0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ]
+    lows = [
+        0xf3bcc908, 0x84caa73b, 0xfe94f82b, 0x5f1d36f1, 0xade682d1, 0x2b3e6c1f, 0xfb41bd6b,
+        0x137e2179,
+    ]
+    wrong = 0
+    for count in range(301):
+        data = Array([u8(k * k * 7 + count & 255) for k in range(count)])
+        text = padded(data, 64)
+        one = Array([u64(word) for word in starts[:5]])
+        rounds_sha1(one, text, 0, len(text) // 64)
+        wrong += 0 if (digest(one, 4) == sha1(data).digest()).all() else 1
+        two = Array([u64(word) for word in starts[5:]])
+        rounds_sha256(two, constants, text, 0, len(text) // 64)
+        wrong += 0 if (digest(two, 4) == sha256(data).digest()).all() else 1
+        text = padded(data, 128)
+        three = Array([u64(starts[5 + k]) << u64(32) | u64(lows[k]) for k in range(8)])
+        rounds_sha512(three, constants, text, 0, len(text) // 128)
+        wrong += 0 if (digest(three, 8) == sha512(data).digest()).all() else 1
+        # Bytes apart, which the library works by those rounds.
+        doubled = Array.zeros(2 * count, u8)
+        doubled[::2] = data
+        wrong += 0 if (sha1(doubled[::2]).digest() == sha1(data).digest()).all() else 1
+        wrong += 0 if (sha512(doubled[::2]).digest() == sha512(data).digest()).all() else 1
+    print(wrong)

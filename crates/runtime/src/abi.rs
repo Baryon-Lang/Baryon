@@ -81,7 +81,10 @@ pub use gpu::{
     baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
     baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
 };
-pub use hashlib::{HashState, HashedBytes, baryon_rt_hashlib_sha256};
+pub use hashlib::{
+    HashConstants, HashState, HashedBytes, baryon_rt_hashlib_sha1, baryon_rt_hashlib_sha256,
+    baryon_rt_hashlib_sha512,
+};
 pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
