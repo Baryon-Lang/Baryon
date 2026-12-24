@@ -234,9 +234,10 @@ class SourceCatalog(Struct):
         """A table of Photutils' default columns, one row per source, as `to_table()`: all but
         `sky_centroid`, which needs a WCS (roadmap 4.7.6)."""
         values = [
-            self.area, self.semimajor_axis, self.semiminor_axis, self.orientation,
-            self.eccentricity, self.min_value, self.max_value, self.segment_flux,
-            self.segment_flux_err, self.kron_flux, self.kron_flux_err,
+            self.area, self.semimajor_axis, self.semiminor_axis,
+            self.measured.shapes.orientation.copy(), self.eccentricity, self.min_value,
+            self.max_value, self.segment_flux, self.segment_flux_err, self.kron_flux,
+            self.kron_flux_err,
         ]
         return DataFrame(
             table_rows(self.labels, self.centroid, self.inputs.boxes, values, self.flagged)
