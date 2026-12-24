@@ -347,7 +347,7 @@ Rules:
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
-| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
 | Assignment expressions `x := e` | no | |
 | `lambda x: e` | yes | Only as an argument of a call, such as `sorted(words, key=lambda word: len(word))`; it reads the variables around it. See [A `lambda`](function-types.md#a-lambda) |
 

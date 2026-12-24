@@ -105,9 +105,9 @@ def main():
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
 
-`list`, `sorted`, `set`, `min`, `max` and the `join` of a `str` take a generator too. They need
-every value at hand, so the list of them is built first, and the call costs what it costs with the
-square brackets written:
+`list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter` and the `join` of a `str` take a generator
+too. They need every value at hand, so the list of them is built first, and the call costs what it
+costs with the square brackets written:
 
 ```python
 def main():
@@ -115,7 +115,12 @@ def main():
     print(", ".join(str(n) for n in counts))        # 3, 1, 2
     print(sorted(n * n for n in counts))            # [1, 4, 9]
     print(max(len(w) for w in ["star", "planet"]))  # 6
+    print(dict((n, n * n) for n in counts))         # {3: 9, 1: 1, 2: 4}
 ```
+
+The `extend` of a list does not take one. Python adds each value before it makes the next, so
+`seen.extend(x for x in xs if x not in seen)` drops the repeats, and a list built first would not.
+Write a loop with `append`.
 
 To take the largest or smallest of many values with no list, keep the best so far in a loop of your
 own.
