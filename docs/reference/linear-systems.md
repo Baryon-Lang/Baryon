@@ -70,7 +70,7 @@ Each is a method as well: `system.step()`, `system.impulse()`, `system.output(U,
 
 The steps are exact but for rounding: each is a product with
 [`linalg.expm`](linear-algebra.md#linalgexpm) of the system's matrix, so a coarse `T` gives the same
-values as a fine one when the input is a straight line between its times. The tests compare 91 lines
+values as a fine one when the input is a straight line between its times. The tests compare 103 lines
 with SciPy 1.18.1 to 11 decimals.
 
 `step` and `bode` of the spring above take about 16 µs each, where SciPy takes about 660 µs and

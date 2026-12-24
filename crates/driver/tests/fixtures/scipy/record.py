@@ -77,15 +77,14 @@ def take_options_as_keywords():
 
 
 def name_linear_algebra():
-    """Makes `scipy.linalg` importable as Baryon's `linalg`, with its error, and `math.sin` and
-    `math.cos` take arrays, as Baryon's do."""
+    """Makes `scipy.linalg` importable as Baryon's `linalg`, and `math.sin` and `math.cos` take
+    arrays, as Baryon's do."""
     import math
 
     from scipy import linalg
 
     math.sin, math.cos = np.sin, np.cos
 
-    linalg.LinAlgError = np.linalg.LinAlgError
     sys.modules["linalg"] = linalg
 
 
@@ -110,7 +109,7 @@ def record(name):
         "f64": float,
         "complex128": complex,
         "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
-        "Raises": {(None, ValueError): None, (None, np.linalg.LinAlgError): None},
+        "Raises": {(None, ValueError): None},
         "str": lambda value: str(plain(value)),
     }
     with np.errstate(all="ignore"):

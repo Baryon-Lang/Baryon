@@ -407,8 +407,8 @@ which costs a second pass. `axis` is written by its name, and takes one axis; th
 ## `linalg.expm`
 
 ```python
-def expm(a: Array[f64, 2]) -> Raises[Array[f64, 2], LinAlgError]: ...
-def expm(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]: ...
+def expm(a: Array[f64, 2]) -> Array[f64, 2]: ...
+def expm(a: Array[complex128, 2]) -> Array[complex128, 2]: ...
 ```
 
 The exponential of a square matrix, as `scipy.linalg.expm`: the sum of `aⁿ / n!`. It is not
@@ -418,10 +418,10 @@ quantum state moves on by `expm(-1j * t * h) @ state` in units where ħ = 1. A d
 one gram of the first kind at the start:
 
 ```python
-from linalg import LinAlgError, expm
+from linalg import expm
 
 
-def main() -> Raises[None, LinAlgError]:
+def main():
     rates = Array([[-0.5, 0.0, 0.0], [0.5, -0.2, 0.0], [0.0, 0.2, 0.0]])
     print(expm(rates * 3.0) @ Array([1.0, 0.0, 0.0]))
 ```
@@ -430,11 +430,12 @@ def main() -> Raises[None, LinAlgError]:
 [0.22313016 0.54280246 0.23406738]
 ```
 
-Panics when `a` is not square, and raises `LinAlgError` only when it holds a value that is not
-finite. The method is scaling and squaring with the Padé approximant of degree 13 (Higham, 2005),
-after the rows and columns are balanced; it costs six matrix products, a `solve`, and one product
-for each doubling of the balanced norm past 5.4. Against 60 digits, 60 matrices with norms from 0.1
-to 10⁷ were off by at most 5e-13 of the largest entry. A 4 by 4 matrix takes about 1.5 µs.
+Panics when `a` is not square. A matrix with a value that is not finite gives NaN throughout, as in
+SciPy. The method is SciPy's: scaling and squaring with the Padé approximant of degree 13, scaled by
+the size of the powers of `a` (Al-Mohy and Higham, 2009). It costs six to eight matrix products, a
+`solve` and one product for each squaring; a 4 by 4 matrix takes about 2 µs. Against 80
+digits, 122 matrices with norms from 0.1 to 10¹⁰, half of them triangular, were off by at most 2e-13
+of the largest entry.
 
 ## Files under `linalg`
 
