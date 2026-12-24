@@ -5,7 +5,6 @@
 //! `tests/fixtures/plotting/README.md` says how the places were recorded from matplotlib.
 
 use super::{Scratch, baryon_build, package, stderr};
-use std::fmt::Write;
 use std::fs;
 use std::io;
 use std::process::{Command, Output};
@@ -47,7 +46,8 @@ fn frames(svg: &str) -> Vec<([f64; 4], String)> {
             && let Some((_, texts)) = found.last_mut()
         {
             let word = words.trim_end_matches("</text>");
-            write!(texts, " {word}").unwrap();
+            texts.push(' ');
+            texts.push_str(word);
         }
     }
     found
