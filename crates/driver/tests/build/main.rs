@@ -36,6 +36,7 @@ mod astrobaryon_convolution_lines;
 mod astrobaryon_convolution_model_kernels;
 mod astrobaryon_equivalencies;
 mod astrobaryon_fitting;
+mod astrobaryon_fitting_own_linear;
 mod astrobaryon_functional;
 mod astrobaryon_linear;
 mod astrobaryon_lombscargle;

@@ -669,6 +669,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Fields that AstroPy keeps private are private here too**: `slope` and `soften` of
+  `LuptonAsinhStretch` and `AsinhMapping`, `width` of `LinearMapping`, and the `grid_` fields of a
+  sky plot's `CoordinateHelper`, which `grid(...)` sets. The reference now shows
+  [a model of your own that is linear](docs/reference/astrobaryon-fitting.md#a-model-linear-in-its-parameters)
+  (roadmap 4.2.19.18).
 - **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
   go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
   2,000 of its 8,000 rows 12 ms, from 48
