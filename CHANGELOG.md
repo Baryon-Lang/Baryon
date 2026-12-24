@@ -1340,6 +1340,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its fields
   whatever the class defined. One that takes more than `self`, may raise or returns anything but a
   `str` is a compile error (roadmap 4.2.18.22).
+- Faster: `log`, `log2` and `log10` of an array or in a loop run eight at a time in a release build,
+  as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
+  magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
 - Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once in a release
   build, as one of `exp` does, with the same bits: 7.5 nanoseconds a power instead of 13 to 19 on a
   2.3 GHz Xeon ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
