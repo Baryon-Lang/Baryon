@@ -1580,6 +1580,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   21 of `f64`'s epsilons (NumPy 1.7 and 6.2), and `q`'s departure from orthogonality from 19 to 14
   and from 20 to 16 (NumPy 7 and 6)
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.17).
+- `c.T` and `c.transpose(1, 2, 0)` of arrays of three and more dimensions, as in NumPy: views
+  with the axes the other way round or in the order you write, without a copy.
 
 ### Fixed
 

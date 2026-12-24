@@ -318,7 +318,8 @@ refuses, such as an element of a text array or a property, is refused the same w
 
 ### Transpose and reshape
 
-`a.T` is the transpose of a rank-2 array, and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
+`a.T` is the transpose of an array of two or more dimensions, all its axes the other way round,
+and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
 the elements of an array in a new shape of 1 to 4 dimensions, in row-major order. Both are views,
 as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
@@ -375,10 +376,31 @@ Baryon name owns its array alone. The transpose of a new array, `Array.arange(6)
 still needs a copy to be kept, and so does the reshape of a quantity array: reshape first and
 multiply by the unit last, `x = Array.arange(6.0).reshape(2, 3) * u.m`.
 
-Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
-rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
-not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
-`a[1:].copy().reshape(2, 3)`; an order of axes, `a.transpose((2, 0, 1))`; and `order=`.
+#### An order of axes
+
+`c.transpose(1, 2, 0)`, or `c.transpose((1, 2, 0))`, puts the axes of an array in the order you
+write (roadmap 1.14.40): axis 0 of the view is axis 1 of `c`, axis 1 is axis 2, and axis 2 is
+axis 0. It is a view under the same rules as `c.T`. Name every axis once, each as a constant, a
+literal or a `Final`; a negative one counts from the last. A colour picture is the usual reason:
+files hold it as rows, columns and channels, and many calculations want the channels first.
+
+```python
+def main():
+    picture = Array.zeros((480, 640, 3))              # rows, columns, channels
+    planes = picture.transpose(2, 0, 1).copy()        # channels, rows, columns
+    print(planes.shape, picture.T.shape)              # (3, 480, 640) (3, 640, 480)
+    picture.transpose(2, 0, 1)[0, :, :] = 1.0         # writes picture[:, :, 0]
+    print(picture[0, 0, :])                           # [1. 0. 0.]
+```
+
+An array lies in memory with its last axis next to each other, and a view does not move it, so a
+long calculation over a transpose may run faster on a copy.
+
+Current limits, each a compile error that says it is not built yet: `reshape` of a slice, a
+parameter or a field, or of a `case` capture of one, which may not lie in memory in the order the
+new shape reads (NumPy copies then), so copy it first, `a[1:].copy().reshape(2, 3)`; and `order=`.
+The transpose of an array of one dimension, which NumPy gives as the array itself, is a compile
+error that says so.
 
 `a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
 row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
