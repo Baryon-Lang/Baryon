@@ -181,7 +181,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(message) => {
             // Nothing more can be reported if standard error itself fails.
-            let _ = writeln!(io::stderr(), "baryon: {message}");
+            let _ = writeln!(io::stderr(), "baryon: {}", diagnostics::printable(&message));
             ExitCode::from(2)
         }
     }
@@ -222,8 +222,7 @@ fn load(root: &Path) -> Result<(Session, usize, usize), String> {
     let mut session = Session::new();
     let mut lines = 0;
     for path in &paths {
-        let text =
-            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let text = package::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         lines += text.lines().count();
         session
             .add_file(package::module_path(root, path), text)
