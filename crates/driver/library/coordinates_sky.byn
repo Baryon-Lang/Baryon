@@ -22,6 +22,7 @@ from astrobaryon.time import Time
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
 from coordinates_catalog import Catalogs, NameResolveError
+from coordinates_constellations import boundaries, constellation_at
 from coordinates_dated import DatedFrame, seen_from
 from coordinates_dated_many import held_at
 from coordinates_dated_more import is_dated_more
@@ -35,7 +36,7 @@ from coordinates_frames import (
     FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME,
     GEO_TRUE_FRAME, Galactic, HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS, ICRS_FRAME,
     ITRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME,
-    default_equinox, frame_code, frame_name,
+    OFFSET_FRAME, default_equinox, frame_code,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_frames_galactocentric import Galactocentric
@@ -54,6 +55,12 @@ from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, time
 from coordinates_sky_chosen import times_repeated
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
+from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, each_directed
+from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
+from coordinates_sky_offset import offset_longitude, offset_longitudes, offset_made
+from coordinates_sky_offset import offset_sides, offsets_by, offsets_made, same_frames
+from coordinates_sky_steps import many_offset_to, sky_offset_to
+from coordinates_space_match import space_matched, space_pairs
 from coordinates_dated_many import HeldMany
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
@@ -321,6 +328,26 @@ class SkyCoord[V](Struct, Copy):
         self.attributes = attributes_made(obstime is not None, equinox is not None)
         self.attributes.dated = place_frame(where, obstime)
 
+    def __init__(
+        self: SkyCoord[f64], lon: Quantity[u.deg], lat: Quantity[u.deg], *,
+        frame: SkyOffsetFrame, distance: Quantity[u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at the offsets `lon` and `lat` from the origin of `frame`, `SkyCoord(2.0 *
+        u.arcmin, -1.0 * u.arcmin, frame=target.skyoffset_frame())` (roadmap 4.2.18.3). Raises
+        `ValueError` for a latitude past ±90° and a negative distance."""
+        made = offset_made(lon.value, lat.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
     def from_name(
         name: str, catalogs: InOut[Catalogs], frame: str = "icrs"
     ) -> Raises[SkyCoord[f64], NameResolveError | OSError | ValueError]:
@@ -344,7 +371,7 @@ class SkyCoord[V](Struct, Copy):
     @property
     def frame_name(self: SkyCoord[f64]) -> str:
         """AstroPy's name of the coordinate's frame, `coordinate.frame.name`, `"icrs"` for one."""
-        return frame_name(self.frame_code)
+        return coord_frame_name(self.frame_code, self.attributes.offset)
 
     @property
     def equinox(self: SkyCoord[f64]) -> Time[f64]:
@@ -408,12 +435,18 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def lon(self: SkyCoord[f64]) -> Longitude[f64]:
-        """The ecliptic longitude, in the barycentric mean or true ecliptic."""
+        """The ecliptic longitude, in an ecliptic frame, or the offset in longitude from the
+        origin of a `SkyOffsetFrame`, from -180° to 180°."""
+        if self.frame_code == OFFSET_FRAME:
+            return offset_longitude(self.position)
         return self._longitude("lon", ecliptic_frames())
 
     @property
     def lat(self: SkyCoord[f64]) -> Latitude[f64]:
-        """The ecliptic latitude, in the barycentric mean or true ecliptic."""
+        """The ecliptic latitude, in an ecliptic frame, or the offset in latitude from the
+        origin of a `SkyOffsetFrame`."""
+        if self.frame_code == OFFSET_FRAME:
+            return held_latitude(self.position)
         return self._latitude("lat", ecliptic_frames())
 
     @property
@@ -537,6 +570,9 @@ class SkyCoord[V](Struct, Copy):
 
     def _in_frame_of(self: SkyCoord[f64], other: SkyCoord[f64]) -> SkyCoord[f64]:
         """The coordinate in `other`'s frame, as AstroPy brings it beside `other` to compare."""
+        offset = other.attributes.offset
+        if offset is not None:
+            return sky_offset_to(self, other, offset)
         frame = other.attributes.dated
         if frame is not None:
             return self._dated_to(frame)
@@ -651,6 +687,10 @@ class SkyCoord[V](Struct, Copy):
         """The position in the Galactocentric `frame`, x, y and z from the Galactic centre;
         only a position with a distance can move there."""
         return sky_centre_to(self, frame.centre)
+
+    def transform_to(self: SkyCoord[f64], frame: SkyOffsetFrame) -> SkyCoord[f64]:
+        """The coordinate as offsets from the origin of `frame`, in its `lon` and `lat`."""
+        return sky_offset_to(self, frame.origin, frame.offset)
 
     def transform_to(self: SkyCoord[f64], frame: GCRS) -> SkyCoord[f64]:
         """The coordinate in the GCRS at `frame`'s time, seen from its `get_body` observer."""
@@ -830,6 +870,8 @@ class SkyCoord[V](Struct, Copy):
     def _sides(self: SkyCoord[f64], other: SkyCoord[f64]) -> tuple[f64, f64, f64]:
         """`sides` of this position and `other`, brought into this coordinate's frame."""
         there = other._in_frame_of(self)
+        if self.frame_code == OFFSET_FRAME:
+            return offset_sides(self.position, there.position)
         return sides(self.position, there.position, self._radians()[1], there._radians()[1])
 
     def separation(self: SkyCoord[f64], other: SkyCoord[f64]) -> Angle[f64]:
@@ -848,12 +890,16 @@ class SkyCoord[V](Struct, Copy):
         self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]], direction: bool,
     ) -> Array[f64, 1]:
         """`compared` of this position with each of `other`, brought into its frame."""
-        frame = self.attributes.dated
         alone = held_repeated(self.position, 1)
+        offset = self.attributes.offset
+        if offset is not None:
+            seen = many_offset_to(other, self, offset)
+            return compared(alone, seen.position, len(other), direction, True)
+        frame = self.attributes.dated
         if frame is not None:
-            return compared(alone, other._dated_to(frame).position, len(other), direction)
+            return compared(alone, other._dated_to(frame).position, len(other), direction, False)
         there = other._to(self.frame_code, self.equinox1, self.equinox2, self.obstime)
-        return compared(alone, there.position, len(other), direction)
+        return compared(alone, there.position, len(other), direction, False)
 
     def separation(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
         """The angle between this position and each of `other`, in degrees, as for two."""
@@ -865,11 +911,73 @@ class SkyCoord[V](Struct, Copy):
         """The direction from this position to each of `other`, in radians, as for two."""
         return Angle(self._pairs(other, True) * u.rad)
 
+    # Offsets from the position (roadmap 4.2.18.3), each a short call into `coordinates_sky_offset`.
+
+    def skyoffset_frame(
+        self: SkyCoord[f64], rotation: Quantity[u.deg] | None = None,
+    ) -> SkyOffsetFrame:
+        """The frame of offsets from this position, `SkyOffsetFrame(origin=self)`, turned by
+        `rotation` when given."""
+        return SkyOffsetFrame(origin=self, rotation=rotation)
+
+    def spherical_offsets_to(
+        self: SkyCoord[f64], tocoord: SkyCoord[f64],
+    ) -> Raises[tuple[Angle[f64], Angle[f64]], ValueError]:
+        """The offsets from this position to `tocoord` in longitude and latitude, true angles on
+        the sky, AstroPy's `spherical_offsets_to`: `tocoord`'s `lon` and `lat` in this position's
+        `skyoffset_frame()`. Raises `ValueError` when the two are in different frames."""
+        if not same_frames(self, tocoord):
+            raise not_matching()
+        seen = tocoord.transform_to(self.skyoffset_frame())
+        return (Angle(seen.lon.degree * u.deg), Angle(seen.lat.degree * u.deg))
+
+    def spherical_offsets_to(
+        self: SkyCoord[f64], tocoord: SkyCoord[Array[f64, 1]],
+    ) -> Raises[tuple[Angle[Array[f64, 1]], Angle[Array[f64, 1]]], ValueError]:
+        """The offsets from this position to each of many."""
+        if tocoord.rows is not None or not same_frames(self, like_many(tocoord)):
+            raise not_matching()
+        seen = tocoord.transform_to(self.skyoffset_frame())
+        return (Angle(seen.lon.degree * u.deg), Angle(seen.lat.degree * u.deg))
+
+    def spherical_offsets_by(
+        self: SkyCoord[f64], d_lon: Quantity[u.deg], d_lat: Quantity[u.deg],
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The position at the offsets `d_lon` and `d_lat` from this one, in this one's frame,
+        AstroPy's `spherical_offsets_by`, without its distance or motion. Raises `ValueError` for
+        a `d_lat` past ±90°."""
+        return offsets_by(self, d_lon.value, d_lat.value)
+
+    def spherical_offsets_by(
+        self: SkyCoord[f64], d_lon: Quantity[Array[f64, 1], u.deg],
+        d_lat: Quantity[Array[f64, 1], u.deg],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions at many offsets from this one, such as the steps of a dither."""
+        return many_offsets_by(self, d_lon.value, d_lat.value)
+
+    def directional_offset_by(
+        self: SkyCoord[f64], position_angle: Quantity[u.deg], separation: Quantity[u.deg],
+    ) -> SkyCoord[f64]:
+        """The position `separation` away in the direction `position_angle`, east of north, in
+        this one's frame, AstroPy's `directional_offset_by`, without its distance or motion."""
+        return directed(self, position_angle.value, separation.value)
+
+    def directional_offset_by(
+        self: SkyCoord[f64], position_angle: Quantity[Array[f64, 1], u.deg],
+        separation: Quantity[Array[f64, 1], u.deg],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in many directions from this one, at a distance each. Arrays of
+        different lengths stop the program."""
+        return many_directed(self, position_angle.value, separation.value)
+
     # Matching to a catalog (roadmap 4.2.4.5), each a short call into `coordinates_sky_match`.
 
     def _beside(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> SkyCoord[f64]:
         """The coordinate in the frame of the positions `other`, as AstroPy brings it beside
         them to compare."""
+        offset = other.attributes.offset
+        if offset is not None:
+            return sky_offset_to(self, like_many(other), offset)
         frame = other.attributes.dated
         if frame is not None:
             return self._dated_to(frame)
@@ -892,6 +1000,33 @@ class SkyCoord[V](Struct, Copy):
         found = matched(one_held(second.position), one_held(third.position),
                         one_held(spaced.position), catalogcoord.position, nthneighbor)
         return (found[0][0], Angle(found[1][0] * u.deg), found[2][0] * u.pc)
+
+    def match_to_catalog_3d(
+        self: SkyCoord[f64], catalogcoord: SkyCoord[Array[f64, 1]], nthneighbor: int = 1,
+    ) -> Raises[tuple[int, Angle[f64], Quantity[u.pc]], ValueError | IndexError]:
+        """The `nthneighbor`-th nearest position of `catalogcoord` in space, AstroPy's
+        `match_to_catalog_3d`: its index, the angle to it, and the distance to it. Raises as the
+        array form does (roadmap 4.2.18.1)."""
+        catalog_checked(catalogcoord.position, catalogcoord.rows is not None, 1)
+        there = self._beside(catalogcoord)
+        again = there._beside(catalogcoord)
+        found = space_matched(one_held(there.position), one_held(again.position),
+                              catalogcoord.position, nthneighbor)
+        return (found[0][0], Angle(found[1][0] * u.deg), found[2][0] * u.pc)
+
+    # The constellation.
+
+    def get_constellation(
+        self: SkyCoord[f64], short_name: bool = False, constellation_list: str = "iau",
+    ) -> Raises[str, ValueError]:
+        """The constellation the position is in, AstroPy's `get_constellation`: its name, or its
+        abbreviation when `short_name`, by the International Astronomical Union's boundaries at
+        the equinox B1875 (roadmap 4.2.18.1). Raises `ValueError` for another
+        `constellation_list` and for a position in none, such as a NaN."""
+        if constellation_list != "iau":
+            raise ValueError("only 'iau' us currently supported for constellation_list")
+        seen = self.transform_to(PrecessedGeocentric(equinox="B1875"))
+        return constellation_at(boundaries(), seen.ra.hour, seen.dec.degree, short_name)
 
     # Space motion.
 
@@ -1152,6 +1287,26 @@ class SkyCoord[V](Struct, Copy):
         self.attributes.dated = frame
         self.moved = many.moved
 
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], *, frame: SkyOffsetFrame,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at the offsets `lon` and `lat` from the origin of `frame`, as one
+        position is made. Raises `ValueError` as that does, and for arrays of different lengths."""
+        made = offsets_made(lon.value, lat.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
     def __init__(self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]):
         """A copy of the positions `other`, as AstroPy's `SkyCoord(other)` makes one."""
         self.frame_code = other.frame_code
@@ -1249,7 +1404,7 @@ class SkyCoord[V](Struct, Copy):
     @property
     def frame_name(self: SkyCoord[Array[f64, 1]]) -> str:
         """The name AstroPy gives the positions' frame."""
-        return frame_name(self.frame_code)
+        return coord_frame_name(self.frame_code, self.attributes.offset)
 
     @property
     def ra(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
@@ -1289,13 +1444,19 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def lon(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
-        """The ecliptic longitudes, in the barycentric mean or true ecliptic."""
+        """The ecliptic longitudes, in an ecliptic frame, or the offsets in longitude from the
+        origin of a `SkyOffsetFrame`, from -180° to 180°."""
+        if self.frame_code == OFFSET_FRAME:
+            return offset_longitudes(self.position)
         assert self.frame_code in ecliptic_frames(), no_attribute("lon")
         return many_longitudes(self.position)
 
     @property
     def lat(self: SkyCoord[Array[f64, 1]]) -> Latitude[Array[f64, 1]]:
-        """The ecliptic latitudes, in the barycentric mean or true ecliptic."""
+        """The ecliptic latitudes, in an ecliptic frame, or the offsets in latitude from the
+        origin of a `SkyOffsetFrame`."""
+        if self.frame_code == OFFSET_FRAME:
+            return many_latitudes(self.position)
         assert self.frame_code in ecliptic_frames(), no_attribute("lat")
         return many_latitudes(self.position)
 
@@ -1475,6 +1636,12 @@ class SkyCoord[V](Struct, Copy):
     ) -> SkyCoord[Array[f64, 1]]:
         """The positions in the Galactocentric `frame`, as for one."""
         return many_centre_to(self, frame.centre)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: SkyOffsetFrame,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions as offsets from the origin of `frame`, in their `lon` and `lat`."""
+        return many_offset_to(self, frame.origin, frame.offset)
 
     def transform_to(self: SkyCoord[Array[f64, 1]], frame: GCRS) -> SkyCoord[Array[f64, 1]]:
         """The positions in the GCRS at `frame`'s time."""
@@ -1708,9 +1875,10 @@ class SkyCoord[V](Struct, Copy):
         """`compared` of each position with `other`, brought into their frame, and in a frame at
         many times into each one's."""
         if self.rows is not None:
-            return compared(self.position, one_at_each(other, self), len(self), direction)
+            return compared(self.position, one_at_each(other, self), len(self), direction, False)
         there = held_repeated(other._beside(self).position, 1)
-        return compared(self.position, there, len(self), direction)
+        offset = self.frame_code == OFFSET_FRAME
+        return compared(self.position, there, len(self), direction, offset)
 
     def separation(self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64]) -> Angle[Array[f64, 1]]:
         """The angle between each position and `other`, in degrees, as for two: a search of a
@@ -1730,7 +1898,9 @@ class SkyCoord[V](Struct, Copy):
         for two. Raises `ValueError` when the counts differ."""
         as_many(len(self), len(other))
         there = other._beside(self).position
-        return Angle(in_degrees(compared(self.position, there, len(self), False)) * u.deg)
+        offset = self.frame_code == OFFSET_FRAME
+        apart = compared(self.position, there, len(self), False, offset)
+        return Angle(in_degrees(apart) * u.deg)
 
     def position_angle(
         self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]
@@ -1739,7 +1909,16 @@ class SkyCoord[V](Struct, Copy):
         for two. Raises `ValueError` when the counts differ."""
         as_many(len(self), len(other))
         there = other._beside(self).position
-        return Angle(compared(self.position, there, len(self), True) * u.rad)
+        offset = self.frame_code == OFFSET_FRAME
+        return Angle(compared(self.position, there, len(self), True, offset) * u.rad)
+
+    def directional_offset_by(
+        self: SkyCoord[Array[f64, 1]], position_angle: Quantity[Array[f64, 1], u.deg],
+        separation: Quantity[Array[f64, 1], u.deg],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """From each position, the one `separation` away in the direction `position_angle`, as
+        for one position. Arrays of different lengths stop the program."""
+        return each_directed(self, position_angle.value, separation.value)
 
     # Matching to a catalog (roadmap 4.2.4.5), each a short call into `coordinates_sky_match`.
 
@@ -1748,6 +1927,9 @@ class SkyCoord[V](Struct, Copy):
     ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
         """The positions in the frame of the positions `other`, each at its own time when
         `other` is in a frame at many times. Raises `ValueError` when the counts differ."""
+        offset = other.attributes.offset
+        if offset is not None:
+            return many_offset_to(self, like_many(other), offset)
         frame = other.attributes.dated
         if frame is not None:
             return self._at_times(frame, other.obstime, other.rows)
@@ -1786,6 +1968,58 @@ class SkyCoord[V](Struct, Copy):
         indices, degrees, parsecs = matched(second.position, third.position, spaced.position,
                                             catalogcoord.position, nthneighbor)
         return (indices, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def match_to_catalog_3d(
+        self: SkyCoord[Array[f64, 1]], catalogcoord: SkyCoord[Array[f64, 1]],
+        nthneighbor: int = 1,
+    ) -> Raises[
+        tuple[Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError | IndexError,
+    ]:
+        """For each position, the `nthneighbor`-th nearest position of `catalogcoord` in space,
+        AstroPy's `match_to_catalog_3d`: its index, the angle to it, and the distance to it.
+        Raises `ValueError` for an empty catalog and for a position without a distance in either
+        set, and `IndexError` when the catalog has fewer than `nthneighbor` positions."""
+        catalog_checked(catalogcoord.position, False, 0)
+        there = self._beside(catalogcoord)
+        again = there._beside(catalogcoord)
+        indices, degrees, parsecs = space_matched(there.position, again.position,
+                                                  catalogcoord.position, nthneighbor)
+        return (indices, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def search_around_3d(
+        self: SkyCoord[Array[f64, 1]], searcharoundcoords: SkyCoord[Array[f64, 1]],
+        distlimit: Quantity[u.pc],
+    ) -> Raises[
+        tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError,
+    ]:
+        """Every pair of a position of `searcharoundcoords` and one of these at most `distlimit`
+        apart in space, AstroPy's `search_around_3d`: the index of each in its own set, in rising
+        order of the first, the angle between them and their distance. Raises `ValueError` for a
+        position without a distance in either set."""
+        first = searcharoundcoords._beside(self)
+        back = self._beside(first)
+        radii = [distlimit.value for _ in range(first.position.lon.shape[0])]
+        ones, twos, degrees, parsecs = space_pairs(first.position, self.position, back.position,
+                                                   radii)
+        return (ones, twos, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def get_constellation(
+        self: SkyCoord[Array[f64, 1]], short_name: bool = False, constellation_list: str = "iau",
+    ) -> Raises[Array[str, 1], ValueError]:
+        """The constellation each position is in, as one position's form finds it, a text array.
+        Raises `ValueError` as that form does, for the first position in none."""
+        if constellation_list != "iau":
+            raise ValueError("only 'iau' us currently supported for constellation_list")
+        seen = self.transform_to(PrecessedGeocentric(equinox="B1875"))
+        hours = seen.ra.hour
+        degrees = seen.dec.degree
+        bounds = boundaries()
+        names: list[str] = []
+        for i in range(hours.shape[0]):
+            names.append(constellation_at(bounds, hours[i], degrees[i], short_name))
+        return Array(names)
 
     def search_around_sky(
         self: SkyCoord[Array[f64, 1]], searcharoundcoords: SkyCoord[Array[f64, 1]],

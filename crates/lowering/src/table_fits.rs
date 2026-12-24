@@ -23,11 +23,11 @@ use syntax::NodeId;
 use types::{Column, Type, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// Asks the library whether the file whose path and `format=` are at `file` is FITS, and
-    /// lowers `fits` for when it is and `ecsv` for when it is not.
+    /// Asks the library whether the file whose path, `format=` and `readme=` are at `file` is FITS,
+    /// and lowers `fits` for when it is and `ecsv` for when it is not.
     pub(crate) fn table_by_format(
         &mut self,
-        file: &[Place; 2],
+        file: &[Place; 3],
         node: NodeId,
         fits: impl FnOnce(&mut Self),
         ecsv: impl FnOnce(&mut Self),
@@ -90,7 +90,8 @@ impl<'db> Builder<'db> {
         let part = |field| Place::from(opened).project(Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
         let converted = (checked, part(1), Some(part(2)));
-        if let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) {
+        if let Some(built) = self.fits_columns_read(columns, sources, None, Some(&converted), node)
+        {
             self.assign(place, Rvalue::Aggregate(self.ty(node), built), node);
         }
     }

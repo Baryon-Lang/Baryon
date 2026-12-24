@@ -96,8 +96,50 @@ pub unsafe extern "C" fn baryon_rt_allocate_array(
     }
 }
 
-/// Frees memory from [`baryon_rt_allocate`] or [`baryon_rt_allocate_array`]. A null pointer does
-/// nothing, so a value that never got its memory can be dropped like any other.
+/// [`baryon_rt_allocate_array`] with every byte zero. This is what an IR `ZeroedArray` becomes.
+///
+/// Cost: a large array is made of fresh pages, which the operating system zeroes as each is first
+/// touched, by the thread that touches it, so there is no pass over the memory here.
+///
+/// # Panics
+///
+/// Ends the program with a panic as [`baryon_rt_allocate_array`] does.
+///
+/// # Safety
+///
+/// `location` is null or points to a valid [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```
+/// use runtime::{baryon_rt_allocate_zeroed_array, baryon_rt_deallocate};
+///
+/// // SAFETY: a null location is allowed; every element is zero; the memory is freed with the size
+/// // it was allocated with.
+/// unsafe {
+///     let elements = baryon_rt_allocate_zeroed_array(1000, 8, 8, std::ptr::null()).cast::<f64>();
+///     assert_eq!(elements.add(999).read(), 0.0);
+///     baryon_rt_deallocate(elements.cast(), 1000 * 8, 8);
+/// }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_allocate_zeroed_array(
+    count: i64,
+    element_size: usize,
+    align: usize,
+    location: *const Location,
+) -> *mut u8 {
+    match memory::array_layout(count, element_size, align).and_then(memory::allocate_zeroed) {
+        Ok(pointer) => pointer.as_ptr(),
+        // SAFETY: the caller's promise about `location`, passed on.
+        Err(failure) => panic(failure, unsafe { self::location(location) }),
+    }
+}
+
+/// Frees memory from [`baryon_rt_allocate`], [`baryon_rt_allocate_array`] or
+/// [`baryon_rt_allocate_zeroed_array`]. A null pointer does nothing, so a value that never got its
+/// memory can be dropped like any other.
 ///
 /// # Panics
 ///
@@ -106,8 +148,9 @@ pub unsafe extern "C" fn baryon_rt_allocate_array(
 ///
 /// # Safety
 ///
-/// `pointer` is null, or came from [`baryon_rt_allocate`] or [`baryon_rt_allocate_array`] with this
-/// size in bytes and alignment and has not been freed since.
+/// `pointer` is null, or came from [`baryon_rt_allocate`], [`baryon_rt_allocate_array`] or
+/// [`baryon_rt_allocate_zeroed_array`] with this size in bytes and alignment and has not
+/// been freed since.
 ///
 /// # Example
 ///
@@ -129,7 +172,7 @@ pub unsafe extern "C" fn baryon_rt_deallocate(pointer: *mut u8, bytes: usize, al
     };
     match memory::layout(bytes, align) {
         // SAFETY: the caller guarantees `pointer` came from an allocation with this layout,
-        // and both allocation functions get their memory from `memory::allocate`.
+        // and every allocation function gets its memory from the `memory` module.
         Ok(layout) => unsafe { memory::deallocate(pointer, layout) },
         Err(failure) => panic(failure, None),
     }
@@ -142,6 +185,27 @@ pub unsafe extern "C" fn baryon_rt_deallocate(pointer: *mut u8, bytes: usize, al
 )]
 mod tests {
     use super::*;
+
+    /// A small array comes from memory freed before, which holds other numbers, and a large one from
+    /// fresh pages. Both are zeros.
+    #[test]
+    fn a_zeroed_array_is_zeros_where_other_numbers_were() {
+        for bytes in [64_usize, 8 << 20] {
+            for byte in [0xff, 0] {
+                let count = i64::try_from(bytes).unwrap();
+                // SAFETY: a null location is allowed.
+                let pointer =
+                    unsafe { baryon_rt_allocate_zeroed_array(count, 1, 8, std::ptr::null()) };
+                // SAFETY: the allocation holds `bytes` bytes, all written, and nothing else refers
+                // to it while the slice lives.
+                let elements = unsafe { std::slice::from_raw_parts_mut(pointer, bytes) };
+                assert!(elements.iter().all(|&element| element == 0));
+                elements.fill(byte);
+                // SAFETY: freed once, with the size and alignment it was allocated with.
+                unsafe { baryon_rt_deallocate(pointer, bytes, 8) };
+            }
+        }
+    }
 
     #[test]
     fn allocates_and_frees_an_array_through_the_exported_functions() {

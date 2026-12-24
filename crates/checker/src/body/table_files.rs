@@ -21,7 +21,9 @@ const READ: &str = "Table.read";
 /// `TimeSeries.read`, as errors and the recorded call name it.
 const READ_SERIES: &str = "TimeSeries.read";
 /// The keywords each function takes, for the hint of an error about another.
-const READ_KEYWORDS: &str = "it takes the path, `format=` and `columns=`";
+const READ_KEYWORDS: &str = "it takes the path, `format=`, `columns=` and `readme=`";
+/// See [`READ_KEYWORDS`].
+const READ_SERIES_KEYWORDS: &str = "it takes the path, `format=` and `columns=`";
 /// See [`READ_KEYWORDS`].
 const WRITE_KEYWORDS: &str = "it takes the frame, the path, `format=`, `overwrite=` and `columns=`";
 
@@ -54,9 +56,9 @@ impl<'db> Body<'db> {
             .then(|| self.table_read(node, READ_SERIES, arguments, expected))
     }
 
-    /// `Table.read(path, format=, columns=)` or `TimeSeries.read` of the same, whichever
-    /// `function` names: the frame `expected` names. `TimeSeries.read` needs its `format=`, since
-    /// no file's name says that it is a light curve.
+    /// `Table.read(path, format=, columns=, readme=)`, or `TimeSeries.read` of all but `readme=`,
+    /// whichever `function` names: the frame `expected` names. `TimeSeries.read` needs its
+    /// `format=`, since no file's name says that it is a light curve.
     fn table_read(
         &mut self,
         node: NodeId,
@@ -187,6 +189,11 @@ impl<'db> Body<'db> {
                     self.expect(value, text, found, "`format` is");
                     given.push(value);
                 }
+                "readme" if function == READ => {
+                    let found = self.expression(value, Some(text));
+                    self.expect(value, text, found, "`readme` is");
+                    given.push(value);
+                }
                 "overwrite" if writes => {
                     let found = self.expression(value, Some(boolean));
                     self.expect(value, boolean, found, "`overwrite` is");
@@ -196,10 +203,10 @@ impl<'db> Body<'db> {
                 name => {
                     let message = format!("`{function}` does not take `{name}`");
                     self.expression(value, None);
-                    let hint = if writes {
-                        WRITE_KEYWORDS
-                    } else {
-                        READ_KEYWORDS
+                    let hint = match function {
+                        READ => READ_KEYWORDS,
+                        READ_SERIES => READ_SERIES_KEYWORDS,
+                        _ => WRITE_KEYWORDS,
                     };
                     self.lowerer
                         .error(keyword, &message, "not a keyword it has", Some(hint));

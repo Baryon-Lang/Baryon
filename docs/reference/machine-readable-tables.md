@@ -62,12 +62,30 @@ read alike. No ending of a path chooses them. The rules of
 `columns=` ties a field to a column of another name, such as `columns={"iron": "[Fe/H]"}`, and the
 file's unit is converted to the field's.
 
+## A catalog with a ReadMe
+
+The CDS keeps a catalog as one `ReadMe` and a file of rows for each table, often compressed.
+`readme=`, AstroPy's keyword, names the `ReadMe`:
+
+```python
+stars: DataFrame[Star] = Table.read("table1.dat.gz", format="ascii.cds", readme="ReadMe")
+print(Table.info("table1.dat.gz", format="ascii.cds", readme="ReadMe"))
+```
+
+- **The table's own part** of the `ReadMe` is the first whose line `Byte-by-byte Description of file:`
+  names the file, without its folder and `.gz`. The line may name several files, and by a pattern,
+  `spectra_*.dat`: `*` is any text, `?` one character and `[ab]` one of those. A file that no line names
+  is a `ValueError`.
+- **Every line of the table's file is a row**, except a blank one.
+- **It goes with `format="ascii.cds"`**, as in AstroPy. With another format, or none, it is a
+  `ValueError`, and so is a `ReadMe` with `Table.write`, a mistake the compiler finds.
+- **A table split into `table1.dat.00`, `table1.dat.01` and so on**, as a few old catalogs have it, is
+  read one part at a time only if the `ReadMe` names the parts. AstroPy joins them.
+
 ## What is read
 
-- **The description and the rows stand in one file**, as VizieR and the journals give a single table.
-  The CDS also keeps a catalog as a `ReadMe` and a file for each table. To read one of those, put the
-  part of the `ReadMe` from `Byte-by-byte Description of file` to the last line of dashes under it
-  above the rows of the table. AstroPy's `readme=` is not built (roadmap 4.2.6.17).
+- **The description and the rows stand in one file**, as the journals give a table, or the description
+  stands in [a `ReadMe` of its own](#a-catalog-with-a-readme), as in most catalogs of VizieR.
 - **The rows start after the last line of dashes or equal signs** in the file, so notes may stand
   before them.
 - **Each column is described by** its bytes, a Fortran format (`I` is a whole number, `F` and `E` are
@@ -137,7 +155,7 @@ to 0.93 and 15 seconds on the same machine.
 | AstroPy | Baryon | Differences |
 | --- | --- | --- |
 | `QTable.read(path, format="ascii.cds")` | `stars: DataFrame[Star] = Table.read(path, format="ascii.cds")` | A number that goes on outside its column is an error; so is a file with several descriptions |
-| `ascii.read(path, readme="ReadMe")` | Not built | Put the description above the rows |
+| `Table.read(path, readme="ReadMe", format="ascii.cds")` | The same, with the frame's type named | A table split into several files is not joined |
 | `data_start="guess"` | Not built | The rows start after the last line of dashes |
 | `t.write(path, format="ascii.mrt")` | `Table.write(stars, path, format="ascii.mrt")` | The exceptions above |
 | `t["x"].description` | `Table.info(path, format="ascii.cds").descriptions` | A frame does not keep them |
@@ -148,6 +166,9 @@ to 0.93 and 15 seconds on the same machine.
 [`tests/fixtures/machine_readable/`](../../crates/driver/tests/fixtures/machine_readable/README.md)
 and writes it again byte for byte, reads a table as the CDS gives it, whose values are those AstroPy
 reads, and prints the message of each refusal.
+It reads two tables of a catalog by their `ReadMe`. The eight tables with a `ReadMe` in AstroPy's own
+tests gave the same columns, types, units and rows, and 3,000 random patterns named the same files as
+Python's `fnmatch` says.
 
 Outside the tests, `Table.info` gave AstroPy's columns, units and counts of missing values for the six
 sample files that AstroPy reads. 2,000 random tables read back as they were written; of 500 of

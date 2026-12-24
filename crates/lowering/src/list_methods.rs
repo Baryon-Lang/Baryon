@@ -47,9 +47,14 @@ impl Builder<'_> {
         let Some(list_place) = self.changed_place(list) else {
             return;
         };
-        match self.keyword_of(node, "key") {
-            Some(key) => self.sort_by_key(&place, (&list_place, self.ty(list)), key, node),
-            None => self.sort_in_place(place, list_place, node),
+        let ty = self.ty(list);
+        let key = self.keyword_of(node, "key");
+        let tuples = matches!(ty.kind(self.db), TypeKind::List(element)
+            if matches!(element.kind(self.db), TypeKind::Tuple(_)));
+        if key.is_some() || tuples {
+            self.sort_by_key(&place, (&list_place, ty), key, node);
+        } else {
+            self.sort_in_place(place, list_place, node);
         }
     }
 
@@ -119,7 +124,7 @@ impl Builder<'_> {
         let length = self.length(&held.place, ty, 0, node);
         self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
             let item = held.part(Projection::Index(indices.to_vec()), element);
-            builder.items_equal(&equal, &sought, &item, node);
+            builder.items_equal(&equal, &item, &sought, node);
             let (add, next) = (builder.new_block(), builder.new_block());
             builder.branch(Operand::Copy(equal.clone()), (add, next), node);
             builder.start(add);

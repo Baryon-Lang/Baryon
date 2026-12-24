@@ -237,9 +237,19 @@ The whole file is held in memory while its columns are built, with 16 bytes more
 cell of a column the schema names, and all of that is freed before `read_csv` returns. The
 columns it gives are as large as the same columns built any other way. A column of `f32` or
 of a whole number type narrower than `i64` is read as `f64` or `i64` first, 8 bytes for each
-cell, and narrowed. Reading a file of one
-million rows and four columns, of text, `f64`, `i64` and `bool`, took 0.78 s on the
-development machine, where pandas 3.0.5 took 0.20 s; the reader has not been tuned yet.
+cell, and narrowed.
+
+A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs,
+and gives the same frame or the same error, naming the same row, as one read in order. Ten
+million rows of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s
+on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. Three things keep part of the work
+on one core:
+
+- the bytes of a column of `str` are put together there;
+- a file with a double quote written twice inside a quoted field, `"a ""b"" c"`, or with many
+  quotes inside unquoted ones, `24" monitor`, has its rows found there, and so has one read with
+  `nrows=`;
+- a file that is not all ASCII is checked to be UTF-8 there.
 
 `to_csv` builds the text of every cell before it writes the first, and frees it all before
 it returns. Writing the same million rows

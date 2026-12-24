@@ -83,7 +83,8 @@ impl<'db> Builder<'db> {
                 }
                 let name = self.tree.child(node, Role::Attribute)?;
                 let item = Item::new(self.db, self.package, nominal.file, nominal.name);
-                let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
+                let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration
+                else {
                     return None;
                 };
                 let wanted = self.text_of(name);

@@ -4,8 +4,7 @@
 //! the tile-compressed reader (`tiled`) converts decoded pixels the same way.
 
 use super::numbers::{floats, load};
-use super::{CHUNK, ErrorKind, Hdu, OsFailure, Pixel};
-use std::fs;
+use super::{CHUNK, ErrorKind, Hdu, OsFailure, Pixel, Source};
 use std::io::{self, Read, Seek, SeekFrom};
 
 /// Checks that the file at `path` holds every byte of `hdu`'s image, before memory is asked
@@ -16,10 +15,10 @@ use std::io::{self, Read, Seek, SeekFrom};
 ///
 /// Fails as the operating system does, and with `INVALID_DATA` when the file ends before the
 /// image does.
-pub(crate) fn image_in_file(path: &str, hdu: &Hdu) -> Result<(), OsFailure> {
-    let length = fs::metadata(path)
-        .map_err(|error| OsFailure::from_io(&error, path))?
-        .len();
+pub(crate) fn image_in_file<'a>(source: impl Into<Source<'a>>, hdu: &Hdu) -> Result<(), OsFailure> {
+    let source = source.into();
+    let path = source.path();
+    let (_, length) = source.open()?;
     let end = hdu
         .axes
         .iter()
@@ -38,7 +37,7 @@ pub(crate) fn image_in_file(path: &str, hdu: &Hdu) -> Result<(), OsFailure> {
     }
 }
 
-/// Reads the image of `hdu`, in the file at `path`, into `memory`, as elements of `pixel`,
+/// Reads the image of `hdu`, in the file `source`, into `memory`, as elements of `pixel`,
 /// after checking that the image fits them: the type stored or its unsigned form with `BZERO`
 /// for an integer type, any image for a float type, with `BSCALE` and `BZERO` applied as
 /// `AstroPy` applies them, in the precision of the type asked for. `memory` holds
@@ -48,16 +47,18 @@ pub(crate) fn image_in_file(path: &str, hdu: &Hdu) -> Result<(), OsFailure> {
 ///
 /// Fails as the operating system does, and with `INVALID_DATA` when the image does not fit
 /// `pixel` or the file ends before the image does.
-pub(crate) fn read_image(
-    path: &str,
+pub(crate) fn read_image<'a>(
+    source: impl Into<Source<'a>>,
     hdu: &Hdu,
     pixel: Pixel,
     memory: &mut [u8],
 ) -> Result<(), OsFailure> {
+    let source = source.into();
+    let path = source.path();
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let width = fitting(hdu, pixel).map_err(invalid)?;
-    let mut file = fs::File::open(path).map_err(failed)?;
+    let (mut file, _) = source.open()?;
     file.seek(SeekFrom::Start(hdu.offset)).map_err(failed)?;
     let mut read = |numbers: &mut [u8]| {
         file.read_exact(numbers).map_err(|error| {

@@ -179,8 +179,8 @@ def cds_header(path: str, data: Owned[Array[u8, 1]]) -> Raises[TextTable, ValueE
             before = file.columns.descriptions[place].copy()
             file.columns.descriptions[place] = (before + " " + line.strip()).strip()
     if not described:
-        message = f"{path}: the file has no line `Byte-by-byte Description of file`; put the part"
-        raise ValueError(message + " of the ReadMe that describes the table above its rows")
+        message = f"{path}: the file has no line `Byte-by-byte Description of file`; if a"
+        raise ValueError(message + " ReadMe describes the table, name it as `readme=`")
     if rulers < 3:
         raise ValueError(f"{path}: the byte-by-byte description does not end in a line of dashes")
     _check_places(path, file)

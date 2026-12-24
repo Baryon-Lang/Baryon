@@ -15,8 +15,9 @@
 //!
 //! The constants `pi`, `e`, `tau`, `inf` and `nan` are `f64`s with Python's values.
 //!
-//! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's. The functions of
-//! integers alone, such as `gcd`, and `prod` are not checked yet; a call of one stays unchecked.
+//! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's, and `isclose` the
+//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are not checked
+//! yet; a call of one stays unchecked.
 
 use super::Body;
 use super::calls::Arguments;
@@ -34,6 +35,11 @@ impl<'db> Body<'db> {
         member: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        match member {
+            "fsum" => return Some(self.fsum(node, arguments)),
+            "isclose" => return Some(self.isclose(node, arguments)),
+            _ => {}
+        }
         let (arities, result) = signature(member)?;
         // `pow(x, 0.5)` types its arguments as `x ** 0.5` does: a number literal takes the
         // other argument's type, so the call stays `f32` when `x` is.
