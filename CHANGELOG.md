@@ -956,6 +956,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
   where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.6).
+- **`special.zeta(x)` is 18 times faster**, and now 3 times faster than SciPy's: four fitted
+  polynomials take the place of a sum of powers. Its last bits differ from 0.5.0's, and are
+  closer to the true value ([How each is computed](docs/reference/special-integrals-and-polynomials.md#exponential-integrals-zeta-and-the-dilogarithm),
+  roadmap 3.18.37).
 
 ### Fixed
 
