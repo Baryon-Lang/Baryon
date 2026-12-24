@@ -1773,6 +1773,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A text or an array of bytes gets the memory that freed large arrays keep before the program ends
   with "out of memory"; only arrays of numbers did
   ([#2875](https://github.com/Baryon-Lang/Baryon/issues/2875), found by Claude, roadmap 1.9.2199).
+- **Notices that 0.5.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now names the
+  library files that follow Python's and matplotlib's own source, such as those of `argparse`,
+  `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
+  needs this newer file (roadmap 0.8.30).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
