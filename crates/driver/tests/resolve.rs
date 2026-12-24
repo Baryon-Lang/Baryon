@@ -319,8 +319,8 @@ fn a_program_module_named_as_a_standard_module_is_reported() {
 }
 
 /// `constants` came with 1.0.0, when many programs had a `constants.byn`, so it gives way to one
-/// (decision 0105, amended 2026-12-24): the program's file is imported, by every form of import, and
-/// one note for each file that imports it says that the library has a module of that name.
+/// (decision 0105, amended 2026-12-24): the program's file is imported, by every form of import,
+/// and one note for each file that imports it says that the library has a module of that name.
 #[test]
 fn a_programs_own_constants_win_over_the_standard_module() {
     let own = "C: Final = 3.0\n\n\ndef twice(x: f64) -> f64:\n    return 2.0 * x\n";
@@ -338,8 +338,8 @@ fn a_programs_own_constants_win_over_the_standard_module() {
     assert_eq!(check_one(program), "");
 }
 
-/// A folder `constants` of the program's modules wins as a file does. An import of one of its modules
-/// brings no note, since the standard module has none inside it.
+/// A folder `constants` of the program's modules wins as a file does. An import of one of its
+/// modules brings no note, since the standard module has none inside it.
 #[test]
 fn a_programs_own_folder_of_constants_wins_over_the_standard_module() {
     let solar = "MASS: Final = 1.5\n";
