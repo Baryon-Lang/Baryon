@@ -97,7 +97,7 @@ def main() -> None:
 "#;
 
 /// Valgrind set to fail on an error or a lost block, when it can run here.
-fn valgrind() -> Option<Command> {
+pub(super) fn valgrind() -> Option<Command> {
     let there = Command::new("valgrind")
         .arg("--version")
         .output()
