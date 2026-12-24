@@ -39,9 +39,9 @@ prints
 - The numbers know nothing of units, so adding a mass to a length compiles. Quantities whose units
   the compiler checks are in [`units`](units.md).
 - The compiler puts each number into the program where it is used, so an unused one costs nothing.
-- A program's own `constants.byn` wins: `import constants` reads that file, as before this module
-  existed, and `baryon check` notes that the library has one too. To use the library's, give the
-  file another name.
+- A program's own `constants.byn`, or its folder `constants`, wins: `import constants` reads that, as
+  before this module existed, and `baryon check` notes that the library has one too. To use the
+  library's, give the program's another name.
 
 Differences from SciPy: `kibi` and the other powers of 1024 are `f64` too; and there is no
 `physical_constants` with `value`, `unit`, `precision` and `find`, and no `convert_temperature`,

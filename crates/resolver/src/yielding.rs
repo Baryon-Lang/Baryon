@@ -22,19 +22,22 @@ pub(crate) fn standard(name: &str) -> Option<&'static str> {
 
 impl Importer<'_> {
     /// The standard library module that `name` means in the importing file: none when the program
-    /// has a file of that name and the module gives way to it.
+    /// has a file or a folder of that name and the module gives way to it.
     pub(crate) fn standard(&self, name: &str) -> Option<&'static str> {
         standard(name).filter(|_| self.replaced(name).is_none())
     }
 
-    /// The name of the program's file that an import of the standard module `name` reads instead,
-    /// when the module gives way to it.
-    fn replaced(&self, name: &str) -> Option<&str> {
+    /// What an import of the standard module `name` reads instead when the module gives way: the
+    /// program's file, "`constants.byn`", or its folder of modules, "the folder `constants`".
+    fn replaced(&self, name: &str) -> Option<String> {
         if self.in_library || !YIELDING.contains(&name) {
             return None;
         }
-        let own = self.modules.get(&ModuleName::from_dotted(name)?)?;
-        Some(own.source(self.db).name())
+        let module = ModuleName::from_dotted(name)?;
+        match self.modules.get(&module) {
+            Some(own) => Some(format!("`{}`", own.source(self.db).name())),
+            None => self.exists(&module).then(|| format!("the folder `{name}`")),
+        }
     }
 
     /// A note at `import`, written in `tree`, when it reads the program's file and a standard
@@ -53,8 +56,8 @@ impl Importer<'_> {
         let message = format!("the standard library has a module `{module}` too");
         Some(
             Diagnostic::new(Severity::Note, message)
-                .with_primary(tree.span(node), "the program's own file")
-                .with_note(format!("to use the library's, give `{own}` another name")),
+                .with_primary(tree.span(node), "the program's own")
+                .with_note(format!("to use the library's, give {own} another name")),
         )
     }
 
@@ -64,8 +67,8 @@ impl Importer<'_> {
         let own = self.replaced(module)?;
         self.library(module, member)?;
         Some(format!(
-            "the standard library's `{module}` has `{member}`, but this program's `{own}` is the \
-             one imported; give that file another name to use the library's"
+            "the standard library's `{module}` has `{member}`, but this program has {own}, which \
+             is imported instead; give it another name to use the library's"
         ))
     }
 }

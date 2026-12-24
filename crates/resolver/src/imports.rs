@@ -134,7 +134,7 @@ impl<'a> Importer<'a> {
     }
 
     /// Whether the package has a module or a package called `name`.
-    fn exists(&self, name: &ModuleName) -> bool {
+    pub(crate) fn exists(&self, name: &ModuleName) -> bool {
         self.modules.get(name).is_some()
             || self.modules.iter().any(|(module, _)| {
                 module.components().len() > name.components().len()
