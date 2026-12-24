@@ -54,6 +54,9 @@ impl<'db> Builder<'db> {
                 return self.group_edges(place, frame, (rest.first().copied(), last), node);
             }
             ("dropna", _) => return self.frame_dropna(place, frame, node),
+            ("take" | "round" | "equals" | "to_string", _) => {
+                return self.everyday_method(place, method, (frame, rest), node);
+            }
             ("fillna", &[value]) => return self.frame_fillna(place, frame, value, node),
             ("to_csv", &[path, ..]) => return self.frame_to_csv(place, frame, path, node),
             ("to_parquet", &[path]) => return self.frame_to_parquet(place, frame, path, node),
