@@ -64,6 +64,7 @@ registers. Local variables need no types; they keep the type of their first valu
 | A scikit-image user | [Coming from scikit-image](coming-from-scikit-image.md): the tutorials' programs in Baryon, then [finding and measuring things in pictures](../reference/image-analysis.md) |
 | A GIMP or Photoshop user | [Coming from GIMP](coming-from-gimp.md): the call for each menu entry, then [Images](../reference/images.md) |
 | Setting up an editor | [Coding Baryon in VS Code](vscode.md) |
+| Giving your program to others | [Sharing a program you built](sharing-programs.md): the notices to put beside it |
 
 The guide pages build on each other, so read them in the order the sidebar lists them. The
 [language reference](../reference/README.md) defines everything the guide leaves out, and the
