@@ -1,9 +1,10 @@
 //! The fast steps with AVX2 and fused multiply-add, four lanes to a register.
 
+use super::arcsine_steps::arcsine_steps;
 use super::logarithm_steps::logarithm_steps;
 use super::point_steps::point_steps;
 use super::steps::fast_steps;
-use super::{ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
+use super::{ARCSINES, ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
 use crate::rounded::exponential_tables::POWERS;
@@ -246,3 +247,5 @@ fast_steps!(__m256d, 4, [0, 1], "avx2,fma");
 
 point_steps!(__m256d, 4, [0, 1], "avx2,fma");
 logarithm_steps!(__m256d, "avx2,fma");
+
+arcsine_steps!(__m256d, 4, "avx2,fma");

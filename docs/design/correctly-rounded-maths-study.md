@@ -183,6 +183,8 @@ values on the same kind of processor:
 Row 1.13.44 adds `log`, `log2` and `log10`: 2.1 to 2.3 nanoseconds in a loop over a thousand values
 and 4.0 to 4.5 one at a time.
 
+Row 4.7.48 adds `asin`: 4.3 to 5.1 nanoseconds eight at a time and 7.4 to 10.5 one at a time.
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |
