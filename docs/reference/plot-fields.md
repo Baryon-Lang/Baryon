@@ -1,0 +1,116 @@
+# Plotting values over a plane
+
+Contours, colored cells and arrows: how to draw a potential, a spectrogram or a flow. This page
+continues [Plotting](plotting.md), which covers the `byplot` module that draws the plots
+([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are matplotlib's.
+
+| Method | Does | matplotlib |
+| --- | --- | --- |
+| `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
+| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels | `Axes.contourf` |
+| `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
+| `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
+| `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
+
+A field and its potential, side by side:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-2.0, 2.0, 40)
+    y = Array.linspace(-1.5, 1.5, 30)
+    X, Y = Array.meshgrid(x, y)
+    V = X * X - Y * Y
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].contourf(X, Y, V, 20, cmap="RdBu_r")
+    fig.axes[0].contour(X, Y, V, colors="k", linewidths=0.5)
+    fig.axes[0].colorbar(label="V")
+    ex = -2.0 * X
+    ey = 2.0 * Y
+    fig.axes[1].quiver(X[::3, ::3], Y[::3, ::3], ex[::3, ::3], ey[::3, ::3])
+    fig.savefig("field.png")
+```
+
+## Where the values are
+
+`Z[i, j]` is the value in row `i` and column `j`: rows go up the plot and columns across it. Say
+where they are in one of three ways:
+
+- `x` and `y` with one dimension: column `j` is at `x[j]` and row `i` at `y[i]`.
+- `X` and `Y` with two, as `Array.meshgrid(x, y)` makes them: the value is at `(X[i, j], Y[i, j])`.
+  `contour`, `contourf` and `quiver` take any grid here, such as one in polar coordinates,
+  `R * cos(T)` and `R * sin(T)`.
+- `Z` alone: column `j` is at `j` and row `i` at `i`.
+
+## Levels
+
+With no `levels`, `contour` and `contourf` pick about seven at round values, as matplotlib does.
+A whole number asks for about that many, `ax.contourf(X, Y, V, 20)`, and an array gives them,
+`levels=Array.linspace(-1.0, 1.0, 21)`; they must rise.
+
+A colorbar after `contourf` shows its bands, with a tick at each level, or at every second, third
+and so on when there are more than ten. Levels that are not evenly apart get bands of one height.
+
+## Cells
+
+`pcolormesh` is for cells that are not all of one size, or whose middles are known; `imshow` is for a
+picture. `X` and `Y` are the edges of the cells, one more than there are columns and rows, or their
+middles, as many, and then an edge is halfway between two middles. A NaN cell is left clear.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    hours = Array([0.0, 1.0, 3.0, 7.0])  # the edges of three columns
+    depth = Array([0.0, 10.0, 50.0])  # the edges of two rows
+    temperature = Array([[14.0, 15.5, 17.0], [9.0, 9.2, 9.1]])
+    ax = plt.axes()
+    ax.pcolormesh(hours, depth, temperature, cmap="plasma")
+    ax.colorbar(label="temperature (C)")
+    ax.savefig("depth.svg")
+```
+
+The cells are drawn as an image with sharp edges, so a mesh takes little of a file. Cells that come
+out unequal on the page, because they are or because an axis is logarithmic, are laid out on 1,200
+places across or up, finer than the pixels of a default figure.
+
+## Arrows
+
+An arrow starts at `(X, Y)` and points along `(U, V)` **on the page**: `U == V` is 45 degrees
+whatever the axes show. Its length is measured against the longest arrows, so they do not run into
+each other. For vectors in the units of the axes, from `(x, y)` to `(x + u, y + v)`, say so:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.quiver(0.0, 0.0, 3.0, 1.0, angles="xy", scale_units="xy", scale=1.0, color="C0")
+    ax.quiver(0.0, 0.0, 1.0, 2.0, angles="xy", scale_units="xy", scale=1.0, color="C1")
+    ax.set_xlim(0.0, 4.0)
+    ax.set_ylim(0.0, 3.0)
+    ax.savefig("vectors.svg")
+```
+
+- `scale` is how much of `U` and `V` one unit of length holds, so a **larger** one makes **shorter**
+  arrows. The unit is the width of the axes, or `scale_units`: `"height"`, `"inches"`, `"dots"`,
+  `"x"`, `"y"` or `"xy"`.
+- `width` is the shaft's, as a part of the axes' width, about 0.003.
+- `pivot` is the part of the arrow at its point: `"tail"`, `"middle"` or `"tip"`.
+- `C`, a value for each arrow, colors them through `cmap`: `ax.quiver(X, Y, U, V, hypot(U, V))`.
+- An arrow with a NaN part is left out. The range shown holds the points, not the tips, as
+  matplotlib's does; `set_xlim` makes room.
+
+## What differs from matplotlib
+
+- Nothing is returned: `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)`
+  then `ax.colorbar()`.
+- `levels` is an array, not a list: `Array([0.1, 0.5, 0.9])`.
+- `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
+- `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
+- `clabel`, `extend`, `norm`, `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s
+  `units` and head sizes are not built yet.

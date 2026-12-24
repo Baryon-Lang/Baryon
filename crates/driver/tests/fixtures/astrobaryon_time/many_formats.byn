@@ -104,14 +104,14 @@ def texts_differ(many: Time[Array[f64, 1]], one: list[Time[f64]]) -> Raises[int,
     byear_str = many.byear_str
     yday = many.yday
     fits = many.fits
-    datetime = many.to_datetime("silent")
+    datetime = many.to_datetime(leap_second_strict="silent")
     for i in range(len(one)):
         t = one[i]
         if jyear_str[i] != t.jyear_str or byear_str[i] != t.byear_str:
             wrong += 1
         if yday[i] != t.yday or fits[i] != t.fits:
             wrong += 1
-        if datetime[i] != t.to_datetime("silent"):
+        if datetime[i] != t.to_datetime(leap_second_strict="silent"):
             wrong += 1
     return wrong
 

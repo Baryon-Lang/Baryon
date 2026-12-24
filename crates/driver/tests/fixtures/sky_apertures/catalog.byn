@@ -133,7 +133,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
             worst.angles = 1.0
         else:
             for k in range(orientation.shape[0]):
-                worst.angles = max(worst.angles, abs(orientation[k] - want[k]))
+                worst.angles = max(worst.angles, abs(orientation[k].value - want[k]))
     if worst.degrees > 1e-11:
         print(f"sky positions differ by {worst.degrees} degrees")
     if worst.errors > 1e-8:

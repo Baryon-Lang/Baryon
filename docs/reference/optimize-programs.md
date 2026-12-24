@@ -73,6 +73,8 @@ decimals.
 
 ## Differences from SciPy
 
+- A NaN or an infinity in `c`, a matrix, `b_ub` or `b_eq` stops the program with a message that
+  names the argument, where SciPy raises `ValueError`. Leave out a row that sets no limit.
 - `bounds` is a pair of arrays, not a list of pairs, as everywhere in `optimize`
   ([decision 0071](../decisions/0071-optimize-api.md)). `bounds=[(0, None), (-3, 5)]` becomes
   `bounds=(Array([0.0, -3.0]), Array([inf, 5.0]))`.

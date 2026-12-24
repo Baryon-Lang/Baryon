@@ -15,6 +15,7 @@ from backend_pdf import renderer_pdf
 from backend_svg import RendererSVG
 from math import inf
 from byplot import Axes, axes
+from figure_links import Apart, Layout, Linked, linked_axes, make_linked
 from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
 
 WIDTH: Final = 460.8  # the figure's width in points: 6.4 inches
@@ -37,6 +38,7 @@ class Figure(Struct):
     title: str  # above every axes; "" for none
     title_size: f64  # its font size, in points
     subplotpars: SubplotParams  # where the grid of axes lies
+    _layout: Layout  # whether axes share a range, or rows and columns differ in size
 
     def suptitle(self: InOut[Self], t: str, fontsize: f64 = 12.0) -> None:
         """Sets the title of the whole figure, centred at the top, `fontsize` points tall, as
@@ -57,15 +59,14 @@ class Figure(Struct):
         """
         width, height = self._size()
         overhangs: list[Overhang] = []
-        for k in range(len(self.axes)):
-            left, top, right, bottom = self._cell(k)
-            drawn = extent()
-            draw_axes(self.axes[k], (left, top, right, bottom), drawn)
-            overhangs.append(
-                Overhang(
-                    left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom
-                )
-            )
+        match self._layout:
+            case Linked() as linked:
+                together = linked_axes(self.axes, self.ncols, linked)
+                for k in range(len(together)):
+                    overhangs.append(_overhang(together[k], self._cell(k)))
+            case _:
+                for k in range(len(self.axes)):
+                    overhangs.append(_overhang(self.axes[k], self._cell(k)))
         heading = 0.0
         if self.title != "":
             lines = f64(len(self.title.split("\n")) - 1)
@@ -84,7 +85,13 @@ class Figure(Struct):
         """The cell of the axes numbered `k`, as `subplot_box` gives it."""
         width, height = self._size()
         place = (k // self.ncols, k % self.ncols)
-        return subplot_box(place, (self.nrows, self.ncols), self.subplotpars, width, height)
+        grid = (self.nrows, self.ncols)
+        cell = subplot_box(place, grid, self.subplotpars, width, height)
+        match self._layout:
+            case Linked() as linked:
+                return linked.resized(cell, place, grid)
+            case _:
+                return cell
 
     def savefig(
         self: Self, fname: str, dpi: f64 = 100.0
@@ -121,8 +128,14 @@ class Figure(Struct):
     ) -> None:
         """Draws each axes in its cell of the grid, `width` by `height` points, through
         `renderer`."""
-        for k in range(len(self.axes)):
-            draw_axes(self.axes[k], self._cell(k), renderer)
+        match self._layout:
+            case Linked() as linked:
+                together = linked_axes(self.axes, self.ncols, linked)
+                for k in range(len(together)):
+                    draw_axes(together[k], self._cell(k), renderer)
+            case _:
+                for k in range(len(self.axes)):
+                    draw_axes(self.axes[k], self._cell(k), renderer)
         if self.title != "":
             _, line, descent = renderer.get_text_width_height_descent("0", self.title_size)
             lines = f64(len(self.title.split("\n")) - 1)
@@ -157,7 +170,74 @@ def subplots(
     grid: list[Axes] = []
     for _ in range(nrows * ncols):
         grid.append(axes())
-    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params())
+    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params(), Apart())
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
+    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their x axis when `sharex` is true and their y axis when `sharey`
+    is, as matplotlib's: they all show one range, which holds the data of all, or the one any of
+    them fixed with `set_xlim`, and a logarithmic scale or ticks set on one hold for all. Only the
+    bottom row then has numbers along x, and only the left column along y.
+
+    `height_ratios` gives each row's height and `width_ratios` each column's width, in any unit,
+    as `[3, 1]` for a plot over its residuals a third as tall; left out, all are the same size.
+    Panics as `subplots` does, and when there is not one positive ratio a row or column.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        t = Array.linspace(0.0, 1.0, 50)
+        fig = plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])
+        fig.axes[0].plot(t, t * t)
+        fig.axes[1].plot(t, t * t - t)
+        fig.savefig("fit.svg")
+    ```
+    """
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), sharex, sharey, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: bool,
+    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share only their y axis."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), False, sharey, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
+    height_ratios: list[f64], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with rows of different heights, and columns of different widths."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), False, False, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
+    width_ratios: list[f64],
+) -> Figure:
+    """`subplots` with columns of different widths."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), False, False, [], width_ratios)
+    return fig
+
+
+def _overhang(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
+    """How far the labels of `ax` reach past its `cell`."""
+    left, top, right, bottom = cell
+    drawn = extent()
+    draw_axes(ax, cell, drawn)
+    return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)
 
 
 def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueError]:

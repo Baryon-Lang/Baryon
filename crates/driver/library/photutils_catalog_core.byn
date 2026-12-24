@@ -9,6 +9,8 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import sqrt
+
+from astrobaryon.units import deg as _deg
 from coordinates_sky import SkyCoord
 from ndimage_measure import ObjectSlice
 from photutils_catkron import Kron
@@ -327,7 +329,7 @@ class CatalogCore(Struct):
         return sky_part(self.sky, 6)
 
     @property
-    def sky_orientation(self) -> Array[f64, 1] | None:
+    def sky_orientation(self) -> Quantity[Array[f64, 1], _deg] | None:
         """The major axis's position angle on the sky, degrees from north toward east, -90 to
         90. `None` without `wcs`."""
         return sky_angles(self.sky)

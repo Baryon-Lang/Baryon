@@ -5,12 +5,13 @@ far each one goes in Baryon, and then shows four whole programs that follow thei
 its AstroPy version. A test builds and runs the four, and their output comes from AstroPy 8.0.3.
 They make their own data, so they can be copied and run as they are.
 
-Three changes hold for all of them. A program's statements go in `def main()`, whose return type
+Four changes hold for all of them. A program's statements go in `def main()`, whose return type
 names the errors it can end with, such as `Raises[None, OSError | ValueError]`: the compiler says
 which are missing ([errors](errors.md)). The modules are `astrobaryon`'s, with AstroPy's names,
-while `astropy.io.fits` is the module `fits`. And plots are made with [`byplot`](plotting.md), which
-has matplotlib's names but not all of them. [Moving from AstroPy](astropy-transition.md) lists the
-other differences.
+while `astropy.io.fits` is the module `fits`. Plots are made with [`byplot`](plotting.md), which
+has matplotlib's names but not all of them. And a table is read into a struct that names its
+columns and their types, as in `events: DataFrame[Event] = fits.getdata("events.fits", 1)`.
+[Moving from AstroPy](astropy-transition.md) lists the other differences.
 
 ## Which tutorials run
 
@@ -30,12 +31,12 @@ compared.
 | Modeling 2: Create a user defined model | Runs, [shown below](#fitting-models-to-data) | `@custom_model` |
 | Spectroscopic data reduction 1 to 3 | All three run on the tutorials' own pictures, [shown below](#from-a-picture-of-a-spectrum-to-a-speed) | The line lists of NIST, from the network |
 | Analyzing UVES spectroscopy | Runs | `drawstyle="steps-mid"`, a table written as LaTeX |
-| Making plots with both redshift and age axes | Runs, [shown below](#distance-against-redshift) | `twiny`, the second axis above the plot |
+| Making plots with both redshift and age axes | Runs, [shown below](#distance-against-redshift) | |
 | Units and integration | Runs | |
 | Using quantities for astrophysical calculations | Runs, its cube filled by a loop | `meshgrid` of quantities |
 | Astronomical coordinates 1 to 4 | All four run, with the files that come with them | `aitoff` maps, lookups by name and address |
 | Celestial coordinates of an image, WCS | Runs | `print` of a `WCS`, `get_coords_overlay` |
-| Synthetic images from simulations | Runs | `quiver`, for the arrows |
+| Synthetic images from simulations | Runs | — |
 | Reading and plotting a catalog | Runs | `mollweide` maps |
 | Visualizing Gaia's stars | No | `aitoff` maps, `hexbin`, plots in three dimensions, animations |
 | Spectral cubes, cube reprojection, position-velocity diagrams | No | The packages `spectral-cube`, `reproject` and `pvextractor` |
@@ -80,8 +81,7 @@ import fits
 def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
     fits.writeto("field.fits", Array.arange(12.0).reshape(3, 4), overwrite=True)
 
-    data: Array[f64, 2] = fits.getdata("field.fits")
-    header = fits.getheader("field.fits")
+    data, header = fits.getdata("field.fits", header=True)
     print(data.shape, len(header))
     header["OBJECT"] = "M31"
     header["EXPTIME"] = (120.0, "[s] time the shutter was open")
@@ -111,8 +111,8 @@ OBSERVER= 'Hubble  '
 Hubble
 ```
 
-- `getdata(name, header=True)` gives a pair in AstroPy. Here `getdata` and `getheader` are two
-  calls, and the array's type is written, since the file decides it only when the program runs.
+- The numbers of `data` are `f64` here, whatever the file holds. For another type, write it:
+  `pair: tuple[Array[f32, 2], fits.Header] = fits.getdata("field.fits", header=True)`.
 - `memmap=` is accepted and changes nothing: `fits.open` reads the headers, and an image when it is
   used. [`hdu.section`](data-files.md#reading-a-part-of-an-image) reads a part of a large one.
 - `repr(header)` is `f"{header!r}"`.

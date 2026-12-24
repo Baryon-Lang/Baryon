@@ -156,6 +156,7 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod astropy_names;
 mod bases;
 mod body;
 mod builtin_functions;
@@ -183,21 +184,25 @@ mod initializers;
 mod instances;
 mod literals;
 mod lower;
+mod matplotlib_names;
 mod method_overloads;
 mod named_units;
 mod outline;
 mod packs;
 mod padding;
 mod passing;
+mod photutils_names;
 mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod scipy_names;
 mod shown;
 mod standard_types;
 mod traits;
 mod unit_text;
 mod units;
+mod untyped_returns;
 mod written_bounds;
 
 pub use builtin_functions::is_builtin;

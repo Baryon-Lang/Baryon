@@ -1,0 +1,75 @@
+"""Times read as Python's `datetime` and made from one, as AstroPy 8.0.3 does."""
+
+from datetime import datetime, timedelta, timezone
+from astrobaryon import units as u
+from astrobaryon.time import Time
+
+
+def _read() -> Raises[None, ValueError]:
+    """One time's `datetime` in several scales, and what a program does with it."""
+    t = Time("2024-04-05 12:34:56.7891239", precision=7)
+    moment = t.datetime
+    print(moment, moment.year, moment.hour, moment.microsecond, repr(moment))
+    print(t.tai.datetime, t.tdb.datetime, moment.strftime("%d %b %Y"), moment.weekday())
+    print((moment - datetime(2024, 4, 1)).days, moment < datetime(2025, 1, 1))
+    print(t.to_datetime(timezone(timedelta(hours=-7))), t.to_datetime(timezone=timezone.utc))
+    for text in ["2024-12-31 23:59:59.9999996", "1999-12-31 23:59:59.9999994", "0001-01-01"]:
+        print(Time(text).datetime)
+
+
+def _made() -> Raises[None, ValueError]:
+    """Times made from one `datetime`, with and without a time zone, and in another scale."""
+    t = Time(datetime(2026, 6, 1, 12, 0))
+    print(t, t.format, t.scale, t.jd, t.iso, t + 90.0 * u.min)
+    east = timezone(timedelta(hours=2))
+    aware = Time(datetime(2026, 6, 1, 1, 30, 0, 250000, tzinfo=east), scale="tt", precision=1)
+    print(aware, aware.scale, aware.isot, aware.jd1, aware.jd2)
+    print(Time(datetime(2026, 6, 1, 6), format="datetime"), Time(datetime(1, 1, 1), scale="tai").jd)
+    day = datetime(2026, 6, 1)
+    same = 0
+    for k in range(2000):
+        moment = day + timedelta(seconds=43217 * k, microseconds=1300007 * k)
+        same += int(Time(moment).datetime == moment)
+    print(same)
+
+
+def _many() -> Raises[None, ValueError]:
+    """Many times at once: one `datetime` for each."""
+    nights = Time([datetime(2026, 6, 1), datetime(2026, 7, 1, 6)])
+    print(nights.jd, nights.scale, len(nights))
+    for moment in (nights + 30.0 * u.s).datetime:
+        print(moment)
+    for moment in nights.to_datetime(timezone(timedelta(hours=1))):
+        print(moment)
+
+
+def _refused() -> Raises[None, ValueError]:
+    """A leap second, a zone for a scale that is not UTC, and years `datetime` does not have."""
+    leap = Time("2016-12-31 23:59:60.5")
+    print(leap.to_datetime(leap_second_strict="silent"))
+    print(leap.to_datetime(timezone.utc, leap_second_strict="silent"))
+    for strict in ["raise", "quiet"]:
+        try:
+            print(leap.to_datetime(leap_second_strict=strict))
+        except ValueError as error:
+            print(error)
+    try:
+        print(Time(["2016-12-31 12:00:00", "2016-12-31 23:59:60"]).datetime[0])
+    except ValueError as error:
+        print(error)
+    try:
+        print(leap.tt.to_datetime(timezone.utc))
+    except ValueError as error:
+        print(error)
+    try:
+        print(Time(1e6, format="jd").datetime)
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    """Runs each group."""
+    _read()
+    _made()
+    _many()
+    _refused()

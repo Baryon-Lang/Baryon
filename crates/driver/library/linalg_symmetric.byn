@@ -6,9 +6,11 @@ real tridiagonal matrix first. `linalg_tridiagonal` holds the two steps. `linalg
 """
 
 from math import copysign, fabs, hypot
+from linalg_blocks import solve_lower, solve_upper
 from linalg_common import LinAlgError, reflection_power, scaling_power, split_exponent
 from linalg_common import times_power_of_two
 from linalg_complex import complex_norm_from, complex_times_power_of_two
+from linalg_factor import cholesky
 from linalg_tridiagonal import diagonalize, tridiagonalize
 
 
@@ -27,6 +29,31 @@ def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], Li
     return _eigen(a, True)
 
 
+def eigh(
+    a: Array[f64, 2], b: Array[f64, 2],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """The generalized eigenvalue problem `a @ v == w * (b @ v)` of a symmetric `a` and a symmetric
+    positive definite `b`, as `scipy.linalg.eigh(a, b)`: the eigenvalues `w` in ascending order and
+    in column `v[:, i]` the vector of `w[i]`. With a stiffness matrix `a` and a mass matrix `b`,
+    `sqrt(w)` are the angular frequencies and the columns the shapes of the vibrations.
+
+    The vectors are orthogonal in the measure of `b`: `v.T @ b @ v` is the identity. Reads only the
+    lower triangles. `cholesky` of `b` turns the problem into an ordinary one, whose vectors are
+    turned back, as LAPACK's `sygvd` does: about 7n³/3 multiply-adds more than `eigh(a)`. The
+    smallest eigenvalues lose digits when `b` is nearly singular. Raises `LinAlgError` when `b` is
+    not positive definite or the iteration does not converge; panics when the matrices are not
+    square and of one size.
+    """
+    return _generalized(a, b, True)
+
+
+def eigh(
+    a: Array[f32, 2], b: Array[f32, 2],
+) -> Raises[tuple[Array[f32, 1], Array[f32, 2]], LinAlgError]:
+    """`eigh(a, b)` in `f32`."""
+    return _generalized(a, b, True)
+
+
 def eigvalsh[T: Float](a: Array[T, 2]) -> Raises[Array[T, 1], LinAlgError]:
     """The eigenvalues of a symmetric matrix `a` in ascending order, as `numpy.linalg.eigvalsh`:
     the `w` of `eigh(a)`, bit for bit. It leaves out the eigenvectors, whose work is most of
@@ -34,6 +61,49 @@ def eigvalsh[T: Float](a: Array[T, 2]) -> Raises[Array[T, 1], LinAlgError]:
     """
     w, _ = _eigen(a, False)
     return w
+
+
+def eigvalsh(a: Array[f64, 2], b: Array[f64, 2]) -> Raises[Array[f64, 1], LinAlgError]:
+    """The eigenvalues of `eigh(a, b)` in ascending order, bit for bit, without the vectors, as
+    `scipy.linalg.eigvalsh(a, b)`.
+    """
+    w, _ = _generalized(a, b, False)
+    return w
+
+
+def eigvalsh(a: Array[f32, 2], b: Array[f32, 2]) -> Raises[Array[f32, 1], LinAlgError]:
+    """`eigvalsh(a, b)` in `f32`."""
+    w, _ = _generalized(a, b, False)
+    return w
+
+
+def _generalized[T: Float](
+    a: Array[T, 2], b: Array[T, 2], vectors: bool,
+) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
+    """`eigh(a, b)`; without `vectors` the second array has no meaning."""
+    assert a.shape[0] == a.shape[1], "eigh needs a square matrix"
+    assert a.shape == b.shape, "eigh needs a and b of the same shape"
+    l = cholesky(b)
+    w, v = _eigen(_without_measure(a, l), vectors)
+    if vectors:
+        solve_upper(l.T.copy(), v)
+    return w, v
+
+
+def _without_measure[T: Float](a: Array[T, 2], l: Array[T, 2]) -> Array[T, 2]:
+    """`l⁻¹ a l⁻ᵀ`, whose eigenvalues are those of `eigh(a, b)` with `b == l @ lᵀ`, from the
+    lower triangle of the symmetric `a`.
+    """
+    n = a.shape[0]
+    work = Array.zeros((n, n), T)
+    for i in range(n):
+        for j in range(i + 1):
+            work[i, j] = a[i, j]
+            work[j, i] = a[i, j]
+    solve_lower(l, work, False)
+    across = work.T.copy()
+    solve_lower(l, across, False)
+    return across
 
 
 def _eigen[T: Float](
@@ -59,6 +129,13 @@ def _eigen[T: Float](
         diagonalize(v, d, e, vectors)
     for i in range(n):
         d[i] = times_power_of_two(d[i], power)
+    sort_ascending(d, v, vectors)
+    return d, v
+
+
+def sort_ascending[T: Float](d: InOut[Array[T, 1]], v: InOut[Array[T, 2]], vectors: bool):
+    """Puts the eigenvalues `d` in ascending order, and with `vectors` the columns of `v` too."""
+    n = len(d)
     for i in range(n - 1):
         smallest = i
         for j in range(i + 1, n):
@@ -72,7 +149,6 @@ def _eigen[T: Float](
                 exchange = v[row, i]
                 v[row, i] = v[row, smallest]
                 v[row, smallest] = exchange
-    return d, v
 
 
 def eigh(

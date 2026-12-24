@@ -305,12 +305,12 @@ fn a_form_a_type_parameter_reaches_says_so() {
     assert_eq!(
         lower(program, "magnitude"),
         "\
-error: lowering does not handle `abs` of this type yet
+error: the compiler cannot handle `abs` of this type yet
  --> main.byn:2:12
   |
 2 |     return abs(v)
-  |            ^^^^^^ not lowered yet
+  |            ^^^^^^ not built yet
   = note: a type parameter's value reaches this form, which is not built for every type a \
-call gives it (roadmap item 1.9.3); give the value a concrete type for now"
+call gives it; give the value a concrete type for now"
     );
 }

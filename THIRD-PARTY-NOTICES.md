@@ -272,7 +272,8 @@ The curve-fitting routines `curfit`, `fpcurf`, `fpback`, `fpchec`, `fpdisc`, `fp
 `fpknot`, `fprati` and `fprota`, the 1-D evaluation and integration routines `splev`, `splder` and
 `fpintb`, and the 2-D rectangular-grid fitting, evaluation, derivative and integration routines
 `regrid`, `fpregr`, `fpgrre`, `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu` and
-`dblint`, of Paul Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
+`dblint`, and the scattered-point routines `surfit`, `fpsurf`, `fporde` and `fprank`, of Paul
+Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
 `scipy/interpolate/src/dfitpack.c`, ported to Baryon step for step for `interpolate.splrep`,
 `splev`, `UnivariateSpline` and `RectBivariateSpline` (roadmap 3.21.4 and 3.21.7), with the
 argument checks of SciPy's wrappers in `scipy/interpolate/_fitpack_impl.py`, `_fitpack2.py` and
@@ -315,7 +316,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/interpolate_fitpack.byn`](crates/driver/library/interpolate_fitpack.byn) | `fpgivs`, `fprota`, `fpback`, `fpdisc`, `fpknot`, `fprati`, `fpchec` and the interior knots of `fpcurf` |
-| [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit` and `fpcurf` |
+| [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit`, `fpcurf`, `parcur` and `fppara` |
+| [`crates/driver/library/interpolate_curfit_solve.byn`](crates/driver/library/interpolate_curfit_solve.byn) | The two linear problems of `fpcurf` and `fppara` |
+| [`crates/driver/library/interpolate_surfit.byn`](crates/driver/library/interpolate_surfit.byn) | `surfit`, `fpsurf` and `fporde` |
+| [`crates/driver/library/interpolate_surfit_solve.byn`](crates/driver/library/interpolate_surfit_solve.byn) | The rotations of `fpsurf` and `fprank` |
+| [`crates/driver/library/interpolate_surfaces.byn`](crates/driver/library/interpolate_surfaces.byn) | The checks of SciPy's `bisplrep`, `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline` |
 | [`crates/driver/library/interpolate_splrep.byn`](crates/driver/library/interpolate_splrep.byn) | `splev`, `splder` and the checks of SciPy's `splrep` and `splev` |
 | [`crates/driver/library/interpolate_regrid.byn`](crates/driver/library/interpolate_regrid.byn) | `regrid`, `fpregr` and `fpgrre` (for `s = 0`) |
 | [`crates/driver/library/interpolate_bispev.byn`](crates/driver/library/interpolate_bispev.byn) | `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu`, `fpintb` and `dblint` |
@@ -357,6 +362,23 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
 | [`crates/driver/library/photutils_missing.byn`](crates/driver/library/photutils_missing.byn) | `_estimate_gradients_2d_global` and `_clough_tocher_2d_single`, from `interpolate/_interpnd.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
+
+## ODEPACK's LSODA, by way of SciPy
+
+The solver of ordinary differential equations LSODA, of Alan C. Hindmarsh and Linda R. Petzold's
+ODEPACK, as SciPy 1.18.1 carries it translated to C in `scipy/integrate/src/lsoda.c`, translated to
+Baryon step for step for `odeint` in the `integrate` module (roadmap 3.19.12). ODEPACK, from
+Lawrence Livermore National Laboratory, is in the public domain. The C translation is part of
+SciPy, under the BSD 3-clause license whose text is given under
+[SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/integrate_lsoda.byn`](crates/driver/library/integrate_lsoda.byn) | `lsoda` and `stoda` |
+| [`crates/driver/library/integrate_lsoda_history.byn`](crates/driver/library/integrate_lsoda_history.byn) | `intdy`, `ewset`, `vmnorm` and the parts of `stoda` that work on the whole history |
+| [`crates/driver/library/integrate_lsoda_matrix.byn`](crates/driver/library/integrate_lsoda_matrix.byn) | `prja`, `solsy`, `fnorm` and `bnorm` |
+| [`crates/driver/library/integrate_lsoda_tables.byn`](crates/driver/library/integrate_lsoda_tables.byn) | `cfode` |
+| [`crates/driver/library/integrate_odeint.byn`](crates/driver/library/integrate_odeint.byn) | The arguments, checks and messages of SciPy's `_odepack_py.py` |
 
 ## SciPy's stats
 
@@ -1046,17 +1068,17 @@ specific language governing permissions and limitations under the License.
 ## DejaVu Sans
 
 The outlines, advances, kerning and character codes of DejaVu Sans, the font matplotlib draws
-text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ`, `·`,
-`ʰ`, `ᵐ` and `ˢ`.
+text in, for 218 characters: printable ASCII, the Greek letters, raised and lowered digits, the
+signs of formulas, dashes, arrows and sixteen accented letters.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
 [0046](docs/decisions/0046-plotting.md)). `images.fonts` draws text on pictures with them when a
 program names no font. The `gui` module draws its controls in the same font and adds the outlines
-of 243 more: the letters and signs of Europe's Latin alphabets, quotation marks, dashes and arrows.
+of 214 more: the letters and signs of Europe's Latin alphabets and quotation marks.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/dejavu_sans.byn`](crates/driver/library/dejavu_sans.byn) | The outlines and the notice below, written from matplotlib's copy of `DejaVuSans.ttf` by the script in the [plotting fixtures' README](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
-| [`crates/driver/library/dejavu_sans_latin.byn`](crates/driver/library/dejavu_sans_latin.byn) | The outlines of the 243 more and the same notice, written by the [second script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
+| [`crates/driver/library/dejavu_sans_latin.byn`](crates/driver/library/dejavu_sans_latin.byn) | The outlines of the 214 more and the same notice, written by the [second script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 
 Its notice, as the font states it:
 
@@ -1567,7 +1589,8 @@ SOFTWARE.
 
 ## Photutils
 
-Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names. `photutils.datasets`
+Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names, with corrections from
+Photutils 3.2.0, whose notice is the same. `photutils.datasets`
 follows Photutils' `photutils/datasets` step for step and carries the source parameters of its
 two example images, copied from `datasets/data/4gaussians_params.ecsv` and
 `100gaussians_params.ecsv`. `photutils.aperture` follows Photutils' `photutils/geometry` overlap
@@ -1665,7 +1688,9 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_isoharmonics.byn`](crates/driver/library/photutils_isoharmonics.byn) | The harmonic functions and fits, from `isophote/harmonics.py` |
 | [`crates/driver/library/photutils_isointegrate.byn`](crates/driver/library/photutils_isointegrate.byn) | The four integrators, from `isophote/integrator.py` |
 | [`crates/driver/library/photutils_isolist.byn`](crates/driver/library/photutils_isolist.byn) | `IsophoteList`, from `isophote/isophote.py` |
+| [`crates/driver/library/photutils_isomeasure.byn`](crates/driver/library/photutils_isomeasure.byn) | What an isophote measures from its samples, from `isophote/isophote.py` |
 | [`crates/driver/library/photutils_isomodel.byn`](crates/driver/library/photutils_isomodel.byn) | `build_ellipse_model`, from `isophote/model.py` and `isophote/_ellipse_model.pyx` |
+| [`crates/driver/library/photutils_isopixels.byn`](crates/driver/library/photutils_isopixels.byn) | Reading pixels at a point and the errors of samples that share them, from `isophote/integrator.py` and `isophote/sample.py` |
 | [`crates/driver/library/photutils_isoresult.byn`](crates/driver/library/photutils_isoresult.byn) | `Isophote` and the central pixel's, from `isophote/isophote.py` |
 | [`crates/driver/library/photutils_isosample.byn`](crates/driver/library/photutils_isosample.byn) | The sampling, clipping and gradient of `EllipseSample`, from `isophote/sample.py` |
 | [`crates/driver/library/photutils_labels.byn`](crates/driver/library/photutils_labels.byn) | The label measurements and relabelling of `segmentation/core.py` and its `_label_stats` kernel |
@@ -2453,8 +2478,9 @@ mechanisms:
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
 line, a rectangle and an ellipse (roadmap 4.6.5.4), and its `Paste.c`, `Blend.c`, `Filter.c`,
 `BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and
-`ImageEnhance.py`, for the filters and tools of its own names (roadmap 4.8.38 and 4.8.39). Pillow is
-under the MIT-CMU license below.
+`ImageEnhance.py`, for the filters and tools of its own names (roadmap 4.8.38 and 4.8.39). The
+steps in which `Image.reduce` and `Image.alpha_composite` round are those of its `Reduce.c` and
+`AlphaComposite.c` (roadmap 4.8.59). Pillow is under the MIT-CMU license below.
 
 | File | Holds |
 | --- | --- |
@@ -2462,6 +2488,7 @@ under the MIT-CMU license below.
 | [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
+| [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |

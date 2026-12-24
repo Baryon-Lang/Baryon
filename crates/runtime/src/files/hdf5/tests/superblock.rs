@@ -2,7 +2,7 @@
 //! (roadmap 1.9.1402, Neon's issue #2045). Each expectation was recorded by opening the same
 //! change of a file h5py wrote.
 
-use super::super::{deflated_chunks, describe, read_file};
+use super::super::{Deflated, deflated_chunks, describe, read_file};
 use super::loops::{header, refused, summed, superblock};
 use super::{fixture, never, read};
 
@@ -105,7 +105,7 @@ fn compressed_chunks_after_a_user_block_are_found() {
         let found = deflated_chunks(text, &file, ("deflated", dataset, &[])).unwrap();
         std::fs::remove_file(&path).unwrap();
         assert_eq!(found.len(), 6, "{name}");
-        for (address, _) in found {
+        for Deflated { address, .. } in found {
             // The first byte of a zlib stream.
             assert_eq!(bytes[usize::try_from(address).unwrap()], 0x78, "{name}");
         }

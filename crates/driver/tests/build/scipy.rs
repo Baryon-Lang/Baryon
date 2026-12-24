@@ -24,7 +24,12 @@ fn words(line: &str) -> Vec<&str> {
 /// # Panics
 ///
 /// When a line differs by more than that.
-fn matches_scipy(name: &str, program: &str, expected: &str, bound: f64) -> io::Result<()> {
+pub(super) fn matches_scipy(
+    name: &str,
+    program: &str,
+    expected: &str,
+    bound: f64,
+) -> io::Result<()> {
     let directory = package(&format!("scipy-{name}"), &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -142,7 +147,7 @@ fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
 /// # Errors
 ///
 /// When writing a package or starting `baryon` or a program fails.
-fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
+pub(super) fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
     let blocks = |fence: &str| -> Vec<String> {
         let shown = page.split(fence).skip(1);
         shown
@@ -275,6 +280,19 @@ fn gradient_methods_match_scipy() -> io::Result<()> {
     )
 }
 
+/// `stats.histogram` with a number of bins or their edges, `range=`, `density=` and `weights=`, and
+/// `integrate.trapezoid` along each axis of a matrix. Weights over edges differ from `NumPy`'s in
+/// the last digits, since it takes them from a running sum.
+#[test]
+fn histograms_and_matrix_integrals_match_numpy() -> io::Result<()> {
+    matches_scipy(
+        "histograms",
+        include_str!("../fixtures/scipy/histograms.byn"),
+        include_str!("../fixtures/scipy/histograms.txt"),
+        1e-13,
+    )
+}
+
 /// Systems of equations with and without a Jacobian, every way a search can end, and assignments of
 /// real and equal costs.
 #[test]
@@ -383,13 +401,17 @@ fn resampling_matches_scipy() -> io::Result<()> {
     )
 }
 
-/// A statistic that is an infinity of either sign in some samples has the limits `SciPy` 1.18.1
-/// gives, though the sum of its values is NaN (issue #3080).
+/// A statistic that is an infinity in some samples has the limits `SciPy` 1.18.1 gives (issue
+/// #3080): with both signs, though the sum of its values is NaN, and between two values that are
+/// the same infinity.
 #[test]
 fn a_bootstrap_of_infinities_has_limits() -> io::Result<()> {
     let program = "\
 from math import inf
 from stats import bootstrap, median
+
+def average(x: Array[f64, 1]) -> f64:
+    return x.mean()
 
 def middle(x: Array[f64, 1]) -> f64:
     return median(x)
@@ -401,8 +423,15 @@ def main() -> Raises[None, ValueError]:
             (x.copy(),), middle, n_resamples=200, method=method, confidence_level=0.6, rng=3
         )
         print(found.confidence_interval.low, found.confidence_interval.high)
+    raised = Array([inf, -3.2, -3.1])
+    found = bootstrap((raised,), average, n_resamples=200, method=\"percentile\", rng=3)
+    print(found.confidence_interval.low, found.confidence_interval.high)
 ";
-    prints("bootstrap-infinities", program, "1.0 3.0\n1.0 3.0\n")
+    prints(
+        "bootstrap-infinities",
+        program,
+        "1.0 3.0\n1.0 3.0\n-3.2000000000000006 inf\n",
+    )
 }
 
 /// The program of the page on resampling prints what the page shows.
@@ -485,5 +514,84 @@ fn the_scattered_page_s_examples_run() -> io::Result<()> {
     page_example_runs(
         "scattered-page",
         include_str!("../../../../docs/reference/scattered-interpolation.md"),
+    )
+}
+
+/// `odeint` on a pendulum, stiff equations, bands and single numbers, with and without a Jacobian.
+#[test]
+fn odeint_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "older-equations",
+        include_str!("../fixtures/scipy/older_equations.byn"),
+        include_str!("../fixtures/scipy/older_equations.txt"),
+        1e-8,
+    )
+}
+
+/// A solution that runs off to infinity stops there with `SciPy`'s warning, and the rows after are
+/// not numbers. Times that turn round are an error.
+#[test]
+fn odeint_warns_when_it_stops() -> io::Result<()> {
+    let program = "\
+from integrate import odeint
+
+
+def blow_up(y: f64, t: f64) -> f64:
+    return y * y
+
+
+def main() -> Raises[None, ValueError]:
+    sol = odeint(blow_up, 1.0, Array([0.0, 0.5, 2.0, 3.0]))
+    print(f\"{sol[1, 0]:.5f} {sol[2, 0] > 1.0e6} {sol[3, 0]}\")
+    try:
+        odeint(blow_up, 1.0, Array([0.0, 2.0, 1.0]))
+    except ValueError as error:
+        print(error.message)
+";
+    let directory = package("scipy-odeint-stops", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "\
+2.00000 True nan
+The values in t must be monotonically increasing or monotonically decreasing; repeated values are \
+         allowed.
+"
+    );
+    assert!(stderr(&ran).contains("ODEintWarning: Excess work done on this call"));
+    Ok(())
+}
+
+/// The programs of the page on `odeint` print what the page shows.
+#[test]
+fn the_odeint_page_s_examples_run() -> io::Result<()> {
+    page_example_runs(
+        "odeint-page",
+        include_str!("../../../../docs/reference/odeint.md"),
+    )
+}
+
+/// `truncnorm` and `hypergeom`, the zeros of Bessel functions, and transforms of real arrays.
+#[test]
+fn more_functions_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "more-functions",
+        include_str!("../fixtures/scipy/more_functions.byn"),
+        include_str!("../fixtures/scipy/more_functions.txt"),
+        1e-11,
+    )
+}
+
+/// Functions of `special` given arrays, numbers and arrays mixed, matrices and complex arrays,
+/// those with a real and a complex form among them.
+#[test]
+fn special_functions_take_arrays() -> io::Result<()> {
+    matches_scipy(
+        "special-arrays",
+        include_str!("../fixtures/scipy/special_arrays.byn"),
+        include_str!("../fixtures/scipy/special_arrays.txt"),
+        1e-7,
     )
 }

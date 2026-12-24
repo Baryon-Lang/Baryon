@@ -189,6 +189,7 @@ impl<'db> Builder<'db> {
     ) -> bool {
         let method = match (member, arguments.len()) {
             ("listdir", 0 | 1) => PathMethod::ListDirectory,
+            ("_entries", 1) => PathMethod::ListEntries,
             ("remove", 1) => PathMethod::Remove,
             ("rename", 2) => PathMethod::Rename,
             ("mkdir", 1) => PathMethod::MakeDirectory,

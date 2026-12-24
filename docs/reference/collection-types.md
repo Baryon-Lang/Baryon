@@ -282,7 +282,8 @@ def main():
   copies the elements into a new list, so they need a [copy](copy-types.md#what-copy-makes).
 - **Cost:** one call of `f` for each element, O(n log n) comparisons, and memory for the keys and
   a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
-  `--release`, where CPython takes 0.3 s.
+  `--release`, where CPython takes 0.3 s. A sort of 200,000 pairs of a text and a number, by the
+  pair or by its text, takes about 0.05 s; CPython takes 0.1 s by the pair and 0.05 s by the text.
 
 ### The smallest and largest element
 
@@ -369,7 +370,8 @@ def main():
     lengths = {name: len(name) for name in ["Ar", "Ne"]}
     seen: dict[str, int] = {}
     for word in ["a", "b", "a"]:
-        seen[word] = seen.setdefault(word, 0) + 1
+        count = seen.setdefault(word, 0)   # 0 the first time, and an entry for the word
+        seen[word] = count + 1
     seen.update(lengths)                   # sets "Ar" and "Ne", keeps "a" and "b"
     del seen["a"]                          # removes the entry; a missing key panics
     seen.clear()                           # empty, and still a dict[str, int]
@@ -384,7 +386,7 @@ def main():
 | `len(d)` | The number of entries |
 | `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy, a `T \| None` of a type that copies included, or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
 | `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
-| `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
+| `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get`; to group into lists, use a [`defaultdict`](#grouping-with-defaultdict) |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order. `other` keeps its entries: `d` takes a copy of each, lists included, so the keys and values must have one |
 | `d.clear()` | Removes every entry |
 | `del d[k]` | Removes the entry; a missing key panics |
@@ -467,12 +469,12 @@ def main():
     print(dict(lengths), max(lengths.values()))    # {'A': 10, 'G': 3} 10
 ```
 
-- **Its type is written on the variable**, since `defaultdict(list)` alone does not say what the
-  keys are or what the lists hold.
-- **What makes a value** is `list`, `dict`, `int`, `float`, `str` or `bool`, for an empty one of the
-  values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is called
-  once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python calls
-  it for each key, which differs only for a function that gives something new each time.
+- **Its type is written**, on the variable or in the call, `defaultdict[str, list[str]](list)`,
+  since `defaultdict(list)` alone does not say what the keys are or what the lists hold.
+- **What makes a value** is `list`, `dict`, `set`, `int`, `float`, `str` or `bool`, for an empty one
+  of the values' type, or a function or `lambda` with no parameters: `defaultdict(lambda: 5)`. It is
+  called once, when the `defaultdict` is made, and each new key gets a copy of what it gave. Python
+  calls it for each key, which differs only for a function that gives something new each time.
 - **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
   parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
   `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing. A
@@ -496,7 +498,9 @@ from collections import deque
 def main():
     waiting = deque([3, 4, 5])
     waiting.append(6)
-    print(waiting.popleft(), waiting.pop(), len(waiting))   # 3 6 2
+    first = waiting.popleft()
+    last = waiting.pop()
+    print(first, last, len(waiting))                        # 3 6 2
     recent: deque[float] = deque(maxlen=3)
     for flux in [1.0, 2.0, 6.0, 4.0]:
         recent.append(flux)

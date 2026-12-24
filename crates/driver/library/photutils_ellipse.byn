@@ -307,11 +307,20 @@ def ellipse_overlap_subpixel(
     subpixels: int,
 ) -> f64:
     """The share of `subpixels` by `subpixels` points spread over the pixel inside the
-    ellipse."""
-    dx = (x1 - x0) / float(subpixels)
-    dy = (y1 - y0) / float(subpixels)
+    ellipse. One point, the pixel's centre, is asked for without the loops."""
     inv_rx_sq = 1.0 / (rx * rx)
     inv_ry_sq = 1.0 / (ry * ry)
+    if subpixels == 1:
+        width = x1 - x0
+        height = y1 - y0
+        x_centre = x0 - 0.5 * width + width
+        y_centre = y0 - 0.5 * height + height
+        x_turned = y_centre * sin_theta + x_centre * cos_theta
+        y_turned = y_centre * cos_theta - x_centre * sin_theta
+        form = x_turned * x_turned * inv_rx_sq + y_turned * y_turned * inv_ry_sq
+        return 1.0 if form < 1.0 else 0.0
+    dx = (x1 - x0) / float(subpixels)
+    dy = (y1 - y0) / float(subpixels)
     count = 0.0
     x = x0 - 0.5 * dx
     for _i in range(subpixels):

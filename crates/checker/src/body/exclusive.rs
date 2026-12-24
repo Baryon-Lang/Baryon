@@ -361,9 +361,7 @@ impl<'db> Body<'db> {
                 self.show(self.locals[&binding])
             )
         } else {
-            format!(
-                "take it as `InOut[...]` to change the caller's value, or change a copy: `work = {name}.copy()`"
-            )
+            self.changing_parameter(binding, name)
         };
         self.lowerer
             .error(node, &message, "changed here", Some(&hint));

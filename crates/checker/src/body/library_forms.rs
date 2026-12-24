@@ -59,6 +59,38 @@ const FORMS: &[(&str, &str, usize, Option<&str>, &str)] = &[
         Some("weights"),
         "_harmonic_mean_weighted",
     ),
+    ("heapq", "nsmallest", 3, Some("key"), "_nsmallest_by"),
+    ("heapq", "nlargest", 3, Some("key"), "_nlargest_by"),
+    ("bisect", "bisect_left", usize::MAX, Some("key"), "_left_by"),
+    (
+        "bisect",
+        "bisect_right",
+        usize::MAX,
+        Some("key"),
+        "_right_by",
+    ),
+    ("bisect", "bisect", usize::MAX, Some("key"), "_right_by"),
+    (
+        "bisect",
+        "insort_left",
+        usize::MAX,
+        Some("key"),
+        "_insort_left_by",
+    ),
+    (
+        "bisect",
+        "insort_right",
+        usize::MAX,
+        Some("key"),
+        "_insort_right_by",
+    ),
+    (
+        "bisect",
+        "insort",
+        usize::MAX,
+        Some("key"),
+        "_insort_right_by",
+    ),
 ];
 
 impl Body<'_> {
@@ -71,7 +103,7 @@ impl Body<'_> {
         arguments: &Arguments,
     ) -> (File, NodeId) {
         let source = file.source(self.db);
-        let Some(module @ ("itertools" | "functools" | "statistics")) =
+        let Some(module @ ("itertools" | "functools" | "statistics" | "heapq" | "bisect")) =
             library_module(source.name())
         else {
             return (file, name);

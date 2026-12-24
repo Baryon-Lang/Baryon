@@ -354,9 +354,10 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `sin`, `cos`, `atan`, `atan2`, `hypot` or a power (`x ** y` or
-`math.pow`) of an `f64`, and calls nothing but mathematical functions, runs eight iterations at a
-time in a release build (`baryon build --release`), over `range` or `prange`:
+A loop that takes `exp`, `log`, `log2`, `log10`, `sin`, `cos`, `asin`, `atan`, `atan2`, `hypot` or
+a power (`x ** y` or `math.pow`) of an `f64`, and calls nothing but mathematical functions, runs
+eight iterations at a time in a release build (`baryon build --release`), over `range` or `prange`.
+So does an expression on whole arrays, such as `-2.5 * log10(flux) + 25.0`:
 
 ```python
 import math
@@ -372,10 +373,11 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
-an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
-both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `atan` 3.9 and 11, an `atan2` 4.2 and
-13, and a `hypot` 1.8 and 5.9. On an x86-64 processor without AVX2 and fused multiply-add, those
-from before 2013, the loop takes as long as the calls.
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a logarithm 2.2 and 4.4, a `sin`
+or a `cos` 1.8 and 5.0, both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `asin` 4.7 and
+8 to 10, an `atan` 3.9 and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64
+processor without AVX2 and fused multiply-add, those from before 2013, the loop takes as long as the
+calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but
@@ -597,6 +599,9 @@ prints
   infinity or a NaN, or a power of `x` passes the largest `f64`. A NaN in `y` gives NaN coefficients.
 - `x` and `y` of different lengths, no points, or a degree below 0 panic with NumPy's message where
   NumPy raises an exception.
+- `Array.polyfit(x, y, deg, cov=True)` gives a pair, the coefficients and their covariance matrix,
+  so `sqrt(Array.diag(cov))` holds the standard errors. As in NumPy it is scaled by how far the
+  points lie from the curve, and it needs more points than coefficients.
 - Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
 
 Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no

@@ -2,7 +2,7 @@
 //! 1.9.1420, issue #2071).
 //!
 //! `list(xs)`, `tuple(xs)`, `dict(d)`, `bool(xs)` and a few others are correct Python,
-//! so each passed `check` and then stopped `build` with "lowering does not handle ... yet". Each
+//! so each passed `check` and then stopped `build` with "the compiler cannot handle ... yet". Each
 //! is a check error here, with what to write instead, until lowering learns it. A kind of value
 //! that Python refuses too, as in `list(5)`, is reported first, by the `builtin_kinds` module.
 //!

@@ -55,6 +55,7 @@ mod column_spread;
 mod comparable;
 mod complex;
 mod conditionals;
+mod csv_marks;
 mod default_calls;
 mod default_dicts;
 mod deletes;
@@ -65,6 +66,7 @@ mod display_overloads;
 mod early_moves;
 mod elementwise;
 mod enum_members;
+mod error_modules;
 mod errors;
 mod everyday_builtins;
 mod exact_sums;
@@ -80,6 +82,7 @@ mod fits_header;
 mod fits_header_methods;
 mod fits_make;
 mod fits_open;
+mod fits_pair;
 mod fits_section;
 mod fits_table;
 mod fits_update;
@@ -127,6 +130,7 @@ mod integrate;
 mod item_equality;
 mod iterable_lists;
 mod joining;
+mod kept_copies;
 mod keys;
 mod keyword_overloads;
 mod lambda_overloads;
@@ -134,8 +138,10 @@ mod lambdas;
 mod lent;
 mod library;
 mod library_forms;
+mod library_notes;
 mod list_copies;
 mod list_methods;
+mod list_patterns;
 mod literal_overloads;
 mod loop_characters;
 mod loop_exits;
@@ -182,6 +188,7 @@ mod places;
 mod private_warnings;
 mod process;
 mod properties;
+mod python_classes;
 mod python_notes;
 mod quantities;
 mod raised_classes;
@@ -222,7 +229,7 @@ mod unit_names;
 mod units;
 mod unpacked_copies;
 mod unrelated;
-mod untyped_calls;
+pub(crate) mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
@@ -372,6 +379,9 @@ struct Body<'db> {
     mistyped_captures: BTreeSet<NodeId>,
     /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
     listed_tuples: BTreeSet<NodeId>,
+    /// The generator expressions whose value the program keeps: those `next` is given (the
+    /// `generators` module). `sum`, `any` and `all` only read theirs.
+    taken_generators: BTreeSet<NodeId>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is
@@ -418,6 +428,9 @@ struct Body<'db> {
     /// The errors reported as neither handled nor declared, whose notes are written at the end
     /// of the body (the `unhandled` module).
     unhandled: Vec<unhandled::Unhandled<'db>>,
+    /// What the first `return` of a function with no return type gives, which the note of an
+    /// unhandled error writes in the `Raises` it asks for.
+    undeclared_return: Option<Type<'db>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,

@@ -240,7 +240,7 @@ impl<'db> Body<'db> {
             (Kind::Function, Declaration::Function(signature)) => {
                 let (function, before) = (Callee::Function(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &signature, None, function, arguments);
-                self.unfixed_type_argument((node, before), callee, &signature)
+                self.unfixed_type_argument((node, before), callee, &signature, arguments)
                     .unwrap_or(returns)
             }
             (Kind::Class(class), Declaration::Struct { fields, .. })
@@ -281,7 +281,7 @@ impl<'db> Body<'db> {
                 };
                 let (built, before) = (Callee::Constructor(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
-                self.unfixed_type_argument((node, before), callee, &constructor)
+                self.unfixed_type_argument((node, before), callee, &constructor, arguments)
                     .unwrap_or(returns)
             }
             (Kind::Class(_), Declaration::Enum { .. }) => {
@@ -425,9 +425,9 @@ impl<'db> Body<'db> {
                 None => {
                     self.expression(value, None);
                     let message = format!("`{callee}` has no parameter `{written}`");
-                    let pillow = self.pillow_parameter_note(&target, callee, written);
+                    let advice = self.unknown_parameter_note(&target, callee, written, parameters);
                     self.lowerer
-                        .error(name, &message, "unknown parameter", pillow);
+                        .error(name, &message, "unknown parameter", advice.as_deref());
                 }
             }
         }
@@ -515,7 +515,12 @@ impl<'db> Body<'db> {
                 .callable_struct_note(parameter.ty, found)
                 .map(str::to_owned)
                 .or_else(|| self.conversion_note(argument, parameter.ty, found))
-                .or_else(|| self.function_note(parameter.ty, found));
+                .or_else(|| self.function_note(parameter.ty, found))
+                .or_else(|| self.one_number_note(file, parameter.ty, found))
+                .or_else(|| {
+                    let note = self.colorbar_note(file, parameter, found);
+                    note.map(str::to_owned)
+                });
             self.lowerer
                 .error(argument, &message, &label, note.as_deref());
         } else if parameter.mode == Mode::InOut {

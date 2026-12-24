@@ -499,6 +499,9 @@ impl<'db> Builder<'db> {
         value: NodeId,
         node: NodeId,
     ) {
+        if self.refused_vectors(self.element(ty), node) {
+            return;
+        }
         if let Some(right) = self.right_tree(operator, value, self.element(ty)) {
             self.update_view(view, operator, right, node);
         }

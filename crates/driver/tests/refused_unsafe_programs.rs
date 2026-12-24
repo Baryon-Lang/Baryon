@@ -55,7 +55,7 @@ error: `e` was moved
    |
 12 |             raise
    |             ----- `e` moved here
-   = note: a bare `raise` hands the error to the next handler; read what you need from it first"
+   = note: a value has one owner, so once it is moved `e` no longer holds it; a bare `raise` hands the error to the next handler; read what you need from it first"
     );
 }
 
@@ -243,7 +243,7 @@ error: `ob` was moved
    |
 19 |             print(take_str(ob.s, may_raise(True)))
    |                            ---- `ob` moved here
-   = note: to keep both, move a copy: `ob.s.copy()`"
+   = note: a value has one owner, so once it is moved `ob` no longer holds it; to keep both, move a copy: `print(take_str(ob.s.copy(), may_raise(True)))`"
     );
 }
 
@@ -278,7 +278,7 @@ error: `f` was moved
   |
 5 |     with f as g:
   |          - `f` moved here
-  = note: a copy of `File` cannot be made; restructure so the value has one owner"
+  = note: a value has one owner, so once it is moved `f` no longer holds it; a copy of `File` cannot be made; restructure so the value has one owner"
     );
 }
 
@@ -311,7 +311,7 @@ error: `f` was moved
   |
 5 |     with f as g:
   |          - `f` moved here
-  = note: a copy of `File` cannot be made; restructure so the value has one owner"
+  = note: a value has one owner, so once it is moved `f` no longer holds it; a copy of `File` cannot be made; restructure so the value has one owner"
     );
 }
 
@@ -344,7 +344,7 @@ error: `ds` was moved
   |
 5 |     with ds as g:
   |          -- `ds` moved here
-  = note: to keep both, move a copy: `ds.copy()`"
+  = note: a value has one owner, so once it is moved `ds` no longer holds it; to keep both, move a copy: `with ds.copy() as g:`"
     );
 }
 

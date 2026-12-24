@@ -1,0 +1,210 @@
+"""NumPy's functions of each element that Python's `math` has not: `Array.sign` and `Array.sinc`,
+and `Array.isclose` and `Array.allclose`, which compare up to rounding (roadmap 1.14.47).
+
+Programs call them through `Array` (decision 0043), and none can import this file. The checker picks
+`sign_whole` for whole numbers and the functions ending in `_single` for `f32`. NumPy's `isclose`
+is not `math.isclose`: its bounds are `1e-5` of `b`, and `1e-8` besides.
+"""
+
+from math import isfinite, isnan, pi, sin
+
+
+@elementwise
+def sign(x: f64) -> f64:
+    """`Array.sign(x)`: -1 for a number below 0, 1 for one above and 0 for 0, as `numpy.sign`, and
+    NaN for NaN."""
+    if x > 0.0:
+        return 1.0
+    if x < 0.0:
+        return -1.0
+    return 0.0 if x == 0.0 else x
+
+
+@elementwise
+def sign_whole(x: int) -> int:
+    """`sign` of a whole number, which is one too."""
+    return 1 if x > 0 else (-1 if x < 0 else 0)
+
+
+@elementwise
+def sign_i8(x: i8) -> i8:
+    """`sign` of an `i8`, which is one too."""
+    return i8(1) if x > i8(0) else (i8(-1) if x < i8(0) else i8(0))
+
+
+@elementwise
+def sign_i16(x: i16) -> i16:
+    """`sign` of an `i16`, which is one too."""
+    return i16(1) if x > i16(0) else (i16(-1) if x < i16(0) else i16(0))
+
+
+@elementwise
+def sign_i32(x: i32) -> i32:
+    """`sign` of an `i32`, which is one too."""
+    return i32(1) if x > i32(0) else (i32(-1) if x < i32(0) else i32(0))
+
+
+@elementwise
+def sign_u8(x: u8) -> u8:
+    """`sign` of a `u8`, which is one too."""
+    return u8(1) if x > u8(0) else u8(0)
+
+
+@elementwise
+def sign_u16(x: u16) -> u16:
+    """`sign` of a `u16`, which is one too."""
+    return u16(1) if x > u16(0) else u16(0)
+
+
+@elementwise
+def sign_u32(x: u32) -> u32:
+    """`sign` of a `u32`, which is one too."""
+    return u32(1) if x > u32(0) else u32(0)
+
+
+@elementwise
+def sign_u64(x: u64) -> u64:
+    """`sign` of a `u64`, which is one too."""
+    return u64(1) if x > u64(0) else u64(0)
+
+
+@elementwise
+def sign_single(x: f32) -> f32:
+    """`sign` of an `f32`, which is one too."""
+    return f32(sign(f64(x)))
+
+
+@elementwise
+def sinc(x: f64) -> f64:
+    """`Array.sinc(x)`: `sin(pi * x) / (pi * x)`, and 1 at 0, as `numpy.sinc`: the pattern of light
+    behind one slit is its square."""
+    if x == 0.0:
+        return 1.0
+    y = pi * x
+    return sin(y) / y
+
+
+@elementwise
+def sinc_single(x: f32) -> f32:
+    """`sinc` of an `f32`, worked out as an `f64` and rounded once."""
+    return f32(sinc(f64(x)))
+
+
+def _near(x: f64, y: f64, rtol: f64, atol: f64, equal_nan: bool) -> bool:
+    """Whether `x` is within `atol + rtol * abs(y)` of `y`, or equal to it."""
+    if x == y:
+        return True
+    if isnan(x) and isnan(y):
+        return equal_nan
+    return isfinite(y) and abs(x - y) <= atol + rtol * abs(y)
+
+
+_SHAPES: Final = "isclose needs two arrays of the same shape"
+
+
+def isclose(
+    a: f64, b: f64, rtol: f64 = 1e-05, atol: f64 = 1e-08, equal_nan: bool = False,
+) -> bool:
+    """`Array.isclose(a, b)`: whether `a` is within `atol + rtol * abs(b)` of `b`, or equal to it,
+    as `numpy.isclose`. Two NaNs are close only with `equal_nan`. `atol` is a size of its own:
+    numbers much smaller than `1e-8` are all close to 0 unless it is made smaller."""
+    return _near(a, b, rtol, atol, equal_nan)
+
+
+def isclose(
+    a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-05, atol: f64 = 1e-08,
+    equal_nan: bool = False,
+) -> Array[bool, 1]:
+    """`isclose` of each element of `a` and the element of `b` in its place."""
+    assert len(a) == len(b), _SHAPES
+    result: Array[bool, 1] = Array.fill(len(a), False)
+    for i in range(len(a)):
+        result[i] = _near(a[i], b[i], rtol, atol, equal_nan)
+    return result
+
+
+def isclose(
+    a: Array[f64, 1], b: f64, rtol: f64 = 1e-05, atol: f64 = 1e-08, equal_nan: bool = False,
+) -> Array[bool, 1]:
+    """`isclose` of each element of `a` and the number `b`."""
+    result: Array[bool, 1] = Array.fill(len(a), False)
+    for i in range(len(a)):
+        result[i] = _near(a[i], b, rtol, atol, equal_nan)
+    return result
+
+
+def isclose(
+    a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-05, atol: f64 = 1e-08,
+    equal_nan: bool = False,
+) -> Array[bool, 2]:
+    """`isclose` of two matrices, element by element."""
+    assert a.shape == b.shape, _SHAPES
+    result: Array[bool, 2] = Array.fill(a.shape, False)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            result[i, j] = _near(a[i, j], b[i, j], rtol, atol, equal_nan)
+    return result
+
+
+def isclose(
+    a: Array[f64, 2], b: f64, rtol: f64 = 1e-05, atol: f64 = 1e-08, equal_nan: bool = False,
+) -> Array[bool, 2]:
+    """`isclose` of each element of a matrix and the number `b`."""
+    result: Array[bool, 2] = Array.fill(a.shape, False)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            result[i, j] = _near(a[i, j], b, rtol, atol, equal_nan)
+    return result
+
+
+def allclose(
+    a: f64, b: f64, rtol: f64 = 1e-05, atol: f64 = 1e-08, equal_nan: bool = False,
+) -> bool:
+    """`Array.allclose(a, b)` of two numbers: `isclose`."""
+    return _near(a, b, rtol, atol, equal_nan)
+
+
+def allclose(
+    a: Array[f64, 1], b: Array[f64, 1], rtol: f64 = 1e-05, atol: f64 = 1e-08,
+    equal_nan: bool = False,
+) -> bool:
+    """`Array.allclose(a, b)`: whether every element of `a` is close to the one of `b` in its place,
+    as `numpy.allclose`, which is how to test a result that rounding touches."""
+    assert len(a) == len(b), _SHAPES
+    for i in range(len(a)):
+        if not _near(a[i], b[i], rtol, atol, equal_nan):
+            return False
+    return True
+
+
+def allclose(
+    a: Array[f64, 1], b: f64, rtol: f64 = 1e-05, atol: f64 = 1e-08, equal_nan: bool = False,
+) -> bool:
+    """`allclose` of every element of `a` and the number `b`."""
+    for value in a:
+        if not _near(value, b, rtol, atol, equal_nan):
+            return False
+    return True
+
+
+def allclose(
+    a: Array[f64, 2], b: Array[f64, 2], rtol: f64 = 1e-05, atol: f64 = 1e-08,
+    equal_nan: bool = False,
+) -> bool:
+    """`allclose` of two matrices, as `Array.allclose(q.T @ q, Array.eye(n))` tests that the
+    columns of `q` are at right angles."""
+    assert a.shape == b.shape, _SHAPES
+    for i in range(a.shape[0]):
+        if not allclose(a[i, :], b[i, :], rtol, atol, equal_nan):
+            return False
+    return True
+
+
+def allclose(
+    a: Array[f64, 2], b: f64, rtol: f64 = 1e-05, atol: f64 = 1e-08, equal_nan: bool = False,
+) -> bool:
+    """`allclose` of every element of a matrix and the number `b`."""
+    for i in range(a.shape[0]):
+        if not allclose(a[i, :], b, rtol, atol, equal_nan):
+            return False
+    return True

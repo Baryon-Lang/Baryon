@@ -1,12 +1,10 @@
-"""Photutils-Baryon's photometry driver (roadmap 4.7.4): the weighted sums of an image inside
-apertures, pixel by pixel in Photutils' order, so the sums agree with Photutils' batch driver,
-`aperture/_batch_photometry.pyx`, to the bit. Internal to `photutils.aperture`."""
+"""The shapes of Photutils-Baryon's apertures (roadmap 4.7.4): the box of pixels each covers, the
+fraction of a pixel inside it and the flags that follow, as Photutils' batch driver,
+`aperture/_batch_photometry.pyx`, finds them, to the bit. The sums over the pixels are in
+`photutils_sums.byn`. Internal to `photutils.aperture`."""
 
-from math import ceil, cos, floor, isfinite, nan, sin, sqrt
+from math import ceil, cos, floor, sin, sqrt
 
-from photutils_apsegment import (
-    CORRECTED, EXCLUDED, NONE, SOURCE, UNCORRECTED, active, classify, round_half_away,
-)
 from photutils_ellipse import ellipse_pixel_frac, elliptical_annulus_pixel_frac
 from photutils_geometry import circle_pixel_frac, circular_annulus_pixel_frac
 from photutils_polygon import Polygon, convex_edge_normals, polygon_pixel_frac
@@ -208,17 +206,6 @@ UNCORRECTED_PIXELS: Final = 128  # flag: `"correct"` could not correct a neighbo
 ALL_MASKED: Final = 256  # flag: every weighted pixel on the image is left out
 
 
-class Sums(Struct):
-    """What the photometry driver measured for each aperture: the weighted sum of the data, the
-    variance of that sum, the area that counted and Photutils' quality flags. The sum, variance
-    and area are NaN for an aperture flagged `NO_OVERLAP`."""
-
-    sums: Array[f64, 1]  # the sum of data times overlap fraction
-    variances: Array[f64, 1]  # the sum of error squared times fraction squared
-    areas: Array[f64, 1]  # the sum of the fractions of the pixels that counted, square pixels
-    flags: Array[int, 1]  # the bits `NO_OVERLAP` to `ALL_MASKED` that apply
-
-
 class Grid(Struct):
     """One source's pixel grid: the lower edges of its bounding box relative to the centre, the
     pixel size, and the box's first pixel, as Photutils' `_source_grid_setup` sets them."""
@@ -284,149 +271,6 @@ def pixel_frac(
     )
 
 
-def aperture_sums(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
-    positions: Array[f64, 2], shape: Shape, use_exact: bool, subpixels: int,
-    mask_nonfinite: bool,
-) -> Sums:
-    """`segmented_sums` without segmentation masking."""
-    no_labels: Array[int, 1] = Array.zeros(0)
-    return segmented_sums(
-        data, error, mask, positions, shape, use_exact, subpixels, mask_nonfinite, None, NONE,
-        no_labels,
-    )
-
-
-def segmented_sums(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
-    positions: Array[f64, 2], shape: Shape, use_exact: bool, subpixels: int,
-    mask_nonfinite: bool, segmentation: Array[int, 2] | None, method: int,
-    labels: Array[int, 1],
-) -> Sums:
-    """The sums inside `shape` centred on each row `(x, y)` of `positions`, as Photutils'
-    `batch_aperture_sums` and `_counts_to_flag_bits`: every pixel of the bounding box on the
-    image with a positive overlap fraction that `mask` does not mark adds `data * fraction` to
-    the sum, `error**2 * fraction**2` to the variance and `fraction` to the area, row by row.
-    With `mask_nonfinite`, a NaN or infinite data pixel is left out too; without, it makes the
-    sum NaN or infinite. An aperture with no weighted pixel on the image but one off it, or whose
-    box misses the image, is flagged `NO_OVERLAP` and measures NaN. Cost: the box's pixels per
-    source, and for a box the image's edge cuts, outside `"exact"`, its pixels off the image; the
-    positions run on every core, each summed as before, so the bits do not depend on the cores.
-
-    With `segmentation`, the labels of the image's pixels, each unmasked pixel then goes
-    through `classify` with the `photutils_apsegment` code `method` and the aperture's label
-    from `labels`, as Photutils' `_resolve_seg_pixel`: a pixel it leaves out counts nowhere, a
-    `CORRECTED` one reads the data and error of its mirror pixel, and the outcomes set
-    `NEIGHBOUR_PIXELS` and `UNCORRECTED_PIXELS`. With `mask_nonfinite`, a NaN or infinite
-    mirror pixel leaves the pixel uncorrected."""
-    count = positions.shape[0]
-    sums: Array[f64, 1] = Array.zeros(count) + nan
-    variances: Array[f64, 1] = Array.zeros(count) + nan
-    areas: Array[f64, 1] = Array.zeros(count) + nan
-    flags: Array[int, 1] = Array.zeros(count)
-    for k in prange(count):
-        label = 0
-        if method != NONE:
-            label = labels[k]
-        one = _summed(
-            data, error, mask, positions[k, 0], positions[k, 1], shape, use_exact, subpixels,
-            mask_nonfinite, segmentation, method, label,
-        )
-        flags[k] = one.flags
-        if one.flags & NO_OVERLAP == 0:
-            sums[k] = one.total
-            variances[k] = one.variance
-            areas[k] = one.area
-    return Sums(sums=sums, variances=variances, areas=areas, flags=flags)
-
-
-class _Summed(Struct, Copy):
-    """One aperture's entry of `Sums`, before the NaN of an aperture off the image."""
-
-    total: f64  # the sum of data times fraction
-    variance: f64  # the sum of error squared times fraction squared
-    area: f64  # the sum of the fractions that counted
-    flags: int  # the flag bits
-
-
-def _summed(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, x: f64,
-    y: f64, shape: Shape, use_exact: bool, subpixels: int, mask_nonfinite: bool,
-    segmentation: Array[int, 2] | None, method: int, label: int,
-) -> _Summed:
-    """`segmented_sums` for one aperture at (`x`, `y`)."""
-    rows = data.shape[0]
-    columns = data.shape[1]
-    segmenting = segmentation is not None and active(method, label)
-    cx = round_half_away(x)
-    cy = round_half_away(y)
-    grid = source_grid(x, y, shape)
-    if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
-        return _Summed(total=0.0, variance=0.0, area=0.0, flags=NO_OVERLAP | NO_PIXELS)
-    total = 0.0
-    variance = 0.0
-    area = 0.0
-    weighted = 0
-    valid = 0
-    neighbours = 0
-    uncorrected = 0
-    bits = 0
-    circle = shape.code == CIRCLE
-    radius = shape.params[0]
-    bounds = (
-        max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
-        min(grid.iymax, rows),
-    )
-    for iy in range(bounds[2], bounds[3]):
-        for ix in range(bounds[0], bounds[1]):
-            # A circle, the most used shape, is asked for itself, which spares each pixel the
-            # call that tells the shapes apart (roadmap 2.38).
-            frac = circle_pixel_frac(
-                grid.gxmin + float(ix - grid.ixmin) * grid.dx,
-                grid.gymin + float(iy - grid.iymin) * grid.dy, grid.dx, grid.dy,
-                grid.pixel_radius, radius, use_exact, subpixels,
-            ) if circle else pixel_frac(
-                shape.code, shape.params, grid, ix, iy, use_exact, subpixels,
-            )
-            if frac <= 0.0:
-                continue
-            weighted += 1
-            if _masked(mask, iy, ix):
-                bits |= MASKED_PIXELS
-                continue
-            if mask_nonfinite and not isfinite(data[iy, ix]):
-                bits |= NON_FINITE_DATA
-                continue
-            sx = ix
-            sy = iy
-            if segmenting and segmentation is not None:
-                outcome, sx, sy = classify(
-                    segmentation, mask, method, label, ix, iy, bounds, cx, cy,
-                )
-                if outcome == EXCLUDED:
-                    continue
-                if outcome != SOURCE:
-                    neighbours += 1
-                    if outcome == UNCORRECTED:
-                        uncorrected += 1
-                    if outcome != CORRECTED:
-                        continue
-            if mask_nonfinite and (sx != ix or sy != iy) and not isfinite(data[sy, sx]):
-                uncorrected += 1
-                continue
-            valid += 1
-            total += data[sy, sx] * frac
-            area += frac
-            variance += _error_squared(error, sy, sx) * frac * frac
-    if not isfinite(total):
-        bits |= NON_FINITE_DATA
-    if error is not None and not isfinite(variance):
-        bits |= NON_FINITE_ERROR
-    counts = (weighted, valid, neighbours, uncorrected)
-    bits |= count_flags(shape, grid, rows, columns, use_exact, subpixels, counts)
-    return _Summed(total=total, variance=variance, area=area, flags=bits)
-
-
 def count_flags(
     shape: Shape, grid: Grid, rows: int, columns: int, use_exact: bool, subpixels: int,
     counts: tuple[int, int, int, int],
@@ -470,18 +314,3 @@ def _weighted_outside(
                 if pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels) > 0.0:
                     return True
     return False
-
-
-def _masked(mask: Array[bool, 2] | None, row: int, column: int) -> bool:
-    """Whether `mask` marks the pixel; never without a mask."""
-    if mask is None:
-        return False
-    return mask[row, column]
-
-
-def _error_squared(error: Array[f64, 2] | None, row: int, column: int) -> f64:
-    """The square of the pixel's error, 0 without an error array."""
-    if error is None:
-        return 0.0
-    value = error[row, column]
-    return value * value

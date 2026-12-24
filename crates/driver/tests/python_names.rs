@@ -211,7 +211,7 @@ error: `images.ImageDraw` is not a value in Baryon
   |
 7 |     draw = ImageDraw.Draw(image)
   |            ^^^^^^^^^ not a constant
-  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves
+  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle`, `ellipse` and `text`; `images.paths` has polygons and curves
 
 error: `Image` has no field or method `show`
  --> main.byn:8:5

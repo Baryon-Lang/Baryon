@@ -8,13 +8,13 @@ use syntax::{NodeId, SyntaxKind};
 use types::{Primitive, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// The empty value the name `node` of a built-in type stands for, `[]`, `{}`, `0`, `0.0`, `""`
-    /// or `False`; `None` for any other expression.
+    /// The empty value the name `node` of a built-in type stands for, `[]`, `{}`,
+    /// `set()`, `0`, `0.0`, `""` or `False`; `None` for any other expression.
     pub(crate) fn empty_value(&mut self, node: NodeId) -> Option<Operand<'db>> {
         if self.tree.kind(node) != SyntaxKind::Name {
             return None;
         }
-        let Some(Definition::Builtin("list" | "dict" | "int" | "float" | "str" | "bool")) =
+        let Some(Definition::Builtin("list" | "dict" | "set" | "int" | "float" | "str" | "bool")) =
             self.definition(node)
         else {
             return None;

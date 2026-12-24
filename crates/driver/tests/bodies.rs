@@ -165,7 +165,7 @@ error: `+=` gives `f64`, but the target has type `i64`
   |
 5 |     count += 0.5
   |     ^^^^^^^^^^^^ would change the target's type
-  = note: a variable keeps one type for its whole scope; convert the value, or use a new name
+  = note: `count` started as a whole number; start it as a float: `count = 0.0`
 
 error: a value of type `f64` cannot be unpacked into 2 names
  --> main.byn:6:5
