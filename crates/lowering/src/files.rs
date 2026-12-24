@@ -16,7 +16,7 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
-use crate::managers::Exit;
+use crate::managers::WithEnd;
 use mir::{
     Argument, ArrayFile, BinaryOperator, Builtin, Callee, Constant, ConstantValue, FileMethod,
     Operand, Place, Rvalue, StatementKind, TerminatorKind,
@@ -112,14 +112,9 @@ impl<'db> Builder<'db> {
             return self.block(statement, Role::Body);
         }
         let file = self.held_part(file, self.ty(value));
-        let exit = Exit::close(file, self.loops.len(), self.handlers.len(), statement);
-        self.exits.push(exit);
+        self.enter_with(WithEnd::close(file, statement));
         self.block(statement, Role::Body);
-        if let Some(exit) = self.exits.pop()
-            && !self.is_dead()
-        {
-            self.exit_call(&exit);
-        }
+        self.leave_with();
     }
 
     /// `for target in file: body`, or a comprehension's clause over a file. Each pass reads

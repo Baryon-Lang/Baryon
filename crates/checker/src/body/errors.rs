@@ -56,6 +56,14 @@ impl<'db> Body<'db> {
         }
         let Some(value) = self.tree.child(statement, Role::Value) else {
             match self.caught.last().cloned() {
+                Some((.., node)) if self.tree.kind(node) == SyntaxKind::Try => {
+                    self.lowerer.error(
+                        statement,
+                        "a bare `raise` cannot be in a `finally` block",
+                        "Python would raise whichever error is on its way out",
+                        Some("an error on its way out goes on by itself after the block"),
+                    );
+                }
                 Some((errors, name, handler)) => {
                     match name {
                         Some(name) => self.raised_again(statement, name, handler),
@@ -226,10 +234,11 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `try:` with its `except` clauses. The errors the clauses name are handled in the `try`
-    /// body; each clause's body runs with its name bound to the error it caught. Returns
-    /// whether the statement can fall through: when the body or any clause can.
-    pub(super) fn try_statement(&mut self, statement: NodeId) -> bool {
+    /// The body and the `except` clauses of the `try` `statement`; the `finally` module checks
+    /// the rest. The errors the clauses name are handled in the `try` body; each clause's body
+    /// runs with its name bound to the error it caught. Returns whether control can pass them:
+    /// when the body or any clause falls through.
+    pub(super) fn try_clauses(&mut self, statement: NodeId) -> bool {
         let handlers: Vec<NodeId> = self.tree.children_with(statement, Role::Handler).collect();
         let caught: Vec<Vec<Type<'db>>> = handlers
             .iter()
@@ -298,7 +307,6 @@ impl<'db> Body<'db> {
             self.caught.pop();
         }
         self.block(statement, Role::Else);
-        self.block(statement, Role::Finally);
         self.merge(entry, &ends)
     }
 
@@ -384,7 +392,7 @@ impl<'db> Body<'db> {
     /// moved here goes with each enclosing `try` that handles one of them, and the ends of
     /// the `with` blocks the error leaves run (`leave_blocks`). Inside a `prange` body only a
     /// `try` inside the body counts.
-    fn raise_here(&mut self, errors: &[Type<'db>]) {
+    pub(super) fn raise_here(&mut self, errors: &[Type<'db>]) {
         let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
         self.raise_moves(start..usize::MAX, errors);
         self.leave_blocks(self.raised.len(), self.block_ends.len(), errors);
@@ -417,36 +425,27 @@ impl<'db> Body<'db> {
     /// loop, moved or not. A `with` block inside it ends too, closing its file or passing its
     /// value to `__exit__` as `Owned`, so that name gets the block's end mark (roadmap
     /// 1.9.368).
+    ///
+    /// The innermost `finally` among `tries` takes the error on from there: its block runs
+    /// before any `try` further out sees the error (the `finally` module).
     pub(super) fn raise_moves(&mut self, tries: std::ops::Range<usize>, errors: &[Type<'db>]) {
-        let frames = self
-            .raised
-            .iter_mut()
-            .zip(&self.handled)
-            .zip(&self.try_loops)
-            .take(tries.end)
-            .skip(tries.start);
-        for ((frame, handled), &(loops, held)) in frames {
+        let mut inside = tries.start..tries.end.min(self.raised.len());
+        if let Some((index, position)) = self.finally_among(&inside) {
+            inside.start = position + 1;
+            self.fails_through(index, inside.clone(), errors);
+        }
+        for index in inside {
             let catches = errors.iter().any(|error| {
-                matches!(error.kind(self.db), TypeKind::Unknown) || handled.contains(error)
+                matches!(error.kind(self.db), TypeKind::Unknown)
+                    || self.handled[index].contains(error)
             });
             if catches {
+                let ended = self.ended_inside(index);
+                let frame = &mut self.raised[index];
                 for (&binding, &site) in &self.state.moved {
                     frame.entry(binding).or_insert(site);
                 }
-                for &(binding, name) in self
-                    .loops
-                    .iter()
-                    .skip(loops)
-                    .flat_map(|found| &found.elements)
-                {
-                    frame.insert(binding, name);
-                    self.loop_ends.insert(name);
-                }
-                let ended = self.held.iter().skip(held);
-                for (binding, target) in ended.filter_map(super::managers::Held::consumed) {
-                    frame.insert(binding, target);
-                    self.with_ends.insert(target);
-                }
+                frame.extend(ended);
             }
         }
     }

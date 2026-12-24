@@ -60,7 +60,7 @@ checks what it prints.
 | `str(x)` of any value `print` writes; `bool(x)` of a `bool`; `len`, `min`, `max` of a list of numbers; [`list(x)` and `sorted(x)`](collection-types.md#lists) of what a `for` loop goes over, a list, a `dict` and its views, `range`, `enumerate`, `zip`, `reversed`, a `str`, a tuple of one type or a rank-1 array, and `sorted` of numbers, `bool`s, `str`s and tuples of those, or of any elements with `key=` | `list(x)` of a file or an iterator class; `sorted` without `key=` of lists, optionals or structs; `tuple(x)` and `dict(x)`; `bool(x)` of a number or a collection; `len` of a tuple; `min` and `max` of a file or a frame: each a compile error that says what to write (roadmap 1.9.1420) |
 | `def` at module level and methods; keyword arguments; [default parameter values](function-types.md#default-parameter-values), each evaluated at every call that leaves its argument out | Leaving out an argument of a generic function, other than the `()` of a `tuple[*Ts]` parameter, a literal or `Final` constant of a type that names no type parameter, such as `limit: int = 50`, a number literal or `T(literal)` of a type parameter's type, such as `k: T = T(1)`, and `None` for a `T \| None` |
 | `class` with `Struct`, `Copy`, `Exception`, `Enum` and `Protocol` bases, and the traits a struct names; `@layout("C")`; [structs that hold themselves](structs.md#structs-that-hold-themselves) through a `list`, a `dict` or a `T \| None`, such as a tree or a linked list, built, printed and freed (decision 0076) | |
-| `raise` and `try`/`except`, including bare `raise` | |
+| `raise` and `try`/`except`, including bare `raise`; [`finally`](errors.md#cleaning-up-with-finally), on every way out of its `try` | |
 | `match` on numbers, `bool`, `str`, enums, `T \| None` and tuples of these, with `\|` patterns and guards | `\|` patterns that capture names; a `str` pattern written in several parts, `"a" "b"` |
 | `with unsafe:`; [context managers](syntax.md#with-and-context-managers), a class with `__enter__` and `__exit__`, whose `__exit__` runs on every way out of the block; several in one `with` | A file and a context manager in one `with` |
 | [`__del__`](values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__), run once when a value of the class is dropped, before its fields; an error from it panics | `__del__` on a generic class |
@@ -166,8 +166,8 @@ out of a function, including through a `raise`.
 ## Errors and panics
 
 Everything in this chapter builds: error types, `Raises`, `raise`, errors passed on through
-callers, `try` with `except` naming one type or a tuple of them, `as`, bare `raise`, `main`
-ending with an error, and every panic in the table, with its message, location and backtrace.
+callers, `try` with `except` naming one type or a tuple of them, `as`, bare `raise`, `finally`,
+`main` ending with an error, and every panic in the table, with its message, location and backtrace.
 `ValueError`, `OSError` and `EOFError` build like a program's own error types, and so do `int(text)` and
 `float(text)`, which raise `ValueError`. The one exception is the overflow panic: it names the
 operator but not yet its operands (roadmap idea I.18), and [Types](#types) lists the operations
