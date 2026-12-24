@@ -248,6 +248,9 @@ impl<'db> Body<'db> {
                         returns: signature.returns,
                     },
                 );
+                if let Some(error) = self.named_parameter_in_value(node, item) {
+                    return error;
+                }
                 Type::new(
                     self.db,
                     TypeKind::Function {

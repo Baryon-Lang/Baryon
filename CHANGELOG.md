@@ -791,6 +791,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
   ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
   4.2.19.6).
+- **A call follows `/` and `*` in a function's parameters**, as in Python. Naming a parameter that
+  stands before `/`, "`a` of `f` is passed by position only", or passing one that stands after `*`
+  without its name, "`b` of `f` is passed by name only", is now a compile error; both calls ran
+  before. So is a method that is stricter than its trait's, and a function used as a value that
+  needs an argument by name
+  ([reference](docs/reference/function-types.md#parameters-passed-only-by-position-or-only-by-name),
+  issue #2707, roadmap 1.9.2168).
 
 ### Fixed
 

@@ -322,7 +322,9 @@ class Particle(Struct, Copy, Body):
 ```
 
 A missing method, or one with another signature, is an error at the base that names the trait,
-showing both signatures. A struct that has the methods but does not name the trait does not have
+showing both signatures, and so is one that takes a parameter
+[only by name or only by position](function-types.md#parameters-passed-only-by-position-or-only-by-name)
+where the trait's does not. A struct that has the methods but does not name the trait does not have
 it, unlike Python's `Protocol`. Naming a class that is not a trait is the inheritance error of
 [decision 0015](../decisions/0015-no-class-inheritance.md). An enum cannot implement a trait in
 version 0, since enums have no methods yet.

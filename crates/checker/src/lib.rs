@@ -180,6 +180,7 @@ mod method_overloads;
 mod outline;
 mod packs;
 mod padding;
+mod passing;
 mod properties;
 mod quantity_constants;
 mod receivers;

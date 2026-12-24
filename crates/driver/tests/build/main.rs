@@ -268,6 +268,7 @@ mod number_built_ins;
 mod number_constants;
 mod numpy_methods;
 mod one_pass;
+mod one_way_arguments;
 mod openngc;
 mod optimize;
 mod optional_arguments;

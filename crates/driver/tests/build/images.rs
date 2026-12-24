@@ -296,7 +296,8 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
 }
 
 /// Checks that each of the `count` programs of a reference page, called `title`, prints what the
-/// page says. The font of the tests lies beside each, for those that draw text.
+/// page says, without the command a guide shows above it. The font of the tests lies beside each,
+/// for those that draw text.
 ///
 /// # Errors
 ///
@@ -308,7 +309,11 @@ pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()
         let shown = rest
             .split_once("```text\n")
             .and_then(|(_, after)| after.split_once("```"));
-        let expected = shown.map_or("", |(text, _)| text);
+        let shown = shown.map_or("", |(text, _)| text);
+        let expected = match shown.split_once('\n') {
+            Some((command, output)) if command.starts_with("$ ") => output,
+            _ => shown,
+        };
         programs += 1;
         let name = format!("{title}-page-{programs}");
         let found = printed_beside(&name, program, &[], &["baryon-test.ttf"])?;

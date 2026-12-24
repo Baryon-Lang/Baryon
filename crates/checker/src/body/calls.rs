@@ -415,6 +415,7 @@ impl<'db> Body<'db> {
                 }
             }
         }
+        self.passed_the_wrong_way(callee, &target, parameters, arguments);
         self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
             let each = self.is_elementwise(&target);
@@ -488,7 +489,8 @@ impl<'db> Body<'db> {
             let note = self
                 .callable_struct_note(parameter.ty, found)
                 .map(str::to_owned)
-                .or_else(|| self.conversion_note(argument, parameter.ty, found));
+                .or_else(|| self.conversion_note(argument, parameter.ty, found))
+                .or_else(|| self.function_note(parameter.ty, found));
             self.lowerer
                 .error(argument, &message, &label, note.as_deref());
         } else if parameter.mode == Mode::InOut {

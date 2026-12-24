@@ -136,6 +136,7 @@ mod npy;
 mod number_builtins;
 mod number_conversions;
 mod numbers;
+mod one_way_arguments;
 mod operator_methods;
 mod operators;
 mod optional_arithmetic;
