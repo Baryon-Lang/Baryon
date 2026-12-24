@@ -1,0 +1,193 @@
+"""The iterators over choices of items that `itertools` gives: combinations, permutations and
+products (roadmap 1.7.111). One set of rules moves the positions of a choice to those of the next,
+and a class for each length from 1 to 4 gives the items as a tuple of that length."""
+
+# How the positions of one choice follow from those of the last.
+COMBINATIONS: Final[int] = 0
+REPEATED: Final[int] = 1
+PERMUTATIONS: Final[int] = 2
+PRODUCT: Final[int] = 3
+
+
+class Positions(Struct):
+    """The positions of the items of one choice after another, in the order Python gives them."""
+
+    # Which positions follow, one of the constants above.
+    kind: int
+    # How many items there are to choose from.
+    n: int
+    # The positions of the current choice; for permutations, those left out follow them.
+    chosen: list[int]
+    # For permutations, how many steps are left at each position before it starts again.
+    left: list[int]
+    # How many items a choice has.
+    length: int
+    # Whether the first choice is still to come.
+    first: bool
+
+    def __init__(self, kind: int, n: int, length: int):
+        """The choices of `length` items out of `n`."""
+        assert length >= 0, "a choice cannot have fewer than 0 items"
+        self.kind = kind
+        self.n = n
+        self.length = length
+        self.first = True
+        self.left = []
+        if kind == PERMUTATIONS:
+            self.chosen = list(range(n))
+            self.left = list(range(n, n - length, -1)) if length <= n else []
+        elif kind == COMBINATIONS:
+            self.chosen = list(range(length))
+        else:
+            self.chosen = [0] * length
+
+    def step(self: InOut[Self]) -> Raises[None, StopIteration]:
+        """Moves to the next choice. Raises `StopIteration` after the last."""
+        if self.first:
+            self.first = False
+            short = self.kind == COMBINATIONS or self.kind == PERMUTATIONS
+            if short and self.length > self.n or self.n == 0 and self.length > 0:
+                raise StopIteration()
+            return
+        if self.kind == PERMUTATIONS:
+            self._permute()
+            return
+        # The last position that can still move does, and those after it start again.
+        for i in range(self.length - 1, -1, -1):
+            end = self.n - 1
+            if self.kind == COMBINATIONS:
+                end = self.n - self.length + i
+            if self.chosen[i] < end:
+                self.chosen[i] += 1
+                for j in range(i + 1, self.length):
+                    if self.kind == COMBINATIONS:
+                        self.chosen[j] = self.chosen[j - 1] + 1
+                    elif self.kind == REPEATED:
+                        self.chosen[j] = self.chosen[i]
+                    else:
+                        self.chosen[j] = 0
+                return
+        raise StopIteration()
+
+    def _permute(self: InOut[Self]) -> Raises[None, StopIteration]:
+        """`step` for permutations: the last position with items left to try takes the next one,
+        and each position after it has gone back to its first."""
+        for i in range(self.length - 1, -1, -1):
+            self.left[i] -= 1
+            if self.left[i] > 0:
+                other = self.n - self.left[i]
+                self.chosen[i], self.chosen[other] = self.chosen[other], self.chosen[i]
+                return
+            moved = self.chosen[i]
+            for j in range(i, self.n - 1):
+                self.chosen[j] = self.chosen[j + 1]
+            self.chosen[self.n - 1] = moved
+            self.left[i] = self.n - i
+        raise StopIteration()
+
+
+class Choices[T](Struct):
+    """The iterator `product`, `combinations` and `permutations` give when the length of a choice
+    is known only as the program runs: each choice is a list."""
+
+    # The items chosen from.
+    items: list[T]
+    # Which of them the current choice has.
+    positions: Positions
+
+    def __next__(self: InOut[Self]) -> Raises[list[T], StopIteration]:
+        """The next choice. Raises `StopIteration` after the last."""
+        self.positions.step()
+        return [self.item(i) for i in range(self.positions.length)]
+
+    def item(self, i: int) -> T:
+        """Item `i` of the current choice."""
+        return self.items[self.positions.chosen[i]].copy()
+
+
+class Choices1[T](Struct):
+    """[`Choices`] of one item, each given as a tuple."""
+
+    # The choices themselves.
+    _all: Choices[T]
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[T], StopIteration]:
+        """The next choice. Raises `StopIteration` after the last."""
+        self._all.positions.step()
+        return (self._all.item(0),)
+
+
+class Choices2[T](Struct):
+    """[`Choices`] of two items, each given as a tuple."""
+
+    # The choices themselves.
+    _all: Choices[T]
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[T, T], StopIteration]:
+        """The next choice. Raises `StopIteration` after the last."""
+        self._all.positions.step()
+        return (self._all.item(0), self._all.item(1))
+
+
+class Choices3[T](Struct):
+    """[`Choices`] of three items, each given as a tuple."""
+
+    # The choices themselves.
+    _all: Choices[T]
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[T, T, T], StopIteration]:
+        """The next choice. Raises `StopIteration` after the last."""
+        self._all.positions.step()
+        return (self._all.item(0), self._all.item(1), self._all.item(2))
+
+
+class Choices4[T](Struct):
+    """[`Choices`] of four items, each given as a tuple."""
+
+    # The choices themselves.
+    _all: Choices[T]
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[T, T, T, T], StopIteration]:
+        """The next choice. Raises `StopIteration` after the last."""
+        self._all.positions.step()
+        return (self._all.item(0), self._all.item(1), self._all.item(2), self._all.item(3))
+
+
+class Product2[A, B](Struct):
+    """The iterator of `product` of two lists."""
+
+    # The items of each place in the pair.
+    _first: list[A]
+    _second: list[B]
+    # How many pairs have been given.
+    _given: int
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[A, B], StopIteration]:
+        """The next pair. Raises `StopIteration` after the last."""
+        n = len(self._second)
+        if self._given >= len(self._first) * n:
+            raise StopIteration()
+        i, j = divmod(self._given, n)
+        self._given += 1
+        return (self._first[i].copy(), self._second[j].copy())
+
+
+class Product3[A, B, C](Struct):
+    """The iterator of `product` of three lists."""
+
+    # The items of each place in the triple.
+    _first: list[A]
+    _second: list[B]
+    _third: list[C]
+    # How many triples have been given.
+    _given: int
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[A, B, C], StopIteration]:
+        """The next triple. Raises `StopIteration` after the last."""
+        n = len(self._third)
+        if self._given >= len(self._first) * len(self._second) * n:
+            raise StopIteration()
+        rest, k = divmod(self._given, n)
+        i, j = divmod(rest, len(self._second))
+        self._given += 1
+        return (self._first[i].copy(), self._second[j].copy(), self._third[k].copy())
