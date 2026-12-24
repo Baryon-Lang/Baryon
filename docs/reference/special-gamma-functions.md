@@ -23,19 +23,22 @@ them.
 
 How each is computed:
 
-- **Near 1 and 2**, from −0.5 to 2.5, 1/Γ(x) − 1 is summed from its Taylor series around 1 or
-  2, about 22 terms. `gamma` is 1 over 1 plus it, and `gammaln` is minus its `log1p`, so
-  `gammaln` keeps its relative precision near its zeros at 1 and 2.
-- **From 2.5 to 10** the recurrence Γ(x + 1) = x Γ(x) brings the argument down into that
-  range, and whole numbers up to 23 give the exact factorial.
-- **From 10 up**, Stirling's series with ten Bernoulli terms. `gamma` raises x to the power
-  x/2 − 1/4 twice, so neither power overflows before e^(−x) scales it down.
+- **`gamma`** from −0.5 to 2.5 is 1 over 1 plus a polynomial for 1/Γ(x) − 1 around 1 or 2, fitted
+  with mpmath like every polynomial here (roadmap 3.18.39). From 2.5 to 24 the recurrence
+  Γ(x + 1) = x Γ(x) brings the argument down into that range, and whole numbers up to 23 give
+  the exact factorial. From 24 up it is Stirling's formula, with x raised to the power
+  x/2 − 1/4 twice, so that neither power overflows before e^(−x) scales it down.
+- **`gammaln`** from 0.5 to 2.5 is (x − 1)(x − 2) times a ratio of polynomials, so it keeps its
+  relative precision near its zeros at 1 and 2. From there to 160 it is x − 2 or x times a
+  number near the middle of the range plus such a ratio, in three pieces, and beyond, Stirling's
+  formula, whose remainder is a polynomial of 6 terms in 1/x².
 - **Below 0**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
   reduced modulo 2 first, so it is exact at whole and half numbers and keeps its precision far
   from 0, where `sin(pi * x)` loses every digit.
-- **`psi`** sums its Taylor series around its zero at 1.4616 between 1 and 2, so it keeps its
-  relative precision there, and uses the recurrence ψ(x + 1) = ψ(x) + 1/x to reach that range
-  from below 10, and its asymptotic series above.
+- **`psi`** from 1 to 3 is the distance from its zero at 1.4616, carried as two `f64`s, times a
+  ratio of polynomials, so it keeps its relative precision there. From 3 to 128 it is a number
+  plus such a ratio, in three pieces, and beyond, its asymptotic series. Below 1 the recurrence
+  ψ(x + 1) = ψ(x) + 1/x reaches that range.
 - **`polygamma`** is (−1)ⁿ⁺¹ n! ζ(n + 1, x), with the Hurwitz zeta function summed by the
   Euler–Maclaurin formula. At a negative x it is the reflection
   (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx), with the cotangent's derivative a polynomial in
