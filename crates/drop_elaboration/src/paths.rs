@@ -239,7 +239,8 @@ fn rvalue_moves(rvalue: &Rvalue<'_>, effects: &mut Vec<Effect>) {
         }
         Rvalue::Aggregate(_, operands)
         | Rvalue::NewArray(_, operands)
-        | Rvalue::ZeroedArray(_, operands) => {
+        | Rvalue::ZeroedArray(_, operands)
+        | Rvalue::Reshaped(_, operands) => {
             for operand in operands {
                 operand_moves(operand, effects);
             }
