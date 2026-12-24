@@ -140,7 +140,9 @@ target depends on: an edit re-lowers one body and re-instantiates only the insta
 
 `ParallelFor` and the `simd` mark join the IR with the roadmap item that lowers them; they are
 recorded here so that item does not reopen the shape. `ParallelFor` joined with roadmap 1.9.7:
-the outlined bodies live in their function's body, and each runs one iteration. A shared scalar
+the outlined bodies live in their function's body. Each ran one iteration until roadmap 2.20,
+which gave it a chunk of them, in a loop of its own, so that the passes over loops see it; the body
+of a loop on a GPU still runs one. A shared scalar
 the loop reduces into, such as `energy += e`, is listed with its operator, and the backend gives
 each chunk a private copy and combines the copies in the fixed tree the reference defines
 ([reproducible reductions](../reference/parallel-loops.md#reproducible-reductions), decision
