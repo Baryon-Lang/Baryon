@@ -1,0 +1,38 @@
+['target', 'flux', 'count', 'whole', 'byte', 'signed', 'pixel', 'large', 'seen', 'set', 'lit', 'few', 'fewer', 'none', 'unseen']
+['8A', 'E', 'J', 'K', 'B', 'B', 'I', 'J', 'L', 'J', 'L', 'D', 'I', '3A', 'L']
+['', 'Jy', '', '', '', '', '', '', '', '', '', '', '', '', '']
+name:
+    ['vector', 'grid', 'wave', 'phase']
+format:
+    ['6E', '6I', 'C', '2M']
+unit:
+    ['km / s', '', '', '']
+null:
+    ['', '', '', '']
+bscale:
+    ['', '', '', '']
+bzero:
+    ['', '', '', '']
+disp:
+    ['', '', '', '']
+start:
+    ['', '', '', '']
+dim:
+    ['', '(3,2)', '', '']
+coord_type:
+    ['', '', '', '']
+coord_unit:
+    ['', '', '', '']
+coord_ref_point:
+    ['', '', '', '']
+coord_ref_value:
+    ['', '', '', '']
+coord_inc:
+    ['', '', '', '']
+time_ref_pos:
+    ['', '', '', '']
+OBSERVER= 'me      '           / who                                            
+EXTNAME = 'EVERY   '           / extension name                                 
+EXTVER  =                    2 / extension value                                
+END                                                                             
+48

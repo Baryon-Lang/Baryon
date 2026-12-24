@@ -200,3 +200,28 @@ def main() -> None:
          [ 1.5  -2.25]\n[1 2]\n"
     );
 }
+
+/// A function generic over `Number` gives any numbers as bytes, and makes numbers of bytes.
+#[test]
+fn a_generic_function_gives_and_takes_bytes() {
+    let program = "\
+def back[T: Number](values: Array[T, 1]) -> Array[T, 1]:
+    raw = values.tobytes()
+    print(len(raw))
+    return Array.frombuffer(raw, T)
+
+
+def main() -> None:
+    print(back(Array([1.5, -2.25])))
+    print(back(Array([1, -2])))
+    print(back(Array([1.0 + 2.0j])))
+    print(back(Array([7, 255]).astype(u8)))
+";
+    let (status, printed, errors) = run("array-bytes-generic", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "16\n[ 1.5  -2.25]\n16\n[ 1 -2]\n16\n[1.+2.j]\n2\n[  7 255]\n"
+    );
+}

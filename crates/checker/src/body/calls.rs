@@ -103,8 +103,7 @@ impl<'db> Body<'db> {
                 ty
             }
             None if self.tree.kind(function) == SyntaxKind::Attribute => {
-                let grouped = self.grouped_call(node, function, &arguments);
-                grouped.unwrap_or_else(|| self.method_call(node, function, &arguments, expected))
+                self.attribute_call(node, function, &arguments, expected)
             }
             // Any other expression, such as the result of a call, `p.derivative()(2.0)`, or
             // an element, `fs[0](2.0)`, is called as its value is.
