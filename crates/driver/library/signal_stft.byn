@@ -176,6 +176,7 @@ def istft(
     nperseg: int | None = None,
     noverlap: int | None = None,
     nfft: int | None = None,
+    *,
     boundary: bool = True,
     scaling: str = "spectrum",
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:

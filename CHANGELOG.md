@@ -317,6 +317,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   total: u16 = counts.sum()    # 0.5.0
   total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
   ```
+- **Ten library functions take their last arguments by name only**, because SciPy, ccdproc or Python
+  has another argument in that place, and the same call meant something else there: `stats.sem` and
+  `stats.describe` from `ddof` on, `cumulative_trapezoid` from `initial`, `quad` from `epsabs`,
+  `RBFInterpolator` from `smoothing`, `istft` from `boundary`, `lzma.compress` from `preset`,
+  `cosmicray_lacosmic` from `niter`, `splprep` from `nest` and `bisplrep` from `nxest`. The error
+  shows the call to write (roadmap 1.14.54).
+
+  ```python
+  error = stats.sem(a, 0)       # 0.5.0: set `ddof`; in SciPy it is the axis
+  error = stats.sem(a, ddof=0)  # now
+  ```
 
 ### Added
 
@@ -2307,6 +2318,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `m_e` to `eV` and `light_year`. A program's own `constants.byn` wins over it, and
   `baryon check` notes that the library has one too ([reference](docs/reference/constants.md),
   roadmap 3.36.6).
+- An argument passed by position that is by name only gets an error that shows the same call with
+  the name put in: write `stats.sem(a, ddof=0)` (roadmap 1.14.54).
 
 ### Fixed
 

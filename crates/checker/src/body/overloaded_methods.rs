@@ -117,7 +117,7 @@ impl<'db> Body<'db> {
                     }
                 })
                 .collect();
-            let hint = self.refused_note(&shown, &given, arguments, |index, place, given| {
+            let hint = self.refused_note(node, &shown, &given, arguments, |index, place, given| {
                 let parameter = shown[index].parameters[place].ty;
                 self.parameter_ranks(candidates[index].0, skip + place, parameter, given)
                     .is_some()

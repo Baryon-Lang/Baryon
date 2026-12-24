@@ -87,7 +87,7 @@ def kurtosis(a: Array[f64, 1], fisher: bool = True, bias: bool = True) -> f64:
     return ratio - 3.0 if fisher else ratio
 
 
-def describe(a: Array[f64, 1], ddof: int = 1, bias: bool = True) -> DescribeResult:
+def describe(a: Array[f64, 1], *, ddof: int = 1, bias: bool = True) -> DescribeResult:
     """How many values `a` has, its ends, mean, variance, skewness and kurtosis, as
     `scipy.stats.describe`. Panics for an empty array. About ten passes over `a`."""
     assert len(a) > 0, "The input must not be empty."
@@ -96,7 +96,7 @@ def describe(a: Array[f64, 1], ddof: int = 1, bias: bool = True) -> DescribeResu
     return DescribeResult(len(a), ends, a.mean(), variance, skew(a, bias), kurtosis(a, True, bias))
 
 
-def sem(a: Array[f64, 1], ddof: int = 1) -> f64:
+def sem(a: Array[f64, 1], *, ddof: int = 1) -> f64:
     """The standard error of the mean of `a`, as `scipy.stats.sem`: `a.std(ddof)` over the square
     root of its length. NaN for fewer than two values."""
     if len(a) < 2:

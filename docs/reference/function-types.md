@@ -104,7 +104,12 @@ def main():
 - `resized(image=row, width=2)` is an error, "`image` of `resized` is passed by position only", so
   the name can change later without breaking a program that calls the function.
 - `resized(row, 2, True)` is an error, "`smooth` of `resized` is passed by name only", so a call
-  shows what the `True` is for. A parameter after `*` needs no default.
+  shows what the `True` is for. A parameter after `*` needs no default. The error shows the call
+  with the name put in: write `resized(row, 2, smooth=True)`.
+- A library function that leaves out an argument of the Python function it follows takes the ones
+  after it by name only, so a call copied from Python never means something else. SciPy's
+  `stats.sem(a, 0)` is along axis 0, and here it is an error that shows `stats.sem(a, ddof=0)`
+  ([decision 0123](../decisions/0123-arguments-after-a-left-out-one.md)).
 - Methods follow the same rule. A method that implements a trait's must take every call the
   trait's takes, so one with a parameter after `*` needs the `*` in the trait too.
 - A call of a [function kept as a value](#functions-as-arguments) passes every argument by position.
