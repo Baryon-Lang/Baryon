@@ -292,3 +292,57 @@ def stored_flagged():
         keeper.count += 1
         if k == 1:
             stored_flagged_take(keeper)
+
+
+# site: values_reshaped_array once
+# An array made in the expression that reshapes it is moved into its new shape, not copied
+# (decision 0074): into a name, over an old value, a field, a list, a tuple, a dict and a return,
+# and dropped when the call that made it, or one after it, raises.
+class ReshapedArray(Struct):
+    cells: Array[f64, 2]
+    label: str
+
+
+def values_reshaped_array_risky(k: int) -> Raises[Array[f64, 1], Oops]:
+    if k > 4:
+        raise Oops(f"bad{k}")
+    return Array.ones(k)
+
+
+def values_reshaped_array_kept(k: int) -> Raises[Array[f64, 2], Oops]:
+    made = values_reshaped_array_risky(k).reshape(1, k)
+    pair = (Array.ones(k).reshape(k, 1), values_reshaped_array_risky(k + 1).reshape(1, k + 1))
+    print(pair[0].sum(), pair[1].sum())
+    return made
+
+
+def values_reshaped_array_owned(a: Owned[Array[f64, 2]]) -> Array[f64, 2]:
+    return a
+
+
+def values_reshaped_array():
+    a = Array.ones(6).reshape(2, 3)
+    a = (a * 2.0).reshape(3, 2)
+    a = a.copy().reshape(2, -1)
+    held = ReshapedArray(Array.ones(4).reshape(2, 2), f"r{len(a)}")
+    held.cells = (held.cells + 1.0).reshape(4, 1)
+    items = [Array.ones(2 * k).reshape(2, k) for k in range(1, 3)]
+    items.append(Array.ones(3).reshape(3, 1))
+    items[0] = Array.ones(5).reshape(5, 1)
+    table = {f"k{len(a)}": Array.ones(4).reshape(2, 2)}
+    owned = values_reshaped_array_owned((-a).reshape(1, 6))
+    print(a.sum(), held.cells.sum(), held.label, len(items), len(table), owned.sum())
+    total = 0.0
+    for i in range(4):
+        cells = Array.ones(4).reshape(2, 2)
+        if i == 1:
+            continue
+        if i == 3:
+            break
+        total += cells[1, 1]
+    print(total, Array.ones(4).reshape(2, 2).sum())
+    for k in range(3, 6):
+        try:
+            print(values_reshaped_array_kept(k))
+        except Oops as e:
+            print("caught", e.what)

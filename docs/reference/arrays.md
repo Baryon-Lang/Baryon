@@ -303,7 +303,8 @@ the elements of an array in a new shape of 1 to 4 dimensions, in row-major order
 as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
 [Values and references](values-and-references.md#slices): pass one to a function, use it in an
-array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name. An array
+made in the same expression [needs no copy](#keeping-a-new-array-in-another-shape).
 `a.transpose()` is `a.T` by NumPy's other name.
 
 ```python
@@ -333,6 +334,26 @@ row (roadmap 1.14.34). Lengths that do not divide the elements evenly panic:
 the 4 by 3 that comes nearest. So does a length of 0 beside the `-1`, since any length would do.
 Only a `-1` written in the call is worked out: a length that the program computes as -1 panics, as
 any negative length does, and two in one call are a compile error.
+
+#### Keeping a new array in another shape
+
+`reshape` of an array made in the same expression, by a call or an operation, gives that array
+itself in its new shape (roadmap 1.14.35). Nothing else holds the array, so it can be kept, returned
+or stored with no `.copy()`, and no element is copied:
+
+```python
+def main():
+    a = Array.arange(15).reshape(3, 5)
+    b = (a * 2).reshape(5, 3)     # a * 2 is a new array
+    b[0, 0] = 99                  # a does not change
+    print(a.shape, b.shape)       # (3, 5) (5, 3)
+    c = a.reshape(5, 3).copy()    # a still holds its array, so c needs a copy
+```
+
+`c = a.reshape(5, 3)` is a compile error: NumPy would let `a` and `c` show the same elements, and a
+Baryon name owns its array alone. The transpose of a new array, `Array.arange(6).reshape(2, 3).T`,
+still needs a copy to be kept, and so does the reshape of a quantity array: reshape first and
+multiply by the unit last, `x = Array.arange(6.0).reshape(2, 3) * u.m`.
 
 Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
 rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may

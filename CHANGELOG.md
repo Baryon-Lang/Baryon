@@ -647,6 +647,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A rank-1 array unpacks into names, `x, y = centroid_com(data)` or `x, y = positions[0, :]`, and
   `reshape` takes a shape held in a tuple, `noise.reshape(data.shape)`
   ([Arrays](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.7.100).
+- **`a = Array.arange(15).reshape(3, 5)`** keeps a newly made array in its new shape, with no
+  `.copy()` and nothing copied; an array that has a name still needs one, and the error says why
+  ([Keeping a new array in another shape](docs/reference/arrays.md#keeping-a-new-array-in-another-shape),
+  decision 0074, roadmap 1.14.35).
 - **`a.reshape(3, -1)`** works out the length written as `-1` from the others, as in NumPy
   ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.14.34).
 - **`a.ndim`, `a.flatten()`, `a.transpose()`, `Array.vstack` and `Array.hstack`**, and
