@@ -71,25 +71,33 @@ impl<'db> Body<'db> {
                 positional: self.positional_parameters(file, *overload, signature),
             })
             .collect();
-        let hint = self.refused_note(&candidates, given, arguments, |index, place, given| {
-            let (overload, signature) = &signatures[index];
-            let listed = self.listed_parameters(file, *overload, signature);
-            let parameter = signature.parameters[place].ty;
-            !signature.type_parameters.is_empty()
-                || self
-                    .rank(parameter, listed[place].as_deref(), given)
-                    .is_some()
-                || self.display_ranks(parameter, given).is_some()
-        });
+        let hint = self.refused_note(
+            node,
+            &candidates,
+            given,
+            arguments,
+            |index, place, given| {
+                let (overload, signature) = &signatures[index];
+                let listed = self.listed_parameters(file, *overload, signature);
+                let parameter = signature.parameters[place].ty;
+                !signature.type_parameters.is_empty()
+                    || self
+                        .rank(parameter, listed[place].as_deref(), given)
+                        .is_some()
+                    || self.display_ranks(parameter, given).is_some()
+            },
+        );
         let message = format!("no overload of `{callee}` takes these arguments");
         self.lowerer
             .error(node, &message, "no overload fits", Some(&hint))
     }
 
-    /// The note for a call with `arguments`, of the types `given`, which none of `candidates`
-    /// takes. `fits` says whether an argument fits the parameter at a place of a candidate.
+    /// The note for the call `node` with `arguments`, of the types `given`, which none of
+    /// `candidates` takes. `fits` says whether an argument fits the parameter at a place of a
+    /// candidate.
     pub(super) fn refused_note(
         &self,
+        node: NodeId,
         candidates: &[Candidate<'db>],
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
@@ -99,6 +107,9 @@ impl<'db> Body<'db> {
             .missing_values_note(candidates, arguments)
             .or_else(|| self.unit_note(candidates, given, arguments))
         {
+            return advice;
+        }
+        if let Some(advice) = self.unnamed_note(node, candidates, given, arguments, &fits) {
             return advice;
         }
         let headers: Vec<String> = candidates
@@ -161,8 +172,8 @@ impl<'db> Body<'db> {
                 .filter(|&&(index, _)| wrong(index).map(|wrong| wrong.len()) == fewest)
                 .map(|&(index, place)| &candidates[index].parameters[place])
                 .collect();
-            let (note, advised) = self.misfit(node, &parameters, &near, argument);
-            return if advised || !short { note } else { whole };
+            let (reason, advised) = self.misfit(node, &parameters, &near, argument);
+            return if advised || !short { reason } else { whole };
         }
         if let Some(missing) = missing(candidates, given, &fits) {
             return if short {
@@ -173,15 +184,44 @@ impl<'db> Body<'db> {
         }
         let is_function = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Callable { .. });
         let apart = nearest(is_function, candidates, given, &fits).map(|(place, parameter)| {
-            let (note, advised) =
+            let (reason, advised) =
                 self.misfit(nodes[place], &[parameter], &[parameter], &given[place].1);
-            (format!("with the other arguments, {note}"), advised)
+            (format!("with the other arguments, {reason}"), advised)
         });
         match apart {
-            Some((note, advised)) if advised || !short => note,
+            Some((reason, advised)) if advised || !short => reason,
             _ if short => whole,
             _ => format!("no one overload takes these together; the parameters are {names}"),
         }
+    }
+
+    /// The note for the call `node` when one of `candidates` takes every argument, had those past
+    /// its `*` been given by name; `None` when none does. The arguments are as for
+    /// [`Self::refused_note`].
+    fn unnamed_note(
+        &self,
+        node: NodeId,
+        candidates: &[Candidate<'db>],
+        given: &[(Option<String>, Given<'db>)],
+        arguments: &Arguments,
+        fits: &impl Fn(usize, usize, &Given<'db>) -> bool,
+    ) -> Option<String> {
+        candidates
+            .iter()
+            .enumerate()
+            .find_map(|(index, candidate)| {
+                let unnamed = arguments.positional.get(candidate.positional..)?;
+                if unnamed.is_empty() || !accepts(index, candidate, given, fits) {
+                    return None;
+                }
+                let names = &candidate.parameters[candidate.positional..];
+                let unnamed: Vec<(NodeId, &str)> = unnamed
+                    .iter()
+                    .zip(names)
+                    .map(|(&argument, parameter)| (argument, parameter.name.as_str()))
+                    .collect();
+                Some(self.named_call_note(node, arguments, &unnamed))
+            })
     }
 
     /// The note for a call that gives an array with missing values where some overload among
@@ -355,6 +395,36 @@ impl<'db> Body<'db> {
             )
         })
     }
+}
+
+/// Whether `candidate`, the overload at `index`, takes the arguments `given` when those given by
+/// position may fill any parameter in its order: each fits its own, as `fits` says, no parameter
+/// has two, and none without a default is left out.
+fn accepts<'db>(
+    index: usize,
+    candidate: &Candidate<'db>,
+    given: &[(Option<String>, Given<'db>)],
+    fits: &impl Fn(usize, usize, &Given<'db>) -> bool,
+) -> bool {
+    let mut filled = vec![false; candidate.parameters.len()];
+    for (position, (keyword, argument)) in given.iter().enumerate() {
+        let place = match keyword {
+            Some(name) => candidate
+                .parameters
+                .iter()
+                .position(|parameter| parameter.name == *name),
+            None => Some(position),
+        };
+        match place.and_then(|place| filled.get_mut(place).map(|slot| (place, slot))) {
+            Some((place, slot)) if !*slot && fits(index, place, argument) => *slot = true,
+            _ => return false,
+        }
+    }
+    candidate
+        .parameters
+        .iter()
+        .zip(filled)
+        .all(|(parameter, filled)| filled || parameter.default)
 }
 
 /// The parameters without a default that `given` leaves out of the overload it comes nearest to

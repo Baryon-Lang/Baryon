@@ -28,6 +28,7 @@ class KstestResult(Struct, Copy):
 def ks_1samp(
     x: Array[f64, 1],
     cdf: Callable[[f64], f64],
+    *,
     alternative: str = "two-sided",
     method: str = "auto",
 ) -> KstestResult:
@@ -82,6 +83,7 @@ def kstest(
     rvs: Array[f64, 1],
     cdf: str,
     args: tuple[f64, f64] = (0.0, 1.0),
+    *,
     alternative: str = "two-sided",
     method: str = "auto",
 ) -> KstestResult:
@@ -91,12 +93,12 @@ def kstest(
     loc, scale = args
     values = (rvs - loc) / scale
     if cdf == "norm":
-        found = ks_1samp(values, _standard_normal, alternative, method)
+        found = ks_1samp(values, _standard_normal, alternative=alternative, method=method)
     elif cdf == "uniform":
-        found = ks_1samp(values, _standard_uniform, alternative, method)
+        found = ks_1samp(values, _standard_uniform, alternative=alternative, method=method)
     else:
         assert cdf == "expon", "cdf must be 'norm', 'uniform' or 'expon'; pass others to `ks_1samp`"
-        found = ks_1samp(values, _standard_expon, alternative, method)
+        found = ks_1samp(values, _standard_expon, alternative=alternative, method=method)
     place = found.statistic_location * scale + loc
     return KstestResult(found.statistic, found.pvalue, place, found.statistic_sign)
 
@@ -104,16 +106,18 @@ def kstest(
 def kstest(
     rvs: Array[f64, 1],
     cdf: Callable[[f64], f64],
+    *,
     alternative: str = "two-sided",
     method: str = "auto",
 ) -> KstestResult:
     """`ks_1samp(rvs, cdf)`."""
-    return ks_1samp(rvs, cdf, alternative, method)
+    return ks_1samp(rvs, cdf, alternative=alternative, method=method)
 
 
 def kstest(
     rvs: Array[f64, 1],
     cdf: Array[f64, 1],
+    *,
     alternative: str = "two-sided",
     method: str = "auto",
 ) -> KstestResult:

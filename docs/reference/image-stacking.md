@@ -94,8 +94,8 @@ It prints:
 - **Of a FITS file** `stack` takes the first image, applies `BSCALE` and `BZERO` in `f64`, and takes `BLANK`
   as missing.
 - **A tile-compressed FITS file,** as survey archives serve (`.fits.fz`), is decoded some tiles at a time,
-  with any codec that [`fits.getdata`](fits-compressed.md) reads: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` and
-  `NOCOMPRESS`, not yet `HCOMPRESS_1`. Tiles are one row tall unless the file's maker chose otherwise. Where
+  with any codec that [`fits.getdata`](fits-compressed.md) reads: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`,
+  `HCOMPRESS_1` and `NOCOMPRESS`. Tiles are one row tall unless the file's maker chose otherwise. Where
   they are taller than the rows that fit in `memory`, each is decoded several times: give more `memory`.
 - **Files must hold aligned frames.** Save what `resample` gives, and give `stack` those paths.
 

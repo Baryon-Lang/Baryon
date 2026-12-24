@@ -64,7 +64,7 @@ error: `twice` of `moved` is passed by name only
    |
 14 |     print(Car(1).moved(2, True))
    |                           ^^^^ passed by position
-   = note: it stands after `*` in the definition: write `twice=` before the value
+   = note: `twice` stands after `*` in the definition: if you mean it, write `Car(1).moved(2, twice=True)`
 
 error: `by` of `moved` is passed by position only
   --> main.byn:15:24
@@ -173,5 +173,287 @@ error: `needs` needs `b` by name, so it cannot be used as a value
 17 |     h = needs
    |         ^^^^^ a function, not called
    = note: a call of a value passes every argument by position; use a function without `*` that calls this one"
+    );
+}
+
+/// The error for arguments past a `*` repeats the call with their names put in, before the
+/// parentheses written around a value.
+#[test]
+fn the_error_shows_the_call_with_its_names() {
+    let program = r#"
+def f(*, x: f64, ddof: i64 = 0, alt: str = "") -> f64:
+    return x
+
+
+def main() -> None:
+    print(f((1.0), ((0)), ("s")))
+    print(f( 1.0, ( 0 ), alt="s"))
+    print(f((1.0 + 2.0) * 3.0, (0 + 1) * 2))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `x`, `ddof` and `alt` of `f` are passed by name only
+ --> main.byn:6:14
+  |
+6 |     print(f((1.0), ((0)), ("s")))
+  |              ^^^ passed by position
+  = note: `x`, `ddof` and `alt` stand after `*` in the definition: if you mean them, write `f(x=(1.0), ddof=((0)), alt=("s"))`
+
+error: `x` and `ddof` of `f` are passed by name only
+ --> main.byn:7:14
+  |
+7 |     print(f( 1.0, ( 0 ), alt="s"))
+  |              ^^^ passed by position
+  = note: `x` and `ddof` stand after `*` in the definition: if you mean them, write `f( x=1.0, ddof=( 0 ), alt="s")`
+
+error: `x` and `ddof` of `f` are passed by name only
+ --> main.byn:8:13
+  |
+8 |     print(f((1.0 + 2.0) * 3.0, (0 + 1) * 2))
+  |             ^^^^^^^^^^^^^^^^^ passed by position
+  = note: `x` and `ddof` stand after `*` in the definition: if you mean them, write `f(x=(1.0 + 2.0) * 3.0, ddof=(0 + 1) * 2)`"#
+    );
+}
+
+/// `SciPy`, ccdproc and Python have an argument that these ten library functions leave out, so the
+/// ones after it are by name only (decision 0123). All ten calls were accepted and set another
+/// argument than the original's: `sem(a, 0)` is along axis 0 in `SciPy` and set `ddof` here.
+#[test]
+fn library_functions_take_what_follows_a_left_out_argument_by_name() {
+    let program = r#"
+from ccdproc import cosmicray_lacosmic
+from integrate import IntegrationError, cumulative_trapezoid, quad
+from interpolate import RBFInterpolator, bisplrep, splprep
+from linalg import LinAlgError
+import lzma
+import signal
+import stats
+
+
+def area(x: f64) -> f64:
+    return x * x
+
+
+def spectrum(a: Array[f64, 1], z: Array[complex128, 2]) -> Raises[None, OSError]:
+    print(stats.sem(a, 0), stats.describe(a, (0), False).variance)
+    print(cumulative_trapezoid(a, None, 1.0, 0.0))
+    print(signal.istft(z, 1.0, "hann", None, None, None, False)[1])
+    print(lzma.compress(Array.zeros(9, u8), 1))
+
+
+def surface(places: Array[f64, 2], levels: Array[f64, 1]) -> Raises[None, LinAlgError]:
+    rbf = RBFInterpolator(places, levels, 5)
+    curve = splprep([levels.copy(), levels.copy()], None, None, None, None, 3, 0, None, None, 9)
+    x, y, z = levels.copy(), levels.copy(), levels.copy()
+    fit = bisplrep(x, y, z, None, None, None, None, None, 3, 3, 0, None, 1e-16, None, None, 9, 9)
+
+
+def rays(frame: Array[f64, 2]) -> Raises[None, IntegrationError | ValueError]:
+    print(quad(area, 0.0, 1.0, (), 1))
+    clean, hit = cosmicray_lacosmic(frame, 4.5, 0.3, 5.0, 1.0, 6.5, 65535.0, 2)
+    print(cosmicray_lacosmic(
+        frame, 4.5, 0.3, 5.0, 1.0, 6.5, 65535.0, 2, False, "median")[0])
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `ddof` of `stats.sem` is passed by name only
+  --> main.byn:15:24
+   |
+15 |     print(stats.sem(a, 0), stats.describe(a, (0), False).variance)
+   |                        ^ passed by position
+   = note: `ddof` stands after `*` in the definition: if you mean it, write `stats.sem(a, ddof=0)`
+
+error: `ddof` and `bias` of `stats.describe` are passed by name only
+  --> main.byn:15:47
+   |
+15 |     print(stats.sem(a, 0), stats.describe(a, (0), False).variance)
+   |                                               ^ passed by position
+   = note: `ddof` and `bias` stand after `*` in the definition: if you mean them, write `stats.describe(a, ddof=(0), bias=False)`
+
+error: `initial` of `cumulative_trapezoid` is passed by name only
+  --> main.byn:16:46
+   |
+16 |     print(cumulative_trapezoid(a, None, 1.0, 0.0))
+   |                                              ^^^ passed by position
+   = note: `initial` stands after `*` in the definition: if you mean it, write `cumulative_trapezoid(a, None, 1.0, initial=0.0)`
+
+error: no overload of `signal.istft` takes these arguments
+  --> main.byn:17:11
+   |
+17 |     print(signal.istft(z, 1.0, "hann", None, None, None, False)[1])
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `boundary` stands after `*` in the definition: if you mean it, write `signal.istft(z, 1.0, "hann", None, None, None, boundary=False)`
+
+error: `preset` of `lzma.compress` is passed by name only
+  --> main.byn:18:45
+   |
+18 |     print(lzma.compress(Array.zeros(9, u8), 1))
+   |                                             ^ passed by position
+   = note: `preset` stands after `*` in the definition: if you mean it, write `lzma.compress(Array.zeros(9, u8), preset=1)`
+
+error: `smoothing` of `RBFInterpolator` is passed by name only
+  --> main.byn:22:43
+   |
+22 |     rbf = RBFInterpolator(places, levels, 5)
+   |                                           ^ passed by position
+   = note: `smoothing` stands after `*` in the definition: if you mean it, write `RBFInterpolator(places, levels, smoothing=5)`
+
+error: `nest` of `splprep` is passed by name only
+  --> main.byn:23:95
+   |
+23 |     curve = splprep([levels.copy(), levels.copy()], None, None, None, None, 3, 0, None, None, 9)
+   |                                                                                               ^ passed by position
+   = note: `nest` stands after `*` in the definition: if you mean it, write `splprep([levels.copy(), levels.copy()], None, None, None, None, 3, 0, None, None, nest=9)`
+
+error: no overload of `bisplrep` takes these arguments
+  --> main.byn:25:11
+   |
+25 |     fit = bisplrep(x, y, z, None, None, None, None, None, 3, 3, 0, None, 1e-16, None, None, 9, 9)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `nxest` and `nyest` stand after `*` in the definition: if you mean them, write `bisplrep(x, y, z, None, None, None, None, None, 3, 3, 0, None, 1e-16, None, None, nxest=9, nyest=9)`
+
+error: `epsabs` of `quad` is passed by name only
+  --> main.byn:29:36
+   |
+29 |     print(quad(area, 0.0, 1.0, (), 1))
+   |                                    ^ passed by position
+   = note: `epsabs` stands after `*` in the definition: if you mean it, write `quad(area, 0.0, 1.0, (), epsabs=1)`
+
+error: no overload of `cosmicray_lacosmic` takes these arguments
+  --> main.byn:30:18
+   |
+30 |     clean, hit = cosmicray_lacosmic(frame, 4.5, 0.3, 5.0, 1.0, 6.5, 65535.0, 2)
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `niter` stands after `*` in the definition: if you mean it, write `cosmicray_lacosmic(frame, 4.5, 0.3, 5.0, 1.0, 6.5, 65535.0, niter=2)`
+
+error: no overload of `cosmicray_lacosmic` takes these arguments
+  --> main.byn:31:11
+   |
+31 |     print(cosmicray_lacosmic(
+   |           ^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `niter`, `sepmed` and `cleantype` stand after `*` in the definition: if you mean them, write each name and `=` before its value"#
+    );
+}
+
+/// The same rule for functions where a value after the left-out argument mostly met an error, if
+/// one that did not say why: `SciPy`'s `gaussian_filter` takes `order` and `output` before `mode`,
+/// and matplotlib's `LogLocator` takes `base` before `subs`.
+#[test]
+fn other_functions_with_a_left_out_argument_show_the_call_with_names() {
+    let program = r#"
+from linalg import LinAlgError
+from ndimage import binary_erosion, gaussian_filter, maximum_filter, zoom
+from optimize import newton
+from photutils.background import ModeEstimatorBackground
+import signal
+import stats
+from ticker import LogLocator
+
+
+def cube(x: f64) -> f64:
+    return x ** 3.0 - 2.0
+
+
+def filters(image: Array[f64, 2], near: Array[bool, 2]) -> Raises[None, RuntimeError | ValueError]:
+    print(gaussian_filter(image, 2.0, 0, "nearest"))
+    print(maximum_filter(image, near))
+    print(maximum_filter(image, 3, "constant", 0.0))
+    print(binary_erosion(near, near, 1, near, 1))
+    print(zoom(image, 2.0, 1))
+
+
+def lines(a: Array[f64, 1]) -> Raises[None, LinAlgError | RuntimeError]:
+    print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
+    print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
+    print(newton(cube, 1.0, ()))
+    print(Array.polyfit(a, a, 1, 0.1, a))
+    print(LogLocator([1.0], 9).tick_values(1.0, 1e3))
+    print(ModeEstimatorBackground(None, 2.5, 1.5).median_factor)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: no overload of `gaussian_filter` takes these arguments
+  --> main.byn:15:11
+   |
+15 |     print(gaussian_filter(image, 2.0, 0, "nearest"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `mode` stands after `*` in the definition: if you mean it, write `gaussian_filter(image, 2.0, 0, mode="nearest")`
+
+error: no overload of `maximum_filter` takes these arguments
+  --> main.byn:16:11
+   |
+16 |     print(maximum_filter(image, near))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `footprint` stands after `*` in the definition: if you mean it, write `maximum_filter(image, footprint=near)`
+
+error: no overload of `maximum_filter` takes these arguments
+  --> main.byn:17:11
+   |
+17 |     print(maximum_filter(image, 3, "constant", 0.0))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `mode` and `cval` stand after `*` in the definition: if you mean them, write `maximum_filter(image, 3, mode="constant", cval=0.0)`
+
+error: no overload of `binary_erosion` takes these arguments
+  --> main.byn:18:11
+   |
+18 |     print(binary_erosion(near, near, 1, near, 1))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `border_value` stands after `*` in the definition: if you mean it, write `binary_erosion(near, near, 1, near, border_value=1)`
+
+error: no overload of `zoom` takes these arguments
+  --> main.byn:19:11
+   |
+19 |     print(zoom(image, 2.0, 1))
+   |           ^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `order` stands after `*` in the definition: if you mean it, write `zoom(image, 2.0, order=1)`
+
+error: `fisher` of `stats.kurtosis` is passed by name only
+  --> main.byn:23:29
+   |
+23 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
+   |                             ^^^^^ passed by position
+   = note: `fisher` stands after `*` in the definition: if you mean it, write `stats.kurtosis(a, fisher=False)`
+
+error: no overload of `stats.wilcoxon` takes these arguments
+  --> main.byn:23:37
+   |
+23 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `zero_method` stands after `*` in the definition: if you mean it, write `stats.wilcoxon(a, zero_method="pratt")`
+
+error: no overload of `signal.welch` takes these arguments
+  --> main.byn:24:11
+   |
+24 |     print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `average` stands after `*` in the definition: if you mean it, write `signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", average="median")`
+
+error: no overload of `newton` takes these arguments
+  --> main.byn:25:11
+   |
+25 |     print(newton(cube, 1.0, ()))
+   |           ^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `args` stands after `*` in the definition: if you mean it, write `newton(cube, 1.0, args=())`
+
+error: `w` of `Array.polyfit` is passed by name only
+  --> main.byn:26:39
+   |
+26 |     print(Array.polyfit(a, a, 1, 0.1, a))
+   |                                       ^ passed by position
+   = note: `w` stands after `*` in the definition: if you mean it, write `Array.polyfit(a, a, 1, 0.1, w=a)`
+
+error: `subs` and `numticks` of `LogLocator` are passed by name only
+  --> main.byn:27:22
+   |
+27 |     print(LogLocator([1.0], 9).tick_values(1.0, 1e3))
+   |                      ^^^^^ passed by position
+   = note: `subs` and `numticks` stand after `*` in the definition: if you mean them, write `LogLocator(subs=[1.0], numticks=9)`
+
+error: no overload of `ModeEstimatorBackground` takes these arguments
+  --> main.byn:28:11
+   |
+28 |     print(ModeEstimatorBackground(None, 2.5, 1.5).median_factor)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `sigma_clip`, `median_factor` and `mean_factor` stand after `*` in the definition: if you mean them, write `ModeEstimatorBackground(sigma_clip=None, median_factor=2.5, mean_factor=1.5)`"#
     );
 }

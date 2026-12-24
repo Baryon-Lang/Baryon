@@ -147,8 +147,8 @@ Reflective, `TRFLSQFitter()`, which fits when none is given. Both come from
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md). For stars that are well measured they
 agree to about eight digits, and `LevMarLSQFitter` takes a fifth less time. Keep the default when
 parameters have bounds: `LevMarLSQFitter` only clips a parameter to its bounds, and can stop at one
-although a better place lies inside. An image in units of flux, with values near 1e-17, needs
-`error=` or a [scale](astrobaryon-fitting.md#very-small-and-very-large-data) for the default fitter.
+although a better place lies inside. An image in units of flux, with values near 1e-17, needs no
+scaling ([very small data](astrobaryon-fitting.md#very-small-and-very-large-data)).
 
 A star finder of your own is a struct with the trait `PSFFinder` and its one method,
 `find_centroids(data, mask)`, which returns the stars' `x` and `y`, or `None` for no star. Its
@@ -319,9 +319,9 @@ mean of the skies measured around them taken off, [as in Photutils 3.2.0](photut
 Photutils 3.1.1 counts it once for each box, which gives errors that are too small.
 
 In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
-keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
-draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
-`label_groups=True` each group's number.
+keep `min_separation` as small as the field allows. `groups.plot(radius=5.0, ax=ax)` on a
+`SourceGroups` draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and
+with `label_groups=True` each group's number.
 
 `IterativePSFPhotometry(psf_model, fit_shape, finder, aperture_radius=..., ...)` takes the same
 arguments, with `maxiters` passes, 3 unless given, and `sub_shape`, the box each star is subtracted
@@ -347,7 +347,14 @@ free parameter. Photutils drops the smallest of them, those at most 2.2e-16 time
 the number of pixels, before it forms the errors, and so counts the directions they stand for as
 known exactly: a star that ran off the image has errors of 0, or of a number like 1e40, and no
 flag for it. Baryon gives a star no errors when more than 1e-8 of any of its parameters lies along
-those directions. For a star that is measured that share is 0 to rounding.
+those directions. For a star that is measured that share is 0 to rounding. The fluxes are counted
+in units of the group's brightest for this, so the errors are the same share of the flux in every
+unit; Photutils gives errors of 0 for the place of a star of flux 1e-17.
+
+The fit itself finds the same place and share of the flux in every unit too
+([very small data](astrobaryon-fitting.md#very-small-and-very-large-data)). Without `error=`, Photutils
+gives back the starting places for an image of values near 1e-17, and beyond some 1e-23 or 1e21 it
+does so with errors as well.
 
 ## Images of the fit
 
@@ -404,7 +411,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `results_to_init_params(remove_invalid=, reset_ids=)` | The same | A `PSFInitParams`; `None`, not an empty table, when no star is left |
 | `results_to_model_params(remove_invalid=)` | The same | A `dict` of arrays by name, so no `id` column and no `reset_ids`: the ids are in `results` |
 | `IterativePSFPhotometry.fit_results` | `photometry`, the last pass | Earlier passes are in the table, by `iter_detected` |
-| `groups.plot(5.0, ax=ax)` | `groups.plot(ax, 5.0)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
+| `groups.plot(5.0, ax=ax)` | `groups.plot(radius=5.0, ax=ax)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 |
 | `photometry(nddata)` | The same, for an `NDData` or a `CCDData` | Fluxes are plain numbers in its unit, `photometry.unit`; `mask=` and `error=` beside it are a compile error, where Photutils raises `ValueError` |
 | An image times a unit; `make_residual_image(nddata)` | A `CCDData` with its unit; `make_residual_image(nddata.data)` | The residual is a plain array in the frame's unit |

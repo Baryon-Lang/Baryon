@@ -521,8 +521,10 @@ impl<'db> Body<'db> {
                     }
                     // The number of elements is checked at run time.
                     TypeKind::List(element) => vec![*element; targets.len()],
-                    TypeKind::Array { element, .. } if self.unpacked_array(ty).is_some() => {
-                        vec![*element; targets.len()]
+                    TypeKind::Array { .. }
+                        if let Some(part) = self.unpacked_array(ty, value.is_some()) =>
+                    {
+                        vec![part; targets.len()]
                     }
                     TypeKind::Unknown => vec![ty; targets.len()],
                     // A number type parameter's value holds no parts (roadmap 1.9.430).

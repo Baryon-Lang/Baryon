@@ -19,17 +19,14 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Declaration, Float, Integer, Item, Primitive, Type, TypeKind};
 
 /// `NumPy`'s keywords of `loadtxt` that the first version does not take.
-const LOADTXT_LATER: [&str; 6] = [
-    "converters",
-    "unpack",
-    "ndmin",
-    "encoding",
-    "quotechar",
-    "like",
-];
+const LOADTXT_LATER: [&str; 5] = ["converters", "ndmin", "encoding", "quotechar", "like"];
 
 /// `NumPy`'s keywords of `savetxt` that the first version does not take.
 const SAVETXT_LATER: [&str; 1] = ["encoding"];
+
+/// What to do without a keyword that is not built yet.
+const LATER: &str = "decision 0043 lists what the first version takes; until then, `open`, \
+     `str` methods and f-strings do it by hand";
 
 /// How many columns the `usecols` of a call of `Array.loadtxt` names, as far as the call shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -376,19 +373,9 @@ impl<'db> Body<'db> {
     ) -> Option<(NodeId, String, String)> {
         keywords.iter().find_map(|&(name, _)| {
             let written = self.tree.text(name, self.text);
-            let hint = match written {
-                "unpack" => {
-                    "take each column from the table: `x = data[:, 0].copy()` after \
-                     `data = Array.loadtxt(path)`"
-                }
-                _ => {
-                    "decision 0043 lists what the first version takes; until then, `open`, \
-                     `str` methods and f-strings do it by hand"
-                }
-            };
             later.contains(&written).then(|| {
                 let message = format!("`{callee}` does not take `{written}` yet");
-                (name, message, hint.to_owned())
+                (name, message, LATER.to_owned())
             })
         })
     }

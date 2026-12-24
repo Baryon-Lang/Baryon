@@ -32,12 +32,12 @@ use std::fmt::Write as _;
 
 /// One frame of compiled code: the function and where in the source it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Frame<'text> {
+pub(crate) struct Frame<'text> {
     /// The function's symbol, such as `main.pick`.
-    function: &'text str,
+    pub(crate) function: &'text str,
     /// The file, line and column, such as `/home/ada/heat/main.byn:2:19`, with no column when
     /// calls from several columns of the line were joined, or [`UNKNOWN`].
-    location: &'text str,
+    pub(crate) location: &'text str,
 }
 
 /// The calls that led to a panic.
@@ -67,7 +67,7 @@ pub(crate) fn capture() -> Calls {
     let captured = std::backtrace::Backtrace::force_capture().to_string();
     let frames = frames(&captured);
     Calls {
-        text: render(&frames),
+        text: render(&frames, 0),
         most_open: most_open(&frames),
     }
 }
@@ -83,13 +83,29 @@ fn most_open(frames: &[Frame<'_>]) -> Option<String> {
 }
 
 /// The report's lines for `frames`, innermost first, or nothing when none of them has a location.
-fn render(frames: &[Frame<'_>]) -> String {
+/// `left_out` calls are missing between the innermost frame and the others, as in the trail of an
+/// error that left more calls than are kept (the `trail` module).
+pub(crate) fn render(frames: &[Frame<'_>], left_out: usize) -> String {
     if frames.iter().all(|frame| frame.location == UNKNOWN) {
         return String::new();
     }
     let outermost_first: Vec<&Frame<'_>> = frames.iter().rev().collect();
     let runs: Vec<&[&Frame<'_>]> = outermost_first.chunk_by(|one, next| one == next).collect();
     let mut text = String::from("backtrace, most recent call last:\n");
+    if left_out > 0 {
+        let (innermost, outer) = runs
+            .split_last()
+            .map_or((&[][..], &[][..]), |(last, outer)| {
+                (std::slice::from_ref(last), outer)
+            });
+        let (listed, rest) = outer.split_at(outer.len().min(ENDS));
+        list(&mut text, listed);
+        let left_out = left_out + rest.iter().map(|run| run.len()).sum::<usize>();
+        let calls = if left_out == 1 { "call" } else { "calls" };
+        let _ = writeln!(text, "  [{left_out} {calls} left out]");
+        list(&mut text, innermost);
+        return text;
+    }
     if let Some(middle) = runs
         .len()
         .checked_sub(2 * ENDS)
@@ -209,7 +225,7 @@ mod tests {
 
     /// The report's lines for `backtrace`, the standard library's text.
     fn render(backtrace: &str) -> String {
-        super::render(&frames(backtrace))
+        super::render(&frames(backtrace), 0)
     }
 
     /// Frames of the functions `names`, innermost first, all on one line.
@@ -223,7 +239,7 @@ mod tests {
     #[test]
     fn a_call_that_repeats_is_listed_three_times() {
         let line = "  main.down at main.byn:3:9\n";
-        let list = |count| super::render(&calls(std::iter::repeat_n("main.down", count)));
+        let list = |count| super::render(&calls(std::iter::repeat_n("main.down", count)), 0);
         let first = "backtrace, most recent call last:\n";
         assert_eq!(list(3), format!("{first}{}", line.repeat(3)));
         let more = "  [previous line repeated 1 more time]\n";
@@ -236,10 +252,10 @@ mod tests {
     fn a_long_list_loses_its_middle() {
         let two = ["main.even", "main.odd"].into_iter().cycle();
         let frames = calls(two.clone().take(1_000));
-        let text = super::render(&frames);
+        let text = super::render(&frames, 0);
         assert_eq!(text.lines().count(), 1 + 10 + 1 + 10);
         assert_eq!(text.lines().nth(11), Some("  [980 calls left out]"));
-        assert_eq!(super::render(&calls(two.take(20))).lines().count(), 21);
+        assert_eq!(super::render(&calls(two.take(20)), 0).lines().count(), 21);
         assert_eq!(
             most_open(&calls(["a.f", "a.g", "a.f"])).as_deref(),
             Some("a.f")

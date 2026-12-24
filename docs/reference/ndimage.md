@@ -79,25 +79,30 @@ It prints:
 Images are `Array[f64, 2]`, masks `Array[bool, 2]`. The functions whose names end in `1d` also
 take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by default.
 
+SciPy's `output`, an array to write into, is left out, so the arguments that follow it are by name
+only: `gaussian_filter(image, 2.0, mode="nearest")`. A `footprint`, and a grey filter's `structure`,
+is by name as well
+([decision 0123](../decisions/0123-arguments-after-a-left-out-one.md)).
+
 | Name | What it does |
 | --- | --- |
-| `correlate(input, weights, mode="reflect", cval=0.0, origin=0)`, `convolve(...)` | Each pixel replaced by the sum of its neighbours times `weights`, an image of weights centred on it; `convolve` flips the weights first |
+| `correlate(input, weights, *, mode="reflect", cval=0.0, origin=0)`, `convolve(...)` | Each pixel replaced by the sum of its neighbours times `weights`, an image of weights centred on it; `convolve` flips the weights first |
 | `correlate1d(input, weights, axis=-1, ...)`, `convolve1d(...)` | The same along one axis, with a line of weights |
-| `gaussian_filter(input, sigma, order=0, mode="reflect", cval=0.0, truncate=4.0, radius=None)` | Smoothing by a Gaussian of standard deviation `sigma` pixels, or `(rows, columns)`, cut at `truncate` standard deviations or at `radius` pixels; an `order` above 0, or `(rows, columns)`, gives the derivative of that order of the smoothed image |
+| `gaussian_filter(input, sigma, order=0, *, mode="reflect", cval=0.0, truncate=4.0, radius=None)` | Smoothing by a Gaussian of standard deviation `sigma` pixels, or `(rows, columns)`, cut at `truncate` standard deviations or at `radius` pixels; an `order` above 0, or `(rows, columns)`, gives the derivative of that order of the smoothed image |
 | `gaussian_filter1d(input, sigma, axis=-1, ...)` | The same along one axis |
 | `uniform_filter(input, size=3, ...)`, `uniform_filter1d(input, size, axis=-1, ...)` | The mean over a `size` by `size` box, or along `size` pixels of one axis |
 | `maximum_filter(input, size, ...)`, `minimum_filter(...)` | The largest or smallest value in a `size` by `size` box, or under a `footprint`, a mask of the neighbours that count |
 | `maximum_filter1d(input, size, axis=-1, ...)`, `minimum_filter1d(...)` | The same along one axis |
-| `median_filter(input, size, mode="reflect", cval=0.0, origin=0)` | The median of the `size` by `size` box, of `size` values along a line, or under a `footprint` of an image: single bad pixels go and edges stay sharp |
+| `median_filter(input, size, *, mode="reflect", cval=0.0, origin=0)` | The median of the `size` by `size` box, of `size` values along a line, or under a `footprint` of an image: single bad pixels go and edges stay sharp |
 | `percentile_filter(input, percentile, size, ...)`, `rank_filter(input, rank, size, ...)` | The same with a percentile from 0 to 100, or the value of `rank`, 0 the lowest; negative ones count from the highest |
-| `sobel(input, axis=-1, mode="reflect", cval=0.0)`, `prewitt(...)` | How fast the image rises along `axis`, times 8 or times 6, averaged over three lines |
-| `laplace(input, mode="reflect", cval=0.0)` | The second differences along both axes, added |
-| `gaussian_laplace(input, sigma, mode="reflect", cval=0.0, truncate=4.0, radius=None)`, `gaussian_gradient_magnitude(...)` | The Laplacian, or the steepness, of the image smoothed by a Gaussian first |
+| `sobel(input, axis=-1, *, mode="reflect", cval=0.0)`, `prewitt(...)` | How fast the image rises along `axis`, times 8 or times 6, averaged over three lines |
+| `laplace(input, *, mode="reflect", cval=0.0)` | The second differences along both axes, added |
+| `gaussian_laplace(input, sigma, *, mode="reflect", cval=0.0, truncate=4.0, radius=None)`, `gaussian_gradient_magnitude(...)` | The Laplacian, or the steepness, of the image smoothed by a Gaussian first |
 | `generic_filter(input, function, size, ...)` | `function`, a function of a line of the neighbours' values in the box or under `footprint`, called for each pixel |
-| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change. Here and in the three below, `structure` is a mask, or whole numbers whose nonzero ones count |
-| `binary_erosion(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask shrunk by `structure`: a pixel stays True where every neighbour the structure names is True |
-| `binary_opening(input, structure, iterations=1, origin=0, mask=None, border_value=0)`, `binary_closing(...)` | Erosion then dilation, which drops small patches, or dilation then erosion, which closes small gaps |
-| `binary_fill_holes(input, structure, origin=0)` | A mask with the False patches that do not reach the image's edge turned True |
+| `binary_dilation(input, structure, iterations=1, mask=None, *, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change. Here and in the three below, `structure` is a mask, or whole numbers whose nonzero ones count |
+| `binary_erosion(input, structure, iterations=1, mask=None, *, border_value=0, origin=0)` | A mask shrunk by `structure`: a pixel stays True where every neighbour the structure names is True |
+| `binary_opening(input, structure, iterations=1, *, origin=0, mask=None, border_value=0)`, `binary_closing(...)` | Erosion then dilation, which drops small patches, or dilation then erosion, which closes small gaps |
+| `binary_fill_holes(input, structure, *, origin=0)` | A mask with the False patches that do not reach the image's edge turned True |
 | `grey_dilation(input, size, ...)` | The largest value in the box or under `footprint`; with `structure`, the largest of each value plus the structure's weight there |
 | `grey_erosion(input, size, ...)` | The smallest value in the box or under `footprint`; with `structure`, the smallest of each value less the weight |
 | `grey_opening(input, size, ...)`, `grey_closing(...)` | Erosion then dilation, which removes small bright spots, or dilation then erosion, which removes small dark ones |
@@ -107,12 +112,12 @@ take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by 
 | `find_objects(labels, max_label=0)` | Where each label lies, as an `ObjectSlice` with `row_start`, `row_stop`, `column_start` and `column_stop`, or None for a label that is missing |
 | `sum_labels(input, labels, index)` | The sum of `input` over the pixels of each label in `index`, one label or a list; without `index`, over every labelled pixel |
 | `center_of_mass(input, labels, index)` | The `(row, column)` where the pixels balance, as weights: of the whole image, of the labelled pixels, of one label, or a list of them for a list of labels |
-| `spline_filter(input, order=3, mode="mirror")`, `spline_filter1d(input, order=3, axis=-1, ...)` | The spline coefficients of an image, of order 2 to 5, for interpolation |
-| `map_coordinates(input, coordinates, order=3, mode="constant", cval=0.0, prefilter=True)` | The image interpolated at the points `coordinates[0]` (rows) and `coordinates[1]` (columns), given as two lines or two images |
-| `zoom(input, zoom, order=3, mode="constant", cval=0.0, prefilter=True, grid_mode=False)` | The image resampled `zoom` times larger, or `(rows, columns)` times |
-| `affine_transform(input, matrix, offset=0.0, output_shape=None, order=3, ...)` | The image sampled at `matrix @ pixel + offset` for each output pixel; `matrix` is a diagonal line, a 2 by 2 matrix, or a 2 by 3 or 3 by 3 one with the offset in it |
-| `shift(input, shift, order=3, mode="constant", cval=0.0, prefilter=True)` | The image moved down and right by `(rows, columns)` pixels, or by one number on both axes, fractions included |
-| `rotate(input, angle, axes=(1, 0), reshape=True, order=3, ...)` | The image turned counterclockwise by `angle` degrees, enlarged to hold every corner unless `reshape=False` |
+| `spline_filter(input, order=3, *, mode="mirror")`, `spline_filter1d(input, order=3, axis=-1, ...)` | The spline coefficients of an image, of order 2 to 5, for interpolation |
+| `map_coordinates(input, coordinates, *, order=3, mode="constant", cval=0.0, prefilter=True)` | The image interpolated at the points `coordinates[0]` (rows) and `coordinates[1]` (columns), given as two lines or two images |
+| `zoom(input, zoom, *, order=3, mode="constant", cval=0.0, prefilter=True, grid_mode=False)` | The image resampled `zoom` times larger, or `(rows, columns)` times |
+| `affine_transform(input, matrix, offset=0.0, output_shape=None, *, order=3, ...)` | The image sampled at `matrix @ pixel + offset` for each output pixel; `matrix` is a diagonal line, a 2 by 2 matrix, or a 2 by 3 or 3 by 3 one with the offset in it |
+| `shift(input, shift, *, order=3, mode="constant", cval=0.0, prefilter=True)` | The image moved down and right by `(rows, columns)` pixels, or by one number on both axes, fractions included |
+| `rotate(input, angle, axes=(1, 0), reshape=True, *, order=3, ...)` | The image turned counterclockwise by `angle` degrees, enlarged to hold every corner unless `reshape=False` |
 
 A long line is filtered a stretch of 4,096 values at a time, and it and an image's lines are
 shared among the cores: `convolve1d` of a million values with 101 weights takes 20 ms on one core of

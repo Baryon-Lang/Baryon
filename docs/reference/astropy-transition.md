@@ -79,6 +79,12 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
     ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
     [Time](astrobaryon-time.md#for-astropy-users)).
 
+One result differs on purpose. **A fit of very faint or very bright data finds the answer.** For a
+spectrum near 1e-17 erg/s/cm², `TRFLSQFitter` and `DogBoxLSQFitter` of AstroPy give back the model
+they were given and report success, unless `weights` bring the data near 1. AstroBaryon fits the
+data in a unit of their own, so a comparison shows a difference there
+([Very small and very large data](astrobaryon-fitting.md#very-small-and-very-large-data)).
+
 ## The guide by subpackage
 
 | AstroPy subpackage | AstroBaryon | The AstroPy user's table |

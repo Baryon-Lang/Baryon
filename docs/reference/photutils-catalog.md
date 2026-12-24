@@ -113,7 +113,7 @@ And these methods:
 | `circular_photometry(radius)` | Each source's `(flux, flux_err)` in a circle of `radius` pixels about its centroid |
 | `flux_radius(fraction)` | The radius of the circle about each centroid that holds `fraction` of its Kron flux |
 | `make_kron_apertures(kron_params)`, `make_circular_apertures(radius)` | [The apertures](#the-sources-apertures) those photometries measure in |
-| `plot_kron_apertures(ax, kron_params=None)`, `plot_circular_apertures(radius, ax)` | Draws them on a `byplot` axes |
+| `plot_kron_apertures(*, ax, kron_params=None)`, `plot_circular_apertures(radius, ax)` | Draws them on a `byplot` axes |
 | `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source; [other columns](#choosing-the-tables-columns) go in a `DataFrame` of your own |
 | `decode_flags()` | Each label's flag names |
 | `make_cutouts(shape)` | A `CutoutImage` about each centroid, or None |
@@ -285,8 +285,8 @@ It prints, as Photutils does:
 47.57 by 8.11 pixels: 6159.3
 ```
 
-`catalog.plot_kron_apertures(ax, color="w")` draws every Kron ellipse over an image shown on `ax`,
-and `catalog.plot_circular_apertures(5.0, ax)` a circle about every centroid.
+`catalog.plot_kron_apertures(ax=ax, color="w")` draws every Kron ellipse over an image shown on
+`ax`, and `catalog.plot_circular_apertures(5.0, ax)` a circle about every centroid.
 
 **A Kron aperture is always an ellipse.** Where the third of `kron_params`, the smallest circular
 radius, is larger than a source's Kron ellipse, Photutils gives that source a `CircularAperture`.
@@ -562,7 +562,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.make_cutouts(shape)` | The same | Always a list |
 | `catalog.kron_aperture`, `make_kron_apertures(kron_params)` | The same | Always a list; [always ellipses](#the-sources-apertures), where Photutils gives a circle for a source below the smallest circular radius |
 | `catalog.make_circular_apertures(radius)`, `local_background_aperture` | The same | Always a list |
-| `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
+| `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
 | `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError`. `gini`, and the apertures and cutouts of a source masked in this image alone, are [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |

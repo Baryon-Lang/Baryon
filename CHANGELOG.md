@@ -158,6 +158,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   changed. The second run of a small script takes 4 ms where it took 0.15 to 1.2 s. The folder holds
   at most 512 MB and may be deleted at any time
   ([The kept program](docs/reference/commands.md#the-kept-program), roadmap 2.40).
+- **An error that nobody catches names the lines it came through**, as Python's traceback does, down
+  to the first `raise`. Before, the program printed only `error: ValueError: ...` and left you to
+  find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
+  same code as before and prints the error alone
+  ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
+- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns of
+  numbers that may hold `None`, with the same bits. The sum of 8 million `f64 | None` takes 19 ms on
+  four cores, where it took 160 and pandas takes 28; `count`, `min` and `max` are about seven times
+  as fast, and `median` a third ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column),
+  roadmap 3.13.53).
 
 ### What may need a change in your program
 
@@ -312,6 +322,34 @@ Changes merged since 0.5.0. They become the notes of the next release.
   total: u16 = counts.sum()    # 0.5.0
   total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
   ```
+- **Ten library functions take their last arguments by name only**, because SciPy, ccdproc or Python
+  has another argument in that place, and the same call meant something else there: `stats.sem` and
+  `stats.describe` from `ddof` on, `cumulative_trapezoid` from `initial`, `quad` from `epsabs`,
+  `RBFInterpolator` from `smoothing`, `istft` from `boundary`, `lzma.compress` from `preset`,
+  `cosmicray_lacosmic` from `niter`, `splprep` from `nest` and `bisplrep` from `nxest`. The error
+  shows the call to write (roadmap 1.14.54).
+
+  ```python
+  error = stats.sem(a, 0)       # 0.5.0: set `ddof`; in SciPy it is the axis
+  error = stats.sem(a, ddof=0)  # now
+  ```
+- **72 more functions take their last arguments by name only**, for the same reason. Passed by
+  position they get an error that shows the call to write (roadmap 1.14.55):
+
+  | Functions | By name from |
+  | --- | --- |
+  | `ndimage`: the filters and `spline_filter`, `spline_filter1d` | `mode`, and `footprint` or a grey filter's `structure` |
+  | `ndimage`: `map_coordinates`, `zoom`, `shift`, `rotate`, `affine_transform` | `order` |
+  | `ndimage`: `binary_dilation`, `binary_erosion` | `border_value`; without a `structure`, `iterations` |
+  | `ndimage`: `binary_opening`, `binary_closing`, `binary_fill_holes` | `origin`; without a `structure`, `iterations` |
+  | `stats`: `spearmanr`, `ks_1samp`, `kstest`, `skewtest`, `kurtosistest`, `ttest_1samp`, `ttest_rel` | `alternative` |
+  | `stats`: `iqr`, `kurtosis`, `skew`, `zscore`, `mannwhitneyu`, `wilcoxon` of one sample | `rng`, `fisher`, `bias`, `ddof`, `method`, `zero_method` |
+  | `signal`: `filtfilt`, `sosfiltfilt`, `peak_widths`, `welch`, `csd`, `spectrogram`, `stft` | `padtype`, `padtype`, `wlen`, `average`, `average`, `mode`, `scaling` |
+  | `integrate.solve_ivp`, `optimize.newton`, `Array.polyfit` | `args`, `args`, `w` |
+  | `ax.grid`, `ticker.LogLocator`, `ElementTree.write` | `axis`, `subs`, `xml_declaration` |
+  | `catalog.plot_kron_apertures`, `groups.plot` of `SourceGroups` | the first |
+  | `ModeEstimatorBackground`, `BiweightLocationBackground`, `BiweightScaleBackgroundRMS` with a `sigma_clip` | `sigma_clip` |
+  | `ccdproc`: a `Combiner`'s three `*_combine`, `ccd_process`, `subtract_dark` | `scale_to`, `dark_scale`, `scale` |
 
 ### Added
 
@@ -2218,6 +2256,23 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `format="csv"`, and `Table.info` says what is in one. A CSV file holds no units, so a column with
   a unit, times or positions is an error that names it, where AstroPy drops the unit without a word
   ([reference](docs/reference/astrobaryon-table.md#plain-csv-files), roadmap 4.2.6.22).
+- **The `constants` module**: the 155 numbers of `scipy.constants` as plain `f64`s, from `h`, `c`, `k`
+  and `m_e` to `eV` and `light_year`. A program's own `constants.byn` wins over it, and
+  `baryon check` notes that the library has one too ([reference](docs/reference/constants.md),
+  roadmap 3.36.6).
+- An argument passed by position that is by name only gets an error that shows the same call with
+  the name put in: write `stats.sem(a, ddof=0)` (roadmap 1.14.54).
+- The arguments that follow one that SciPy, matplotlib, Photutils or ccdproc has and Baryon leaves
+  out are by name only in 72 more functions, so the missing one can be added without breaking a
+  program (roadmap 1.14.55).
+- An array of rank 2 or more unpacks into its rows, `first, second = grid`, and into its columns
+  with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So
+  `t, v = Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy
+  (roadmap 1.14.49).
+- **FITS images coded with `HCOMPRESS_1`** read as AstroPy reads them, and
+  `fits.CompImageHDU(data, compression_type="HCOMPRESS_1")` writes AstroPy's bytes. One that asks
+  to be smoothed on reading is still an error
+  ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.4).
 
 ### Fixed
 
@@ -2581,6 +2636,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `read_parquet` of a damaged file whose page is shorter than its levels raises `ValueError`; it
   ended the program ([#3138](https://github.com/Baryon-Lang/Baryon/issues/3138), found by Claude,
   roadmap 1.9.2230).
+- `TRFLSQFitter`, `DogBoxLSQFitter`, `PSFPhotometry`, `fit_fwhm`, `centroid_2dg` and the other fits
+  of Photutils give the same answer in every unit of the data. Near 1e-17 they gave back the start,
+  as AstroPy does, and `PSFPhotometry` said that no error was known. `DAOStarFinder` finds the same
+  places in such images, where Photutils is off by up to 1.4 pixels
+  ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

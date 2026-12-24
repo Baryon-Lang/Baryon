@@ -147,6 +147,7 @@ def filtfilt(
     b: Array[f64, 1],
     a: Array[f64, 1],
     x: Array[f64, 1],
+    *,
     padtype: str = "odd",
     padlen: int | None = None,
 ) -> Array[f64, 1]:
@@ -171,11 +172,12 @@ def filtfilt(
     b: Array[f64, 1],
     a: f64,
     x: Array[f64, 1],
+    *,
     padtype: str = "odd",
     padlen: int | None = None,
 ) -> Array[f64, 1]:
     """`filtfilt` for a filter without feedback, such as `firwin` gives."""
-    return filtfilt(b, Array([a]), x, padtype, padlen)
+    return filtfilt(b, Array([a]), x, padtype=padtype, padlen=padlen)
 
 
 def _run_sections(
@@ -236,7 +238,7 @@ def sosfilt_zi(sos: Array[f64, 2]) -> Array[f64, 2]:
 
 
 def sosfiltfilt(
-    sos: Array[f64, 2], x: Array[f64, 1], padtype: str = "odd", padlen: int | None = None
+    sos: Array[f64, 2], x: Array[f64, 1], *, padtype: str = "odd", padlen: int | None = None
 ) -> Array[f64, 1]:
     """`x` through second-order sections forwards and then backwards, as
     `scipy.signal.sosfiltfilt`: `filtfilt` for a filter that `output="sos"` designed."""

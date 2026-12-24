@@ -46,6 +46,7 @@ class Limits(Struct):
     has_tied: bool  # whether any parameter is tied, so the fit's tie function sets it
     has_bounds: bool  # whether any parameter has a bound
     clip: bool  # whether the residuals clip the parameters to their bounds, as `LevMar` does
+    units: Array[f64, 1]  # what 1 is worth in each parameter the fit moves (`Units`), mostly 1
 
 
 class Points(Struct):
@@ -119,7 +120,7 @@ def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
             free.append(i)
     return Limits(
         start, free, lower, upper, has_lower, has_upper, has_fixed, has_tied, has_bounds,
-        clip and has_bounds,
+        clip and has_bounds, Array.ones(len(free)),
     )
 
 
@@ -132,14 +133,14 @@ def free_values(limits: Limits) -> Array[f64, 1]:
 
 
 def free_bounds(limits: Limits) -> tuple[Array[f64, 1], Array[f64, 1]]:
-    """The bounds of the parameters a fit moves, `-inf` and `inf` for none, as
+    """The bounds of the parameters a fit moves in the fit's units, `-inf` and `inf` for none, as
     `model_to_fit_params` gives them to `least_squares`."""
     n = len(limits.free)
     lower: Array[f64, 1] = Array.zeros(n)
     upper: Array[f64, 1] = Array.zeros(n)
     for k in range(n):
-        lower[k] = limits.lower[limits.free[k]]
-        upper[k] = limits.upper[limits.free[k]]
+        lower[k] = limits.lower[limits.free[k]] / limits.units[k]
+        upper[k] = limits.upper[limits.free[k]] / limits.units[k]
     return (lower, upper)
 
 
@@ -162,15 +163,15 @@ def _fmin(a: f64, b: f64) -> f64:
 
 
 def full_values(free: Array[f64, 1], limits: Limits, clip: bool) -> Array[f64, 1]:
-    """Every parameter's value from the values `free` of those a fit moves, the fixed ones
-    keeping their start, each clipped to its bounds when `clip`, as
+    """Every parameter's value from the values `free` of those a fit moves, in the fit's units, the
+    fixed ones keeping their start, each clipped to its bounds when `clip`, as
     `fitter_to_model_params_array` builds them."""
     if not limits.has_fixed and not clip:
-        return free.copy()
+        return free * limits.units
     values = limits.start.copy()
     for k in range(len(limits.free)):
         i = limits.free[k]
-        value = free[k]
+        value = free[k] * limits.units[k]
         if clip:
             if limits.has_lower[i]:
                 value = _fmax(value, limits.lower[i])
@@ -217,8 +218,9 @@ def _weighted_rows(
     point's weight."""
     for k in range(len(limits.free)):
         row = limits.free[k]
+        unit = limits.units[k]
         for i in range(len(weights)):
-            out[i, k] = weights[i] * rows[row, i]
+            out[i, k] = weights[i] * rows[row, i] * unit
 
 
 def derivative_values(free: Array[f64, 1], limits: Limits) -> Array[f64, 1]:
@@ -227,7 +229,7 @@ def derivative_values(free: Array[f64, 1], limits: Limits) -> Array[f64, 1]:
     A tied fit then applies its tie to them."""
     if limits.has_fixed:
         return full_values(free, limits, limits.has_bounds)
-    return free.copy()
+    return free * limits.units
 
 
 def finite(values: Array[f64, 1]) -> bool:
@@ -396,12 +398,6 @@ def scaled_cov(
     if not plain:
         return cov_x.copy()
     return cov_x * ((residuals * residuals).sum() / f64(length - n))
-
-
-def trf_cov(jac: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
-    """The covariance `AstroPy` forms after a `least_squares` fit, as `trf_cov_and_loose`."""
-    covariance, _ = trf_cov_and_loose(jac)
-    return covariance
 
 
 def trf_cov_and_loose(

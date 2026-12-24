@@ -28,6 +28,7 @@ def bisplrep(
     eps: f64 = 1e-16,
     tx: Array[f64, 1] | None = None,
     ty: Array[f64, 1] | None = None,
+    *,
     nxest: int | None = None,
     nyest: int | None = None,
 ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int]:
@@ -104,13 +105,14 @@ def bisplrep(
     eps: f64 = 1e-16,
     tx: Array[f64, 1] | None = None,
     ty: Array[f64, 1] | None = None,
+    *,
     nxest: int | None = None,
     nyest: int | None = None,
 ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int]:
     """`bisplrep` for points held as matrices, such as those `meshgrid` makes, taken row by row."""
     return bisplrep(
         _in_a_row(x), _in_a_row(y), _in_a_row(z), w, xb, xe, yb, ye, kx, ky, task, s, eps, tx, ty,
-        nxest, nyest,
+        nxest=nxest, nyest=nyest,
     )
 
 

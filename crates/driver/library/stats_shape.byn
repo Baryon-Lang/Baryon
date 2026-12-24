@@ -57,7 +57,7 @@ def _constant(second: f64, mean: f64) -> bool:
     return second <= limit * limit
 
 
-def skew(a: Array[f64, 1], bias: bool = True) -> f64:
+def skew(a: Array[f64, 1], *, bias: bool = True) -> f64:
     """The skewness of `a`, as `scipy.stats.skew`: its third moment over the 1.5th power of its
     second. `bias=False` corrects it for a small sample. NaN where all values are equal."""
     n = f64(len(a))
@@ -71,7 +71,7 @@ def skew(a: Array[f64, 1], bias: bool = True) -> f64:
     return sqrt((n - 1.0) * n) / (n - 2.0) * plain
 
 
-def kurtosis(a: Array[f64, 1], fisher: bool = True, bias: bool = True) -> f64:
+def kurtosis(a: Array[f64, 1], *, fisher: bool = True, bias: bool = True) -> f64:
     """The kurtosis of `a`, as `scipy.stats.kurtosis`: its fourth moment over the square of its
     second, less 3 unless `fisher` is `False`, so a normal distribution has 0. `bias=False`
     corrects it for a small sample. NaN where all values are equal."""
@@ -87,16 +87,18 @@ def kurtosis(a: Array[f64, 1], fisher: bool = True, bias: bool = True) -> f64:
     return ratio - 3.0 if fisher else ratio
 
 
-def describe(a: Array[f64, 1], ddof: int = 1, bias: bool = True) -> DescribeResult:
+def describe(a: Array[f64, 1], *, ddof: int = 1, bias: bool = True) -> DescribeResult:
     """How many values `a` has, its ends, mean, variance, skewness and kurtosis, as
     `scipy.stats.describe`. Panics for an empty array. About ten passes over `a`."""
     assert len(a) > 0, "The input must not be empty."
     ends = (a.min(), a.max())
     variance = a.var(ddof=ddof)
-    return DescribeResult(len(a), ends, a.mean(), variance, skew(a, bias), kurtosis(a, True, bias))
+    return DescribeResult(len(a), ends, a.mean(), variance, skew(a, bias=bias), kurtosis(
+        a, fisher=True, bias=bias,
+    ))
 
 
-def sem(a: Array[f64, 1], ddof: int = 1) -> f64:
+def sem(a: Array[f64, 1], *, ddof: int = 1) -> f64:
     """The standard error of the mean of `a`, as `scipy.stats.sem`: `a.std(ddof)` over the square
     root of its length. NaN for fewer than two values."""
     if len(a) < 2:
@@ -104,7 +106,7 @@ def sem(a: Array[f64, 1], ddof: int = 1) -> f64:
     return a.std(ddof=ddof) / sqrt(f64(len(a)))
 
 
-def zscore(a: Array[f64, 1], ddof: int = 0) -> Array[f64, 1]:
+def zscore(a: Array[f64, 1], *, ddof: int = 0) -> Array[f64, 1]:
     """Each value of `a` less the mean, in standard deviations, as `scipy.stats.zscore`. NaN
     throughout where all values are equal."""
     center = a.mean()
@@ -114,7 +116,7 @@ def zscore(a: Array[f64, 1], ddof: int = 0) -> Array[f64, 1]:
     return (a - center) / spread
 
 
-def iqr(x: Array[f64, 1], rng: tuple[f64, f64] = (25.0, 75.0), scale: f64 = 1.0) -> f64:
+def iqr(x: Array[f64, 1], *, rng: tuple[f64, f64] = (25.0, 75.0), scale: f64 = 1.0) -> f64:
     """The distance between two percentiles of `x`, the 25th and the 75th by default, over `scale`,
     as `scipy.stats.iqr`. NaN for an empty array or where any value is NaN. Panics for a
     percentile outside 0 to 100."""

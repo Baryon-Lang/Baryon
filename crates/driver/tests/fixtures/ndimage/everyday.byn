@@ -103,16 +103,22 @@ def ranked(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
     if case.header[1] == "1":
         line = case.data[0, :].copy()
         if case.kind == "median_filter":
-            return one_row(median_filter(line, size, mode, cval, origin))
+            return one_row(median_filter(line, size, mode=mode, cval=cval, origin=origin))
         if case.kind == "rank_filter":
-            return one_row(rank_filter(line, case.whole("rank"), size, mode, cval, origin))
+            return one_row(rank_filter(
+                line, case.whole("rank"), size, mode=mode, cval=cval, origin=origin,
+            ))
         percentile = case.number("percentile")
-        return one_row(percentile_filter(line, percentile, size, mode, cval, origin))
+        return one_row(percentile_filter(
+            line, percentile, size, mode=mode, cval=cval, origin=origin,
+        ))
     if case.kind == "median_filter":
-        return median_filter(case.data, size, mode, cval, origin)
+        return median_filter(case.data, size, mode=mode, cval=cval, origin=origin)
     if case.kind == "rank_filter":
-        return rank_filter(case.data, case.whole("rank"), size, mode, cval, origin)
-    return percentile_filter(case.data, case.number("percentile"), size, mode, cval, origin)
+        return rank_filter(case.data, case.whole("rank"), size, mode=mode, cval=cval, origin=origin)
+    return percentile_filter(
+        case.data, case.number("percentile"), size, mode=mode, cval=cval, origin=origin,
+    )
 
 
 def edges(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
@@ -120,18 +126,20 @@ def edges(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
     mode = case.key("mode")
     cval = case.number("cval")
     if case.kind == "laplace":
-        return laplace(case.data, mode, cval)
+        return laplace(case.data, mode=mode, cval=cval)
     if case.kind == "sobel":
-        return sobel(case.data, case.whole("axis"), mode, cval)
+        return sobel(case.data, case.whole("axis"), mode=mode, cval=cval)
     if case.kind == "prewitt":
-        return prewitt(case.data, case.whole("axis"), mode, cval)
+        return prewitt(case.data, case.whole("axis"), mode=mode, cval=cval)
     truncate = case.number("truncate")
     if case.kind == "gaussian_laplace":
-        return gaussian_laplace(case.data, case.pair(), mode, cval, truncate)
+        return gaussian_laplace(case.data, case.pair(), mode=mode, cval=cval, truncate=truncate)
     if case.kind == "gaussian_gradient_magnitude":
-        return gaussian_gradient_magnitude(case.data, case.pair(), mode, cval, truncate)
+        return gaussian_gradient_magnitude(
+            case.data, case.pair(), mode=mode, cval=cval, truncate=truncate,
+        )
     order = (int(case.second[0]), int(case.second[1]))
-    return gaussian_filter(case.data, case.pair(), order, mode, cval, truncate)
+    return gaussian_filter(case.data, case.pair(), order, mode=mode, cval=cval, truncate=truncate)
 
 
 def binary(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError | IndexError]:
@@ -140,17 +148,23 @@ def binary(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError | Inde
     structure = case.element("structure") != 0.0
     origin = case.whole("origin")
     if case.kind == "binary_fill_holes":
-        return numbers(binary_fill_holes(data, structure, origin))
+        return numbers(binary_fill_holes(data, structure, origin=origin))
     iterations = case.whole("iterations")
     border = case.whole("border_value")
     mask: Array[bool, 2] | None = None
     if len(case.second) > 0:
         mask = grid(case.second, data.shape[0], data.shape[1]) != 0.0
     if case.kind == "binary_erosion":
-        return numbers(binary_erosion(data, structure, iterations, mask, border, origin))
+        return numbers(binary_erosion(
+            data, structure, iterations, mask, border_value=border, origin=origin,
+        ))
     if case.kind == "binary_opening":
-        return numbers(binary_opening(data, structure, iterations, origin, mask, border))
-    return numbers(binary_closing(data, structure, iterations, origin, mask, border))
+        return numbers(binary_opening(
+            data, structure, iterations, origin=origin, mask=mask, border_value=border,
+        ))
+    return numbers(binary_closing(
+        data, structure, iterations, origin=origin, mask=mask, border_value=border,
+    ))
 
 
 def grey(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
@@ -161,10 +175,10 @@ def grey(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
     if case.key("size") != "":
         size = case.whole("size")
         if case.kind == "grey_erosion":
-            return grey_erosion(case.data, size, mode, cval, origin)
+            return grey_erosion(case.data, size, mode=mode, cval=cval, origin=origin)
         if case.kind == "grey_opening":
-            return grey_opening(case.data, size, mode, cval, origin)
-        return grey_closing(case.data, size, mode, cval, origin)
+            return grey_opening(case.data, size, mode=mode, cval=cval, origin=origin)
+        return grey_closing(case.data, size, mode=mode, cval=cval, origin=origin)
     if case.key("footprint") != "":
         points = case.element("footprint") != 0.0
         if case.kind == "grey_erosion":
@@ -222,10 +236,13 @@ def answer(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError | Inde
         order = case.whole("order")
         prefilter = case.key("prefilter") == "True"
         if case.kind == "shift":
-            return shift(case.data, case.pair(), order, mode, cval, prefilter)
+            return shift(
+                case.data, case.pair(), order=order, mode=mode, cval=cval, prefilter=prefilter,
+            )
         reshape = case.key("reshape") == "True"
         return rotate(
-            case.data, case.first[0], (1, 0), reshape, order, mode, cval, prefilter,
+            case.data, case.first[0], (1, 0), reshape, order=order, mode=mode, cval=cval,
+            prefilter=prefilter,
         )
     if case.key("percentile") != "" or case.key("origin") != "":
         return ranked(case)

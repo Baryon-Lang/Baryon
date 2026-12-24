@@ -321,7 +321,7 @@ class SourceCatalog(Struct):
         return circular_apertures(shapes, radius)
 
     def plot_kron_apertures(
-        self, ax: InOut[Axes], kron_params: Array[f64, 1] | None = None,
+        self, *, ax: InOut[Axes], kron_params: Array[f64, 1] | None = None,
         origin: tuple[f64, f64] = (0.0, 0.0), color: str = "", lw: f64 = 1.0,
         fill: bool = False,
     ) -> Raises[None, ValueError]:

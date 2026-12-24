@@ -205,9 +205,9 @@ def _filtered(
     points = _points(footprint)
     at = _rank_inside(rank, points)
     if at == 0:
-        return minimum_filter(input, footprint, mode, cval, origin)
+        return minimum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
     if at == points - 1:
-        return maximum_filter(input, footprint, mode, cval, origin)
+        return maximum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
     return _ranked_image(input, footprint, points, at, mode_code(mode), cval, origin)
 
 
@@ -240,7 +240,7 @@ def _box(size: int, origin: int) -> Raises[Array[bool, 2], RuntimeError | ValueE
 
 
 def rank_filter(
-    input: Array[f64, 1], rank: int, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 1], rank: int, size: int, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """The value of `rank` in each window of `size` values along `input`, 0 the lowest and -1 the
@@ -251,14 +251,14 @@ def rank_filter(
     _checked_window(size, origin, 1)
     at = _rank_inside(rank, size)
     if at == 0:
-        return minimum_filter1d(input, size, -1, mode, cval, origin)
+        return minimum_filter1d(input, size, -1, mode=mode, cval=cval, origin=origin)
     if at == size - 1:
-        return maximum_filter1d(input, size, -1, mode, cval, origin)
+        return maximum_filter1d(input, size, -1, mode=mode, cval=cval, origin=origin)
     return _ranked_line(input, size, origin, at, mode_code(mode), cval)
 
 
 def rank_filter(
-    input: Array[f64, 2], rank: int, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], rank: int, size: int, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The value of `rank` in the `size` by `size` box around each pixel, as for a line. Cost:
@@ -267,7 +267,7 @@ def rank_filter(
 
 
 def rank_filter(
-    input: Array[f64, 2], rank: int, footprint: Array[bool, 2], mode: str = "reflect",
+    input: Array[f64, 2], rank: int, *, footprint: Array[bool, 2], mode: str = "reflect",
     cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The value of `rank` among the True points of `footprint` around each pixel."""
@@ -276,15 +276,15 @@ def rank_filter(
 
 
 def median_filter(
-    input: Array[f64, 1], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+    input: Array[f64, 1], size: int, *, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """The median of each window of `size` values along `input`: the value of rank `size // 2`,
     so an even window takes the higher of its two middle values, as SciPy does."""
-    return rank_filter(input, size // 2, size, mode, cval, origin)
+    return rank_filter(input, size // 2, size, mode=mode, cval=cval, origin=origin)
 
 
 def median_filter(
-    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+    input: Array[f64, 2], size: int, *, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The median of the `size` by `size` box around each pixel, which removes single bad pixels
     and keeps edges sharp."""
@@ -293,7 +293,7 @@ def median_filter(
 
 
 def median_filter(
-    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], *, footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The median of the True points of `footprint` around each pixel."""
@@ -302,18 +302,20 @@ def median_filter(
 
 
 def percentile_filter(
-    input: Array[f64, 1], percentile: f64, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 1], percentile: f64, size: int, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """The value below which `percentile` hundredths of each window of `size` values along
     `input` lie, one of the window's own values: that of rank `size * percentile / 100` rounded
     down. A negative percentile counts back from 100."""
     _checked_window(size, origin, 1)
-    return rank_filter(input, _percentile_rank(percentile, size), size, mode, cval, origin)
+    return rank_filter(
+        input, _percentile_rank(percentile, size), size, mode=mode, cval=cval, origin=origin,
+    )
 
 
 def percentile_filter(
-    input: Array[f64, 2], percentile: f64, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], percentile: f64, size: int, *, mode: str = "reflect", cval: f64 = 0.0,
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The percentile of the `size` by `size` box around each pixel."""
@@ -323,7 +325,7 @@ def percentile_filter(
 
 
 def percentile_filter(
-    input: Array[f64, 2], percentile: f64, footprint: Array[bool, 2], mode: str = "reflect",
+    input: Array[f64, 2], percentile: f64, *, footprint: Array[bool, 2], mode: str = "reflect",
     cval: f64 = 0.0, origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The percentile of the True points of `footprint` around each pixel."""

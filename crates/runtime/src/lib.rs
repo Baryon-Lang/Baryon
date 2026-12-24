@@ -25,6 +25,7 @@
 //! | [`baryon_rt_panic_reshape`] | End the program for `a.reshape(shape)` with a shape of a different size |
 //! | [`baryon_rt_panic_stepped_slice`] | End the program for `xs[::2] = ys` with a `list` of another length than the slice |
 //! | [`baryon_rt_panic_unpack`] | End the program for `a, b = xs` with a `list` of another length |
+//! | [`baryon_rt_error_raised`], [`baryon_rt_error_started`], [`baryon_rt_error_passed`], [`baryon_rt_error_trail`] | Note where an error was raised and each call it left, and print them when it ends the program, in a debug build |
 //! | [`baryon_rt_chunk_count`], [`baryon_rt_parallel_for`] | Run a `prange` loop on the thread pool, in fixed chunks |
 //! | [`baryon_rt_accumulator_new`], [`baryon_rt_accumulator_slot`], [`baryon_rt_accumulator_table`], [`baryon_rt_accumulator_chunk_done`], [`baryon_rt_accumulator_finish`] | Give each chunk of a `prange` loop private blocks of an array listed in `accumulate=`, and combine them into it in the fixed tree |
 //! | [`baryon_rt_print_i64`], [`baryon_rt_print_u64`], [`baryon_rt_print_f64`], [`baryon_rt_print_f32`], [`baryon_rt_print_bool`], [`baryon_rt_print_str`] | Print one argument of `print` to standard output, or a field of an error that ends `main` to standard error, as Python writes it |
@@ -143,6 +144,7 @@ mod strings;
 mod subprocess;
 mod sum;
 mod system_library;
+mod trail;
 mod warnings;
 mod window;
 
@@ -167,10 +169,11 @@ pub use abi::{
     baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
     baryon_rt_dict_last, baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove,
     baryon_rt_dot_f32, baryon_rt_dot_f64, baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64,
-    baryon_rt_environment_entries, baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32,
-    baryon_rt_exp_f64, baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop,
-    baryon_rt_file_flush, baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read,
-    baryon_rt_file_read_line, baryon_rt_file_read_lines, baryon_rt_file_share,
+    baryon_rt_environment_entries, baryon_rt_environment_get, baryon_rt_error_passed,
+    baryon_rt_error_raised, baryon_rt_error_started, baryon_rt_error_trail, baryon_rt_exit,
+    baryon_rt_exp_f32, baryon_rt_exp_f64, baryon_rt_exp_f64x8, baryon_rt_file_close,
+    baryon_rt_file_drop, baryon_rt_file_flush, baryon_rt_file_open, baryon_rt_file_print,
+    baryon_rt_file_read, baryon_rt_file_read_line, baryon_rt_file_read_lines, baryon_rt_file_share,
     baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards, baryon_rt_fits_read,
     baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush, baryon_rt_format_filled,
     baryon_rt_format_spec, baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy,

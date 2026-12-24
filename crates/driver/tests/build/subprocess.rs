@@ -5,7 +5,7 @@
 //! the two differences the reference lists: `""` where Python gives `None`, and `OSError` with
 //! the kind `TIMEOUT` where Python raises `TimeoutExpired`.
 
-use super::{baryon_build, package};
+use super::{baryon_build, error_report, package};
 use std::process::Command;
 
 /// A program runs other programs every way `subprocess.run` allows, and its own output stays in
@@ -86,7 +86,7 @@ def main() -> Raises[None, OSError]:
          CompletedProcess(args=['sh', '-c', 'kill -9 $$'], returncode=-9, stdout='', stderr='')\n"
     );
     assert_eq!(
-        String::from_utf8_lossy(&run.stderr),
+        error_report(&run),
         "error: OSError: [Errno 2] No such file or directory: 'baryon-no-such-program'\n"
     );
 }
