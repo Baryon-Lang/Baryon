@@ -233,10 +233,49 @@ $ baryon run drawn
 (90, 60) RGB [255, 255, 0]
 ```
 
+## Turn, clean and compare
+
+`transform`, `restoration`, `metrics` and `feature` are in the same module. `rotate` and `resize` give
+floats from 0 to 1, whatever they were given. `random_noise` takes the seed as `rng`, and the same seed
+always gives the same noise.
+
+File `cleaned/main.byn`:
+
+```python
+from images import Image
+from images.analysis import (
+    denoise_tv_chambolle, img_as_float, img_as_ubyte, peak_signal_noise_ratio, random_noise,
+    resize, rotate, skeletonize,
+)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    drawing = Image.new("L", (90, 60), 30)
+    drawing.rectangle((20, 10, 34, 50), fill="#c8c8c8")
+    drawing.rectangle((20, 36, 70, 50), fill="#c8c8c8")
+    image = img_as_float(drawing.to_array(u8)[:, :, 0].copy())
+
+    noisy = random_noise(image, var=0.01, rng=1)
+    clean = denoise_tv_chambolle(noisy, weight=0.15)
+    print(f"noisy {peak_signal_noise_ratio(image, noisy):.1f} dB, "
+          f"cleaned {peak_signal_noise_ratio(image, clean):.1f} dB")
+
+    turned = rotate(clean, 30.0, resize=True)
+    print("turned", turned.shape, "small", resize(turned, (40, 45)).shape)
+    print("skeleton of", skeletonize(clean > 0.45).sum(), "pixels")
+    Image.fromarray(img_as_ubyte(turned)).save("turned.png")
+```
+
+```text
+$ baryon run cleaned
+noisy 20.8 dB, cleaned 31.9 dB
+turned (97, 108) small (40, 45)
+skeleton of 64 pixels
+```
+
 ## What is not here yet
 
-Colour spaces beyond grey, `transform` (resizing and turning are methods of
-[`Image`](../reference/images.md)), corners and blobs, the Hough transforms, skeletons, denoising,
-registration and pictures of more than two axes. `from skimage import ...` says where to look.
+Colour spaces beyond grey and `rgb2hsv`, matching features between pictures, blobs, the Hough
+transforms, superpixels, wavelets, registration and stacks of pictures. `from skimage import ...` says where to look.
 [The reference](../reference/image-analysis.md) lists every function, and where a result can differ
 from scikit-image's.

@@ -1,6 +1,6 @@
 # 0109. scikit-image's functions are in one module, `images.analysis`
 
-Status: Accepted while the image library is a preview
+Status: Accepted by the chief designer on 2026-12-24, while the image library is a preview
 Date: 2026-12-24
 Roadmap: 4.8.42, 4.8.43, 4.8.44
 

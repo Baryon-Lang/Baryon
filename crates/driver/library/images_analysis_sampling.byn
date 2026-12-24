@@ -1,0 +1,130 @@
+"""Pictures read between their pixels for the `images.analysis` module (roadmap 4.8.47): the loop of
+scikit-image 0.26.0's `warp`, whose cubic is that of Keys ("Cubic convolution interpolation for
+digital image processing", 1981), not the spline of `ndimage`.
+
+Internal to the standard library: `images_analysis_warps` uses it. scikit-image is copyright (c)
+2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor
+
+# A place further out than this, or NaN, is read as this far out: no picture is as large, and every
+# float up to it has its whole part in an `int`.
+_FAR: Final = 1.0e15
+
+
+def checked_edges(order: int, mode: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` for an `order` other than 0, 1 and 3 and for a `mode` that is not one of
+    `numpy.pad`'s five."""
+    if order != 0 and order != 1 and order != 3:
+        raise ValueError(f"order must be 0, 1 or 3, not {order}")
+    if mode not in ["constant", "edge", "symmetric", "reflect", "wrap"]:
+        raise ValueError(
+            f"Unknown mode: '{mode}', or cannot translate mode. The mode should be one of "
+            "'constant', 'edge', 'symmetric', 'reflect', or 'wrap'. See the documentation of "
+            "numpy.pad for more info."
+        )
+
+
+def _inside(place: int, size: int, mode: str) -> int:
+    """The pixel that stands for `place` on an axis of `size` pixels, or -1 for one outside a
+    picture whose `mode` is `"constant"`."""
+    if place >= 0 and place < size:
+        return place
+    if mode == "constant":
+        return -1
+    if mode == "edge":
+        return 0 if place < 0 else size - 1
+    if mode == "wrap":
+        return place % size
+    if mode == "symmetric":
+        around = place % (2 * size)
+        return around if around < size else 2 * size - 1 - around
+    if size == 1:
+        return 0
+    around = place % (2 * size - 2)
+    return around if around < size else 2 * size - 2 - around
+
+
+def _pixel(image: Array[f64, 2], row: int, column: int, mode: str, cval: f64) -> f64:
+    """The pixel of the picture continued past its edges."""
+    i = _inside(row, image.shape[0], mode)
+    j = _inside(column, image.shape[1], mode)
+    return cval if i < 0 or j < 0 else image[i, j]
+
+
+def _cubic(x: f64, a: f64, b: f64, c: f64, d: f64) -> f64:
+    """The value `x` of the way from `b` to `c`, on the cubic through them that follows `a` before
+    and `d` after."""
+    third = x * (3.0 * (b - c) + d - a)
+    return b + 0.5 * x * (c - a + x * (2.0 * a - 5.0 * b + 4.0 * c - d + third))
+
+
+def _limited(place: f64) -> f64:
+    """`place` within what a whole number can hold; NaN goes far out too."""
+    if place >= -_FAR and place <= _FAR:
+        return place
+    return _FAR if place > 0.0 else -_FAR
+
+
+def _value(image: Array[f64, 2], y: f64, x: f64, order: int, mode: str, cval: f64) -> f64:
+    """The picture at row `y` and column `x`."""
+    if order == 0:
+        return _pixel(image, int(floor(y + 0.5)), int(floor(x + 0.5)), mode, cval)
+    top, left = floor(y), floor(x)
+    down, along = y - top, x - left
+    i, j = int(top), int(left)
+    if order == 1:
+        below = i if down == 0.0 else i + 1
+        beside = j if along == 0.0 else j + 1
+        if i >= 0 and j >= 0 and below < image.shape[0] and beside < image.shape[1]:
+            above = (1.0 - along) * image[i, j] + along * image[i, beside]
+            under = (1.0 - along) * image[below, j] + along * image[below, beside]
+            return (1.0 - down) * above + down * under
+        above = (1.0 - along) * _pixel(image, i, j, mode, cval)
+        above += along * _pixel(image, i, beside, mode, cval)
+        under = (1.0 - along) * _pixel(image, below, j, mode, cval)
+        under += along * _pixel(image, below, beside, mode, cval)
+        return (1.0 - down) * above + down * under
+    a = _across(image, i - 1, j, along, mode, cval)
+    b = _across(image, i, j, along, mode, cval)
+    c = _across(image, i + 1, j, along, mode, cval)
+    return _cubic(down, a, b, c, _across(image, i + 2, j, along, mode, cval))
+
+
+def _across(image: Array[f64, 2], i: int, j: int, along: f64, mode: str, cval: f64) -> f64:
+    """The cubic along row `i`, `along` of the way from column `j` to the next."""
+    if i >= 0 and i < image.shape[0] and j >= 1 and j + 2 < image.shape[1]:
+        return _cubic(along, image[i, j - 1], image[i, j], image[i, j + 1], image[i, j + 2])
+    a = _pixel(image, i, j - 1, mode, cval)
+    b = _pixel(image, i, j, mode, cval)
+    c = _pixel(image, i, j + 1, mode, cval)
+    return _cubic(along, a, b, c, _pixel(image, i, j + 2, mode, cval))
+
+
+def sampled(
+    image: Array[f64, 2], params: Array[f64, 2], shape: tuple[int, int], order: int, mode: str,
+    cval: f64,
+) -> Array[f64, 2]:
+    """A picture of `shape` whose pixel at each column and row is `image` where the 3 by 3 numbers
+    `params` send them. Cost: 1, 4 or 16 pixels read for each made, for an `order` of 0, 1 or 3."""
+    result: Array[f64, 2] = Array.zeros(shape)
+    a, b, c = params[0, 0], params[0, 1], params[0, 2]
+    d, e, f = params[1, 0], params[1, 1], params[1, 2]
+    p, q, r = params[2, 0], params[2, 1], params[2, 2]
+    flat = p == 0.0 and q == 0.0 and r == 1.0
+    for row in prange(shape[0]):
+        y = f64(row)
+        for column in range(shape[1]):
+            x = f64(column)
+            across = a * x + b * y + c
+            down = d * x + e * y + f
+            if not flat:
+                below = p * x + q * y + r
+                across = across / below
+                down = down / below
+            result[row, column] = _value(
+                image, _limited(down), _limited(across), order, mode, cval,
+            )
+    return result

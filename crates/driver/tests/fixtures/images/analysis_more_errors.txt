@@ -1,0 +1,48 @@
+0 Input images must have the same dimensions.
+1 the image has no pixels
+2 Unsupported norm_type
+3 image_true has intensity values outside the range expected for its data type. Please manually specify the data_range.
+4 win_size exceeds image extent: it is 7, and must be odd, at least 3 and no more than the smaller side of the images
+5 win_size exceeds image extent: it is 9, and must be odd, at least 3 and no more than the smaller side of the images
+6 Window size must be odd.
+7 classes must be 2 or more, not 1
+8 After discretization into bins, the input image has only 5 different values. It cannot be thresholded in 6 classes. If there are more unique values before discretization, try increasing the number of bins (`nbins`).
+9 the image has no pixels
+10 Unable to find two maxima in histogram
+11 max_num_iter must be 1 or more, not 0
+12 Sigma values less than zero are not valid
+13 the image has no pixels
+14 the image must have 3 channels, not 2
+15 the image must have 3 channels, not 2
+16 high_sigma must be equal to or larger than low_sigma for all axes
+17 mode must be 'gaussian', 'speckle', 's&p', 'salt' or 'pepper', not 'snow'
+18 var must be 0 or more, not nan
+19 amount and salt_vs_pepper must be from 0 to 1
+20 weight must be above 0, not 0.0
+21 max_num_iter must be 1 or more, not 0
+22 the angle must be finite and the center below 1e9
+23 the angle must be finite and the center below 1e9
+24 order must be 0, 1 or 3, not 2
+25 the image has no pixels
+26 Invalid shape of transformation matrix
+27 the output shape must be 1 or more on both axes
+28 Unknown mode: 'nearest', or cannot translate mode. The mode should be one of 'constant', 'edge', 'symmetric', 'reflect', or 'wrap'. See the documentation of numpy.pad for more info.
+29 Singular matrix
+30 a point must have 2 numbers, not 7
+31 the output shape must be 1 or more on both axes
+32 spline order not supported
+33 the scale must be a number below 1e9
+34 the scale must be a number below 1e9
+35 rng must be 0 or more, not -1
+(0, 5) (0, 5)
+0
+1 1
+inf 1.0
+(6, 7) (3, 3)
+(6, 7) 0.0
+0.50 0.0025
+200000
+0.03 0.08
+0 0
+0.0025
+0.500000 (3.0, 4.0)
