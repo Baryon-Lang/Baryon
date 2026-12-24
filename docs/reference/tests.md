@@ -77,9 +77,10 @@ def test_far_future():
 ```
 
 The block shows every warning to itself and keeps them, as `catch_warnings(record=True)` does,
-so they do not print; `as record` names the block's value, whose `records()` gives them. A block
-that sees no matching warning fails its test with pytest's text: `DID NOT WARN. No warnings of
-type ErfaWarning matching 'dubious' were emitted.`
+so they do not print. `as record` names the block's value, a `WarningsChecker`, whose `records()`
+gives them oldest first, each a `warnings.WarningMessage`. A block that sees no matching warning
+fails its test with pytest's text: `DID NOT WARN. No warnings of type ErfaWarning matching
+'dubious' were emitted.`
 
 - **The category is checked when compiling.** It is one class with the base `Warning`, and a
   misspelt name is an error rather than a test that never passes. `bytest.warns(Warning)` passes
