@@ -321,7 +321,8 @@ class AxesBase(Struct):
     def set_xscale(self: InOut[Self], value: str) -> None:
         """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
-        minor ticks between, and leaves out points at or below 0. Panics on any other scale,
+        minor ticks between, and has no place for a value at or below 0: a marker there is left
+        out, a line or a bar leaves the axes, a limit there is ignored. Panics on any other scale,
         where matplotlib raises `ValueError`."""
         self.xlog = is_log(value)
 
