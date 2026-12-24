@@ -57,6 +57,18 @@ fn superpixels_give_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that find spots, lines and circles, as `record_analysis_spots.py` recorded.
+#[test]
+fn finding_spots_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-spots",
+        include_str!("../fixtures/images/analysis_spots.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_spots.txt"));
+    Ok(())
+}
+
 /// So do the functions that measure noise and take it out, as `record_analysis_denoise.py` recorded.
 #[test]
 fn taking_noise_out_gives_scikit_images_results() -> io::Result<()> {
@@ -148,12 +160,27 @@ fn mistakes_in_taking_noise_out_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the functions that find spots, lines and circles, and tables too large to hold.
+#[test]
+fn mistakes_in_finding_spots_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-spots-errors",
+        include_str!("../fixtures/images/analysis_spots_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_spots_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        4,
+        5,
     )
 }

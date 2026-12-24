@@ -24,6 +24,9 @@ module is a preview: names and results may still change.
 This file only names them. The files `images_analysis_...` hold them, with their documentation.
 """
 
+from images_analysis_blobs import blob_dog as blob_dog
+from images_analysis_blobs import blob_doh as blob_doh
+from images_analysis_blobs import blob_log as blob_log
 from images_analysis_colors import label2rgb as label2rgb
 from images_analysis_colors import mark_boundaries as mark_boundaries
 from images_analysis_contours import find_contours as find_contours
@@ -39,6 +42,11 @@ from images_analysis_edges import prewitt as prewitt
 from images_analysis_edges import roberts as roberts
 from images_analysis_edges import scharr as scharr
 from images_analysis_edges import sobel as sobel
+from images_analysis_hough import circle_perimeter as circle_perimeter
+from images_analysis_hough import hough_circle as hough_circle
+from images_analysis_hough import hough_circle_peaks as hough_circle_peaks
+from images_analysis_hough import hough_line as hough_line
+from images_analysis_hough import hough_line_peaks as hough_line_peaks
 from images_analysis_hull import convex_hull_image as convex_hull_image
 from images_analysis_lab import lab2rgb as lab2rgb
 from images_analysis_lab import rgb2lab as rgb2lab

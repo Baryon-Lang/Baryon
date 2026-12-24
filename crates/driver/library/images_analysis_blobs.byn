@@ -1,0 +1,325 @@
+"""Bright spots for the `images.analysis` module (roadmap 4.8.53): scikit-image 0.26.0's
+`blob_log`, `blob_dog` and `blob_doh`.
+
+Each filters the picture once for every size of spot asked for, stacks the results and gives the
+places that stand out above their neighbours in the picture and in the sizes next to theirs. The
+stack holds a float for every pixel and size, so ten sizes of a picture of 4,000 by 3,000 pixels
+take about 1 GB.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import acos, log, log10, pi, sqrt
+
+from images_analysis_levels import check_room, img_as_float
+from ndimage_derivatives import gaussian_laplace
+from ndimage_gaussian import gaussian_filter
+
+
+def _sizes(
+    min_sigma: f64, max_sigma: f64, num_sigma: int, log_scale: bool, by_boxes: bool = False,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The `num_sigma` sizes from `min_sigma` to `max_sigma`, evenly apart, or with `log_scale` each
+    the same number of times the one before. `by_boxes` rounds those as scikit-image does for
+    `blob_doh`, whose boxes can be a pixel wider or narrower for a size that is off by 1e-15. Raises
+    `ValueError` for a size of 0 or less and for no size at all."""
+    _checked_sizes(min_sigma, max_sigma)
+    if num_sigma < 1:
+        raise ValueError(f"num_sigma must be 1 or more, not {num_sigma}")
+    if not log_scale:
+        return Array.linspace(min_sigma, max_sigma, num_sigma)
+    first, last = log10(min_sigma), log10(max_sigma)
+    if by_boxes:
+        first, last = log(min_sigma) / log(10.0), log(max_sigma) / log(10.0)
+    sizes = Array.linspace(first, last, num_sigma)
+    for k in range(num_sigma):
+        sizes[k] = 10.0 ** sizes[k]
+    return sizes
+
+
+def _checked_sizes(min_sigma: f64, max_sigma: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a size of a spot that is not a number above 0, or is over a million
+    pixels, larger than any picture."""
+    for sigma in [min_sigma, max_sigma]:
+        if not 0.0 < sigma <= 1.0e6:
+            raise ValueError(f"min_sigma and max_sigma must be above 0 and at most 1e6, not {sigma}")
+
+
+def _is_peak(stack: Array[f64, 3], layer: int, i: int, j: int) -> bool:
+    """Whether none of the 26 neighbours of a place in the stack, in its layer and the two beside
+    it, is brighter than it. Past an edge there is no neighbour."""
+    layers, rows, columns = stack.shape
+    value = stack[layer, i, j]
+    for near_layer in range(max(layer - 1, 0), min(layer + 2, layers)):
+        for row in range(max(i - 1, 0), min(i + 2, rows)):
+            for column in range(max(j - 1, 0), min(j + 2, columns)):
+                if stack[near_layer, row, column] > value:
+                    return False
+    return True
+
+
+def _spots(
+    stack: Array[f64, 3], sizes: Array[f64, 1], threshold: f64 | None, threshold_rel: f64 | None,
+    overlap: f64, exclude_border: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The row, column and size of each peak of `stack`, layer by row by column, the brightest
+    first, less those that share more than `overlap` of their area with a larger one. Raises
+    `ValueError` for an `overlap` outside 0 to 1 and an `exclude_border` below 0."""
+    if not 0.0 <= overlap <= 1.0:
+        raise ValueError(f"overlap must be from 0 to 1, not {overlap}")
+    if exclude_border < 0:
+        raise ValueError(f"exclude_border must be 0 or more, not {exclude_border}")
+    layers, rows, columns = stack.shape
+    lowest, highest = stack.min(), stack.max()
+    level = lowest if threshold is None else threshold
+    if threshold_rel is not None:
+        level = max(level, threshold_rel * highest)
+    if lowest == highest and stack.size > 1:
+        return Array.zeros((0, 3))
+    peaks: Array[u8, 2] = Array.zeros((rows, columns * layers), u8)
+    for i in prange(rows):
+        if min(i, rows - 1 - i) < exclude_border:
+            continue
+        for layer in range(layers):
+            for j in range(exclude_border, columns - exclude_border):
+                if stack[layer, i, j] > level and _is_peak(stack, layer, i, j):
+                    peaks[i, j * layers + layer] = u8(1)
+    places, across = peaks.nonzero()
+    dimness = Array.zeros(len(places))
+    for k in range(len(places)):
+        dimness[k] = -stack[across[k] % layers, places[k], across[k] // layers]
+    order = dimness.argsort()
+    found = Array.zeros((len(places), 3))
+    for k in range(len(places)):
+        found[k, 0] = f64(places[order[k]])
+        found[k, 1] = f64(across[order[k]] // layers)
+        found[k, 2] = sizes[across[order[k]] % layers]
+    return _apart(found, overlap)
+
+
+def _shared(spots: Array[f64, 2], a: int, b: int) -> f64:
+    """How much of the smaller of two spots the larger one covers, from 0 to 1. A spot is a disk
+    whose radius is its size times the square root of 2."""
+    larger = max(spots[a, 2], spots[b, 2])
+    first, second = spots[a, 2] / larger, spots[b, 2] / larger
+    scale = larger * sqrt(2.0)
+    down = spots[b, 0] / scale - spots[a, 0] / scale
+    along = spots[b, 1] / scale - spots[a, 1] / scale
+    apart = sqrt(down * down + along * along)
+    if apart > first + second:
+        return 0.0
+    if apart <= abs(first - second):
+        return 1.0
+    one = (apart * apart + first * first - second * second) / (2.0 * apart * first)
+    other = (apart * apart + second * second - first * first) / (2.0 * apart * second)
+    corners = (second + first - apart) * (apart - second + first)
+    corners = corners * (apart + second - first) * (apart + second + first)
+    area = first * first * acos(max(-1.0, min(1.0, one)))
+    area += second * second * acos(max(-1.0, min(1.0, other)))
+    area -= 0.5 * sqrt(abs(corners))
+    return area / (pi * min(first, second) ** 2)
+
+
+def _apart(spots: Array[f64, 2], overlap: f64) -> Array[f64, 2]:
+    """`spots` without those that share more than `overlap` with a larger one that stays; of two of
+    one size the dimmer stays, as in scikit-image. The largest is taken first, so that a spot is
+    left out only for one that is in the result, where scikit-image takes the pairs in no set
+    order. Cost: a comparison of every spot with each that stays."""
+    count = spots.shape[0]
+    order = spots[:, 2].copy().argsort()
+    stays: Array[bool, 1] = Array.zeros(count) != 0.0
+    kept: list[int] = []
+    for k in range(count):
+        spot = order[count - 1 - k]
+        free = True
+        for other in kept:
+            reach = (spots[spot, 2] + spots[other, 2]) * 1.4142135623730954
+            if abs(spots[spot, 0] - spots[other, 0]) > reach:
+                continue
+            if _shared(spots, min(spot, other), max(spot, other)) > overlap:
+                free = False
+                break
+        if free:
+            kept.append(spot)
+            stays[spot] = True
+    result = Array.zeros((len(kept), 3))
+    place = 0
+    for spot in range(count):
+        if stays[spot]:
+            for part in range(3):
+                result[place, part] = spots[spot, part]
+            place += 1
+    return result
+
+
+def _checked_stack(image: Array[f64, 2], count: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a picture without a pixel, and when `count` filtered copies of it
+    would take more than 8 GB."""
+    if image.size == 0:
+        raise ValueError("the image has no pixels")
+    check_room(count, image.size, f"this picture filtered for {count} sizes")
+
+
+def blob_log(
+    image: Array[f64, 2], min_sigma: f64 = 1.0, max_sigma: f64 = 50.0, num_sigma: int = 10,
+    threshold: f64 | None = 0.2, overlap: f64 = 0.5, log_scale: bool = False,
+    threshold_rel: f64 | None = None, exclude_border: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The bright spots of `image` on a darker ground, a row for each: its row, its column and its
+    size, the brightest first. The radius of a spot is about 1.4 times its size. This is the most
+    accurate of the three and the slowest: the Laplacian of a Gaussian (`ndimage.gaussian_laplace`)
+    for each of `num_sigma` sizes from `min_sigma` to `max_sigma`.
+
+    `threshold` is how much a spot must stand out, `None` for no limit; `threshold_rel` is the same
+    as a share of the strongest one, and the higher of the two counts. Of two spots that share more
+    than `overlap` of the smaller one's area only the larger is kept, the largest of all first.
+    Spots within `exclude_border` pixels of the edge are left out. With `log_scale` the sizes grow by the same factor each time.
+
+    Raises `ValueError` for a size outside 0 to a million, no size, an `overlap` outside 0 to 1, an
+    `exclude_border` below 0, a picture without a pixel, and a picture so large with so many sizes
+    that the stack would take more than 8 GB."""
+    _checked_stack(image, num_sigma)
+    sizes = _sizes(min_sigma, max_sigma, num_sigma, log_scale)
+    rows, columns = image.shape
+    stack = Array.zeros((num_sigma, rows, columns))
+    for k in range(num_sigma):
+        stack[k, :, :] = gaussian_laplace(image, sizes[k]) * (-(sizes[k] ** 2))
+    return _spots(stack, sizes, threshold, threshold_rel, overlap, exclude_border)
+
+
+def blob_log(
+    image: Array[u8, 2], min_sigma: f64 = 1.0, max_sigma: f64 = 50.0, num_sigma: int = 10,
+    threshold: f64 | None = 0.2, overlap: f64 = 0.5, log_scale: bool = False,
+    threshold_rel: f64 | None = None, exclude_border: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return blob_log(
+        img_as_float(image), min_sigma, max_sigma, num_sigma, threshold, overlap, log_scale,
+        threshold_rel, exclude_border,
+    )
+
+
+def blob_dog(
+    image: Array[f64, 2], min_sigma: f64 = 1.0, max_sigma: f64 = 50.0, sigma_ratio: f64 = 1.6,
+    threshold: f64 | None = 0.5, overlap: f64 = 0.5, threshold_rel: f64 | None = None,
+    exclude_border: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The bright spots of `image` as `blob_log` gives them, found faster and a little less exactly:
+    from what each blur keeps and one `sigma_ratio` times as wide does not. The sizes run from
+    `min_sigma` up to `max_sigma`, each `sigma_ratio` times the one before. The other arguments are
+    those of `blob_log`.
+
+    Raises `ValueError` as `blob_log` does, for a `sigma_ratio` of 1 or less, and for a `max_sigma`
+    so far below `min_sigma` that no size is left."""
+    _checked_sizes(min_sigma, max_sigma)
+    if not sigma_ratio > 1.0:
+        raise ValueError("sigma_ratio must be > 1.0")
+    count = int(log(max_sigma / min_sigma) / log(sigma_ratio) + 1.0)
+    if count < 1:
+        raise ValueError("max_sigma must not be below min_sigma")
+    _checked_stack(image, count)
+    rows, columns = image.shape
+    sizes = Array.zeros(count)
+    stack = Array.zeros((count, rows, columns))
+    before = gaussian_filter(image, min_sigma)
+    for k in range(count):
+        sizes[k] = min_sigma * sigma_ratio ** f64(k)
+        after = gaussian_filter(image, min_sigma * sigma_ratio ** f64(k + 1))
+        stack[k, :, :] = (before - after) * (1.0 / (sigma_ratio - 1.0))
+        before = after
+    return _spots(stack, sizes, threshold, threshold_rel, overlap, exclude_border)
+
+
+def blob_dog(
+    image: Array[u8, 2], min_sigma: f64 = 1.0, max_sigma: f64 = 50.0, sigma_ratio: f64 = 1.6,
+    threshold: f64 | None = 0.5, overlap: f64 = 0.5, threshold_rel: f64 | None = None,
+    exclude_border: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return blob_dog(
+        img_as_float(image), min_sigma, max_sigma, sigma_ratio, threshold, overlap, threshold_rel,
+        exclude_border,
+    )
+
+
+def blob_doh(
+    image: Array[f64, 2], min_sigma: f64 = 1.0, max_sigma: f64 = 30.0, num_sigma: int = 10,
+    threshold: f64 | None = 0.01, overlap: f64 = 0.5, log_scale: bool = False,
+    threshold_rel: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The spots of `image`, bright and dark ones alike, as `blob_log` gives them, but the size is
+    about the radius. The fastest way for large spots, since its cost does not grow with the size:
+    sums over boxes stand for the second slopes (the SURF paper of Bay, Ess, Tuytelaars and Van
+    Gool). Sizes below 3 are found badly. The arguments are those of `blob_log`.
+
+    Raises `ValueError` as `blob_log` does."""
+    _checked_stack(image, num_sigma)
+    sizes = _sizes(min_sigma, max_sigma, num_sigma, log_scale, True)
+    rows, columns = image.shape
+    total = image.copy()
+    for i in range(1, rows):
+        for j in range(columns):
+            total[i, j] += total[i - 1, j]
+    for i in range(rows):
+        row_total = 0.0
+        for j in range(columns):
+            row_total += total[i, j]
+            total[i, j] = row_total
+    stack = Array.zeros((num_sigma, rows, columns))
+    for k in range(num_sigma):
+        stack[k, :, :] = _curvature(total, sizes[k])
+    return _spots(stack, sizes, threshold, threshold_rel, overlap, 0)
+
+
+def blob_doh(
+    image: Array[u8, 2], min_sigma: f64 = 1.0, max_sigma: f64 = 30.0, num_sigma: int = 10,
+    threshold: f64 | None = 0.01, overlap: f64 = 0.5, log_scale: bool = False,
+    threshold_rel: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return blob_doh(
+        img_as_float(image), min_sigma, max_sigma, num_sigma, threshold, overlap, log_scale,
+        threshold_rel,
+    )
+
+
+def _within(place: int, size: int) -> int:
+    """`place`, or the first or last of `size` places when it lies past them."""
+    return max(0, min(place, size - 1))
+
+
+def _box(total: Array[f64, 2], i: int, j: int, height: int, width: int) -> f64:
+    """The sum of a box of the picture whose running sums `total` holds, from the place after row
+    `i` and column `j` on, cut at the last row and column; never below 0. A box that starts before
+    the picture is moved to its edge, not cut, as in scikit-image."""
+    rows, columns = total.shape
+    top, left = _within(i, rows), _within(j, columns)
+    bottom, right = _within(top + height, rows), _within(left + width, columns)
+    corners = total[top, left] + total[bottom, right] - total[top, right] - total[bottom, left]
+    return max(0.0, corners)
+
+
+def _curvature(total: Array[f64, 2], sigma: f64) -> Array[f64, 2]:
+    """The determinant of the second slopes at each pixel, about, for spots of size `sigma`, from
+    the running sums of the picture."""
+    rows, columns = total.shape
+    width = int(3.0 * sigma)
+    half, third = (width - 1) // 2, width // 3
+    share = 1.0 / f64(width) / f64(width)
+    result = Array.zeros((rows, columns))
+    for i in prange(rows):
+        for j in range(columns):
+            mixed = _box(total, i - third, j + 1, third, third)
+            mixed += _box(total, i + 1, j - third, third, third)
+            mixed -= _box(total, i - third, j - third, third, third)
+            mixed = (mixed - _box(total, i + 1, j + 1, third, third)) * share
+            middle = _box(total, i - third + 1, j - half, 2 * third - 1, width)
+            side = _box(total, i - third + 1, j - third // 2, 2 * third - 1, third)
+            across = (middle - 3.0 * side) * share
+            middle = _box(total, i - half, j - third + 1, width, 2 * third - 1)
+            side = _box(total, i - third // 2, j - third + 1, third, 2 * third - 1)
+            down = (middle - 3.0 * side) * share
+            result[i, j] = across * down - 0.81 * (mixed * mixed)
+    return result

@@ -1660,8 +1660,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.52): the steps
-of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.53): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -1677,7 +1676,9 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_patches.byn`](crates/driver/library/images_analysis_patches.byn) | `denoise_nl_means` |
 | [`crates/driver/library/images_analysis_peaks.byn`](crates/driver/library/images_analysis_peaks.byn) | `peak_local_max` |
 | [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
+| [`crates/driver/library/images_analysis_blobs.byn`](crates/driver/library/images_analysis_blobs.byn) | `blob_log`, `blob_dog` and `blob_doh` |
 | [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
+| [`crates/driver/library/images_analysis_hough.byn`](crates/driver/library/images_analysis_hough.byn) | The Hough transforms, their peaks and `circle_perimeter` |
 | [`crates/driver/library/images_analysis_corners.byn`](crates/driver/library/images_analysis_corners.byn) | `structure_tensor`, `corner_harris` and `corner_peaks` |
 | [`crates/driver/library/images_analysis_contrast.byn`](crates/driver/library/images_analysis_contrast.byn) | `equalize_adapthist` and `match_histograms` |
 | [`crates/driver/library/images_analysis_rebuild.byn`](crates/driver/library/images_analysis_rebuild.byn) | The settings and messages of `reconstruction`; its method is our own, after the paper it names |

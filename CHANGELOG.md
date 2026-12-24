@@ -435,14 +435,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Opening a file](docs/reference/images.md#opening-a-file), roadmap 4.8.57).
 - **scikit-image's tutorials in Baryon.** The new module
   [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
-  84 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
-  superpixels, peaks, corners, contours, skeletons and `regionprops`, and `resize`, `rotate`,
-  `warp`, `denoise_tv_chambolle`, `denoise_wavelet`, `denoise_nl_means`, `structural_similarity`,
-  `equalize_adapthist`, `match_histograms`, `reconstruction`, `phase_cross_correlation` and
-  `estimate_transform`. A guide, [Coming from scikit-image](docs/guide/coming-from-scikit-image.md),
-  does its tutorials' jobs (roadmap 4.8.42 to 4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.52). The
-  minimum, maximum and grey morphology of `ndimage` over a footprint that is not a square use every
-  core and take several pixels at a time, with the same results.
+  92 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
+  superpixels, spots, lines, circles, peaks, corners, contours, skeletons and `regionprops`, and
+  `resize`, `rotate`, `warp`, `denoise_tv_chambolle`, `denoise_wavelet`, `denoise_nl_means`,
+  `structural_similarity`, `equalize_adapthist`, `match_histograms`, `reconstruction`,
+  `phase_cross_correlation` and `estimate_transform`. A guide, [Coming from
+  scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
+  4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.53). The minimum, maximum and grey morphology of
+  `ndimage` over a footprint that is not a square use every core and take several pixels at a time,
+  with the same results.
 - The simple picture calls take a half to a fifth of the time, with the same pixels: `split`, `merge`,
   `convert`, `point`, `paste`, flips, and most of `ImageOps` and `ImageChops`. The watershed of
   `images.analysis` and `photutils.segmentation` takes two thirds (roadmap 4.8.45).
