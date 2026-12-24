@@ -54,6 +54,7 @@ def _weideman_coefficients() -> _Coefficients:
     )
 
 
+@elementwise
 def wofz(z: complex128) -> complex128:
     """The Faddeeva function w(z) = e^(−z²) erfc(−iz), as `scipy.special.wofz`: e^(−x²) on
     the real axis plus i times 2/√π Dawson's integral, and about i / (√π z) far out. Agrees

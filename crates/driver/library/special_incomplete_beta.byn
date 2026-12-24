@@ -305,6 +305,7 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     return (1.0 - upper, upper)
 
 
+@elementwise
 def betainc(a: f64, b: f64, x: f64) -> f64:
     """The regularized incomplete beta function Iₓ(a, b), as `scipy.special.betainc`: the
     probability that a beta variable with shapes `a` and `b` is below `x`.
@@ -333,6 +334,7 @@ def betainc(a: f64, b: f64, x: f64) -> f64:
     return lower
 
 
+@elementwise
 def betaincc(a: f64, b: f64, x: f64) -> f64:
     """The complement of `betainc`, 1 − Iₓ(a, b), as `scipy.special.betaincc`, with its own
     precision where Iₓ is near 1.
@@ -448,6 +450,7 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64, start: f64 = nan) -> f6
     return x
 
 
+@elementwise
 def betaincinv(a: f64, b: f64, y: f64) -> f64:
     """The inverse of `betainc` in `x`, as `scipy.special.betaincinv`: the `x` with
     Iₓ(a, b) = y, for `y` from 0 to 1.
@@ -465,6 +468,7 @@ def betaincinv(a: f64, b: f64, y: f64) -> f64:
     return beta_inverse(a, b, y, 1.0 - y)
 
 
+@elementwise
 def betainccinv(a: f64, b: f64, y: f64) -> f64:
     """The inverse of `betaincc` in `x`, as `scipy.special.betainccinv`: the `x` with
     1 − Iₓ(a, b) = y, for `y` from 0 to 1, with its own precision when `y` is tiny.
