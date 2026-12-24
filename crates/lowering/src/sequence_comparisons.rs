@@ -22,11 +22,11 @@ use syntax::{NodeId, Operator};
 use types::{Type, TypeKind};
 
 /// How two walked lists end: the block to go to with the answer, and the answer's place.
-struct Walk<'a> {
+pub(crate) struct Walk<'a> {
     /// Where the answer goes.
-    found: &'a Place,
+    pub(crate) found: &'a Place,
     /// The block that reads it.
-    done: BlockId,
+    pub(crate) done: BlockId,
 }
 
 impl<'db> Builder<'db> {
@@ -347,18 +347,30 @@ impl<'db> Builder<'db> {
 
     /// One pair of an ordering's walk: when `left` and `right` are not equal, their order is the
     /// answer and the walk is done; otherwise it goes on in a new block, started here.
-    fn first_unequal(
+    pub(crate) fn first_unequal(
         &mut self,
         walk: &Walk<'_>,
         operator: BinaryOperator,
         (left, right): (&Compared<'db>, &Compared<'db>),
         node: NodeId,
     ) {
-        self.items_equal(walk.found, left, right, node);
+        // Two texts are read once: what tells that they differ tells their order.
+        let is_text = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Str);
+        let order =
+            (is_text(left.ty) && is_text(right.ty)).then(|| self.text_order(left, right, node));
+        match &order {
+            Some(order) => {
+                self.order_is(walk.found, BinaryOperator::Equal, order.clone(), node);
+            }
+            None => self.items_equal(walk.found, left, right, node),
+        }
         let (next, unequal) = (self.new_block(), self.new_block());
         self.branch(Operand::Copy(walk.found.clone()), (next, unequal), node);
         self.start(unequal);
-        self.items_ordered(walk.found, operator, left, right, node);
+        match order {
+            Some(order) => self.order_is(walk.found, operator, order, node),
+            None => self.items_ordered(walk.found, operator, left, right, node),
+        }
         self.terminate(TerminatorKind::Goto(walk.done), node);
         self.start(next);
     }
