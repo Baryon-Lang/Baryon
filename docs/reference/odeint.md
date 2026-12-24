@@ -92,8 +92,10 @@ column `j`.
 | `tfirst=False` | Whether the functions take the time first |
 
 Everything after `args` is passed by keyword. A solver that stops early, as when `mxstep` is too
-small, warns with `ODEintWarning` in SciPy's words and leaves `nan` in the rows it did not reach.
-Times that turn round, and a negative `mxstep`, `mxordn` or `mxords`, raise `ValueError`.
+small, warns with `ODEintWarning` in SciPy's words. The row it stopped before holds the last state it
+reached, and the rows after that hold `nan`. Times that turn round, and a negative tolerance, `hmax`,
+`hmin`, `mxstep`, `mxordn` or `mxords`, raise `ValueError`. A `func` that does not give one rate for
+each value of the state stops the program.
 
 ## How it differs from SciPy
 

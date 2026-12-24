@@ -1,5 +1,6 @@
 //! Values `SciPy` refuses are refused here too, issue #2905: a NaN or an infinity in the numbers of
-//! `linprog`, `milp` and `nnls`, and negative counts given to `odeint`. A comparison with NaN is
+//! `linprog`, `milp` and `nnls`, and negative
+//! limits and rates of the wrong length given to `odeint`. A comparison with NaN is
 //! never true, so a program that took one passed over that limit and reported success.
 
 use super::{baryon_build, package, panic_report, stderr};
@@ -21,10 +22,7 @@ fn values_that_are_no_numbers_panic() {
     }
     let run = Command::new(&executable).arg("none").output().unwrap();
     assert_eq!(stderr(&run), "");
-    assert_eq!(
-        String::from_utf8_lossy(&run.stdout),
-        "[4.0]\n[4.0]\n[2.0]\n"
-    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "[4.]\n[4.]\n[2.]\n");
 }
 
 /// The value of [`PROGRAM`]'s argument that puts the NaN or the infinity in, and the message.
@@ -70,23 +68,26 @@ def main() -> Raises[None, RuntimeError]:
     print(x)
 "#;
 
-/// `odeint` raises `ValueError` for a negative count, which it took into its table of orders.
+/// `odeint` raises `ValueError` for a negative count, which it took into its table of orders, and
+/// for a negative tolerance or step, which it ignored.
 #[test]
-fn negative_counts_of_odeint_raise() {
-    let directory = package("odeint-refused-counts", &[("main.byn", COUNTS)]).unwrap();
+fn negative_limits_of_odeint_raise() {
+    let directory = package("odeint-refused-limits", &[("main.byn", LIMITS)]).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     let run = Command::new(&executable).output().unwrap();
     assert_eq!(stderr(&run), "");
-    let refused = "`mxstep`, `mxordn` and `mxords` must not be negative.\n";
+    let counts = "`mxstep`, `mxordn` and `mxords` must not be negative.\n".repeat(3);
+    let tolerances = "`rtol` and `atol` must not be negative.\n".repeat(2);
+    let steps = "`hmax` and `hmin` must not be negative.\n".repeat(2);
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
-        format!("{}0.3679\n", refused.repeat(3))
+        format!("{counts}{tolerances}{steps}0.3679\n")
     );
 }
 
-/// The program of [`negative_counts_of_odeint_raise`].
-const COUNTS: &str = r#"from integrate import odeint
+/// The program of [`negative_limits_of_odeint_raise`].
+const LIMITS: &str = r#"from integrate import odeint
 
 
 def decay(y: f64, t: f64) -> f64:
@@ -94,11 +95,14 @@ def decay(y: f64, t: f64) -> f64:
     return -y
 
 
-def show(mxstep: int, mxordn: int, mxords: int):
+def show(counts: tuple[int, int, int], sizes: tuple[f64, f64, f64, f64]):
     """Prints the solution at 1, or why there is none."""
+    mxstep, mxordn, mxords = counts
+    rtol, atol, hmax, hmin = sizes
     try:
         y = odeint(
-            decay, 1.0, Array([0.0, 1.0]), mxstep=mxstep, mxordn=mxordn, mxords=mxords
+            decay, 1.0, Array([0.0, 1.0]), mxstep=mxstep, mxordn=mxordn, mxords=mxords, rtol=rtol,
+            atol=atol, hmax=hmax, hmin=hmin,
         )
         print(f"{y[1, 0]:.4f}")
     except ValueError as error:
@@ -106,8 +110,49 @@ def show(mxstep: int, mxordn: int, mxords: int):
 
 
 def main():
-    show(-1, 0, 0)
-    show(0, -1, 0)
-    show(0, 0, -1)
-    show(0, 3, 2)
+    show((-1, 0, 0), (1e-8, 1e-8, 0.0, 0.0))
+    show((0, -1, 0), (1e-8, 1e-8, 0.0, 0.0))
+    show((0, 0, -1), (1e-8, 1e-8, 0.0, 0.0))
+    show((0, 0, 0), (-1e-8, 1e-8, 0.0, 0.0))
+    show((0, 0, 0), (1e-8, -1e-8, 0.0, 0.0))
+    show((0, 0, 0), (1e-8, 1e-8, -1.0, 0.0))
+    show((0, 0, 0), (1e-8, 1e-8, 0.0, -1.0))
+    show((0, 3, 2), (1e-8, 1e-8, 0.5, 1e-9))
+"#;
+
+/// A `func` that gives one rate too few or too many for `odeint` stops the program with `SciPy`'s
+/// words. Too few left the last value at its start for ever.
+#[test]
+fn rates_of_the_wrong_length_panic() {
+    let directory = package("odeint-refused-rates", &[("main.byn", RATES)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    for count in ["1", "3"] {
+        let run = Command::new(&executable).arg(count).output().unwrap();
+        assert_eq!(run.status.code(), Some(101), "{count}");
+        let report = panic_report(&run);
+        let expected = format!(
+            "panic: assertion failed: The size of the array returned by func ({count}) does not \
+             match the size of y0 (2).\n"
+        );
+        assert!(report.starts_with(&expected), "{count}: {report}");
+    }
+    let run = Command::new(&executable).arg("2").output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "[0. 0.]\n");
+}
+
+/// The program of [`rates_of_the_wrong_length_panic`]: as many rates as its argument says.
+const RATES: &str = r#"import sys
+
+from integrate import odeint
+
+
+def still(y: Array[f64, 1], t: f64, count: int) -> Array[f64, 1]:
+    """No change, in `count` numbers."""
+    return Array.zeros(count)
+
+
+def main() -> Raises[None, ValueError]:
+    count = int(sys.argv[1])
+    print(odeint(still, Array.zeros(2), Array([0.0, 1.0]), args=(count,))[1, :])
 "#;

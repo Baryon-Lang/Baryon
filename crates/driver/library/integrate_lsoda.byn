@@ -164,8 +164,10 @@ class Lsoda(Struct):
     def aim(self: InOut[Self], target: f64):
         """Sets the next time asked for."""
         self.target = target
+        # A step can have gone past `target`, so the way on is the step's, not from `t` to `target`.
+        way = self.h if self.started else target - self.t
         while self.limit < len(self.limits):
-            if (target - self.limits[self.limit]) * (target - self.t) <= 0.0:
+            if (target - self.limits[self.limit]) * way <= 0.0:
                 break
             self.limit += 1
         if not self.started:
@@ -178,8 +180,16 @@ class Lsoda(Struct):
         if self._reached():
             return
         if self.limit < len(self.limits):
+            if self._at_limit():
+                self._give_state()
+                return
             self._stop_at_limit()
         self._begin()
+
+    def _at_limit(self) -> bool:
+        """Whether the solution is at the next limit, but for rounding."""
+        near = 100.0 * _EPSILON * (fabs(self.t) + fabs(self.h))
+        return fabs(self.t - self.limits[self.limit]) <= near
 
     def _reached(self: InOut[Self]) -> bool:
         """Whether the solution has come to `target`, and then `y` is the solution there."""
@@ -207,7 +217,12 @@ class Lsoda(Struct):
             self.y[i] = self.past.rows[0, i]
 
     def give(self: InOut[Self], rates: Array[f64, 1]):
-        """Takes the derivatives asked for and goes on to the next question."""
+        """Takes the derivatives asked for and goes on to the next question. Panics when there is not
+        one for each value of the state."""
+        assert len(rates) == len(self.y), (
+            f"The size of the array returned by func ({len(rates)}) does not match the size of y0 "
+            f"({len(self.y)})."
+        )
         if self.stage == _COLUMN:
             self._take_columns(rates)
             return
@@ -477,9 +492,7 @@ class Lsoda(Struct):
         if self._reached():
             return
         if self.limit < len(self.limits):
-            limit = self.limits[self.limit]
-            near = 100.0 * _EPSILON * (fabs(self.t) + fabs(self.h))
-            if fabs(self.t - limit) <= near:
+            if self._at_limit():
                 self._give_state()
                 return
             self._stop_at_limit()
