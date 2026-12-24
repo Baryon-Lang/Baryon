@@ -1608,6 +1608,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.7.115).
 - **`datetime`**: `date`, `time`, `datetime`, `timedelta` and `timezone`, read and written in any
   form, with Python's results ([Dates and times](docs/reference/datetime.md), roadmap 1.7.118).
+- **`glob` and `fnmatch`**: `glob`, `iglob` and `escape`, with `recursive=True` for `**`, and
+  `fnmatch`, `fnmatchcase` and `filter`
+  ([`glob` and `fnmatch`](docs/reference/python-modules.md#glob-and-fnmatch), roadmap 1.7.127).
 
 ### Fixed
 
