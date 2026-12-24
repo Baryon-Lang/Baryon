@@ -48,7 +48,7 @@ class ValueError(Exception):
     Python's words where Python has them.
     """
 
-    message: str
+    message: str = ""
 
     def __repr__(self) -> str:
         """`ValueError('no good')`, as Python writes it."""
@@ -62,7 +62,7 @@ class IndexError(Exception):
     `message` says which index, and which dimension.
     """
 
-    message: str
+    message: str = ""
 
     def __repr__(self) -> str:
         """`IndexError('index 5 is out of bounds')`, as Python writes it."""
@@ -75,7 +75,7 @@ class KeyError(Exception):
     which key, and why.
     """
 
-    message: str
+    message: str = ""
 
     def __str__(self) -> str:
         """The message in quotes, as Python writes the key."""
@@ -92,7 +92,7 @@ class AttributeError(Exception):
     or one that does not hold the type the program reads. `message` says which, and why.
     """
 
-    message: str
+    message: str = ""
 
     def __repr__(self) -> str:
         """`AttributeError('no attribute')`, as Python writes it."""
@@ -106,7 +106,7 @@ class RuntimeError(Exception):
     did not finish.
     """
 
-    message: str
+    message: str = ""
 
     def __repr__(self) -> str:
         """`RuntimeError('no convergence')`, as Python writes it."""
