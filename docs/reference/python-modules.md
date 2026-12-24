@@ -8,7 +8,7 @@ Python has chapters of their own for some:
 [`collections`](collection-types.md#counting-with-counter),
 [`csv`](csv-files.md#rows-as-text-the-csv-module), [`re`](regular-expressions.md), [`os` and
 `sys`](files-and-processes.md), [`subprocess`](subprocess.md), [`time`](time.md),
-[`argparse`](command-line-tools.md) and [`hashlib`](hashlib.md).
+[`datetime`](datetime.md), [`argparse`](command-line-tools.md) and [`hashlib`](hashlib.md).
 
 A program that imports none of these modules is compiled exactly as if they did not exist.
 

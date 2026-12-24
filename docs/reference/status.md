@@ -105,6 +105,7 @@ checks what it prints.
 | [`statistics`](python-modules.md#statistics): `mean`, `fmean`, `geometric_mean`, `harmonic_mean`, the medians, `mode`, `multimode`, `stdev`, `variance`, `pstdev`, `pvariance`, `quantiles`, `covariance`, `correlation` and `linear_regression`, with Python's digits | `NormalDist`, `kde` |
 | [`string`](python-modules.md#string): the named sets of characters and `capwords` | `Template`, `Formatter` |
 | [`functools.reduce`](python-modules.md#functools) | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
+| [`datetime`](datetime.md): `date`, `time`, `datetime`, `timedelta` and `timezone`, with `strftime`, `strptime`, `fromisoformat` and Python's text for each | `zoneinfo`, a `time` with a `tzinfo`, dates as keys of a `dict` |
 | [`shutil`](python-modules.md#shutil): `copyfile`, `copy`, `copy2`, `copytree`, `move` and `rmtree`; `os.rmdir` | `disk_usage`, `which`, archives |
 | [`textwrap`](python-modules.md#textwrap): `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper` with every option | Nothing |
 | [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |
