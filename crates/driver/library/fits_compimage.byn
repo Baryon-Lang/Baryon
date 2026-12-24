@@ -59,9 +59,10 @@ class CompImageHDU(Struct):
     """An image of one, two or three dimensions to write tile-compressed, with AstroPy's
     settings.
 
-    `compression_type` is `"RICE_1"`, `"GZIP_1"`, `"GZIP_2"`, `"PLIO_1"` or `"NOCOMPRESS"`;
-    `tile_shape`, in the image's own axis order, is one row of the image when `None`. Floats are
-    quantized to whole numbers in steps of the tile's noise over `quantize_level`, or of
+    `compression_type` is `"RICE_1"`, `"GZIP_1"`, `"GZIP_2"`, `"PLIO_1"`, `"HCOMPRESS_1"` or
+    `"NOCOMPRESS"`; `tile_shape`, in the image's own axis order, is one row of the image when
+    `None`, or 16 rows or so for `HCOMPRESS_1`. Floats are quantized to whole
+    numbers in steps of the tile's noise over `quantize_level`, or of
     `-quantize_level` when it is negative, and kept whole when it is 0. `quantize_method` -1
     rounds, 1 and 2 dither (`SUBTRACTIVE_DITHER_1` and `_2`); `dither_seed` from 1 to 10,000
     picks the dither, 0 takes it from the clock and -1 from the first tile's bytes. Only a fixed
@@ -491,10 +492,9 @@ class CompImageHDU(Struct):
 
         Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
         and as the system does when it cannot be written; `ValueError` for a codec AstroPy does
-        not know or `HCOMPRESS_1` (roadmap 4.2.5.4), a tile or dither method AstroPy refuses, a
-        seed outside -1 to 10,000, `PLIO_1` of a number outside 0 to 2**24 - 1 or of unsigned
-        numbers wider than 8 bits, 64-bit numbers `RICE_1` or `PLIO_1` cannot hold in 32 bits,
-        and floats kept whole by them. Cost: one pass over the image, then each tile compressed
-        once.
+        not know, a tile or dither method AstroPy refuses, a seed outside -1 to 10,000, `PLIO_1`
+        of a number outside 0 to 2**24 - 1 or of unsigned numbers wider than 8 bits, 64-bit
+        numbers `RICE_1`, `PLIO_1` or `HCOMPRESS_1` cannot hold in 32 bits, and floats kept whole
+        by them. Cost: one pass over the image, then each tile compressed once.
         """
         fits_tiles_write(filename, self.pixels, self.settings, (overwrite, checksum))

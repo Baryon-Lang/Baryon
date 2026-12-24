@@ -2344,6 +2344,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   with `x, y = grid.T`. Each name gets a copy ([Arrays](docs/reference/arrays.md)). So
   `t, v = Array.loadtxt(path, unpack=True)` gives each name a column of the file, as in NumPy
   (roadmap 1.14.49).
+- **FITS images coded with `HCOMPRESS_1`** read as AstroPy reads them, and
+  `fits.CompImageHDU(data, compression_type="HCOMPRESS_1")` writes AstroPy's bytes. One that asks
+  to be smoothed on reading is still an error
+  ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.4).
 
 ### Fixed
 
