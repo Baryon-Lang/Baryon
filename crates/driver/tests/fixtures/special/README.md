@@ -3362,7 +3362,7 @@ open("faddeeva.txt", "w").write("\n".join(lines) + "\n")
 Some functions are a ratio of fitted polynomials rather than a series (roadmap 3.18.17): one
 rational function costs a dozen multiplications, where a series or an iteration costs many
 more. This script, run with mpmath 1.4, prints the coefficients of each, lowest power first,
-exactly as the library holds them: `_k_fitted` and `_e_fitted` in `special_elliptic.byn` and `_erfcx_far` in `special_error.byn`. The
+exactly as the library holds them: `_k_fitted` and `_e_fitted` in `special_elliptic.byn`. The
 tests in `error_functions.txt`, `elliptic_functions.txt` and `bessel_functions.txt` check the
 result.
 
@@ -3371,7 +3371,8 @@ two functions the script defines on the way, `polynomial` and `ratio`; `_zeta_ri
 `special_zeta.byn`, followed by `_centre`, `_near_tail` and `_far_tail` in `special_ndtri.byn`. The
 functions of `special_gamma_fitted.byn` are fitted there too, with `stirling` and `_gamma_large` in
 `special_gamma.byn`; `gamma_family.txt` checks them. So
-are `_bessel_j_below_5` and the four `_hankel_` functions in `special_bessel_jy.byn`.
+are `_bessel_j_below_5` and the four `_hankel_` functions in `special_bessel_jy.byn`, and
+`_erf_small`, `_erfc_middle` and `_erfcx_reciprocal` in `special_error.byn`.
 
 ```python
 
@@ -3422,18 +3423,6 @@ points = [(1 - mp.cos(mp.pi * (i + 0.5) / 600)) / 2 for i in range(600)]
 points += [mp.mpf(10) ** (-k) for k in range(2, 40, 2)]
 print("_k_fitted", fit_logarithmic(lambda x: mp.ellipk(1 - x), points, 9))
 print("_e_fitted", fit_logarithmic(lambda x: mp.ellipe(1 - x), points, 10))
-
-
-def scaled_erfc_rest(z):
-    """(x√π exp(x²) erfc(x) − 1) / z at z = 1/x², from mpmath's U(½, ½, x²), which stays
-    accurate where its `erfc` of a large argument does not."""
-    if z == 0:
-        return mp.mpf(-0.5)
-    return (mp.hyperu(0.5, 0.5, 1 / z) / mp.sqrt(z) - 1) / z
-
-
-mp.mp.dps = 60
-print("_erfcx_far", fit(scaled_erfc_rest, chebyshev(0, mp.mpf(1) / 9, 300), lambda z: z, 6, 6, 8))
 
 
 def value(coefficients, x):
@@ -3614,4 +3603,21 @@ for order in (0, 1):
     end = mp.mpf(1) / 25
     show(f"_hankel_p{order}", *ratio(p, lambda z: 1, 0, end, 6))
     show(f"_hankel_q{order}", *ratio(q, lambda z: mp.sqrt(z) + mp.mpf("1e-9"), 0, end, 6))
+
+
+mp.mp.dps = 50
+over_argument = lambda w: mp.erf(mp.sqrt(w)) / mp.sqrt(w) if w else 2 / mp.sqrt(mp.pi)
+small = polynomial(over_argument, 0, 1, 12, 0)
+show("_erf_small", [small[0] - 1] + small[1:])
+root = lambda x: mp.root(mp.erfc(x), 4)
+show("_erfc_middle", polynomial(root, 1, 3, 18), polynomial(root, 3, 6, 16))
+def reciprocal(x):
+    """1 / (exp(x²) erfc(x)), from mpmath's U(½, ½, x²), which stays accurate where its `erfc`
+    of a large argument does not."""
+    return mp.sqrt(mp.pi) / mp.hyperu(0.5, 0.5, x * x)
+show("_erfcx_reciprocal to 4", *ratio(lambda u: reciprocal(u + 0.5) - 2 * (u + 0.5),
+                                      lambda u: 1 / reciprocal(u + 0.5), 0, 3.5, 8, 7))
+show("_erfcx_reciprocal from 4", *ratio(
+    lambda z: 2 - reciprocal(1 / mp.sqrt(z)) * mp.sqrt(z) if z else 2 - mp.sqrt(mp.pi),
+    lambda z: 1, 0, mp.mpf(1) / 16, 5))
 ```

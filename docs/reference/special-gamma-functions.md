@@ -135,16 +135,16 @@ def main():
 
 How each is computed:
 
-- **`erf` below 0.5** sums its Taylor series in x², 14 terms, so it keeps its relative precision
-  near 0.
-- **`erfcx` from 0.5 to 3** sums the Taylor series of erfcx itself around the middle of each
-  half-unit interval, 16 to 19 terms; **from 3 up**, (1 + z S(z)) / (x√π) with z = 1/x²
-  and S a rational function of degree 6 fitted with mpmath, which replaced Laplace's continued
-  fraction of 10 to 40 levels (roadmap 3.18.17).
-- **`erfc` from 0.5 up** is exp(−x²) erfcx(x). The square x² is carried as two `f64`s, its
-  rounded value and the rounding error found with `fma`, so the rounding does not reach the
-  exponential; a rounded square alone would cost 2x² ULP, about 1,400 at x = 26. `erf` above
-  0.5 is 1 − erfc(x), and below 0 both use their symmetry.
+- **`erf` below 1** is x plus x times a polynomial in x² fitted with mpmath (roadmap 3.18.41), so it
+  keeps its relative precision near 0. **From 1 to 6** it is 1 less the fourth power of another,
+  which needs neither an exponential nor a division, and 1 from there.
+- **`erfcx` from 0.5 up** is 1 over 2x plus a fitted correction, a ratio of polynomials in x below
+  4 and x times one in 1/x² above. That sum is close to a straight line, so its rounding stays
+  below an ULP.
+- **`erfc` from 0.5 up** is exp(−x²) over the same sum. The square x² is carried as two `f64`s,
+  its rounded value and the rounding error found by Dekker's method, so the rounding does not
+  reach the exponential; a rounded square alone would cost 2x² ULP, about 1,400 at x = 26.
+  Below 0 both `erf` and `erfc` use their symmetry.
 - **`ndtr`** is erfc(−x/√2) / 2 with −x/√2 carried as two `f64`s in the same way, so the lower
   tail keeps its digits down to the underflow near −38.5.
 - **`erfinv`** refines a first guess by Halley's method. Above |y| = 0.5 it is
