@@ -27,26 +27,27 @@ def main() -> Raises[None, ValueError]:
     Latitude(91.0, "deg")                                # raises ValueError
 ```
 
-- **`Angle(value, unit)`** is the angle `value` in `unit`: `u.deg`, `u.hourangle` or `u.rad`, or
-  its name, `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or `"radian"`). `u.hour` is read as
-  the hour angle, as in AstroPy. The angle keeps its unit, as AstroPy does, so writing it back
-  loses no digit. Another unit is a `ValueError`.
-- **`Angle(quantity)`** takes a quantity in degrees, hour angle or radians,
-  `Angle(2.5 * u.hourangle)`, and keeps its unit ([Units of measure](units.md)).
-- **`Angle(text, unit="")`** reads the text AstroPy's `Angle(text)` reads: a number, or degrees
-  or hours with their minutes and seconds, written `10d41m05.25s`, `0h42m44.35s`, `10:41:05.25`
-  or `10 41 05.25`, with an optional sign and, as the last character, an optional side of the
-  sky, `E`, `W`, `N` or `S`, of which `W` and `S` are negative. A mark names the unit, `d`,
-  `deg`, `degrees` or `°`, `h`, `hr`, `hours` or `ʰ`, and so does `rad`; otherwise `unit` does,
-  and text with neither is the `ValueError` "No unit specified". Minutes or seconds alone,
-  `5m`, `5'` or `5 arcmin`, `5s` or `5 arcsec`, and `mas` and `uas` are read into `unit`, which
-  they need, as an angle is not held in them; AstroPy holds them. Text that is no angle raises
-  AstroPy's message, `Invalid character at col 2 parsing angle '10_20'` or `syntax error parsing
-  angle '10d20h30s'`, `"nan"`, `"inf"` and a whole number with an exponent, `"1e3"`, among them;
-  so do minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is
-  read as written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or
-  `IllegalHourWarning`, all three in `astrobaryon.coordinates`. Units with other
-  prefixes, `mrad` or `harcsec`, are not read.
+- **`Angle(value, unit)`** is the angle `value` in `unit`: `u.deg`, `u.hourangle`, `u.rad`,
+  `u.arcmin`, `u.arcsec`, `u.mas` or `u.uas`, or its name, `"deg"` or `"arcsec"`, `"degree"`,
+  `"radian"`, `"arcminute"` and `"arcsecond"` among them. `u.hour` is read as the hour angle, as in
+  AstroPy. The angle keeps its unit, as AstroPy does, so writing it back loses no digit, and one in
+  a unit without degrees or hours is written as a number, `30 arcmin`. Another unit is a
+  `ValueError`.
+- **`Angle(quantity)`** takes a quantity in any of these units, `Angle(2.5 * u.hourangle)`, and
+  keeps its unit ([Units of measure](units.md)).
+- **`Angle(text, unit="")`** reads the text AstroPy's `Angle(text)` reads: a number, or degrees or
+  hours with their minutes and seconds, written `10d41m05.25s`, `0h42m44.35s`, `10:41:05.25` or
+  `10 41 05.25`, with an optional sign and, as the last character, an optional side of the sky, `E`,
+  `W`, `N` or `S`, of which `W` and `S` are negative. A mark names the unit, `d`, `deg`, `degrees`
+  or `°`, `h`, `hr`, `hours` or `ʰ`, and so does `rad`; otherwise `unit` does, and text with neither
+  is the `ValueError` "No unit specified". Minutes or seconds alone, `5m`, `5'` or `5 arcmin`, `5s`
+  or `5 arcsec`, and `mas` and `uas` name the unit too. Text that is no angle raises AstroPy's
+  message, `Invalid character at col 2 parsing angle '10_20'` or `syntax error parsing angle
+  '10d20h30s'`, `"nan"`, `"inf"` and a whole number with an exponent, `"1e3"`, among them; so do
+  minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is read as
+  written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or `IllegalHourWarning`,
+  all three in `astrobaryon.coordinates`. Units with other prefixes, `mrad` or `harcsec`, are not
+  read.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
@@ -123,8 +124,8 @@ def main() -> Raises[None, ValueError]:
 - **The result is an `Angle`** in the unit of the first angle, not wrapped and not checked, as in
   AstroPy: `Longitude(350.0, "deg") + 20.0 * u.deg` is 370°. Give it to `Longitude` to wrap it.
 - **`a / b`** is how many times `b`, an `Angle` or a quantity, goes into `a`: a plain number.
-- **A quantity on the left keeps its unit**, as in AstroPy: `2.0 * u.hourangle + a` is in hours. An
-  `Angle` holds degrees, hours or radians, so `3.0 * u.arcmin + a` is a compile error: write
+- **A quantity on the left keeps its unit**, as in AstroPy: `2.0 * u.hourangle + a` is in hours.
+  This is built for degrees, hours and radians; `3.0 * u.arcmin + a` is a compile error: write
   `a + 3.0 * u.arcmin`, which is in the unit of `a`.
 - `a / b` of two units, 15° by 1 hour, is 1, where AstroPy gives `15.0 deg / hourangle`. For any
   other sum, such as an angle by a time, use `a.quantity`.
@@ -286,16 +287,16 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | --- | --- | --- |
 | `from astropy.coordinates import Angle, Latitude, Longitude, EarthLocation` | `from astrobaryon.coordinates import Angle, Latitude, Longitude, EarthLocation` | None |
 | `Angle("10d41m05.25s")`, `Angle("10:41:05", unit=u.deg)` | The same | None |
-| `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | The same | Degrees, hour angle and radians; convert other units first |
+| `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | The same | Degrees, hours, radians, `arcmin`, `arcsec`, `mas` and `uas`; convert other units, such as `u.mrad`, first |
 | `a.hms`, `a.dms`, `a.signed_dms`, `a.hms.h`, `a.dms[0]` | The same | The parts do not unpack, `h, m, s = a.hms`; those of many angles read by name only |
 | `a.degree`, `a.hour`, `a.radian`, `a.to_string(...)`, `a.wrap_at(...)` | The same | None, to the last digit |
-| `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
+| `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes a quantity in degrees: another unit is turned into them, where AstroPy keeps it |
 | `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
 | `Distance(10 * u.kpc)`, `Distance(10, u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, and takes `unit=u.kpc` |
 | `d.parallax`, `d.to(u.km)`, `a.to(u.arcsec)`, `a.arcsec`, `a.arcmin` | The same | `d.parallax` is a quantity, not an `Angle`; `a.to` goes through degrees, so an angle held in hours or radians may differ in the last digit: `Angle(3.0, "hourangle").to(u.arcmin)` is 2699.9999999999995 arcmin, AstroPy's 2700.0 |
 | `apart < 1 * u.arcsec`, `angles[mask]` | The same | `==` and `!=` too |
-| `a + b`, `a - 3 * u.arcmin`, `2 * a`, `a / 2`, `-a`, `d1 - d2`, `d / 2` | The same | `3 * u.arcmin + a` is a compile error, since an `Angle` does not hold arcminutes: write `a + 3 * u.arcmin`; `a / b` of two units is a plain number ([arithmetic](#arithmetic)) |
+| `a + b`, `a - 3 * u.arcmin`, `2 * a`, `a / 2`, `-a`, `d1 - d2`, `d / 2` | The same | `3 * u.arcmin + a` is a compile error: write `a + 3 * u.arcmin`; `a / b` of two units is a plain number ([arithmetic](#arithmetic)) |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
 | `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
@@ -359,9 +360,8 @@ round a last bit differently.
 
 - An `EarthLocation` that holds arrays: `earth_geocentric_many` and `earth_geodetic_many` are the
   array path.
-- An angle from a quantity in another angle unit, such as `30.0 * u.arcmin`: convert it to
-  degrees first, `(30.0 * u.arcmin).to(u.deg)`.
+- An angle from a quantity in another angle unit, such as `30.0 * u.mrad`: convert it first,
+  `(30.0 * u.mrad).to(u.rad)`.
 - `EarthLocation.lat` as a `Latitude`: making a `Latitude` can raise, and reading the
   property would then have to handle an error, so it gives an `Angle`; `to_geodetic().lat` is a `Latitude`.
-- `format="latex"` and `"unicode"` in `to_string`, other angle units such as arcminutes, and
-  `of_address`.
+- `format="latex"` and `"unicode"` in `to_string`, and `of_address`.
