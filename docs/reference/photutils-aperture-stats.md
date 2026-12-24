@@ -204,7 +204,7 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.mean` for an aperture of one position | `stats.mean[0]` | Always an array; Photutils gives a number for a single position |
 | `local_bkg=0.25` | `local_bkg=Array([0.25])` | An array of one value or one per aperture |
 | `stats.sum_aper_area`, `stats.covariance`, `stats.fwhm` | The same | Numbers in square pixels or pixels, not `Quantity` values |
-| `stats.orientation` | The same, a `Quantity` in `deg` | `.value` gives the numbers. The column `orientation` of `to_table()` is a plain number of degrees |
+| `stats.orientation` | The same, a `Quantity` in `deg` | `.value` gives the numbers. The column `orientation` of `to_table()` is a plain number of degrees: `theta=table.orientation[0] * u.deg` |
 | `stats.bbox` | The same | A list, also for one position |
 | `stats.data_cutout`, `data_sum_cutout`, `error_sum_cutout` | The same, with `cutout_mask` and `sum_cutout_mask` | A list of arrays that hold 0 where masked and a list of masks, not masked arrays; an aperture off the image gives an array of shape `(1, 1)`, not `(1,)` |
 | `stats.inertia_tensor` | `stats.moments_central` | Deprecated in Photutils 3.1, so not ported |

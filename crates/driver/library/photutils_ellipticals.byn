@@ -34,7 +34,7 @@ class EllipticalAperture(Struct, PixelAperture):
     positions: Array[f64, 2]  # one row `(x, y)` per ellipse
     a: f64  # the semi-major axis, pixels, along x before turning
     b: f64  # the semi-minor axis, pixels
-    theta: f64  # the counterclockwise turn from the x axis, radians
+    theta: Quantity[_rad]  # the counterclockwise turn from the x axis
 
     def __init__(
         self, positions: Array[f64, 2], a: f64, b: f64, theta: f64 = 0.0,
@@ -45,7 +45,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(positions)
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], a: f64, b: f64, theta: f64 = 0.0,
@@ -54,7 +54,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], a: f64, b: f64, theta: f64 = 0.0,
@@ -63,7 +63,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: f64 = 0.0,
@@ -72,7 +72,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(listed_positions(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 2], a: f64, b: f64, theta: Quantity[_rad],
@@ -81,7 +81,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(positions)
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], a: f64, b: f64, theta: Quantity[_rad],
@@ -90,7 +90,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], a: f64, b: f64, theta: Quantity[_rad],
@@ -99,7 +99,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: Quantity[_rad],
@@ -108,7 +108,7 @@ class EllipticalAperture(Struct, PixelAperture):
         self.positions = checked_positions(listed_positions(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(self, other: EllipticalAperture, at: Array[int, 1]):
         """The ellipses of `other` at the places `at`. Internal: indexing makes one."""
@@ -172,7 +172,7 @@ class EllipticalAperture(Struct, PixelAperture):
         """The ellipses on the sky through `wcs`, the size carried to the sky at the first
         position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
         axes or its Jacobian is not finite."""
-        return ellipse_to_sky(self.positions, self.a, self.b, self.theta, wcs)
+        return ellipse_to_sky(self.positions, self.a, self.b, self.theta.value, wcs)
 
     def area_overlap(
         self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
@@ -186,7 +186,7 @@ class EllipticalAperture(Struct, PixelAperture):
     def to_polygon(self, *, n_vertices: int = 100) -> Raises[PolygonAperture, ValueError]:
         """The ellipses as polygons of `n_vertices` corners on them, evenly spaced in the
         ellipse's parameter. Raises `ValueError` for fewer than 3."""
-        corners = ellipse_corners(self.a, self.b, self.theta, n_vertices)
+        corners = ellipse_corners(self.a, self.b, self.theta.value, n_vertices)
         polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
         return PolygonAperture(self.positions, polygon)
 
@@ -196,7 +196,7 @@ class EllipticalAperture(Struct, PixelAperture):
 
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
-        return ellipse_shape(0.0, 0.0, self.a, self.b, self.theta)
+        return ellipse_shape(0.0, 0.0, self.a, self.b, self.theta.value)
 
 
 class EllipticalAnnulus(Struct, PixelAperture):
@@ -208,7 +208,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
     a_out: f64  # the outer semi-major axis, pixels
     b_in: f64  # the inner semi-minor axis, pixels
     b_out: f64  # the outer semi-minor axis, pixels
-    theta: f64  # the counterclockwise turn from the x axis, radians
+    theta: Quantity[_rad]  # the counterclockwise turn from the x axis
 
     def __init__(
         self, positions: Array[f64, 2], a_in: f64, a_out: f64, b_out: f64,
@@ -224,7 +224,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
@@ -236,7 +236,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], a_in: f64, a_out: f64, b_out: f64,
@@ -248,7 +248,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
@@ -260,7 +260,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 2], a_in: f64, a_out: f64, b_out: f64,
@@ -272,7 +272,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
@@ -284,7 +284,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], a_in: f64, a_out: f64, b_out: f64,
@@ -296,7 +296,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
@@ -308,7 +308,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(self, other: EllipticalAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
@@ -375,7 +375,7 @@ class EllipticalAnnulus(Struct, PixelAperture):
         position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
         axes or its Jacobian is not finite."""
         return elliptical_annulus_to_sky(
-            self.positions, self.a_in, self.a_out, self.b_in, self.b_out, self.theta, wcs,
+            self.positions, self.a_in, self.a_out, self.b_in, self.b_out, self.theta.value, wcs,
         )
 
     def area_overlap(
@@ -393,4 +393,4 @@ class EllipticalAnnulus(Struct, PixelAperture):
 
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
-        return ellipse_shape(self.a_in, self.b_in, self.a_out, self.b_out, self.theta)
+        return ellipse_shape(self.a_in, self.b_in, self.a_out, self.b_out, self.theta.value)

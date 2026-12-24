@@ -43,6 +43,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   angle = catalog.orientation[0]                      # for an aperture, `sin` and `cos`
   ```
 
+- **`theta` of `EllipticalAperture`, `EllipticalAnnulus`, `RectangularAperture` and
+  `RectangularAnnulus` is an angle in `rad`**, as in Photutils. It was a plain number of radians,
+  which `GaussianPSF(theta=aperture.theta)` took for degrees without an error. The compiler asks for
+  `.value` where a program needs the number
+  ([page](docs/reference/photutils-aperture.md#ellipticalaperture-and-ellipticalannulus), roadmap 4.7.71).
+
+  ```python
+  turned = aperture.theta * 180.0 / pi       # 0.5.0
+  turned = aperture.theta.to(u.deg).value    # now
+  ```
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
