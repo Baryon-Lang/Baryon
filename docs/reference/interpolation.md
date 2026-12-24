@@ -12,6 +12,8 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
   one to noisy data (roadmap 3.21.3).
 - [`splprep` and `make_splrep`](spline-curves.md), a smooth curve through points, and where a
   spline takes a value (roadmap 3.21.10).
+- [`bisplrep` and `SmoothBivariateSpline`](smooth-surfaces.md), a smooth surface near scattered
+  readings (roadmap 3.21.11).
 - [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing spline with as few
   knots as the data allow and evaluate it, with the same fit as an object in
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
@@ -49,6 +51,8 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
 | [`interp1d(x, y, kind="linear", axis=-1, copy=True, bounds_error=None, fill_value=nan, assume_sorted=False)`](#interp1d) | Legacy 1-D interpolator across linear, nearest, step and spline kinds | `scipy.interpolate.interp1d` |
 | [`RectBivariateSpline(x, y, z, bbox=[], kx=3, ky=3, s=0.0, maxit=20)`](fitpack-splines.md#rectbivariatespline) | FITPACK's bivariate spline on a rectangular grid (`s = 0`) | `scipy.interpolate.RectBivariateSpline` |
+| [`bisplrep(x, y, z, w=None, xb=None, xe=None, yb=None, ye=None, kx=3, ky=3, task=0, s=None, ...)`, `bisplev(x, y, tck, dx=0, dy=0)`](smooth-surfaces.md) | A smooth surface near scattered readings as a tuple, and its values, functions | The same names |
+| [`SmoothBivariateSpline(x, y, z, w=None, bbox=[], kx=3, ky=3, s=None, eps=1e-16)`, `LSQBivariateSpline(x, y, z, tx, ty, ...)`](smooth-surfaces.md#smoothbivariatespline-and-lsqbivariatespline) | The same as objects, the second with your knots | The same names |
 | [`griddata(points, values, xi, method="linear", fill_value=nan, rescale=False)`](scattered-interpolation.md#over-triangles) | Values between scattered points of a plane, by triangles, once | `scipy.interpolate.griddata` |
 | [`LinearNDInterpolator`, `CloughTocher2DInterpolator`, `NearestNDInterpolator`](scattered-interpolation.md#over-triangles) | The same as objects to call again | The same names |
 | [`RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |

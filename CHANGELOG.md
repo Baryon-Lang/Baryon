@@ -57,6 +57,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   on a `CubicSpline` or `PPoly`, which find where it takes a value; `splint`, `sproot`, `spalde`,
   `make_splrep` and `generate_knots` ([reference](docs/reference/spline-curves.md), roadmap
   3.21.10).
+- `interpolate.bisplrep` with `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth
+  surface near readings at scattered points ([reference](docs/reference/smooth-surfaces.md), roadmap
+  3.21.11).
 - `fft` gains `scipy.fft`'s `dct`, `idct`, `dst`, `idst` and their forms for a matrix, `fftshift`,
   `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
   transforms of a vector take `n` and `norm`
