@@ -1572,6 +1572,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.9 to 4.7 for `solve` (NumPy 4.4), 5.7 to 5.0 for `inv` (5.3) and 4.2 to 1.9 for `cholesky` (0.43),
   over matrices of 1000 rows with condition 10 and 10¹²
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.16).
+- **`linalg.qr` of a large matrix is 12 times faster, and `eigvalsh` 8 times.** On one core a 1000
+  by 1000 matrix takes 106 ms in `qr` where it took 1,341, 153 ms in `eigvalsh` where it took
+  1,293, and 777 ms in `eigh` where it took 1,280 (527 on four). `eigh` and `eigvalsh` keep their
+  bits. The last digits of `qr` can differ from before past 128 columns and rows, and are as
+  close: for 1000 rows with condition 10 and 10¹², the residual went from 6.2 to 4.8 and from 19 to
+  21 of `f64`'s epsilons (NumPy 1.7 and 6.2), and `q`'s departure from orthogonality from 19 to 14
+  and from 20 to 16 (NumPy 7 and 6)
+  ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.17).
 
 ### Fixed
 
