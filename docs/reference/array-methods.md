@@ -21,8 +21,8 @@ set.
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
-| `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of a rank-1 `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
-| `a.cumsum()`, `a.cumprod()` | The running sums and products of a rank-1 `Array`, a new array of the same length. See [Positions and running totals](#positions-and-running-totals) |
+| `a.argmax()`, `a.argmin()`, each with `axis=k` | The position of the largest and of the smallest element of an `Array` of rank 1 or 2, an `int`, or one for each line along axis `k`. See [Positions and running totals](#positions-and-running-totals) |
+| `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 or 2, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
 | `a.sort()` | Puts a rank-1 `Array` in rising order; `a` must be changeable. See [Sorting](array-order.md#sorting) |
@@ -75,7 +75,8 @@ def reset(forces: InOut[Array[f64, 1]]):
 
 `a.argmax()`, `a.argmin()`, `a.cumsum()` and `a.cumprod()` are NumPy's methods of those names,
 and `Array.diff(a)` is `numpy.diff(a)` (roadmap 1.14.9). Each takes a rank-1 `Array` and gives
-NumPy's result.
+NumPy's result. The four methods also take a matrix and an `axis`; see
+[Along an axis](#positions-and-running-totals-along-an-axis).
 
 ```python
 def main() -> None:
@@ -105,10 +106,36 @@ def main() -> None:
   than 64 bits to 64 bits; Baryon does not, as for `a.sum()`. Write `a.astype(int).cumsum()`
   for NumPy's numbers. A result that does not fit the element type
   [overflows](types.md#integer-overflow) as any integer arithmetic does.
-- **For now** these take rank-1 arrays only and have no `axis=`. A view, such as one column
-  `grid[:, 0]`, is a rank-1 array.
 - **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
   of `bool`s is first copied as `i64`s.
+
+### Positions and running totals along an axis
+
+`argmax`, `argmin`, `cumsum` and `cumprod` take an `axis`, as in NumPy (roadmap 1.14.32). For a
+matrix, axis 0 goes down each column and axis 1 along each row:
+
+```python
+def main() -> None:
+    m = Array([[3, 1, 2], [0, 5, 4]])
+    print(m.argmax(axis=0))  # [0 1 1], the row of each column's largest
+    print(m.argmax(axis=1))  # [0 1], the column of each row's largest
+    print(m.cumsum(axis=1))  # rows [3 4 6] and [0 5 9]
+    at = m.argmax()          # 4, counted row by row
+    row, column = at // m.shape[1], at % m.shape[1]
+    print(row, column)       # 1 1
+    print(m.cumsum())        # [ 3  4  6  6 11 15]
+```
+
+- **With no axis a matrix is read row by row**, as one long array: `m.argmax()` is a position in
+  it, and `m.cumsum()` a rank-1 array. NumPy's `np.unravel_index(at, m.shape)` is the line with
+  `//` and `%` above.
+- **The axis** may be computed while the program runs, and may count from the end, `-1` for the
+  last. One the array does not have panics, where NumPy raises `AxisError`.
+- **The rules for NaN, equal elements and element types** are those above.
+- **For now** the array has rank 1 or 2 and holds numbers: `mask.astype(int).cumsum(axis=0)`
+  counts along a matrix of `bool`s. There is no `keepdims=`.
+- **Cost**: one pass. With no axis the matrix is copied first; with one, `argmax` and `argmin`
+  along axis 0 hold one more row.
 
 ### Clipping, rounding and nonzero
 

@@ -39,8 +39,7 @@ def main() -> None:
     assert_eq!(check_one(program), "");
 }
 
-/// Complex numbers have no largest element, a struct has no sum, a matrix and an `axis` are
-/// not built, and `Array.diff` takes one rank-1 array of numbers.
+/// Complex numbers have no largest element, a struct has no sum, and `Array.diff` takes one rank-1 array of numbers.
 #[test]
 fn what_they_do_not_take_is_an_error() {
     let program = r"
@@ -54,8 +53,6 @@ def main() -> None:
     g = Array.zeros((2, 2))
     print(z.argmax())
     print(Array.zeros(2, Point).cumsum())
-    print(g.cumsum())
-    print(a.argmax(axis=0))
     print(Array.diff(g))
     print(Array.diff(a, 2))
     print(Array.diff(a > 2.0))
@@ -75,36 +72,22 @@ error: `cumsum` needs numbers, found `Array[Point, 1]`
 10 |     print(Array.zeros(2, Point).cumsum())
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
 
-error: `Array[f64, 2]` has no method `cumsum` taking these arguments
-  --> main.byn:11:11
-   |
-11 |     print(g.cumsum())
-   |           ^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`
-
-error: `Array[f64, 1]` has no method `argmax` taking these arguments
-  --> main.byn:12:11
-   |
-12 |     print(a.argmax(axis=0))
-   |           ^^^^^^^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`
-
 error: `a` has type `Array[f64, 1]` here, found `Array[f64, 2]`
-  --> main.byn:13:22
+  --> main.byn:11:22
    |
-13 |     print(Array.diff(g))
+11 |     print(Array.diff(g))
    |                      ^ type `Array[f64, 2]`
 
 error: `Array.diff` takes 1 argument, found 2
-  --> main.byn:14:11
+  --> main.byn:12:11
    |
-14 |     print(Array.diff(a, 2))
+12 |     print(Array.diff(a, 2))
    |           ^^^^^^^^^^^^^^^^ too many arguments
 
 error: `Array.diff` needs `T` to be a `Number`, found `bool`
-  --> main.byn:15:11
+  --> main.byn:13:11
    |
-15 |     print(Array.diff(a > 2.0))
+13 |     print(Array.diff(a > 2.0))
    |           ^^^^^^^^^^^^^^^^^^^ bound not satisfied"
     );
 }

@@ -73,7 +73,7 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
-            ("concatenate" | "stack" | "vstack" | "hstack", [_, ..]) => {
+            ("concatenate" | "stack" | "vstack" | "hstack" | "column_stack", [_, ..]) => {
                 self.array_joined(place, method, arguments, node);
             }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),

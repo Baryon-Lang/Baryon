@@ -489,7 +489,7 @@ def main() -> Raises[
         cutout = Cutout2D(data, star, size=12.0 * u.arcsec, wcs=wcs)
         shape = cutout.shape
         image = cutout.data.copy()
-        highest = image.copy().reshape(shape[0] * shape[1]).argmax()
+        highest = image.argmax()
         row, column = highest // shape[1], highest % shape[1]
         seen = cutout.wcs
         assert seen is not None
@@ -521,7 +521,7 @@ diagonal 2.0209 arcmin
 | --- | --- | --- |
 | `with fits.open(...)` | `fits.getdata` and `fits.getheader` | A file that is read whole needs no `with`. The array's type is written down, since a file can hold any |
 | `header["OBJECT"]` | `field: str = header["OBJECT"]` | A card can hold text, a number or a `bool`: the program says which |
-| `np.unravel_index(np.argmax(image), shape)` | `argmax` of the image made one row, then `//` and `%` | `argmax` takes arrays of one dimension |
+| `np.unravel_index(np.argmax(image), shape)` | `image.argmax()`, then `//` and `%` | `argmax` counts row by row, as in NumPy; the row and column take one line |
 | `cutout.wcs.pixel_to_world(...)` | `seen = cutout.wcs`, then `assert seen is not None` | A cutout made without `wcs=` has none, so the compiler asks. The name takes the system out of `cutout`, so read its shape and data first |
 | `header.update(cutout.wcs.to_header())` | `header["CRPIX1"] = seen.wcs.crpix[0]` | A cutout moves only the reference pixel |
 

@@ -38,6 +38,9 @@ impl<'db> Body<'db> {
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
+            SyntaxKind::Tuple if self.listed_tuples.contains(&node) => {
+                self.list(node, self.inside_optional(expected))
+            }
             SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
