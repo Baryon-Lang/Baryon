@@ -87,6 +87,12 @@ impl<'db> Builder<'db> {
         match (method, arguments) {
             ("copy", &[set]) => self.built_copy(place, set, node),
             ("clear", &[set]) => self.dict_clear(set, node),
+            ("pop", &[set]) => {
+                if let Some(set) = self.changed_place(set) {
+                    let taken = vec![Argument::InOut(set)];
+                    self.builtin_call(Builtin::SetPop, taken, place, node);
+                }
+            }
             ("isdisjoint", &[set, other]) => self.sets_apart(place, (set, other), node),
             (_, &[set, other]) if let Some(operator) = named_operator(method) => match operator {
                 Operator::LessEqual | Operator::GreaterEqual => {

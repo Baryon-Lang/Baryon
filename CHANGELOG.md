@@ -793,6 +793,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SourceGrouper(...)(x, y, return_groups_object=True)`, and a list of `(x, y)` pairs as the
   `xypos` of `fit_fwhm` and `fit_2dgaussian`
   (roadmap 4.7.57).
+- `s.pop()` takes the newest element out of a set and gives it, at the same cost at any size. Python
+  promises no order there ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
 
 ### Changed
 
