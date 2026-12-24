@@ -1,0 +1,81 @@
+"""What `rolling_ball`, `match_template`, `warp_polar` and `regionprops_table` refuse, and settings
+at the ends of their range."""
+
+from math import inf, nan
+
+from images.analysis import (
+    ball_kernel, ellipsoid_kernel, match_template, regionprops_table, rolling_ball, warp_polar,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    labels = image.astype(int)
+    match case:
+        case 0:
+            rolling_ball(Array.zeros((0, 3)))
+        case 1:
+            rolling_ball(image, radius=nan)
+        case 2:
+            rolling_ball(image, radius=-1.0)
+        case 3:
+            rolling_ball(image, kernel=Array.zeros((0, 3)))
+        case 4:
+            rolling_ball(image, kernel=Array.fill((3, 3), inf))
+        case 5:
+            ball_kernel(20000.0)
+        case 6:
+            ball_kernel(2.0, 3)
+        case 7:
+            ellipsoid_kernel((nan, 3.0), 1.0)
+        case 8:
+            ellipsoid_kernel((3.0, 3.0), inf)
+        case 9:
+            match_template(image, Array.zeros((10, 3)))
+        case 10:
+            match_template(image, Array.zeros((0, 3)))
+        case 11:
+            match_template(image, image * nan)
+        case 12:
+            match_template(image, image, True, "round")
+        case 13:
+            match_template(image, image, True, "constant", inf)
+        case 14:
+            warp_polar(image, (nan, 1.0))
+        case 15:
+            warp_polar(image, radius=0.0)
+        case 16:
+            warp_polar(image, radius=1.0, scaling="log")
+        case 17:
+            warp_polar(image, scaling="square")
+        case 18:
+            warp_polar(image, order=2)
+        case 19:
+            warp_polar(image, output_shape=(0, 4))
+        case 20:
+            warp_polar(image, output_shape=(9000000000000000000, 4))
+        case 21:
+            regionprops_table(labels, Array.zeros((2, 2)))
+        case 22:
+            regionprops_table(labels, image, ["coords"])
+        case _:
+            regionprops_table(labels, image, ["size"])
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    image[4, 5] = 2.0
+    for case in range(24):
+        try:
+            refused(case, image)
+            print(case, "passed")
+        except ValueError as error:
+            print(case, error)
+
+    # A ball of no size follows the picture, NaN is no pixel, and even ground fits nothing.
+    print((rolling_ball(image, radius=0.0) == image).all(), rolling_ball(image * nan).min())
+    print(match_template(image * 0.0 + 0.1, image[3:6, 4:7].copy()).max())
+    print(match_template(image, Array.ones((2, 2))).max())
+    print(match_template(image * 1.0e99, image).shape)
+    print(warp_polar(image, (1.0e9, 0.0), radius=1.0e9, output_shape=(2, 2)).sum())
+    print(regionprops_table(image.astype(int), image, ["label", "area"], "_"))

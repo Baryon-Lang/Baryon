@@ -134,7 +134,7 @@ def _bounds(image: Array[f64, 2]) -> tuple[f64, f64]:
     return low, high
 
 
-def _clip(
+def clip_to(
     result: InOut[Array[f64, 2]], bounds: tuple[f64, f64], mode: str, cval: f64,
 ) -> None:
     """Keeps `result` within the darkest and brightest pixel it was made from, `bounds`, or `cval`
@@ -155,7 +155,7 @@ def _clip(
             result[i, j] = high if value > high else value
 
 
-def _color_bounds(image: Array[f64, 3]) -> tuple[f64, f64]:
+def color_bounds(image: Array[f64, 3]) -> tuple[f64, f64]:
     """The darkest and the brightest number of all the channels."""
     low = inf
     high = -inf
@@ -193,7 +193,7 @@ def warp(
     _size(shape)
     result = sampled(image, inverse_map.params, shape, order, mode, cval)
     if clip:
-        _clip(result, _bounds(image), mode, cval)
+        clip_to(result, _bounds(image), mode, cval)
     return result
 
 
@@ -219,11 +219,11 @@ def warp(
         shape = (rows, columns)
     _size(shape)
     result: Array[f64, 3] = Array.zeros((shape[0], shape[1], channels))
-    bounds = _color_bounds(image)
+    bounds = color_bounds(image)
     for k in range(channels):
         moved = warp(image[:, :, k].copy(), inverse_map, output_shape, order, mode, cval, False)
         if clip:
-            _clip(moved, bounds, mode, cval)
+            clip_to(moved, bounds, mode, cval)
         result[:, :, k] = moved
     return result
 
@@ -341,7 +341,7 @@ def resize(
         source = gaussian_filter(image, spread, mode=edges, cval=cval)
     result = zoom(source, (1.0 / down, 1.0 / along), order, edges, cval, grid_mode=True)
     if clip:
-        _clip(result, _bounds(image), mode, cval)
+        clip_to(result, _bounds(image), mode, cval)
     return result
 
 
@@ -362,13 +362,13 @@ def resize(
     _size(output_shape)
     channels = image.shape[2]
     result: Array[f64, 3] = Array.zeros((output_shape[0], output_shape[1], channels))
-    bounds = _color_bounds(image)
+    bounds = color_bounds(image)
     for k in range(channels):
         sized = resize(
             image[:, :, k].copy(), output_shape, order, mode, cval, False, anti_aliasing,
         )
         if clip:
-            _clip(sized, bounds, mode, cval)
+            clip_to(sized, bounds, mode, cval)
         result[:, :, k] = sized
     return result
 

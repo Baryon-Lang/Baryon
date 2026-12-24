@@ -175,6 +175,52 @@ circle at row 55, column 95, radius 10
 The three that find spots, and the votes, are `ValueError`s when they would take more than 8 GB: ten
 sizes of a picture of 100 million pixels do. Shrink the picture, or ask for fewer sizes or radii.
 
+## Backgrounds and templates
+
+| Function | Gives |
+| --- | --- |
+| `rolling_ball(image, radius=100, kernel=None)` | The background of bright things on uneven ground: the levels a ball of `radius` pixels reaches when it rolls along below them. Take it away from the picture. The ball counts a level as a pixel, so levels from 0 to 1 need a `kernel` |
+| `ellipsoid_kernel(shape, intensity)`, `ball_kernel(radius, ndim)` | A `kernel` for it: an ellipsoid as wide as `shape` and `intensity` levels tall, and a ball |
+| `match_template(image, template, pad_input=False, mode="constant", constant_values=0)` | How well a small picture fits at each place of a larger one: 1 for the same picture at any brightness and contrast, -1 for its negative. The place is the template's upper left corner, or with `pad_input=True` its middle |
+
+```python
+from images import Image
+from images.analysis import label, match_template, peak_local_max, regionprops_table, rolling_ball
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Four coins on a table that is brighter on the right.
+    picture = Image.new("L", (160, 60), 0)
+    for x, y, size in [(20, 30, 8), (60, 25, 8), (100, 35, 8), (140, 30, 12)]:
+        picture.ellipse((x - size, y - size, x + size, y + size), fill="#505050")
+    image = picture.to_array(u8)[:, :, 0].copy()
+    for j in range(160):
+        image[:, j] += u8(j)
+
+    coins = image - rolling_ball(image, radius=30.0)
+    table = regionprops_table(label(coins > 40), coins, ["label", "area", "centroid"])
+    for name, column in table.items():
+        print(name, column)
+
+    fits = match_template(image, image[15:36, 50:71].copy(), pad_input=True)
+    places = peak_local_max(fits, min_distance=5, threshold_abs=0.95)
+    for k in range(places.shape[0]):
+        print(f"row {places[k, 0]}, column {places[k, 1]}, " +
+              f"fits {fits[places[k, 0], places[k, 1]]:.2f}")
+```
+
+It prints:
+
+```text
+label [1. 2. 3. 4.]
+area [221. 489. 221. 221.]
+centroid-0 [25. 30. 30. 35.]
+centroid-1 [ 60. 140.  20. 100.]
+row 25, column 60, fits 1.00
+row 30, column 20, fits 1.00
+row 35, column 100, fits 1.00
+```
+
 ## Textures
 
 | Function | Gives |
@@ -369,8 +415,10 @@ their brightness. A region works out each property when it is read:
 | `inertia_tensor`, `inertia_tensor_eigvals` | How its pixels spread about its middle: three numbers, the second one standing twice in scikit-image's matrix, and two |
 | `intensity_mean`, `intensity_max`, `intensity_min`, `image_intensity` | Its brightness, NaN without a picture |
 
-`regionprops_table` is a loop here: append the properties you want to lists, and make a
-[frame](dataframes.md) of them.
+`regionprops_table(labels, image=None, properties=["label", "bbox"], separator="-")` measures all
+objects into a dictionary of columns, as in the example of [backgrounds and
+templates](#backgrounds-and-templates). Each column is an array of floats, the labels too. For a
+[frame](dataframes.md) with a type for each column make a list of your own row class in a loop.
 
 ```python
 from images.analysis import label, peak_local_max, regionprops, watershed
@@ -406,20 +454,20 @@ It prints:
 | scikit-image | Here, all from `images.analysis` |
 | --- | --- |
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
-| `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `peak_local_max`, `structure_tensor` |
-| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `find_contours`, `label`, `ransac`, `regionprops` |
+| `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `match_template`, `peak_local_max`, `structure_tensor` |
+| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `find_contours`, `label`, `ransac`, `regionprops`, `regionprops_table` |
 | `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
-| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `probabilistic_hough_line`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `warp_polar`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `probabilistic_hough_line`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.draw import ...` | `circle_perimeter`. For the rest draw on an [`Image`](images.md#drawing): `line`, `rectangle`, `ellipse`, `polygon` |
 | `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
-| `from skimage.restoration import ...` | `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `estimate_sigma` |
+| `from skimage.restoration import ...` | `ball_kernel`, `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `ellipsoid_kernel`, `estimate_sigma`, `rolling_ball` |
 | `from skimage import data` | No sample pictures come with Baryon: open your own |
 | `from scipy import ndimage as ndi` | [`ndimage`](ndimage.md) |
 
@@ -486,6 +534,9 @@ It prints:
   part in 10^7. An edge that lies on the border between two directions, such as one of 45 degrees with
   8 `orientations`, may vote for the other one, and in a colour picture two channels that are equally
   strong give the first. The numbers come as one list, without `feature_vector=False`.
+- **`match_template`** gives 0 on even ground, where scikit-image can give a small number left over
+  from rounding. **`rolling_ball`** counts NaN as no pixel and has no `nansafe`.
+- **`regionprops_table`** gives floats in every column and has no `extra_properties`.
 - **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
   `lab2rgb` gives no warning for colours outside sRGB.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
@@ -507,7 +558,8 @@ levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier
 `max_num_iter` times. `denoise_nl_means` compares
 each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
 sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
-hold every result at once. `local_binary_pattern` blends `P` neighbours for each pixel, and
+hold every result at once. `rolling_ball` compares each pixel with those under the ball, up to
+31,000 for a `radius` of 100. `match_template` makes three Fourier transforms. `local_binary_pattern` blends `P` neighbours for each pixel, and
 `graycomatrix` passes over the picture once for each step. `hough_line` counts each pixel of the mask for each angle, and
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
 `probabilistic_hough_line` counts like `hough_line` but on one core.
