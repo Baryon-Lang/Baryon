@@ -322,7 +322,7 @@ fn files_and_trees_are_copied_and_removed() {
     symlink("nowhere", path("lost")).unwrap();
     copy(&path("lost"), &path("tree/lost"), COPY_LINK).unwrap();
     let named = fs::read_link(path("tree/lost")).unwrap();
-    assert_eq!(named, std::path::Path::new("nowhere"));
+    assert_eq!(named, Path::new("nowhere"));
     assert!(copy(&path("lost"), &path("bytes"), COPY_LINK).is_err());
     let refused = copy(&path("run.sh"), &path("other"), COPY_LINK).unwrap_err();
     assert_eq!(refused.errno, 22);
