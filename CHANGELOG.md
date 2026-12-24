@@ -1597,6 +1597,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`print(counter)`** gives Python's text, `Counter({'a': 3, 'b': 1})`, and a `Counter` is made
   from a `dict` and combined with `&` and `|`; a `deque` prints as Python's too
   ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.108).
+- A `lambda` chooses between overloads that take different functions by what it gives: an `int` for
+  `Callable[[int], int]`, a fraction for `Callable[[int], f64]`
+  ([Overloads](docs/reference/overloads.md), roadmap 1.7.119).
 
 ### Fixed
 

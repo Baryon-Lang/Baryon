@@ -11,15 +11,16 @@
 //! kind, at a rank after one in exactly its unit. Of the overloads that fit, the one whose every
 //! argument's rank is no higher than another's wins; when none is, the call is ambiguous. When
 //! nothing fits, a number literal is also taken as the number an optional holds, so `vmin=-1`
-//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A lambda fits a `Callable` of as many values as it
-//! takes, since its types come from there. A
+//! fits a `vmin: f64 | None` (roadmap 1.9.2163). A lambda fits a `Callable` of as many values as
+//! it takes, since its types come from there, and what it gives chooses between overloads that
+//! nothing else does (`lambda_overloads`). A
 //! generic overload, whose bound excludes the concrete overloads' types (point 6), is chosen
 //! when no concrete one fits. The chosen overload is then checked as an ordinary call, so
 //! every error the call has is reported against it.
 
 use super::Body;
 use super::calls::Arguments;
-use super::literal_overloads::{nearest, picked_by_literal};
+use super::literal_overloads::{all_nearest, nearest, picked_by_literal};
 use super::relations::compatible;
 use crate::literals::Value;
 use database::{File, library_module};
@@ -175,6 +176,15 @@ impl<'db> Body<'db> {
         }
         if fitting.is_empty() {
             return Err(self.no_overload(node, callee, file, &signatures, &given, arguments));
+        }
+        let best = all_nearest(&fitting);
+        let tied: Vec<&(NodeId, Signature<'db>)> = signatures
+            .iter()
+            .filter(|(overload, _)| best.contains(overload))
+            .collect();
+        let parameters: Vec<_> = tied.iter().map(|(_, tied)| &tied.parameters[..]).collect();
+        if let Some(exact) = self.exact_for_lambdas(&parameters, arguments) {
+            return Ok(tied[exact].0);
         }
         let shown: Vec<String> = fitting
             .iter()
