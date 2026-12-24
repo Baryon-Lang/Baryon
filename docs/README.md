@@ -81,6 +81,8 @@ each as written, so every program in them builds and prints what the page shows.
     AstroPy's guide to data tables does.
 23. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
     window, to use and to change.
+24. [Ten everyday astronomy programs](guide/astronomy-examples.md) has ten short jobs, from
+    stacking a night's frames to a table with units, each beside its AstroPy version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

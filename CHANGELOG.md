@@ -27,6 +27,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- [Ten everyday astronomy programs](docs/guide/astronomy-examples.md), a guide page of short jobs,
+  each beside its AstroPy version: a night's frames calibrated and stacked, a varying star, a
+  catalog match, an observing plan, a color-magnitude diagram, a color picture, a fitted line, a
+  folded period, a table with units and a cutout (roadmap 4.2.19.36).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
