@@ -296,8 +296,12 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
 - **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, are not
   built.
-- **Cost:** for `n` rows in the two frames together and `k` pairs, a sort of `n` rows for
-  each key column, then `n + k` steps and one copy of each column of the result.
+- **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
+  core for the lookups, and one copy of each column of the result. One key of numbers is looked
+  up as it is, straight by value when the keys are whole numbers in a range not much wider than
+  `n`, and through a hash of them otherwise. A key of `str`, a key that may hold `None`, several
+  keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
+  any number of cores.
 
 ### Left, right and outer joins
 

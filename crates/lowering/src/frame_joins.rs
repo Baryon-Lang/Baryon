@@ -1,11 +1,13 @@
 //! Joining two frames (decision 0045, roadmap 3.13.8): `left.merge(right, on=...)`, a new
 //! frame with one row for each pair of rows whose key columns hold the same values.
 //!
-//! The work is Baryon code in the standard library's `<std>/frame_joins.byn` (decision
-//! 0038), whose documentation describes the method: the key columns of the two frames are
-//! put end to end and sorted together, each row gets the number of its key, and the join is
-//! then one of two columns of integers. Lowering calls the generic functions once for each
-//! key column and copies each column of the result with `taken`. Both frames are borrowed.
+//! The work is Baryon code in the standard library (decision 0038). `matched_rows` of
+//! `<std>/frame_lookup.byn` looks each row's key up among the other frame's (roadmap 3.13.27),
+//! for a key given as one integer for each row. One key of numbers is that by itself. Any other
+//! key goes through `<std>/frame_joins.byn` first: the key columns of the two frames are put end
+//! to end and sorted together, and each row gets the number of its key. Lowering calls the
+//! generic functions once for each key column and copies each column of the result with `taken`,
+//! or whole when the result has each of its rows once. Both frames are borrowed.
 //! A key of `str` is joined on the integers the library's `text_codes` gives for the text of
 //! the two columns end to end, and a column of `str` is copied with `text_taken`. A key that
 //! may hold `None` is joined as two columns ([`Builder::optional_keys`]), and a column that
@@ -13,17 +15,20 @@
 //! give two names (roadmap 3.13.15) is matched the same way, and its two columns are then
 //! copied like any column that is no key.
 //!
-//! `how="left"`, `"right"` and `"outer"` keep the rows that have no partner: the library's
-//! `outer_pairs` lists the pairs, and the [`frame_outer`](crate::frame_outer) module builds
-//! the columns that then may hold `None`.
+//! `how="left"`, `"right"` and `"outer"` keep the rows that have no partner: `matched_rows` lists
+//! the pairs of the first two and `outer_pairs` those of the last, and the
+//! [`frame_outer`](crate::frame_outer) module builds the columns that then may hold `None`.
 
 use crate::builder::Builder;
 use crate::frame_outer::Join;
 use crate::frames::erase;
 use crate::optional_arrays::VALUES;
-use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use mir::{
+    BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+    TerminatorKind,
+};
 use syntax::{NodeId, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Column, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `node`, `left.merge(right, on=...)` with `rest` the arguments after `left`
@@ -52,10 +57,8 @@ impl<'db> Builder<'db> {
         };
         let left_source = self.borrow(left);
         let right_source = self.borrow(right);
-        let int = self.int_type();
-        let positions = self.positions_type();
-        // Each key column of the two frames end to end, a `bool` key as the integers 0 and 1.
-        let mut keys: Vec<(Place, Type<'db>)> = Vec::new();
+        // The columns of each key in the two frames, the left frame's first.
+        let mut keys = Vec::new();
         let mut names = Vec::new();
         for (key, other) in self.listed(left_on).into_iter().zip(self.listed(right_on)) {
             let (Some((left_at, column)), Some((right_at, found))) = (
@@ -72,30 +75,13 @@ impl<'db> Builder<'db> {
                 left_source.clone().project(Projection::Field(left_at)),
                 right_source.clone().project(Projection::Field(right_at)),
             ];
-            let Some(joined) = self.joined_keys(sides, column.element, key) else {
-                return;
-            };
-            keys.extend(joined);
+            keys.push((sides, column.element, key));
         }
         let kind = self.join_kind(node);
         let count = self.counted_rows(left, &left_source, node);
-        let Some(pairs) = self.join_pairs(&keys, count, kind, node) else {
+        let Some(rows) = self.joined_rows(keys, count, kind, node) else {
             return;
         };
-        let mut rows = Vec::with_capacity(2);
-        for side in 0..2 {
-            let which = Operand::Constant(Constant::integer(int, side));
-            let which = self.held(int, which, node);
-            let arguments = vec![Place::from(pairs), Place::from(which)];
-            let Some(side_rows) =
-                self.frame_call("pair_side", Vec::new(), arguments, positions, node)
-            else {
-                return;
-            };
-            self.drop_later(side_rows);
-            rows.push(Place::from(side_rows));
-        }
-        let [left_rows, right_rows] = [rows[0].clone(), rows[1].clone()];
         let mut made = Vec::new();
         for (position, column) in (0_u32..).zip(left_columns) {
             let from = left_source.clone().project(Projection::Field(position));
@@ -107,12 +93,16 @@ impl<'db> Builder<'db> {
             let taken = match other {
                 // A key comes from whichever frame has the row.
                 Some(other) => {
-                    let sides = [from, right_source.clone().project(Projection::Field(other))];
-                    let rows = [left_rows.clone(), right_rows.clone()];
-                    self.key_column(kind, sides, column, &rows, node)
+                    let other = right_source.clone().project(Projection::Field(other));
+                    match kind {
+                        Join::Inner | Join::Left => {
+                            self.joined_column(from, column, (&rows, 0), kind, node)
+                        }
+                        Join::Right => self.joined_column(other, column, (&rows, 1), kind, node),
+                        Join::Outer => self.either_key([from, other], column, &rows, node),
+                    }
                 }
-                None if kind.leaves_gaps(0) => self.gap_column(from, column, &left_rows, node),
-                None => self.chosen_column(from, column, ("taken", &left_rows), node),
+                None => self.joined_column(from, column, (&rows, 0), kind, node),
             };
             let Some(taken) = taken else {
                 return;
@@ -125,17 +115,59 @@ impl<'db> Builder<'db> {
                 continue;
             }
             let from = right_source.clone().project(Projection::Field(position));
-            let taken = if kind.leaves_gaps(1) {
-                self.gap_column(from, column, &right_rows, node)
-            } else {
-                self.chosen_column(from, column, ("taken", &right_rows), node)
-            };
-            let Some(taken) = taken else {
+            let Some(taken) = self.joined_column(from, column, (&rows, 1), kind, node) else {
                 return;
             };
             made.push(taken);
         }
         self.assign(place, Rvalue::Aggregate(ty, made), node);
+    }
+
+    /// The column `column` of one of the two frames, stored at `from`, in a join of kind `kind`:
+    /// its elements at the rows of that frame in the pairs, `rows.0` with the left frame's
+    /// first, where `rows.1` is the frame's side. The caller owns it. `None` after a report.
+    ///
+    /// The library gives no rows for the frame it reads in order when each of its rows is in
+    /// one pair, as when every key is found once in the other frame, and the column is then
+    /// copied whole.
+    fn joined_column(
+        &mut self,
+        from: Place,
+        column: &Column<'db>,
+        (rows, side): (&[Place; 2], usize),
+        kind: Join,
+        node: NodeId,
+    ) -> Option<Operand<'db>> {
+        if kind.leaves_gaps(side as i128) {
+            return self.gap_column(from, column, &rows[side], node);
+        }
+        let in_order = usize::from(kind == Join::Right);
+        if side != in_order {
+            return self.chosen_column(from, column, ("taken", &rows[side]), node);
+        }
+        let int = self.int_type();
+        let stored = erase(self.db, column.array(self.db));
+        let made = Place::from(self.temporary(stored, node));
+        let [given, pairs] = [&rows[side], &rows[1 - side]].map(|rows| {
+            let length = self.temporary(int, node);
+            self.assign(Place::from(length), Rvalue::Length(rows.clone(), 0), node);
+            Operand::Copy(Place::from(length))
+        });
+        let whole = Place::from(self.temporary(self.boolean_type(), node));
+        let differ = Rvalue::Binary(BinaryOperator::NotEqual, given, pairs);
+        self.assign(whole.clone(), differ, node);
+        let [copied, chosen, join] = [(); 3].map(|()| self.new_block());
+        self.branch(Operand::Copy(whole), (copied, chosen), node);
+        self.start(copied);
+        let copy = self.column_copy(from.clone(), stored, node);
+        self.assign(made.clone(), Rvalue::Use(copy), node);
+        self.terminate(TerminatorKind::Goto(join), node);
+        self.start(chosen);
+        let taken = self.chosen_column(from, column, ("taken", &rows[side]), node)?;
+        self.assign(made.clone(), Rvalue::Use(taken), node);
+        self.terminate(TerminatorKind::Goto(join), node);
+        self.start(join);
+        Some(Operand::Move(made))
     }
 
     /// The key columns that stand for one key of `merge` whose elements are `element`, from
@@ -206,32 +238,87 @@ impl<'db> Builder<'db> {
         Some((Place::from(both), compared))
     }
 
-    /// The pairs of rows a join of kind `kind` on `keys` gives, as the library's `join_pairs`
-    /// lists them for an inner join and its `outer_pairs` for the others, with -1 for the
-    /// frame that has no row: each of `keys` is a key column of the two frames end to end,
-    /// the left frame's `left_count` rows first, and its element type. `None` after an error
-    /// is reported.
-    fn join_pairs(
+    /// The rows of the left frame and those of the right one that a join of kind `kind` on
+    /// `keys` pairs, two columns of positions of one length, with -1 for the frame that has no
+    /// row. Each of `keys` is a key's column in each frame, its element type and where it is
+    /// written; the left frame has `left_count` rows.
+    ///
+    /// The library's `matched_rows` looks the rows of one key of numbers up as they are, and its
+    /// `matched_ids` those of any other key by the number [`Self::key_ids`] gives it. An outer
+    /// join, whose rows follow the sorted keys, takes `outer_pairs`. `None` after an error is
+    /// reported.
+    fn joined_rows(
         &mut self,
-        keys: &[(Place, Type<'db>)],
+        keys: Vec<([Place; 2], Type<'db>, NodeId)>,
         left_count: Local,
         kind: Join,
         node: NodeId,
-    ) -> Option<Local> {
+    ) -> Option<[Place; 2]> {
         let positions = self.positions_type();
-        let ids = self.key_ids(keys, node)?;
-        let mut arguments = vec![Place::from(ids), Place::from(left_count)];
-        let function = if kind == Join::Inner {
-            "join_pairs"
-        } else {
-            let int = self.int_type();
-            let how = Operand::Constant(Constant::integer(int, kind as i128));
-            arguments.push(Place::from(self.held(int, how, node)));
-            "outer_pairs"
+        let pair = Type::new(self.db, TypeKind::Tuple(vec![positions; 2]));
+        let how = Operand::Constant(Constant::integer(self.int_type(), kind as i128));
+        let how = Place::from(self.held(self.int_type(), how, node));
+        if kind != Join::Outer
+            && let [(sides, element, key)] = keys.as_slice()
+            && let Some([left, right]) = self.key_codes(sides, *element, *key)
+        {
+            let arguments = vec![left, right, how];
+            let rows = self.frame_call("matched_rows", Vec::new(), arguments, pair, node)?;
+            return Some(self.both_rows(rows));
+        }
+        // Each key column of the two frames end to end, a `bool` key as the integers 0 and 1.
+        let mut joined = Vec::with_capacity(keys.len());
+        for (sides, element, key) in keys {
+            joined.extend(self.joined_keys(sides, element, key)?);
+        }
+        let ids = Place::from(self.key_ids(&joined, node)?);
+        let left_count = Place::from(left_count);
+        let (function, arguments) = match kind {
+            Join::Outer => ("outer_pairs", vec![ids, left_count]),
+            _ => ("matched_ids", vec![ids, left_count, how]),
         };
-        let pairs = self.frame_call(function, Vec::new(), arguments, positions, node)?;
-        self.drop_later(pairs);
-        Some(pairs)
+        let rows = self.frame_call(function, Vec::new(), arguments, pair, node)?;
+        Some(self.both_rows(rows))
+    }
+
+    /// The two columns of positions in `rows`, a pair the library returned, which is dropped
+    /// when the statement ends.
+    fn both_rows(&mut self, rows: Local) -> [Place; 2] {
+        self.drop_later(rows);
+        [0, 1].map(|side| Place::from(rows).project(Projection::Field(side)))
+    }
+
+    /// One key of numbers of the two frames, its columns `sides` with elements `element`, as
+    /// `i64`s that are equal exactly where two rows' keys are: a column of `i64` as it is, and
+    /// for another number or a `bool` a new array, dropped when the statement ends. `None` for
+    /// any other key, such as one of `str`, and after an error is reported.
+    fn key_codes(
+        &mut self,
+        sides: &[Place; 2],
+        element: Type<'db>,
+        key: NodeId,
+    ) -> Option<[Place; 2]> {
+        let TypeKind::Primitive(primitive) = element.kind(self.db) else {
+            return None;
+        };
+        let (compared, coded) = match primitive {
+            Primitive::Integer(Integer::U64) => (element, Some("unsigned_codes")),
+            Primitive::Bool | Primitive::Integer(_) => (self.int_type(), None),
+            Primitive::Float(_) => (self.float_type(), Some("float_codes")),
+            Primitive::Complex(_) => return None,
+        };
+        let positions = self.positions_type();
+        let mut numbers = Vec::with_capacity(2);
+        for side in sides {
+            let mut column = self.converted(side.clone(), element, compared, key);
+            if let Some(function) = coded {
+                let made = self.frame_call(function, Vec::new(), vec![column], positions, key)?;
+                self.drop_later(made);
+                column = Place::from(made);
+            }
+            numbers.push(column);
+        }
+        numbers.try_into().ok()
     }
 
     /// A number for each row of `keys`, columns of one length each with its element type:
