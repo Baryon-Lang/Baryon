@@ -89,6 +89,18 @@ fn a_running_program_stays() {
     assert!(programs.find(&inputs("b")).is_none());
 }
 
+/// On NFS a lock for one process alone is given only on a file open for writing.
+#[test]
+fn a_lock_is_taken_on_a_file_open_for_writing() {
+    let path = cache("lock").join(INPUTS);
+    fs::write(&path, "ab").unwrap();
+    let held = lock_alone(&path).unwrap();
+    held.set_len(1).unwrap();
+    assert!(lock_alone(&path).is_err(), "it is held");
+    drop(held);
+    assert!(lock_alone(&path).is_ok());
+}
+
 #[test]
 fn a_program_too_large_is_not_kept() {
     let programs = Programs::within(&cache("large"), 10_000).unwrap();

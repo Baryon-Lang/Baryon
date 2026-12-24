@@ -22,6 +22,7 @@
 //! one step, so an interrupted run leaves no half of a program where a later one looks. A run holds
 //! a shared lock on `inputs` while its program runs, and [`Programs::make_room`] removes only a
 //! program it can lock alone, since a panic reads the running program's file for its line numbers.
+//! Some network disks have no locks. Nothing is kept there, as nothing could be used or removed.
 //!
 //! **Nobody else's files.** A program is used only when it, its folders and the cache folder
 //! belong to this user and no other user may write to them ([`Programs::is_private`]).
@@ -175,8 +176,8 @@ impl Programs {
     ///
     /// # Errors
     ///
-    /// Fails when anything cannot be written, or when the program alone would take a quarter of
-    /// the space there is for all.
+    /// Fails when anything cannot be written, when the program alone would take a quarter of the
+    /// space there is for all, or when the disk has no locks.
     fn write(&self, inputs: &Inputs, built: &Path, writing: &Path) -> io::Result<()> {
         if fs::metadata(built)?.len() > self.limit / 4 {
             return Err(io::ErrorKind::FileTooLarge.into());
@@ -190,7 +191,8 @@ impl Programs {
         }
         let listed = writing.join(INPUTS);
         fs::write(&listed, inputs.bytes())?;
-        File::open(&listed)?.sync_all()?;
+        // Where this lock fails, no later run could use the program or remove it.
+        lock_alone(&listed)?.sync_all()?;
         // `umask` may let a group write to new files; only this user may.
         for path in [writing.join(PROGRAM), listed] {
             let mode = fs::metadata(&path)?.mode() & 0o755;
@@ -260,11 +262,25 @@ fn create(path: &Path) -> Option<()> {
         .ok()
 }
 
+/// Opens the file `path` and locks it for this process alone, until the file is closed. It is
+/// opened for writing too, though nothing is written: on NFS such a lock needs that.
+///
+/// # Errors
+///
+/// Fails when the file cannot be opened, when another process holds a lock on it, and on a disk
+/// without locks.
+fn lock_alone(path: &Path) -> io::Result<File> {
+    let file = File::options().read(true).write(true).open(path)?;
+    file.try_lock()?;
+    Ok(file)
+}
+
 /// Removes the kept program in the folder `path` unless a run holds its lock, and says whether it
 /// did. One without a file to lock is damaged, and in use by nobody.
 fn remove_unused(path: &Path) -> bool {
-    let lock = File::open(path.join(INPUTS));
-    if lock.as_ref().is_ok_and(|lock| lock.try_lock().is_err()) {
+    let listed = path.join(INPUTS);
+    let lock = lock_alone(&listed);
+    if lock.is_err() && listed.is_file() {
         return false;
     }
     // Moved aside first, so no run finds a folder with only some of its files.
