@@ -151,6 +151,7 @@ mod fits_section;
 mod fits_tables;
 mod fits_tables_write;
 mod fits_update_mode;
+mod fits_viewer;
 mod fitted_splines;
 mod float_generics;
 mod forwarded_callables;

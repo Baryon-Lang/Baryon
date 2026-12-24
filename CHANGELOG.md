@@ -957,6 +957,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.54). The minimum, maximum and grey morphology of
   `ndimage` over a footprint that is not a square use every core and take several pixels at a time,
   with the same results.
+- **A FITS viewer** among the example programs, [`fits_viewer.byn`](docs/examples/fits_viewer.byn):
+  stretch and limits, zooming, the value and the place in the sky under the mouse, and a star's flux
+  on a click ([its page](docs/guide/astronomy-viewer.md), roadmap 4.6.10.3).
 
 ### Changed
 
