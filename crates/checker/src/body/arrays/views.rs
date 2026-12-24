@@ -99,6 +99,9 @@ impl<'db> Body<'db> {
         // as many dimensions as it has items (roadmap 1.7.100).
         let mut dimensions = lengths.len();
         let mut failed = false;
+        // One length written `-1` is worked out from the others when the program runs (decision
+        // 0074, amended 2026-12-24); two leave no way to tell.
+        let mut inferred = false;
         for &length in &lengths {
             let found = self.expression(length, Some(int));
             if let (TypeKind::Tuple(items), 1) = (found.kind(self.db), lengths.len())
@@ -109,12 +112,12 @@ impl<'db> Body<'db> {
             }
             failed |= !relations::compatible(self.db, int, found);
             self.expect(length, int, found, "each length is");
-            if self.is_minus_one(length) {
+            if self.is_minus_one(length) && std::mem::replace(&mut inferred, true) {
                 self.lowerer.error(
                     length,
-                    "a length of `-1` in `reshape` is not built yet",
-                    "worked out from the others in NumPy",
-                    Some("write the length out: `a.size // n`"),
+                    "only one length of `reshape` may be `-1`",
+                    "a second length to work out",
+                    Some("`-1` is worked out from the other lengths, so write this one out"),
                 );
                 failed = true;
             }
@@ -172,7 +175,7 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `node` is written `-1`.
+    /// Whether `node` is written `-1`, as lowering's `views` module asks too.
     fn is_minus_one(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::UnaryOperation
             && self.tree.text(node, self.text).replace(' ', "") == "-1"

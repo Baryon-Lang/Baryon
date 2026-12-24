@@ -326,23 +326,29 @@ lengths panic when the line runs, with both counts, where NumPy raises `ValueErr
 are negative, or whose product does not fit in an `int`, panic saying so, in a release build as
 well: their product is never allowed to wrap round to the array's size.
 
+One length may be written `-1`, and is then worked out from the others, as in NumPy:
+`a.reshape(3, -1)` is three rows of as many columns as it takes, and `a.reshape(-1)` is `a` as one
+row (roadmap 1.14.34). Lengths that do not divide the elements evenly panic:
+`Array.arange(15).reshape(4, -1)` says that an array of size 15 does not fit a shape of 12 elements,
+the 4 by 3 that comes nearest. So does a length of 0 beside the `-1`, since any length would do.
+Only a `-1` written in the call is worked out: a length that the program computes as -1 panics, as
+any negative length does, and two in one call are a compile error.
+
 Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
 rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
 not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
-`a[1:].copy().reshape(2, 3)`; a length
-written as `-1`, which NumPy works out from the others; an order of axes, `a.transpose((2, 0, 1))`;
-and `order=`.
+`a[1:].copy().reshape(2, 3)`; an order of axes, `a.transpose((2, 0, 1))`; and `order=`.
 
 `a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
 row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
-changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(a.size)`.
+changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(-1)`.
 
 ```python
 def main():
     a = Array([[1, 2, 3], [4, 5, 6]])
     print(a.ndim, a.flatten())    # 2 [1 2 3 4 5 6]
     print(a.T.flatten())          # [1 4 2 5 3 6], column by column
-    a.reshape(a.size)[0] = 9      # writes a[0, 0]
+    a.reshape(-1)[0] = 9          # writes a[0, 0]
 ```
 
 Flattening costs one allocation and one pass over the elements.
