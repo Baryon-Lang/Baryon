@@ -56,6 +56,21 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(self.emit(opcode, held, &[value]))
     }
 
+    /// The bits of the integer or float `operand` as the type `to`, of the same width.
+    pub(crate) fn reinterpret(
+        &mut self,
+        operand: &Operand<'db>,
+        to: Type<'db>,
+    ) -> Result<Id, Unsupported> {
+        let (value, from) = self.operand(operand)?;
+        let source = self.kernel.held(from)?;
+        let target = self.kernel.held(to)?;
+        if source == target {
+            return Ok(value);
+        }
+        Ok(self.emit(Opcode::Bitcast, target, &[value]))
+    }
+
     /// The integer `value` converted from the integer kind `source` to `target`, the kind of
     /// `to`.
     fn convert_integer(

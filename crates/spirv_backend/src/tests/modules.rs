@@ -11,7 +11,7 @@ use mir::{
     Rvalue, TerminatorKind,
 };
 use std::collections::HashSet;
-use types::Mode;
+use types::{Integer, Mode, Primitive, Type, TypeKind};
 
 /// SPIR-V's number for the decoration `NoContraction`: a driver may not fuse this operation
 /// with another.
@@ -164,4 +164,36 @@ fn an_inner_loop_is_structured() {
     body.blocks.push(block(Vec::new(), TerminatorKind::Return));
     let kernel = compile_with(&database, &body, &[], true).unwrap();
     assert_eq!(Read::new(&kernel.words).count(Opcode::LoopMerge), 1);
+}
+
+/// Reading a float's bits as an integer and back is one `OpBitcast` each way, and between two
+/// integer types, which SPIR-V holds alike, none.
+#[test]
+fn reading_bits_is_a_bitcast() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let bits = Type::new(
+        &database,
+        TypeKind::Primitive(Primitive::Integer(Integer::U64)),
+    );
+    let mut body = iteration(&types, &[("x", types.f64, Mode::Borrow)]);
+    let unsigned = body.push_local(bits, LocalKind::Temporary, span(0));
+    let signed = body.push_local(types.i64, LocalKind::Temporary, span(0));
+    let back = body.push_local(types.f64, LocalKind::Temporary, span(0));
+    body.blocks.push(block(
+        vec![
+            (unsigned.into(), Rvalue::Reinterpret(copy(2), bits)),
+            (
+                signed.into(),
+                Rvalue::Reinterpret(copy(unsigned.index()), types.i64),
+            ),
+            (
+                back.into(),
+                Rvalue::Reinterpret(copy(signed.index()), types.f64),
+            ),
+        ],
+        TerminatorKind::Return,
+    ));
+    let kernel = compile(&database, &body, &[]).unwrap();
+    assert_eq!(Read::new(&kernel.words).count(Opcode::Bitcast), 2);
 }
