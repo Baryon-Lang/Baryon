@@ -154,7 +154,7 @@ class Ellipse(Struct):
         found: list[Isophote] = []
         if geometry.fix[0] and geometry.fix[1] and geometry.fix[2] and geometry.fix[3]:
             warnings.warn("Everything is fixed. Fit not possible.", AstropyUserWarning)
-            return IsophoteList(isophotes=found)
+            return IsophoteList(found)
         settings = Settings(
             convergence=convergence, min_valid_fraction=min_valid_fraction, miniters=2 * miniters,
             maxiters=maxiters,
@@ -166,12 +166,12 @@ class Ellipse(Struct):
         first = _fit_one(self, geometry, sma, settings, how, False)
         if first.stop_code == 1 or first.stop_code == 3 or first.stop_code == 5:
             warnings.warn(_failure(first, min_valid_fraction), AstropyUserWarning)
-            return IsophoteList(isophotes=found)
+            return IsophoteList(found)
         found.append(first)
         settings.miniters = miniters
         _outward(self, found, growth, settings, how, max_sma, max_gradient_rel_err)
         _inward(self, found, growth, settings, how, min_sma)
-        result = IsophoteList(isophotes=found)
+        result = IsophoteList(found)
         result.sort()
         return result
 

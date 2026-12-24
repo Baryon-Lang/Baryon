@@ -281,6 +281,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SegmentationImage`'s `make_cmap` and `reset_cmap`, and **`border=` instead of `border_width=`**
   in `find_peaks` and `remove_border_labels`: Photutils 3.2.0's names. The old ones are errors that
   show the new (roadmap 1.14.56).
+- **Arguments with names of Baryon's own have the original's**: `params_table` of `make_model_image`
+  and `params_table_to_models` was `params`, `IsophoteList`'s `iso_list` was `isophotes`, and
+  `EPSFStars`' `stars_list` was `stars`; in `xml.etree.ElementTree`, `ElementTree(element)` was
+  `root`, `parse` and `iterparse` take `source`, `tree.write` takes `file_or_filename`, each of
+  which was `path`, and `fromstring` of bytes takes `text`, which was `data`. Only calls that write
+  the name change; the field `tree.root` stays (roadmap 1.14.58).
 
 ### Added
 
