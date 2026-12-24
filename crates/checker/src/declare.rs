@@ -91,7 +91,7 @@ impl<'db> Lowerer<'db> {
                 "expected a trait",
                 Some(
                     "a type parameter is bounded by `Number`, `Float`, `VectorSpace`, `Copy`, \
-                     or a trait declared as `class Body(Protocol)`",
+                     `Hashable`, or a trait declared as `class Body(Protocol)`",
                 ),
             );
         }

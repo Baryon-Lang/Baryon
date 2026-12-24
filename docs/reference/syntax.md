@@ -323,7 +323,7 @@ in scope, with no import.
 | `elementwise` | Decorator, in the standard library only, that applies a function of numbers to arrays element by element; a compile error in a program's own files | [Math functions on arrays](array-functions.md#on-arrays) |
 | `builtin` | Decorator, in the standard library only, that declares a function the runtime implements; a compile error in a program's own files | [Decision 0072](../decisions/0072-builtin-declarations.md) |
 | `Callable` | The type of a function passed as an argument | [Types](function-types.md#functions-as-arguments) |
-| `Number`, `Float`, `VectorSpace` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](generics.md#traits) |
+| `Number`, `Float`, `VectorSpace`, `Hashable` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](generics.md#traits) |
 | `Protocol` | Base that makes a class a trait: `class Body(Protocol)` | [Types](generics.md#declaring-a-trait) |
 | `Embed` | A struct field whose fields and methods the outer struct reaches: `particle: Embed[Particle]` | [Types](generics.md#embedded-structs) |
 | `File` | An open text file, the type `open` returns | [Files and processes](files-and-processes.md) |
