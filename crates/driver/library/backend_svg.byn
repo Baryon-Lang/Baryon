@@ -123,8 +123,9 @@ class RendererSVG(Struct, RendererBase):
         """Draws the marker `marker` centred on each finite point, `size` points across, filled
         and edged in `color` with an edge `edgewidth` wide, as matplotlib's markers are:
         `"o"` a circle, `"."` a circle half as big, `"s"` a square, `"^"` and `"v"` triangles
-        pointing up and down, as `"<"` and `">"` do left and right, `"D"` a diamond, `"*"` a star,
-        `"+"` and `"x"` crosses, and `"_"` and `"|"` lines across and up, which are edge only.
+        pointing up and down, as `"<"` and `">"` do left and right, `"D"` the square on a
+        corner, `"*"` a star, `"+"` and `"x"` crosses, and `"_"` and `"|"` lines across and up,
+        which are edge only.
         Each is `opacity` from 0 to 1 opaque, its edge and its fill together, where matplotlib's
         edge darkens the fill under it.
         The marker is defined once and placed at each point, so a point costs one short element.
@@ -351,8 +352,6 @@ def _marker_path(marker: str, size: f64) -> str:
         return f"M0 {_number(-half)}L{_number(half)} {_number(half)}H{_number(-half)}Z"
     if marker == "v":
         return f"M0 {_number(half)}L{_number(half)} {_number(-half)}H{_number(-half)}Z"
-    if marker == "D":
-        return f"M0 {_number(-half)}L{_number(half)} 0L0 {_number(half)}L{_number(-half)} 0Z"
     if marker == "+":
         return f"M{_number(-half)} 0H{_number(half)}M0 {_number(-half)}V{_number(half)}"
     if marker == "_":
