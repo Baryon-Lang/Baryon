@@ -8,6 +8,7 @@ use source::{FileId, SourceFile};
 use syntax::{NodeId, Role, SyntaxKind, TreeBuilder};
 
 mod frames;
+mod lambdas;
 
 /// The `Name` node of a one-name file.
 fn name_node(database: &Database, file: File) -> NodeId {
@@ -363,6 +364,7 @@ fn a_function_type_shows_its_signature_and_takes_no_bytes() {
             item,
             type_arguments: Vec::new(),
             callable,
+            captures: Vec::new(),
         },
     );
     assert_ne!(function, callable);

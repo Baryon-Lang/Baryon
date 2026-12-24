@@ -386,6 +386,7 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             item,
             type_arguments,
             callable,
+            ..
         } = ty.kind(db)
         {
             // A function that takes a `Callable` itself is compiled once per function it is
