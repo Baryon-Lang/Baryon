@@ -803,3 +803,30 @@ class TimeDelta[V](Struct, Copy):
     ) -> Array[bool, 1]:
         """Whether each interval is of another length than the one of its row in `other`."""
         return self._after(other) != 0.0
+
+    # The shape, as an array's (roadmap 4.2.18.45).
+
+    @property
+    def isscalar(self: TimeDelta[f64]) -> bool:
+        """`True`: this is one interval, not many."""
+        return True
+
+    @property
+    def size(self: TimeDelta[f64]) -> int:
+        """How many intervals there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: TimeDelta[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: TimeDelta[Array[f64, 1]]) -> bool:
+        """`False`: this holds many intervals, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: TimeDelta[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
