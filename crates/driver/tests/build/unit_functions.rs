@@ -85,6 +85,44 @@ negative: -1.0
     prints("unit-of-a-call", program, expected)
 }
 
+/// A conditional of units runs the branch it takes and not the other, once each, and so does a
+/// unit in a list that is computed early for `print`.
+#[test]
+fn a_conditional_of_units_runs_one_branch() -> io::Result<()> {
+    let program = "\
+import astrobaryon.units as u
+
+
+def far(tag: str) -> Quantity[u.km]:
+    print(tag, end=\" \")
+    return 1.0 * u.km
+
+
+def ask(answer: bool) -> bool:
+    print(\"asked\", end=\" \")
+    return answer
+
+
+def main():
+    unit = far(\"a\").unit if ask(False) else far(\"b\").unit
+    print(unit)
+    print(far(\"a\").unit if ask(True) else far(\"b\").unit)
+    print(2.0 * (far(\"a\").unit if ask(False) else far(\"b\").unit))
+    print(f\"{far(chr(97)).unit if ask(True) else far(chr(98)).unit}\")
+    print(str(far(\"a\").unit if ask(True) else far(\"b\").unit))
+    print([far(str(i)).unit for i in range(2)][1])
+";
+    let expected = "\
+asked b km
+asked a km
+asked b 2.0 km
+asked a km
+asked a km
+0 1 km
+";
+    prints("unit-of-a-conditional", program, expected)
+}
+
 /// The example of the reference page, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_functions_example_runs() -> io::Result<()> {

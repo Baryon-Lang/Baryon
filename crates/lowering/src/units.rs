@@ -40,7 +40,18 @@ impl<'db> Builder<'db> {
     /// run yet: `items.pop().unit` still takes the last item, and `read(path).unit` may raise
     /// (issue #3184). Their values are dropped at the end of the statement. A unit with no call
     /// in it, such as `u.km` or `distance.unit`, costs nothing.
+    ///
+    /// A conditional, `a().unit if near else b().unit`, is computed whole, so only the branch
+    /// taken runs, and a unit computed early already is not computed again.
     pub(crate) fn unit_calls(&mut self, node: NodeId) {
+        if self.is_evaluated(node) {
+            return;
+        }
+        if self.tree.kind(node) == SyntaxKind::Conditional {
+            let ty = self.ty(node);
+            let whole = self.temporary(ty, node);
+            return self.conditional(&Place::from(whole), ty, node);
+        }
         let parts: Vec<NodeId> = self.tree.children(node).collect();
         let evaluated = self.evaluate_in_order(&parts);
         self.forget_evaluated(&evaluated);

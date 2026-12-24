@@ -2284,7 +2284,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
-- A call runs when only the unit of its result is read: `items.pop().unit` takes the last item and
+- A call runs when only the `.unit` of its result is read: `items.pop().unit` takes the last item and
   `measure(x).unit` may raise, in `print` and an f-string too. Development builds after 0.5.0 skipped
   the call ([#3184](https://github.com/Baryon-Lang/Baryon/issues/3184), found by Claude, roadmap
   3.13.57).
