@@ -86,6 +86,7 @@ mod link;
 mod lsp;
 mod package;
 mod runner;
+mod scratch;
 mod timings;
 mod usage;
 mod watch;
@@ -294,8 +295,7 @@ fn run(
     (arguments, warnings): (&[String], Option<&str>),
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-run-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("run")?;
     let program = scratch.join("program");
     let built = compile(root, &program, options, |session, directory| {
         session
@@ -331,8 +331,7 @@ fn test(
     warnings: Option<&str>,
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-test-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("test")?;
     let program = scratch.join("tests");
     let built = compile(root, &program, options, |session, directory| {
         session.compile_tests_parts(directory, profile, parts(profile))

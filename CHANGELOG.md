@@ -2326,6 +2326,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
   ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
   4.2.18.51).
+- `baryon run`, `baryon test` and `baryon build` work in a temporary folder that is always new and
+  that nobody else may open. On a computer with several users, another user could make the folder
+  first and have their own program started in your name
+  ([#3110](https://github.com/Baryon-Lang/Baryon/issues/3110), found by Claude, roadmap 1.9.2224).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
