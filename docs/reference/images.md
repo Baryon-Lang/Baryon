@@ -377,9 +377,10 @@ with Pillow's messages.
 ## Samples changed one at a time
 
 `image.point(function)` puts every sample of every channel through a function of one `int`, 0 to 255,
-or to 65535 in 16 bits. The function may give an `int` or a float, which is rounded, and what leaves
-the range is clipped. It is called once for each value, not for each pixel, so it may be slow. Float
-pictures have no such table and raise `ValueError`: change their array.
+or to 65535 in 16 bits, as in `image.point(lambda v: 255 - v)`. The function, a `lambda` or one
+defined with `def`, may give an `int` or a float, which is rounded, and what leaves the range is
+clipped. It is called once for each value, not for each pixel, so it may be slow. Float pictures
+have no such table and raise `ValueError`: change their array.
 
 `Image.blend(im1, im2, alpha)` is `im1 * (1 - alpha) + im2 * alpha`, for two pictures of one size and
 mode. An `alpha` beyond 1 goes on past `im2`, which makes any difference stronger.
@@ -388,14 +389,9 @@ mode. An `alpha` beyond 1 goes on past `im2`, which makes any difference stronge
 from images import Image
 
 
-def brighter(value: int) -> f64:
-    """A sample a fifth larger."""
-    return value * 1.2
-
-
 def main() -> Raises[None, ValueError]:
     sand = Image.new("RGB", (8, 8), (230, 190, 130))
-    print(sand.point(brighter).getpixel((0, 0)))
+    print(sand.point(lambda v: v * 1.2).getpixel((0, 0)))
     print(Image.blend(sand, Image.new("RGB", (8, 8), "navy"), 0.25).getpixel((0, 0)))
 ```
 
