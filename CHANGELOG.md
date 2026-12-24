@@ -1993,6 +1993,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
   percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
   4.7.64).
+- `special.fresnel` keeps its digits for x from 1e9 to 1e13, where it was off by up to 5e-13
+  ([#2934](https://github.com/Baryon-Lang/Baryon/issues/2934), found by Claude, roadmap 1.9.2205).
+- `special.airy` and `airye` are right far below 0, to x = −1e11: they were off by 1e-9 of their
+  size at −1e8, and by more than their size from about −1e13. Below −1e20, where the phase of the
+  waves is lost, they give NaN
+  ([#2943](https://github.com/Baryon-Lang/Baryon/issues/2943), found by Claude, roadmap 1.9.2206).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
