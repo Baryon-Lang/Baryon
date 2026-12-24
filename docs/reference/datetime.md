@@ -28,7 +28,9 @@ a computation use [`time.perf_counter()`](time.md), which never goes back.
 | [`astrobaryon.time`](astrobaryon-time.md) | Observations: leap seconds, the scales UTC, TAI, TT and TDB, Julian dates and sidereal time, to well under a nanosecond |
 
 In `datetime` every day has 86,400 seconds, so a span across a leap second is one second short. No
-`datetime` can name the leap second itself.
+`datetime` can name the leap second itself. `t.datetime` turns a `Time` into a `datetime`, and
+`Time(moment)` turns one back
+([To and from `datetime`](astrobaryon-time.md#to-and-from-datetime)).
 
 ## The classes
 
