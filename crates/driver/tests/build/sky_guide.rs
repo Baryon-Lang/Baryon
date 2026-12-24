@@ -29,6 +29,42 @@ fn a_list_times_a_unit_is_an_array_as_in_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Positions made from lists of numbers and of texts, from galactic numbers and in frames given as
+/// objects, one and many (roadmap 4.2.18.31).
+#[test]
+fn positions_are_made_from_lists_and_frames_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-made",
+        include_str!("../fixtures/sky_guide/made.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/made.txt"));
+    Ok(())
+}
+
+/// The time an FK4 position prints when only its equinox was given, and `c.fk4` of a position in
+/// FK4 already, which is the position itself (roadmap 4.2.18.31).
+#[test]
+fn a_position_in_fk4_prints_its_equinox_as_its_time() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-fk4",
+        include_str!("../fixtures/sky_guide/fk4.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fk4.txt"));
+    Ok(())
+}
+
+/// `Angle`, `Longitude` and `Latitude` of lists of numbers and of texts and of other angles, and
+/// what each refuses (roadmap 4.2.18.32).
+#[test]
+fn angles_are_made_from_lists_and_texts_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-angles",
+        include_str!("../fixtures/sky_guide/angles.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/angles.txt"));
+    Ok(())
+}
+
 /// Distances in space across every pair of frames, `==` and `!=` with what each refuses, a star
 /// moved for a span of time, and the point halfway between two (roadmap 4.2.18.30).
 #[test]

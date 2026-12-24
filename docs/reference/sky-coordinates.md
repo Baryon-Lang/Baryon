@@ -46,10 +46,15 @@ def main() -> Raises[None, ValueError]:
   A name the frame does not use, such as `ra=` with `frame="galactic"`, raises AstroPy's
   `ValueError`, `Unrecognized keyword argument(s) 'ra', 'dec'`.
 - **`SkyCoord(ra=10.684, dec=41.269, unit="deg")`** takes plain numbers in the unit named:
-  `"deg"`, `"hourangle"` or `"rad"` for both angles, or one for each, `"hourangle,deg"`. Two
-  arrays make many positions. In a frame whose angles have other names give the two in order,
-  `SkyCoord(121.17, -21.57, unit="deg", frame="galactic")`. The unit is text: AstroPy's
-  `unit=u.deg` and `unit=(u.hourangle, u.deg)` do not build.
+  `"deg"`, `"hourangle"` or `"rad"` for both angles, or one for each, `"hourangle,deg"`, or the
+  units themselves, `unit=u.deg` and `unit=(u.hourangle, u.deg)`. Two lists or arrays make
+  [many positions](sky-coordinate-arrays.md). Galactic numbers may be given by name,
+  `SkyCoord(l=121.17, b=-21.57, unit="deg", frame="galactic")`; in another frame whose angles are
+  not `ra` and `dec`, give the two in order.
+- **`frame=FK5(equinox="J1975")`** gives the frame as an object where the angles are quantities, one
+  position or many: `ICRS()`, `FK5()`, `FK4()`, `FK4NoETerms()`, `Galactic()`, `Supergalactic()` and
+  the two barycentric ecliptics, each with its equinox and its `obstime`. The brackets are needed:
+  `frame=FK5`, the class alone, does not build. With `Angle`s, numbers or text name the frame.
 - **`SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`** takes the two in order in any
   frame, one position or many, without their names; a distance may come third, and the rest by
   keyword. One in order and the other by name is a compile error, where AstroPy raises.
@@ -315,11 +320,13 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `from astropy.coordinates import SkyCoord, ICRS, FK5, Galactic, BarycentricMeanEcliptic` | `from astrobaryon.coordinates import SkyCoord, ICRS, FK5, Galactic, BarycentricMeanEcliptic` | None |
 | `FK4(equinox="B1975", obstime=t)`, `FK4NoETerms()`, `Supergalactic()`, `BarycentricTrueEcliptic(equinox=...)` | The same | None, to the last bit |
 | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg, distance=770 * u.kpc)` | The same | The distance is held in parsecs; see [Validation](#validation) |
-| `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame="fk5", equinox="J1975")` | The frame is named by text; its equinox is a keyword |
+| `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | The same | `frame=FK5`, without brackets, does not build. Beside numbers, text or `Angle`s the frame is text and its equinox a keyword, `frame="fk5", equinox="J1975"` |
 | `SkyCoord("0h42m44.3s", "+41d16m09s")`, `SkyCoord(Angle(...), Angle(...))` | The same | None |
 | `SkyCoord(c.ra, c.dec)`, `SkyCoord(ra=c.ra, dec=c.dec)` | The same | A `Longitude` goes with a `Latitude` only: AstroPy also takes `SkyCoord(c.ra, 5 * u.deg)`. An `Angle` is given in order, without a keyword |
 | `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` | The same | None |
 | `SkyCoord(10.68, 41.27, unit=u.deg)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | None |
+| `SkyCoord([1, 2], [3, 4], unit="deg")`, `SkyCoord([text1, text2])`, `SkyCoord(l=[0, 20], b=[20, 0], unit=u.deg, frame="galactic")` | The same | A list written out holds whole numbers or fractions, not both: `[1.0, 2.5]` |
+| `obstime="J2010"` | `obstime=Time("J2010")` | A time is a `Time` |
 | `c.ra`, `c.dec`, `c.l`, `c.b`, `c.distance`, `c.pm_ra_cosdec`, `c.radial_velocity` | The same | The distance prints in parsecs |
 | `print(c)`, `print(c.ra)` | The same | AstroPy's text, `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, with the distance in parsecs ([What they print](printing-sky-values.md)) |
 | `c.separation(d).arcsec`, `.arcmin`, `.to(u.mas)` | The same | [An angle in any unit](angles-and-locations.md#reading-in-any-unit) |

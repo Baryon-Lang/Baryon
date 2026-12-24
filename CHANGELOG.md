@@ -426,6 +426,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `[1, 2] * 3` still repeats the list
   ([decision 0112](docs/decisions/0112-a-list-beside-a-unit.md),
   [reference](docs/reference/units.md#quantities-and-their-types), roadmap 4.2.18.29).
+- **`SkyCoord` from lists**, `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")`, from lists of texts, from
+  galactic numbers by name, and in a frame given as an object, `frame=FK5(equinox="J1975")`; many
+  positions given in order take one `obstime`
+  ([reference](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.31).
+- **`Angle`, `Longitude` and `Latitude` from lists** of numbers and of texts, `Angle(["10d", "2h"])`, and
+  from another angle ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.32).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).

@@ -41,18 +41,18 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    constructor names, and the frames are a closed set that a program cannot add to
    ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
    [the coverage list](astropy-coverage.md) for each base class).
-4. **A frame is named by text, with its attributes as keywords.** `SkyCoord(...,
-   frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
+4. **A frame is made with its brackets**, `frame=ICRS()`, where AstroPy also takes the class,
+   `frame=ICRS`. Beside angles that are not quantities it is named by text, with its attributes as
+   keywords: `SkyCoord(ra, dec, unit="deg", frame="fk5", equinox="J1975")`
    ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
-5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
-   u.deg)` or `SkyCoord(ra=10.68, dec=41.27, unit=u.deg)`; `Time(2460690.5, format="jd")`, as a bare number raises
-   ([Positions on the sky](sky-coordinates.md#for-astropy-users),
+5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)` or
+   `SkyCoord(ra=10.68, dec=41.27, unit=u.deg)`; `Time(2460690.5, format="jd")`, as a bare number
+   raises ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
-6. **A list takes a unit, and only by `*` or `/`.** `[10.0, 20.0] * u.deg` is an array, as in AstroPy;
-   `SkyCoord([10.0, 20.0], [1.0, 2.0], unit="deg")`, a list with the unit apart, is not built.
-   `Time([...])`, `SkyCoord([...] * u.deg, ...)` and `Angle([...] * u.deg)` then hold
-   many times, positions or angles, chosen as in AstroPy: `stars[2]`, `stars[1:5]`, `stars[mask]`
-   ([Many positions on the sky](sky-coordinate-arrays.md),
+6. **A list of numbers is an array only beside a unit.** `[10.0, 20.0] * u.deg` is one, as in
+   AstroPy; `[1, 2] * 2` repeats the list, as in Python. `Time([...])`, `SkyCoord([...] * u.deg,
+   ...)` and `Angle([...], u.deg)` hold many times, positions or angles, chosen as in AstroPy:
+   `stars[2]`, `stars[1:5]`, `stars[mask]` ([Many positions on the sky](sky-coordinate-arrays.md),
    [Many times at once](astrobaryon-time.md#many-times-at-once)).
 7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs
    ([What they print](printing-sky-values.md)),

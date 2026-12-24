@@ -29,6 +29,10 @@ def main() -> Raises[None, ValueError]:
   in the first transform that reads the times. Two `Angle`s of arrays, `SkyCoord(Angle(ras,
   "hourangle"), Angle(decs, "deg"))`, and the angles of other positions, `SkyCoord(c.ra, c.dec)`
   or `SkyCoord(ra=c.ra, dec=c.dec)`, make them as they make one position.
+- **From lists**: `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")` takes plain numbers, with `ra=` and
+  `dec=`, or `l=` and `b=` in `"galactic"`, too. `SkyCoord(["0h42m44.3s +41d16m09s", "1h33m50.9s
+  +30d39m37s"])` reads a list of positions, and `SkyCoord(ras, decs, unit="hourangle,deg")` two
+  lists of texts, each as one position's text is read. `obstime` is one `Time` for all of them.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
