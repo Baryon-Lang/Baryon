@@ -47,7 +47,10 @@ each as written, so every program in them builds and prints what the page shows.
     in other units, each program beside its AstroPy and Photutils version.
 14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
     measures every source, measures stars given by their place on the sky, follows a star's
-    light outward and fits ellipses to a galaxy, each program beside its Photutils version.
+    light outward and fits ellipses to a galaxy, each program beside its Photutils version. To
+    bring over a script of your own, [stars](guide/photutils-stars.md) and
+    [galaxies](guide/photutils-galaxies.md) take six whole Photutils programs and list what has
+    to change.
 15. [Choosing how to measure](guide/astronomy-choices.md) compares the ways to estimate the sky,
     centre a star, measure its width, match images of different sharpness and group crowded
     stars, each program beside its Photutils version.
