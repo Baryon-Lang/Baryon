@@ -316,6 +316,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_parquet_whole",
     "frame_parquet_write",
     "frame_reshape",
+    "frame_gaps",
     "frame_sums",
     "frame_whole",
     "frames",

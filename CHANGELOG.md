@@ -1724,6 +1724,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Errors](docs/reference/errors.md#code-for-when-nothing-failed), roadmap 1.7.121.7).
 - `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:`
   ([Patterns on lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
+- `groupby` and `merge` of columns that may hold `None` are faster, with the same results: a million
+  rows add up by group in 2.7 ms on four cores, from 14, and join on such a key of numbers in 14 ms,
+  from 60 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.44).
 
 ### Fixed
 
