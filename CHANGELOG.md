@@ -570,6 +570,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   one stopped the program before.
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
+- **FITS files changed in place**, as AstroPy changes them: `fits.append(name, image, header)`,
+  `fits.update(name, image, header, "SCI")`, `hdu.data = image`, `hdul.insert(1, hdu)`,
+  `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a
+  cutout's WCS ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap
+  4.2.19.5).
 
 ### Changed
 
