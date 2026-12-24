@@ -24,7 +24,7 @@ use syntax::NodeId;
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
 /// `__getitem__` that hands out the element itself (decision 0101). `builtin` is the decorator
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
-pub const BUILTINS: [&str; 76] = [
+pub const BUILTINS: [&str; 77] = [
     "f64",
     "f32",
     "i64",
@@ -81,6 +81,7 @@ pub const BUILTINS: [&str; 76] = [
     "complex",
     "bool",
     "str",
+    "repr",
     "list",
     "dict",
     "set",

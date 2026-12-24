@@ -144,7 +144,6 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         }
         "map" => "write a list comprehension: `[f(x) for x in values]`",
         "filter" => "write a list comprehension: `[x for x in values if keep(x)]`",
-        "repr" => "write it in an f-string: `f\"{value!r}\"`",
         "format" => "write it in an f-string: `f\"{value:.2f}\"`",
         "bytes" | "bytearray" => {
             "bytes are an `Array[u8, 1]`: `text.encode()` makes one, and `data.decode()` reads \
