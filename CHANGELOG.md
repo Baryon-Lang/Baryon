@@ -765,6 +765,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The TESS period search, a whole program to read and run: it searches a thousand real light
   curves for repeating waves and transits, beside the same program in AstroPy
   ([bench/applications/tess](bench/applications/tess/README.md)).
+- **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
+  seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
+  `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a
+  time or as arrays with `size=`
+  ([Random numbers](docs/reference/random-numbers.md), roadmap 1.14.31).
 
 ### Changed
 

@@ -93,3 +93,34 @@ library (roadmap 1.14), each matching NumPy the same way.
 - `TypeKind::Standard` is a place for each built-in library type until the standard library
   exists. Each one needs the checker, lowering and the backend to know it, so the list should stay
   short.
+
+## Amendment, 2026-12-24: NumPy's `default_rng`, written in Baryon
+
+Nearly every program and tutorial that draws random numbers in Python starts with
+`rng = np.random.default_rng(seed)`. Without it, no such program's output could be checked against
+Python's: with the documented examples of Photutils, for one, every image with noise differed. The
+module gains the same call (roadmap 1.14.31).
+
+- **The numbers are NumPy 2.5's, bit for bit.** The generator is PCG64 (XSL-RR 128/64), seeded
+  through `SeedSequence`; the normal and exponential numbers come from NumPy's ziggurat tables,
+  Poisson numbers from its two methods, whole numbers from Lemire's method over 32-bit halves that
+  are kept between calls, and `choice` and `permutation` from the draws NumPy makes. NumPy
+  promises no fixed stream for a `Generator`: a later NumPy may change a method. Baryon keeps the
+  numbers of 2.5, since a change would break results that users have recorded, and a change to
+  follow NumPy is a new decision.
+- **It is written in Baryon**, in `random.byn` and the `random_` files beside it. The reasons above
+  for building `Philox` into the compiler have gone: a library file sits beside a built-in module
+  (decision 0038), and a 128-bit product can be made of 32-bit ones. That costs time: a normal
+  number takes 20 ns on one core where NumPy's takes 14, and a uniform one 8 where NumPy's takes 4.
+  A 128-bit product in the language would close most of the gap and change no number. No program
+  that uses only `Philox` pays for any of it.
+- **`Philox` stays**, for `prange`. PCG64 draws one number after another, so chunks of a parallel
+  loop cannot share one generator and stay reproducible.
+- **An argument NumPy takes and Baryon does not match exactly is refused**: `dtype=`, arrays for
+  `loc` and `scale`, and the distributions not built are compile errors, never other numbers.
+- `default_rng()` without a seed reads the operating system's random bits, as NumPy does, or the
+  clock where it has none.
+- A tail draw of the normal and exponential distributions calls the system's `log1p`, as NumPy's
+  does, so about one number in a million may differ in its last digit between two systems. A
+  correctly rounded logarithm would give one number everywhere and differ from NumPy's on the
+  same machine at that rate.
