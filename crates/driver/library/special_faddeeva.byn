@@ -3,12 +3,14 @@
 
 Three methods share the upper half plane, each where it is accurate:
 
-1. Far out, |z| ≥ 8: Laplace's continued fraction, w(z) = (i/√π) / (z − ½ / (z − 1 / (z −
-   3/2 / (z − ...)))), 80 levels deep.
-2. Near the real axis, Im z < 0.8: the Taylor series in iy about the real point x, from
+1. Far out, |z| ≥ 8, or 6 where Im z ≥ 1: Laplace's continued fraction, w(z) = (i/√π) /
+   (z − ½ / (z − 1 / (z − 3/2 / (z − ...)))), from 23 levels deep at |z| = 6 to 6 far out, and
+   one from |z| = 1e8.
+2. Near the real axis, Im z < 1: the Taylor series in iy about the real point x, from
    w(x) = e^(−x²) + (2i/√π) F(x), with F Dawson's integral, and the recurrence of the
-   derivatives w⁽ⁿ⁺¹⁾ = −2x w⁽ⁿ⁾ − 2n w⁽ⁿ⁻¹⁾, 60 terms. It keeps the relative accuracy of
-   Re w in the wings, where e^(−x²) is tiny and the rational form below is not.
+   derivatives w⁽ⁿ⁺¹⁾ = −2x w⁽ⁿ⁾ − 2n w⁽ⁿ⁻¹⁾, until a term changes nothing. It keeps the
+   relative accuracy of Re w in the wings, where e^(−x²) is tiny and the rational form below is
+   not.
 3. Elsewhere: Weideman's rational approximation of 32 terms (SIAM J. Numer. Anal. 31, 1994),
    w(z) = 2 p(Z) / (L − iz)² + (1/√π) / (L − iz), with Z = (L + iz) / (L − iz) and
    L = √(N / √2).
@@ -20,18 +22,25 @@ package is within 62; the two agree to about 3e-14 of |w| and give different bit
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import copysign, cos, exp, inf, isinf, isnan, nan, pi, sin, sqrt
+from math import copysign, cos, exp, inf, isinf, isnan, nan, sin
 from special_error import dawsn
 
-FAR: Final = 8.0  # from this |z| the continued fraction converges to f64 in 80 levels
-NEAR: Final = 0.8  # below this Im z the Taylor series about the real axis is used
-WEIDEMAN_L: Final = 4.756828460010884  # √(32 / √2), Weideman's L for 32 terms
+_FAR: Final = 64.0  # from this |z|² the continued fraction converges fast at any Im z
+_FAR_FROM_AXIS: Final = 36.0  # and from this one where Im z is `_NEAR` or more
+_FURTHEST: Final = 1.0e16  # from this |z|² its first level is all of it
+_NEAR: Final = 1.0  # below this Im z the Taylor series about the real axis is used
+_WEIDEMAN_L: Final = 4.756828460010884  # √(32 / √2), Weideman's L for 32 terms
+_ONE_OVER_SQRT_PI: Final = 0.5641895835477563  # 1/√π
+_TWO_OVER_SQRT_PI: Final = 1.1283791670955126  # 2/√π
+_LAST: Final = 1.0e-17  # where the Taylor series stops, relative to its sum
+
+_Coefficients = Fixed[f64, (32,)]  # one number for each term of Weideman's polynomial
 
 
-def weideman_coefficients() -> Array[f64, 1]:
+def _weideman_coefficients() -> _Coefficients:
     """The 32 coefficients of Weideman's polynomial p, highest power first, as his FFT of
     e^(−t²)(L² + t²) at t = L tan(θ/2) gives them."""
-    return Array([
+    return _Coefficients(
         -1.3031797863050087e-12, 3.7408812931653625e-12, 8.03036789996389e-12,
         -2.154363207783877e-11, -5.5442359481664624e-11, 1.1658251093523774e-10,
         4.153743091833453e-10, -5.231020481196329e-10, -3.208015091723369e-09,
@@ -42,7 +51,7 @@ def weideman_coefficients() -> Array[f64, 1]:
         0.004519541105349217, 0.019006155784845408, 0.05730440352983722,
         0.14060716226893769, 0.2954445107150873, 0.5460139720639341, 0.9019254893647999,
         1.345544169234545, 1.8256696296324815, 2.2635372999002676, 2.5722534081245696,
-    ])
+    )
 
 
 def wofz(z: complex128) -> complex128:
@@ -56,29 +65,23 @@ def wofz(z: complex128) -> complex128:
     print(wofz(complex(1.0, 1.0)).real)  # about 0.30474
     ```
     """
-    return faddeeva(z, weideman_coefficients())
-
-
-def faddeeva(z: complex128, coefficients: Array[f64, 1]) -> complex128:
-    """`wofz` with Weideman's coefficients made once by the caller, for a loop over many
-    points."""
     x = z.real
     y = z.imag
     if x == 0.0:
         # On the imaginary axis w is real, e^(y²) erfc(y), its imaginary part x's own zero.
-        return complex(_on_the_axis(y, coefficients), x)
+        return complex(_on_the_axis(y), x)
     if isnan(x) or isnan(y) or (y == -inf):
         return complex(nan, nan)
     if isinf(x) or isinf(y):
         return complex(0.0, 0.0 if isinf(y) else copysign(0.0, x))
     if y < 0.0:
-        minus = _upper(complex(-x, -y), coefficients)
+        minus = _upper(complex(-x, -y))
         twice = _twice_exp_minus_square(x, y)
         return complex(twice.real - minus.real, twice.imag - minus.imag)
-    return _upper(z, coefficients)
+    return _upper(z)
 
 
-def _on_the_axis(y: f64, coefficients: Array[f64, 1]) -> f64:
+def _on_the_axis(y: f64) -> f64:
     """w(iy), a real number: NaN for NaN, 0 at infinity, and infinity from about y = -26.6
     down, where 2 e^(y²) passes the largest `f64`."""
     if isnan(y):
@@ -86,8 +89,8 @@ def _on_the_axis(y: f64, coefficients: Array[f64, 1]) -> f64:
     if isinf(y):
         return 0.0 if y > 0.0 else inf
     if y < 0.0:
-        return 2.0 * exp(y * y) - _upper(complex(0.0, -y), coefficients).real
-    return _upper(complex(0.0, y), coefficients).real
+        return 2.0 * exp(y * y) - _upper(complex(0.0, -y)).real
+    return _upper(complex(0.0, y)).real
 
 
 def _twice_exp_minus_square(x: f64, y: f64) -> complex128:
@@ -110,48 +113,75 @@ def _twice_exp_minus_square(x: f64, y: f64) -> complex128:
     return complex(root * cos(angle) * 2.0 * root, root * sin(angle) * 2.0 * root)
 
 
-def _upper(z: complex128, coefficients: Array[f64, 1]) -> complex128:
+def _upper(z: complex128) -> complex128:
     """w(z) for Im z of 0 or more, by the method that is accurate there."""
     x = z.real
     y = z.imag
-    if x * x + y * y >= FAR * FAR:
-        return _continued(z)
-    if y < NEAR:
+    size = x * x + y * y
+    if size >= _FURTHEST:
+        return complex(0.0, _ONE_OVER_SQRT_PI) / z
+    if size >= _FAR or (size >= _FAR_FROM_AXIS and y >= _NEAR):
+        return _continued(x, y, 6 + int(620.0 / size))
+    if y < _NEAR:
         return _taylor(x, y)
-    return _weideman(z, coefficients)
+    return _weideman(z)
 
 
-def _continued(z: complex128) -> complex128:
-    """Laplace's continued fraction, 80 levels, evaluated from the bottom."""
-    tail = complex(0.0, 0.0)
-    for k in range(80, 0, -1):
-        tail = (0.5 * f64(k)) / (z - tail)
-    return complex(0.0, 1.0 / sqrt(pi)) / (z - tail)
+def _continued(x: f64, y: f64, levels: int) -> complex128:
+    """Laplace's continued fraction at x + iy, evaluated from the bottom. Its parts are carried
+    apart, with one division a level (roadmap 3.18.47), and Re w is then a sum of terms of one
+    sign, which keeps its digits however small it is beside Im w."""
+    a = x
+    b = y
+    for k in range(levels, 0, -1):
+        scale = 0.5 * k / (a * a + b * b)
+        a = x - scale * a
+        b = y + scale * b
+    scale = _ONE_OVER_SQRT_PI / (a * a + b * b)
+    return complex(scale * b, scale * a)
 
 
 def _taylor(x: f64, y: f64) -> complex128:
-    """The Taylor series of w in iy about the real point x, 60 terms."""
-    i_over_root_pi = complex(0.0, 2.0 / sqrt(pi))
-    before = complex(exp(-x * x), 2.0 / sqrt(pi) * dawsn(x))
-    current = -2.0 * x * before + i_over_root_pi
-    step = complex(0.0, y)
-    power = step
-    total = before + current * power
-    for n in range(1, 60):
-        following = -2.0 * x * current - 2.0 * f64(n) * before
-        power = power * step / f64(n + 1)
-        total = total + following * power
-        before = current
-        current = following
-    return total
+    """The Taylor series of w in iy about the real point x. Term n is iⁿ (aₙ + i bₙ), with aₙ + i bₙ
+    = w⁽ⁿ⁾(x) yⁿ/n! from the recurrence of the derivatives, so each part of the sum takes a and b
+    by turns. It stops at the first two terms that change neither part, 60 at most."""
+    first = -2.0 * x * y
+    second = -2.0 * y * y
+    a = exp(-x * x)
+    b = _TWO_OVER_SQRT_PI * dawsn(x)
+    a_next = first * a
+    b_next = first * b + _TWO_OVER_SQRT_PI * y
+    real = a - b_next
+    imaginary = b + a_next
+    sign = -1.0
+    for n in range(2, 60, 2):
+        even = 1.0 / n
+        odd = 1.0 / (n + 1)
+        a = even * (first * a_next + second * a)
+        b = even * (first * b_next + second * b)
+        a_next = odd * (first * a + second * a_next)
+        b_next = odd * (first * b + second * b_next)
+        change = a - b_next
+        turned = b + a_next
+        real += sign * change
+        imaginary += sign * turned
+        sign = -sign
+        if abs(change) <= _LAST * abs(real) and abs(turned) <= _LAST * abs(imaginary):
+            break
+    return complex(real, imaginary)
 
 
-def _weideman(z: complex128, coefficients: Array[f64, 1]) -> complex128:
-    """Weideman's rational approximation of 32 terms."""
+def _weideman(z: complex128) -> complex128:
+    """Weideman's rational approximation of 32 terms, its even and odd powers summed side by
+    side."""
+    coefficients = _weideman_coefficients()
     iz = complex(-z.imag, z.real)
-    below = complex(WEIDEMAN_L, 0.0) - iz
-    big_z = (complex(WEIDEMAN_L, 0.0) + iz) / below
-    p = complex(coefficients[0], 0.0)
-    for k in range(1, coefficients.shape[0]):
-        p = p * big_z + complex(coefficients[k], 0.0)
-    return 2.0 * p / (below * below) + complex(1.0 / sqrt(pi), 0.0) / below
+    below = 1.0 / (_WEIDEMAN_L - iz)
+    big_z = (_WEIDEMAN_L + iz) * below
+    square = big_z * big_z
+    odd = complex(coefficients[0], 0.0)
+    even = complex(coefficients[1], 0.0)
+    for k in range(2, 32, 2):
+        odd = odd * square + coefficients[k]
+        even = even * square + coefficients[k + 1]
+    return below * (2.0 * (even + big_z * odd) * below + _ONE_OVER_SQRT_PI)

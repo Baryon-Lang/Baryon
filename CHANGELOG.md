@@ -32,6 +32,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
   magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
+- **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
+  `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
+  `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
+  `spherical_jn` 8 to 14 times, and `shichi`, `kl_div` and `zetac` 1.5 to 3 times. Last bits differ
+  from 0.5.0's, within the same stated accuracy, and `wofz`, which strayed to 62 units in the last
+  place near |x| = 7.8, now keeps to its 16
+  ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
+  3.18.47).
 
 ### What may need a change in your program
 

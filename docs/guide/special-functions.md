@@ -233,8 +233,9 @@ correctly and SciPy does not, or uses a general method held to the accuracy abov
 series, where SciPy's Cephes fits one short formula to each range of the argument. Where speed and
 accuracy pulled apart, accuracy won.
 
-Two rounds of work sped up the slowest. The seconds before and after are for the same 10 million
-calls; the first six rows were measured on another machine.
+Several rounds of work sped up the slowest. The seconds before and after are for the same 10 million
+calls; the first six rows were measured on another machine, and the last four are ten times the
+time for an array of a million values.
 
 | Function | Before | After | What changed |
 | --- | --- | --- | --- |
@@ -251,6 +252,10 @@ calls; the first six rows were measured on another machine.
 | `erf`, `erfc` | 0.23, 0.23 | 0.11, 0.18 | Fitted polynomials in place of an exponential, and one division fewer |
 | `gammainc`, `betainc`, `stdtr` | 1.56, 3.46, 3.07 | 0.90, 1.53, 1.37 | Continued fractions that divide only at the last step |
 | `eval_legendre`, `hyp2f1`, `ellipk`, `ellipe` | 0.50, 6.73, 0.23, 0.23 | 0.20, 5.20, 0.20, 0.19 | Fewer divisions, and ψ carried from term to term |
+| `dawsn`, `erfinv`, `erfcinv` | 2.05, 2.81, 2.80 | 0.05, 0.07, 0.07 | Fitted formulas in place of a continued fraction and Newton's method |
+| `k0`, `k1`, `spherical_jn(3, x)`, `spherical_yn(3, x)` | 2.55, 3.53, 2.08, 2.01 | 0.11, 0.11, 0.26, 0.14 | Fitted formulas in place of a numerical integral, and a recurrence from sines and cosines |
+| `sici`, `shichi`, `fresnel`, `zetac` | 6.12, 3.39, 3.69, 2.19 | 0.20, 1.12, 0.37, 1.45 | Fitted formulas in place of continued fractions and sums |
+| `wofz`, `kl_div` | 12.0, 0.44 | 1.07, 0.14 | A Taylor series and a continued fraction that stop once the result no longer changes; a fitted polynomial |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 
