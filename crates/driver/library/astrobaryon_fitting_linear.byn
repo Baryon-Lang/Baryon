@@ -5,8 +5,8 @@ to the model's window, a column per free parameter from `fit_deriv`, the fixed p
 taken from the data, each column divided by its sum of squares, and the least-squares solution
 of least norm, with singular values below `rcond` times the largest taken as 0.
 
-`AstroPy` solves through LAPACK's `gelsd`; this file solves through `linalg.svd`, one-sided
-Jacobi rotations, so the fitted values agree with `AstroPy`'s to the
+`AstroPy` solves through LAPACK's `gelsd`; `astrobaryon_fitting_solve` solves through
+`linalg.svd`, one-sided Jacobi rotations, so the fitted values agree with `AstroPy`'s to the
 accuracy of the problem, not to the bit: within about 1e-12 of their size where the columns are
 well conditioned.
 
@@ -17,15 +17,13 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 import warnings
 
-from linalg import LinAlgError, svd
+from linalg import LinAlgError
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import Limits, limits_of
+from astrobaryon_fitting_solve import solved
 from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
 from astrobaryon_models_parameter import Parameter
-
-# NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
-EPSILON: Final = 2.220446049250313e-16
 
 
 class LinearFitInfo(Struct):
@@ -36,54 +34,6 @@ class LinearFitInfo(Struct):
     rank: int  # the rank of the scaled system
     singular_values: Array[f64, 1]  # the scaled system's singular values, largest first
     params: Array[f64, 1]  # the free parameters' fitted values
-
-
-class Solution(Struct):
-    """The least-squares solution of a system and what `lstsq` reports about it."""
-
-    values: Array[f64, 1]  # the solution of least norm
-    residuals: Array[f64, 1]  # the sum of squared residuals, or empty below full rank
-    rank: int  # how many singular values are above the cutoff
-    singular_values: Array[f64, 1]  # the singular values, largest first
-
-
-def solved(
-    lhs: Array[f64, 2], rhs: Array[f64, 1], rcond: f64 | None
-) -> Raises[Solution, LinAlgError]:
-    """The least-squares solution of least norm of `lhs @ c = rhs`, as NumPy's
-    `lstsq(lhs, rhs, rcond)`: singular values at most `rcond` times the largest, or
-    `eps * max(m, n)` times it without `rcond`, are taken as 0. The residuals are given, as
-    NumPy gives them, only for a system of full rank with more rows than columns. Raises
-    `LinAlgError` where the decomposition does not converge, as for a NaN."""
-    u, s, vh = svd(lhs, False)
-    rows = lhs.shape[0]
-    unknowns = lhs.shape[1]
-    cutoff = EPSILON * f64(max(rows, unknowns)) if rcond is None else rcond
-    if s.shape[0] > 0:
-        cutoff = cutoff * s[0]
-    out: Array[f64, 1] = Array.zeros(unknowns)
-    rank = 0
-    for k in range(s.shape[0]):
-        # LAPACK drops a singular value only when it is at most the cutoff, so a NaN `rcond`
-        # drops none, as NumPy's `lstsq` keeps them (roadmap 1.9.1201).
-        if not (s[k] <= cutoff):
-            rank += 1
-            projection = 0.0
-            for i in range(rows):
-                projection += u[i, k] * rhs[i]
-            weight = projection / s[k]
-            for j in range(unknowns):
-                out[j] += weight * vh[k, j]
-    residuals: Array[f64, 1] = Array.zeros(0)
-    if rank == unknowns and rows > unknowns:
-        total = 0.0
-        for i in range(rows):
-            miss = rhs[i]
-            for j in range(unknowns):
-                miss -= lhs[i, j] * out[j]
-            total += miss * miss
-        residuals = Array([total])
-    return Solution(out, residuals, rank, s)
 
 
 def linear_fit(
