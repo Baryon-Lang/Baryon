@@ -165,7 +165,7 @@ fn a_name_that_is_not_utf8_fails_the_listing() {
     use std::os::unix::ffi::OsStrExt;
 
     let directory = scratch("bytes");
-    let bad = std::path::Path::new(&directory).join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    let bad = Path::new(&directory).join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     // A file system that stores only UTF-8 names, as macOS's does, refuses the name; then
     // there is nothing to list wrongly.
     if fs::write(bad, "").is_ok() {
@@ -344,7 +344,7 @@ fn files_and_trees_are_copied_and_removed() {
     symlink("nowhere", path("lost")).unwrap();
     copy(&path("lost"), &path("tree/lost"), COPY_LINK).unwrap();
     let named = fs::read_link(path("tree/lost")).unwrap();
-    assert_eq!(named, std::path::Path::new("nowhere"));
+    assert_eq!(named, Path::new("nowhere"));
     assert!(copy(&path("lost"), &path("bytes"), COPY_LINK).is_err());
     let refused = copy(&path("run.sh"), &path("other"), COPY_LINK).unwrap_err();
     assert_eq!(refused.errno, 22);

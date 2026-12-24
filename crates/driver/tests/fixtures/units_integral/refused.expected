@@ -22,4 +22,5 @@ error: `y` has type `Array[f64, 1]`, found `Quantity[Array[f64, 1], m / s]`
    |
 10 |     smooth = simpson(speed)
    |                      ^^^^^ type `Quantity[Array[f64, 1], m / s]`
+   = note: `speed.value` is the number alone, in `m / s`; `.to_value(...)` gives it in a unit you name
 

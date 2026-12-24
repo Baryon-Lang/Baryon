@@ -8,7 +8,7 @@
 //! computed without one: a method such as `prod`.
 
 mod closeness;
-mod equivalencies;
+pub(super) mod equivalencies;
 mod formats;
 mod functions;
 mod integrals;
