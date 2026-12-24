@@ -19,7 +19,7 @@ from random_checks import check_mean, check_not_negative, check_range, integer_e
 from random_choice import mixed, permuted, picked
 from random_exponential import Exponential, exponential_tables
 from random_normal import Normal, normal_tables
-from random_poisson import poisson
+from random_poisson import Poisson
 from random_seed import fresh, words
 from random_stream import Stream, stream
 
@@ -289,7 +289,7 @@ class Generator(Struct):
         """The next number of the Poisson distribution of mean `lam`: how many events come where
         `lam` come on average. Raises `ValueError` for a mean below 0, NaN or past 9.2e18."""
         check_mean(lam)
-        return poisson(self._stream, lam)
+        return Poisson(lam).draw(self._stream)
 
     def poisson(self: InOut[Self], lam: f64, size: int) -> Raises[Array[int, 1], ValueError]:
         """`size` of them, as an array."""
@@ -339,7 +339,7 @@ class Generator(Struct):
         for k in range(len(lam)):
             check_mean(lam[k], "contains NaNs")
         for k in range(len(lam)):
-            out[k] = poisson(self._stream, lam[k])
+            out[k] = Poisson(lam[k]).draw(self._stream)
         return out
 
     def poisson(self: InOut[Self], lam: Array[f64, 2]) -> Raises[Array[int, 2], ValueError]:
@@ -351,13 +351,14 @@ class Generator(Struct):
                 check_mean(lam[i, j], "contains NaNs")
         for i in range(lam.shape[0]):
             for j in range(lam.shape[1]):
-                out[i, j] = poisson(self._stream, lam[i, j])
+                out[i, j] = Poisson(lam[i, j]).draw(self._stream)
         return out
 
     def _fill_poisson(self: InOut[Self], row: InOut[Array[int, 1]], lam: f64):
         """Fills `row` with Poisson numbers of mean `lam`."""
+        law = Poisson(lam)
         for k in range(len(row)):
-            row[k] = poisson(self._stream, lam)
+            row[k] = law.draw(self._stream)
 
     def _fill_integers(self: InOut[Self], row: InOut[Array[int, 1]], ends: tuple[int, int]):
         """Fills `row` with whole numbers between `ends`, both included."""

@@ -19,7 +19,9 @@ class Exponential(Struct):
     heights: Array[f64, 1]  # `_heights`
 
     def draw(self, stream: InOut[Stream]) -> f64:
-        """The next number of the exponential distribution of mean 1."""
+        """The next number of the exponential distribution of mean 1. Nearly every draw ends
+        here, so what the others need is apart, in `_edge`, and this stays short enough for the
+        compiler to write into the loop that fills an array."""
         while True:
             bits = stream.bits() >> u64(3)
             layer = int(bits & u64(0xff))
@@ -27,11 +29,19 @@ class Exponential(Struct):
             x = f64(place) * self.widths[layer]
             if place < self.edges[layer]:
                 return x
-            if layer == 0:
-                return _TAIL - log1p(-stream.uniform())
-            lower = self.heights[layer]
-            if (self.heights[layer - 1] - lower) * stream.uniform() + lower < exp(-x):
-                return x
+            found = self._edge(stream, layer, x)
+            if found >= 0.0:
+                return found
+
+    def _edge(self, stream: InOut[Stream], layer: int, x: f64) -> f64:
+        """The number a draw past the edge of `layer` gives: from the tail, or `x` where it is
+        under the curve, or -1 to draw again."""
+        if layer == 0:
+            return _TAIL - log1p(-stream.uniform())
+        lower = self.heights[layer]
+        if (self.heights[layer - 1] - lower) * stream.uniform() + lower < exp(-x):
+            return x
+        return -1.0
 
 
 def exponential_tables() -> Exponential:

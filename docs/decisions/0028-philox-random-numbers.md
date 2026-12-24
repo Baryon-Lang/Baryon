@@ -110,10 +110,13 @@ module gains the same call (roadmap 1.14.31).
   follow NumPy is a new decision.
 - **It is written in Baryon**, in `random.byn` and the `random_` files beside it. The reasons above
   for building `Philox` into the compiler have gone: a library file sits beside a built-in module
-  (decision 0038), and a 128-bit product can be made of 32-bit ones. That costs time: a normal
-  number takes 20 ns on one core where NumPy's takes 14, and a uniform one 8 where NumPy's takes 4.
-  A 128-bit product in the language would close most of the gap and change no number. No program
-  that uses only `Philox` pays for any of it.
+  (decision 0038). No program that uses only `Philox` pays for any of it.
+- **One step of it is the compiler's** (roadmap 1.14.33): `_carrying_product(a, b, carry)` gives the
+  high and the low 64 bits of `a * b + carry`, three `u64`s. A generator with 128 bits of state is
+  made of that step, and it is one multiplication and one addition of the processor. Made of 32-bit
+  halves instead, the same numbers took up to 2.2 times NumPy's time. Only the standard library's
+  own files can name it, as with `Literal` (decision 0067): 128-bit integers for programs would be a
+  decision of their own.
 - **`Philox` stays**, for `prange`. PCG64 draws one number after another, so chunks of a parallel
   loop cannot share one generator and stay reproducible.
 - **An argument NumPy takes and Baryon does not match exactly is refused**: `dtype=`, arrays for
