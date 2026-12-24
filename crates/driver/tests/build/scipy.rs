@@ -401,6 +401,39 @@ fn resampling_matches_scipy() -> io::Result<()> {
     )
 }
 
+/// A statistic that is an infinity in some samples has the limits `SciPy` 1.18.1 gives (issue
+/// #3080): with both signs, though the sum of its values is NaN, and between two values that are
+/// the same infinity.
+#[test]
+fn a_bootstrap_of_infinities_has_limits() -> io::Result<()> {
+    let program = "\
+from math import inf
+from stats import bootstrap, median
+
+def average(x: Array[f64, 1]) -> f64:
+    return x.mean()
+
+def middle(x: Array[f64, 1]) -> f64:
+    return median(x)
+
+def main() -> Raises[None, ValueError]:
+    x = Array([-inf, 1.0, 2.0, 3.0, inf])
+    for method in [\"percentile\", \"basic\"]:
+        found = bootstrap(
+            (x.copy(),), middle, n_resamples=200, method=method, confidence_level=0.6, rng=3
+        )
+        print(found.confidence_interval.low, found.confidence_interval.high)
+    raised = Array([inf, -3.2, -3.1])
+    found = bootstrap((raised,), average, n_resamples=200, method=\"percentile\", rng=3)
+    print(found.confidence_interval.low, found.confidence_interval.high)
+";
+    prints(
+        "bootstrap-infinities",
+        program,
+        "1.0 3.0\n1.0 3.0\n-3.2000000000000006 inf\n",
+    )
+}
+
 /// The program of the page on resampling prints what the page shows.
 #[test]
 fn the_resampling_page_s_example_runs() -> io::Result<()> {
