@@ -199,7 +199,8 @@ error: expected `Array[f64, 1]`, found `Array[i32, 1]`
  --> main.byn:5:24
   |
 5 |     d: Array[f64, 1] = Array.zeros(4, dtype=i32)
-  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`"
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`
+  = note: convert it: `Array.zeros(4, dtype=i32).astype(f64)`"
     );
 }
 

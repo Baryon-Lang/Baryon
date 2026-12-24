@@ -109,6 +109,7 @@ def main():
 fn a_library_call_shows_the_conversion_it_lacks() {
     let program = r#"
 from optimize import brentq, fsolve, minimize
+from special import factorial
 from stats import chi2
 
 
@@ -135,6 +136,10 @@ def main() -> Raises[None, ValueError | RuntimeError]:
     print(fsolve(square, [1.0]))
     print(minimize(total, [1, 2], method="BFGS"))
     print(brentq(shifted, 0.0, 2.0))
+    print(factorial(points))
+    whole = Array([1, 2])
+    print(chi2.sf(whole, 3.0))
+    print(total(whole))
 "#;
     assert_eq!(
         notes(program),
@@ -146,6 +151,10 @@ def main() -> Raises[None, ValueError | RuntimeError]:
             "an array is made from a list: `Array([1, 2]).astype(f64)`",
             "`shifted` can fail, and this call has no way to pass its error on: catch \
              `ValueError` inside `shifted` and return a value there, such as `nan` for an `f64`",
+            "this takes one number at a time: `Array([f(x) for x in points])`, with the function's \
+             name for `f`",
+            "convert it: `whole.astype(f64)`",
+            "convert it: `whole.astype(f64)`",
         ]
     );
 }

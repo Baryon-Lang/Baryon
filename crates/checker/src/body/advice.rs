@@ -69,6 +69,35 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: item,
+                    rank: given,
+                },
+            ) if rank == given
+                && matches!(
+                    element.kind(self.db),
+                    TypeKind::Primitive(Primitive::Float(_))
+                )
+                && matches!(
+                    item.kind(self.db),
+                    TypeKind::Primitive(Primitive::Integer(_))
+                ) =>
+            {
+                Some(format!(
+                    "convert it: `{value}.astype({})`",
+                    self.show(*element)
+                ))
+            }
+            (TypeKind::Primitive(_), TypeKind::Array { element, rank: 1 })
+                if *element == wanted =>
+            {
+                Some(format!(
+                    "this takes one number at a time: `Array([f(x) for x in {value}])`, with the \
+                     function's name for `f`"
+                ))
+            }
             (TypeKind::Callable { returns, .. }, _) => self.failing_function_note(*returns, found),
             _ => None,
         }
