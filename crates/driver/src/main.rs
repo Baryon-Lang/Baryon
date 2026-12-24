@@ -3,7 +3,7 @@
 //! ```text
 //! baryon check <directory>
 //! baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
-//! baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+//! baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 //! baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
 //! baryon watch [--release] [--blas] [--run] <directory> <output>
 //! baryon doc <directory> <output>
@@ -57,7 +57,9 @@
 //! `baryon run` builds the package the same way into a scratch directory, runs the program with
 //! the terminal's standard input and output, removes it, and exits with the program's own exit
 //! status: 0 when it ran to its end, 101 when a check failed. A package that does not build
-//! exits as `baryon build` does, with nothing run.
+//! exits as `baryon build` does, with nothing run. Everything after the first `--` goes to the
+//! program as its `sys.argv[1:]`, untouched, so `baryon run tool -- --release` gives the program
+//! `--release` (roadmap 1.7.86).
 //!
 //! `baryon test` builds the package the same way, but as a test program ([`runner`]): it runs
 //! every top-level function decorated `@test`, each in its own process so a failed check ends
@@ -88,7 +90,9 @@ mod timings;
 mod usage;
 mod watch;
 
-use arguments::{take_build_errors, take_filter, take_flag, take_warnings, with_warnings};
+use arguments::{
+    take_build_errors, take_filter, take_flag, take_program_arguments, take_warnings, with_warnings,
+};
 use diagnostics::{Diagnostic, Severity};
 use driver::{Profile, Session};
 use std::io::{self, Write as _};
@@ -113,6 +117,8 @@ const RUN: &str = "--run";
 
 fn main() -> ExitCode {
     let mut arguments: Vec<String> = env::args().skip(1).collect();
+    // Before the options, so none is taken from what belongs to the program.
+    let program_arguments = take_program_arguments(&mut arguments);
     let builds = arguments
         .first()
         .is_some_and(|command| ["build", "run", "test", "watch"].contains(&command.as_str()));
@@ -140,7 +146,8 @@ fn main() -> ExitCode {
             build(Path::new(directory), Path::new(output), options)
         }
         [command, directory] if command == "run" => {
-            run(Path::new(directory), options, warnings.as_deref())
+            let given = (program_arguments.as_slice(), warnings.as_deref());
+            run(Path::new(directory), options, given)
         }
         [command, directory, output] if command == "watch" && !timings => {
             watch::watch(Path::new(directory), Path::new(output), options, run_each)
@@ -273,15 +280,19 @@ fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, 
 }
 
 /// Runs `baryon run` on the package rooted at `root`: builds it for `profile` into a scratch
-/// directory, printing each stage's time when `timings` is set, runs it, and returns its exit
-/// status. A program ended by a signal, which has no
-/// status, gives 1.
+/// directory, printing each stage's time when `timings` is set, runs it with `arguments` and the
+/// warnings filters `warnings`, and returns its exit status. A program ended by a signal, which
+/// has no status, gives 1.
 ///
 /// # Errors
 ///
 /// Fails with a message when the package cannot be built for the reasons [`build`] gives, or
 /// the program cannot be started.
-fn run(root: &Path, options: BuildOptions, warnings: Option<&str>) -> Result<ExitCode, String> {
+fn run(
+    root: &Path,
+    options: BuildOptions,
+    (arguments, warnings): (&[String], Option<&str>),
+) -> Result<ExitCode, String> {
     let profile = options.profile;
     let scratch = env::temp_dir().join(format!("baryon-run-{}", std::process::id()));
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
@@ -292,7 +303,7 @@ fn run(root: &Path, options: BuildOptions, warnings: Option<&str>) -> Result<Exi
             .map(|modules| (modules, Vec::new()))
     });
     let ran = built.and_then(|built| match built {
-        Ok(_) => with_warnings(&mut Command::new(&program), warnings)
+        Ok(_) => with_warnings(Command::new(&program).args(arguments), warnings)
             .status()
             .map(|status| {
                 let code = status.code().unwrap_or(1);
