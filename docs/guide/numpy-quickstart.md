@@ -149,7 +149,7 @@ An array chooses along the first axis. The error for any other choice shows the 
 | --- | --- | --- |
 | `a[i]` | `a[i]` | |
 | `a[j]`, with `j` a matrix | `a[j.flatten()].copy().reshape(j.shape)` | |
-| `palette[image]` | `palette[image.flatten()].copy().reshape(2, 4, 3)` | |
+| `palette[image]` | `palette[image.flatten()].copy().reshape(2, 4, 3)` | The result has the shape of `image`, 2 by 4, and a colour is 3 numbers |
 | `a[i, j]` | `Array([m[i, j] for i, j in zip(r, s)])` | |
 | `a[i, 2]` | `m[r][:, 2]` | |
 | `a[:, j]` | `m.T[s].T` | Columns are the rows of the transpose |
