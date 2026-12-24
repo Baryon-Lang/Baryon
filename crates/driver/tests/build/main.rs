@@ -135,6 +135,7 @@ mod fits;
 mod fits_checksum;
 mod fits_columns;
 mod fits_compressed;
+mod fits_diff;
 mod fits_edges;
 mod fits_files;
 mod fits_header_numbers;
