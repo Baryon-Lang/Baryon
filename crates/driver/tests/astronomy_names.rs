@@ -302,6 +302,9 @@ fn the_older_names_of_photutils_say_the_newer_ones() {
         "print(segments.nlabels)",
         "catalog = SourceCatalog(pixels, segments)",
         "print(catalog.xcentroid, catalog.semimajor_sigma, catalog.fluxfrac_radius(0.5))",
+        "print(catalog.sky_centroid_ra_err, catalog.sky_centroid_dec_err)",
+        "print(catalog.sky_centroid_win_ra_err, catalog.sky_centroid_win_dec_err)",
+        "print(catalog.sky_centroid_quad_ra_err, catalog.sky_centroid_quad_dec_err)",
         "table = catalog.to_table()",
         "print(table.ycentroid, table[\"segment_fluxerr\"])",
     ];
@@ -312,6 +315,12 @@ fn the_older_names_of_photutils_say_the_newer_ones() {
             "x_centroid",
             "semimajor_axis",
             "flux_radius",
+            "sky_centroid_lon_err",
+            "sky_centroid_lat_err",
+            "sky_centroid_win_lon_err",
+            "sky_centroid_win_lat_err",
+            "sky_centroid_quad_lon_err",
+            "sky_centroid_quad_lat_err",
             "y_centroid",
             "segment_flux_err"
         ]
