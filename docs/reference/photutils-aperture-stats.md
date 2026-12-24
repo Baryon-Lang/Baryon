@@ -176,7 +176,7 @@ cutouts are made each time they are read, so keep one you read in a loop.
 | `.semimajor_axis`, `.semiminor_axis` | Their square roots, in pixels |
 | `.fwhm` | `2 * sqrt(ln 2 * (a**2 + b**2))` for semiaxes `a` and `b` |
 | `.orientation` | The angle of the major axis from `x`, counterclockwise, in degrees |
-| `.sky_centroid`, `.sky_centroid_icrs` | The centroid's position on the sky, a `list[SkyCoord]` in the frame of `wcs` or in ICRS; `None` without `wcs` |
+| `.sky_centroid`, `.sky_centroid_icrs` | The centroid's position on the sky, one `SkyCoord` of every aperture, in the frame of `wcs` or in ICRS; `None` without `wcs` |
 | `.sky_orientation` | The position angle of the major axis on the sky, degrees from north toward east, -90 to 90, from the covariance carried by `wcs`'s Jacobian at the centroid; `None` without `wcs` |
 | `.eccentricity`, `.elongation`, `.ellipticity` | `sqrt(1 - b**2 / a**2)`, `a / b` and `1 - b / a` |
 | `.ellipse_cxx`, `.ellipse_cxy`, `.ellipse_cyy` | The coefficients of the light's ellipse `cxx x**2 + cxy x y + cyy y**2 = R**2` |
