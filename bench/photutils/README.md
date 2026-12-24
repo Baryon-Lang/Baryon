@@ -1,7 +1,7 @@
 # Photutils-Baryon against Photutils
 
 The Photutils-Baryon benchmark (roadmap 4.7.15): the steps of measuring a crowded field, timed
-in Baryon and in Photutils 3.1.1 on the same image, with both answers checked against each other.
+in Baryon and in Photutils on the same image, with both answers checked against each other.
 Performance work on Photutils-Baryon starts from these numbers and is measured against them.
 [The survey field](survey/README.md) measures one realistic image end to end instead, and compares
 every result; [the galaxy field](galaxies/README.md) does the same for isophotes, profiles and model
@@ -9,17 +9,21 @@ fits.
 
 ## Run it
 
-You need Linux, a built `baryon` and Python 3 with Photutils 3.1.1.
+You need Linux, a built `baryon`, Python 3 with Photutils 3.1.1, and a second Python with Photutils
+3.2.0 for the grouped fits.
 
 ```sh
 cargo build --release --package driver --package runtime
-python3 bench/photutils/run.py --baryon target/release/baryon
+python3 -m venv target/newer && target/newer/bin/pip install photutils==3.2.0
+python3 bench/photutils/run.py --baryon target/release/baryon \
+    --newer target/newer/bin/python
 ```
 
 | Option | Effect | Default |
 | --- | --- | --- |
 | `--runs <n>` | Runs of each case on each side; the fastest counts | 3 |
 | `--only <a,b,...>` | Run only the named cases | every case |
+| `--newer <path>` | The Python with Photutils 3.2.0; only `psf_groups` needs it | none |
 | `--side <n>` | The field's rows and columns | 4096 |
 | `--stars <n>` | How many stars the fits measure; the field holds 20 times as many | 1000 |
 | `--baryon <path>` | The compiler to build `main.byn` with | `baryon` on the `PATH` |
@@ -34,7 +38,10 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
   times the work alone with `time.perf_counter`, after the image is read. It runs once on every
   core and once on one, held there by `taskset`.
 - **Photutils**: `photutils_cases.py` runs the same case the same way, in a fresh Python process
-  for each run, as Photutils comes.
+  for each run, as Photutils comes. The grouped fits are compared with 3.2.0, since Baryon counts
+  a pixel that two stars share once, as
+  [3.2.0 does](../../docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320). The rest
+  are compared with 3.1.1.
 - **The answers** must agree to one part in 10⁹, with two exceptions. The grouped fits agree to
   one part in 10⁶, since Photutils estimates the derivatives that Baryon works out. The
   background agrees to one part in 10⁴: a rejected box is filled from the ten nearest, and boxes
@@ -58,8 +65,8 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
 ## Results
 
 Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.3 GHz) and 15 GB of memory,
-2026-12-22: Photutils 3.1.1, AstroPy 8.0.3, NumPy 2.5.5, SciPy 1.18.1, Python 3.13.18. Seconds,
-fastest of 3; `faster` is Photutils' time over Baryon's on 4 cores.
+2026-12-22, every case with Photutils 3.1.1, AstroPy 8.0.3, NumPy 2.5.5, SciPy 1.18.1 and Python
+3.13.18. Seconds, fastest of 3; `faster` is Photutils' time over Baryon's on 4 cores.
 
 ```text
 case          Photutils    Baryon    1 core   faster  checksum

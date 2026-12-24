@@ -1,10 +1,12 @@
-"""Times the Photutils-Baryon benchmark (roadmap 4.7.15) in Baryon and Photutils 3.1.1 and prints
+"""Times the Photutils-Baryon benchmark (roadmap 4.7.15) in Baryon and in Photutils and prints
 one table.
 
-Usage, from the repository root, on Linux, with Photutils 3.1.1 installed:
+Usage, from the repository root, on Linux, with Photutils 3.1.1 installed, and 3.2.0 in a Python of
+its own, `target/newer` here:
 
     cargo build --release --package driver --package runtime
-    python3 bench/photutils/run.py --baryon target/release/baryon [--runs 3] [--only a,b]
+    python3 bench/photutils/run.py --baryon target/release/baryon \\
+        --newer target/newer/bin/python [--runs 3] [--only a,b]
 
 Each case runs in its own process for each run and is timed inside it, around the work alone. The
 fastest of `--runs` counts. Photutils runs as it comes, and Baryon once on one core and once on
@@ -12,6 +14,9 @@ every core, chosen with `taskset`. The run fails if the two sides' checksums dif
 one part in 10^9, with two exceptions: 10^6 for the grouped fits, where Photutils estimates the
 derivatives, and 10^4 for the background, where boxes at equal distances from a rejected one tie for
 a place among the ten that fill it and the two sides may take different ones.
+
+The grouped fits are compared with Photutils 3.2.0, the rest with 3.1.1. Baryon follows 3.2.0 in
+counting a pixel that two stars of a group share once, where 3.1.1 counts it twice.
 """
 
 import argparse
@@ -39,6 +44,8 @@ CASES = {
     "psf_alone": 1e-9,
     "psf_groups": 1e-6,
 }
+# The cases whose answers follow Photutils 3.2.0, run by the Python that `--newer` names.
+NEWER = {"psf_groups"}
 
 
 def write_field(directory, side, stars):
@@ -81,7 +88,11 @@ def main():
     parser.add_argument("--only", default=",".join(CASES))
     parser.add_argument("--side", type=int, default=4096, help="the field's rows and columns")
     parser.add_argument("--stars", type=int, default=1000, help="how many the fits measure")
+    parser.add_argument("--newer", help="a Python with Photutils 3.2.0, for the grouped fits")
     arguments = parser.parse_args()
+    cases = arguments.only.split(",")
+    if arguments.newer is None and NEWER.intersection(cases):
+        parser.error("psf_groups needs --newer, a Python with Photutils 3.2.0")
     cores = os.cpu_count()
     program = HERE.parents[1] / "target" / "bench" / "photutils"
     program.parent.mkdir(parents=True, exist_ok=True)
@@ -95,10 +106,11 @@ def main():
         directory = pathlib.Path(temporary)
         write_field(directory, arguments.side, arguments.stars)
         print(f"{'case':<12}{'Photutils':>11}{'Baryon':>10}{'1 core':>10}{'faster':>9}  checksum")
-        for case in arguments.only.split(","):
+        for case in cases:
             ours, our_sum = fastest([program, case, directory], arguments.runs)
             alone, _ = fastest(["taskset", "-c", "0", program, case, directory], arguments.runs)
-            command = [sys.executable, HERE / "photutils_cases.py", case, directory]
+            python = arguments.newer if case in NEWER else sys.executable
+            command = [python, HERE / "photutils_cases.py", case, directory]
             theirs, their_sum = fastest(command, arguments.runs)
             off = abs(our_sum - their_sum) / max(abs(their_sum), 1.0)
             failed = failed or off > CASES[case]
