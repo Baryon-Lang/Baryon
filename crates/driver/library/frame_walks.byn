@@ -1,0 +1,293 @@
+"""Methods that walk down a column, as pandas names them: `a.shift(1)`, `a.diff()`,
+`a.pct_change()`, `a.rank()`, `a.ffill()`, `a.interpolate()` and the rest, and the same work inside
+each group of `df.groupby("key")["a"]` (roadmap 3.13.46). The compiler calls these functions; a
+program cannot import this file.
+
+NaN is a missing value here, and a column that may hold `None` is given with NaN in its place.
+
+The rows of a group lie together: `starts` says where each group begins, and after the last where
+they end, so a whole column is one group. For a grouping the compiler puts the rows side by side
+with `gathered` and puts the results back with `scattered`.
+"""
+
+from math import nan
+from stats_select import unmoved_median, unmoved_quantile
+
+
+def one_group(rows: int) -> Array[i64, 1]:
+    """The `starts` of a column of `rows` rows that is one group."""
+    return Array([0, rows])
+
+
+def gathered[T: Copy](values: Array[T, 1], order: Array[i64, 1]) -> Array[T, 1]:
+    """The values of the rows `order`, side by side. Cost: one pass, in parallel."""
+    result = Array.zeros(len(order), T)
+    for at in prange(len(order)):
+        result[at] = values[order[at]]
+    return result
+
+
+def scattered[T: Copy](
+    values: Array[T, 1], order: Array[i64, 1], rows: int, missing: T
+) -> Array[T, 1]:
+    """A column of `rows` rows with `values[at]` in row `order[at]`, and `missing` in a row of no
+    group. Cost: one pass, and one more to fill the column."""
+    result = Array.fill((rows,), missing)
+    for at in range(len(order)):
+        result[order[at]] = values[at]
+    return result
+
+
+def spread_groups[T: Copy](
+    reduced: Array[T, 1], order: Array[i64, 1], starts: Array[i64, 1], rows: int, missing: T
+) -> Array[T, 1]:
+    """A column of `rows` rows with the value `reduced` has for its group in each, and `missing` in
+    a row of no group: `transform`. Cost: one pass, and one more to fill the column."""
+    result = Array.fill((rows,), missing)
+    for group in range(len(starts) - 1):
+        value = reduced[group]
+        for at in range(starts[group], starts[group + 1]):
+            result[order[at]] = value
+    return result
+
+
+def moved_rows(values: Array[f64, 1], starts: Array[i64, 1], periods: int) -> Array[f64, 1]:
+    """`shift(periods)`: the value `periods` rows before each, or after it when negative, and NaN
+    where that row is not in the group."""
+    result = Array.fill((len(values),), nan)
+    for group in range(len(starts) - 1):
+        first = starts[group]
+        end = starts[group + 1]
+        if abs(periods) < end - first:
+            low = first + max(periods, 0)
+            high = end + min(periods, 0)
+            if high - low < 64:
+                for at in range(low, high):
+                    result[at] = values[at - periods]
+            else:
+                # Long runs are copied whole, which is several times as fast.
+                result[low:high] = values[low - periods : high - periods]
+    return result
+
+
+def changed_rows(values: Array[f64, 1], starts: Array[i64, 1], periods: int) -> Array[f64, 1]:
+    """`diff(periods)`: each value less the one `periods` rows before it."""
+    return values - moved_rows(values, starts, periods)
+
+
+def grown_rows(values: Array[f64, 1], starts: Array[i64, 1], periods: int) -> Array[f64, 1]:
+    """`pct_change(periods)`: each value over the one `periods` rows before it, less 1. The ratio to
+    a zero is an infinity, and NaN for a zero to a zero."""
+    return values / moved_rows(values, starts, periods) - 1.0
+
+
+def carried_rows(values: Array[f64, 1], starts: Array[i64, 1], back: bool) -> Array[f64, 1]:
+    """`ffill()`: each missing value replaced by the last one there above it in its group, or for
+    `bfill()`, when `back`, by the first one there below it."""
+    result = values.copy()
+    for group in range(len(starts) - 1):
+        first = starts[group]
+        end = starts[group + 1]
+        last = nan
+        for place in range(end - first):
+            at = end - 1 - place if back else first + place
+            if result[at] == result[at]:
+                last = result[at]
+            else:
+                result[at] = last
+    return result
+
+
+def joined_rows(values: Array[f64, 1]) -> Array[f64, 1]:
+    """`interpolate()`: each run of missing values on the straight line between the values on its
+    two sides. Those before the first value stay missing, and those after the last take it, as in
+    pandas."""
+    result = values.copy()
+    before = -1
+    for at in range(len(values)):
+        if values[at] != values[at]:
+            continue
+        if before >= 0 and at - before > 1:
+            rise = values[at] - values[before] if values[at] != values[before] else 0.0
+            slope = rise / float(at - before)
+            for gap in range(before + 1, at):
+                result[gap] = slope * float(gap - before) + values[before]
+                if result[gap] != result[gap]:
+                    # One side is an infinity: go from the other, as NumPy's `interp` does.
+                    result[gap] = slope * float(gap - at) + values[at]
+        before = at
+    if before >= 0:
+        result[before + 1 :] = values[before]
+    return result
+
+
+def summed_rows(values: Array[f64, 1], starts: Array[i64, 1]) -> Array[f64, 1]:
+    """`cumsum()` of each group: the sum of its values so far, by Kahan's compensated steps as
+    pandas adds them. A missing value stays missing and is left out of the sums after it. After
+    an infinity each sum is that infinity, where pandas's steps leave NaN."""
+    result = Array.fill((len(values),), nan)
+    for group in range(len(starts) - 1):
+        total = 0.0
+        lost = 0.0
+        for at in range(starts[group], starts[group + 1]):
+            value = values[at]
+            if value == value:
+                step = value - lost
+                above = total + step
+                lost = above - total - step
+                if lost != lost:
+                    # An infinity is in the sum, and stays there.
+                    lost = 0.0
+                total = above
+                result[at] = total
+    return result
+
+
+def summed_whole_rows(values: Array[i64, 1], starts: Array[i64, 1]) -> Array[i64, 1]:
+    """`summed_rows` of whole numbers. A sum past an `i64` panics in a debug build."""
+    result = values.copy()
+    for group in range(len(starts) - 1):
+        for at in range(starts[group] + 1, starts[group + 1]):
+            result[at] += result[at - 1]
+    return result
+
+
+def furthest_rows[T: Number](
+    values: Array[T, 1], starts: Array[i64, 1], largest: bool
+) -> Array[T, 1]:
+    """`cummax()` when `largest`, or else `cummin()`: the largest or the smallest value of the group
+    so far. A missing value stays missing and is passed over."""
+    result = values.copy()
+    for group in range(len(starts) - 1):
+        last = -1
+        for at in range(starts[group], starts[group + 1]):
+            if values[at] != values[at]:
+                continue
+            if last >= 0:
+                past = values[at] > result[last] if largest else values[at] < result[last]
+                if not past:
+                    result[at] = result[last]
+            last = at
+    return result
+
+
+def numbered_rows(starts: Array[i64, 1]) -> Array[i64, 1]:
+    """`cumcount()`: how many rows of its group stand before each."""
+    result = Array.zeros(starts[len(starts) - 1] if len(starts) > 0 else 0, i64)
+    for group in range(len(starts) - 1):
+        for at in range(starts[group], starts[group + 1]):
+            result[at] = at - starts[group]
+    return result
+
+
+def ranked_rows[T: Number](
+    values: Array[T, 1], order: Array[i64, 1], starts: Array[i64, 1], ties: int, rising: bool,
+    share: bool,
+) -> Array[f64, 1]:
+    """`rank()`: the place of each value among those of its group, from 1, and NaN for a missing
+    one. `order` is the rows by group and in each by value, equal values in the frame's order and
+    missing ones last. The smallest is first when `rising`. Equal values share the mean of their
+    places when `ties` is 0, the least (1) or the greatest (2) of them, take them in the frame's
+    order (3), or share the next whole number (4). With `share` a place is divided by the greatest
+    there is, as `pct=True` asks."""
+    result = Array.fill((len(values),), nan)
+    for group in range(len(starts) - 1):
+        first = starts[group]
+        end = starts[group + 1]
+        while end > first and values[order[end - 1]] != values[order[end - 1]]:
+            end -= 1
+        count = end - first
+        different = 0
+        # The equal values from `low` to `high`, and the places before theirs.
+        low = first
+        while low < end:
+            different += 1
+            high = low + 1
+            while high < end and values[order[high]] == values[order[low]]:
+                high += 1
+            before = low - first if rising else end - high
+            for at in range(low, high):
+                place = float(before) + float(high - low + 1) / 2.0
+                if ties == 1:
+                    place = float(before + 1)
+                elif ties == 2:
+                    place = float(before + high - low)
+                elif ties == 3:
+                    place = float(before + at - low + 1)
+                elif ties == 4:
+                    place = float(different)
+                result[order[at]] = place
+            low = high
+        if ties == 4 and not rising:
+            for at in range(first, end):
+                result[order[at]] = float(different + 1) - result[order[at]]
+        if share:
+            most = float(different if ties == 4 else count)
+            for at in range(first, end):
+                result[order[at]] /= most
+    return result
+
+
+def median_there(values: Array[f64, 1]) -> f64:
+    """`a.median()`: the middle of the values that are there, and NaN when there is none. Cost: two
+    passes, and for a column with missing values two more and a copy."""
+    return quantile_there(values, 0.5)
+
+
+def quantile_there(values: Array[f64, 1], q: f64) -> f64:
+    """`a.quantile(q)`: the value below which the fraction `q` of the values that are there lies, on
+    the line between two of them, and NaN when there is none. A `q` outside 0 to 1 panics."""
+    assert 0.0 <= q and q <= 1.0, "percentiles should all be in the interval [0, 1]"
+    if len(values) == 0:
+        return nan
+    found = unmoved_median(values, len(values)) if q == 0.5 else unmoved_quantile(values, q)
+    if found == found:
+        return found
+    there = values[values == values]
+    if len(there) == 0:
+        return nan
+    return unmoved_median(there, len(there)) if q == 0.5 else unmoved_quantile(there, q)
+
+
+def numbers_between[T: Number](
+    values: Array[T, 1], low: T, high: T, first: bool, last: bool
+) -> Array[bool, 1]:
+    """`a.between(low, high)`: whether each value lies from `low` to `high`, `low` itself when
+    `first` and `high` itself when `last`. A missing value does not."""
+    inside = Array.zeros(len(values), dtype=bool)
+    if first and last:
+        # The usual case, without a branch for each value.
+        for i in range(len(values)):
+            inside[i] = (low <= values[i]) & (values[i] <= high)
+        return inside
+    for i in range(len(values)):
+        value = values[i]
+        inside[i] = (low < value or (first and value == low)) and (
+            value < high or (last and value == high)
+        )
+    return inside
+
+
+def texts_between(
+    values: Array[str, 1], low: str, high: str, first: bool, last: bool
+) -> Array[bool, 1]:
+    """`numbers_between` for a column of text, by Python's order of `str`, which for ISO dates is
+    that of time."""
+    above = values >= low if first else values > low
+    below = values <= high if last else values < high
+    return above & below
+
+
+def absolute[T: Number](values: Array[T, 1]) -> Array[T, 1]:
+    """`a.abs()`: each value without its sign."""
+    return abs(values)
+
+
+def listed_numbers[T: Copy](values: Array[T, 1]) -> list[T]:
+    """`a.tolist()` of numbers or `bool`s."""
+    return [value for value in values]
+
+
+def listed_texts(values: Array[str, 1]) -> list[str]:
+    """`a.tolist()` of texts, each copied."""
+    return [value.copy() for value in values]

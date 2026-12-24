@@ -7,11 +7,28 @@ Each kind is a struct of its own, and not a member of `artist`'s `Kind`, for the
 that do not draw it: the compiler leaves out the arm of a `match` for a struct that nothing makes,
 and all it calls. """
 
+from annotation import Annotation
+from artist import Text
+from points import Points
 from quiver import Arrows
+from tick_marks import TickStyle
 
 
 class Nothing(Struct):
     """The kind that draws nothing."""
 
 
-Extra = Nothing | Arrows
+class StyledTicks(Struct):
+    """How `tick_params` and `minorticks_on` have the ticks drawn."""
+
+    x: TickStyle  # those of the x axis
+    y: TickStyle  # those of the y axis
+
+
+class Steps(Struct):
+    """The outline of the bars of `hist(histtype="step")`."""
+
+    which: int  # how many `Kind.STEPS` come before it in the axes' artists
+
+
+Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points

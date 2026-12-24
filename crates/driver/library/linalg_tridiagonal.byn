@@ -10,7 +10,7 @@ stays in the processor's cache, on every core.
 """
 
 from math import copysign, fabs, hypot, isinf, sqrt
-from linalg_common import LinAlgError, epsilon
+from linalg_common import LinAlgError, epsilon, times_power_of_two
 
 # The rows of the eigenvectors' matrix that take the gathered rotations together.
 STRIP: Final = 64
@@ -239,13 +239,19 @@ def diagonalize[T: Float](
     f: T = 0.0
     largest: T = 0.0
     machine_epsilon = epsilon(e[0])
+    # The reduction of a matrix of a low rank can leave entries near the subnormal numbers, which
+    # have few digits: a cosine and a sine made of them are not of length 1 together, and turn
+    # the vectors out of the right angle. Next to the matrix, whose largest entry `eigh` keeps
+    # above 2⁻⁴⁵⁸ (2⁻³⁹ in `f32`), such an entry is nothing (roadmap 1.9.2219).
+    smallest = times_power_of_two(T(1.0), -102 if machine_epsilon > 1e-10 else -969)
     for l in range(n):
         largest = max(largest, fabs(d[l]) + fabs(e[l]))
+        negligible = max(machine_epsilon * largest, smallest)
         m = l
-        while m < n - 1 and fabs(e[m]) > machine_epsilon * largest:
+        while m < n - 1 and fabs(e[m]) > negligible:
             m += 1
         iterations = 0
-        while m > l and fabs(e[l]) > machine_epsilon * largest:
+        while m > l and fabs(e[l]) > negligible:
             iterations += 1
             if iterations > 30:
                 raise LinAlgError("Eigenvalues did not converge")

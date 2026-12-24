@@ -70,7 +70,7 @@ def main() -> Raises[None, ValueError]:
     limits: list[f64] = []
     for grow in [0.0, 1.0]:
         clip = SigmaClip(sigma=2.0, maxiters=2, grow=grow)
-        depth = ImageDepth(3.0, clip, n_apertures=100, n_iters=2, seed=3)
+        depth = ImageDepth(3.0, clip, n_apertures=100, n_iters=2, rng=3)
         limits.append(depth(data, None)[0])
     print(limits[1] > 0.0, limits[1] < limits[0])
 ",

@@ -7,12 +7,12 @@ for your machine and follow its steps in order:
 | Your machine | Section |
 | --- | --- |
 | A Mac with Apple silicon (M1 or later), macOS 13.5 or newer | [macOS](#macos) |
-| Linux on x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 37 and later) | [Linux](#linux) |
-| Anything else, such as an Intel Mac or Alpine Linux, or to follow the `main` branch | [Build from source](#build-from-source) |
+| Linux on x86_64 with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 37, Red Hat Enterprise Linux 9 with its relatives AlmaLinux and Rocky Linux, and later) | [Linux](#linux) |
+| Anything else, such as an Intel Mac, Linux on an ARM processor or Alpine Linux, or to follow the `main` branch | [Build from source](#build-from-source) |
 
 Windows is not supported yet; roadmap item R.4 tracks it. The release is tested on Ubuntu 22.04
-and macOS 15. No Mac older than macOS 15 has run it yet; if yours does or does not, please say so
-in an [issue](https://github.com/Baryon-Lang/Baryon/issues).
+and macOS 15, and the example programs of 0.5.0 also ran on Debian 12, Fedora 41 and AlmaLinux 9. No
+Mac older than macOS 15 has run it yet; if yours does or does not, please say so in an [issue](https://github.com/Baryon-Lang/Baryon/issues).
 
 Every section installs two things: `baryon` itself, and `clang` 15 or newer, which `baryon` uses
 to optimize and link the programs it builds.
@@ -83,13 +83,14 @@ to optimize and link the programs it builds.
 
    | Distribution | Command |
    | --- | --- |
-   | Ubuntu 24.04 or newer, Debian 13 or newer | `sudo apt install clang curl` |
-   | Ubuntu 22.04 and Debian 12, whose `clang` is version 14 | `sudo apt install clang-15 curl` |
-   | Fedora | `sudo dnf install clang curl` |
+   | Ubuntu 24.04 or newer, Debian 13 or newer | `sudo apt update && sudo apt install clang curl` |
+   | Ubuntu 22.04 and Debian 12, whose `clang` is version 14 | `sudo apt update && sudo apt install clang-15 curl` |
+   | Fedora, Red Hat Enterprise Linux 9 and its relatives, or newer | `sudo dnf install clang`; `curl` is there already |
 
-   On Ubuntu and Debian, run `sudo apt update` first: a new system does not know its packages yet
-   and answers `Unable to locate package`. The same command installs `curl`, which step 3 downloads
-   with and a new system may not have. Then check the version, with `clang-15 --version` on Ubuntu 22.04 and Debian 12:
+   It asks for your password, which it does not show as you type, and then for a `Y`. The first half
+   of the command, `apt update`, fetches the list of packages, which a new system does not have yet;
+   `curl` is what step 3 downloads with. Then check the version, with `clang-15 --version` on
+   Ubuntu 22.04 and Debian 12:
 
    ```sh
    clang --version
@@ -187,8 +188,10 @@ and the runtime library, so run one to check those too.
    mkdir hello
    ```
 
-2. With any text editor, save the two lines below as `main.byn` in that folder. The second line
-   starts with four spaces.
+2. Save the two lines below as `main.byn` in that folder. The second line starts with four spaces.
+   If you have no code editor yet, type `nano hello/main.byn` in the terminal, copy the lines in,
+   then press Ctrl+O and Enter to save and Ctrl+X to leave. In TextEdit on a Mac, choose
+   **Format > Make Plain Text** first.
 
 File `hello/main.byn`:
 
@@ -249,10 +252,14 @@ To remove Baryon, run that command and delete the `export PATH=...baryon...` lin
 | --- | --- |
 | `command not found` after typing `baryon` | The shell does not know where `baryon` is. Do the "Tell the shell" step of your section again, then open a new terminal |
 | `shasum` or `sha256sum` prints `FAILED`, or finds no checksum in the file | The download is damaged, or `version` is not a published release. Check the number against the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and run step 3 again |
+| ``version `GLIBC_2.34' not found (required by baryon)`` | This Linux is older than the download supports, as Debian 11, Ubuntu 20.04 and Red Hat Enterprise Linux 8 are. `ldd --version` prints its glibc version in the first line. Use a newer system, or [build from source](#build-from-source) |
+| `cannot execute binary file: Exec format error` | The download is for another processor. `uname -m` prints yours: the Linux download needs `x86_64`. On `aarch64`, an ARM processor, [build from source](#build-from-source) |
 | macOS says it cannot verify `baryon`, or that it is from an unidentified developer | The archive was downloaded with a browser, which marks it as quarantined. Clear the mark with `xattr -dr com.apple.quarantine ~/.local/baryon` |
 | `` `clang` was not found; `baryon build` uses it to compile and link `` | `clang` is not installed. Do step 2 of your section |
 | `` `clang` is version 14, and `baryon build` needs clang 15 or newer `` | The installed `clang` is too old. On Ubuntu 22.04 and Debian 12, run `sudo apt install clang-15`; on macOS, update the Command Line Tools in **System Settings > General > Software Update** |
 | ``the runtime library `...libruntime.a` is missing`` | `baryon` was moved or copied away from `libruntime.a`. Put them in one folder again; from a download, repeat steps 3 and 4 |
 | ``error: the package has no `main` function to run`` | The folder you named has no `main.byn` with a `main` function. Run `ls` to see which folder you are in, and name the folder that holds `main.byn` |
+| ``baryon: hello holds `main.byn.txt` but no `main.byn` `` | The editor added an ending of its own. Rename the file with the command the message shows |
+| ``error: this file is rich text``, or ``error: `“` is a typeset quote`` | The file was written in a word processor, or in TextEdit without **Format > Make Plain Text**. Type the program again in a code editor |
 | ``baryon: main.byn is a file; name the folder that holds it instead: `.` `` | `baryon run` takes the program's folder, not a file. Write `baryon run .` inside the folder |
 | `baryon: hello: No such file or directory` | No folder of that name is inside the folder you are in. Run `ls` to see what is |

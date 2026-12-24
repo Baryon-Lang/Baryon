@@ -238,7 +238,7 @@ checked 1 file(s): 1 error(s)
 | `a + b`, `2.0 * a`, `a ** 2`, `a += b` | the same, with NumPy's broadcasting |
 | `a > 0.0`, `(a > 0.0) & (b < 1.0)`, `~mask` | the same |
 | `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `sin(a)`, `exp(a)`, `abs(a)`, with `sin` and `exp` imported from `math`; `floor(a)` gives `int`s, where NumPy's gives floats |
-| `a.sum()`, `a.prod()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits; an integer `prod` past the type's range panics where NumPy wraps |
+| `a.sum()`, `a.prod()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits; integers add and multiply in 64 bits, as in NumPy, so the sum of a `u16` image is a `u64` |
 | `a.sum(axis=0)`, `a.prod(axis=0)`, `a.mean(axis=1)`, `a.sum(axis=(0, 1))` | the same, with NumPy's bits |
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
@@ -285,7 +285,7 @@ File `habits/main.byn`:
 ```python
 def main():
     a = Array([1.0, 2.0, 3.0])
-    print(Array.square(a), a.tolist())
+    print(Array.square(a), a.item())
 ```
 
 ```text
@@ -293,16 +293,16 @@ $ baryon check habits
 error: `Array` has no function `square`
  --> main.byn:3:11
   |
-3 |     print(Array.square(a), a.tolist())
+3 |     print(Array.square(a), a.item())
   |           ^^^^^^^^^^^^^^^ not defined
   = note: write `a ** 2`
 
-error: `Array[f64, 1]` has no method `tolist` taking these arguments
+error: `Array[f64, 1]` has no method `item` taking these arguments
  --> main.byn:3:28
   |
-3 |     print(Array.square(a), a.tolist())
-  |                            ^^^^^^^^^^ not defined
-  = note: write `[x for x in a]`
+3 |     print(Array.square(a), a.item())
+  |                            ^^^^^^^^ not defined
+  = note: read the element by its position: `a[0]`
 
 checked 1 file(s): 2 error(s)
 ```

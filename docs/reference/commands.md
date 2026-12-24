@@ -16,7 +16,7 @@ and `--run` for `watch`.
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
 | `baryon --version` | Prints the release, such as `baryon 0.5.0`; put it in a bug report |
-| `baryon --help` | Lists every command and option, with a line on each |
+| `baryon --help` | Lists every command and option, with a line on each; `baryon run --help` shows one command |
 
 ## Installing
 
@@ -60,7 +60,14 @@ Ubuntu, `sudo dnf install openblas-devel` on Fedora.
 Every command except `lsp` takes the directory of a package. A package is every `.byn` file under
 that directory, at any depth, and each file is a module named by its path:
 `physics/nbody.byn` is the module `physics.nbody`, imported as `from physics.nbody import step`
-([Syntax](syntax.md#source-files)). There is no manifest file yet.
+([Syntax](syntax.md#source-files)). There is no manifest file yet. A link to a folder counts as a
+folder, but for one that leads back to a folder it lies in. Folders that link to each other so often
+that they are reached over 10,000 times again are an error, as is a `.byn` file that is a pipe or a
+device, such as a link to `/dev/zero`.
+
+Messages may quote a file you did not write. A character in it that would steer the terminal rather
+than show, such as an escape, is printed as a sign for it (`␛`), and one that turns the direction of
+the text around it as `�`.
 
 A program starts at the function `main` in the file `main.byn` at the package's root; `build` and
 `run` need it, and `check`, `test` and `doc` do not.
@@ -239,20 +246,23 @@ timings for 106 line(s) in 1 file(s):
 built nbody.out from 1 file(s)
 ```
 
-`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a
-debug build, a program with enough code is split into one LLVM module per core and each is
-compiled by a `clang` of its own at the same time, so `machine code` is the time the slowest of
-them took. A release build is one module, with functions private to the program, so
-`clang` can inline any call, fit each function to the calls it has and leave out one that nothing
-calls. A larger one, such as a program that reads and groups a table, is split into up to four
-modules, and a large one, such as a program that opens pictures or fits stars, into up to eight:
-as many on every machine, so its machine code never depends on the cores of the machine
-that built it. Each module then has copies of the small functions it calls in the others, and knows
-what the large ones promise about their arguments, so the program runs as fast as a whole one.
-Standard library modules a program uses, such as `linalg`, are compiled too but not counted in its
-lines.
+`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a debug
+build, a program with enough code is split into one LLVM module per core and each is compiled by a
+`clang` of its own at the same time, so `machine code` is the time the slowest of them took. A
+release build is one module, with functions private to the program, so `clang` can inline any call,
+fit each function to the calls it has and leave out one that nothing calls. One that is mostly the
+library's code for tables or FITS files is split into up to four modules, with the program's own
+functions together in the first, and a large one, such as a program that opens pictures or fits
+stars, into up to eight: as many on every machine, so its machine code never depends on the cores of
+the machine that built it. Each module then has copies of the small functions it calls in the
+others, and knows what the large ones promise about their arguments, so the program runs as fast as
+a whole one. Standard library modules a program uses, such as `linalg`, are compiled too but not
+counted in its lines.
 The [compile-speed baseline](../../bench/README.md#compile-speed) lists these numbers for the
 benchmark kernels.
+
+In a debug build the library's functions for tables have fewer copies of their loops than in a
+release build. They compile faster for it, and `groupby` and `sort` run about 5% more instructions.
 
 Running the executable runs `main`. It exits with:
 
@@ -268,16 +278,44 @@ Running the executable runs `main`. It exits with:
 baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
-Builds the package as `build` does, into a scratch directory, runs it with the terminal's standard
-input and output, and removes it. Once the program has run, `baryon run` exits with the program's
-own status from the table above, so a script can tell a panic (101) from an error (1). A package
-that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it prints
-nothing of its own on success, so the program's output is all you see:
+Builds the package as `build` does and runs it with the terminal's standard input and output. The
+finished program is kept in your cache folder, so the next run of an unchanged package starts at
+once ([The kept program](#the-kept-program)). Once the program has run, `baryon run` exits with the
+program's own status from the table above, so a script can tell a panic (101) from an error (1). A
+package that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it
+prints nothing of its own on success, so the program's output is all you see:
 
 ```text
 $ baryon run hello
 hello, world
 ```
+
+### The kept program
+
+A second `baryon run` of a package that has not changed does not build it again. It starts the
+program that the last run built, about 4 ms after you press Enter where a build takes from 0.15 to
+1.2 s. The output, the warnings, the exit status and the line numbers of a panic are the same.
+
+`baryon run` builds again when anything that could change the program differs:
+
+- the text of any `.byn` file in the package, a file that was added or removed, or the place of the
+  package on the disk; a file saved without a change, or changed and changed back, is no difference;
+- `--release`;
+- `baryon` itself, its library, `clang`, the linker or the system's C library;
+- the number of cores, `PATH`, or another environment variable that `clang` or the linker reads.
+
+With `--timings`, whose times are those of a build, and with `--blas`, whose library may be
+anywhere, it always builds. `baryon build`, `baryon test` and `baryon watch` never use a kept
+program.
+
+The programs are in `~/.cache/baryon/run` on Linux, or `$XDG_CACHE_HOME/baryon/run` when that is
+set, and in `~/Library/Caches/baryon/run` on macOS, each with a copy of the source it was built
+from. Together they take at most 512 MB: beyond that, the ones used longest ago are removed, though
+never one that is running. You may delete the folder at any time. A program over 128 MB is not kept.
+
+Nothing about these files can make a run fail. `baryon run` builds as if there were none when the
+disk is full or read-only, when a file is damaged, and when the folder, or the cache folder it is
+in, belongs to another user or lets another user write to it. Any number of runs may go on at once.
 
 ### Arguments for the program
 

@@ -281,9 +281,10 @@ fn read<'b>(operand: &'b Operand<'_>) -> Option<&'b Place> {
 /// The operands `value` computes with, or `None` when it reads places in a way of its own.
 fn operands<'b, 'db>(value: &'b Rvalue<'db>) -> Option<Vec<&'b Operand<'db>>> {
     match value {
-        Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
-            Some(vec![operand])
-        }
+        Rvalue::Use(operand)
+        | Rvalue::Unary(_, operand)
+        | Rvalue::Convert(operand, _)
+        | Rvalue::Reinterpret(operand, _) => Some(vec![operand]),
         Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {
             Some(vec![left, right])
         }

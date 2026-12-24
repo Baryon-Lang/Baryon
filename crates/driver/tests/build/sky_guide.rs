@@ -311,6 +311,17 @@ fn everyday_forms_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Positions and angles read from arrays of texts, a table's columns (roadmap 4.2.18.63).
+#[test]
+fn columns_of_text_are_read_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-columns",
+        include_str!("../fixtures/sky_guide/columns.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/columns.txt"));
+    Ok(())
+}
+
 /// UTC times plus many intervals, and their differences, to the last bit across leap seconds and
 /// the years when UTC drifted (roadmap 4.2.18.62).
 #[test]
@@ -333,6 +344,20 @@ fn datetimes_of_times_match_astropy() -> io::Result<()> {
         include_str!("../fixtures/sky_guide/moments.byn"),
     )?;
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/moments.txt"));
+    Ok(())
+}
+
+/// Hard inputs give `AstroPy`'s numbers, its missing values and its errors: odd texts of angles and
+/// hours past a day, a proper motion at a distance of 0, positions no neighbour can be found for,
+/// none at all, counts of seconds no scale reaches, the density of a flat model at any redshift,
+/// and one pixel at a time (roadmap 4.2.18.64).
+#[test]
+fn hard_inputs_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-hard",
+        include_str!("../fixtures/sky_guide/hard.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/hard.txt"));
     Ok(())
 }
 

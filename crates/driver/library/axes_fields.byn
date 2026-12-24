@@ -9,10 +9,9 @@ ticks.
 """
 
 from artist import Artist, Colorbar, Image, Kind, check_alpha
-from axes_extras import Extra
 from axes_marks import AxesMarks, axes_marks
 from cm import get_cmap, listed
-from colorbar import band_colorbar, make_colorbar
+from colorbar import band_colorbar, curve_colorbar, make_colorbar
 from colors import to_hex
 from contour import band_image, contour_levels, contour_set, counted, plane
 from image import equal_aspect, first_color, make_image, make_point_values
@@ -29,7 +28,6 @@ class AxesFields(Struct):
     base: Embed[AxesMarks]  # the lines, steps, bands, titles, ranges, scales and ticks
     images: list[Image]  # every image, in the order drawn
     _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
-    _extras: list[Extra]  # what only some programs draw, such as arrows, in the order drawn
 
     def contour(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
@@ -83,6 +81,27 @@ class AxesFields(Struct):
         x, y = counted(Z)
         self.contour(x, y, Z, levels, colors, cmap, linewidths)
 
+    def contour(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` at the levels of a list."""
+        self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: list[f64], colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` on a grid at the levels of a list."""
+        self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
+
+    def contour(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], colors: str = "",
+        cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour(Z)` at the levels of a list, `ax.contour(image, levels=[50, 100, 200])`."""
+        self.contour(Z, Array(levels), colors, cmap, linewidths)
+
     def contourf(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
         levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0,
@@ -127,10 +146,31 @@ class AxesFields(Struct):
         x, y = counted(Z)
         self.contourf(x, y, Z, levels, cmap, alpha)
 
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` between the levels of a list."""
+        self.contourf(x, y, Z, Array(levels), cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: list[f64], cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` on a grid between the levels of a list."""
+        self.contourf(x, y, Z, Array(levels), cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
+        alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf(Z)` between the levels of a list."""
+        self.contourf(Z, Array(levels), cmap, alpha)
+
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], C: Array[f64, 2],
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, norm: str = "linear",
     ) -> None:
         """Draws a cell for each element of `C`, colored as `imshow` colors it, as matplotlib's
         `pcolormesh`: column `j` from `X[j]` to `X[j + 1]` and row `i` from `Y[i]` to `Y[i + 1]`.
@@ -139,28 +179,28 @@ class AxesFields(Struct):
         bottom, a NaN cell is left clear, and the range shown fits the cells exactly.
 
         Panics when `X` and `Y` are neither the edges nor the middles, or do not run one way."""
-        self.images.append(mesh_image(X, Y, C, cmap, vmin, vmax, alpha))
+        self.images.append(mesh_image(X, Y, C, cmap, vmin, vmax, alpha, norm))
 
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 2], Y: Array[f64, 2], C: Array[f64, 2],
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, norm: str = "linear",
     ) -> None:
         """`pcolormesh` with `X` and `Y` as `Array.meshgrid` makes them. Panics on a grid whose
         cells are not rectangles, which matplotlib draws and Baryon does not yet."""
         across = line_of(X, True, "X")
         up = line_of(Y, False, "Y")
-        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha)
+        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha, norm)
 
     def pcolormesh(
         self: InOut[Self], C: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
-        vmax: f64 | None = None, alpha: f64 = 1.0,
+        vmax: f64 | None = None, alpha: f64 = 1.0, norm: str = "linear",
     ) -> None:
         """`pcolormesh` with cells one unit wide and tall, from 0, as matplotlib's
         `pcolormesh(C)`."""
         across = Array([f64(j) for j in range(C.shape[1] + 1)])
         up = Array([f64(i) for i in range(C.shape[0] + 1)])
-        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha)
+        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha, norm)
 
     def quiver(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], U: Array[f64, 1],
@@ -241,19 +281,19 @@ class AxesFields(Struct):
     def hist2d(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: int = 10,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, norm: str = "linear",
     ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
         """Draws how many of the points `(x[i], y[i])` fall in each of `bins` by `bins` cells, as
         matplotlib's `hist2d`: each cell colored by its count as `imshow` colors an element, the
         axes fitted to the grid, and `colorbar` then showing the counts. Returns
         `stats.histogram2d(x, y, bins)`: the counts, x along the rows, and the edges in x and in
         y. Panics as `histogram2d` and `imshow` do."""
-        return self.hist2d(x, y, (bins, bins), cmap, vmin, vmax, alpha)
+        return self.hist2d(x, y, (bins, bins), cmap, vmin, vmax, alpha, norm)
 
     def hist2d(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], bins: tuple[int, int],
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, norm: str = "linear",
     ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
         """`hist2d` with `bins[0]` cells across and `bins[1]` up."""
         counts, xedges, yedges = histogram2d(x, y, bins)
@@ -261,13 +301,15 @@ class AxesFields(Struct):
         self.set_ylim(yedges[0], yedges[bins[1]])
         place = (xedges[0], xedges[bins[0]], yedges[0], yedges[bins[1]])
         across = counts.T.copy()
-        self.images.append(make_image(across, get_cmap(cmap), vmin, vmax, "lower", place, alpha))
+        self.images.append(
+            make_image(across, get_cmap(cmap), vmin, vmax, "lower", place, alpha, norm)
+        )
         return counts, xedges, yedges
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
     ) -> None:
         """Draws `X` as an image, as matplotlib's `imshow`: element `X[i, j]` is a cell centred
         on x = `j` and y = `i`, colored by the colormap `cmap`, a name `cm.get_cmap` knows,
@@ -276,28 +318,33 @@ class AxesFields(Struct):
         top, as matplotlib does, and `"lower"` at the bottom. `extent=(left, right, bottom,
         top)` stretches the image over that rectangle of data coordinates instead.
         `aspect="equal"` keeps a unit of x and of y the same length by narrowing the axes, and
-        `"auto"` lets the image fill the axes. An `X` with no rows or no columns draws no image.
-        Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
-        `ValueError` for."""
-        self._place_image(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha), aspect)
+        `"auto"` lets the image fill the axes. `norm="log"` spreads the colors over the logarithms
+        of the elements, as matplotlib's `LogNorm(vmin, vmax)`, and leaves one at or below 0
+        clear. An `X` with no rows or no columns draws no image. Copies `X`. Panics on a `cmap`,
+        `origin`, `aspect`, `alpha` or `norm` matplotlib raises `ValueError` for."""
+        self._place_image(
+            make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha, norm), aspect
+        )
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
     ) -> None:
         """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
         1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
         `vmax`, each over an equal part of the range between."""
-        self._place_image(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha), aspect)
+        self._place_image(
+            make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha, norm), aspect
+        )
 
     def imshow(
         self: InOut[Self], X: Array[i64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
     ) -> None:
         """`imshow` of whole numbers, such as counts or the spins of a lattice."""
-        self.imshow(X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha)
+        self.imshow(X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm)
 
     def _place_image(self: InOut[Self], image: Owned[Image], aspect: str) -> None:
         """Adds `image`, whose extent now says which way round the axes run, and takes its
@@ -332,10 +379,14 @@ class AxesFields(Struct):
                     self.artists[i].color = first_color(self.images[last])
         if len(self.images[last].levels) > 0:
             self._colorbars.append(band_colorbar(self.images[last], label, ticks, ticklabels, last))
+        elif len(self.images[last].curve) > 0:
+            self._colorbars.append(
+                curve_colorbar(self.images[last].curve, label, ticks, ticklabels, last)
+            )
         else:
             self._colorbars.append(make_colorbar(label, ticks, ticklabels, last))
 
 
 def axes_fields() -> AxesFields:
     """An axes with nothing drawn on it."""
-    return AxesFields(axes_marks(), [], [], [])
+    return AxesFields(axes_marks(), [], [])

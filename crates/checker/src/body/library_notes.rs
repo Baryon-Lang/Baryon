@@ -14,8 +14,10 @@ use types::{Callee, Nominal, Parameter, Type, TypeKind};
 
 /// Whether the library file `module` is part of `byplot`.
 fn is_byplot(module: &str) -> bool {
-    matches!(module, "byplot" | "figure" | "astrobaryon_axes_wcsaxes")
-        || module.starts_with("axes_")
+    matches!(
+        module,
+        "byplot" | "figure" | "annotation" | "astrobaryon_axes_wcsaxes"
+    ) || module.starts_with("axes_")
 }
 
 /// Whether the library file `module` is one of the modules with `SciPy`'s names, or a part of one,
@@ -29,6 +31,11 @@ impl<'db> Body<'db> {
     /// The library module or internal file `file` is; `None` for a file of the program.
     fn module_of(&self, file: File) -> Option<&'db str> {
         library_module(file.source(self.db).name())
+    }
+
+    /// Whether `file` is part of `byplot`.
+    pub(super) fn is_plotting(&self, file: File) -> bool {
+        self.module_of(file).is_some_and(is_byplot)
     }
 
     /// What to write for `wanted`, a parameter that `callee` of `file` has in Python and not in
@@ -70,7 +77,10 @@ impl<'db> Body<'db> {
         wanted: &str,
         parameters: &[Parameter<'db>],
     ) -> Option<String> {
-        let file = self.callee_file(target)?;
+        let file = match target {
+            Callee::Constructor(item) => item.file(self.db),
+            _ => self.callee_file(target)?,
+        };
         self.library_parameter_note(file, callee, wanted, |name| {
             parameters.iter().any(|parameter| parameter.name == name)
         })
@@ -103,14 +113,77 @@ impl<'db> Body<'db> {
             matches!(found, Lookup::Found { .. })
         };
         if self.module_of(nominal.file)?.starts_with("photutils")
-            && let Some(note) = photutils_names::renamed_note(wanted, has)
+            && let Some(note) = photutils_names::renamed_value_note(wanted, has)
         {
             return Some(note);
         }
+        let class = self.class_name(nominal);
+        let note = self.library_member_note(nominal.file, class, wanted);
+        note.map(str::to_owned).or_else(|| {
+            has(&format!("_{wanted}")).then(|| {
+                format!(
+                    "`{wanted}` is private to the library; the reference lists what a \
+                     `{class}` has"
+                )
+            })
+        })
+    }
+
+    /// How the value written `value`, of the library class `found`, is written as a `wanted`, or
+    /// `None` when no one conversion does it: one `SkyCoord` of many positions where a list of
+    /// them is needed, a `datetime` where text is, and text where a `timezone` is.
+    pub(super) fn library_conversion_note(
+        &self,
+        value: &str,
+        wanted: Type<'db>,
+        found: Type<'db>,
+    ) -> Option<String> {
+        let (held, gap) = match found.kind(self.db) {
+            TypeKind::Optional(held) => (*held, true),
+            _ => (found, false),
+        };
+        match (wanted.kind(self.db), held.kind(self.db)) {
+            (TypeKind::List(item), TypeKind::Struct(many)) => {
+                let TypeKind::Struct(one) = item.kind(self.db) else {
+                    return None;
+                };
+                self.module_of(many.file)?;
+                let same = (one.file, one.name) == (many.file, many.name);
+                let each = embed::lookup(self.db, self.lowerer.package, many, "each");
+                let when = if gap { ", where it is not `None`" } else { "" };
+                (same && matches!(each, Lookup::Found { .. })).then(|| {
+                    format!(
+                        "one `{}` holds them all: `{value}.each()` gives them as a list{when}",
+                        self.class_name(many)
+                    )
+                })
+            }
+            (TypeKind::Str, TypeKind::Struct(class)) if !gap => self
+                .module_of(class.file)?
+                .starts_with("datetime")
+                .then(|| format!("`str({value})` is its text")),
+            (TypeKind::Struct(class), TypeKind::Str) if !gap => {
+                let zone = self.module_of(class.file)? == "datetime"
+                    && self.class_name(class) == "timezone";
+                // The first argument of `t.to_datetime` was this choice in 0.5.0.
+                let leap = ["\"silent\"", "\"warn\"", "\"raise\""].contains(&value);
+                zone.then(|| {
+                    if leap {
+                        return format!("give it by name: `leap_second_strict={value}`");
+                    }
+                    "a time zone is `timezone.utc`, or `timezone(timedelta(hours=2))` for one two \
+                     hours east of it"
+                        .to_owned()
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The name `nominal`'s class is declared with.
+    fn class_name(&self, nominal: &Nominal<'db>) -> &'db str {
         let text = nominal.file.source(self.db).text();
-        let class = self.db.parse(nominal.file).tree().text(nominal.name, text);
-        self.library_member_note(nominal.file, class, wanted)
-            .map(str::to_owned)
+        self.db.parse(nominal.file).tree().text(nominal.name, text)
     }
 
     /// Reports each keyword of `arguments` that Python's `callee` has and none of the overloads
@@ -147,16 +220,13 @@ impl<'db> Body<'db> {
 
     /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
     /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV`
-    /// for `kev`, or the light year for `ly`. `None` when there is none, or for another module.
+    /// for `kev`. `None` when there is none, or for another module.
     pub(super) fn near_unit(&self, module: &str, wanted: &str) -> Option<String> {
         if module != "astrobaryon.units" {
             return None;
         }
         let file = database::modules(self.db, self.lowerer.package).library(module)?;
-        let wanted = match wanted {
-            "ly" => "lyr".to_owned(),
-            _ => wanted.to_lowercase(),
-        };
+        let wanted = wanted.to_lowercase();
         let single = wanted.strip_suffix('s').unwrap_or(&wanted);
         let alike = |name: &&str| [single, &wanted].contains(&name.to_lowercase().as_str());
         let outline = outline(self.db, file);
@@ -211,8 +281,7 @@ impl<'db> Body<'db> {
             return None;
         };
         let module = self.module_of(nominal.file)?;
-        let text = nominal.file.source(self.db).text();
-        let class = self.db.parse(nominal.file).tree().text(nominal.name, text);
+        let class = self.class_name(nominal);
         (module.starts_with("astrobaryon") || module.starts_with("coordinates_")).then_some(class)
     }
 
@@ -225,9 +294,7 @@ impl<'db> Body<'db> {
         parameter: &Parameter<'db>,
         found: Type<'db>,
     ) -> Option<&'static str> {
-        let drawing = file
-            .and_then(|file| self.module_of(file))
-            .is_some_and(is_byplot);
+        let drawing = file.is_some_and(|file| self.is_plotting(file));
         (drawing && parameter.name == "label" && matches!(found.kind(self.db), TypeKind::None))
             .then_some(
                 "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it \

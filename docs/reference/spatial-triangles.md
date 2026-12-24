@@ -112,7 +112,7 @@ into a table and back. `directed_hausdorff(u, v)` gives how far the row of `u` f
 | `"cosine"`, `"correlation"` | 1 less the cosine of the angle, and 1 less Pearson's correlation |
 | `"canberra"`, `"braycurtis"` | Differences over sizes, one by one, and as sums |
 | `"hamming"` | The part of the coordinates that differ |
-| `"jensenshannon"` | How far apart two lists of chances are |
+| `"jensenshannon"` | How far apart two lists of chances are, NaN where one sums to 0. `scipy.spatial.distance.cdist` and `pdist` give infinity there, its own `jensenshannon` NaN |
 
 `metric` can be a function of your own of two `Array[f64, 1]`. An array of booleans or whole
 numbers goes in as `f64`: `1.0 * a`.

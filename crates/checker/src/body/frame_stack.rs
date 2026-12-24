@@ -36,6 +36,9 @@ impl<'db> Body<'db> {
         let form = self.stack_form(arguments);
         let (list, form) = match (arguments.positional.as_slice(), form) {
             (&[list], Some(form)) if self.tree.kind(list) == SyntaxKind::List => (list, form),
+            (&[list], Some(Stack::Rows)) if self.tree.kind(list) != SyntaxKind::Keyword => {
+                return self.listed_frames(node, list);
+            }
             _ => return self.stack_misused(node, arguments),
         };
         let frames: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
@@ -107,6 +110,43 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The type of the frame that `concat(list)`, the call `node`, makes of `list`, a list the
+    /// program has made: that of its elements, which are of one schema. The list is read, not
+    /// taken.
+    fn listed_frames(&mut self, node: NodeId, list: NodeId) -> Type<'db> {
+        let found = self.expression(list, None);
+        if relations::is_open(self.db, found) {
+            return self.lowerer.unknown();
+        }
+        if let &TypeKind::List(frame) = found.kind(self.db)
+            && let TypeKind::DataFrame { columns, .. } = frame.kind(self.db)
+        {
+            let held =
+                |column: &&Column<'db>| matches!(column.element.kind(self.db), TypeKind::Struct(_));
+            let Some(column) = columns.iter().find(held) else {
+                return frame;
+            };
+            let message = format!(
+                "`concat` of a list made by the program cannot stack the column `{}`, which holds \
+                 `{}`, yet",
+                column.name,
+                self.show(column.element)
+            );
+            let hint = "write the frames out, `concat([first, second])`, or drop the column first";
+            return self
+                .lowerer
+                .error(node, &message, "not built yet", Some(hint));
+        }
+        let message = format!(
+            "`concat` takes a list of frames, found `{}`",
+            self.show(found)
+        );
+        let hint = "for example `concat([january, february])`, or `concat(frames)` with \
+                    `frames: list[DataFrame[Trade]]`";
+        self.lowerer
+            .error(list, &message, "not a list of frames", Some(hint))
+    }
+
     /// Reports a call `node` of `concat` whose `arguments` are not the frames written out in a
     /// list and the keywords it takes.
     fn stack_misused(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
@@ -135,7 +175,7 @@ impl<'db> Body<'db> {
         };
         self.lowerer.error(
             node,
-            "`concat` takes the frames to stack, written out in a list",
+            "`concat` takes a list of frames to stack, written out for `join=` or `axis=`",
             "wrong arguments",
             Some(hint),
         )

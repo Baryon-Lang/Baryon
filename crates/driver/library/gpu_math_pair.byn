@@ -1,0 +1,54 @@
+"""Internal file of `math` for loops on a GPU (decision 0103): a number as the sum of two floats,
+about 106 bits, which the fast step of a function computes with. It is the runtime's
+`rounded::pair` without fused multiply-add, which not every GPU has for an `f64`. A program cannot
+import this file.
+"""
+
+
+class Pair(Struct, Copy):
+    """The number `high + low`, where `low` is at most a few units in the last place of `high`."""
+
+    high: f64
+    low: f64
+
+
+def exact_sum(a: f64, b: f64) -> Pair:
+    """`a + b` exactly, for `a` at least as large as `b` in size, or 0."""
+    high = a + b
+    return Pair(high, b - (high - a))
+
+
+def exact_product(a: f64, b: f64) -> Pair:
+    """`a * b` exactly, by Dekker's method: each factor is cut into halves of 26 bits, whose
+    products are exact. For factors below `2**996` in size.
+    """
+    high = a * b
+    cut = 134217729.0
+    a_cut = cut * a
+    a_high = a_cut + (a - a_cut)
+    a_low = a - a_high
+    b_cut = cut * b
+    b_high = b_cut + (b - b_cut)
+    b_low = b - b_high
+    low = a_low * b_high + (a_high * b_low + (a_high * b_high - high))
+    return Pair(high, a_low * b_low + low)
+
+
+def pair_times(a: Pair, b: Pair) -> Pair:
+    """`a * b`, off by a few units of `2**-104` of the product."""
+    product = exact_product(a.high, b.high)
+    low = a.high * b.low + product.low
+    return Pair(product.high, a.low * b.high + low)
+
+
+def pair_plus(a: Pair, b: Pair) -> Pair:
+    """`a + b`, for `a` at least as large as `b` in size, or 0."""
+    total = exact_sum(a.high, b.high)
+    return Pair(total.high, total.low + (a.low + b.low))
+
+
+def nearest(x: f64) -> f64:
+    """The whole number nearest `x`, which is below `2**51` in size. Adding `1.5 * 2**52` leaves no
+    room for a fraction.
+    """
+    return (x + 6755399441055744.0) - 6755399441055744.0

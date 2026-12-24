@@ -73,6 +73,9 @@ def refused() -> None:
     weights = (0.3, 0.6, 0.1, 0.0)
     fails("matrix mode", lambda: print(ramp("RGB").convert("RGB", weights).mode))
     fails("matrix of", lambda: print(ramp("L").convert("L", weights).mode))
+    fails("matrix 1e36", lambda: print(ramp("RGB").convert("L", (1e36, -1e36, 1e36, 0.0)).mode))
+    for mode in ["HSV", "LAB", "1", "F"]:
+        fails(mode, lambda: print(ramp("RGB").convert(mode).mode))
     fails("matrix inf", lambda: print(ramp("RGB").convert("L", (inf, 0.0, 0.0, 0.0)).mode))
     twelve = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     fails("matrix grey", lambda: print(ramp("RGB").convert("L", twelve).mode))

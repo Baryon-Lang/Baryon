@@ -179,7 +179,7 @@ def footprint_peaks(
     if exclude_border:
         border = radii
     search = Search(
-        box_size=(3, 3), border_width=border, n_peaks=None, min_separation=min_separation,
+        box_size=(3, 3), border=border, n_peaks=None, min_separation=min_separation,
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", NoDetectionsWarning)

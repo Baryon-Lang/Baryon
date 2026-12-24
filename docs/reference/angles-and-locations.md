@@ -47,7 +47,7 @@ def main() -> Raises[None, ValueError]:
   minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is read as
   written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or `IllegalHourWarning`,
   all three in `astrobaryon.coordinates`. Units with other prefixes, `mrad` or `harcsec`, are not
-  read.
+  read, nor are digits of other scripts, such as `١`, which AstroPy takes in a plain number.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
@@ -141,20 +141,20 @@ def main() -> Raises[None, ValueError]:
 `Angle`, `Longitude` and `Latitude` hold an array as readily as one value, `Angle[Array[f64, 1]]`
 ([decision 0084](../decisions/0084-one-time-or-many.md)): `Angle(values, "deg")` from an array or a
 list and a unit, `Angle([1, 2, 3], u.deg)`, or `Angle(values * u.deg)` from a quantity in degrees,
-hour angle or radians, the numbers copied. A list of texts, `Angle(["10d30m", "2h"])`, is read text
-by text and held in `unit`, or in the first one's unit when none is given. Another `Angle` makes one
-too, `Longitude(Angle("-10d"))` or `Latitude(angles)`. `degree`, `hour`, `hourangle`, `radian`,
-`deg` and `rad` give an array, and `hms`, `dms` and `signed_dms` an array of each part, read by
-name. `Longitude` wraps each element as AstroPy wraps an array: when any element is out of range,
-every element goes through the arithmetic, so a −0.0 that would have stayed alone becomes 0.0.
-`Latitude` checks every element and raises AstroPy's message, which lists the values for fewer than
-five and gives their range otherwise: `Latitude angle(s) must be within -90 deg <= angle <= 90 deg,
-got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]` and `a[order]`
-the chosen ones, copied. `a.shape`, `a.size`, `a.ndim` and `a.isscalar` are those of the array.
-`a.max()` and `a.min()` are the largest and smallest, and `a.argmax()` and `a.argmin()` their places:
-`times[altaz.alt.argmax()]` is when a star stands highest. `a.mean()` is the mean of the numbers, as
-AstroPy's is, so of 359° and 1° it is 180°: use it away from a longitude's end. `wrap_at` wraps
-each, and `to_string`, with the same keywords, gives a `list[str]`, a text for each.
+hour angle or radians, the numbers copied. A list or a table's column of texts, `Angle(["10d30m",
+"2h"])`, is read text by text and held in `unit`, or in the first one's unit when none is given.
+Another `Angle` makes one too, `Longitude(Angle("-10d"))` or `Latitude(angles)`. `degree`, `hour`,
+`hourangle`, `radian`, `deg` and `rad` give an array, and `hms`, `dms` and `signed_dms` an array of
+each part, read by name. `Longitude` wraps each element as AstroPy wraps an array: when any element
+is out of range, every element goes through the arithmetic, so a −0.0 that would have stayed alone
+becomes 0.0. `Latitude` checks every element and raises AstroPy's message, which lists the values
+for fewer than five and gives their range otherwise: `Latitude angle(s) must be within -90 deg <=
+angle <= 90 deg, got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]`
+and `a[order]` the chosen ones, copied. `a.shape`, `a.size`, `a.ndim` and `a.isscalar` are those of
+the array. `a.max()` and `a.min()` are the largest and smallest, and `a.argmax()` and `a.argmin()`
+their places: `times[altaz.alt.argmax()]` is when a star stands highest. `a.mean()` is the mean of
+the numbers, as AstroPy's is, so of 359° and 1° it is 180°: use it away from a longitude's end.
+`wrap_at` wraps each, and `to_string`, with the same keywords, gives a `list[str]`, a text for each.
 
 ## Sines and cosines
 

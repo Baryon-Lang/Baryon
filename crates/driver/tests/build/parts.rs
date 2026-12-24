@@ -225,3 +225,67 @@ fn a_large_release_build_is_split() {
     let last = format!("main.total_{}", LARGE - 1);
     assert_eq!(calls, ["main.main", &last, "main.item"], "{report}");
 }
+
+/// A small release build that is mostly the library's code is split too: the program's own
+/// functions and the generic ones stay together in one module, and it prints what a debug build
+/// does.
+#[test]
+fn a_small_release_build_splits_the_librarys_code() {
+    build_runtime();
+    let text = "\
+class Trade(Struct):
+    symbol: str
+    price: f64
+    volume: i64
+
+
+def dear(trades: DataFrame[Trade], price: f64) -> DataFrame[Trade]:
+    return trades[trades.price > price]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    trades: DataFrame[Trade] = DataFrame.read_csv(\"trades.csv\")
+    print(dear(trades, 100.0))
+    print(trades.groupby(\"symbol\").price.mean())
+";
+    let mut session = Session::new();
+    session.add_file("main.byn", text).unwrap();
+    let modules = session.compile_parts(None, Profile::Release, 8).unwrap();
+    assert!(modules.len() > 1, "{} module(s)", modules.len());
+    for own in [
+        "@main.main(",
+        "@main.dear(",
+        "@\"<std>.frames.masked[f64]\"(",
+    ] {
+        let defines = |line: &str| line.starts_with("define ") && line.contains(own);
+        let holders: Vec<usize> = (modules.iter().enumerate())
+            .filter(|(_, module)| module.lines().any(defines))
+            .map(|(number, _)| number)
+            .collect();
+        assert!(holders.contains(&0), "{own} is in {holders:?}");
+    }
+
+    let directory = package("library_parts", &[("main.byn", text)]).unwrap();
+    let rows = "symbol,price,volume\nA,101.5,3\nB,99.0,4\nA,102.5,5\n";
+    std::fs::write(directory.join("trades.csv"), rows).unwrap();
+    let builds: [(&str, &[&str]); 2] =
+        [("debug", &["build"]), ("release", &["build", "--release"])];
+    let printed = builds.map(|(name, arguments)| {
+        let executable = directory.join(name);
+        let built = Command::new(BARYON)
+            .args(arguments)
+            .arg(directory.join("package"))
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert!(built.status.success(), "{}", stderr(&built));
+        let ran = Command::new(&executable)
+            .current_dir(&directory)
+            .output()
+            .unwrap();
+        assert!(ran.status.success(), "{}", stderr(&ran));
+        String::from_utf8(ran.stdout).unwrap()
+    });
+    assert!(printed[0].contains("102.0"), "{}", printed[0]);
+    assert_eq!(printed[0], printed[1]);
+}

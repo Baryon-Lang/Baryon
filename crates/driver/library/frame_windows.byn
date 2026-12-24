@@ -1,0 +1,303 @@
+"""Moving windows over a column: `a.rolling(5).mean()` and the other methods pandas gives a window
+(roadmap 3.13.46). The compiler calls these functions; a program cannot import this file.
+
+Each gives one `f64` for each row: the reduction of the window that ends there, or of the one whose
+middle is there with `center=True`. NaN is missing, and so is an infinity, as in pandas. A window
+with fewer than `least` values gives NaN.
+
+The rows are cut into blocks as long as the window, so that every window is the end of one block
+and the beginning of the next. The ends of a block are reduced once, from its last row back, and the
+beginning of the next while the window moves through it. So a row costs the same whatever the length
+of the window, and nothing is ever taken away from a total: a large value leaves no trace once the
+window has passed it.
+"""
+
+from math import inf, isfinite, isinf, nan, sqrt
+
+
+class _Total(Struct):
+    """A sum kept as two floats: `high` the rounded sum, `low` what the rounding left out."""
+
+    high: f64
+    low: f64
+    count: int  # how many values it holds
+
+
+def _added(total: _Total, value: f64) -> _Total:
+    """`total` with `value` added, or as it was for a value that is missing."""
+    if not isfinite(value):
+        return _Total(total.high, total.low, total.count)
+    high = total.high + value
+    part = high - total.high
+    low = (total.high - (high - part)) + (value - part)
+    return _Total(high, total.low + low, total.count + 1)
+
+
+def _value(total: _Total, mean: bool) -> f64:
+    """The sum `total` holds, rounded once, or that sum over its count when `mean`."""
+    whole = total.high + total.low
+    if isinf(total.high):
+        # Finite values whose sum is past the largest float.
+        whole = total.high
+    if not mean:
+        return whole
+    count = float(total.count)
+    average = whole / count
+    if isinf(average):
+        return average
+    # What the division left out, so that the mean of equal values is that value.
+    part = average * count
+    return average + ((total.high - part) + total.low) / count
+
+
+def _row(values: Array[f64, 1], at: int) -> f64:
+    """The value of row `at`, NaN past the last row, where a centred window hangs over."""
+    return values[at] if at < len(values) else nan
+
+
+class _Window(Struct):
+    """The windows of a call: how many values one needs, and how many rows after its own row the
+    window of a row ends."""
+
+    least: int
+    later: int
+
+
+def _window(length: int, least: int, center: bool) -> _Window:
+    """The windows of `rolling(length, min_periods=least, center=center)`, where a `least` of -1 is
+    one left out: as many as the window is long. Panics, with pandas's message, for a `least` past
+    the length, and for a window of no rows."""
+    assert length >= 1, "window must be an integer 1 or greater"
+    assert least >= -1, "min_periods must be >= 0"
+    assert least <= length, f"min_periods {least} must be <= window {length}"
+    return _Window(length if least == -1 else least, (length - 1) // 2 if center else 0)
+
+
+def window_sums(
+    values: Array[f64, 1], length: int, least: int, center: bool, mean: bool
+) -> Array[f64, 1]:
+    """The sum of each window of `length` rows, or its mean when `mean`. Cost: two passes over the
+    rows, and an array as long as the window."""
+    window = _window(length, least, center)
+    needed = window.least
+    later = window.later
+    rows = len(values)
+    result = Array.fill((rows,), nan)
+    size = min(length, rows + later) + 1
+    highs = Array.zeros(size)
+    lows = Array.zeros(size)
+    counts = Array.zeros(size, i64)
+    start = 0
+    while start < rows + later:
+        total = _Total(0.0, 0.0, 0)
+        for place in range(min(length, rows + later - start)):
+            end = start + place
+            total = _added(total, _row(values, end))
+            if end < later:
+                continue
+            whole = _Total(total.high, total.low, total.count)
+            if start > 0 and place + 1 < length:
+                # The window begins in the block before, `place + 1` rows into it.
+                high = total.high + highs[place + 1]
+                part = high - total.high
+                low = (total.high - (high - part)) + (highs[place + 1] - part)
+                whole = _Total(
+                    high, low + total.low + lows[place + 1], total.count + counts[place + 1]
+                )
+            if whole.count >= needed and whole.count > 0:
+                result[end - later] = _value(whole, mean)
+            elif whole.count >= needed and not mean:
+                result[end - later] = 0.0
+        if start + length >= rows + later:
+            break
+        total = _Total(0.0, 0.0, 0)
+        for place in range(length - 1, 0, -1):
+            total = _added(total, _row(values, start + place))
+            highs[place] = total.high
+            lows[place] = total.low
+            counts[place] = total.count
+        start += length
+    return result
+
+
+class _Moments(Struct):
+    """What a spread needs of some values: how many, their mean and the sum of their squared
+    distances from it."""
+
+    count: int
+    mean: f64
+    squares: f64
+
+
+def _met(moments: _Moments, value: f64) -> _Moments:
+    """`moments` with `value` met, by Welford's step, or as they were for a missing value."""
+    if not isfinite(value):
+        return _Moments(moments.count, moments.mean, moments.squares)
+    count = moments.count + 1
+    away = value - moments.mean
+    mean = moments.mean + away / float(count)
+    return _Moments(count, mean, moments.squares + away * (value - mean))
+
+
+def window_spreads(
+    values: Array[f64, 1], length: int, least: int, center: bool, ddof: int, root: bool
+) -> Array[f64, 1]:
+    """The variance of each window, its squares over the count less `ddof`, or the root of it when
+    `root`; NaN for a window with no more than `ddof` values. The windows and the cost are those of
+    `window_sums`. The two parts of a window are joined as Chan, Golub and LeVeque join them."""
+    window = _window(length, least, center)
+    needed = window.least
+    later = window.later
+    rows = len(values)
+    result = Array.fill((rows,), nan)
+    size = min(length, rows + later) + 1
+    means = Array.zeros(size)
+    squares = Array.zeros(size)
+    counts = Array.zeros(size, i64)
+    start = 0
+    while start < rows + later:
+        here = _Moments(0, 0.0, 0.0)
+        for place in range(min(length, rows + later - start)):
+            end = start + place
+            here = _met(here, _row(values, end))
+            if end < later:
+                continue
+            count = here.count
+            total = here.squares
+            if start > 0 and place + 1 < length:
+                before = counts[place + 1]
+                count += before
+                if count > 0:
+                    away = here.mean - means[place + 1]
+                    share = float(here.count) * float(before) / float(count)
+                    total += squares[place + 1] + away * away * share
+            if count >= needed and count > ddof:
+                variance = total / float(count - ddof)
+                result[end - later] = sqrt(variance) if root else variance
+        if start + length >= rows + later:
+            break
+        here = _Moments(0, 0.0, 0.0)
+        for place in range(length - 1, 0, -1):
+            here = _met(here, _row(values, start + place))
+            means[place] = here.mean
+            squares[place] = here.squares
+            counts[place] = here.count
+        start += length
+    return result
+
+
+def window_extremes(
+    values: Array[f64, 1], length: int, least: int, center: bool, largest: bool
+) -> Array[f64, 1]:
+    """The largest value of each window when `largest`, or else the smallest. The windows and the
+    cost are those of `window_sums`."""
+    window = _window(length, least, center)
+    needed = window.least
+    later = window.later
+    rows = len(values)
+    result = Array.fill((rows,), nan)
+    size = min(length, rows + later) + 1
+    ends = Array.zeros(size)
+    counts = Array.zeros(size, i64)
+    none = -inf if largest else inf
+    start = 0
+    while start < rows + later:
+        found = none
+        count = 0
+        for place in range(min(length, rows + later - start)):
+            end = start + place
+            value = _row(values, end)
+            if isfinite(value):
+                count += 1
+                found = max(found, value) if largest else min(found, value)
+            if end < later:
+                continue
+            whole = found
+            there = count
+            if start > 0 and place + 1 < length:
+                other = ends[place + 1]
+                whole = max(found, other) if largest else min(found, other)
+                there += counts[place + 1]
+            if there >= needed and there > 0:
+                result[end - later] = whole
+        if start + length >= rows + later:
+            break
+        found = none
+        count = 0
+        for place in range(length - 1, 0, -1):
+            value = _row(values, start + place)
+            if isfinite(value):
+                count += 1
+                found = max(found, value) if largest else min(found, value)
+            ends[place] = found
+            counts[place] = count
+        start += length
+    return result
+
+
+def _place(sorted: Array[f64, 1], count: int, value: f64) -> int:
+    """Where `value` goes among the first `count` elements of `sorted`, before its equals."""
+    low = 0
+    high = count
+    while low < high:
+        middle = (low + high) // 2
+        if sorted[middle] < value:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def window_medians(
+    values: Array[f64, 1], length: int, least: int, center: bool
+) -> Array[f64, 1]:
+    """The middle value of each window, or the mean of the two in the middle. The window is kept in
+    order as it moves. Cost: a search and, for most rows, a move of part of the window, so a row
+    costs more the longer the window is."""
+    window = _window(length, least, center)
+    needed = window.least
+    later = window.later
+    rows = len(values)
+    result = Array.fill((rows,), nan)
+    sorted = Array.zeros(min(length, rows) + 2)
+    count = 0
+    for end in range(rows + later):
+        value = _row(values, end)
+        if isfinite(value):
+            place = _place(sorted, count, value)
+            for at in range(count, place, -1):
+                sorted[at] = sorted[at - 1]
+            sorted[place] = value
+            count += 1
+        if end >= length and isfinite(_row(values, end - length)):
+            place = _place(sorted, count, values[end - length])
+            count -= 1
+            for at in range(place, count):
+                sorted[at] = sorted[at + 1]
+        if end >= later and count >= needed and count > 0:
+            middle = count // 2
+            half = sorted[middle]
+            result[end - later] = half if count % 2 == 1 else (sorted[middle - 1] + half) / 2.0
+    return result
+
+
+def window_counts(values: Array[f64, 1], length: int, least: int, center: bool) -> Array[f64, 1]:
+    """How many values each window has, an infinity too. Here `least` is the rows the window must
+    have, whether their values are there or not, as pandas reads it for `count`. Cost: one pass."""
+    window = _window(length, least, center)
+    needed = window.least
+    later = window.later
+    rows = len(values)
+    result = Array.fill((rows,), nan)
+    count = 0
+    for end in range(rows + later):
+        value = _row(values, end)
+        count += int(value == value)
+        if end >= length:
+            gone = _row(values, end - length)
+            count -= int(gone == gone)
+        if end >= later:
+            first = max(end - length + 1, 0)
+            if min(end, rows - 1) - first + 1 >= needed:
+                result[end - later] = float(count)
+    return result

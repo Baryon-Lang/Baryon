@@ -192,9 +192,10 @@ def main():
 
 `sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers, and so
 they do whatever else a `for` loop goes over: `max(masses.values())`, `sum(range(10))`,
-`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class. The values of these are put in a
-list first, 8 bytes for each number: `sum(range(n))` for 200 million takes 1.6 GB, and the
-generator `sum(i for i in range(n))` takes none.
+`max(zip(xs, ys))`, a tuple of one type, a set, the keys of a `dict` or an
+[iterator](syntax.md#iterators) class. The values of these are put in a list first, 8 bytes for each
+number: `sum(range(n))` for 200 million takes 1.6 GB, and the generator `sum(i for i in range(n))`
+takes none.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
 [generator](built-in-functions.md#generators), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
@@ -284,6 +285,10 @@ def main():
   a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
   `--release`, where CPython takes 0.3 s. A sort of 200,000 pairs of a text and a number, by the
   pair or by its text, takes about 0.05 s; CPython takes 0.1 s by the pair and 0.05 s by the text.
+- **A list in order already**, or that falls all the way, takes one pass, and new elements at the
+  end of a sorted list are put in their places without sorting the others again: 200,000 pairs in
+  7 to 12 ms, as in CPython. So appending to a sorted list and sorting it again is a good way to
+  keep it sorted.
 
 ### The smallest and largest element
 

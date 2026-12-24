@@ -77,10 +77,11 @@ ValueError: cannot write empty image
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory nowhere.png
 OSError: ErrorKind.INVALID_DATA cannot identify image file numbers.txt
 OSError: ErrorKind.INVALID_DATA PNG file: it ends before its IEND chunk cut.png
-ValueError: image has wrong mode
-ValueError: image has wrong mode
-ValueError: image has wrong mode
-ValueError: image has wrong mode
+ValueError: image has wrong mode: no picture is in CMYK, but `decompose(image, Model.CMYK)` in `images.filters` \
+gives its channels, and `compose` a picture
+ValueError: image has wrong mode: there is no mode 'rgb'
+ValueError: image has wrong mode: there is no mode 'F'
+ValueError: image has wrong mode: there is no mode ''
 ValueError: an image has 1 to 4 channels, not 0
 ValueError: an image has 1 to 4 channels, not 5
 RGBA;F (5, 4) 0.0
@@ -245,6 +246,39 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
+/// Arcs, chords, slices of a pie and polygons cover Pillow's pixels, in each kind of colour, and a
+/// wrong call says what is wrong and leaves the picture as it was.
+#[test]
+fn arcs_slices_and_polygons_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-arcs",
+        include_str!("../fixtures/images/arcs.byn"),
+        &[("arcs.txt", include_str!("../fixtures/images/arcs.txt"))],
+    )?;
+    let expected = "\
+821 shapes cover Pillow's pixels
+[9] [200] [0]
+[77] [5]
+[1, 2, 3] [4, 5, 6] [0, 0, 0]
+[9, 9, 9] [9, 9, 9] [0, 0, 0]
+[1, 2, 3, 4] [5, 6, 7, 8] [9, 9, 9, 9]
+[0, 1, 0, 1] [255, 0, 0, 255] [9, 9, 9, 9]
+an angle must be finite
+an angle must be finite
+an angle must be finite
+unknown color specifier: 'nocolor'
+x1 must be greater than or equal to x0
+an ellipse is at most 46340 pixels wide and high
+the outline of a slice is at most 46340 pixels wide
+coordinate list must contain at least 2 coordinates
+a place or a width is at most 2147483647
+mode L has 1 samples a pixel
+0
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// 617 lines, rectangles and ellipses cover Pillow's pixels, 632 colours give Pillow's samples, and
 /// `offset` brings back on one side what leaves on the other. Wrong colours, boxes and widths raise
 /// an error and draw nothing.
@@ -293,7 +327,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        15,
+        17,
     )
 }
 

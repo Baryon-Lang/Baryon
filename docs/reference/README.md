@@ -69,7 +69,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
-| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `glob` and `fnmatch`, files found by a pattern, and `heapq` and `bisect`, lists kept in order, with Python's names and answers |
+| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `glob` and `fnmatch`, files found by a pattern, and `heapq` and `bisect`, lists kept in order, with Python's names and answers; `io.BytesIO`: a file in memory |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
@@ -94,6 +94,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | --- | --- |
 | [DataFrames](dataframes.md) | `DataFrame[S]`: a table whose columns are arrays and whose column names the compiler checks, with pandas's names |
 | [Sorting, grouping and joining DataFrames](dataframe-operations.md) | `sort_values`, `groupby(...).agg(...)`, the inner `merge`, `drop_duplicates` and `concat`, with what each costs and where it differs from pandas |
+| [Windows, ranks and steps of a column](column-methods.md) | `a.rolling(5).mean()`, `a.shift(1)`, `a.diff()`, `a.rank()`, `a.quantile(q)`, `a.ffill()` and the rest of the methods that walk down a column, and the same inside each group, with `transform` |
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |
 | [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: how each type of column reads its cells, empty cells as `None`, the keywords built, the errors, and the differences from pandas; `csv.reader`, `csv.DictReader`, `csv.writer` and `csv.DictWriter` for rows of text |
 | [Star catalogs](catalogs.md) | `Catalog` and `Catalogs` of the `astrobaryon.coordinates` module: describing a catalog file by its columns, looking names up offline in six formats, what a lookup gives, the errors and the cost |
@@ -136,6 +137,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Statistical tests](statistical-tests.md) | `ttest_ind`, `linregress`, `pearsonr`, `f_oneway`, `mannwhitneyu`, `ks_2samp`, `shapiro`, `chi2_contingency`, `describe` and the rest of the `stats` module's tests, with SciPy's names |
 | [Resampling and densities](statistical-resampling.md) | `bootstrap`, `permutation_test`, `monte_carlo_test`, `gaussian_kde` and `odds_ratio` of `stats`, with SciPy's names and samples |
 | [Filters](signal-filters.md) | `butter`, `iirdesign`, `firwin`, `sosfiltfilt`, `lfilter`, `freqz` and the rest of the filters of the `signal` module, with SciPy's names, and its windows |
+| [Linear systems](linear-systems.md) | `TransferFunction`, `step`, `impulse`, `lsim` and `bode` of `signal`: how an oscillator, a circuit or a control loop answers |
 | [Spectra and peaks](signal-spectra.md) | `welch`, `spectrogram`, `stft`, `lombscargle`, `find_peaks`, `savgol_filter`, `medfilt`, `resample`, `hilbert`, `convolve` and the rest of the `signal` module |
 | [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
 | [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon, how to call them, how accurate they are against mpmath, and a table of the pages below |
@@ -248,6 +250,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Laying plots out](plot-layout.md) | Axes that share a range, a plot over its residuals, units of one length, steps, bands and lines, and legends with a title and columns |
 | [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh` and arrows with `quiver`, over 1-D axes or a grid, and their colorbars |
 | [Second axes](plot-second-axes.md) | A second x or y axis on a plot with `ax.twiny(top)` and `ax.twinx(right)`, what the two axes share, and how they differ from matplotlib's |
+| [Text with an arrow or a box](plot-annotations.md) | `ax.annotate` and `bbox=`: arrow and box styles, places in data, in the axes or beside a point, and how they differ from matplotlib's |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [The files under `byplot`](plotting-internals.md) | For those working on the library: the internal files that draw a plot, and what each function does |

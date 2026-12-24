@@ -110,6 +110,7 @@ def _elliptic(n: int, rp: f64, rs: f64) -> Zpk:
     square = _decibels(rp)
     ratio = square / _decibels(rs)
     assert ratio != 0.0, "Cannot design a filter with given rp and rs specifications."
+    assert ratio < 1.0, "stopband attenuation (rs) must be above the passband ripple (rp)"
     m = _degree(n, ratio)
     quarter = ellipk(m)
     shift = quarter * _arc_sc(1.0 / sqrt(square), ratio) / (f64(n) * ellipk(ratio))

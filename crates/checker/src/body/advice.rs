@@ -116,7 +116,7 @@ impl<'db> Body<'db> {
                     self.show(*element)
                 ))
             }
-            _ => None,
+            _ => self.library_conversion_note(&value, wanted, found),
         }
     }
 

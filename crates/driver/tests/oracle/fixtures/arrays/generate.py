@@ -31,6 +31,7 @@ DTYPE_NAMES = {
     np.dtype(np.float32): "f32",
     np.dtype(np.int64): "i64",
     np.dtype(np.int32): "i32",
+    np.dtype(np.uint64): "u64",
     np.dtype(np.uint8): "u8",
     np.dtype(np.bool_): "bool",
 }
@@ -548,14 +549,12 @@ def build_reductions() -> list[dict[str, Any]]:
     out.append(rec("r4_mean_tup013", a4.mean(axis=(0, 1, 3))))
 
     a4_i32 = (np.arange(24, dtype=np.int32) % 5 + 1).reshape(2, 2, 2, 3)
-    # Baryon keeps i32 for sum/prod on i32 (documented in array-methods.md).
-    out.append(rec("r4_i32_prod_tup02", a4_i32.prod(axis=(0, 2)), dtype_override="i32"))
-    out.append(rec("r4_i32_sum_tup13", a4_i32.sum(axis=(1, 3)), dtype_override="i32"))
+    out.append(rec("r4_i32_prod_tup02", a4_i32.prod(axis=(0, 2))))
+    out.append(rec("r4_i32_sum_tup13", a4_i32.sum(axis=(1, 3))))
 
     a4_u8 = (np.arange(24, dtype=np.uint8) % 3 + np.uint8(1)).reshape(2, 2, 2, 3)
-    # Baryon keeps u8 for sum/prod on u8 (documented in array-methods.md).
-    out.append(rec("r4_u8_prod_tup01", a4_u8.prod(axis=(0, 1)), dtype_override="u8"))
-    out.append(rec("r4_u8_sum_tup23", a4_u8.sum(axis=(2, 3)), dtype_override="u8"))
+    out.append(rec("r4_u8_prod_tup01", a4_u8.prod(axis=(0, 1))))
+    out.append(rec("r4_u8_sum_tup23", a4_u8.sum(axis=(2, 3))))
 
     a4_b = (np.arange(24) % 3 != 0).reshape(2, 2, 2, 3)
     out.append(rec("r4_bool_prod_tup02", a4_b.prod(axis=(0, 2)).astype(np.int64)))

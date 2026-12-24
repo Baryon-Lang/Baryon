@@ -5,12 +5,14 @@ it. A program cannot import this file."""
 from math import ceil, floor, inf, isfinite
 
 from images import Image
-from images.layers import Blend, with_layer
+from images.layers import Blend
 from images.selections import Selection
+from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
 from images_brushes_dabs import Dab, Tip
 from images_brushes_strokes import Dynamic, Touch
 from images_linear import divided, light_of, multiplied, of_light
+from images_mixed import How, mixed
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
 from images_paths_curves import FARTHEST, Curve, check_place, flattened
@@ -51,11 +53,11 @@ def painted(
     box = box_of(mask)
     if box[2] == 0:
         return image.copy()
-    layer = Array.zeros((box[3] - box[1], box[2] - box[0], 4), f32)
+    paint = Array.zeros((1, 1, 4), f32)
     for k in range(4):
-        layer[:, :, k] = f32(samples[k] / 255.0)
-    stroked = Selection.from_array(part_of(mask, box))
-    part = with_layer(image.crop(box), Image.fromarray(layer), mode, opacity, stroked)
+        paint[0, 0, k] = f32(samples[k] / 255.0)
+    how = How(False, mode, usual_composite(mode), opacity)
+    part = mixed(image.crop(box), Image.fromarray(paint), part_of(mask, box), how)
     return put_back(image, part, box)
 
 

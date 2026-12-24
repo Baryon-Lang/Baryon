@@ -196,6 +196,12 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **A flat model with `Om0` above 1 and no radiation gives real distances.** AstroPy's closed form
   gives complex numbers there; Baryon gives their real part. Past the redshift where such a
   model stops growing, below 0, both keep the distance and age of that moment.
+- **Redshifts near and below -1, and very large ones, give a value or an infinity** where
+  AstroPy may raise. At -1, where the universe is infinitely large, a division by zero is an
+  infinity here and Python's `ZeroDivisionError` there. Where the density is too large for an
+  `f64`, as with `wz` above 0 at a large redshift, the inverse of the expansion rate is 0 here and
+  a `TypeError` there. Below -1 the age of a flat model may be NaN, where AstroPy gives the real
+  part of a complex number. None of these is a redshift that can be observed.
 - **Without neutrinos, `m_nu` is an empty array**, where AstroPy gives None: a model with `Tcmb0` 0.
 - **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
   for every species keeps the place after `Neff`.
@@ -211,6 +217,13 @@ geometry, at seven redshifts from 0 to 1100: 4,893 values. About 95% match to th
 differ by at most 6e-14 relatively, where AstroPy's NumPy functions such as `sinh` round
 differently from Baryon's [correctly rounded functions](array-functions.md#correct-rounding), or
 where a closed form subtracts two close values of `hyp2f1` or `ellipkinc`.
+
+Outside the tests, 6,000 random models, of every class and with redshifts from -2 to 1e300, were
+compared with AstroPy 8.0.3 as well. The densities, expansion rates and temperatures have its
+bits, and `Otot` is exactly 1 for a flat model in both; distances, times and volumes agree within
+6e-12, except very near redshift 0 in a flat model without radiation. Its closed form subtracts two
+nearly equal numbers there, in AstroPy as here, so at `z = 1e-6` both are good to about nine
+digits, and at `z = 1e-15` a distance is rounding error in both and may be 0.
 
 A curved model's `comoving_volume` is checked against a 50-digit reference instead,
 `4π d_H³ ∫₀ˣ t² / √(1 + Ωk t²) dt` with `x = d_M / d_H`, computed with mpmath from the
