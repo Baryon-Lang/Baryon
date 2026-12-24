@@ -19,24 +19,34 @@ and (c) 2024 Matt Borland, under the Boost Software License, version 1.0; the fu
 
 Below |w|² = 6(ν + 1) the power series gives I_ν, which keeps its relative precision where
 the Wronskian, for |w| far below ν, does not. From |w| = 30 and |w| above ν², Hankel's
-expansions take over, where CF1 would take about |w| steps. Both CF1 and CF2 converge on the
+expansions take over, where CF1 would take about |w| steps, and from |w| = 100,000 and |w| above
+2ν Debye's (DLMF 10.41.3 and 10.41.4). Both CF1 and CF2 converge on the
 imaginary axis, where I_ν(iy) and K_ν(iy) are J and the Hankel functions turned. On the
-positive real axis `scaled_ik` is `bessel_ik` itself, so that a real argument gives a real value.
+positive real axis `scaled_ik` is the real method itself, so that a real argument gives a real
+value.
+
+At an order in the hundreds I_ν(w) e^−w and K_ν(w) eʷ can both leave the `f64` range where I_ν(w)
+and K_ν(w) do not, so each is a factor times a power of 2, which `times_exp` joins with the
+exponential (roadmap 1.9.2241).
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import atan2, cos, cosh, exp, fabs, hypot, isfinite, log, nan, pi, pow, sin, sinh, sqrt
+from math import atan2, cos, cosh, exp, fabs, hypot, isfinite, isinf, log, nan, pi, pow, sin
+from math import sinh, sqrt
 from special_bessel_k import gamma_parts
-from special_bessel_steed import bessel_ik
-from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, sinpi, times_power_of_two
+from special_bessel_steed import bessel_ik, bessel_ik_parts
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, exp_minus, sinpi
+from special_common import times_power_of_two
 from special_gamma import rgamma
 
 _EPSILON: Final = 1.0e-16  # the relative size at which a series stops
 _TINY: Final = 1.0e-300  # stands in for 0 in a modified Lentz continued fraction
 _CLOSE: Final = 4.440892098500626e-16  # 2^−51: how near 1 a continued fraction's last factor is
-_STEPS: Final = 1000000  # a bound on the steps of CF1, which needs about |w| of them
+_STEPS: Final = 30000000  # past the steps of CF1, about |w|, which is below twice `_LARGEST_ORDER`
 _FAR: Final = 30.0  # from this |w|, and above ν², Hankel's expansions converge to f64
+_DEBYE: Final = 1.0e5  # from this |w|, and above 2ν, two terms of Debye's expansions give an f64
+_SMALL: Final = 1.0e-290  # below this a product may have lost digits to underflow
 _LARGEST_ORDER: Final = 1.2e7  # past this ν, nearer than ν², the functions are NaN
 
 
@@ -46,17 +56,30 @@ def complex_exp(z: complex128) -> complex128:
     return complex(scale * cos(z.imag), scale * sin(z.imag))
 
 
-def times_exp(value: complex128, z: complex128) -> complex128:
-    """`value` times eᶻ, without the overflow of eᶻ alone where `value` is small: past
-    Re z = 700 the two are joined through the logarithm of |`value`|."""
-    if z.real <= 700.0:
+def _exp_parts(z: complex128, most: f64) -> tuple[complex128, int]:
+    """eᶻ as a factor and a power of 2: eᶻ itself and 0 for |Re z| up to `most`, and past it a
+    factor of size from ½ to 2, so that neither is near an end of the `f64` range."""
+    if fabs(z.real) <= most:
+        return complex_exp(z), 0
+    fraction, power = exp_minus(fabs(z.real))
+    if z.real > 0.0:
+        fraction = 1.0 / fraction
+        power = -power
+    return complex(fraction * cos(z.imag), fraction * sin(z.imag)), power
+
+
+def times_exp(value: complex128, power: int, z: complex128) -> complex128:
+    """`value` 2^`power` eᶻ, for a `power` of 0 or more where `value` is a K and of 0 or less where
+    it is an I. The powers of 2 join before they are applied, so that nothing on the way over- or
+    underflows unless the result does. A K past the range is NaN, an infinity of unknown
+    direction, as SciPy gives."""
+    if power == 0 and fabs(z.real) <= 700.0:
         return value * complex_exp(z)
-    size = hypot(value.real, value.imag)
-    if size == 0.0:
-        return complex(0.0, 0.0)
-    scale = exp(z.real + log(size))
-    angle = z.imag + atan2(value.imag, value.real)
-    return complex(scale * cos(angle), scale * sin(angle))
+    factor, lifted = _exp_parts(z, 0.0)
+    joined = _times_power(value * factor, power + lifted)
+    if power > 0 and not (isfinite(joined.real) and isfinite(joined.imag)):
+        return complex(nan, nan)
+    return joined
 
 
 def turn(nu: f64, sign: f64) -> complex128:
@@ -220,21 +243,48 @@ def _hankel_ik(nu: f64, w: complex128) -> tuple[complex128, complex128]:
     return (alternating + second) / root, _sqrt(pi / (w * 2.0)) * plain
 
 
-def scaled_ik(nu: f64, w: complex128) -> tuple[complex128, complex128]:
-    """I_ν(w) e^−w and K_ν(w) eʷ for ν of 0 or more and w ≠ 0 with Re w of 0 or more, by the
-    method this file's documentation sets out. CF1 takes about |w| + ν steps, and each
-    recurrence ν. On the positive real axis it is `bessel_ik` of the real w, so that the
-    imaginary parts are exactly 0."""
-    if w.imag == 0.0:
-        i, k, i_slope, k_slope = bessel_ik(nu, w.real, True)
-        return complex(i, 0.0), complex(k, 0.0)
+def _debye_ik(nu: f64, w: complex128) -> tuple[complex128, int, complex128, int]:
+    """I_ν(w) e^−w and K_ν(w) eʷ by Debye's expansions (DLMF 10.41.3 and 10.41.4), for |w| from
+    `_DEBYE` and above 2ν, where the terms after the second are below an `f64`'s digits. With
+    t = ν/w and s = √(1 + t²), I_ν e^−w = eʰ (1 + U₁ + U₂)/√(2πws) and
+    K_ν eʷ = e^−h (1 − U₁ + U₂) √(π/(2ws)), where h = ν (t/(1 + s) − asinh t), with asinh as its
+    series so that h keeps its relative precision. I_ν has the second exponential of `_hankel_ik`
+    too, which is ± i e^(±iνπ) K_ν(w)/π (roadmap 1.9.2241). Each comes with a power of 2, as
+    `scaled_ik` returns them."""
+    t = nu / w
+    square = t * t
+    s = _sqrt(square + 1.0)
+    term = t
+    arcsine = t
+    for k in range(1, 100):
+        odd = 2.0 * k - 1.0
+        term = term * square * (-odd / (2.0 * k))
+        change = term / (odd + 2.0)
+        arcsine = arcsine + change
+        if _size(change) <= _size(arcsine) * _EPSILON:
+            break
+    h = (t / (s + 1.0) - arcsine) * nu
+    inverse = 1.0 / (w * s)  # p/ν of the formulas, and p² is t²/s²
+    p = square / (s * s)
+    first = inverse * (3.0 - p * 5.0) / 24.0
+    second = inverse * inverse * (p * (p * 385.0 - 462.0) + 81.0) / 1152.0
+    falling, i_power = _exp_parts(h, 700.0)
+    growing, k_power = _exp_parts(-h, 700.0)
+    k_nu = _sqrt(inverse * (pi / 2.0)) * growing * (1.0 - first + second)
+    i_nu = _sqrt(inverse / (2.0 * pi)) * falling * (first + second + 1.0)
+    if k_power != 0:
+        return i_nu, i_power, k_nu, k_power  # Re w is above 5,000, and the rest of I is 0
+    side = 1.0
+    if w.imag < 0.0:
+        side = -1.0
+    other = complex(0.0, side / pi) * turn(nu, side) * complex_exp(w * -2.0) * k_nu
+    return i_nu + other, 0, k_nu, 0
+
+
+def _by_recurrence(nu: f64, w: complex128) -> tuple[complex128, int, complex128, int]:
+    """`scaled_ik` by steps 1 to 3 of this file's documentation, for ν up to `_LARGEST_ORDER` and
+    |w| where no expansion holds."""
     radius = hypot(w.real, w.imag)
-    if radius >= _FAR and radius > nu * nu:
-        return _hankel_ik(nu, w)
-    if nu > _LARGEST_ORDER:
-        # Each recurrence takes ν steps, so a larger ν took time without end, and from 2^63
-        # it overflowed `int` (roadmap 1.9.938, Neon's issue #1294).
-        return complex(nan, nan), complex(nan, nan)
     whole = int(nu + 0.5)
     mu = nu - whole
     inverse = 1.0 / w
@@ -258,12 +308,57 @@ def scaled_ik(nu: f64, w: complex128) -> tuple[complex128, complex128]:
             k_nu = k_nu * TWO_TO_MINUS_600
             k_next = k_next * TWO_TO_MINUS_600
             power += 600
-    second = _times_power(k_nu, power)
+    second = k_nu
     if not (isfinite(second.real) and isfinite(second.imag)):
-        second = complex(nan, nan)  # an infinity of unknown direction, which SciPy gives as NaN too
+        second = complex(nan, nan)
     if nu < 170.0 and radius * radius < 6.0 * (nu + 1.0):
-        return _series_i(nu, w), second
-    return _times_power(inverse / (k_nu * cf1_i(nu, w) + k_next), -power), second
+        return _series_i(nu, w), 0, second, power
+    if nu >= 170.0 and radius < 1.0:
+        # I_ν(w) is below 1e-350, and 1/w can overflow in the last line.
+        return complex(0.0, 0.0), 0, second, power
+    return inverse / (k_nu * cf1_i(nu, w) + k_next), -power, second, power
+
+
+def _far_order_real_i(nu: f64, x: f64) -> tuple[complex128, int]:
+    """I_ν(x) e⁻ˣ at a real `x`, for ν above `_LARGEST_ORDER` where it is below the `f64` range, as
+    a factor and a power of 2: I_ν(x) with e⁻ˣ as such a pair. Where I_ν(x) is past the range
+    itself, any power far below the range that passes it once eˣ joins stands for both."""
+    i, k, i_slope, k_slope = bessel_ik(nu, x, False)
+    if isinf(i):
+        # `exp_minus` holds a true power of 2 only to 3e15; e^(−1e15) is as far below the range.
+        fraction, power = exp_minus(min(x / 2.0, 1.0e15))
+        return complex(1.0, 0.0), power
+    fraction, power = exp_minus(x)
+    return complex(i * fraction, 0.0), power
+
+
+def scaled_ik(nu: f64, w: complex128) -> tuple[complex128, int, complex128, int]:
+    """I_ν(w) e^−w and K_ν(w) eʷ for ν of 0 or more and w ≠ 0 with Re w of 0 or more, by the
+    method this file's documentation sets out, each as a factor and the power of 2 that goes with
+    it: 0 or less for I and 0 or more for K. CF1 takes about |w| + ν steps, and each recurrence ν.
+    On the positive real axis it is the real method at the real w, so that the imaginary parts are
+    exactly 0, except for an I that is too small for that method, which the steps here give, with
+    an imaginary part of 0 too."""
+    if w.imag == 0.0:
+        i, k, i_slope, k_slope, k_power = bessel_ik_parts(nu, w.real, True)
+        if i >= _SMALL or nu < 170.0:
+            return complex(i, 0.0), 0, complex(k, 0.0), k_power
+        if nu > _LARGEST_ORDER:
+            small, i_power = _far_order_real_i(nu, w.real)
+            return small, i_power, complex(k, 0.0), k_power
+        small, i_power, plain, plain_power = _by_recurrence(nu, w)
+        return small, i_power, complex(k, 0.0), k_power
+    radius = hypot(w.real, w.imag)
+    if radius >= _FAR and radius > nu * nu:
+        first, second = _hankel_ik(nu, w)
+        return first, 0, second, 0
+    if radius >= _DEBYE and radius > 2.0 * nu:
+        return _debye_ik(nu, w)
+    if nu > _LARGEST_ORDER:
+        # Each recurrence takes ν steps, so a larger ν took time without end, and from 2^63
+        # it overflowed `int` (roadmap 1.9.938, Neon's issue #1294).
+        return complex(nan, nan), 0, complex(nan, nan), 0
+    return _by_recurrence(nu, w)
 
 
 def _times_power(value: complex128, power: int) -> complex128:
