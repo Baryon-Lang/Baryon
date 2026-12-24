@@ -154,6 +154,9 @@ costs one query per position, about `log n` steps. Where two neighbours lie at e
 distance, Baryon orders them by their index, so the result never depends on how the tree was
 built; SciPy's order there is its C++ library's (the chief designer, 2026-12-14).
 
+`idw.n_coords` is how many known points there are and `idw.coords_ndim` how many numbers place one.
+`idw.coordinates`, `idw.values` and `idw.weights` are the arguments, and `idw.kdtree` is the tree.
+
 ## `ImageDepth`
 
 `ImageDepth(aper_radius, n_sigma=5.0, mask_pad=0.0, n_apertures=1000, n_iters=10, overlap=True,
@@ -168,14 +171,15 @@ depth = ImageDepth(3.0, n_apertures=200, n_iters=5, seed=1, zeropoint=25.0)
 flux_limit, mag_limit = depth(image, sources)
 ```
 
-Each aperture is centred within a random pixel at least `ceil(aper_radius + mask_pad)` from
-the image's edges and from every masked pixel, shifted by up to half a pixel each way. With
-`overlap=False`, no two apertures of an iteration are within two radii of each other, and
-fewer than `n_apertures` may fit. The fluxes are clipped by Photutils' default clipper, 3 sigma
-and at most 10 passes; pass a `SigmaClip`, or None for no clipping, as the second argument:
+Each aperture is centred within a random pixel at least `ceil(aper_radius + mask_pad)` from the
+image's edges and from every masked pixel, shifted by up to half a pixel each way. With
+`overlap=False`, no two apertures of an iteration are within two radii of each other, and fewer than
+`n_apertures` may fit. The fluxes are clipped by Photutils' default clipper, 3 sigma and at most 10
+passes; pass a `SigmaClip`, or None for no clipping, as the second argument:
 `ImageDepth(3.0, None)`. A clipper that grows measures the fluxes it keeps, where Photutils 3.1.1
 gives NaN for both limits once a flux is clipped. After a call, `apertures`, `n_apertures_used`,
-`fluxes`, `flux_limits` and `mag_limits` hold each iteration's.
+`fluxes`, `flux_limits` and `mag_limits` hold each iteration's. `dilate_radius` is the whole number
+of pixels named above, and `dilate_footprint` the disc of that radius that the mask is grown by.
 
 Photutils draws the apertures from NumPy's PCG64 generator, which Baryon does not have. Baryon
 draws from its `Philox` generator, which gives what NumPy's `Generator(Philox(key=seed))` does,

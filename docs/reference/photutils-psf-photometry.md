@@ -260,12 +260,14 @@ for star in photometry.results_to_model_params():
 | `reduced_chi2` | The reduced chi-squared of its pixels, NaN without `error` |
 | `flags` | What went wrong, bits added together; 0 for a clean fit |
 
-`IterativePSFPhotometry`'s table adds `iter_detected`, the pass that found the star, from 1.
+The table is a `DataFrame[PSFSource]`. `IterativePSFPhotometry`'s is a
+`DataFrame[IterativePSFSource]`, which adds `iter_detected`, the pass that found the star, from 1.
 
 `photometry.results` is the last table again. `param_init(name)`, `param_fit(name)` and
 `param_err(name)` give any parameter's first value, fitted value and error for each star, which is
-how to read a width: `photometry.param_fit("fwhm")`. `fit_info` says how each fit ended, with its
-covariance.
+how to read a width: `photometry.param_fit("fwhm")`. `fit_info` is a list with a `PSFFitInfo` for
+each star: `status`, 1 to 4 when the fit converged, the same in words as `message`, and `param_cov`,
+the covariance of its free parameters, or `None`.
 
 `results_to_init_params()` gives the results as the start of another run, a `PSFInitParams`, and
 `results_to_model_params()` gives the fitted parameters by the model's own names, `x_0`, `y_0`,
@@ -298,8 +300,17 @@ it for one value or an array:
 `SourceGrouper(min_separation)` links any two stars at most `min_separation` pixels apart, and
 those linked to them, into one group, which is fitted at the same time. About 2.5 times the
 star's width at half maximum is a good distance. Called on `x` and `y` it gives each star's group,
-numbered from 1; `SourceGroups(x, y, groups)` then has the groups' number, sizes, centres and
-members. In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
+numbered from 1, and `SourceGroups(x, y, groups)` describes the groups:
+
+| Field or method | Gives |
+| --- | --- |
+| `.n_sources`, `.n_groups` | How many stars and how many groups there are |
+| `.sizes` | For each star, how many are in its group |
+| `.size_map` | A `dict` from each group's number to its size |
+| `.group_centers` | A `dict` from each group's number to the mean place of its stars, `(x, y)` |
+| `.get_group_sources(group_id)` | The `x` and `y` of one group's stars, or `ValueError` for a number there is not |
+
+In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
 keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
 draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
 `label_groups=True` each group's number.
