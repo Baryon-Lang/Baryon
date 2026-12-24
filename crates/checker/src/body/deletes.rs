@@ -60,6 +60,11 @@ impl Body<'_> {
             }
         }
         self.change(receiver);
+        // `del xs[i]` shortens the list and moves the elements after `i`, so it writes `xs`,
+        // which `change` recorded: its `xs[i]` is no worker's own.
+        if matches!(base.kind(self.db), TypeKind::List(_)) {
+            return;
+        }
         // The parallel-loop rule reads writes off the places it visits, and it visits `d[k]`,
         // not the `d` inside it, so the entry removed is the write it sees (roadmap 1.9.875).
         // Before, `del d[k]` in a `prange` or `simd` loop counted as a read of `d`, and the
