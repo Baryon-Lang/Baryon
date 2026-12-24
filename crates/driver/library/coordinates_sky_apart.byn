@@ -42,6 +42,32 @@ def _factor(unit_code: int, other_code: int) -> f64:
     return angle_factor(unit_name(unit_code), unit_name(other_code))
 
 
+def _apart(here: HeldMany, there: HeldMany, n: int) -> Array[f64, 1]:
+    """`compared` for the angles in an ordinary frame. One position stands outside its loop, and
+    each loop reads whole arrays in order, so that the compiler computes eight angles at a time."""
+    same_unit = _factor(here.unit_code, there.unit_code)
+    from_here = _factor(here.unit_code, 2)
+    from_there = _factor(there.unit_code, 2)
+    out = Array.zeros(n)
+    if here.lon.shape[0] == 1:
+        lon = here.lon[0] * same_unit
+        lat = here.lat[0] * from_here
+        for i in prange(n):
+            out[i] = vincenty((there.lon[i] - lon) * from_there, lat, there.lat[i] * from_there)
+        return out
+    if there.lon.shape[0] == 1:
+        lon = there.lon[0]
+        lat = there.lat[0] * from_there
+        for i in prange(n):
+            apart = (lon - here.lon[i] * same_unit) * from_there
+            out[i] = vincenty(apart, here.lat[i] * from_here, lat)
+        return out
+    for i in prange(n):
+        apart = (there.lon[i] - here.lon[i] * same_unit) * from_there
+        out[i] = vincenty(apart, here.lat[i] * from_here, there.lat[i] * from_there)
+    return out
+
+
 def compared(
     here: HeldMany, there: HeldMany, n: int, direction: bool, offset: bool,
 ) -> Array[f64, 1]:
@@ -54,6 +80,8 @@ def compared(
     same_unit = _factor(here.unit_code, there.unit_code)
     to_radians = _factor(there.unit_code, 2)
     out = Array.zeros(n)
+    if not offset and not direction:
+        return _apart(here, there, n)
     for i in prange(n):
         first = held_at(here, i * step_here)
         second = held_at(there, i * step_there)
