@@ -51,6 +51,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
     print(df.groupby("E")[["A", "B"]].sum())
     print(df.groupby(["E", "A"]).sum())
+    print(df.melt(id_vars="E", value_vars=["A", "B"]))
+    print(df.groupby(["E", "A"])["B"].mean())
     if (s > 7.0).any():
         print("I was true")
 
