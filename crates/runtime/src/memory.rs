@@ -238,11 +238,6 @@ pub(crate) unsafe fn resize(
     let layout = layout(used, 1)?;
     // A size `Layout` refuses is one the system would refuse too.
     self::layout(size, 1)?;
-    if size >= large_blocks::MAPPED {
-        // A block below that size was not counted.
-        let counted = if used < large_blocks::MAPPED { 0 } else { used };
-        large_blocks::taken(size.saturating_sub(counted));
-    }
     // SAFETY: the caller guarantees the pointer, and `size` is neither zero nor too large.
     let grown = unsafe { System.realloc(pointer, layout, size) };
     match NonNull::new(grown) {

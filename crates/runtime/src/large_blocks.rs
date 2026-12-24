@@ -61,13 +61,11 @@ use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{
-    allocate, apart, deallocate, freed, plain, raise, release, taken, whole,
-};
+pub(crate) use elsewhere::{allocate, apart, deallocate, freed, plain, raise, release, whole};
 #[cfg(target_os = "linux")]
 pub(crate) use kept::release;
 #[cfg(target_os = "linux")]
-pub(crate) use limits::{apart, freed, raise, taken};
+pub(crate) use limits::{apart, freed, raise};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{allocate, deallocate, plain, whole};
 
@@ -228,7 +226,7 @@ mod linux {
     /// The block at `block`, which the system gave for `layout` itself, once it is counted as in use
     /// and a large one of single bytes has asked for its pages. Null when `block` is.
     pub(crate) fn plain(block: *mut u8, layout: Layout) -> *mut u8 {
-        super::taken(layout.size());
+        super::limits::taken(layout.size());
         let asks = layout.size() >= LARGE && !scattered(layout.size());
         if asks && layout.align() == 1 && !block.is_null() {
             advise_large_pages(block, layout.size());
@@ -290,9 +288,6 @@ mod elsewhere {
     pub(crate) fn apart(layout: Layout) -> Layout {
         layout
     }
-
-    /// Nothing, as for `raise`.
-    pub(crate) fn taken(_: usize) {}
 
     /// Nothing, as for `raise`.
     pub(crate) fn freed(_: usize) {}

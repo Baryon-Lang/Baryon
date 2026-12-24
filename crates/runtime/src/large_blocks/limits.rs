@@ -80,15 +80,16 @@ pub(crate) fn apart(layout: Layout) -> Layout {
         .unwrap_or(layout)
 }
 
-/// The bytes in use by arrays of 128 KiB or more in glibc's blocks. Only its falls matter, so a
-/// text whose block is a little longer than the text may be freed with fewer bytes than it took.
+/// The bytes in use by arrays of 128 KiB or more in glibc's blocks. Only its falls matter. A text
+/// that grew by `text += piece` is not counted as it grows, since that would double the time of
+/// each addition, only when it is freed: 64 MiB of such texts give the free pages back once.
 static IN_USE: AtomicIsize = AtomicIsize::new(0);
 
 /// The most there were [`IN_USE`] since the free pages last went back.
 static HIGHEST: AtomicIsize = AtomicIsize::new(0);
 
 /// Counts `size` more bytes in use.
-pub(crate) fn taken(size: usize) {
+pub(super) fn taken(size: usize) {
     let size = size.cast_signed();
     let in_use = IN_USE.fetch_add(size, Ordering::Relaxed) + size;
     if in_use > HIGHEST.load(Ordering::Relaxed) {
