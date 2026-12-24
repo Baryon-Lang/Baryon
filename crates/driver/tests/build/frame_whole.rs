@@ -287,10 +287,14 @@ def check(rows: int, there: int):
 
 def main():
     for there in [7, 4, 0]:
-        for rows in [0, 1, 9, 140000]:
+        for rows in [0, 1, 9, 270000]:
             check(rows, there)
     small = table(9, 4)
     print(small.std(), small.median(), sep="\n")
+    zeros: list[f64 | None] = [None, 0.0, -0.0, -0.0]
+    one: list[f64 | None] = [None, None, 1.7e308, nan]
+    edges = DataFrame({"zeros": zeros, "one": one}).median()
+    print(edges.zeros[0], edges.one[0])
 "#;
 
 /// The columns that may hold `None` are reduced without sorting their rows (roadmap 3.13.53), and
@@ -302,19 +306,20 @@ fn columns_with_gaps_are_reduced_as_a_loop_does() -> io::Result<()> {
 0 0
 1 1
 9 9
-140000 140000
+270000 270000
 0 0
 1 1
 9 6
-140000 80000
+270000 154286
 0 0
 1 0
 9 0
-140000 0
+270000 0
             f           i           u         b
 0  181.471623  326.858022  326.858022  0.547723
       f     i        u    b
 0 -61.0 -33.0  59967.0  0.5
+-0.0 1.7e+308
 ";
     assert_eq!(printed, expected);
     Ok(())

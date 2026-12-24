@@ -2,14 +2,16 @@
 //! a new frame of one row.
 //!
 //! The whole frame is one group of every row. A column of numbers with no `None` goes to the
-//! library's `whole_floats` or `whole_integers`, which read it as it lies; a column of text or
-//! one that may hold `None` goes the way a grouping's does ([`Builder::group_text`],
-//! [`Builder::group_optional`] and [`Builder::group_distinct`]). One of numbers that may hold
-//! `None` goes the way of a grouping whose rows are not sorted, with one key for every row
-//! (roadmap 3.13.53). Cost: a pass or two over each column, and a sort of it for `nunique`.
+//! library's `whole_floats` or `whole_integers`, which read it as it lies, and one of numbers that
+//! may hold `None` to `whole_gap_floats` or `whole_gap_integers`, which read its validity bitmap
+//! beside it (roadmap 3.13.53). A column of text goes the way a grouping's does ([`Builder::group_text`] and
+//! [`Builder::group_optional`]), and so does every column for `nunique`
+//! ([`Builder::group_distinct`]). Cost: a pass or two over each column, and a sort of it for
+//! `nunique`.
 
 use crate::builder::Builder;
 use crate::frame_groups::{Groups, REDUCTIONS};
+use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Column, Float, Primitive, Type, TypeKind};
@@ -46,7 +48,6 @@ impl<'db> Builder<'db> {
         };
         self.drop_later(starts);
         let mut order = None;
-        let mut unsorted = None;
         let mut made = Vec::with_capacity(result.len());
         for new in result {
             let found = (0_u32..)
@@ -61,16 +62,8 @@ impl<'db> Builder<'db> {
             let plain = matches!(column.element.kind(self.db), TypeKind::Primitive(_));
             let reduced = if plain && method != "nunique" {
                 self.whole_column(read, code, new, node)
-            } else if method != "nunique" && self.holds_optional_numbers(column) {
-                let groups = match unsorted.take() {
-                    Some(groups) => Some(groups),
-                    None => self.one_group(count, node),
-                };
-                let reduced = groups
-                    .as_ref()
-                    .and_then(|groups| self.group_optional(groups, read, how, new, node));
-                unsorted = groups;
-                reduced
+            } else if let Some(element) = self.optional_number(column, method) {
+                self.whole_gaps((read.0, element), (how, code, count), new, node)
             } else {
                 // The rows in their order, made once for the columns that need them.
                 let rows = match order {
@@ -104,37 +97,6 @@ impl<'db> Builder<'db> {
         true
     }
 
-    /// Whether `column` holds numbers or `bool`s, any of which may be `None`.
-    fn holds_optional_numbers(&self, column: &Column<'db>) -> bool {
-        match column.element.kind(self.db) {
-            TypeKind::Optional(element) => {
-                matches!(element.kind(self.db), TypeKind::Primitive(_))
-            }
-            _ => false,
-        }
-    }
-
-    /// The one group of all `count` rows, as a grouping that does not sort its rows makes it: each
-    /// row has the key 0, and the group is known by its first row. Its three arrays are dropped
-    /// when the statement ends. Cost: an array of one number for each row.
-    fn one_group(&mut self, count: Local, node: NodeId) -> Option<Groups> {
-        let positions = self.positions_type();
-        let [key, order, starts] = ["one_key", "one_first", "one_start"].map(|function| {
-            let count = vec![Place::from(count)];
-            let made = self.frame_call(function, Vec::new(), count, positions, node)?;
-            self.drop_later(made);
-            Some(made)
-        });
-        Some(Groups {
-            order: order?,
-            starts: starts?,
-            count,
-            gaps: false,
-            key: Some(Place::from(key?)),
-            firsts: true,
-        })
-    }
-
     /// The positions of `count` rows in their order, dropped when the statement ends.
     fn every_position(&mut self, count: Local, node: NodeId) -> Option<Local> {
         let positions = self.positions_type();
@@ -142,6 +104,70 @@ impl<'db> Builder<'db> {
         let rows = self.frame_call("row_positions", Vec::new(), count, positions, node)?;
         self.drop_later(rows);
         Some(rows)
+    }
+
+    /// The type of the numbers or `bool`s of `column` when any of them may be `None` and the
+    /// library's `whole_gap_floats` and `whole_gap_integers` give their reduction `method`.
+    fn optional_number(&self, column: &Column<'db>, method: &str) -> Option<Type<'db>> {
+        match *column.element.kind(self.db) {
+            TypeKind::Optional(element) if method != "nunique" => {
+                matches!(element.kind(self.db), TypeKind::Primitive(_)).then_some(element)
+            }
+            _ => None,
+        }
+    }
+
+    /// [`Builder::whole_column`] for the column stored at `stored`, `element`s that may be `None`,
+    /// of a frame of `count` rows. `how` is the reduction's number, and `code` the local that holds
+    /// it. The one value is `None` when no row has any and `new` may hold it, as for `min`.
+    fn whole_gaps(
+        &mut self,
+        (stored, element): (Place, Type<'db>),
+        (how, code, count): (i128, Local, Local),
+        new: &Column<'db>,
+        node: NodeId,
+    ) -> Option<Place> {
+        let given = match *new.element.kind(self.db) {
+            TypeKind::Optional(given) => given,
+            _ => new.element,
+        };
+        let is_float =
+            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)));
+        let values = stored.clone().project(Projection::Field(VALUES));
+        let bits = stored.project(Projection::Field(VALIDITY));
+        let floats = is_float(element) || is_float(given);
+        let through = if floats {
+            self.float_type()
+        } else {
+            self.int_type()
+        };
+        let (function, arguments) = if how == 5 && !floats {
+            ("whole_gap_count", vec![bits.clone(), Place::from(count)])
+        } else {
+            let function = if floats {
+                "whole_gap_floats"
+            } else {
+                "whole_gap_integers"
+            };
+            let values = self.converted(values, element, through, node);
+            (function, vec![values, bits.clone(), Place::from(code)])
+        };
+        let array = self.array_of(through);
+        let mut reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
+        if through != given {
+            self.drop_later(reduced);
+            reduced = self.converted_new(&Place::from(reduced), given, node);
+        }
+        if given == new.element {
+            return Some(Place::from(reduced));
+        }
+        let bitmap = self.bitmap_type();
+        let arguments = vec![bits, Place::from(count)];
+        let marks = self.frame_call("whole_gap_bits", Vec::new(), arguments, bitmap, node)?;
+        match self.with_bits(given, reduced, marks, node) {
+            Operand::Move(column) => Some(column),
+            _ => None,
+        }
     }
 
     /// The place of a new array of one value: the numbers or `bool`s of `read`, a column's
