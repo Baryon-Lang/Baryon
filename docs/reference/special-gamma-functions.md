@@ -230,9 +230,10 @@ How each is computed:
   difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a
   shape of 1e15 would leave the exponent 0.1 off.
 - **The inverses** start from Wilson and Hilferty's normal approximation or from the
-  leading power of the series, and refine by Newton's method on the logarithm of the smaller
-  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5.
-  `betaincinv` keeps a bracket and bisects whenever a Newton step leaves it.
+  leading power of the series, and refine by Halley's method on the logarithm of the smaller
+  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5. They stop at
+  the step whose own error is below an ULP, after two or three values of P or Iₓ for most
+  arguments (roadmap 3.18.48). `betaincinv` keeps a bracket and bisects whenever a step leaves it.
 
 ### Accuracy in the tails
 

@@ -264,6 +264,21 @@ def gammaincc(a: f64, x: f64) -> f64:
     return upper
 
 
+def halley_step(step: f64, bend: f64, size: f64, x: f64) -> tuple[f64, bool]:
+    """Halley's correction of `step`, Newton's f/f′ for a root of f near `x`, and whether it is the
+    last one needed, for the inverse functions here and in `special_incomplete_beta`.
+
+    `bend` is f″/f′, and `size` a bound on x² times what Halley's method leaves over `step`³,
+    (f″/f′)²/4 − f‴/(6f′). Once (`step`/x)³ × `size` is below a fraction of an ULP, another value of
+    f would only repeat its rounding error (roadmap 3.18.48). The bound is on `step`/x, since the
+    cube of a step near an `x` of 1e-160 is 0."""
+    lean = 0.5 * step * bend
+    if abs(lean) < 0.5:
+        step = step / (1.0 - lean)
+    relative = abs(step / x)
+    return step, relative <= 4.0e-16 or relative * relative * relative * size <= 2.0e-17
+
+
 def _gamma_inverse_guess(a: f64, lower: f64, upper: f64) -> f64:
     """A first guess at the `x` with P(a, x) = lower and Q(a, x) = upper: in the far upper tail
     the fixed point of x = −log(Q Γ(a)) + (a − 1) log x, from Q's leading term
@@ -298,9 +313,10 @@ def _gamma_inverse_guess(a: f64, lower: f64, upper: f64) -> f64:
 
 
 def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
-    """The `x` with P(a, x) = lower and Q(a, x) = upper, `lower + upper` being 1, by Newton's
+    """The `x` with P(a, x) = lower and Q(a, x) = upper, `lower + upper` being 1, by Halley's
     method on the logarithm of whichever of the two is smaller, log P(a, x) = log lower or
-    log Q(a, x) = log upper, from `_gamma_inverse_guess`.
+    log Q(a, x) = log upper, from `_gamma_inverse_guess`: two or three values of P and Q for most
+    arguments (roadmap 3.18.48).
 
     Matching the smaller keeps a target near 1 from losing its digits, and the logarithm keeps
     the steps well behaved far into either tail, where P or Q is below 1e-300. Each `x` tried
@@ -324,9 +340,14 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
         else:
             high = x
         slope = sign * _gamma_prefix(a, x) / (x * value)
-        following = x - log(value / target) / slope if value > 0.0 and slope != 0.0 else nan
-        if abs(following - x) <= 4.0e-16 * x:
-            return following
+        following = nan
+        if value > 0.0 and slope != 0.0:
+            bend = (a - 1.0) / x - 1.0 - slope
+            size = (bend * x) * (bend * x) + a + 1.0
+            step, last = halley_step(log(value / target) / slope, bend, size, x)
+            following = x - step
+            if last and low < following and following < high:
+                return following
         if not (low <= following and following <= high and isfinite(following)):
             if isinf(high):
                 following = 2.0 * x

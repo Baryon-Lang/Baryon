@@ -234,7 +234,7 @@ series, where SciPy's Cephes fits one short formula to each range of the argumen
 accuracy pulled apart, accuracy won.
 
 Several rounds of work sped up the slowest. The seconds before and after are for the same 10 million
-calls; the first six rows were measured on another machine, and the last four are ten times the
+calls; the first six rows were measured on another machine, and the last five are ten times the
 time for an array of a million values.
 
 | Function | Before | After | What changed |
@@ -256,6 +256,7 @@ time for an array of a million values.
 | `k0`, `k1`, `spherical_jn(3, x)`, `spherical_yn(3, x)` | 2.55, 3.53, 2.08, 2.01 | 0.11, 0.11, 0.26, 0.14 | Fitted formulas in place of a numerical integral, and a recurrence from sines and cosines |
 | `sici`, `shichi`, `fresnel`, `zetac` | 6.12, 3.39, 3.69, 2.19 | 0.20, 1.12, 0.37, 1.45 | Fitted formulas in place of continued fractions and sums |
 | `wofz`, `kl_div` | 12.0, 0.44 | 1.07, 0.14 | A Taylor series and a continued fraction that stop once the result no longer changes; a fitted polynomial |
+| `stdtrit`, `gammaincinv`, `betaincinv`, `kolmogi` | 55.2, 14.2, 24.3, 14.7 | 5.46, 4.55, 6.29, 4.36 | Halley's method, which stops one step sooner than a check would |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 
