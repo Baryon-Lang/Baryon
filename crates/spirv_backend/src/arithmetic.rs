@@ -2,7 +2,8 @@
 //! rounding for `//` and `%`, arithmetic that reports overflow, and shifts of any amount.
 //!
 //! Vulkan leaves more undefined than LLVM does. The remainder of a negative number is one such
-//! case, so `%` is computed from the quotient. `//` and `%` of floats are in the `floor` module.
+//! case, so `%` is computed from the quotient. `//` and `%` of floats are in the `floor` module,
+//! and complex numbers in `complex`.
 
 use crate::Unsupported;
 use crate::function::Function;
@@ -21,6 +22,9 @@ impl<'db> Function<'_, '_, 'db> {
         operand: &Operand<'db>,
     ) -> Result<Id, Unsupported> {
         let (value, ty) = self.operand(operand)?;
+        if let Some(bits) = self.kernel.complex_bits(ty) {
+            return self.complex_unary(operator, ty, bits, value);
+        }
         let number = self.kernel.number(ty)?;
         let opcode = match (operator, number) {
             (UnaryOperator::Negate, Number::Float(_)) => Opcode::FNegate,
@@ -42,6 +46,9 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<Id, Unsupported> {
         let (a, ty) = self.operand(left)?;
         let (b, _) = self.operand(right)?;
+        if let Some(bits) = self.kernel.complex_bits(ty) {
+            return self.complex_binary(operator, ty, bits, a, b);
+        }
         let number = self.kernel.number(ty)?;
         if let Some(opcode) = comparison(operator, number) {
             let condition = self.kernel.module.bool();
