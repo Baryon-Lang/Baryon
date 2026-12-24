@@ -175,3 +175,16 @@ fn a_wcs_prints_as_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_text.txt"));
     Ok(())
 }
+
+/// What a position carries into another frame: its equinox, or none, the observer of a body seen
+/// from a place on the Earth, and no time of observation its own frame lacks (issues #2836, #2837
+/// and #2838, roadmap 4.2.18.44).
+#[test]
+fn a_position_carries_what_it_does_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-carried",
+        include_str!("../fixtures/sky_guide/carried.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/carried.txt"));
+    Ok(())
+}

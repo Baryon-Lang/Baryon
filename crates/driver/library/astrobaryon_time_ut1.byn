@@ -29,10 +29,10 @@ def dut1_for(
     if not passes_ut1(source, target):
         return 0.0
     if source == "ut1":
-        first = orientation.ut1_utc(jd1, jd2)
+        first = orientation.ut1_utc(jd1, jd2).value
         status, utc1, utc2 = ut1utc_status(jd1, jd2, first)
         if status < 0:
             raise failure("ut1utc", "unacceptable date")
-        return orientation.ut1_utc(utc1, utc2)
+        return orientation.ut1_utc(utc1, utc2).value
     utc1, utc2, _ = through(table, steps_to_utc(source), jd1, jd2, 0.0, elong, u, v)
-    return orientation.ut1_utc(utc1, utc2)
+    return orientation.ut1_utc(utc1, utc2).value

@@ -17,8 +17,9 @@ from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
 from coordinates_dated import DatedFrame
 from coordinates_dated_more import is_dated_more, made_frame
-from coordinates_dated_paths import EQUINOX, OBSTIME, Held, held_at_vector, held_radians
-from coordinates_dated_paths import held_vector, is_direction, position_vector
+from coordinates_dated_paths import EQUINOX, OBSTIME, Attributes, Held, frame_attributes
+from coordinates_dated_paths import held_at_vector, held_radians, held_vector, is_direction
+from coordinates_dated_paths import position_vector
 from coordinates_frame_paths import FrameStep, carried, carried_by_angles, stepped
 from coordinates_frames import (
     ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME,
@@ -286,6 +287,19 @@ def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:
     else:
         time._format_code = ISO
     return time
+
+
+def equinox_carried(
+    code: int, attributes: Attributes, equinox1: f64, equinox2: f64,
+) -> Time[f64] | None:
+    """`SkyCoord.equinox`: the equinox of a coordinate with `attributes` in the frame numbered
+    `code`, when that frame has one, for an offset frame the one its origin is in, or when the
+    coordinate was given one; else none, as in AstroPy."""
+    offset = attributes.offset
+    base = code if offset is None else offset.base
+    if (attributes.given | frame_attributes(base)) & EQUINOX == 0:
+        return None
+    return equinox_time(equinox1, equinox2)
 
 
 def has_rates(pm_lon_coslat: f64, pm_lat: f64) -> bool:

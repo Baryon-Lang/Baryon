@@ -27,7 +27,7 @@ from coordinates_frames_shown import (
     air_text, bary_velocity_text, frame_alone, place_text, vector_text,
 )
 from coordinates_sky import SkyCoord
-from coordinates_sky_parts import equatorial_frames
+from coordinates_sky_parts import equatorial_frames, equinox_time
 from math import isnan
 from shown_numbers import shown_fields, shown_number, shown_places, shown_words
 
@@ -48,10 +48,15 @@ def class_name(code: int) -> str:
     return name
 
 
+def _equinox_text(c: SkyCoord[f64]) -> str:
+    """The equinox of the frame of `c`, a frame that has one."""
+    return f"{equinox_time(c._equinox1, c._equinox2)}"
+
+
 def _time_text(c: SkyCoord[f64]) -> str:
     """The attribute `obstime` of the frame of `c`. The default is J2000, or the equinox in FK4."""
     if c._attributes.given & OBSTIME == 0:
-        return f"{c.equinox}" if is_fk4(c._frame_code) else "J2000.000"
+        return _equinox_text(c) if is_fk4(c._frame_code) else "J2000.000"
     dated = c._attributes.dated
     if dated is not None:
         return f"{dated.obstime}"
@@ -70,7 +75,7 @@ def _frame_text(c: SkyCoord[f64], times: str | None) -> str:
     parts: list[str] = []
     ecliptic = code in [HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME]
     if frame_has_equinox(code) or ecliptic or code == PRECESSED_FRAME:
-        parts.append(f"equinox={c.equinox}")
+        parts.append(f"equinox={_equinox_text(c)}")
     dated = c._attributes.dated
     if ecliptic or code in [
         FK4_FRAME, FK4_NO_E_FRAME, HCRS_FRAME, GCRS_FRAME, CIRS_FRAME, ITRS_FRAME, TETE_FRAME,
