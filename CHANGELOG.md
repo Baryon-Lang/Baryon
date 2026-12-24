@@ -1145,6 +1145,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `ImageNormalize` and the image stretches of `astrobaryon.visualization` run on every core: zscale
   limits with an asinh stretch take 0.04 s for a 2048 by 2048 image, where they took 0.17 s
   (roadmap 4.2.9.8).
+- `BoxLeastSquares` tries its periods on every core, with the same results: a light curve of 16,556
+  points at 8,000 periods takes 0.12 s on four cores, where it took 0.44 s
+  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.9.9).
 
 ### Fixed
 
