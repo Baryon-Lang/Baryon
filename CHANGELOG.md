@@ -762,6 +762,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
   `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
   ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
+- The TESS period search, a whole program to read and run: it searches a thousand real light
+  curves for repeating waves and transits, beside the same program in AstroPy
+  ([bench/applications/tess](bench/applications/tess/README.md)).
 
 ### Changed
 

@@ -49,3 +49,20 @@ top-level directory.
   are a separate item (3.10).
 - Contributors who run the suite need a Fortran compiler. Nothing else in the repository does, so
   `cargo xtask ci` does not run it.
+
+## Amendment, 2026-12-23: whole programs in `bench/applications/`
+
+The chief designer chose this on card 62, for the orbit benchmark (roadmap 4.6.2). The kernels
+time one loop each. A user cares how a whole program compares with the one it replaces: reading
+files, the library calls, the loop over the data and the output.
+
+- **`bench/applications/<name>/` holds one application:** the Baryon program, the original it is
+  measured against or the script that fetches it, a runner that times both, and a README with
+  the recorded results.
+- **The original is written the way its users write it,** and runs on as many cores as they
+  would use. A program that is easy to split over processes is measured split.
+- **The two programs' answers are compared** on every timed run, and the README says how closely
+  they agree.
+- **Large inputs stay outside the repository.** A script downloads or makes them.
+- **CI runs the Baryon program on a small input,** as a test of the driver, and times nothing.
+  Runners may be Python scripts, since the originals often are.
