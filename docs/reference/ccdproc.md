@@ -217,7 +217,7 @@ it with other masks by `|` and set `ccd.mask`.
 
 ## Differences from ccdproc
 
-The numbers are the same but in these cases:
+The numbers are the same but in these five cases:
 
 | Case | ccdproc 2.5.1 | Here |
 | --- | --- | --- |
@@ -225,6 +225,7 @@ The numbers are the same but in these cases:
 | `sigma_clipping` where some values are masked or NaN | Masked values take part in the centre and the deviation, and with a NaN among them `mad_std` is NaN, so nothing is thrown out at that pixel | Only the good values take part, as ccdproc's documentation says |
 | `cosmicray_lacosmic(cleantype="median")` | Counts wrongly and takes another value than the median | The median of the 25 pixels |
 | `cosmicray_lacosmic(gain=2.0, gain_apply=False)` | The pixels stay counts, and the unit becomes electron | Both stay counts |
+| `fits_section="[1:9999, :]"`, a section past the frame's edge | Gives what there is, so a wrong card in a header goes unseen | `ValueError` |
 
 And these are written differently:
 
@@ -234,7 +235,6 @@ And these are written differently:
 | `exposure_unit=u.second` | Leave it out | Only the ratio of the times counts |
 | `combine("a.fits,b.fits")` | `combine(["a.fits", "b.fits"])` | One way to give files |
 | `gain=2.0` in the steps | `gain=2.0 * u.electron / u.adu` | A gain without a unit is a mistake waiting. `gain_correct(ccd, 2.0, gain_unit="photon / adu")` is for another unit |
-| `fits_section="[1:9999, :]"` past the frame's edge gives what there is | `ValueError` | A camera's wrong section would go unseen |
 | `add_keyword=None`, or a name or a dict | `add_keyword=False` | Set a card of your own on `ccd.meta` |
 | `TypeError` for frames that do not fit together | `ValueError` | Types are checked when the program compiles |
 | A misspelt argument, `signma_clip_dev_func=`, is ignored by `combine` | The program does not compile | So the clip you asked for is the one you get |
