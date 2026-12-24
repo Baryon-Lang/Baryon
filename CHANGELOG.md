@@ -36,6 +36,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
   errors that hold a message may leave it out
   ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
+- `float("nan")`, `float("inf")` and `int("42")`,
+  [a literal that writes a number](docs/reference/types.md#indexing-slicing-and-methods), need no `try`
+  and can be `Final` constants (roadmap 1.7.121.6).
 - Lists have `sort`, with `reverse=`, `reverse` and `count`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
 - A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest

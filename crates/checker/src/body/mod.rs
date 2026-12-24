@@ -209,6 +209,7 @@ use crate::outline::Entry;
 use database::{Definition, File, Package};
 pub(crate) use files::literal as string_literal;
 pub(crate) use keys::{Holder, key_error};
+pub(crate) use number_conversions::number_written;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind, TypedBody};
