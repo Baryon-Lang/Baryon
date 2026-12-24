@@ -1,0 +1,222 @@
+"""Gzipped FITS files, `.fits.gz`, as archives give them out (roadmap 4.2.19.29). A program cannot
+import this file.
+
+`fits.open`, `fits.getdata`, `fits.getheader` and the tables' readers come here only when a file
+does not start as FITS does, so a plain file costs nothing more. What counts is how the file
+starts, not its name, as in AstroPy.
+
+A gzip file can only be read from its start, so each function here unzips up to what it wants and
+stops there. `fits.open` keeps the data of every HDU in memory, unzipped once, as an HDU that a
+program made keeps its own. A header that claims more data than the file can unzip to, 1,032 bytes
+for each of its bytes, or one without an `END` card, is refused before its data is read, so a small
+damaged file cannot use up the memory.
+"""
+
+import os
+
+from fits import Header
+from fits_image_header import compressed, header_cards, image_cards
+from fits_make import layout_of
+from fits_open import HDU, Place
+from fits_tiles_header import cards_added, damaged, data_bytes, packed_twice, text, value
+from frame_fits_write import fits_card, fits_header
+from gzip_reader import Reader, reader
+
+_PIECE: Final = 1048576  # how many bytes are unzipped at a time
+_BLOCKS: Final = 4000  # the most blocks of 2,880 bytes a header may take
+_RATIO: Final = 1032  # the most bytes that one byte of deflate can stand for
+
+
+class _Unzipped(Struct):
+    """A gzipped FITS file, being read from its start."""
+
+    path: str
+    file: Reader
+    at: int  # how many bytes were unzipped so far
+    most: int  # more bytes than the file can unzip to
+
+    def read(self: InOut[Self], count: int) -> Raises[Array[u8, 1], OSError]:
+        """The next `count` bytes, fewer at the end of the file. Raises `OSError` with the path and
+        the message of Python's `gzip` for a damaged file."""
+        try:
+            block = self.file.read(count)
+            self.at += len(block)
+            return block
+        except OSError as error:
+            raise damaged(self.path, f"the gzipped file is damaged: {error.strerror}")
+
+    def header(self: InOut[Self], number: int) -> Raises[tuple[list[str], int], OSError]:
+        """The cards of the next header, that of the HDU `number`, and the bytes of its data; no
+        cards at the end of the file."""
+        cards: list[str] = []
+        for block in range(_BLOCKS):
+            bytes = self.read(2880)
+            if len(bytes) < 2880:
+                if block > 0:
+                    raise damaged(self.path, "the file is cut short inside a header")
+                if number > 0:
+                    return (cards, 0)
+                raise damaged(self.path, "the gzipped file is not a FITS file: it is too short")
+            ended = cards_added(cards, bytes, self.path)
+            first = "SIMPLE  =" if number == 0 else "XTENSION="
+            if block == 0 and (len(cards) == 0 or not cards[0].startswith(first)):
+                if number > 0:
+                    raise damaged(self.path, f"HDU {number} does not start with XTENSION")
+                why = "the gzipped file is not a FITS file: it does not start with SIMPLE"
+                raise damaged(self.path, why)
+            if ended:
+                size = data_bytes(cards, self.path)
+                if size > self.most - self.at:
+                    why = "the FITS header describes more data than the file holds"
+                    raise damaged(self.path, why)
+                return (cards, size)
+        raise damaged(self.path, "a header has no END card")
+
+    def data(self: InOut[Self], size: int) -> Raises[Array[u8, 1], OSError]:
+        """The next `size` bytes, the data after a header."""
+        held: Array[u8, 1] = Array.zeros(size, u8)
+        at = 0
+        while at < size:
+            piece = self.read(min(_PIECE, size - at))
+            if len(piece) == 0:
+                raise damaged(self.path, "the file ends inside the data of an HDU")
+            held[at : at + len(piece)] = piece
+            at += len(piece)
+        return held
+
+    def skip(self: InOut[Self], size: int) -> Raises[None, OSError]:
+        """Passes over `size` bytes, or what is left of the file."""
+        left = size
+        while left > 0:
+            count = len(self.read(min(_PIECE, left)))
+            if count == 0:
+                return
+            left -= count
+
+
+def _filled(size: int) -> int:
+    """The bytes that fill the last block of `size` bytes."""
+    return (2880 - size % 2880) % 2880
+
+
+def gzipped(path: str) -> Raises[bool, OSError]:
+    """Whether the file `path` starts as a gzip file does, whatever its name."""
+    if os.path.getsize(path) < 2:
+        return False
+    start = Array.fromfile(path, u8, count=2)
+    return start[0] == u8(31) and start[1] == u8(139)
+
+
+def unchangeable(path: str) -> OSError:
+    """The error for a change to the gzipped file `path`, which would write plain bytes in it."""
+    return damaged(path, "a gzipped file cannot be changed in place; unpack it first, with gunzip")
+
+
+def _unzipped(path: str) -> Raises[_Unzipped, OSError]:
+    """The gzipped file `path`, at its start."""
+    most = os.path.getsize(path) * _RATIO
+    file = reader(path)
+    file.start()
+    return _Unzipped(path.copy(), file, 0, most)
+
+
+def _found(path: str, ext: int) -> Raises[tuple[_Unzipped, list[str], int], OSError]:
+    """The gzipped file `path` at the data of the HDU `ext`, its cards and the bytes of its data. An
+    `ext` below 0 counts from the end, which reads the file twice. Raises `OSError` when there is
+    no such HDU."""
+    file = _unzipped(path)
+    number = 0
+    while True:
+        cards, size = file.header(number)
+        if len(cards) == 0:
+            if ext < 0 and number + ext >= 0:
+                return _found(path, number + ext)
+            raise damaged(path, f"there is no HDU {ext}; the file has {number}")
+        if number == ext:
+            return (file, cards, size)
+        file.skip(size + _filled(size))
+        number += 1
+
+
+def gzip_hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
+    """What `hdu_at` of `<std>/fits_tiles_header.byn` gives, for a gzipped file: the cards of the
+    HDU `ext`, where its data starts once unzipped, and its bytes. Raises `OSError` when there is
+    no such HDU."""
+    file, cards, size = _found(path, ext)
+    return (cards, file.at, size)
+
+
+def gzip_table(path: str) -> Raises[int, OSError]:
+    """The first HDU of the gzipped file `path` that is a binary table, 0 when none is."""
+    file = _unzipped(path)
+    number = 0
+    while True:
+        cards, size = file.header(number)
+        if number > 0 and text(value(cards, "XTENSION")) in ["BINTABLE", "A3DTABLE"]:
+            return number
+        if len(cards) == 0:
+            return 0
+        file.skip(size + _filled(size))
+        number += 1
+
+
+def cards_read(path: str, ext: int, cards: Owned[list[str]]) -> Raises[list[str], OSError]:
+    """The compiler's call after the runtime read `cards`, the header `fits.getheader(path, ext)`
+    asks for: the header a program gets, that of the image for a tile-compressed one. The runtime
+    reads no cards from a gzipped file, whose header is then unzipped here."""
+    if len(cards) > 0:
+        return header_cards(cards)
+    return header_cards(gzip_hdu_at(path, ext)[0].copy())
+
+
+def gzip_data(path: str, start: int, size: int) -> Raises[Array[u8, 1], OSError]:
+    """The `size` bytes from the byte `start` on of what the gzipped file `path` unzips to."""
+    file = _unzipped(path)
+    file.skip(start)
+    return file.data(size)
+
+
+def gzip_image(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
+    """The HDU `ext` of the gzipped file `path` as a FITS file in memory, for the runtime to read an
+    image from."""
+    file, cards, size = _found(path, ext)
+    held = file.data(size)
+    # One byte more, so that the checksum of the whole file is checked with its last HDU.
+    file.skip(_filled(size) + 1)
+    return alone(cards, held)
+
+
+def alone(cards: list[str], held: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """A FITS file in memory whose last HDU has the header `cards` and the data `held`."""
+    if compressed(cards):
+        raise packed_twice()
+    head = ""
+    if not cards[0].startswith("SIMPLE"):
+        head = fits_header([
+            fits_card("SIMPLE", "T", ""), fits_card("BITPIX", "8", ""), fits_card("NAXIS", "0", ""),
+        ])
+    start = (head + fits_header(cards)).encode()
+    file: Array[u8, 1] = Array.zeros(len(start) + len(held), u8)
+    file[: len(start)] = start
+    file[len(start) :] = held
+    return file
+
+
+def gzip_hdus(path: str, tables: bool) -> Raises[list[HDU], OSError]:
+    """The HDUs of the gzipped file `path`, for `fits.open`, with their data. `tables` is its
+    `disable_image_compression`."""
+    file = _unzipped(path)
+    hdus: list[HDU] = []
+    while True:
+        cards, size = file.header(len(hdus))
+        if len(cards) == 0:
+            return hdus
+        start = file.at
+        held = file.data(size)
+        file.skip(_filled(size))
+        primary = len(hdus) == 0
+        packed = compressed(cards) and not tables
+        layout = [card.copy() for card in cards] if packed else layout_of(cards)
+        header = Header(image_cards(cards) if packed else cards)
+        ext = 0 if primary else 1
+        hdus.append(HDU(Place("", ext, start, size, primary, layout, "", held, cards), header))
