@@ -130,6 +130,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the library's tables are written once less, for a speed that mostly a release build can use. All
   other functions run as fast as they did, and `groupby` and `sort` 5% slower in a debug build
   (roadmap 2.52).
+- `ndimage.binary_dilation`, and the erosion, opening and closing built on it, look at a row of the
+  image at a time: growing a 1024 by 1024 mask twice takes 15 ms on four cores and 17 on one, where
+  it took 17 and 26. Results are the same (roadmap 3.22.10).
 
 ### What may need a change in your program
 
