@@ -291,6 +291,14 @@ class AxesFields(Struct):
         `vmax`, each over an equal part of the range between."""
         self._place_image(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha), aspect)
 
+    def imshow(
+        self: InOut[Self], X: Array[i64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """`imshow` of whole numbers, such as counts or the spins of a lattice."""
+        self.imshow(X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha)
+
     def _place_image(self: InOut[Self], image: Owned[Image], aspect: str) -> None:
         """Adds `image`, whose extent now says which way round the axes run, and takes its
         `aspect`."""

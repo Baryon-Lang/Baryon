@@ -102,6 +102,29 @@ class Axes(Struct):
         """`scatter` over named categories, as `bar` places them."""
         self.scatter(self._places(x), y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
 
+    def scatter(
+        self: InOut[Self], x: list[f64], y: list[f64], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of numbers in lists."""
+        self.scatter(Array(x), Array(y), s, color, marker, label, alpha, c, cmap, vmin, vmax)
+
+    def scatter(
+        self: InOut[Self], x: Array[i64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` over whole numbers."""
+        self.scatter(x.astype(f64), y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
+
+    def scatter(
+        self: InOut[Self], x: f64, y: f64, s: f64 = 36.0, color: str = "", marker: str = "o",
+        label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`scatter` of one point, `ax.scatter(0, 0)`."""
+        self.scatter(Array([x]), Array([y]), s, color, marker, label, alpha)
+
     def bar(
         self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0,
@@ -129,6 +152,34 @@ class Axes(Struct):
         keeps its place, so two sets of bars line up."""
         self.bar(self._places(x), height, width, color, label, alpha)
 
+    def bar(
+        self: InOut[Self], x: list[str], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`bar` of numbers in a list over named categories."""
+        self.bar(x, Array(height), width, color, label, alpha)
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[i64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`bar` of whole numbers, such as counts, over named categories."""
+        self.bar(x, height.astype(f64), width, color, label, alpha)
+
+    def bar(
+        self: InOut[Self], x: list[f64], height: list[f64], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`bar` of numbers in lists."""
+        self.bar(Array(x), Array(height), width, color, label, alpha)
+
+    def bar(
+        self: InOut[Self], x: Array[i64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`bar` over whole numbers."""
+        self.bar(x.astype(f64), height, width, color, label, alpha)
+
     def hist(
         self: InOut[Self], x: Array[f64, 1], bins: int = 10, color: str = "", label: str = "",
         density: bool = False, alpha: f64 = 1.0,
@@ -140,16 +191,55 @@ class Axes(Struct):
         `alpha` is the bars' opacity. matplotlib returns its bars too, as a third value; here they
         stay in the axes. Panics as `stats.histogram` does, on fewer than one bin or a NaN or
         infinite element, and on an `alpha` outside 0 to 1."""
-        check_alpha(alpha)
         counts, edges = histogram(x, bins)
+        return self._bins(counts, edges, color, label, density, alpha)
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: Array[f64, 1], color: str = "",
+        label: str = "", density: bool = False, alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` in the bins between the edges `bins`, which need not be of one width. An element
+        outside them all is not counted, and does not count for `density` either. Panics on edges
+        that do not rise."""
+        counts, edges = histogram(x, bins)
+        return self._bins(counts, edges, color, label, density, alpha)
+
+    def hist(
+        self: InOut[Self], x: Array[i64, 1], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of whole numbers."""
+        return self.hist(x.astype(f64), bins, color, label, density, alpha)
+
+    def hist(
+        self: InOut[Self], x: list[f64], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of numbers in a list."""
+        return self.hist(Array(x), bins, color, label, density, alpha)
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: list[f64], color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` between the edges of a list, as in `bins=[0, 1, 2, 5]`."""
+        return self.hist(x, Array(bins), color, label, density, alpha)
+
+    def _bins(
+        self: InOut[Self], counts: Array[int, 1], edges: Array[f64, 1], color: str, label: str,
+        density: bool, alpha: f64,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Draws the bars of a histogram and returns their heights and edges, as `hist` does."""
+        check_alpha(alpha)
         heights = counts.astype(f64)
         if density:
+            total = heights.sum()
             for k in range(len(heights)):
-                heights[k] = heights[k] / (edges[k + 1] - edges[k]) / f64(len(x))
+                heights[k] = heights[k] / (edges[k + 1] - edges[k]) / total
         bars = histogram_bars(heights, edges, self._color(color, False), label)
         bars.alpha = alpha
         self.artists.append(bars)
-        return (heights, edges)
+        return (heights, edges.copy())
 
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],

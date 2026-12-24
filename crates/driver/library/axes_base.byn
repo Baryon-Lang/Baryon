@@ -123,6 +123,52 @@ class AxesBase(Struct):
         at = self._places(x)
         self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
 
+    def plot(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` of numbers in lists, as in `ax.plot([0, 1], [0, 1])`."""
+        across = Array(x)
+        up = Array(y)
+        self.plot(across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot(y)` of numbers in a list."""
+        up = Array(y)
+        self.plot(up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: Array[i64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` against whole numbers, such as a quantum number or a year."""
+        at = x.astype(f64)
+        self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], y: Array[i64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot(y)` of whole numbers, such as counts."""
+        up = y.astype(f64)
+        self.plot(up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[i64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` of whole numbers against `x`, such as counts against time."""
+        up = y.astype(f64)
+        self.plot(x, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
     def loglog(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
@@ -151,6 +197,42 @@ class AxesBase(Struct):
         """`plot` with a logarithmic y axis, as matplotlib's `semilogy`."""
         self.ylog = True
         self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def loglog(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`loglog` of numbers in lists."""
+        across = Array(x)
+        up = Array(y)
+        self.loglog(
+            across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha
+        )
+
+    def semilogx(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`semilogx` of numbers in lists."""
+        across = Array(x)
+        up = Array(y)
+        self.semilogx(
+            across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha
+        )
+
+    def semilogy(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`semilogy` of numbers in lists."""
+        across = Array(x)
+        up = Array(y)
+        self.semilogy(
+            across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha
+        )
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
@@ -268,9 +350,25 @@ class AxesBase(Struct):
         widens to hold them. Panics when `labels` is not one per tick or a tick is not finite."""
         self.xticks = make_ticks(ticks, labels)
 
+    def set_xticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
+        """`set_xticks` at the numbers of a list."""
+        self.xticks = make_ticks(Array(ticks), labels)
+
+    def set_xticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
+        """`set_xticks` at whole numbers."""
+        self.xticks = make_ticks(ticks.astype(f64), labels)
+
     def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""
         self.yticks = make_ticks(ticks, labels)
+
+    def set_yticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
+        """`set_yticks` at the numbers of a list."""
+        self.yticks = make_ticks(Array(ticks), labels)
+
+    def set_yticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
+        """`set_yticks` at whole numbers."""
+        self.yticks = make_ticks(ticks.astype(f64), labels)
 
     def axis(self: InOut[Self], limits: tuple[f64, f64, f64, f64]) -> None:
         """Shows x from `limits[0]` to `limits[1]` and y from `limits[2]` to `limits[3]`, as
