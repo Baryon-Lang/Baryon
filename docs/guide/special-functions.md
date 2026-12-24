@@ -142,8 +142,8 @@ so sin θ = 1.22 λ / D, where 1.22 is 1.2197
 ```
 
 `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `k0` and `k1` are the whole-order functions; `jv`, `yv`,
-`iv` and `kv` take any real order first, as in `jv(2.5, x)`. SciPy's `jn_zeros`, which would
-replace the bisection, is not built yet.
+`iv` and `kv` take any real order first, as in `jv(2.5, x)`. The bisection shows how a root is
+found; `special.jn_zeros(1, 1)` gives the first zero of `j1` in one call, as in SciPy.
 
 ## 4. Gauss quadrature
 
