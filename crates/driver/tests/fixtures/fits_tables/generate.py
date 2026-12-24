@@ -7,6 +7,7 @@ file is written by `astropy.io.fits`, so the tests check Baryon against AstroPy'
 
 import numpy as np
 from astropy.io import fits
+from astropy.table import MaskedColumn, Table
 
 
 def table(columns, name):
@@ -148,3 +149,16 @@ write(
 
 # A table with no rows.
 write("empty.fits", table([fits.Column(name="ID", format="J", array=[])], "EMPTY"))
+
+# Unsigned columns with a missing value, as `Table.write` marks one: by a `TNULL` that is the
+# value, 999999 or as much of it as the type holds, though the column is stored shifted.
+unsigned = Table()
+for name, kind, values in [
+    ("U2", np.uint16, [65535, 0, 0, 16960]),
+    ("U4", np.uint32, [4294967295, 0, 0, 999998]),
+    ("U8", np.uint64, [18446744073709551615, 0, 0, 999998]),
+]:
+    unsigned[name] = MaskedColumn(np.array(values, kind), mask=[False, True, False, False])
+unsigned.write("unsigned.fits", overwrite=True)
+for name in unsigned.colnames:
+    assert Table.read("unsigned.fits")[name].tolist() == unsigned[name].tolist()
