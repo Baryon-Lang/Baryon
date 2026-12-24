@@ -322,6 +322,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   needed a function written around it.
 - `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
   class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
+- `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:`
+  ([Patterns on lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
 - `match` captures text, lists and other values that are not copied from any subject, so
   `case other:` works on a local variable and on a value made for the `match`, such as
   `match line.split():`. The capture borrows its part, the subject is whole after the `match`, and

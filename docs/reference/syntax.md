@@ -93,7 +93,7 @@ the spelling to use instead.
 | `try` with `else` | yes | The block runs when the `try` body finished with no error; see [Errors](errors.md#code-for-when-nothing-failed) |
 | `try` with `finally` | yes | The block runs on [every way out](errors.md#cleaning-up-with-finally); `return`, `break` and `continue` cannot leave it |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
-| `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
+| `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [list](#patterns-on-lists), [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]`, `del xs[i]`, `del xs[i:j]` | yes | Removes one [dict](collection-types.md#dictionaries) entry, one [list](collection-types.md#lists) element or a range of them. On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
@@ -103,6 +103,43 @@ the spelling to use instead.
 
 Cleanup is mostly automatic: every value is destroyed when its owner goes out of scope, on every
 path out of a function. `finally` is for the steps no value stands for.
+
+### Patterns on lists
+
+A `case` takes a list apart by its length and its items:
+
+```python
+def follow(line: str) -> str:
+    match line.split():
+        case []:
+            return "say something"
+        case ["look"]:
+            return "a dark room"
+        case ["go", where]:
+            return f"you go {where}"
+        case ["take", first, *rest]:
+            return f"you take the {first} and {len(rest)} more"
+        case _:
+            return "what?"
+
+
+def main():
+    for line in ["", "look", "go north", "take lamp rope map", "sing"]:
+        print(follow(line))
+```
+
+- **`[a, b]`** matches a list of that length whose items match the patterns inside. `(a, b)` means
+  the same, as in Python.
+- **`[first, *rest]`** matches a list with room for the items around the `*`, which may also stand
+  first or in the middle. `rest` is a new list, as in Python, so its items are copied, as those of a
+  slice are: numbers and text are, and other items that own memory are a compile error
+  ([Lists](collection-types.md#lists)). `*_` matches the same and copies nothing.
+- **An item's name** borrows the item for the case, as every capture that is not a number does
+  ([Unions](structs.md#unions-of-structs)).
+- **Every length needs a case.** `case []:` and `case [first, *rest]:` cover all lists between them;
+  without the first, the error says that `[]` is not handled.
+
+An array has no such patterns: test its `size` instead.
 
 ### `with` and context managers
 

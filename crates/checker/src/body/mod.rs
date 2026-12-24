@@ -122,6 +122,7 @@ mod lent;
 mod library;
 mod list_copies;
 mod list_methods;
+mod list_patterns;
 mod literal_overloads;
 mod loop_exits;
 mod loop_moves;
