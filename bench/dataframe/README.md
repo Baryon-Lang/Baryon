@@ -190,13 +190,27 @@ million rows by the number of different values of the first key, before (`main` 
 | `mean` by a float, 1 core | 60, 21 | 57, 26 | 80, 88 | 91, 81 | 113, 122 |
 | `mean` by a float with a `None` in 13 rows, 4 cores | 28, 17 | 30, 26 | 35, 34 | 41, 40 | 45, 50 |
 | `sum` by two integers, 4 cores | 39, 25 | 47, 45 | 63, 50 | 66, 52 | 72, 55 |
-| `sum` by a float and an integer, 4 cores | 48, 41 | 58, 80 | 60, 78 | 61, 83 | 63, 93 |
-| `sum` by a float and an integer, 1 core | 104, 45 | 120, 134 | 136, 167 | 138, 186 | 139, 169 |
 | `drop_duplicates` of a float, 4 cores | 30, 12 | 28, 24 | 32, 32 | 40, 39 | 43, 46 |
 
-One case stays slower: a float with another key, of which many pairs are different. The rows are
-sorted by both keys once, as before, and then numbered, which the other reductions of several keys
-read and this one could do without.
+A sample of 256 rows or more says the same for tables from 1,000 rows on. For two keys with a float
+among them it looks at the pairs, before either column is numbered. When many pairs are different the
+rows are sorted once by both. A million rows by the number of different pairs of two floats, such as
+the two coordinates of a star, before and now, in milliseconds, the fastest over three runs:
+
+| | 15,625 | 62,500 | 125,000 | 250,000 | 1,000,000 |
+| --- | --- | --- | --- | --- | --- |
+| `drop_duplicates`, 4 cores | 57, 36 | 53, 63 | 56, 56 | 62, 57 | 71, 60 |
+| `drop_duplicates`, 1 core | 121, 37 | 101, 64 | 112, 123 | 123, 127 | 133, 135 |
+| `sum`, 4 cores | 58, 37 | 60, 65 | 61, 83 | 67, 85 | 79, 98 |
+| `sum`, 1 core | 131, 43 | 118, 73 | 128, 159 | 143, 173 | 171, 209 |
+| Inner `merge`, 4 cores | 153, 137 | 207, 231 | 200, 198 | 182, 179 | 173, 158 |
+| Inner `merge`, 1 core | 272, 177 | 328, 292 | 378, 379 | 309, 325 | 315, 315 |
+
+Two cases stay slower. A `groupby` by a float with another key, of which many pairs are different,
+takes 1.2 to 1.4 times as long: the rows are sorted by both keys once, as before, and then numbered,
+which the other reductions of several keys read and this one could do without. Tables of 1,000 to
+50,000 rows with many different pairs take 1.1 to 1.6 times as long, up to half a millisecond more,
+for the sample and the numbers.
 
 ### Columns that may hold `None` without a sort, 2026-12-24
 

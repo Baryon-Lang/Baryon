@@ -335,20 +335,32 @@ def _few(rows: int) -> int:
 
 def _too_many(keys: Array[i64, 1], most: int) -> bool:
     """Whether a sample says that more than about half of `most` of `keys` are different, so that a
-    hash table might be filled for nothing. Of 4,096 rows picked by a hash of their count, about
-    `4096 ** 2 / (2 * n)` hold a key met before when `n` keys are equally common, and more when some
-    are more common, for which a hash table is worth a try. A key met more than eight times, as
-    the one of missing values may be, is left out of the count. `False` for a short column."""
+    hash table might be filled for nothing. Of `s` rows picked by a hash of their count
+    (`_sample`), about `s ** 2 / (2 * n)` hold a key met before when `n` keys are equally common,
+    and more when some are more common, for which a hash table is worth a try. A key met more than
+    eight times, as the one of missing values may be, is left out of the count. `False` for a short
+    column."""
     rows = len(keys)
-    if rows < SHORT:
+    if rows < 1000:
         return False
-    picked = Array([keys[int(_mixed(u64(0), u64(at)) % u64(rows))] for at in range(4096)])
+    picked = Array([keys[_picked_row(at, rows)] for at in range(_sample(rows))])
     return _many_picked(picked, most)
 
 
+def _sample(rows: int) -> int:
+    """How many of `rows` rows are enough to say whether many keys are different: from 256, which
+    meet a key again some 50 times where the answer turns, to 4,096."""
+    return min(max(rows // 12, 256), 4096)
+
+
+def _picked_row(at: int, rows: int) -> int:
+    """The row of `rows` that stands at `at` in a sample."""
+    return int(_mixed(u64(0), u64(at)) % u64(rows))
+
+
 def _many_picked(picked: Array[i64, 1], most: int) -> bool:
-    """`_too_many` for the 4,096 keys it has `picked`."""
-    ids, firsts = _numbered(picked, 4096, True)
+    """`_too_many` for the keys it has `picked`."""
+    ids, firsts = _numbered(picked, len(picked), True)
     times = Array.zeros(len(firsts), dtype=i64)
     for number in ids:
         times[number] += 1
@@ -362,17 +374,17 @@ def _many_picked(picked: Array[i64, 1], most: int) -> bool:
 
 
 def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
-    """Whether a sample says that more than about a quarter of the rows have a different pair of
+    """Whether a sample says that more than about a twelfth of the rows have a different pair of
     `first` and `second`, so that a sort of the rows by both is faster than numbers for each of
     them, a hash table for the pairs and a sort of those."""
     rows = len(first)
-    if rows < SHORT:
+    if rows < 1000:
         return False
-    picked = Array.zeros(4096, dtype=i64)
-    for at in range(4096):
-        row = int(_mixed(u64(0), u64(at)) % u64(rows))
+    picked = Array.zeros(_sample(rows), dtype=i64)
+    for at in range(len(picked)):
+        row = _picked_row(at, rows)
         picked[at] = i64(_mixed(_bits(first[row]), _bits(second[row])) >> u64(1))
-    return _many_picked(picked, rows // 2)
+    return _many_picked(picked, rows // 6)
 
 
 def most_firsts(rows: int) -> int:
