@@ -1,0 +1,40 @@
+error: a value of type `D` takes no format specification
+  --> main.byn:45:19
+   |
+45 |     print(f"{D(1):>10}")
+   |                   ^^^ a format specification
+
+error: `A.__str__` must take only `self` and return a `str`
+ --> main.byn:5:9
+  |
+5 |     def __str__(self) -> Raises[str, ValueError]:
+  |         ^^^^^^^ called to write the value
+  = note: write `def __str__(self) -> str:`; it cannot raise, since `print` and f-strings call it (decision 0108)
+
+error: `B.__repr__` must take only `self` and return a `str`
+  --> main.byn:12:9
+   |
+12 |     def __repr__(self, wide: bool) -> str:
+   |         ^^^^^^^^ called to write the value
+   = note: write `def __repr__(self) -> str:`; it cannot raise, since `print` and f-strings call it (decision 0108)
+
+error: `C.__repr__` must take only `self` and return a `str`
+  --> main.byn:19:9
+   |
+19 |     def __repr__(self: InOut[Self]) -> str:
+   |         ^^^^^^^^ called to write the value
+   = note: write `def __repr__(self) -> str:`; it cannot raise, since `print` and f-strings call it (decision 0108)
+
+error: `E.__format__` must take `self` and a `str` and return a `str`
+  --> main.byn:33:9
+   |
+33 |     def __format__(self) -> str:
+   |         ^^^^^^^^^^ called to write the value
+   = note: write `def __format__(self, specification: str) -> str:`; it cannot raise, since `print` and f-strings call it (decision 0108)
+
+error: `F.__format__` must take `self` and a `str` and return a `str`
+  --> main.byn:40:9
+   |
+40 |     def __format__(self, width: int) -> str:
+   |         ^^^^^^^^^^ called to write the value
+   = note: write `def __format__(self, specification: str) -> str:`; it cannot raise, since `print` and f-strings call it (decision 0108)
