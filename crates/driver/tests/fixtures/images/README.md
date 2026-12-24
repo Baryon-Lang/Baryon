@@ -23,7 +23,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `sizes.txt` | What Pillow makes of 619 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
-| `arcs.txt` | 818 arcs, chords, slices of a pie and polygons and the CRC-32 of the picture Pillow 13.0.0 draws of each, by `record_arcs.py` |
+| `arcs.txt` | 821 arcs, chords, slices of a pie and polygons and the CRC-32 of the picture Pillow 13.0.0 draws of each, by `record_arcs.py` |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
 | `arcs.byn` | The program that draws those of `arcs.txt` and compares, and tries each kind of colour and the errors |

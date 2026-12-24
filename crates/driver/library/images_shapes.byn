@@ -196,6 +196,13 @@ def check_ellipse(box: tuple[int, int, int, int], width: int) -> Raises[None, Va
         raise ValueError(f"an ellipse is at most {LONGEST} pixels wide and high")
 
 
+def check_outline(width: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for the outline of a slice wider than `LONGEST`: the joint at the centre
+    is a circle that wide."""
+    if width > LONGEST:
+        raise ValueError(f"the outline of a slice is at most {LONGEST} pixels wide")
+
+
 def paint[T: Number](samples: InOut[Array[T, 3]], spans: list[Span], color: Array[T, 1]) -> None:
     """Gives every pixel of `spans` the samples `color`, one for each channel."""
     for row, first, last in spans:

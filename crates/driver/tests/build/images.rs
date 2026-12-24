@@ -256,7 +256,7 @@ fn arcs_slices_and_polygons_are_pillows() -> io::Result<()> {
         &[("arcs.txt", include_str!("../fixtures/images/arcs.txt"))],
     )?;
     let expected = "\
-818 shapes cover Pillow's pixels
+821 shapes cover Pillow's pixels
 [9] [200] [0]
 [77] [5]
 [1, 2, 3] [4, 5, 6] [0, 0, 0]
@@ -269,6 +269,7 @@ an angle must be finite
 unknown color specifier: 'nocolor'
 x1 must be greater than or equal to x0
 an ellipse is at most 46340 pixels wide and high
+the outline of a slice is at most 46340 pixels wide
 coordinate list must contain at least 2 coordinates
 a place or a width is at most 2147483647
 mode L has 1 samples a pixel

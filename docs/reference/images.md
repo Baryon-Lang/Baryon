@@ -668,6 +668,7 @@ writes on it:
   angle to the other. Angles are in degrees and grow clockwise: 0 is the right, 90 the bottom.
 - `image.pieslice(box, start, end, fill, outline, width)` draws a slice of a pie, from the centre
   to the outline between two angles, and `image.chord` what a straight line cuts off between them.
+  Their outline is at most 46340 pixels wide.
 - `image.polygon(points, fill, outline, width)` joins the last point to the first. A wide outline
   lies inside the shape. For smooth edges and curves draw a [`Path`](image-paths.md).
 
@@ -949,7 +950,7 @@ for the others. It saves each in the 8 modes PNG holds and opens it again. All 6
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
 cropped and pasted in 619 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses
-and 818 arcs, chords, slices of a pie and polygons, which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
+and 821 arcs, chords, slices of a pie and polygons, which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
 gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
 specifications, open as the pictures they were made from. `getchannel` and `putalpha` are compared
