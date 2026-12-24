@@ -40,7 +40,7 @@ result = sorted(BORROWED for i in range(2))
 result = sorted([3, 1], key=lambda each: BORROWED)
 
 # place: sorted_key_of_names
-result = sorted(xs, key=lambda each: each)
+result = sorted(xs, key=lambda each: each.copy())
 
 # place: min_two
 result = min(BORROWED, NEW2)
@@ -133,7 +133,7 @@ result = list(filter(lambda each: size(each) > 3, [BORROWED, NEW2]))
 result = list(chain([BORROWED], [NEW2]))
 
 # place: repeat
-result = list(islice(repeat(BORROWED), 2))
+result = list(repeat(BORROWED, 2))
 
 # place: accumulate
 result = list(accumulate([BORROWED, NEW2], lambda total, entry: entry.copy()))
@@ -174,3 +174,6 @@ try:
         print(source.read())
 except OSError:
     print("missing")
+
+# place: dict_of_generator
+result = dict((i, BORROWED) for i in range(2))

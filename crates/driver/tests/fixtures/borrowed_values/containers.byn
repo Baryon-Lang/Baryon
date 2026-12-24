@@ -185,3 +185,26 @@ result = members.symmetric_difference({BORROWED})
 # place: set_comparisons
 members = {NEW1}
 print({BORROWED}.issubset(members), members.issuperset({BORROWED}), members.isdisjoint({BORROWED}))
+
+# place: heappush
+from heapq import heappush
+items = [NEW1, NEW2]
+heappush(items, BORROWED)
+
+# place: heappushpop
+from heapq import heappushpop
+items = [NEW1, NEW2]
+result = heappushpop(items, BORROWED)
+
+# place: heapreplace
+from heapq import heapreplace
+items = [NEW1, NEW2]
+result = heapreplace(items, BORROWED)
+
+# place: insort
+from bisect import insort
+items = [NEW1, NEW2]
+insort(items, BORROWED)
+
+# place: counter_of_generator
+result = Counter(BORROWED for i in range(2))

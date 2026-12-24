@@ -78,6 +78,7 @@ mod beginner_guides;
 mod boolean_targets;
 mod borrowed_fillers;
 mod borrowed_names;
+mod borrowed_value_places;
 mod borrowed_values;
 mod borrowing_captures;
 mod broadcast;

@@ -182,6 +182,14 @@ if n > 0:
 else:
     result = NEW2
 
+# place: with_two
+with Guard(BORROWED) as guarded, Guard(guarded.item.copy()) as inner:
+    print(size(inner.item))
+
+# place: exit_message
+if n > 5:
+    sys.exit(BORROWED)
+
 # place: if
 if size(BORROWED) > 0:
     print(1)

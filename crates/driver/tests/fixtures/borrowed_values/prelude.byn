@@ -3,6 +3,7 @@
 # value of it. See crates/driver/tests/build/borrowed_values.rs.
 
 import os
+import sys
 from collections import Counter, defaultdict, deque
 from functools import reduce
 from itertools import accumulate, chain, islice, repeat
@@ -50,6 +51,14 @@ class Countdown(Struct):
             raise StopIteration()
         self.left -= 1
         return make(self.left)
+
+
+# A new value, or an error when `n` is odd: what fails halfway through a place.
+def make_or_raise(n: int) -> Raises[ITEM, Oops]:
+    made = make(n)
+    if flag(n):
+        raise Oops("halfway")
+    return made
 
 
 def same[T](value: Owned[T]) -> T:
