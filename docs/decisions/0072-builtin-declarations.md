@@ -120,3 +120,28 @@ nothing a user sees, so it would compete with release work for no benefit to the
 - Go to definition and hover in the editor show a built-in function's signature and docstring,
   as they do for any library function.
 - The differences-from-Python page lists `@builtin` as a decorator for the standard library only.
+
+## Amendment of 2026-12-23: a function the compiler has never known
+
+Status of this amendment: Proposed.
+
+The record above moves functions the compiler already has a built-in call for. The `window` module
+(roadmap 4.6.6) needs functions of the runtime that no part of the compiler knows, and one built-in
+call each would put windows into the checker, the mid-level IR and the backend. So a `@builtin`
+function without a built-in call of its own is an ordinary call:
+
+1. It compiles to a call of `baryon_rt_`, the module's name, `_` and the function's name without
+   leading underscores: `_open` in `<std>/window.byn` calls `baryon_rt_window_open`. No body is
+   compiled, and only a program that calls it needs the runtime's part.
+2. A parameter is an `int`, a `u64`, an `f64`, a `str` or an `Array`, by reference or `InOut`, and
+   the result is one of the three numbers or `None`. Compiled code and Rust agree on how those
+   travel. The checker reports any other type at the decorator.
+3. `Raises` is refused for now. The function returns a number that says what failed, and a function
+   in Baryon beside it raises.
+4. Overloads and type parameters are refused for now, as is a call inside a loop on a GPU.
+
+The runtime's functions of an existing built-in call, points 5 and 6 above, are not moved by this
+amendment. They stay as they are until each is moved with its tests.
+
+This gives library files a wider door to the runtime, so the review of a `@builtin` declaration
+compares it with the Rust function: a wrong type there is memory unsafety that no check finds.
