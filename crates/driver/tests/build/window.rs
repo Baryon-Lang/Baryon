@@ -267,3 +267,38 @@ fn a_window_with_a_made_up_number_does_nothing() -> io::Result<()> {
     assert_eq!(output.stdout, b"0\n0\n");
     Ok(())
 }
+
+/// Three turns of a program with controls, which waits for no one.
+const TURNS: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Turns", 300, 200)
+    size = 5.0
+    for _ in range(3):
+        if not ui.frame(wait=0.3):
+            break
+        ui.text("Größe")
+        size = ui.slider("Size", size, 0.0, 10.0)
+        ui.button("Save")
+    print(size, len(ui.controls), ui.view.width, ui.view.height, ui.view.scale >= 1.0)
+"#;
+
+/// On a Mac that no one is working at, a compiled program opens a window and draws controls in it.
+/// What a Mac shows and hears is tested in `crates/runtime/tests/mac_window.rs`.
+#[test]
+fn a_mac_shows_a_program_with_controls() -> io::Result<()> {
+    let alone = ["CI", "BARYON_REQUIRE_SCREEN"];
+    if !cfg!(target_os = "macos") || !alone.iter().any(|name| std::env::var_os(name).is_some()) {
+        return Ok(());
+    }
+    let (_directory, program) = build("window-turns", TURNS)?;
+    let output = Command::new(&program).output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "5.0 2 300 200 True\n"
+    );
+    Ok(())
+}
