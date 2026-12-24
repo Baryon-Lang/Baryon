@@ -124,7 +124,8 @@ def _pieces(
         x, y = along[order[turn]], down[order[turn]]
         if not left[y, x]:
             continue
-        most, best = threshold - 1, -1
+        # No angle can have fewer votes than minus the pixels, so a lower threshold asks no more.
+        most, best = max(threshold, -len(order)) - 1, -1
         for k in range(count):
             place = _nearest(across[k] * f64(x) + up[k] * f64(y)) + farthest
             votes[place, k] += 1
