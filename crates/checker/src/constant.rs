@@ -167,7 +167,7 @@ impl Lowerer<'_> {
 
     /// The value of the integer literal `node` as written, without a sign, or `None` past
     /// `u64`.
-    fn magnitude(&self, node: NodeId) -> Option<u64> {
+    pub(crate) fn magnitude(&self, node: NodeId) -> Option<u64> {
         let lowered = self
             .tree
             .text(node, self.text)

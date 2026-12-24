@@ -170,6 +170,19 @@ The element type follows the rules of a rank-1 `Array(values)`: the type the lis
 type the context needs. The lists are never built: the array is allocated at its shape and each
 element is written into place, one allocation in all.
 
+Whole numbers written beside floats are floats, in any order and at any rank, as in NumPy (roadmap
+1.14.59):
+
+```python
+start = Array([1, 2.5])  # Array[f64, 1]: [1.  2.5]
+grid = Array([[1, 2.5], [3, 4]])  # Array[f64, 2]
+```
+
+This is for numbers written in the call. A whole number held in a variable is converted by hand,
+`Array([f64(n), 2.5])`. A whole number first in the list that no `f64` holds exactly, such as
+`9007199254740993`, is an error where NumPy rounds it, and a plain list `[1, 2.5]` is still an
+error: a list holds one type.
+
 A tuple written out is read as a list, at any level, so rows may be written `(1.5, 2, 3)`. Arrays
 written out are stacked as the rows of a new array, `Array((a, b))`, the same as
 [`Array.stack([a, b])`](array-ranges.md#joining-arrays) (roadmap 1.14.32):

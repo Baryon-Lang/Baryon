@@ -213,6 +213,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `Array([1, 2.5])` holds floats, as in NumPy: a whole number written before a float used to be an
+  error, though `Array([2.5, 1])` worked. Rows mix too, `Array([[1, 2.5], [3, 4]])`. A whole number
+  that no `f64` holds exactly stays an error there, and so does a plain list `[1, 2.5]`
+  ([From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.59).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
