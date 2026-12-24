@@ -225,7 +225,7 @@ def main() -> Raises[None, OSError]:
 | `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies, links as links, and then removes |
 | `rmtree(path)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes |
 
-A path is a `str` or a [`Path`](files-and-processes.md#paths). Each that makes something gives its
+A path is a `str` or a [`Path`](files-and-processes.md#paths-and-directories). Each that makes something gives its
 path as a `str`. Each raises [`OSError`](files-and-processes.md#errors-oserror) when the system
 refuses, with the `kind` that says why.
 
@@ -278,7 +278,7 @@ as empty, as in Python.
 
 `glob` reads each folder that a pattern reaches once, and with `**` every folder below: a folder of
 100,000 files takes about 0.07 s in a `--release` build. A pattern whose only mark is `*` is the
-fastest. For the files of a [`Path`](files-and-processes.md#paths), `Path.glob` gives a list of
+fastest. For the files of a [`Path`](files-and-processes.md#paths-and-directories), `Path.glob` gives a list of
 `Path`s.
 
 | Python | Baryon | Why |

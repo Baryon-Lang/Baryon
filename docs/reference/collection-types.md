@@ -497,7 +497,8 @@ from collections import deque
 def main():
     waiting = deque([3, 4, 5])
     waiting.append(6)
-    first, last = waiting.popleft(), waiting.pop()
+    first = waiting.popleft()
+    last = waiting.pop()
     print(first, last, len(waiting))                        # 3 6 2
     recent: deque[float] = deque(maxlen=3)
     for flux in [1.0, 2.0, 6.0, 4.0]:

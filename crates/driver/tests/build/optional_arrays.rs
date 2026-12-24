@@ -282,22 +282,22 @@ def main():
 
 /// What [`an_array_of_tuples_or_optionals_through_a_bound_is_not_built`] reports.
 const NOT_COPY_ELEMENTS: &str = "\
-error: the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+error: the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
  --> main.byn:5:5
   |
 5 | def main():
-  |     ^^^^ the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+  |     ^^^^ the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
 
-error: the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+error: the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
  --> main.byn:1:5
   |
 1 | def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
-  |     ^^^^^^ the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+  |     ^^^^^^ the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
 
-error: the LLVM backend does not compile an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+error: the compiler cannot handle an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
  --> main.byn:1:5
   |
 1 | def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
-  |     ^^^^^^ the LLVM backend does not compile an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+  |     ^^^^^^ the compiler cannot handle an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
 
 ";
