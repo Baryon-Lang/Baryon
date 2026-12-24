@@ -293,3 +293,27 @@ error: `float` can fail with `ValueError`, which is not handled here
   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#
     );
 }
+
+/// A heap of values without an order is refused where the program calls the library, which names
+/// the comparison it needs (roadmap 1.7.132). A program's own type parameter still needs a bound.
+#[test]
+fn a_heap_needs_values_with_an_order() {
+    let program = r"
+from heapq import heappush
+
+
+def least[T](x: T, y: T) -> bool:
+    return x < y
+
+
+def main():
+    heap: list[complex] = []
+    heappush(heap, 1j)
+";
+    let shown = check_one(program);
+    let bound = "error: `<` cannot order `T` values";
+    let call = "error: `heappush` cannot take `complex128` as its `T`: `<` cannot order \
+                `complex128` values\n  --> main.byn:10:5";
+    assert!(shown.contains(bound), "{shown}");
+    assert!(shown.contains(call), "{shown}");
+}

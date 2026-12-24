@@ -129,6 +129,7 @@ mod erfa_tranche_two;
 mod errors;
 mod evaluation_order;
 mod everyday_built_ins;
+mod everyday_files;
 mod everyday_modules;
 mod everyday_text;
 mod examples;

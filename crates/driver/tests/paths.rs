@@ -45,7 +45,7 @@ def good(root: Path, name: str) -> Raises[str, OSError]:
 def bad(path: Path):
     Path(1)
     Path("a", "b")
-    path.unlink()
+    path.chmod()
     path.exists(1)
     path.write_text()
 "#;
@@ -64,12 +64,12 @@ error: `Path` takes one path
    |     ^^^^^^^^^^^^^^ wrong arguments
    = note: join more with `/`: `Path("runs") / name / "out.csv"`
 
-error: `Path` has no method `unlink`
+error: `Path` has no method `chmod`
   --> main.byn:19:5
    |
-19 |     path.unlink()
-   |     ^^^^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)
+19 |     path.chmod()
+   |     ^^^^^^^^^^^^ not defined
+   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `relative_to`, `is_absolute`, `rename`, `replace`, `unlink`, `touch`, `rglob`, `read_bytes`, `write_bytes` and `copy` (decision 0036)
 
 error: `exists` takes no arguments
   --> main.byn:20:5
@@ -160,7 +160,7 @@ error: `Path` has no attribute `_text`
    |
 14 |     return path._text
    |            ^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `relative_to`, `is_absolute`, `rename`, `replace`, `unlink`, `touch`, `rglob`, `read_bytes`, `write_bytes` and `copy` (decision 0036)
 
 error: `path.read_text` can fail with `OSError`, which is not handled here
   --> main.byn:18:5

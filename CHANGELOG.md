@@ -1857,6 +1857,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `CCDData.read` left `wcs` as None
   ([reference](docs/reference/astrobaryon-wcs.md#the-distortion-of-survey-cameras), roadmap
   4.2.18.47).
+- **`heapq`** and **`bisect`**, with Python's names and answers, for numbers, texts, tuples and
+  structs with `__lt__` ([Python's everyday modules](docs/reference/python-modules.md#heapq), roadmap
+  1.7.132).
+- **`os.walk`**, `os.replace` and `os.unlink`; `Path.rename`, `replace`, `unlink`, `touch`, `rglob`,
+  `joinpath`, `relative_to`, `is_absolute`, `read_bytes` and `write_bytes`
+  ([reference](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.132).
+- **`subprocess.check_output`**, `check_call`, `check_returncode` and `CalledProcessError`
+  ([reference](docs/reference/subprocess.md#a-program-that-must-succeed), roadmap 1.7.132).
 
 ### Fixed
 
