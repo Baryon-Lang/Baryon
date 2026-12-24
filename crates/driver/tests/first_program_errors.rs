@@ -575,7 +575,11 @@ def main() -> Raises[None, ValueError | IndexError]:
 "#;
     let report = check_one(program);
     assert_eq!(report.matches("error:").count(), 2, "{report}");
-    assert!(report.contains("give the arguments by name"), "{report}");
+    let convolve = "write `convolve_fft(x, x, \"fill\", 0.0, \"interpolate\", True, 1e-8, False, \
+                    None, True, fft_pad=False)`";
+    let errorbar = "write `ax.errorbar(x, x, x, x, \"o\", color=\"red\")`";
+    assert!(report.contains(convolve), "{report}");
+    assert!(report.contains(errorbar), "{report}");
 }
 
 /// matplotlib's `top = ax.twiny()` cannot be, since a value has one owner, so the error writes the

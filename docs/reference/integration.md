@@ -17,7 +17,7 @@ times them against SciPy:
 | Function | Result | SciPy |
 | --- | --- | --- |
 | `trapezoid(y, x=None, dx=1.0)` | The integral of `y` by the trapezoidal rule | `scipy.integrate.trapezoid` |
-| `cumulative_trapezoid(y, x=None, dx=1.0, initial=None)` | The running integral, one value per interval | `scipy.integrate.cumulative_trapezoid` |
+| `cumulative_trapezoid(y, x=None, dx=1.0, *, initial=None)` | The running integral, one value per interval | `scipy.integrate.cumulative_trapezoid` |
 | `simpson(y, x=None, dx=1.0)` | The integral of `y` by Simpson's rule | `scipy.integrate.simpson` |
 | `romb(y, dx=1.0)` | The integral of `2**k + 1` evenly spaced samples by Romberg's method | `scipy.integrate.romb` |
 
@@ -89,7 +89,7 @@ panic: assertion failed: romb needs one plus a power of 2 samples
 
 ## `quad`: integrating a function
 
-`quad(func, a, b, args=(), epsabs=1.49e-8, epsrel=1.49e-8, limit=50, points=None)` gives the
+`quad(func, a, b, args=(), *, epsabs=1.49e-8, epsrel=1.49e-8, limit=50, points=None)` gives the
 integral of `func` from `a` to `b` and an estimate of its absolute error, as the tuple
 `(integral, error)`. It runs QUADPACK's QAGS, translated step for step from its Fortran, which
 SciPy 1.18 runs too, so both the integral and the error have SciPy's bits.

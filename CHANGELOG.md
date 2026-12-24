@@ -97,6 +97,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
+- **Ten library functions take their last arguments by name only**, because SciPy, ccdproc or Python
+  has another argument in that place, and the same call meant something else there: `stats.sem` and
+  `stats.describe` from `ddof` on, `cumulative_trapezoid` from `initial`, `quad` from `epsabs`,
+  `RBFInterpolator` from `smoothing`, `istft` from `boundary`, `lzma.compress` from `preset`,
+  `cosmicray_lacosmic` from `niter`, `splprep` from `nest` and `bisplrep` from `nxest`. The error
+  shows the call to write (roadmap 1.14.54).
+
+  ```python
+  error = stats.sem(a, 0)       # 0.5.0: set `ddof`; in SciPy it is the axis
+  error = stats.sem(a, ddof=0)  # now
+  ```
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and
@@ -201,6 +212,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- An argument passed by position that is by name only gets an error that shows the same call with
+  the name put in: write `stats.sem(a, ddof=0)` (roadmap 1.14.54).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

@@ -26,6 +26,7 @@ def splprep(
     task: int = 0,
     s: f64 | None = None,
     t: Array[f64, 1] | None = None,
+    *,
     nest: int | None = None,
 ) -> tuple[tuple[Array[f64, 1], list[Array[f64, 1]], int], Array[f64, 1]]:
     """The smooth curve through the points whose coordinates `x` lists, one array for each, as
