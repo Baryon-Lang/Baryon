@@ -18,8 +18,13 @@ fn compiled(body: &str) -> Option<String> {
          def main() -> None:\n    a = Array.zeros((3, 9), f64)\n    b = a.copy()\n    \
          c = a.copy()\n    step(a, b, c, 1, 1)\n    print(a[1, 1])\n"
     );
+    compiled_program(&program)
+}
+
+/// The LLVM text of a release build of `program`.
+fn compiled_program(program: &str) -> Option<String> {
     let mut session = driver::Session::new();
-    session.add_file("main.byn", &program).ok()?;
+    session.add_file("main.byn", program).ok()?;
     session.compile(None, driver::Profile::Release).ok()
 }
 
@@ -72,6 +77,41 @@ fn clang_trusts_the_marks() -> io::Result<()> {
     let unmarked = module.replace("llvm.loop.parallel_accesses", "other");
     let code = optimized("independent-unmarked", &unmarked)?;
     assert!(step(&code).contains("vector.memcheck"), "{code}");
+    Ok(())
+}
+
+/// A solver that calls itself for each half of the rows and passes its arrays on.
+const HALVES: &str = "\
+def step(lower: Array[f64, 2], x: InOut[Array[f64, 2]], start: int, stop: int) -> None:
+    if stop - start == 1:
+        return
+    half = (start + stop) // 2
+    step(lower, x, start, half)
+    for i in range(half, stop):
+        for k in range(start, half):
+            factor = lower[i, k]
+            for j in range(x.shape[1]):
+                x[i, j] -= factor * x[k, j]
+    step(lower, x, half, stop)
+
+
+def main() -> None:
+    x = Array.fill((40, 9), 1.0)
+    step(Array.fill((40, 40), 0.01), x, 0, 40)
+    print(x[39, 8])
+";
+
+/// A loop in a function that calls itself computes several elements at once, as it does in any
+/// other function, though `clang` cannot tell alone that such a function keeps no address of the
+/// arrays it was lent (roadmap 2.34).
+#[test]
+fn a_function_that_calls_itself_computes_several_elements_at_once() -> io::Result<()> {
+    let module = compiled_program(HALVES).unwrap();
+    let code = optimized("independent-recursive", &module)?;
+    assert!(step(&code).contains("fmul <2 x double>"), "{code}");
+    let unmarked = module.replace(" nocapture", "");
+    let code = optimized("independent-captured", &unmarked)?;
+    assert!(!step(&code).contains("fmul <2 x double>"), "{code}");
     Ok(())
 }
 
