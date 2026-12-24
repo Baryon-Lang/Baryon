@@ -42,6 +42,10 @@ from images_analysis_edges import prewitt as prewitt
 from images_analysis_edges import roberts as roberts
 from images_analysis_edges import scharr as scharr
 from images_analysis_edges import sobel as sobel
+from images_analysis_fits import CircleModel as CircleModel
+from images_analysis_fits import LineModelND as LineModelND
+from images_analysis_fits import RansacModelProtocol as RansacModelProtocol
+from images_analysis_fits import ransac as ransac
 from images_analysis_hough import circle_perimeter as circle_perimeter
 from images_analysis_hough import hough_circle as hough_circle
 from images_analysis_hough import hough_circle_peaks as hough_circle_peaks
@@ -95,6 +99,7 @@ from images_analysis_regions import RegionProperties as RegionProperties
 from images_analysis_regions import regionprops as regionprops
 from images_analysis_registration import estimate_transform as estimate_transform
 from images_analysis_registration import phase_cross_correlation as phase_cross_correlation
+from images_analysis_segments import probabilistic_hough_line as probabilistic_hough_line
 from images_analysis_skeleton import skeletonize as skeletonize
 from images_analysis_superpixels import slic as slic
 from images_analysis_thresholds import apply_hysteresis_threshold as apply_hysteresis_threshold
