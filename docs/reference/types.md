@@ -359,6 +359,12 @@ sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an ex
 lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)). Only
 `int` and `float` read text; `f32(text)` is an error.
 
+A number written out as a literal cannot fail, so `float("nan")`, `float("-inf")` and `int("42")` need
+no `try` and no `Raises`. The compiler reads the literal and stores the number, so it can be a
+constant too, `BEST: Final = float("inf")`. It reads digits, a sign, a point, an exponent, and `inf`,
+`infinity` and `nan` in any case; a literal with spaces, underscores or anything else, such as
+`float("abc")`, is read as the program runs and needs a `try`.
+
 ```python
 def total(line: str) -> Raises[float, ValueError]:
     """`"1.5, 2.5,3"` gives `7.0`; `"1.5,x"` raises `ValueError`."""
@@ -523,8 +529,8 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
-`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic,
+`math.sqrt` and a number written as text, `float("inf")`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
 Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
 array.
 

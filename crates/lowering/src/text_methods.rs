@@ -241,15 +241,19 @@ impl<'db> Builder<'db> {
 
     /// `int(text)` or `float(text)` into `place`, of the number type `to`: a call that reads the
     /// borrowed text, and fails with the `ValueError` the checker recorded for `node`, which goes
-    /// where any error of a call goes.
+    /// where any error of a call goes. A literal for which the checker recorded no error,
+    /// `float("nan")`, writes a number, and is that constant.
     pub(crate) fn parse_number(&mut self, place: Place, to: Type<'db>, text: NodeId, node: NodeId) {
         let method = if matches!(to.kind(self.db), TypeKind::Primitive(Primitive::Float(_))) {
             TextMethod::ParseFloat
         } else {
             TextMethod::ParseInt
         };
-        let text = Argument::Borrow(self.borrow(text));
         let errors = self.typed.errors(node);
+        if errors.is_empty() {
+            return self.number_in_literal(place, to, text, node);
+        }
+        let text = Argument::Borrow(self.borrow(text));
         let edge = self.error_edge(errors, node);
         let next = self.new_block();
         self.terminate(
@@ -266,5 +270,23 @@ impl<'db> Builder<'db> {
             self.dispatch(&edge, errors, node);
         }
         self.start(next);
+    }
+
+    /// The number of type `to` that the string literal `text` writes, as a constant in `place`. The
+    /// checker has read the same text (`number_conversions`), so it is a number.
+    fn number_in_literal(&mut self, place: Place, to: Type<'db>, text: NodeId, node: NodeId) {
+        let ConstantValue::Str(written) = self.literal(text).value else {
+            return self.unsupported(node, "this conversion");
+        };
+        let number = if let Ok(whole) = written.parse::<i64>()
+            && to == self.int_type()
+        {
+            Constant::integer(to, i128::from(whole))
+        } else if let Ok(number) = written.parse::<f64>() {
+            Constant::float(to, number)
+        } else {
+            return self.unsupported(node, "this conversion");
+        };
+        self.assign(place, Rvalue::Use(Operand::Constant(number)), node);
     }
 }
