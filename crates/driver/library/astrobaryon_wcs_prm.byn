@@ -82,6 +82,24 @@ class Wcsprm(Struct):
         return self.pv.copy()
 
 
+def copied(prm: Wcsprm) -> Wcsprm:
+    """A copy of `prm` that shares nothing with it."""
+    made = Wcsprm(prm.naxis)
+    made.crpix = prm.crpix.copy()
+    made.cdelt = prm.cdelt.copy()
+    made.crval = prm.crval.copy()
+    made.ctype = prm.ctype.copy()
+    made.cunit = prm.cunit.copy()
+    made.pc = prm.pc.copy()
+    made.cd = prm.cd.copy()
+    made.lonpole = prm.lonpole
+    made.latpole = prm.latpole
+    made.radesys = prm.radesys.copy()
+    made.equinox = prm.equinox
+    made.pv = prm.pv.copy()
+    return made
+
+
 class Setup(Struct):
     """A `Wcsprm` made ready for transforming points: its axes, projection, matrices and pole."""
 

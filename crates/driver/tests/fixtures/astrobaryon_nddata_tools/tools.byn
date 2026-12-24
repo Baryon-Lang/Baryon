@@ -12,6 +12,8 @@ from astrobaryon.convolution import (
 )
 from astrobaryon.modeling.models import Gaussian1D, Gaussian2D
 from astrobaryon.nddata import (
+    NoOverlapError,
+    PartialOverlapError,
     add_array,
     bitfield_to_boolean_mask,
     block_reduce,
@@ -127,6 +129,10 @@ def added(parts: list[str]) -> Raises[bool, ValueError]:
     try:
         add_array(large, image(parts[2]), (place[0], place[1]))
     except ValueError as error:
+        return parts[4] == "error " + error.message
+    except NoOverlapError as error:
+        return parts[4] == "error " + error.message
+    except PartialOverlapError as error:
         return parts[4] == "error " + error.message
     return same_image(large, image(parts[4]))
 

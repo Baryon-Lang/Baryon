@@ -1,0 +1,144 @@
+"""The last step into the two frames that see the sky from a place on the Earth, `AltAz` and
+`HADec` (roadmap 4.2.18.7), and the first step out: ERFA's `atioq` and `atoiq` read as azimuth
+and altitude or as hour angle and declination, and the turns from ITRS onto each frame's axes,
+with AstroPy's own refraction. `coordinates_dated_paths` says which step a transform takes.
+
+    az, alt = observed_direction(ra, dec, astrom, ALTAZ_FRAME)   # radians, CIRS at the site
+    ha, dec = observed_direction(ra, dec, astrom, HADEC_FRAME)
+
+Both frames are left handed: azimuth grows from north through east, and the hour angle from the
+meridian through west.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD, matmul, rotation_matrix_radians, wrap_longitude
+from astrobaryon_frames_dated import HALF_PI, Site, geodetic_degrees
+from coordinates_dated import DatedFrame
+from coordinates_frames import HADEC_FRAME
+from erfa import Astrom, ErfaError, Mat3, Vec3, atioq, atoiq, c2s, ir, pn, rxp, s2c, sxp, trxp
+from erfa_observed import horizontal
+from math import pi, sqrt
+
+
+def observed_direction(lon: f64, lat: f64, astrom: Astrom, code: int) -> tuple[f64, f64]:
+    """The CIRS direction `lon`, `lat` in radians as the frame numbered `code` sees it, by ERFA's
+    `atioq`: azimuth and altitude in `AltAz`, hour angle and declination in `HADec`."""
+    if code == HADEC_FRAME:
+        seen = atioq(lon, lat, astrom)
+        return (seen[2], seen[3])
+    azimuth, zenith = horizontal(lon, lat, astrom)
+    return (azimuth, HALF_PI - zenith)
+
+
+def observed_longitude(lon: f64, code: int) -> f64:
+    """The longitude `lon` in radians wrapped as AstroPy holds it in the frame numbered `code`:
+    into 0 to 2π, and an hour angle from there into -π to π."""
+    around = wrap_longitude(lon)
+    if code == HADEC_FRAME and around >= pi:
+        return around - 2.0 * pi
+    return around
+
+
+def cirs_direction(lon: f64, lat: f64, astrom: Astrom, code: int) -> tuple[f64, f64]:
+    """The CIRS direction of `lon` and `lat` in radians in the frame numbered `code`, by ERFA's
+    `atoiq`, the way back from `observed_direction`."""
+    if code == HADEC_FRAME:
+        return atoiq("H", lon, lat, astrom)
+    return atoiq("A", lon, HALF_PI - lat, astrom)
+
+
+def _refracted(p: Vec3, astrom: Astrom) -> Vec3:
+    """The direction `p` on the horizon's axes raised by refraction with `astrom`'s constants, as
+    AstroPy's `add_refraction` for the path from ITRS, its length kept."""
+    norm, uv = pn(p)
+    sel = max(uv[2], 0.05)
+    cel = max(sqrt(uv[0] ** 2 + uv[1] ** 2), 1e-6)
+    tan_z = cel / sel
+    w = astrom.refb * tan_z**2
+    delta_el = (astrom.refa + w) * tan_z / (1.0 + (astrom.refa + 3.0 * w) / (sel**2))
+    cosdel = 1.0 - 0.5 * delta_el**2
+    f = cosdel - delta_el * sel / cel
+    raised = Vec3(uv[0] * f, uv[1] * f, cosdel * uv[2] + delta_el * cel)
+    length, unit = pn(raised)
+    return sxp(norm, unit)
+
+
+def _unrefracted(p: Vec3, astrom: Astrom) -> Vec3:
+    """The direction `p` on the horizon's axes lowered by refraction, AstroPy's
+    `remove_refraction` for the path to ITRS, its length kept."""
+    norm, uv = pn(p)
+    sel = max(uv[2], 0.05)
+    cel = sqrt(uv[0] ** 2 + uv[1] ** 2)
+    tan_z = cel / sel
+    delta_el = (astrom.refa + astrom.refb * tan_z**2) * tan_z
+    az, el = c2s(uv)
+    return sxp(norm, s2c(az, el - delta_el))
+
+
+def _tilt(lat: f64) -> Mat3:
+    """The rotation about y by the colatitude of the latitude `lat` in degrees."""
+    return rotation_matrix_radians((90.0 - lat) * DEG_TO_RAD, 1)
+
+
+def itrs_to_altaz(lon: f64, lat: f64) -> Mat3:
+    """The rotation from ITRS to azimuth and altitude at longitude `lon` and latitude `lat` in
+    degrees, as AstroPy's `itrs_to_altaz_mat`: x flipped, after the turns about y by the
+    colatitude and about z by the longitude, as NumPy multiplies them."""
+    minus_x = ir()
+    minus_x[0, 0] = -1.0
+    return matmul(matmul(minus_x, _tilt(lat)), rotation_matrix_radians(lon * DEG_TO_RAD, 2))
+
+
+def itrs_to_hadec(lon: f64) -> Mat3:
+    """The rotation from ITRS to hour angle and declination at longitude `lon` in degrees, as
+    AstroPy's `itrs_to_hadec_mat`: y flipped, after the turn about z by the longitude."""
+    minus_y = ir()
+    minus_y[1, 1] = -1.0
+    return matmul(minus_y, rotation_matrix_radians(lon * DEG_TO_RAD, 2))
+
+
+def _altaz_to_hadec(lat: f64) -> Mat3:
+    """The rotation from azimuth and altitude to hour angle and declination at latitude `lat` in
+    degrees, as AstroPy's `altaz_to_hadec_mat`."""
+    half_turn = ir()
+    half_turn[0, 0] = -1.0
+    half_turn[1, 1] = -1.0
+    return matmul(half_turn, _tilt(lat))
+
+
+def _site_degrees(place: Site) -> tuple[f64, f64]:
+    """The geodetic longitude and latitude of `place` in degrees."""
+    try:
+        lon, lat, height = geodetic_degrees(place.x, place.y, place.z)
+        return (lon, lat)
+    except ErfaError as error:
+        # The frame at `place` was made from the same three numbers.
+        assert False, error.message
+        return (0.0, 0.0)
+
+
+def observed_vector(p: Vec3, frame: DatedFrame) -> Vec3:
+    """The ITRS vector `p`, at an `AltAz` or `HADec` `frame`'s time and place, on the frame's
+    axes, AstroPy's `itrs_to_observed`. Refraction, when the frame's pressure is above zero, is
+    added on the horizon's axes, which an `HADec` frame is then turned out of."""
+    if frame.air.pressure <= 0.0:
+        return rxp(frame.turn, p)
+    if frame.code != HADEC_FRAME:
+        return _refracted(rxp(frame.turn, p), frame.astrom)
+    lon, lat = _site_degrees(frame.place)
+    raised = _refracted(rxp(itrs_to_altaz(lon, lat), p), frame.astrom)
+    return rxp(_altaz_to_hadec(lat), raised)
+
+
+def unobserved_vector(p: Vec3, frame: DatedFrame) -> Vec3:
+    """The vector `p` in an `AltAz` or `HADec` `frame` on the ITRS axes at the frame's time and
+    place, AstroPy's `observed_to_itrs`, with refraction taken out."""
+    if frame.air.pressure <= 0.0:
+        return trxp(frame.turn, p)
+    if frame.code != HADEC_FRAME:
+        return trxp(frame.turn, _unrefracted(p, frame.astrom))
+    lon, lat = _site_degrees(frame.place)
+    lowered = _unrefracted(trxp(_altaz_to_hadec(lat), p), frame.astrom)
+    return trxp(itrs_to_altaz(lon, lat), lowered)

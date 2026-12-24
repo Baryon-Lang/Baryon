@@ -96,6 +96,10 @@ Roadmap rows 4.2.6.1 to 4.2.6.3 build ECSV and units. Times (4.2.6.4), positions
 VOTable (4.2.6.6) and `Table.info` follow. Until each is built, its column type or format is an
 error that says so.
 
+AstroPy refuses to write times and positions to a VOTable, so row 4.2.6.18 follows the format's own
+standard there: a `TIMESYS` element for each column of times and a `COOSYS` for each of positions
+([Times and positions](../reference/votable-files.md#times-and-positions)).
+
 ## Alternatives considered
 
 - **A run-time table, nearest to AstroPy**, `stars.quantity("parallax", u.mas)`. It needs no

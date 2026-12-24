@@ -36,12 +36,9 @@ def main() -> Raises[None, ValueError]:
     aperture = CircularAperture(positions, 20.0)
     table = aperture_photometry(image, aperture, error=error)
     print(f"aperture area {aperture.area:.3f} pixels")
-    sums = table.aperture_sum.copy()
-    errors = table.aperture_sum_err
-    if errors is not None:
-        for k in range(4):
-            x, y = positions[k]
-            print(
-                f"source {k + 1} at ({x:.0f}, {y:.0f}): {sums[k]:.3f} +- {errors[k]:.3f}, "
-                + f"whole {whole[k]:.3f}"
-            )
+    for k in range(4):
+        x, y = positions[k]
+        print(
+            f"source {k + 1} at ({x:.0f}, {y:.0f}): {table.aperture_sum[k]:.3f} "
+            + f"+- {table.aperture_sum_err[k]:.3f}, whole {whole[k]:.3f}"
+        )

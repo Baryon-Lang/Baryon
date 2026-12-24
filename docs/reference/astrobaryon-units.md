@@ -98,11 +98,72 @@ def main() -> Raises[None, u.UnitConversionError]:
   about one conversion in five. Convert a rest in any other unit first:
   `u.doppler_radio(rest.to(u.GHz))`.
 
-The pairs live in `crates/driver/library/astrobaryon_units_equivalencies.byn` and
+### Scales of a telescope, and constants
+
+These take what an instrument or an observation fixes, and join units through it
+(roadmap 4.2.18.4):
+
+```python
+from astrobaryon import units as u
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    pixels = u.pixel_scale(0.396 * u.arcsec / u.pix)
+    print((240.0 * u.pix).to(u.arcmin, equivalencies=pixels))
+    plate = u.plate_scale(67.0 * u.arcsec / u.mm)
+    print((1.5 * u.arcmin).to(u.mm, equivalencies=plate))
+    beam = u.beam_angular_area(120.0 * u.arcsec**2)
+    print((3.0 * u.mJy / u.beam).to(u.MJy / u.sr, equivalencies=beam))
+    planck = u.thermodynamic_temperature(143.0 * u.GHz)
+    print((100.0 * u.uK).to(u.MJy / u.sr, equivalencies=planck))
+    zero = u.zero_point_flux(3631.1 * u.Jy)
+    print((1.2 * u.nmgy).to(u.uJy, equivalencies=zero))
+    print((100.0 * u.dimensionless_unscaled).to(u.mag, equivalencies=u.logarithmic()))
+    shift = 0.0045 * u.dimensionless_unscaled
+    print(shift.to(u.km / u.s, equivalencies=u.doppler_redshift()))
+    print((0.5 * u.G).to(u.A / u.m, equivalencies=u.magnetic_flux_field()))
+    print((18.015 * u.g / u.mol).to(u.u, equivalencies=u.molar_mass_amu()))
+```
+
+It prints what AstroPy 8.0.3 prints:
+
+```text
+1.584 arcmin
+1.3432835820895521 mm
+1.0636292574038049 MJy / sr
+0.0379931973947546 MJy / sr
+4.3573200000000005 uJy
+-5.0 mag
+1346.0306929581484 km / s
+39.78873577822725 A / m
+18.015 u
+```
+
+| Function | Joins | From |
+| --- | --- | --- |
+| `u.beam_angular_area(beam_area)` | Jy / beam and Jy / sr; beams and solid angles | The beam's solid angle |
+| `u.pixel_scale(pixscale)` | Pixels and angles, lengths or speeds | The angle, length or speed per pixel, or pixels per angle or length |
+| `u.plate_scale(platescale)` | Lengths in the focal plane and angles | The angle per length, or the length per angle |
+| `u.zero_point_flux(flux0)` | Maggies, `u.mgy` and `u.nmgy`, and fluxes | The flux of magnitude 0, per unit frequency or wavelength |
+| `u.thermodynamic_temperature(frequency, T_cmb=None)` | Jy / sr and K of the cosmic microwave background | The frequency or wavelength; `T_cmb` is 2.7255 K unless given |
+| `u.magnetic_flux_field(mu_r=1.0)` | The flux density B, T or G, and the field strength H, A / m | The medium's relative permeability |
+| `u.doppler_redshift()` | A redshift caused by motion and the radial velocity | |
+| `u.logarithmic()` | A ratio and dex, dB or magnitudes | |
+| `u.molar_mass_amu()` | g / mol and atomic mass units | |
+
+A ratio or a redshift is a quantity with no unit, `0.0045 * u.dimensionless_unscaled`, since a
+plain number has no `to`. AstroPy's `beam_angular_area` also takes a unit, and its `pixel_scale` any
+unit per pixel, such as Hz; here a scale of another kind is a compile error.
+
+### Where they are and how they are checked
+
+The pairs live in `crates/driver/library/astrobaryon_units_equivalencies.byn`,
+`astrobaryon_units_equivalency_scales.byn` and
 `astrobaryon_units_equivalency_kinds.byn`. The tests
 `crates/driver/tests/build/astrobaryon_equivalencies.rs` check 2,510 conversions of the library and
 872 through these names, single values and arrays, and AstroPy's message for 167 pairs of units no
-pair joins, against AstroPy 8.0.3, to the last bit.
+pair joins, against AstroPy 8.0.3, to the last bit, and `unit_scales.rs` there 470 more through the
+nine of the table above.
 
 ## Cost
 
@@ -110,6 +171,34 @@ A unit costs nothing when the program runs: units live in types, and the compile
 holds plain numbers and one multiply for each conversion ([Units of
 measure](units.md)). Importing the table adds no time a build can measure: `baryon check` of a
 program that uses it takes 0.22 s, the same as one that does not.
+
+## Comparing within a tolerance
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    measured = Array([1.0, 2.0, 3.0]) * u.pc
+    listed = Array([3.26156378, 6.6, 9.78469133]) * u.lyr
+    print(u.isclose(measured, listed))                       # [ True False  True]
+    print(u.allclose(measured, listed, atol=0.1 * u.lyr))    # True
+    print(u.isclose(1.0 * u.km, 1000.02 * u.m, rtol=1e-4))   # True
+```
+
+- **`u.isclose(a, b, rtol=1e-5, atol=0, equal_nan=False)`** says whether `a` and `b` agree: a
+  `bool` for two numbers, and an array of them for two arrays of one shape or an array and a
+  number. **`u.allclose`** takes the same and says whether all of them do.
+- Two values are close when they are within `atol + rtol * abs(b)` of each other. `b` and `atol`
+  are converted to the unit of `a` first. `atol` is zero unless given, and has a unit: NumPy's
+  `1e-8` would mean nothing without one. Zero is then close to nothing but zero.
+- Two infinities of one sign are close. NaN is close to nothing, unless `equal_nan=True`, which
+  makes two NaNs close.
+- Units of different kinds, or a plain number beside a quantity with a unit, are refused when the
+  program is compiled, where AstroPy raises `UnitConversionError` when it runs. Plain numbers and
+  ratios such as `u.percent` compare with each other.
+- They take numbers and arrays of one or two dimensions of `f64`. Two arrays of different shapes
+  panic, where AstroPy stretches a length of one. `a` is the array when one of the two is a number.
 
 ## Magnitudes
 
@@ -163,6 +252,7 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
+| `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
 | `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |

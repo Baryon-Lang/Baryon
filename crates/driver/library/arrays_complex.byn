@@ -1,0 +1,181 @@
+"""Internal file of the arrays: what the compiler calls for `abs(z)`, `z.real`, `z.imag`,
+`z.conjugate()`, `z.sum()` and `z.mean()` of an array of complex numbers (decision 0073, roadmap
+1.9.2165 and 3.10.14). Each function takes `complex128`, and its partner, whose name ends in `64`,
+takes `complex64` and computes in `f32`. A program cannot import this file.
+"""
+
+from math import hypot
+
+LANES: Final = 4  # the running totals of a block, and what a split is a multiple of
+BLOCK: Final = 64  # the most numbers added as one block, NumPy's 128 parts
+
+
+@elementwise
+def modulus(z: complex128) -> f64:
+    """`abs(z)`: `hypot(z.real, z.imag)`, as `numpy.abs` computes it. It overflows only where the
+    modulus itself does, and is `inf` when either part is infinite, even beside a NaN."""
+    return hypot(z.real, z.imag)
+
+
+@elementwise
+def modulus64(z: complex64) -> f32:
+    """`abs(z)` of a `complex64`, computed and given in `f32`, as `numpy.abs` does."""
+    return hypot(z.real, z.imag)
+
+
+@elementwise
+def real_part(z: complex128) -> f64:
+    """`z.real`."""
+    return z.real
+
+
+@elementwise
+def real_part64(z: complex64) -> f32:
+    """`z.real` of a `complex64`."""
+    return z.real
+
+
+@elementwise
+def imaginary_part(z: complex128) -> f64:
+    """`z.imag`."""
+    return z.imag
+
+
+@elementwise
+def imaginary_part64(z: complex64) -> f32:
+    """`z.imag` of a `complex64`."""
+    return z.imag
+
+
+@elementwise
+def conjugate(z: complex128) -> complex128:
+    """`z.conjugate()`: the imaginary part's sign flips, that of a zero or a NaN too."""
+    return z.conjugate()
+
+
+@elementwise
+def conjugate64(z: complex64) -> complex64:
+    """`z.conjugate()` of a `complex64`."""
+    return z.conjugate()
+
+
+def total(z: Array[complex128, 1]) -> complex128:
+    """`z.sum()`: the numbers added as a balanced tree of pairs, whose rounding error grows with the
+    logarithm of the length, in NumPy's order, so the result has the bits of `numpy.sum`. The
+    `f64` tree has blocks of 128 floats and 8 totals; NumPy counts a complex number as two, which
+    makes them 64 numbers and 4 totals of each part. An empty array sums to 0."""
+    return complex128(0.0, 0.0) + _tree(z)
+
+
+def total64(z: Array[complex64, 1]) -> complex64:
+    """`z.sum()` of `complex64`s, added in `f32` in the order of `total`."""
+    return complex64(0.0, 0.0) + _tree64(z)
+
+
+def matrix_total(z: Array[complex128, 2]) -> complex128:
+    """`z.sum()` of a matrix: its numbers row after row, added as `total` adds them."""
+    return complex128(0.0, 0.0) + _matrix_tree(z, 0, z.size)
+
+
+def matrix_total64(z: Array[complex64, 2]) -> complex64:
+    """`z.sum()` of a matrix of `complex64`s: see `matrix_total`."""
+    return complex64(0.0, 0.0) + _matrix_tree64(z, 0, z.size)
+
+
+def average(z: Array[complex128, 1]) -> complex128:
+    """`z.mean()`: see `_share`."""
+    return _share(total(z), len(z))
+
+
+def average64(z: Array[complex64, 1]) -> complex64:
+    """`z.mean()` of `complex64`s: see `_share64`."""
+    return _share64(total64(z), len(z))
+
+
+def matrix_average(z: Array[complex128, 2]) -> complex128:
+    """`z.mean()` of a matrix: see `_share`."""
+    return _share(matrix_total(z), z.size)
+
+
+def matrix_average64(z: Array[complex64, 2]) -> complex64:
+    """`z.mean()` of a matrix of `complex64`s: see `_share64`."""
+    return _share64(matrix_total64(z), z.size)
+
+
+def _share(whole: complex128, count: int) -> complex128:
+    """`whole / count` as NumPy's `mean` computes it: each part times `1 / count`. NaN in both parts
+    when `count` is 0."""
+    share = 1.0 / f64(count)
+    return complex128(whole.real * share, whole.imag * share)
+
+
+def _share64(whole: complex64, count: int) -> complex64:
+    """`_share` of a `complex64`, computed in `f64` and rounded once, as NumPy computes it."""
+    share = 1.0 / f64(count)
+    return complex64(f32(f64(whole.real) * share), f32(f64(whole.imag) * share))
+
+
+def _tree(z: Array[complex128, 1]) -> complex128:
+    """The sum of `z` as NumPy's tree adds it: a block, or the sums of two halves."""
+    if len(z) <= BLOCK:
+        return complex128(_block(z.real), _block(z.imag))
+    split = _split(len(z))
+    return _tree(z[:split]) + _tree(z[split:])
+
+
+def _tree64(z: Array[complex64, 1]) -> complex64:
+    """`_tree` of `complex64`s."""
+    if len(z) <= BLOCK:
+        return complex64(_block(z.real), _block(z.imag))
+    split = _split(len(z))
+    return _tree64(z[:split]) + _tree64(z[split:])
+
+
+def _matrix_tree(z: Array[complex128, 2], start: int, count: int) -> complex128:
+    """`_tree` of the `count` numbers of `z` from number `start`, counted row after row: only a
+    block is copied, never the matrix."""
+    if count <= BLOCK:
+        run = Array.zeros(count, dtype=complex128)
+        for i in range(count):
+            run[i] = z[(start + i) // z.shape[1], (start + i) % z.shape[1]]
+        return _tree(run)
+    split = _split(count)
+    return _matrix_tree(z, start, split) + _matrix_tree(z, start + split, count - split)
+
+
+def _matrix_tree64(z: Array[complex64, 2], start: int, count: int) -> complex64:
+    """`_matrix_tree` of `complex64`s."""
+    if count <= BLOCK:
+        run = Array.zeros(count, dtype=complex64)
+        for i in range(count):
+            run[i] = z[(start + i) // z.shape[1], (start + i) % z.shape[1]]
+        return _tree64(run)
+    split = _split(count)
+    return _matrix_tree64(z, start, split) + _matrix_tree64(z, start + split, count - split)
+
+
+def _split(count: int) -> int:
+    """Where the tree of `count` numbers splits: the multiple of `LANES` at or below the middle."""
+    half = count // 2
+    return half - half % LANES
+
+
+def _block[T: Float](x: Array[T, 1]) -> T:
+    """The sum of one part of a block: value `i` into total `i % 4`, the totals in pairs, then the
+    values left over one at a time. Fewer than 4 values are added in order from -0.0."""
+    whole = len(x) - len(x) % LANES
+    result = T(-0.0)
+    if whole > 0:
+        a = x[0]
+        b = x[1]
+        c = x[2]
+        d = x[3]
+        for i in range(LANES, whole, LANES):
+            a += x[i]
+            b += x[i + 1]
+            c += x[i + 2]
+            d += x[i + 3]
+        result = (a + b) + (c + d)
+    for i in range(whole, len(x)):
+        result += x[i]
+    return result

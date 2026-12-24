@@ -102,6 +102,13 @@ opacity and axis ranges agree; matplotlib draws the circle and the ellipse as BÃ
 Baryon as 128 sides. `ticks.svg` was compared with matplotlib's drawing of the same figure: the
 ticks, their labels and the ranges agree.
 
+`tutorial` holds ten programs of the kinds matplotlib's beginner tutorials draw, `simple.byn` to
+`scatter.byn`, each with the SVG file it writes, for
+[`../../build/plotting_tutorial.rs`](../../build/plotting_tutorial.rs). They were compared with
+matplotlib 3.11.2's drawings of the same data: the ranges, ticks, labels, colors, dashes, legends
+and titles agree. To write one again after an intended change, run it with `baryon run` and look at
+the file before committing.
+
 `matplotlib_contour_ticks.txt` holds, for each range of `ranges.txt`, the levels matplotlib
 3.11.2's `MaxNLocator(8)` gives with its default steps, as contour levels are chosen before
 they are trimmed to the data. [`../../build/plotting_contour.rs`](../../build/plotting_contour.rs)

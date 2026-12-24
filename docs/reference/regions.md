@@ -91,7 +91,7 @@ says about it.
 
 | Field or method | Gives |
 | --- | --- |
-| `region.aperture` | The aperture, one of the seven shapes in pixels or the seven on the sky. `match` takes it apart, as above |
+| `region.aperture` | The aperture, one of the seven shapes in pixels or the seven on the sky; its type is `AnyAperture`, the union of the fourteen, which a function that takes any of them can name. `match` takes it apart, as above |
 | `region.is_sky` | Whether it is one of those on the sky |
 | `region.to_pixel(wcs=None)` | The aperture in pixels, which a [`WCS`](astrobaryon-wcs.md) places when it is on the sky. Raises `ValueError` for such a one without `wcs` |
 | `region.include` | `False` for a region with DS9's `-` sign, an area to leave out |
@@ -114,7 +114,8 @@ Positions on the sky are in degrees, in radians with an `r`, or in hours or degr
 seconds; sizes are in degrees, minutes (`'`), seconds (`"`) or radians.
 
 A shape that no aperture can hold is never dropped in silence. It gives an `AstropyUserWarning`,
-and it is in `regions.skipped`, whose `line` is the text of the file and whose `reason` says why:
+and it is in `regions.skipped`, a `list[SkippedRegion]`. The `line` of a `SkippedRegion` is the text
+of the file, and its `reason` says why:
 
 | In the file | Reason |
 | --- | --- |

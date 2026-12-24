@@ -255,7 +255,7 @@ error: lowering does not handle `max` of a list whose elements are not numbers y
   |
 2 |     ys = [max(values)]
   |           ^^^^^^^^^^^ not lowered yet
-  = note: a type parameter's value reaches this form, which waits for checking per instance (roadmap item 1.7.32); give the value a concrete type for now"
+  = note: a type parameter's value reaches this form, which is not built for every type a call gives it (roadmap item 1.9.3); give the value a concrete type for now"
     );
 }
 

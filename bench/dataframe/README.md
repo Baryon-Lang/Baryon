@@ -72,11 +72,15 @@ read           3.957     2.910    absent  identical
 
 What they say:
 
-- `filter`, `assign` and `missing` are single compiled loops over the columns. The first two
-  are ahead of pandas on one core; `missing` is behind it.
-- `sort` is ahead of pandas and `merge` a little behind it. `sort_values` by a column of `f64`
-  deals the values into buckets and sorts each one, and half of what is left is copying the
-  three columns into their new order. `merge` sorts the keys of both frames by counting.
+- `filter`, `assign` and `missing` were single compiled loops over the columns. The first two
+  were ahead of pandas on one core and `missing` was behind it; it and `filter` are faster since
+  [they choose rows on every core](#rows-chosen-on-every-core-2026-12-23).
+- `sort` is ahead of pandas. `sort_values` by a column of `f64` deals the values into buckets and
+  sorts each one, and half of what is left is copying the three columns into their new order.
+  Since roadmap 3.13.32 every core copies a part: with four cores a sort of a table of four
+  columns took 0.32 s, from 0.58, where one core takes 0.93.
+- `merge` was a little behind pandas, and is faster since
+  [it looks keys up](#joins-that-look-keys-up-2026-12-23).
 - `groupby` is 1.3 times behind pandas, and its sums are still correctly rounded, where
   pandas's are compensated but not exact. It was five times behind, 0.870 s against 0.177 s,
   on 2026-11-19, before roadmap 3.13.21. Three things changed, none of them a result: a sum
@@ -141,8 +145,73 @@ the `min` and `max` of one column and the `mean` and `count` of another:
 Each took the time of the sort before; now each is one pass over the rows, in parts that are joined
 in their order. `std` is still 1.8 times behind pandas on one core: its mean and its sum of squares
 are exact sums rounded once, each a pass of its own, where pandas updates both in one pass and
-rounds at every step. `median` and `nunique` need the values of a group next to each other, so a
-grouping with either still sorts.
+rounds at every step. `median` and `nunique` followed in roadmap 3.13.33, below.
+
+### `median` and `nunique` without a sort, 2026-12-23
+
+The same 10 million rows in 1,000 groups before and after roadmap 3.13.33, on the same machine type,
+with the same pandas on one core and Polars 2.2.0, in seconds, fastest of 3:
+
+| | Before, 1 core | After, 1 core | pandas | Polars, 1 core | Before, 4 cores | After, 4 cores | Polars, 4 cores |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `median` | 0.466 | 0.249 | 0.303 | 0.176 | 0.233 | 0.075 | 0.052 |
+| `nunique` of floats | 1.569 | 0.220 | 1.600 | 0.479 | 1.432 | 0.067 | 0.115 |
+| `nunique` of whole numbers | 0.619 | 0.177 | 1.086 | | 0.642 | 0.057 | |
+
+`nunique` sorted the whole column to number its values, on one core. Both now put the values of
+each group side by side in two passes over the rows, and each group works on its own values on
+every core: a median moves the smaller values to the front until the middle is found, and
+different values are counted in a small table. A table of a million groups of two rows takes up
+to 1.6 times as long for a `median` on one core, 0.27 s from 0.17, and as long as before on four.
+
+### Joins that look keys up, 2026-12-23
+
+Before and after roadmap 3.13.27, on a machine of the same type with pandas 3.1.2 and Polars
+2.2.0: the time of the operation, less that of building the table.
+
+```text
+operation          Baryon before   Baryon after    pandas    Polars
+merge, 4 cores             0.828          0.143     0.209     0.083
+merge, 1 core              0.735          0.174
+```
+
+`merge` numbered the keys of both frames with a sort, listed the pairs from the sorted rows, and
+took every column through them. It now looks each key of the left frame up in a table of the right
+one, on every core, and copies the left frame's columns whole when each of its rows is in one pair,
+as here. What is left is mostly the three new columns of 80 MB.
+
+### Rows chosen on every core, 2026-12-23
+
+Before and after roadmap 3.13.29 and 3.13.30, on the machine of the joins above: the time of the
+operation, less that of building the table.
+
+```text
+operation          Baryon before   Baryon after    pandas    Polars
+filter, 4 cores            0.080          0.032     0.115     0.020
+filter, 1 core             0.077          0.075
+missing, 4 cores           0.175          0.083     0.147     0.025
+missing, 1 core            0.163          0.151
+```
+
+Both ran on one core, and most of their time went to copying the rows kept into new columns. The
+mask is now counted in blocks of 65,536 rows, which tells each block its place in the new columns,
+and the blocks are copied at once. What is left of `filter` is mostly the comparison
+`table.value > 0.5`, 0.013 s: an operation on arrays that a program writes runs on one core.
+
+The mask of this table repeats, and a processor learns to guess it. Where the rows kept follow no
+pattern, as in most data, the old copy also lost about 8 ns for each wrong guess. The new one does
+not branch on the mask, so the order of the rows makes no difference. In one process, with values
+from a random generator and half the rows kept:
+
+```text
+10,000,000 rows, seconds             Before    After    After, 1 core
+filter, two columns                   0.131    0.027            0.056
+filter, one of them with gaps         0.202    0.045            0.088
+mean of a column with gaps            0.062    0.031            0.057
+a[mask] on an array, 1 core           0.071    0.035            0.035
+```
+
+Below 262,144 rows a frame's rows are chosen on one core as before.
 
 ### With Polars, 2026-11-18
 

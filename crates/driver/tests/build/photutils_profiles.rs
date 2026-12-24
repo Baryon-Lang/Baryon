@@ -131,3 +131,34 @@ fn the_reference_s_profiles_examples_run() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Every profile and pixel aperture takes a centre in an array, as `centroid_2dg` gives, and the
+/// profiles whole-number radii; `extract_stars` takes whole-pixel places and one number as
+/// `size` (roadmap 4.7.53). An array of another length than two is an error.
+#[test]
+fn centres_and_sizes_come_in_arrays() -> io::Result<()> {
+    prints(
+        "photutils-array-places",
+        include_str!("../fixtures/photutils/array_places.byn"),
+        "\
+[96.53685923 86.48661537 69.5261396  50.09631063]
+[ 303.27948777 1118.39663417 2210.51068121 3312.18609136]
+[1118.39663417 2210.51068121] [1.87138194 2.81195501]
+[ 152.08979611  582.05503165 1210.55443619]
+[ 152.13501358  581.96915981 1211.63151847]
+[ 383.82381543 1380.09634918 2626.82040553] [1380.09634918]
+   id  x_center  y_center  aperture_sum  aperture_sum_err
+0   1      20.0      19.5   2210.510681               NaN
+[2210.51068121]
+[2017.14222963]
+[1574.15976388]
+[1909.5871864]
+[570.4062075]
+[1006.87400213]
+[600.97672291]
+2 (5, 5) True
+a position must be the two numbers (x, y)
+a position must be the two numbers (x, y)
+",
+    )
+}

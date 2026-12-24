@@ -1,0 +1,14 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    z = Array.zeros((12, 16))
+    for i in range(12):
+        for j in range(16):
+            z[i, j] = 0.125 * f64(j - 8) + 0.015625 * f64((i - 6) * (i - 6))
+    fig = plt.subplots(1, 2, figsize=(9.0, 3.0))
+    fig.axes[0].imshow(z, cmap="plasma", origin="lower")
+    fig.axes[0].colorbar(label="height")
+    fig.axes[1].imshow(z, cmap="RdBu_r", vmin=-1.0, vmax=1.0)
+    fig.axes[1].colorbar()
+    fig.savefig("image.svg")

@@ -1,0 +1,86 @@
+"""One position, the Sun, the Moon and planets at many times, for `tests/build/sky_programs.rs`;
+`many_times.py` prints the same with AstroPy. Each is also compared, bit for bit, with the same
+call for one time."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    AltAz, CIRS, EarthLocation, FK4, FK5, GCRS, ITRS, SkyCoord, TETE, get_body, get_sun,
+)
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def place() -> Raises[EarthLocation, ValueError]:
+    """The place of the observer."""
+    return EarthLocation.from_geodetic(-70.73 * u.deg, -29.25 * u.deg, 2400.0 * u.m)
+
+
+def equatorial(name: str, c: SkyCoord[Array[f64, 1]], alone: list[SkyCoord]) -> None:
+    """Every right ascension and declination of `c`, degrees, each the one in `alone`."""
+    for i in range(len(c)):
+        assert c[i].ra.degree == alone[i].ra.degree and c[i].dec.degree == alone[i].dec.degree
+        print(name, c.ra.degree[i], c.dec.degree[i])
+
+
+def horizontal(name: str, c: SkyCoord[Array[f64, 1]], alone: list[SkyCoord]) -> None:
+    """Every azimuth, altitude and airmass of `c`, each the one in `alone`."""
+    for i in range(len(c)):
+        assert c[i].az.degree == alone[i].az.degree and c[i].alt.degree == alone[i].alt.degree
+        print(name, c.az.degree[i], c.alt.degree[i], c.secz[i])
+
+
+def terrestrial(name: str, c: SkyCoord[Array[f64, 1]], alone: list[SkyCoord]) -> None:
+    """Every unit vector of `c`, each the one in `alone`."""
+    for i in range(len(c)):
+        x, y, z = c[i].unit_vector
+        assert (x, y, z) == alone[i].unit_vector
+        print(name, x, y, z)
+
+
+def fixed(
+    one: SkyCoord, times: Time[Array[f64, 1]],
+) -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """`one`, which stays among the stars, in every frame at the times."""
+    site = place()
+    each = [times[i] for i in range(len(times))]
+    horizontal("altaz", one.transform_to(AltAz(obstime=times, location=site)),
+               [one.transform_to(AltAz(obstime=t, location=site)) for t in each])
+    equatorial("gcrs", one.transform_to(GCRS(obstime=times)),
+               [one.transform_to(GCRS(obstime=t)) for t in each])
+    equatorial("cirs", one.transform_to(CIRS(obstime=times)),
+               [one.transform_to(CIRS(obstime=t)) for t in each])
+    equatorial("tete", one.transform_to(TETE(obstime=times)),
+               [one.transform_to(TETE(obstime=t)) for t in each])
+    terrestrial("itrs", one.transform_to(ITRS(obstime=times)),
+                [one.transform_to(ITRS(obstime=t)) for t in each])
+
+
+def bodies(times: Time[Array[f64, 1]]) -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """The Sun, the Moon and two planets, from the Earth's centre and from the place."""
+    site = place()
+    each = [times[i] for i in range(len(times))]
+    equatorial("sun", get_sun(times), [get_sun(t) for t in each])
+    for body in ["moon", "venus", "jupiter"]:
+        equatorial(body, get_body(body, times), [get_body(body, t) for t in each])
+        seen = get_body(body, times, site)
+        alone = [get_body(body, t, site) for t in each]
+        equatorial(body, seen, alone)
+        above: list[SkyCoord] = []
+        for i in range(len(each)):
+            above.append(alone[i].transform_to(AltAz(obstime=each[i], location=site)))
+        horizontal(body, seen.transform_to(AltAz(obstime=times, location=site)), above)
+    far = get_body("moon", times, site).distance.value * 1e9
+    print("distance", far[0], far[1], far[2], far[3], far[4], far[5], far[6])
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """Prints every section."""
+    times = Time("2025-03-01 00:00:00") + Array.linspace(0.0, 60.0, 7) * u.hour
+    star = SkyCoord(ra=101.28 * u.deg, dec=-16.71 * u.deg)
+    fixed(star, times)
+    fixed(SkyCoord(ra=101.28 * u.deg, dec=-16.71 * u.deg, distance=2.64 * u.pc), times)
+    bodies(times)
+    when = Time("2026-12-24 05:00:00")
+    precessed = star.transform_to(FK5(equinox=when))
+    print("equinox", precessed.ra.degree, precessed.dec.degree)
+    print("equinox", star.transform_to(FK4(equinox=Time("B1975"))).ra.degree)

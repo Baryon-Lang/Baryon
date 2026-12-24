@@ -2,11 +2,12 @@
 
 The compiler calls these functions; a program cannot import this file.
 
-`<std>/frame_joins.byn` numbers the keys of the two frames and pairs the rows of an inner
-join. The joins here also keep rows that have no partner, so a pair may hold -1 for the frame
-that has no row for it, and the columns taken from that frame hold `None` there:
+`<std>/frame_joins.byn` numbers the keys of the two frames and `<std>/frame_lookup.byn` pairs the
+rows of an inner, left or right join. The joins here keep rows that have no partner, so a pair may
+hold -1 for the frame that has no row for it, and the columns taken from that frame hold `None`
+there:
 
-- `outer_pairs` lists the pairs of a left, right or outer join.
+- `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
 - `taken_gaps` and `text_taken_gaps` take a column's elements at the rows of the pairs, with
   a filler where the row is -1, and `gap_bits` gives the validity bitmap that marks those
   as `None`. `taken_gap_bits` does so for a column that already may hold `None`.
@@ -16,17 +17,15 @@ that has no row for it, and the columns taken from that frame hold `None` there:
 """
 
 
-def outer_pairs(ids: Array[i64, 1], left_count: int, how: int) -> Array[i64, 1]:
-    """The pairs of a join that keeps rows without a partner, one after another: a row of
-    the left frame, then a row of the right frame, with -1 for the frame that has no row.
-    `ids` holds the number of each row's key, the left frame's `left_count` rows first, a
-    smaller number for a key that sorts first. `how` is 1 for a left join, 2 for a right
-    join and 3 for an outer join.
+def outer_pairs(
+    ids: Array[i64, 1], left_count: int
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """The pairs of an outer join, as the rows of the left frame and the rows of the right one,
+    with -1 for the frame that has no row. `ids` holds the number of each row's key, the left
+    frame's `left_count` rows first, a smaller number for a key that sorts first.
 
-    The order is pandas's. A left join follows the left frame's rows, and for one left row
-    the right frame's rows in order. A right join follows the right frame's rows, and for
-    one right row the left frame's in order. An outer join follows the keys in sorted order,
-    and for one key the left frame's rows, then for each the right frame's.
+    The order is pandas's: the keys in sorted order, and for one key the left frame's rows,
+    then for each the right frame's.
 
     Cost: three passes over the rows and four lists of the number of rows or of keys.
     """
@@ -58,39 +57,21 @@ def outer_pairs(ids: Array[i64, 1], left_count: int, how: int) -> Array[i64, 1]:
         else:
             right_rows[right_filled[group]] = at - left_count
             right_filled[group] += 1
-    pairs: list[int] = []
-    if how == 1:
-        for at in range(left_count):
-            group = ids[at]
-            for slot in range(right_starts[group], right_starts[group + 1]):
-                pairs.append(at)
-                pairs.append(right_rows[slot])
+    lefts: list[int] = []
+    rights: list[int] = []
+    for group in range(groups):
+        for slot in range(left_starts[group], left_starts[group + 1]):
+            for other in range(right_starts[group], right_starts[group + 1]):
+                lefts.append(left_rows[slot])
+                rights.append(right_rows[other])
             if right_starts[group] == right_starts[group + 1]:
-                pairs.append(at)
-                pairs.append(-1)
-    elif how == 2:
-        for at in range(left_count, total):
-            group = ids[at]
-            for slot in range(left_starts[group], left_starts[group + 1]):
-                pairs.append(left_rows[slot])
-                pairs.append(at - left_count)
-            if left_starts[group] == left_starts[group + 1]:
-                pairs.append(-1)
-                pairs.append(at - left_count)
-    else:
-        for group in range(groups):
-            for slot in range(left_starts[group], left_starts[group + 1]):
-                for other in range(right_starts[group], right_starts[group + 1]):
-                    pairs.append(left_rows[slot])
-                    pairs.append(right_rows[other])
-                if right_starts[group] == right_starts[group + 1]:
-                    pairs.append(left_rows[slot])
-                    pairs.append(-1)
-            if left_starts[group] == left_starts[group + 1]:
-                for other in range(right_starts[group], right_starts[group + 1]):
-                    pairs.append(-1)
-                    pairs.append(right_rows[other])
-    return Array(pairs)
+                lefts.append(left_rows[slot])
+                rights.append(-1)
+        if left_starts[group] == left_starts[group + 1]:
+            for other in range(right_starts[group], right_starts[group + 1]):
+                lefts.append(-1)
+                rights.append(right_rows[other])
+    return (Array(lefts), Array(rights))
 
 
 def taken_gaps[T: Copy](column: Array[T, 1], rows: Array[i64, 1], filler: T) -> Array[T, 1]:
