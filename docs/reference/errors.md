@@ -56,6 +56,30 @@ def positive(mass: f64) -> Raises[f64, ValueError]:
 A module that declares its own class of the same name uses its own, since the library never
 hides a program's names.
 
+### What an error prints
+
+`print(error)`, `str(error)` and `f"{error}"` write what they write in Python: the error's message.
+
+```python
+def main() -> None:
+    try:
+        mass = float("heavy")
+    except ValueError as error:
+        print(error)          # could not convert string to float: 'heavy'
+        print(f"{error!r}")   # ValueError("could not convert string to float: 'heavy'")
+```
+
+| Error | Written as | `{error!r}` |
+| --- | --- | --- |
+| `ValueError`, `IndexError`, `AttributeError`, `RuntimeError` | Its message | `ValueError('no such mass')` |
+| `KeyError` | Its message in quotes, `'MASS'`, as Python writes the key | `KeyError('MASS')` |
+| `OSError` | `[Errno 2] No such file or directory: 'heat.toml'`, without the number or the path when there is none, and with the path once when the message starts with it | `OSError(2, 'No such file or directory')` |
+| `EOFError`, `StopIteration` | Nothing | `EOFError()` |
+| A class of a program or a library | What its [`__str__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns; without one, its `message`, when it has a field `message: str`; without that, its fields, `ConfigError(line=3, path='heat.toml')` | What its `__repr__` returns, or its fields |
+
+An error with a `message` and other fields prints the message alone. To show the others, define
+`__str__`, or print them: `print(error, error.iterations)`.
+
 ## Functions that can fail
 
 A function that can fail says so in its return type with `Raises[T, E]`: it returns a `T`, or fails
@@ -155,12 +179,68 @@ the same rules as a call.
 The editor marks every call that can fail, because the source alone does not show which calls may
 return early.
 
+## Cleaning up with `finally`
+
+A `finally` block runs when its `try` ends, however it ends:
+
+```python
+class Refused(Exception):
+    reason: str
+
+
+def measure(volts: f64) -> Raises[f64, Refused]:
+    print("shutter open")
+    try:
+        if volts > 5.0:
+            raise Refused("too bright")
+        return volts * 2.0
+    finally:
+        print("shutter closed")
+
+
+def main():
+    for volts in [1.5, 9.0]:
+        try:
+            print(measure(volts))
+        except Refused as error:
+            print(error.reason)
+```
+
+This prints `shutter open`, `shutter closed`, `3.0`, then `shutter open`, `shutter closed`,
+`too bright`: the block runs after `return` has computed its value and before the caller sees it.
+Memory and files opened by `with` need no `finally`, since every value is freed when its owner goes
+out of scope. Use it for a step that is not tied to one value; when it is, a
+[context manager](syntax.md#with-and-context-managers) keeps the step in one place.
+
+- **It runs on every way out:** falling through, an error no `except` of this `try` catches, one
+  raised in an `except` block, `return`, and `break` or `continue` of a loop around it. Nested
+  blocks run from the inside out, `with` blocks among them. `except` clauses are optional.
+- **An error it raises replaces the one on its way out,** as in Python, and the function must allow
+  it or handle it further out.
+- **`return`, `break` and `continue` cannot leave it.** They would hide the error on its way out;
+  Python 3.14 warns about them for that reason. A loop inside the block may use its own.
+- **A bare `raise` cannot be in it.** The error on its way out goes on by itself.
+- **It sees what every way in agrees on.** A variable is assigned in the block only when no error
+  can come before the assignment, and one that any way moved cannot be read. `return words` moves
+  `words`, so a block that reads it needs `return words.copy()`; Python shares the list instead.
+- **A panic does not run it.** A panic is a bug and stops the program where it is
+  ([Panics](#panics)); Python runs `finally` for an `AssertionError` or an `IndexError`.
+
+The block is built once however many calls in the `try` can fail, so it adds one stored number and
+one branch to each way out. A program without `finally` is unchanged.
+
 ## `main`
 
 `main` may fail: `def main() -> Raises[None, ConfigError]`. An error that reaches the end of `main`
-prints to standard error as [`print`](syntax.md#what-print-writes-for-each-value) writes a struct,
-its type and each field by name, a `str` quoted as Python's `repr` writes it, and ends the program
-with exit status 1:
+prints its class and [its text](#what-an-error-prints) to standard error, as the last line of Python's
+report does, and ends the program with exit status 1:
+
+```text
+error: ValueError: could not convert string to float: 'heavy'
+```
+
+An error whose text would leave out a field, one with more than a `message` and no `__str__`, is
+printed with all its fields instead:
 
 ```text
 error: ConfigError(line=3, strict=True, path='heat.toml')

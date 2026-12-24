@@ -5,8 +5,8 @@ its rows. The operations here read every row of a frame and build a new frame:
 `sort_values` puts the rows in order, `groupby(...)` with `agg(...)` or a reduction such as
 `sum()` reduces the rows that share a key to one row, `merge` pairs the rows of two frames,
 `drop_duplicates` leaves out the rows that repeat, `value_counts` counts them, `describe`
-sums up each column of numbers,
-and `concat` stacks frames. Each keeps
+sums up each column of numbers, `df.mean()` and the like reduce every column to one value,
+`concat` stacks frames, and `melt` turns columns into rows. Each keeps
 pandas's name and arguments ([decision 0045](../decisions/0045-dataframe.md)), and the
 compiler works out the columns of each result.
 
@@ -58,8 +58,10 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   apart. It is `"first"` or `"last"`, written out.
 - **A column of `str` is sorted by code point**, the order of Python's `<` on `str`, as in
   pandas: `"Zed"` comes before `"apple"`, and the empty text comes first. The text is
-  turned into whole numbers in that order first, which costs one more sort of that column
-  and an array of `n` integers.
+  turned into whole numbers in that order first. In a table of 256 rows or more where at most one
+  row in 32 brings a new text, as in a column of names, that costs one pass over the column, which
+  finds the distinct texts, and a sort of those alone; otherwise it costs a sort of the whole
+  column, comparing text. Either way it makes one array of `n` integers or two.
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
@@ -135,7 +137,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   an `i64`, and `first`, `last`, `min` and `max`, which give a `str`, the smallest and
   largest by `<`. The
   others are compile errors. pandas's `sum` of text, which joins the texts of a group, is
-  not built. `min` and `max` cost one sort of the column, comparing text.
+  not built. `min` and `max` put the column's texts in order first, at the cost given under
+  [Sorting](#sorting).
 - **NaN is left out, as in pandas.** A row whose key is NaN belongs to no group. A NaN
   value is skipped by every reduction but `size`, so `count` counts the values that are
   numbers and `nunique` the different numbers. A
@@ -242,6 +245,57 @@ does.
   key, and a frame has one column of each name. For the same reason `size()` of a frame
   with a key named `size` is a compile error.
 
+### The first rows of each group
+
+`head(n)` of a grouping keeps the first `n` rows of each group, and `tail(n)` the last ones: whole
+rows, in the order the frame has them, not one row for each group. Sort first to choose which:
+
+```python
+largest = trades.sort_values("price", ascending=False).groupby("symbol").head(2)
+```
+
+`largest` has the two highest-priced rows of each symbol. `n` is 5 when left out, and a negative
+`n` leaves out that many rows of each group: `head(-1)` is every row but the group's last. A row
+whose key is missing is in no group. Cost: the grouping's sort, then one pass over the rows.
+
+## Reducing every column
+
+A reduction called on the frame itself reduces each column over all the rows: `df.sum()`,
+`df.mean()`, `df.min()`, `df.max()`, `df.count()`, `df.var()`, `df.std()`, `df.median()` and
+`df.nunique()`. The result is a frame of one row whose columns keep their names:
+
+```python
+df = DataFrame({"a": Array([1.5, 2.5, 4.0]), "b": Array([1, 2, 6])})
+print(df.mean())
+print(df.max())
+print(df.mean()["b"][0], df["b"].mean())
+```
+
+```text
+          a    b
+0  2.666667  3.0
+     a  b
+0  4.0  6
+3.0 3.0
+```
+
+- **The numbers are pandas's, the shape is not.** pandas gives a `Series`, one value under
+  another, with the names of the columns as its index. A frame here has no index, and a frame of
+  one row lets each column keep its own type. So `df.mean()["b"]` is a column of one value, an
+  `Array[f64, 1]`, where pandas gives the number. For the number, reduce the column:
+  `df["b"].mean()`.
+- **The rules are those of a [grouping](#reductions-as-methods)** with every row in one group.
+  NaN and `None` are left out, and a column's unit is kept. A column of `str` has `min`, `max`,
+  `count` and `nunique`; `df.mean()` of a frame with one is a compile error, as pandas raises
+  `TypeError`, and `df.mean(numeric_only=True)` leaves it out. pandas joins the texts for `sum`,
+  which is an error here too.
+- **A frame with no rows** has sums and counts of 0 and a mean, spread and median of NaN, as in
+  pandas. Its `min` and `max` have no value to give and panic, where pandas gives NaN.
+- **To reduce each row**, pandas's `df.mean(axis=1)`, make a matrix of the columns:
+  `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
+- **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
+  `nunique`.
+
 ## Joining
 
 `left.merge(right, on=keys)` joins two frames: the result has one row for each pair of a row
@@ -292,7 +346,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **`None` joins `None`** in a key that
   [may hold `None`](missing-values.md#in-a-dataframe), and no number.
 - **A key of `str` joins texts that are exactly equal**: `"IBM"` and `"ibm"` are no
-  partners. It costs one copy of the key's text from both frames and a sort of it.
+  partners. It costs one copy of the key's text from both frames, put in order as for a
+  [sort](#sorting).
 - **Both frames are read, not taken**, and the result is a new frame, with no struct for
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
@@ -377,8 +432,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **The rows kept stay in the frame's order**, and the result has the frame's type.
 - **Two NaN are the same value here**, as in pandas, though the two are not equal. `0.0`
   and `-0.0` are the same value too.
-- **Text is compared exactly**: `"IBM"` and `"ibm"` are two values. A column of `str` costs
-  one more sort of that column, comparing text.
+- **Text is compared exactly**: `"IBM"` and `"ibm"` are two values. A column of `str` is
+  put in order first, at the cost given under [Sorting](#sorting).
 - **The frame is read, not taken.**
 - **A complex column cannot be compared yet**: leave it out with `subset`.
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
@@ -509,3 +564,57 @@ This prints `True`.
 - **pandas's other arguments are not built**: `axis=`, `join=`, `keys=` and the rest.
 - **Cost:** each frame after the first copies the rows stacked so far, so stack many
   frames with care. One frame alone is copied once.
+
+## Turning columns into rows
+
+A wide table has a column for each thing measured. `df.melt(...)` makes it long: a row for each
+value, with a column that says which column the value came from.
+
+```python
+def main():
+    air = DataFrame({"city": ["Paris", "London"], "no2": [20, 11], "o3": [0.5, 1.5]})
+    long = air.melt(id_vars="city", value_vars=["no2", "o3"], var_name="gas", value_name="level")
+    print(long)
+```
+
+```text
+     city  gas  level
+0   Paris  no2   20.0
+1  London  no2   11.0
+2   Paris   o3    0.5
+3  London   o3    1.5
+```
+
+- **`id_vars`** names the columns to keep beside the values, one name or a list. With none, the
+  result has only the two new columns.
+- **`value_vars`** names the columns to turn into rows. Left out, it is every column that
+  `id_vars` does not name.
+- **`var_name` and `value_name`** name the two new columns, `variable` and `value` when left out.
+- **The four are pandas's**, in its order, and each name is a string literal, since the result's
+  columns are part of its type. `ignore_index=` and `col_level=` are compile errors: a frame has no
+  index and one level of names.
+- **The values share one type.** Columns of one type keep it. Numbers of different types become
+  `f64` when one is a float and `i64` when all are whole, and the result may hold `None` when one of
+  the columns may. Text beside numbers, or a `u64` beside another type, is a compile error that
+  lists the columns, where pandas gives a column of objects.
+- **Cost:** the new frame, whose value column is copied as `concat` copies it.
+
+### Pivots
+
+`pivot` and `pivot_table` go the other way: they make a column for each value found in a column. A
+frame's columns are part of its type and known when compiling, and those values are not, so both are
+compile errors. Group by both columns instead. The numbers are the same, with a row for each pair
+rather than a cell:
+
+```python
+# air.pivot_table(values="value", index="location", columns="parameter", aggfunc="mean")
+table = air.groupby(["location", "parameter"])["value"].mean()
+```
+
+The error writes this line from the arguments of the call. For `pivot(columns="location",
+values="value")`, whose use is to draw a line for each location, loop over the groups:
+
+```python
+for location, group in air.groupby("location"):
+    ax.plot(group["value"], label=location)
+```

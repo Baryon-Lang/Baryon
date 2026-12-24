@@ -1,0 +1,126 @@
+# Sites that lend values to a `lambda` for a call (the decision 0026 amendment of 2026-12-23): it
+# reads the variables around it, and never drops, moves or keeps them.
+
+
+# site: lambda_reads
+# A lambda that reads a variable, called twice, and one that reads its own argument as well.
+def lambda_reads_apply(f: Callable[[int], int], n: int) -> int:
+    return f(n) + f(n + 1)
+
+
+def lambda_reads():
+    a = NEW1
+    print(lambda_reads_apply(lambda n: size(a) + n, 2))
+    both = [NEW2, NEW3]
+    print(lambda_reads_apply(lambda n: size(both[n]) + size(a), 0))
+    show(a)
+    show(both[1])
+
+
+# site: lambda_borrows
+# A lambda whose parameter is a borrowed value: a temporary, then a variable it also reads.
+def lambda_borrows_apply(f: Callable[[ITEM], int], x: ITEM) -> int:
+    return f(x)
+
+
+def lambda_borrows():
+    print(lambda_borrows_apply(lambda x: size(x), NEW1))
+    a = NEW2
+    print(lambda_borrows_apply(lambda x: size(x) + size(a), a))
+    show(a)
+
+
+# site: lambda_makes
+# A lambda that makes the value the call returns, reading one to do it.
+def lambda_makes_build(f: Callable[[int], ITEM], k: int) -> ITEM:
+    return f(k)
+
+
+def lambda_makes():
+    a = NEW1
+    b = lambda_makes_build(lambda k: make(k + size(a)), 2)
+    show(b)
+    show(lambda_makes_build(lambda k: make(k) if size(b) > 0 else make(0), 3))
+    show(a)
+
+
+# site: lambda_takes
+# A lambda that is given a value to own, and gives it back or lets go of it.
+def lambda_takes_apply(f: Callable[[Owned[ITEM]], ITEM], x: Owned[ITEM]) -> ITEM:
+    return f(x)
+
+
+def lambda_takes_drop(f: Callable[[Owned[ITEM]], int], x: Owned[ITEM]) -> int:
+    return f(x)
+
+
+def lambda_takes():
+    show(lambda_takes_apply(lambda x: x, NEW1))
+    a = NEW2
+    show(lambda_takes_apply(lambda x: x if size(a) > 0 else make(1), NEW3))
+    print(lambda_takes_drop(lambda x: size(x) + size(a), NEW1))
+    show(a)
+
+
+# site: lambda_changes
+# A lambda that gives its `InOut` parameter's list a new value.
+def lambda_changes_apply(f: Callable[[InOut[list[ITEM]]], None], xs: InOut[list[ITEM]]):
+    f(xs)
+    f(xs)
+
+
+def lambda_changes():
+    a = NEW1
+    items = [NEW2]
+    lambda_changes_apply(lambda xs: xs.append(make(size(a) + len(xs))), items)
+    print(len(items))
+    show(items[2])
+
+
+# site: lambda_nested
+# A lambda inside a lambda, both reading the same value, in a loop that owns a new one each turn.
+def lambda_nested_apply(f: Callable[[int], int], n: int) -> int:
+    return f(n)
+
+
+def lambda_nested():
+    a = NEW1
+    for k in range(2):
+        b = make(k + 1)
+        total = lambda_nested_apply(
+            lambda n: lambda_nested_apply(lambda m: size(a) + size(b) + m, n), k
+        )
+        print(total)
+        show(b)
+
+
+# site: lambda_raises
+# A lambda that raises while it holds a value of its own and reads another.
+def lambda_raises_check(x: ITEM, y: ITEM, n: int) -> Raises[int, Oops]:
+    if n > 0:
+        raise Oops(f"n{n}")
+    return size(x) + size(y)
+
+
+def lambda_raises_apply(f: Callable[[int], Raises[int, Oops]], n: int) -> Raises[int, Oops]:
+    return f(n)
+
+
+def lambda_raises():
+    a = NEW1
+    for n in range(2):
+        try:
+            print(lambda_raises_apply(lambda k: lambda_raises_check(a, make(k), k), n))
+        except Oops as e:
+            print(e.what)
+    show(a)
+
+
+# site: lambda_sort_key
+# A list sorted by a key that reads each item and a variable.
+def lambda_sort_key():
+    a = NEW1
+    items = [NEW3, NEW2, NEW1]
+    items.sort(key=lambda x: (size(x) + size(a), 1))
+    print(len(items))
+    show(items[0])

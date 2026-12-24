@@ -2,10 +2,10 @@
 //! type arguments from its arguments, checking them against the type parameters' bounds, and
 //! the operations a bound allows inside a generic body.
 //!
-//! A type argument is never written at a call, except on the class of a generic struct's
-//! method called through it, `Bag[f64].empty()` (the `methods` module); each type parameter
-//! takes the type of the first argument that fixes it, read left to right, number literals
-//! last so that `largest(x, 0)` with `x: f32` makes the `0` an `f32`. The bounds are the
+//! A type argument is never written at a call, except on the class of a generic struct's method
+//! called through it, `Bag[f64].empty()` (the `methods` module); each type parameter takes the type
+//! of the first argument that fixes it, read left to right, number literals after the rest and
+//! lambdas last, so that `largest(x, 0)` with `x: f32` makes the `0` an `f32`. The bounds are the
 //! standard traits and the traits user code declares:
 //!
 //! | Trait | Satisfied by | Allows, inside a generic body |
@@ -22,7 +22,7 @@ use super::Body;
 use super::relations;
 use crate::traits::{self, Trait, bound};
 use database::File;
-use syntax::{NodeId, Operator};
+use syntax::{NodeId, Operator, SyntaxKind};
 use types::{Float, Mode, Parameter, Primitive, Signature, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
@@ -80,9 +80,14 @@ impl<'db> Body<'db> {
             }
         }
         let mut found: Vec<Option<Type<'db>>> = vec![None; arguments.len()];
-        for literals in [false, true] {
+        // A lambda takes its parameters' types from the other arguments, so it comes last.
+        for turn in 0..3 {
             for (slot, &(argument, index)) in arguments.iter().enumerate() {
-                if self.is_number_literal(argument) != literals {
+                let own = match self.tree.kind(argument) {
+                    SyntaxKind::Lambda => 2,
+                    _ => i32::from(self.is_number_literal(argument)),
+                };
+                if own != turn {
                     continue;
                 }
                 let declared = parameters[index].ty;
@@ -92,6 +97,13 @@ impl<'db> Body<'db> {
                     .instantiate(declared, &names, &bindings, false)
                     .or_else(|| {
                         crate::fields::is_class_type(self.db, declared)
+                            .then(|| self.instantiate(declared, &names, &bindings, true))
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        // What it gives may be what fixes the type parameter still open, the
+                        // `U` of `Callable[[T], U]`.
+                        (own == 2)
                             .then(|| self.instantiate(declared, &names, &bindings, true))
                             .flatten()
                     });
@@ -141,9 +153,7 @@ impl<'db> Body<'db> {
                     "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
                     self.show(ty)
                 );
-                let union = matches!(ty.kind(self.db), TypeKind::Union(_));
-                let hint = matches!(bound, Trait::User(_))
-                    .then(|| traits::unsatisfied_note(&bound_name, union));
+                let hint = traits::unmet_bound(self.db, bound, ty);
                 self.lowerer
                     .error(node, &message, "bound not satisfied", hint.as_deref());
             }

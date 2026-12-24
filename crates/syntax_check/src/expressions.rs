@@ -53,6 +53,23 @@ impl Checker<'_> {
                 );
             }
             SyntaxKind::Call => self.taken_generator = self.generator_taken(id),
+            // `f(lambda x: x)` and `f(key=lambda x: x)`: nothing keeps a lambda past the call that
+            // runs it, so what it reads outlives it (the decision 0026 amendment of 2026-12-23).
+            SyntaxKind::Lambda
+                if !matches!(parent_kind, SyntaxKind::Arguments | SyntaxKind::Keyword) =>
+            {
+                self.error(
+                    "a `lambda` is written as an argument of a call",
+                    self.tree.span(id),
+                    "",
+                    &[
+                        "`sorted(words, key=lambda word: len(word))` runs it and lets go of it; \
+                         a function to keep, store or return is defined with `def` at the top \
+                         level of the module",
+                    ],
+                );
+                return false;
+            }
             SyntaxKind::Compare => self.identity(id),
             SyntaxKind::Arguments => self.repeated_keywords(id),
             _ => {}
@@ -107,10 +124,7 @@ impl Checker<'_> {
     pub(crate) fn is_rejected_expression(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::Lambda
-                | SyntaxKind::Set
-                | SyntaxKind::SetComprehension
-                | SyntaxKind::Generator
+            SyntaxKind::Generator
                 | SyntaxKind::NamedExpression
                 | SyntaxKind::Await
                 | SyntaxKind::Yield
@@ -123,18 +137,6 @@ impl Checker<'_> {
     fn rejected_expression(&mut self, id: NodeId, parent_kind: SyntaxKind, context: Context) {
         let span = self.tree.span(id);
         match self.tree.kind(id) {
-            SyntaxKind::Lambda => self.error(
-                "`lambda` is not supported",
-                span,
-                "",
-                &["pass a function defined with `def` at the top level of the module instead"],
-            ),
-            SyntaxKind::Set | SyntaxKind::SetComprehension => self.error(
-                "sets are not supported yet",
-                span,
-                "",
-                &["sets are not in version 0; use a `list`"],
-            ),
             SyntaxKind::Generator => {
                 let suggestion = self.list_comprehension(id);
                 self.error(

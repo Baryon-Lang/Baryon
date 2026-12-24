@@ -208,7 +208,8 @@ Left out of AstroBaryon, each for a reason. Any of them can come back through th
 - **The estimates assume people, not agents.** The rows count expert person-weeks. Agents shorten
   the writing; they do not shorten the prerequisite chain or numerical validation, which is where
   most of the time goes. D.1 turns weeks into dates.
-- **No lambdas or closures yet.** Integrands, fitters and custom models pass functions as
+- **No closures yet**, beyond a `lambda` written in the call that runs it (since 23 December 2026).
+  Integrands, fitters and custom models pass functions as
   arguments ([decision 0026](../decisions/0026-functions-as-arguments.md)) and carry parameters
   in a struct. If that proves clumsy when 4.2.7 starts, it raises a language decision then.
 - **No inheritance.** 686 of AstroPy's 774 classes inherit from another. AstroBaryon models the

@@ -102,6 +102,8 @@ name here, all of which it can be made in but Galactocentric.
 - **`to_string(style="decimal", precision=None, pad=False, ...)`** is the two angles as AstroPy
   writes them, `"decimal"`, `"dms"` or `"hmsdms"`: `star.to_string("hmsdms", precision=2)` is
   `17h57m47.05s +04d46m16.24s`. Many positions give a list of texts.
+- **`print(c)`** writes the frame, its attributes and the numbers, as AstroPy does, and `print(c.ra)`
+  writes `10d41m04.488s` ([What they print](printing-sky-values.md)).
 - **`frame_name`** is AstroPy's name of the frame, `"icrs"`, and **`equinox`** a `Time` in TT.
 
 ## Transforming a position
@@ -302,7 +304,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` | The same | None |
 | `SkyCoord(10.68, 41.27, unit=u.deg)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | `unit="deg"`, `unit="hourangle,deg"` | The unit is named by text |
 | `c.ra`, `c.dec`, `c.l`, `c.b`, `c.distance`, `c.pm_ra_cosdec`, `c.radial_velocity` | The same | The distance prints in parsecs |
-| `print(c)`, `print(c.ra)` | Prints the struct's own fields | Not AstroPy's `<SkyCoord (ICRS): (ra, dec) in deg (10.68, 41.27)>` or `10d40m48s` yet (idea I.94): print `c.ra.degree` and `c.dec.degree` |
+| `print(c)`, `print(c.ra)` | The same | AstroPy's text, `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, with the distance in parsecs ([What they print](printing-sky-values.md)) |
 | `c.separation(d).arcsec`, `.arcmin`, `.to(u.mas)` | The same | [An angle in any unit](angles-and-locations.md#reading-in-any-unit) |
 | `c.to_string("hmsdms", precision=2)` | The same | None |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |

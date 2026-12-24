@@ -1,0 +1,10 @@
+one word long enough
+['TWO WORDS LONG ENOUGH', 'THREE']
+done
+['alpha alpha alpha alpha', 'gamma'] 2
+{'alpha alpha alpha alpha': 23, 'beta': 4, 'gamma': 5}
+['alpha alpha alpha alpha1', 'alpha alpha alpha alpha2', 'gamma1', 'gamma2']
+['item number 1 of the list!', 'item number 0 of the list!']
+bad 2
+[3, 1]
+a temporary iterator's text

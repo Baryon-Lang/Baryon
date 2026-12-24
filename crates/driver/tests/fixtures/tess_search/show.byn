@@ -1,0 +1,34 @@
+"""Prints the catalog the TESS period search wrote: whole numbers and transit results to the bit,
+Lomb-Scargle's height to nine digits, and to six its probability, which magnifies the height's
+last bits."""
+
+import fits
+import sys
+
+
+class Star(Struct):
+    """The catalog's columns, as `star.byn` declares them."""
+
+    tic: i64
+    points: i64
+    wave_period: f64
+    wave_power: f64
+    wave_fap: f64
+    period: f64
+    duration: f64
+    transit_time: f64
+    depth: f64
+    depth_snr: f64
+    depth_odd: f64
+    depth_even: f64
+    transits: i64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Prints a line for each star."""
+    stars: DataFrame[Star] = fits.getdata(sys.argv[1], 1)
+    for i in range(len(stars)):
+        s = stars[i]
+        print(s.tic, s.points, s.wave_period, f"{s.wave_power:.8e} {s.wave_fap:.5e}", s.period)
+        print("", s.duration, s.transit_time, s.depth, s.depth_snr, s.depth_odd, s.depth_even)
+        print("", s.transits)

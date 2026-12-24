@@ -202,3 +202,17 @@ kerning = "".join(
 ord(c) for c in chars)`. The script then writes `data`, `codes`, `kerning`, the characters and the
 font's license notice, its `name` record 13 wrapped at 96 columns, into the file's functions and
 docstring, with each long string cut into lines of at most 88 characters joined by `+`.
+
+`crates/driver/library/dejavu_sans_latin.byn`, which only the `gui` module's text reads, holds the
+letters and signs of Europe's Latin alphabets that the first file leaves out. After the script
+above, with its `glyph`, `cmap` and `chars`:
+
+```text
+latin = (
+    [chr(c) for c in (*range(0xA1, 0x180), *range(0x218, 0x21C)) if c != 0xAD and chr(c) not in chars]
+    + list("ẞ–—‘’‚“”„†‡•…‰‹›€™←↑→↓")
+)
+data = ",".join(glyph(cmap[ord(c)]) for c in latin)
+```
+
+`glyphs` holds `data` and `characters` holds `latin`, joined, cut into lines in the same way.

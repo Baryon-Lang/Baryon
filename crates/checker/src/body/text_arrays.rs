@@ -10,7 +10,7 @@ use types::{Integer, Primitive, Type, TypeKind};
 /// What an array of `str` can do, for messages.
 const BUILT: &str = "an array of `str` has `len`, indexing, slices, masks, comparisons, \
                      `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, \
-                     `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
+                     `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
@@ -47,8 +47,13 @@ impl<'db> Body<'db> {
     /// which does not have it yet, and gives the unknown type.
     pub(super) fn text_array_unbuilt(&mut self, node: NodeId, what: &str) -> Type<'db> {
         let message = format!("{what} is not built for an array of `str` yet");
+        // pandas's `names.str.lower()` (roadmap 1.7.99).
+        let hint = match what {
+            "`str`" => "call the method on each element: `Array([name.lower() for name in names])`",
+            _ => BUILT,
+        };
         self.lowerer
-            .error(node, &message, "an array of `str`", Some(BUILT))
+            .error(node, &message, "an array of `str`", Some(hint))
     }
 
     /// A method call on a text array: `copy()` gives a new array with its own bytes,
@@ -97,26 +102,52 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports the assignment whose target is `target` when it writes an element of a text
-    /// array, `names[i] = "x"`, and returns whether it was one. The elements lie end to end
-    /// in one buffer, so one cannot change length in place.
-    pub(super) fn text_array_element_assigned(&mut self, target: NodeId) -> bool {
+    /// Whether the assignment target `target`, whose type is recorded, is several elements of
+    /// an array of text, with missing values or without: `names[mask]`, `names[positions]` or
+    /// `names[1:3]`. Setting them makes the array once more, in one pass, so it is built, and
+    /// one element is not (roadmap 3.24.3).
+    pub(super) fn is_chosen_text(&self, target: NodeId) -> bool {
+        self.tree.kind(target) == SyntaxKind::Subscript
+            && self.typed.expression(target).is_some_and(|ty| {
+                self.is_text_array(ty)
+                    || matches!(ty.kind(self.db), TypeKind::OptionalArray(element)
+                        if matches!(element.kind(self.db), TypeKind::Str))
+            })
+    }
+
+    /// Reports the assignment whose target is `target` when it writes into an array of text,
+    /// with missing values or without, `names[i] = "x"`, and returns whether it was one. The
+    /// elements lie end to end in one buffer, so one of another length moves all that follow:
+    /// a loop over the elements would take time that grows with their number squared.
+    pub(super) fn array_element_unassignable(&mut self, target: NodeId) -> bool {
         let base = (self.tree.kind(target) == SyntaxKind::Subscript)
             .then(|| self.tree.child(target, Role::Value))
             .flatten()
             .and_then(|value| self.typed.expression(value));
-        if !base.is_some_and(|base| self.is_text_array(base)) {
+        let text = base.is_some_and(|base| {
+            self.is_text_array(base)
+                || matches!(base.kind(self.db), TypeKind::OptionalArray(element)
+                    if matches!(element.kind(self.db), TypeKind::Str))
+        });
+        if !text {
             return false;
         }
-        self.lowerer.error(
-            target,
-            "an element of an array of `str` cannot be assigned yet",
-            "assigned here",
-            Some(
-                "the elements are stored end to end, so one cannot change length in place; \
+        let (message, hint) = if self.is_chosen_text(target) {
+            (
+                "elements of an array of `str` cannot be changed in place",
+                "give the elements a mask chooses one new text, `names[mask] = \"x\"`, or build \
+                 a new array from a list, `Array(words)`",
+            )
+        } else {
+            (
+                "an element of an array of `str` cannot be assigned",
+                "the elements are stored end to end, so changing one would move all that follow; \
+                 set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or \
                  build a new array from a list, `Array(words)`",
-            ),
-        );
+            )
+        };
+        self.lowerer
+            .error(target, message, "assigned here", Some(hint));
         true
     }
 

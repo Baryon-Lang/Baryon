@@ -87,8 +87,7 @@ def main() -> Raises[None, OSError]:
     );
     assert_eq!(
         String::from_utf8_lossy(&run.stderr),
-        "error: OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, \
-         strerror='No such file or directory', filename='baryon-no-such-program')\n"
+        "error: OSError: [Errno 2] No such file or directory: 'baryon-no-such-program'\n"
     );
 }
 

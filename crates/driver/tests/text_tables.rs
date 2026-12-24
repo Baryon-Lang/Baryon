@@ -96,7 +96,7 @@ error: `Array.savetxt` writes an `Array[f64, 1]` or `Array[f64, 2]`, found `Arra
   |
 9 |     Array.savetxt("t.txt", counts)
   |                            ^^^^^^ cannot be written as a table
-  = note: convert the elements to `f64` first, such as `f64(n)` of each one
+  = note: convert the elements to `f64` first: `a.astype(f64)`
 
 error: `Array.savetxt` needs the array to write
   --> main.byn:10:5

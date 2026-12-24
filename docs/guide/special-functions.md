@@ -43,7 +43,7 @@ def main():
 
 ```text
 $ baryon run probability
-z: 1.959963984540054
+z: 1.9599639845400538
 check: 0.95
 t: 0.9499871544975453
 P(520 heads): 0.011340982371196602
@@ -200,53 +200,57 @@ the functions still to come.
 
 ## 6. How fast
 
-Both columns are seconds for 10 million calls on one thread, the fastest of three runs, on a
+Both columns are seconds for 10 million calls on one thread, the fastest of three or more runs, on a
 Linux x86-64 cloud machine: Baryon calling the function in a loop in a `--release` build, and
 SciPy 1.18.1 applying it to one NumPy array of the same 10 million arguments. A ratio above 1
 means SciPy was faster.
 
 | Function | Arguments | Baryon (s) | SciPy (s) | Baryon / SciPy |
 | --- | --- | --- | --- | --- |
-| `gamma(x)` | 0.1 to 20 | 0.21 | 0.13 | 1.6 |
-| `gammaln(x)` | 0.1 to 100 | 0.17 | 0.11 | 1.5 |
-| `digamma(x)` | 0.1 to 100 | 0.16 | 0.12 | 1.3 |
-| `erf(x)` | −5 to 5 | 0.20 | 0.14 | 1.4 |
-| `erfc(x)` | −5 to 25 | 0.20 | 0.13 | 1.5 |
-| `ndtri(p)` | 0 to 1 | 0.50 | 0.13 | 3.8 |
-| `j0(x)` | 0 to 100 | 0.38 | 0.30 | 1.3 |
-| `jv(2.5, x)` | 0 to 100 | 2.07 | 3.45 | 0.6 |
-| `kv(1.3, x)` | 0.01 to 50 | 2.73 | 2.57 | 1.1 |
-| `airy(x)` | −20 to 20 | 7.09 | 12.85 | 0.6 |
-| `gammainc(3.7, x)` | 0 to 20 | 1.58 | 0.95 | 1.7 |
-| `betainc(2.5, 3.5, x)` | 0 to 1 | 3.58 | 2.61 | 1.4 |
-| `stdtr(5.0, x)` | −10 to 10 | 3.16 | 1.56 | 2.0 |
-| `ellipk(m)` | −10 to 1 | 0.17 | 0.18 | 0.9 |
-| `ellipe(m)` | −10 to 1 | 0.16 | 0.18 | 0.9 |
-| `expi(x)` | −50 to 50 | 1.58 | 2.57 | 0.6 |
-| `zeta(x)` | 1.01 to 50 | 1.31 | 0.34 | 3.9 |
-| `eval_legendre(10, x)` | −1 to 1 | 0.24 | 0.27 | 0.9 |
-| `hyp1f1(1.5, 2.5, x)` | −50 to 50 | 1.81 | 7.19 | 0.3 |
-| `hyp2f1(0.5, 1.5, 2.5, x)` | −10 to 0.99 | 5.98 | 5.13 | 1.2 |
+| `gamma(x)` | 0.1 to 20 | 0.15 | 0.14 | 1.1 |
+| `gammaln(x)` | 0.1 to 100 | 0.11 | 0.12 | 0.9 |
+| `digamma(x)` | 0.1 to 100 | 0.09 | 0.12 | 0.8 |
+| `erf(x)` | −5 to 5 | 0.11 | 0.14 | 0.8 |
+| `erfc(x)` | −5 to 25 | 0.18 | 0.13 | 1.4 |
+| `ndtri(p)` | 0 to 1 | 0.12 | 0.15 | 0.8 |
+| `j0(x)` | 0 to 100 | 0.27 | 0.29 | 0.9 |
+| `jv(2.5, x)` | 0 to 100 | 2.00 | 3.24 | 0.6 |
+| `kv(1.3, x)` | 0.01 to 50 | 1.21 | 2.69 | 0.5 |
+| `airy(x)` | −20 to 20 | 6.85 | 9.00 | 0.8 |
+| `gammainc(3.7, x)` | 0 to 20 | 0.90 | 0.93 | 1.0 |
+| `betainc(2.5, 3.5, x)` | 0 to 1 | 1.53 | 2.70 | 0.6 |
+| `stdtr(5.0, x)` | −10 to 10 | 1.37 | 1.61 | 0.9 |
+| `ellipk(m)` | −10 to 1 | 0.20 | 0.19 | 1.0 |
+| `ellipe(m)` | −10 to 1 | 0.19 | 0.19 | 1.0 |
+| `expi(x)` | −50 to 50 | 1.46 | 2.48 | 0.6 |
+| `zeta(x)` | 1.01 to 50 | 0.12 | 0.37 | 0.3 |
+| `eval_legendre(10, x)` | −1 to 1 | 0.20 | 0.24 | 0.8 |
+| `hyp1f1(1.5, 2.5, x)` | −50 to 50 | 2.44 | 6.12 | 0.4 |
+| `hyp2f1(0.5, 1.5, 2.5, x)` | −10 to 0.99 | 5.20 | 4.88 | 1.1 |
 
-Baryon is faster for `hyp1f1`, `jv`, `airy` and `expi`, level for `kv`, `ellipk`, `ellipe` and
-`eval_legendre`, and slower for the rest, by up to 3.9 times, for `zeta` and `ndtri`. The slower
-functions use general methods held to the accuracy above, such as series and iterations, where
-SciPy's Cephes fits one short rational or polynomial formula to each range of the argument.
-Where speed and accuracy pulled apart, accuracy won; the rest of the gap is idea I.68 in the
-[roadmap](../../ROADMAP.md).
+Where Baryon is slower, the function takes an exponential or a logarithm, which Baryon rounds
+correctly and SciPy does not, or uses a general method held to the accuracy above, such as a
+series, where SciPy's Cephes fits one short formula to each range of the argument. Where speed and
+accuracy pulled apart, accuracy won.
 
-Roadmap 3.18.17 already sped up the slowest, with formulas fitted for Baryon where they keep the
-accuracy and with shorter routes to the same answer. Seconds for the same 10 million calls
-before it:
+Two rounds of work sped up the slowest. The seconds before and after are for the same 10 million
+calls; the first six rows were measured on another machine.
 
-| Function | Before | What changed |
-| --- | --- | --- |
-| `ellipk`, `ellipe`, `erf`, `erfc`, `j0` | 0.6, 1.5, 0.5, 0.4, 1.2 | Fitted formulas |
-| `ndtri` | 3.7 | Starts from a fitted value |
-| `zeta` | 7.0 | Stops summing once the rest cannot change the result |
-| `gamma` | 0.33 | Sums its series in four chains at once |
-| `hyp1f1` | 20.5 | Below 0, goes straight to Kummer's transformation, whose terms do not cancel |
-| `hyp2f1` | 13.5 | Below 0, tries Pfaff's transformation first |
+| Function | Before | After | What changed |
+| --- | --- | --- | --- |
+| `ellipk`, `ellipe`, `erf`, `erfc`, `j0` | 0.6, 1.5, 0.5, 0.4, 1.2 | 0.17, 0.16, 0.20, 0.20, 0.38 | Fitted formulas |
+| `ndtri` | 3.7 | 0.50 | Starts from a fitted value |
+| `zeta` | 7.0 | 1.31 | Stops summing once the rest cannot change the result |
+| `gamma` | 0.33 | 0.21 | Sums its series in four chains at once |
+| `hyp1f1` | 20.5 | 1.81 | Below 0, goes straight to Kummer's transformation, whose terms do not cancel |
+| `hyp2f1` | 13.5 | 5.98 | Below 0, tries Pfaff's transformation first |
+| `zeta` | 2.13 | 0.12 | Four fitted polynomials in place of a sum of powers |
+| `ndtri` | 0.59 | 0.12 | Fitted formulas that need no refining step |
+| `gamma`, `gammaln`, `digamma` | 0.21, 0.21, 0.20 | 0.15, 0.11, 0.09 | Fitted formulas in place of series and logarithms |
+| `kv`, `j0` | 3.45, 0.36 | 1.21, 0.27 | `kv` no longer finds I on the way; `j0` is a fitted polynomial below 5 |
+| `erf`, `erfc` | 0.23, 0.23 | 0.11, 0.18 | Fitted polynomials in place of an exponential, and one division fewer |
+| `gammainc`, `betainc`, `stdtr` | 1.56, 3.46, 3.07 | 0.90, 1.53, 1.37 | Continued fractions that divide only at the last step |
+| `eval_legendre`, `hyp2f1`, `ellipk`, `ellipe` | 0.50, 6.73, 0.23, 0.23 | 0.20, 5.20, 0.20, 0.19 | Fewer divisions, and ψ carried from term to term |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 

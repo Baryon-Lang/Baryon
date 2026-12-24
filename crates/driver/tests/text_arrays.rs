@@ -94,12 +94,12 @@ error: list items must share one type, found `str` and `f64`
 9 |     wrong: Array[str, 1] = Array([1.0])
   |                                   ^^^ a different type
 
-error: an element of an array of `str` cannot be assigned yet
+error: an element of an array of `str` cannot be assigned
   --> main.byn:10:5
    |
 10 |     names[0] = "q"
    |     ^^^^^^^^ assigned here
-   = note: the elements are stored end to end, so one cannot change length in place; build a new array from a list, `Array(words)`
+   = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == "old"] = "new"`, or build a new array from a list, `Array(words)`
 
 error: a value cannot be moved out of an element
   --> main.byn:11:12
@@ -127,7 +127,7 @@ error: `+` is not built for an array of `str` yet
    |
 14 |     joined = names + other
    |              ^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
 
 error: `==` cannot compare `Array[str, 1]` and `Array[i64, 1]`
   --> main.byn:15:17
@@ -148,21 +148,21 @@ error: the method `sum` is not built for an array of `str` yet
    |
 17 |     total = names.sum()
    |             ^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
 
 error: `shape` is not built for an array of `str` yet
   --> main.byn:18:13
    |
 18 |     shape = names.shape
    |             ^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
 
 error: `min` is not built for an array of `str` yet
   --> main.byn:19:17
    |
 19 |     least = min(names)
    |                 ^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
 
 error: a value that holds an array of `str` cannot be shown yet
   --> main.byn:20:11
@@ -234,6 +234,7 @@ fn an_element_cannot_be_changed_in_place() {
     words[0] += "!"
     gaps: Array[str | None, 1] = Array(["a", None])
     gaps[0] += "b"
+    words[words == "world"] += "!"
     counts = Array([1, 2])
     counts[0] += 5
     print(words[0], counts[0])
@@ -241,18 +242,25 @@ fn an_element_cannot_be_changed_in_place() {
     assert_eq!(
         check_one(program),
         "\
-error: an element of an array of `str` cannot be assigned yet
+error: an element of an array of `str` cannot be assigned
  --> main.byn:3:5
   |
 3 |     words[0] += \"!\"
   |     ^^^^^^^^ assigned here
-  = note: the elements are stored end to end, so one cannot change length in place; build a new array from a list, `Array(words)`
+  = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or build a new array from a list, `Array(words)`
 
-error: assigning an element of text is not built for an array with missing values yet
+error: an element of an array of `str` cannot be assigned
  --> main.byn:5:5
   |
 5 |     gaps[0] += \"b\"
-  |     ^^^^^^^ an array that may hold `None`
-  = note: an array with missing values has `len`, `print`, `values[i]`, which gives a `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24"
+  |     ^^^^^^^ assigned here
+  = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or build a new array from a list, `Array(words)`
+
+error: elements of an array of `str` cannot be changed in place
+ --> main.byn:6:5
+  |
+6 |     words[words == \"world\"] += \"!\"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ assigned here
+  = note: give the elements a mask chooses one new text, `names[mask] = \"x\"`, or build a new array from a list, `Array(words)`"
     );
 }

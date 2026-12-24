@@ -42,10 +42,17 @@ impl<'db> Builder<'db> {
         (frame, rest): (NodeId, &[NodeId]),
         node: NodeId,
     ) {
-        if self.schema_method(&place, method, frame, node) {
+        if self.schema_method(&place, method, frame, node)
+            || self.frame_whole(&place, method, frame, node)
+        {
             return;
         }
         match (method, rest) {
+            ("melt", _) => return self.frame_melt(place, frame, node),
+            ("group_head" | "group_tail", _) => {
+                let last = method == "group_tail";
+                return self.group_edges(place, frame, (rest.first().copied(), last), node);
+            }
             ("dropna", _) => return self.frame_dropna(place, frame, node),
             ("fillna", &[value]) => return self.frame_fillna(place, frame, value, node),
             ("to_csv", &[path, ..]) => return self.frame_to_csv(place, frame, path, node),
@@ -203,7 +210,7 @@ impl<'db> Builder<'db> {
     /// the positions the library function `positions.0` gives for the arguments
     /// `positions.1`. The positions are one `Array[i64, 1]`, dropped with the statement's
     /// temporaries, so the cost beyond the copy is 8 bytes for each row chosen.
-    fn taken_rows(
+    pub(crate) fn taken_rows(
         &mut self,
         place: Place,
         value: NodeId,

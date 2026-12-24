@@ -1,0 +1,226 @@
+"""Numbers and words laid out as NumPy's `array2string` lays them out (roadmap 4.2.18.23), for the
+classes whose Python originals print through it: `Angle`, `Distance`, `Time` and `SkyCoord`.
+
+    shown_numbers(Array([1.5, 10.0]), 7)  # "[ 1.5, 10. ]", for a line that starts with 7 characters
+
+Internal to the standard library. An array prints itself the same way with a space between its
+numbers; this module is for what NumPy's `separator=", "` and `prefix=` change. An array of more
+than 1000 is shown by its first three and last three, as NumPy shows it, so the cost of printing a
+catalog does not grow with it.
+"""
+
+# How many elements NumPy shows in full, and how many it keeps at each end of more.
+SHOWN_WHOLE: Final = 1000
+SHOWN_ENDS: Final = 3
+
+# The columns NumPy fills before it starts another line, with one kept for the bracket.
+_WIDTH: Final = 74
+
+
+def shown_places(count: int, whole: int = SHOWN_WHOLE) -> list[int]:
+    """The places of the elements shown of `count`: all of up to `whole`, or both ends."""
+    if count <= whole:
+        return [place for place in range(count)]
+    return [0, 1, 2, count - 3, count - 2, count - 1]
+
+
+def shown_number(value: f64) -> str:
+    """`value` as NumPy writes one number of an array: `10.` for ten, eight digits at most."""
+    text = f"{Array([value])}"
+    return text[1 : len(text) - 1]
+
+
+def shown_fields(values: list[f64]) -> list[str]:
+    """Each of `values` as NumPy writes it in an array of them, their points under one another."""
+    # The array writes the numbers; its spaces are put back here, since a line it breaks loses some.
+    joined = f"{Array(values)}"
+    numbers = joined[1 : len(joined) - 1].split()
+    before = 0
+    after = 0
+    for number in numbers:
+        point = number.find(".")
+        if point >= 0:
+            before = max(before, point)
+            after = max(after, len(number) - point)
+    fields: list[str] = []
+    for number in numbers:
+        point = number.find(".")
+        if point >= 0:
+            behind = after - (len(number) - point)
+            fields.append(" " * (before - point) + number + " " * behind)
+        else:
+            fields.append(number.copy())
+    width = 0
+    for field in fields:
+        width = max(width, len(field))
+    return [" " * (width - len(field)) + field for field in fields]
+
+
+def shown_words(words: list[str], separator: str, indent: int, count: int) -> str:
+    """`words`, the elements `shown_places` chose of an array of `count`, in brackets with
+    `separator` between them, on lines of 75 characters. `indent` is how many characters stand
+    before the bracket; `...` stands for the elements left out."""
+    start = " " * (indent + 1)
+    done = ""
+    line = start.copy()
+    left_out = count > len(words)
+    for index in range(len(words)):
+        if left_out and index == SHOWN_ENDS:
+            if len(line) + 3 > _WIDTH and len(line) > len(start):
+                done += line.rstrip() + "\n"
+                line = start.copy()
+            line += "..." + separator
+        if len(line) + len(words[index]) > _WIDTH and len(line) > len(start):
+            done += line.rstrip() + "\n"
+            line = start.copy()
+        line += words[index]
+        if index < len(words) - 1:
+            line += separator
+    done += line
+    return "[" + done[len(start) :] + "]"
+
+
+def shown_numbers(values: Array[f64, 1], indent: int) -> str:
+    """`values` as `np.array2string(values, separator=", ")` writes them after `indent`
+    characters."""
+    ends = [values[place] for place in shown_places(len(values))]
+    return shown_words(shown_fields(ends), ", ", indent, len(values))
+
+
+def fixed_text(value: f64, digits: int) -> Raises[str, ValueError]:
+    """`value` with `digits` digits after the point, as Python's `f"{value:.{digits}f}"`
+    writes it, for 0 to 12 digits."""
+    match digits:
+        case 0:
+            return f"{value:.0f}"
+        case 1:
+            return f"{value:.1f}"
+        case 2:
+            return f"{value:.2f}"
+        case 3:
+            return f"{value:.3f}"
+        case 4:
+            return f"{value:.4f}"
+        case 5:
+            return f"{value:.5f}"
+        case 6:
+            return f"{value:.6f}"
+        case 7:
+            return f"{value:.7f}"
+        case 8:
+            return f"{value:.8f}"
+        case 9:
+            return f"{value:.9f}"
+        case 10:
+            return f"{value:.10f}"
+        case 11:
+            return f"{value:.11f}"
+        case 12:
+            return f"{value:.12f}"
+        case _:
+            raise ValueError(f"precision must be from 0 to 12, not {digits}")
+
+
+def _exponent_text(value: f64, digits: int) -> Raises[str, ValueError]:
+    """`value` with `digits` digits after the point and a power of ten, as Python's
+    `f"{value:.{digits}e}"` writes it, for 0 to 12 digits."""
+    match digits:
+        case 0:
+            return f"{value:.0e}"
+        case 1:
+            return f"{value:.1e}"
+        case 2:
+            return f"{value:.2e}"
+        case 3:
+            return f"{value:.3e}"
+        case 4:
+            return f"{value:.4e}"
+        case 5:
+            return f"{value:.5e}"
+        case 6:
+            return f"{value:.6e}"
+        case 7:
+            return f"{value:.7e}"
+        case 8:
+            return f"{value:.8e}"
+        case 9:
+            return f"{value:.9e}"
+        case 10:
+            return f"{value:.10e}"
+        case 11:
+            return f"{value:.11e}"
+        case 12:
+            return f"{value:.12e}"
+        case _:
+            raise ValueError(f"precision must be from 0 to 12, not {digits}")
+
+
+def _refused(specification: str) -> ValueError:
+    """The error for a format no number here is written in."""
+    return ValueError(
+        "the format of a value with a unit is a sign, a width, a precision up to 12 and `f` or "
+        + f"`e`, such as `.3f`, not `{specification}`"
+    )
+
+
+def _digits(text: str) -> Raises[int, ValueError]:
+    """The whole number that `text` writes in the digits 0 to 9 alone: `int` takes a sign, spaces
+    and underscores too, which Python's formats do not. Raises a `ValueError` for another."""
+    for character in text:
+        if character < "0" or character > "9":
+            raise ValueError(f"not a number: {text!r}")
+    return int(text)
+
+
+def _number_text(value: f64, specification: str) -> Raises[str, ValueError]:
+    """`value` as Python's `format(value, specification)` writes it, for the specifications
+    `_refused` names. Raises that error for another."""
+    kind = specification[len(specification) - 1 :]
+    if kind != "f" and kind != "e":
+        raise _refused(specification)
+    digits = 6
+    front = specification[: len(specification) - 1]
+    point = front.find(".")
+    if point >= 0:
+        digits = _digits(front[point + 1 :])
+        front = front[:point]
+    aligned = front.startswith(">")
+    if aligned:
+        front = front[1:]
+    signed = front.startswith("+")
+    if signed or front.startswith("-"):
+        front = front[1:]
+    zeros = front.startswith("0")
+    width = _digits(front) if front != "" else 0
+    text = fixed_text(value, digits) if kind == "f" else _exponent_text(value, digits)
+    sign = ""
+    if text.startswith("-"):
+        sign = "-"
+        text = text[1:]
+    elif signed:
+        sign = "+"
+    padding = max(width - len(sign) - len(text), 0)
+    if zeros and not aligned:
+        return sign + "0" * padding + text
+    return ("0" if zeros else " ") * padding + sign + text
+
+
+def unit_text(value: f64, unit: str, specification: str) -> str:
+    """`value` written by the format `specification` and then `unit`, as an f-string writes an
+    AstroPy quantity: `f"{d:.2f}"` is `10.00 kpc`, and `f"{d}"` is `10.0 kpc`. Stops the program for
+    a specification outside those `_refused` names, where AstroPy raises or writes LaTeX."""
+    if specification == "":
+        return f"{value} {unit}"
+    text = ""
+    try:
+        text = _number_text(value, specification)
+    except ValueError as error:
+        assert False, _refused(specification).message
+    return f"{text} {unit}"
+
+
+def units_text(values: Array[f64, 1], unit: str, specification: str) -> str:
+    """Many numbers and their unit as an f-string writes an AstroPy quantity, `[1.5 2.5] deg`. An
+    array takes no specification, as in NumPy: any but `""` stops the program."""
+    assert specification == "", "an array takes no format specification: format each value"
+    return f"{values} {unit}"

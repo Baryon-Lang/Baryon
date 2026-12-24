@@ -454,6 +454,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_stats_blocks.byn`](crates/driver/library/astrobaryon_stats_blocks.byn) | `bayesian_blocks` and its `Events`, `RegularEvents` and `PointMeasures` fitness functions, of `astropy/stats/bayesian_blocks.py` |
 | [`crates/driver/library/astrobaryon_stats_histogram.byn`](crates/driver/library/astrobaryon_stats_histogram.byn) | `histogram`, `calculate_bin_edges` and the Knuth, Scott and Freedman bin widths of `astropy/stats/histogram.py` |
 | [`crates/driver/library/astrobaryon_bls_search.byn`](crates/driver/library/astrobaryon_bls_search.byn) | `run_bls` of `astropy/timeseries/periodograms/bls/bls.c` and `bls_slow` of `bls/methods.py` |
+| [`crates/driver/library/astrobaryon_bls_boxes.byn`](crates/driver/library/astrobaryon_bls_boxes.byn) | The objective of a box, and the search over the boxes of one duration, of `bls/bls.c` |
 | [`crates/driver/library/astrobaryon_bls_class.byn`](crates/driver/library/astrobaryon_bls_class.byn) | `BoxLeastSquares` and `BoxLeastSquaresResults` of `bls/core.py` |
 | [`crates/driver/library/astrobaryon_bls_stats.byn`](crates/driver/library/astrobaryon_bls_stats.byn) | `compute_stats` and `model` of `bls/core.py` |
 | [`crates/driver/library/astrobaryon_ls_class.byn`](crates/driver/library/astrobaryon_ls_class.byn) | `LombScargle` of `astropy/timeseries/periodograms/lombscargle/core.py` |
@@ -526,11 +527,13 @@ text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `�
 `ʰ`, `ᵐ` and `ˢ`.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
 [0046](docs/decisions/0046-plotting.md)). `images.fonts` draws text on pictures with them when a
-program names no font.
+program names no font. The `gui` module draws its controls in the same font and adds the outlines
+of 243 more: the letters and signs of Europe's Latin alphabets, quotation marks, dashes and arrows.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/dejavu_sans.byn`](crates/driver/library/dejavu_sans.byn) | The outlines and the notice below, written from matplotlib's copy of `DejaVuSans.ttf` by the script in the [plotting fixtures' README](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
+| [`crates/driver/library/dejavu_sans_latin.byn`](crates/driver/library/dejavu_sans_latin.byn) | The outlines of the 243 more and the same notice, written by the [second script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 
 Its notice, as the font states it:
 
@@ -1075,7 +1078,6 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
-| [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
@@ -1235,15 +1237,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Photutils-Baryon repeats some of NumPy 2.5's own arithmetic step for step where Photutils calls
 it, so that its results round as Photutils' do: the pairwise summation of
-`numpy/_core/src/umath/loops_utils.h.src`, the NaN-ignoring statistics of
-`numpy/lib/_nanfunctions_impl.py` and the two Poisson samplers of
-`numpy/random/src/distributions/distributions.c`. NumPy is under the BSD 3-clause license below.
+`numpy/_core/src/umath/loops_utils.h.src` and the NaN-ignoring statistics of
+`numpy/lib/_nanfunctions_impl.py`. The `random` module's `default_rng` repeats NumPy's
+random number generation in the same way (roadmap 1.14.31), whose parts have licenses of their own,
+in [NumPy's random numbers](#numpys-random-numbers). NumPy is under the BSD 3-clause license below.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/astrobaryon_stats_nan.byn`](crates/driver/library/astrobaryon_stats_nan.byn) | NumPy's `nansum`, `nanmean`, `nanmedian` and `nanstd`, which AstroPy's clipping calls |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | NumPy's `nanmean`, `nanmedian` and `nanstd`, which Photutils' estimators call |
-| [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | NumPy's pairwise `sum`, which Photutils' polygon overlap calls |
 
 ```text
@@ -1276,6 +1278,168 @@ LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
 DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+```
+
+## NumPy's random numbers
+
+The `random` module's `default_rng` (roadmap 1.14.31) repeats NumPy 2.5.5's `numpy.random` step for
+step, so that a seed gives the same numbers. `SeedSequence`, the `Generator` methods and their
+arguments are by Kevin Sheppard and the NumPy developers, the first after Melissa O'Neill's
+`std::seed_seq` alternative; PCG64 is by Melissa O'Neill; the distributions are the NumPy
+developers', and their ziggurat method and tables come from Julia.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/random.byn`](crates/driver/library/random.byn) | The methods of `Generator`, and their defaults, from `_generator.pyx` |
+| [`crates/driver/library/random_checks.byn`](crates/driver/library/random_checks.byn) | The checks of arguments and their messages, from `_common.pyx` |
+| [`crates/driver/library/random_choice.byn`](crates/driver/library/random_choice.byn) | `choice`, `permutation` and `shuffle`, from `_generator.pyx` |
+| [`crates/driver/library/random_exponential.byn`](crates/driver/library/random_exponential.byn) | The exponential ziggurat and its three tables, from `distributions.c` and `ziggurat_constants.h` |
+| [`crates/driver/library/random_normal.byn`](crates/driver/library/random_normal.byn) | The normal ziggurat and its three tables, from the same two files |
+| [`crates/driver/library/random_poisson.byn`](crates/driver/library/random_poisson.byn) | The two Poisson samplers and the logarithm of the gamma function, from `distributions.c` |
+| [`crates/driver/library/random_seed.byn`](crates/driver/library/random_seed.byn) | How a seed is cut into 32-bit words, from `bit_generator.pyx` |
+| [`crates/driver/library/random_stream.byn`](crates/driver/library/random_stream.byn) | `SeedSequence`'s hash, from `bit_generator.pyx`; PCG64, from `pcg64.h`; bounded whole numbers, from `distributions.c` |
+
+`numpy.random`, offered under this license or the NCSA license:
+
+```text
+Copyright (c) 2019 Kevin Sheppard. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+`SeedSequence`:
+
+```text
+Copyright (c) 2015 Melissa E. O'Neill
+Copyright (c) 2019 NumPy Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+PCG64:
+
+```text
+PCG Random Number Generation for C.
+
+Copyright 2014 Melissa O'Neill <oneill@pcg-random.org>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+The distributions:
+
+```text
+Copyright (c) 2005-2017, NumPy Developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+* Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+* Neither the name of the NumPy Developers nor the names of any
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The ziggurat methods, from Julia (contributors: https://github.com/JuliaLang/julia/contributors):
+
+```text
+Copyright (c) 2009-2019: Jeff Bezanson, Stefan Karpinski, Viral B. Shah,
+and other contributors:
+
+https://github.com/JuliaLang/julia/contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## jplephem and AstroPy's solar system ephemeris
@@ -1611,11 +1775,23 @@ mechanisms:
 ## Pillow
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
-line, a rectangle and an ellipse (roadmap 4.6.5.4). Pillow is under the MIT-CMU license below.
+line, a rectangle and an ellipse (roadmap 4.6.5.4), and its `Paste.c`, `Blend.c`, `Filter.c`,
+`BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and
+`ImageEnhance.py`, for the filters and tools of its own names (roadmap 4.8.38 and 4.8.39). Pillow is
+under the MIT-CMU license below.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
+| [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
+| [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
+| [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
+| [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
+| [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
+| [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
+| [`crates/driver/library/images.ImageOps.byn`](crates/driver/library/images.ImageOps.byn) | Each function |
+| [`crates/driver/library/images.ImageEnhance.byn`](crates/driver/library/images.ImageEnhance.byn) | The picture each slider starts from |
+| [`crates/driver/library/images.ImageChops.byn`](crates/driver/library/images.ImageChops.byn) | Each sum |
 
 ```text
 The Python Imaging Library (PIL) is
@@ -1648,6 +1824,103 @@ INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
 OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
+```
+
+## scikit-image
+
+`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42 and 4.8.43): the steps of its
+functions, their settings and its messages. scikit-image is under the BSD licenses below, whose
+copyright lines are those its `LICENSE.txt` gives for the files followed.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/images_analysis_levels.byn`](crates/driver/library/images_analysis_levels.byn) | Histograms, equalising, stretching, gamma, log and sigmoid curves, and grey from colour |
+| [`crates/driver/library/images_analysis_thresholds.byn`](crates/driver/library/images_analysis_thresholds.byn) | The thresholds |
+| [`crates/driver/library/images_analysis_edges.byn`](crates/driver/library/images_analysis_edges.byn) | `gaussian`, the edge filters and `canny` |
+| [`crates/driver/library/images_analysis_morphology.byn`](crates/driver/library/images_analysis_morphology.byn) | Footprints, erosion, dilation and what is made of them |
+| [`crates/driver/library/images_analysis_labels.byn`](crates/driver/library/images_analysis_labels.byn) | Labels, borders, small objects, `expand_labels` and `find_boundaries` |
+| [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops` and the properties |
+| [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts |
+| [`crates/driver/library/images_analysis_peaks.byn`](crates/driver/library/images_analysis_peaks.byn) | `peak_local_max` |
+| [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
+| [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
+
+```text
+Files: *
+Copyright: 2009-2022 the scikit-image team
+License: BSD-3-Clause
+
+Files: skimage/feature/_canny.py
+       skimage/filters/edges.py
+       skimage/segmentation/_watershed.py
+Copyright: 2003-2009 Massachusetts Institute of Technology
+           2009-2011 Broad Institute
+           2003 Lee Kamentsky
+           2003-2005 Peter J. Verveer
+License: BSD-3-Clause
+
+Files: skimage/filters/thresholding.py
+Copyright: 2009-2015 Board of Regents of the University of
+           Wisconsin-Madison, Broad Institute of MIT and Harvard,
+           and Max Planck Institute of Molecular Cell Biology and
+           Genetics
+           2009 Zachary Pincus
+           2009 Almar Klein
+License: BSD-2-Clause
+
+File: skimage/segmentation/_expand_labels.py
+Copyright: 2020 Broad Institute
+           2020 CellProfiler team
+License: BSD-3-Clause
+
+License: BSD-2-Clause
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: BSD-3-Clause
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the University nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## PngSuite

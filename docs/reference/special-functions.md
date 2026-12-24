@@ -40,11 +40,11 @@ outside it.
 
 | Function | Tested to | Worst seen | SciPy 1.18's worst at the same arguments |
 | --- | --- | --- | --- |
-| `gamma` | 8 ULP | 5 ULP | 4 ULP |
+| `gamma` | 8 ULP | 4 ULP | 4 ULP |
 | `rgamma` | 8 ULP | 3 ULP | 0 from 171.62 up, where the true value is still above 1e-311 |
 | `gammaln` | 8 ULP of the larger of the result and 1 | 1 ULP | 2 ULP |
 | `loggamma` of a `complex128`, each part | 32 ULP of the larger of \|log Γ(z)\| and \|z ψ(z)\| | 21 ULP at `loggamma(0.899 + 0.349j)` | 58 ULP; 4 ULP at `loggamma(3+0j)`, which Baryon gives exactly |
-| `psi` | 8 ULP of the larger of the result and 1 | 4 ULP | 13 ULP |
+| `psi` | 8 ULP of the larger of the result and 1 | 3 ULP | 13 ULP |
 | `polygamma` | 8 ULP | 6 ULP | 5 ULP |
 | `beta` | 8 ULP plus 2 for each unit of the result's logarithm | 202 ULP at `beta(176.6, 301.9)`, about 3e-138 | 5,120 ULP |
 | `betaln` | 8 ULP of the larger of the result and 1 | 2 ULP | 1.8 million ULP at `betaln(0.297, 561253.8)` |
@@ -53,12 +53,12 @@ outside it.
 | `erfc` | 8 ULP | 3 ULP | 3 ULP, and 486 at 24.93; 0 from 26.64 up, where the true value is still above 1e-310 |
 | `erfcx` | 8 ULP | 1 ULP | 443 ULP at −25.8 |
 | `erfinv`, `erfcinv` | 8 ULP | 2 ULP | 3 ULP |
-| `ndtr` | 8 ULP | 3 ULP | 0 from −37.68 down, where the true value is still above 1e-310 |
-| `ndtri` | 8 ULP | 2 ULP | 2 ULP |
-| `log_ndtr` | 8 ULP | 3 ULP | 52 ULP at 9.76 |
+| `ndtr` | 8 ULP | 2 ULP | 0 from −37.68 down, where the true value is still above 1e-310 |
+| `ndtri` | 8 ULP | 1 ULP | 2 ULP |
+| `log_ndtr` | 8 ULP | 2 ULP | 52 ULP at 9.76 |
 | `dawsn` | 8 ULP | 6 ULP | 10 ULP |
 | `wofz`, each part | 16 ULP of \|w(z)\| | 13 ULP near Im z = 0.8 | 62 ULP |
-| `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 3 ULP | 4 ULP |
+| `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 4 ULP | 4 ULP |
 | `y0`, `y1` | 16 ULP of the larger of the value and its envelope | 5 ULP | 17 ULP; 35 million at `y1(6.8e7)` |
 | `jn` | 16 ULP of the larger of the value and its envelope | 6 ULP | 152 ULP at `jn(30, 0.0013)` |
 | `yn` | 32 ULP of the larger of the value and its envelope | 18 ULP at order 30 | 12 ULP |
@@ -68,14 +68,14 @@ outside it.
 | `jv`, `yv`, `iv`, `kv`, `hankel1`, `hankel2` and their scaled forms of a `complex128`, each part | 16 ULP of the larger of \|f(z)\| and \|z f′(z)\| | 4 ULP | 21 ULP at `kv(-0.5, -3.87 - 0.48j)` |
 | `gammainc`, `gammaincc` | 16 ULP for each unit of the result's logarithm, over `a` below 1 | 465 ULP at a result of 4e-146 | 1,441 ULP; 0 at `gammaincc(401.5, 1695.6)`, where the true value is 8.7e-314 |
 | `gammaincinv`, `gammainccinv` | The same | 8 ULP | 109 ULP |
-| `betainc`, `betaincc` | 32 ULP for each unit of the result's logarithm, over `a` below 1 | 369 ULP at a result of 1e-237 | 566 ULP for `betainc`; `betaincc` within 1 ULP |
+| `betainc`, `betaincc` | 32 ULP for each unit of the result's logarithm, over `a` below 1 | 372 ULP at a result of 1e-237 | 566 ULP for `betainc`; `betaincc` within 1 ULP |
 | `betaincinv`, `betainccinv` | The same | 37 ULP at `a` = 0.03 | 1,303 ULP at `betaincinv(280.7, 0.67, 4.5e-144)` |
-| `bdtr`, `bdtrc`, `nbdtr`, `nbdtrc` | 32 ULP for each unit of the result's logarithm | 1,185 ULP at a result of 3e-202 | 16,462 ULP at a result of 0.0037 |
+| `bdtr`, `bdtrc`, `nbdtr`, `nbdtrc` | 32 ULP for each unit of the result's logarithm | 1,189 ULP at a result of 3e-202 | 16,462 ULP at a result of 0.0037 |
 | `bdtri`, `nbdtri` | The same | 4 ULP | 3e16 ULP: `bdtri(45, 852, 7.4e-22)` gives 0.9999999999999999 where the answer is 0.159 |
-| `pdtr`, `pdtrc`, `chdtr`, `chdtrc`, `gdtr`, `gdtrc` | The same | 1,102 ULP at a result of 1e-297 | 6,633 ULP; 0 at `pdtr(510, 1902.5)`, where the true value is 1.7e-315 |
+| `pdtr`, `pdtrc`, `chdtr`, `chdtrc`, `gdtr`, `gdtrc` | The same | 1,099 ULP at a result of 1e-297 | 6,633 ULP; 0 at `pdtr(510, 1902.5)`, where the true value is 1.7e-315 |
 | `pdtri`, `chdtri` | The same | 9 ULP | 25 ULP |
-| `fdtr`, `fdtrc`, `fdtri` | The same | 136 ULP at a result of 1e-35 | 298 ULP |
-| `stdtr`, `stdtrit` | The same | 642 ULP at a result of 2e-116 | 320 ULP for `stdtrit`, 190 for `stdtr` |
+| `fdtr`, `fdtrc`, `fdtri` | The same | 138 ULP at a result of 1e-35 | 298 ULP |
+| `stdtr`, `stdtrit` | The same | 657 ULP at a result of 2e-116 | 320 ULP for `stdtrit`, 190 for `stdtr` |
 | `kolmogorov`, `kolmogi` | The same | 395 ULP at a result of 3e-224 | 1 ULP |
 | `smirnov`, `smirnovi` | The same | 179 ULP for `smirnovi` at p = 0.9977, where `d` depends on 1 − p | 1 ULP |
 | `owens_t` | The same | 34 ULP at a result of 5e-24 | 1 ULP |
@@ -159,7 +159,8 @@ for those working on the library. A panic inside a function names the file it is
 | --- | --- |
 | `special_common` | The whole-number tests `is_integer` and `is_odd`, `floor_count`, which rounds a count down, `sinpi` and `cospi`, an odd Hermite polynomial's first term at a tiny x, `scaled_pair`, which carries a recurrence's two neighbouring values under a power of 2, and the constants more than one family uses |
 | `special_gamma` | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `psi`, `digamma`, `polygamma` and `factorial`, which `polygamma` uses |
-| `special_hurwitz` | The Hurwitz zeta function, which `polygamma` and `zeta` sum |
+| `special_gamma_fitted` | The fitted polynomials and ratios `special_gamma` is made of: 1/Γ near 1 and 2, and log Γ and ψ up to 160 and 128 |
+| `special_hurwitz` | The Hurwitz zeta function, which `polygamma`, `zetac` and `zeta(x, q)` sum |
 | `special_beta` | `beta`, `betaln` and `poch` |
 | `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
 | `special_beta_tiny` | the inverse of the incomplete beta function with both shapes at most 3e-6 |
@@ -169,6 +170,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
 | `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
+| `special_bessel_k` | `bessel_k`, K of real order by itself, and the series, continued fraction and recurrence that `special_bessel_steed` takes K from too |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Temme and Steed's, the power series and Hankel's expansions |
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
@@ -185,6 +187,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_hyp2f1_ends` | Where `hyp2f1`'s series ends and what it leaves out past a pole of c, its values at x = ±∞, a power times a value, the ratio of two near gamma functions, and the product of two such ratios' factors next to poles |
 | `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, and its parameters as exact sums |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
+| `special_incomplete_fractions` | The continued fractions of the incomplete gamma and beta functions |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |
 | `special_incomplete_beta` | `betainc`, `betaincc`, `betaincinv` and `betainccinv` |
 | `special_distributions` | `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `fdtr`, `fdtrc`, `fdtri`, `gdtr`, `gdtrc`, `stdtr` and `stdtrit` |
@@ -200,7 +203,8 @@ for those working on the library. A panic inside a function names the file it is
 | `special_mathieu_radial` | `mathieu_modcem1`, `mathieu_modcem2`, `mathieu_modsem1`, `mathieu_modsem2`, `mathieu_even_coef` and `mathieu_odd_coef` |
 | `special_spheroidal` | `pro_cv`, `obl_cv`, `pro_cv_seq`, `obl_cv_seq`, `pro_ang1`, `obl_ang1`, `pro_ang1_cv` and `obl_ang1_cv` |
 | `special_spheroidal_radial` | `pro_rad1`, `pro_rad2`, `obl_rad1`, `obl_rad2` and their `_cv` forms |
-| `special_orthogonal` | `eval_legendre`, `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi`, `eval_gegenbauer`, `lpmv` and `sph_harm_y` |
+| `special_legendre` | `eval_legendre`, `lpmv` and `sph_harm_y` |
+| `special_orthogonal` | `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi` and `eval_gegenbauer` |
 | `special_carlson` | `elliprc`, `elliprd`, `elliprf`, `elliprg` and `elliprj`, and `carlson_rf`, `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments |
 | `special_elliptic` | `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc` and `ellipj` |
 | `special_quadrature` | `roots_legendre`, `roots_chebyt`, `roots_chebyu`, `roots_hermite`, `roots_hermitenorm`, `roots_laguerre`, `roots_genlaguerre`, `roots_jacobi` and `roots_gegenbauer` |

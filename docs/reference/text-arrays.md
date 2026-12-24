@@ -97,7 +97,40 @@ This prints `alpha`, then `delta`.
   a position outside, stops the program.
 - **A mask may hold `None`**, as [a comparison](missing-comparisons.md) of an array with
   missing values does: it chooses where it is `True`, as pandas does.
-- **Cost:** one copy of each element chosen, and for a slice 8 bytes for each as well.
+- **Cost:** two passes over the elements chosen, one to add up their lengths and one to copy their
+  bytes, and for a mask or a slice 8 bytes for each as well. A million short texts take 4 to
+  20 ms, the longest for positions in no order.
+
+## Setting elements
+
+The elements a mask, positions or a slice choose are set together. Each takes the one text given, or
+its own from an array or a list with as many texts as there are elements chosen, as in NumPy:
+
+```python
+def main():
+    names = Array(["vega", "?", "rigel", "?"])
+    names[names == "?"] = "unknown"
+    print(names)
+    full = Array(["Vega (A0)", "", "Rigel (B8)", ""])
+    known = names != "unknown"
+    names[known] = full[known]
+    names[-1:] = "end"
+    print(names)
+```
+
+This prints `['vega' 'unknown' 'rigel' 'unknown']`, then
+`['Vega (A0)' 'unknown' 'Rigel (B8)' 'end']`.
+
+- **No text is cut.** A NumPy array of text cuts what is longer than its longest element, `'unkno'`
+  above; here an array holds text of any length.
+- **The text is copied**, so a variable given stays usable.
+- **An array that may hold `None`** takes `None` as well: `names[names == "?"] = None`. It takes one
+  value for all the elements chosen, not an array.
+- **A column of a frame** is set the same way: `stars.name[stars.name == "?"] = "unknown"`.
+- **A mask of another length, a position outside the array, or another number of texts** stops the
+  program before anything changes.
+- **Cost:** the whole array is written once more, whether one element is chosen or all: about 8 ms
+  for a million short texts.
 
 ## Comparisons and `in`
 
@@ -302,11 +335,12 @@ IBM
 
 Each of these is a compile error, and roadmap idea I.60 unless it says otherwise:
 
-- **Assigning an element**, `names[0] = "beta"` or `names[0] += "!"`, or passing one as `InOut`.
-  The elements lie end to end, so one cannot change length in place. Build a new array from a
-  list.
+- **Assigning one element**, `names[0] = "beta"` or `names[0] += "!"`, or passing one as `InOut`.
+  The elements lie end to end, so a new length for one moves all that follow, and a loop over a
+  million of them would take hours. [Set all that a mask chooses](#setting-elements), or build a new
+  array from a list. This limit may be lifted later.
 - **Arithmetic operators**: `names + other`.
-- **Methods and attributes** other than `copy`, `unique`, `nunique`, `argsort`, `min` and
+- **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and
   `max`: `shape`, `size` and the rest.
 - **Built-in functions** other than `len`, `enumerate`, `zip` and `reversed`: `sorted`, `min`,
   `max`, `list`.

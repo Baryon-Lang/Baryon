@@ -207,6 +207,14 @@ fn a_standard_module_inside_a_package_is_found() {
 /// The library files `byplot` draws through, such as `colors` and `artist`, are not standard
 /// modules (decision 0046): a program's own `colors.byn` is the one it imports, and `byplot`
 /// still finds its own.
+/// A module inside a standard module that has names of its own is imported from it by name, as in
+/// Python, beside those names (roadmap 4.8.38).
+#[test]
+fn a_standard_module_inside_a_module_is_imported_by_name() {
+    let program = "from images import Image, ImageOps, filters\n\n\ndef main() -> Raises[None, ValueError]:\n    grey = Image.new(\"L\", (2, 2))\n    print(ImageOps.mirror(grey).size, filters.gaussian_blur(grey, 1.0).size)\n";
+    assert_eq!(check_one(program), "");
+}
+
 #[test]
 fn a_program_module_named_as_a_plotting_helper_is_its_own() {
     let colors = "def red() -> str:\n    return \"mine\"\n";

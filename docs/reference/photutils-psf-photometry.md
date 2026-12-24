@@ -300,7 +300,8 @@ it for one value or an array:
 `SourceGrouper(min_separation)` links any two stars at most `min_separation` pixels apart, and
 those linked to them, into one group, which is fitted at the same time. About 2.5 times the
 star's width at half maximum is a good distance. Called on `x` and `y` it gives each star's group,
-numbered from 1, and `SourceGroups(x, y, groups)` describes the groups:
+numbered from 1. With `return_groups_object=True` it gives a `SourceGroups`, which describes the
+groups; `SourceGroups(x, y, groups)` makes one from the numbers:
 
 | Field or method | Gives |
 | --- | --- |
@@ -352,7 +353,8 @@ what the fit did not explain: a missed star, a galaxy, or a model of the wrong w
 
 `fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
 a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
-star; without it the image is taken for a cutout of one star, near its centre of mass.
+star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near
+its centre of mass.
 `fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
 maximum, which is the width to give a model for the rest of the image.
 

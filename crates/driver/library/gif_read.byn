@@ -144,12 +144,48 @@ def read_gif(
         if i < page and part.after == _TAKEN_BACK:
             seen = before
         elif i < page and part.after == _WIPED:
-            right, bottom = min(part.left + part.width, width), min(part.top + part.height, height)
-            for row in range(part.top, bottom):
-                for column in range(part.left, right):
-                    for channel in range(4):
-                        seen[row, column, channel] = u8(0)
+            _wipe(seen, part)
     return GifImage(seen, Array.zeros((0, 0), u8))
+
+
+def read_gif_frames(
+    data: Array[u8, 1], file: GifFile, most_pixels: int = MOST_PIXELS
+) -> Raises[list[GifImage], OSError]:
+    """What `read_gif` gives for each picture of `file` in turn, each drawn once.
+
+    # Errors
+
+    `OSError` as for `read_gif`, or when all the frames together have more than `most_pixels`
+    pixels, since a small file can hold thousands of large ones.
+    """
+    problem = past_limit(file.width, file.height * len(file.parts), most_pixels)
+    if problem != "":
+        raise bad_gif(problem)
+    frames: list[GifImage] = []
+    seen: Array[u8, 3] = Array.zeros((file.height, file.width, 4), u8)
+    for i, part in enumerate(file.parts):
+        before: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+        if part.after == _TAKEN_BACK:
+            before = seen.copy()
+        _lay(seen, data, part, most_pixels)
+        if _is_alone(file, i):
+            frames.append(read_gif(data, file, i, most_pixels))
+        else:
+            frames.append(GifImage(seen.copy(), Array.zeros((0, 0), u8)))
+        if part.after == _TAKEN_BACK:
+            seen = before
+        elif part.after == _WIPED:
+            _wipe(seen, part)
+    return frames
+
+
+def _wipe(seen: InOut[Array[u8, 3]], part: GifPart) -> None:
+    """Makes the place of `part` clear again."""
+    right = min(part.left + part.width, seen.shape[1])
+    for row in range(part.top, min(part.top + part.height, seen.shape[0])):
+        for column in range(part.left, right):
+            for channel in range(4):
+                seen[row, column, channel] = u8(0)
 
 
 def _number(data: Array[u8, 1], at: int) -> int:

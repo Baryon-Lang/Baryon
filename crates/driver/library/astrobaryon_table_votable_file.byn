@@ -174,7 +174,8 @@ def _add_system(file: InOut[VotableFile], element: str, event: XmlEvent) -> None
     times = element == "TIMESYS"
     named = _attribute(event, "timescale" if times else "system")
     start = _attribute(event, "timeorigin" if times else "equinox").strip()
-    file.systems.append(VotableSystem(_attribute(event, "ID"), times, named, start))
+    epoch = "" if times else _attribute(event, "epoch").strip()
+    file.systems.append(VotableSystem(_attribute(event, "ID"), times, named, start, epoch))
     parts: list[str] = []
     for at in range(len(event.names)):
         if event.names[at] != "ID":

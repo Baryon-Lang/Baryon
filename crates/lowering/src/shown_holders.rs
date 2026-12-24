@@ -78,7 +78,7 @@ impl<'db> Builder<'db> {
                     }
                     let stored = place.clone().project(Projection::Field(position));
                     let (shown, owned) = self.item_text(stored, item, node)?;
-                    pieces.push(Piece::Value(shown, FormatSpec::default()));
+                    pieces.push(shown);
                     made.extend(owned);
                 }
                 // Python writes a tuple of one item with a comma after it.
@@ -199,7 +199,7 @@ impl<'db> Builder<'db> {
         for (field, ty) in [(0, key), (1, value)] {
             let stored = entry.clone().project(Projection::Field(field));
             let (shown, owned) = self.item_text(stored, ty, node)?;
-            pieces.push(Piece::Value(shown, FormatSpec::default()));
+            pieces.push(shown);
             made.extend(owned);
         }
         pieces.insert(1, Piece::Text(": ".to_owned()));
@@ -241,18 +241,18 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// What a tuple's `Format` reads for its item of type `ty` stored at `place`: the place
+    /// What a tuple's `Format` writes for its item of type `ty` stored at `place`: the piece
     /// of the item's text, and the local to drop afterwards when that text is new. An item
     /// that is or holds an array with missing values has the text this module makes; a
     /// `str` or a `str | None` is put in quotes by the library, as Python writes one inside
-    /// a tuple; any other item is read where it is, and the backend writes it. `None`
-    /// after a report.
+    /// a tuple; any other item is read where it is, and the backend writes it, a struct as its
+    /// class's `__repr__` says (decision 0108). `None` after a report.
     fn item_text(
         &mut self,
         place: Place,
         ty: Type<'db>,
         node: NodeId,
-    ) -> Option<(Place, Option<Local>)> {
+    ) -> Option<(Piece, Option<Local>)> {
         let text = Type::new(self.db, TypeKind::Str);
         let quoting = match ty.kind(self.db) {
             TypeKind::Str => Some("quoted"),
@@ -266,8 +266,19 @@ impl<'db> Builder<'db> {
         } else if let Some(function) = quoting {
             self.frame_call(function, Vec::new(), vec![place], text, node)?
         } else {
-            return Some((place, None));
+            let held = match ty.kind(self.db) {
+                &TypeKind::Optional(inner) => inner,
+                _ => ty,
+            };
+            let class = matches!(held.kind(self.db), TypeKind::Struct(_)) && !self.is_path(held);
+            let piece = if class {
+                Piece::Repr(place)
+            } else {
+                Piece::Value(place, FormatSpec::default())
+            };
+            return Some((piece, None));
         };
-        Some((Place::from(made), Some(made)))
+        let piece = Piece::Value(Place::from(made), FormatSpec::default());
+        Some((piece, Some(made)))
     }
 }

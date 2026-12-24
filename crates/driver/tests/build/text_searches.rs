@@ -65,7 +65,7 @@ def main() -> Raises[None, ValueError]:
     let expected = "9 10 1 -1 3
 2 -1 0
 2 4 3 3
-not there: ValueError(message='substring not found')
+not there: substring not found
 2 -1
 True False True False
 False True True False

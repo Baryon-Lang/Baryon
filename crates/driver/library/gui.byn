@@ -1,0 +1,36 @@
+"""Buttons, sliders, check boxes and text fields in a window (roadmap 4.6.10).
+
+Baryon draws them itself, the same on every system (decision 0106), and a program asks each one what
+happened to it (decision 0107):
+
+```python
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Orbit", 400, 200)
+    mass = 1.0
+    while ui.frame():
+        mass = ui.slider("Mass", mass, 0.1, 10.0)
+        if ui.button("Reset"):
+            mass = 1.0
+```
+
+The body of the loop runs once for each thing that happens: it names every control again, from the
+top of the window down, and each call draws its control and says whether the person just used it. So
+the program's own variables are the only copy of its data. While nothing happens, `frame` sleeps.
+"""
+
+from gui_canvas import Box as Box
+from gui_controls import Control as Control, Role as Role, Ui as Ui, open_ui
+from gui_files import open_file as open_file, save_file as save_file
+from gui_view import View as View, view as view
+from window import Event as Event, EventKind as EventKind, WindowError as WindowError
+
+
+def open(title: str, width: int, height: int) -> Raises[Ui, WindowError]:
+    """Opens a window named `title` with `width` by `height` pixels inside it, for controls.
+
+    Raises `WindowError` on a machine with no screen or no library for windows.
+    """
+    return open_ui(title, width, height)

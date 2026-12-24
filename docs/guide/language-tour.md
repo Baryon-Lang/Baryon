@@ -258,8 +258,9 @@ $ baryon run generic
   from the arguments.
 - **`Callable[[f64], f64]`** takes a module-level function. The compiler builds a copy of
   `integrate` for each function passed, so the call to `f` is inlined and as fast as writing
-  `x * x` in the loop. Lambdas, closures, methods and generic functions cannot be passed yet;
-  wrap one in a module-level function.
+  `x * x` in the loop. A small one can be written in the call, `integrate(lambda x: x * x, ...)`.
+  Methods and generic functions cannot be passed yet; wrap one in a `lambda` or a module-level
+  function.
 
 [Generics](../reference/generics.md#generics) and
 [functions as arguments](../reference/function-types.md#functions-as-arguments) have the rules.

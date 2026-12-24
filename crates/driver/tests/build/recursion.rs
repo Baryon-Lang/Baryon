@@ -150,7 +150,7 @@ up and down 9 8
 deepest (1.5, 3)
 deepest (1.5, 5)
 checked 441
-refused ValueError(message='negative')
+refused negative
 held 6
 dropped 313 6
 ";

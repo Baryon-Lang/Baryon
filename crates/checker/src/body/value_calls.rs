@@ -6,6 +6,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
+use crate::passing::one_way;
 use syntax::NodeId;
 use types::{Callee, Mode, Parameter, Signature, Type, TypeKind};
 
@@ -23,6 +24,7 @@ impl<'db> Body<'db> {
             item,
             type_arguments,
             callable,
+            ..
         } = ty.kind(self.db)
         {
             let defaults = relations::defaulted(self.db, (*item, type_arguments, *callable));
@@ -42,6 +44,11 @@ impl<'db> Body<'db> {
                 for (parameter, default) in signature.parameters.iter_mut().zip(defaults) {
                     parameter.default = default;
                 }
+                // Those after `*` keep their defaults, since a value's arguments have no names.
+                let by_name = one_way(self.db, *item).count_by_name();
+                signature
+                    .parameters
+                    .truncate(signature.parameters.len().saturating_sub(by_name));
                 return self.check_call(node, callee, &signature, None, Callee::Value, arguments);
             }
             return self.call_value((node, function), callee, *callable, arguments);

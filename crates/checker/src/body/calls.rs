@@ -51,9 +51,9 @@ impl<'db> Body<'db> {
             Some(&Definition::Item(file, name)) if self.is_h5by_file_class(file, name) => {
                 self.h5by_call(node, "File", &arguments)
             }
-            Some(&Definition::Item(file, name)) => {
-                self.routed_call(node, &callee, (file, name), &arguments)
-            }
+            Some(&Definition::Item(file, name)) => self
+                .expected_constructor(node, (file, name), &arguments, expected)
+                .unwrap_or_else(|| self.routed_call(node, &callee, (file, name), &arguments)),
             Some(Definition::Builtin("Array")) => self.array_from_list(node, &arguments, expected),
             Some(Definition::Builtin("DataFrame")) => self.frame_new(node, &arguments, expected),
             Some(Definition::Builtin("open")) => {
@@ -61,23 +61,23 @@ impl<'db> Body<'db> {
                 self.record_open(node, &arguments, ty);
                 ty
             }
+            Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
+            Some(Definition::Builtin("next")) => self.next_call(node, &arguments),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
             }) => {
                 let member = member.clone();
-                match self.math(node, &member, &arguments) {
-                    Some(ty) => ty,
-                    None => self.missing_member(node, ("math", &member), &arguments),
-                }
+                let ty = self.math(node, &member, &arguments);
+                ty.unwrap_or_else(|| self.missing_member(node, ("math", &member), &arguments))
             }
             Some(Definition::Standard {
                 module: "random",
                 member: Some(member),
             }) if member == "Philox" => self.philox(node, &arguments),
             Some(Definition::Standard {
-                module: module @ ("sys" | "os" | "time"),
+                module: module @ ("sys" | "os" | "os.path" | "time"),
                 member: Some(member),
             }) => {
                 let (module, member) = (*module, member.clone());
@@ -102,7 +102,6 @@ impl<'db> Body<'db> {
                 self.record_environ(node, &method, &arguments, ty);
                 ty
             }
-            None if self.os_path_value(function) => self.os_path_call(node, function, &arguments),
             None if self.tree.kind(function) == SyntaxKind::Attribute => {
                 let grouped = self.grouped_call(node, function, &arguments);
                 grouped.unwrap_or_else(|| self.method_call(node, function, &arguments, expected))
@@ -178,7 +177,8 @@ impl<'db> Body<'db> {
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
         let keywords = arguments.keywords.iter().map(|&(_, value)| value);
         for argument in arguments.positional.iter().copied().chain(keywords) {
-            if !self.names_type(argument) {
+            // A lambda takes its parameters' types from the call, which is the one at fault.
+            if !self.names_type(argument) && self.tree.kind(argument) != SyntaxKind::Lambda {
                 self.expression(argument, None);
             }
         }
@@ -410,11 +410,13 @@ impl<'db> Body<'db> {
                 None => {
                     self.expression(value, None);
                     let message = format!("`{callee}` has no parameter `{written}`");
+                    let pillow = self.pillow_parameter_note(&target, callee, written);
                     self.lowerer
-                        .error(name, &message, "unknown parameter", None);
+                        .error(name, &message, "unknown parameter", pillow);
                 }
             }
         }
+        self.passed_the_wrong_way(callee, &target, parameters, arguments);
         self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
             let each = self.is_elementwise(&target);
@@ -488,7 +490,8 @@ impl<'db> Body<'db> {
             let note = self
                 .callable_struct_note(parameter.ty, found)
                 .map(str::to_owned)
-                .or_else(|| self.conversion_note(argument, parameter.ty, found));
+                .or_else(|| self.conversion_note(argument, parameter.ty, found))
+                .or_else(|| self.function_note(parameter.ty, found));
             self.lowerer
                 .error(argument, &message, &label, note.as_deref());
         } else if parameter.mode == Mode::InOut {

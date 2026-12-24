@@ -204,19 +204,19 @@ RGBA;F (60, 100)
 2010.9897 1547.1881 1.0
 triangle 0.0 0.0 True
 far 0.0
-no map -> ValueError(message='a flame needs a map with a weight above 0')
-no pixel -> ValueError(message='a picture has at least one pixel, not 0 by 4')
-a map with nan -> ValueError(message='the numbers of a map must be finite')
-a share of nan -> ValueError(message='the numbers of a map must be finite')
-a weight below 0 -> ValueError(message='a weight is at least 0, not -1.0')
-no weight -> ValueError(message='a flame needs a map with a weight above 0')
-a shade of 2 -> ValueError(message='a shade is from 0 to 1, not 2.0')
-no colour -> ValueError(message=\"unknown color specifier: 'reddish'\")
-width 0 -> ValueError(message='width is above 0, not 0.0')
-quality 0 -> ValueError(message='quality is above 0, not 0.0')
-quality 1e300 -> ValueError(message='quality is at most 1e6, not 1e+300')
-gamma 0 -> ValueError(message='gamma is above 0, not 0.0')
-center nan -> ValueError(message='a place in the plane must be finite')
+no map -> a flame needs a map with a weight above 0
+no pixel -> a picture has at least one pixel, not 0 by 4
+a map with nan -> the numbers of a map must be finite
+a share of nan -> the numbers of a map must be finite
+a weight below 0 -> a weight is at least 0, not -1.0
+no weight -> a flame needs a map with a weight above 0
+a shade of 2 -> a shade is from 0 to 1, not 2.0
+no colour -> unknown color specifier: 'reddish'
+width 0 -> width is above 0, not 0.0
+quality 0 -> quality is above 0, not 0.0
+quality 1e300 -> quality is at most 1e6, not 1e+300
+gamma 0 -> gamma is above 0, not 0.0
+center nan -> a place in the plane must be finite
 ";
 
 /// What `figures.byn` prints: nodes and whether they are near the curve, boxes, lengths in circles,
@@ -232,16 +232,16 @@ const FIGURES: &str = "\
 430.0 430 391 391
 430.0 430 391 391
 32.0 M 15,6 L 35,6 M 15,16 L 25,16 M 5,26 L 25,26 M 5,6 L 5,26 M 15,6 L 15,16 M 35,6 L 35,26
-radius 0 -> ValueError(message='a size is above 0, not 0.0')
-no tooth -> ValueError(message='teeth are from 1 to 10000, not 9 and 0')
-a wheel too large -> ValueError(message='a wheel of 9 teeth does not roll in a ring of 9')
-a hole of nan -> ValueError(message='a place in a figure must be finite')
-a flat figure -> ValueError(message='a size is above 0, not 0.0')
-no swing -> ValueError(message='swings are from 1 to 10000, not 0 and 1')
-a phase of nan -> ValueError(message='a place in a figure must be finite')
-no cell -> ValueError(message='a maze has from 1 to 16 million cells, not 0 by 3')
-too many cells -> ValueError(message='a maze has from 1 to 16 million cells, not 100000 by 1000')
-cells of 0 -> ValueError(message='a size is above 0, not 0.0')
+radius 0 -> a size is above 0, not 0.0
+no tooth -> teeth are from 1 to 10000, not 9 and 0
+a wheel too large -> a wheel of 9 teeth does not roll in a ring of 9
+a hole of nan -> a place in a figure must be finite
+a flat figure -> a size is above 0, not 0.0
+no swing -> swings are from 1 to 10000, not 0 and 1
+a phase of nan -> a place in a figure must be finite
+no cell -> a maze has from 1 to 16 million cells, not 0 by 3
+too many cells -> a maze has from 1 to 16 million cells, not 100000 by 1000
+cells of 0 -> a size is above 0, not 0.0
 ";
 
 /// What `render_more.byn` prints. The numbers up to the quarters, and those of the coupled maps,
@@ -284,13 +284,13 @@ slow L;F 1312.86024 1312.86024
     0.895394 0.895394
     0.997289 0.997289
 [0.934282   0.62279826 0.9698412  0.55849856]
-ValueError(message='symmetry is -100 to 100 and not 0, not 0')
-ValueError(message='symmetry is -100 to 100 and not 0, not 101')
-ValueError(message='the numbers of a map must be finite')
-ValueError(message='a picture has at least one pixel, not 0 by 3')
-ValueError(message='chaos is 0 to 2, not 2.1')
-ValueError(message='chaos is 0 to 2, not nan')
-ValueError(message='coupling is 0 to 1, not -0.1')
-ValueError(message='steps is 1 to 1000, not 0')
-ValueError(message='unseen is 0 to 1000000, not -1')
+symmetry is -100 to 100 and not 0, not 0
+symmetry is -100 to 100 and not 0, not 101
+the numbers of a map must be finite
+a picture has at least one pixel, not 0 by 3
+chaos is 0 to 2, not 2.1
+chaos is 0 to 2, not nan
+coupling is 0 to 1, not -0.1
+steps is 1 to 1000, not 0
+unseen is 0 to 1000000, not -1
 ";

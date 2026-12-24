@@ -48,7 +48,7 @@ def uses(trades: DataFrame[Trade], more: DataFrame[Trade], rows: list[Trade]):
     m = trades.drop(columns=["symbol"])
     numbers = DataFrame({"n": Array([1, 2])})
     n = numbers.assign(tag=Array(["a", "b"]))
-    o = DataFrame({"tag": [1, 2]})
+    o = DataFrame({"tag": (1, 2)})
     p = trades.symbol + more.symbol
     q = trades["x"]
     r = trades[1.5]
@@ -77,18 +77,19 @@ error: `trades` is borrowed from the caller, so it cannot be moved
    |         ^^^^^^ moved here
    = note: move a copy instead: `trades.copy()`, or take the parameter as `Owned[...]`
 
-error: a column is an array of rank 1, found `list[i64]`
+error: a column is an array of rank 1, a list or one value for every row, found `tuple[i64, i64]`
   --> main.byn:23:27
    |
-23 |     o = DataFrame({"tag": [1, 2]})
+23 |     o = DataFrame({"tag": (1, 2)})
    |                           ^^^^^^ not a column
+   = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: `+` is not built for an array of `str` yet
   --> main.byn:24:9
    |
 24 |     p = trades.symbol + more.symbol
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
 
 error: `DataFrame[Trade]` has no column `x`
   --> main.byn:25:16

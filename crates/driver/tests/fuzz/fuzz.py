@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-GENERATORS = ("ownership", "control_flow", "struct_modes", "arrays", "features")
+GENERATORS = ("ownership", "control_flow", "struct_modes", "arrays", "features", "sets")
 """The generator modules, each a file in this directory, in the order a run takes them."""
 
 VALGRIND = ["valgrind", "--quiet", "--error-exitcode=42"]

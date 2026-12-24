@@ -26,7 +26,7 @@
 //! ignored.
 
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, pandas_names, relations};
 use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
@@ -58,8 +58,10 @@ impl<'db> Body<'db> {
         if name != "read_csv" {
             self.untyped(arguments);
             let message = format!("`DataFrame` has no function `{name}`");
-            let hint = "a frame is made with `DataFrame({...})`, `DataFrame(rows)`, \
-                        `DataFrame.read_csv(path)` or `DataFrame.read_parquet(path)`";
+            let hint = pandas_names::function_note(name).unwrap_or(
+                "a frame is made with `DataFrame({...})`, `DataFrame(rows)`, \
+                 `DataFrame.read_csv(path)` or `DataFrame.read_parquet(path)`",
+            );
             return self
                 .lowerer
                 .error(node, &message, "not defined", Some(hint));
@@ -73,17 +75,20 @@ impl<'db> Body<'db> {
                 Some(EXAMPLE),
             );
         };
+        let frame = expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }));
         // The path is checked before the keywords, as the call computes it first (roadmap
         // 1.9.1143).
         let str = Type::new(self.db, TypeKind::Str);
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
-        if let Err(refused) = self.csv_keywords(None, arguments) {
+        // The keywords are recorded in the call too, so lowering computes every argument in the
+        // order it is written before it reads them by name (roadmap 1.9.1175, Neon's issue
+        // #1606); of `columns=`, its names are.
+        let mut given = vec![path];
+        if let Err(refused) = self.csv_keywords(true, frame, arguments, &mut given) {
             return refused;
         }
-        let Some(frame) =
-            expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }))
-        else {
+        let Some(frame) = frame else {
             return self.lowerer.error(
                 node,
                 "`DataFrame.read_csv` needs the frame's type from the context",
@@ -113,36 +118,34 @@ impl<'db> Body<'db> {
                 );
             }
         }
-        // The keywords are recorded too, so lowering computes every argument in the order it
-        // is written before it reads them by name (roadmap 1.9.1175, Neon's issue #1606).
         let call = Call {
             callee: Callee::Builtin("DataFrame.read_csv".to_owned()),
             type_arguments: Vec::new(),
-            arguments: std::iter::once(path)
-                .chain(arguments.keywords.iter().map(|&(_, value)| value))
-                .map(|node| Some(Key(node)))
-                .collect(),
+            arguments: given.into_iter().map(|node| Some(Key(node))).collect(),
         };
         self.typed.calls.insert(Key(node), call);
         self.raises_library_errors(node, frame, &["OSError", "ValueError"])
     }
 
-    /// Checks the keyword arguments of `read_csv`, or of `to_csv` on a frame of type
-    /// `frame` (roadmap 3.14.4.2). Seven are built. `sep=`, on both, is the character
+    /// Checks the keyword arguments of `read_csv` when `reading`, or else of `to_csv`, on a
+    /// frame of type `frame`, which `read_csv` may still lack (roadmap 3.14.4.2), and adds to
+    /// `given` the nodes lowering computes. Eight are built. `sep=`, on both, is the character
     /// between fields. `na_values=` of `read_csv` is a `str` or a `list[str]`: the cells
     /// read as missing besides the empty one. Its `nrows=` and `skiprows=` are each an
     /// `int`: how many rows to read at most, and how many lines to pass over before the
-    /// header. `na_rep=` of `to_csv` is the `str` written for a missing value, its
+    /// header, and its `columns=` a dict from a field to the name its column has in the file, as
+    /// `renamed_columns` checks it. `na_rep=` of `to_csv` is the `str` written for a missing value, its
     /// `header=` a `bool` that says whether the header row is written, and its `columns=`
     /// the columns to write, as `written_columns` checks them. `Err`, with the unknown type
     /// and every argument marked untyped, after reporting a keyword that is not built yet
     /// or a separator that is not one character.
     fn csv_keywords(
         &mut self,
+        reading: bool,
         frame: Option<Type<'db>>,
         arguments: &Arguments,
+        given: &mut Vec<NodeId>,
     ) -> Result<(), Type<'db>> {
-        let reading = frame.is_none();
         let function = if reading {
             "`DataFrame.read_csv`"
         } else {
@@ -170,6 +173,12 @@ impl<'db> Body<'db> {
                     let found = self.expression(value, Some(boolean));
                     self.expect(value, boolean, found, "`header` is");
                 }
+                ("columns", true) => {
+                    if let Some(frame) = frame {
+                        self.renamed_columns(value, frame, "DataFrame.read_csv", given);
+                    }
+                    continue;
+                }
                 ("columns", false) => self.written_columns(value, frame),
                 ("na_rep", false) => {
                     let found = self.expression(value, Some(str));
@@ -178,18 +187,22 @@ impl<'db> Body<'db> {
                 (name, _) => {
                     let message = format!("{function} does not take `{name}` yet");
                     self.untyped(arguments);
-                    let hint = if reading {
-                        "this version takes the path, `sep=`, `na_values=`, `nrows=` and \
-                         `skiprows=`, for a file with a header row"
-                    } else {
-                        "this version takes the path, `sep=`, `na_rep=`, `header=` and \
+                    let hint =
+                        if let Some(note) = pandas_names::read_csv_note(name).filter(|_| reading) {
+                            note
+                        } else if reading {
+                            "this version takes the path, `sep=`, `na_values=`, `nrows=`, \
+                         `skiprows=` and `columns=`, for a file with a header row"
+                        } else {
+                            "this version takes the path, `sep=`, `na_rep=`, `header=` and \
                          `columns=`, and writes no index column"
-                    };
+                        };
                     return Err(self
                         .lowerer
                         .error(keyword, &message, "not built yet", Some(hint)));
                 }
             }
+            given.push(value);
         }
         Ok(())
     }
@@ -322,7 +335,7 @@ impl<'db> Body<'db> {
         let str = Type::new(self.db, TypeKind::Str);
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
-        if let Err(refused) = self.csv_keywords(Some(base), arguments) {
+        if let Err(refused) = self.csv_keywords(false, Some(base), arguments, &mut Vec::new()) {
             return Some(refused);
         }
         for column in columns {

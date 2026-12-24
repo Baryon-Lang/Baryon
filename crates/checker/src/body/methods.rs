@@ -94,15 +94,13 @@ impl<'db> Body<'db> {
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
         let written = base;
         let Some((base, unit)) = self.unit_method_view(node, base, &callee) else {
-            self.untyped(arguments);
-            return self.lowerer.unknown();
+            return self.untyped(arguments);
         };
         if base != written {
             let checked = self.method_units(node, written, &callee, arguments);
-            let result = match self.container_method(node, base, &callee, arguments) {
-                Some(result) => result,
-                None => self.untyped(arguments),
-            };
+            let result = self
+                .container_method(node, base, &callee, arguments)
+                .unwrap_or_else(|| self.untyped(arguments));
             self.forget_early(&checked);
             return self.with_unit(result, unit);
         }
@@ -115,6 +113,9 @@ impl<'db> Body<'db> {
             let result = self.standard_method(node, standard, &callee, arguments);
             self.used_receiver(value, base, &callee);
             return result;
+        }
+        if let Some(item) = base.set_item(self.db) {
+            return self.set_method(node, (value, base), item, &callee, arguments);
         }
         if let &TypeKind::Dict { key, value: held } = base.kind(self.db) {
             return self.dict_method(node, (value, base), (key, held), &callee, arguments);

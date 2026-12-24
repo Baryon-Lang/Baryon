@@ -60,13 +60,14 @@ library modules that keep a Python module's name.
 | `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
 | `xs.remove(x)` and `xs.index(x)` raise `ValueError` when `x` is missing | The program stops: `'flux' is not in the list` | A missing `dict` key does the same. Ask `if x in xs:` first when it may be missing. [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
+| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others take any collections | A `set` keeps the order its elements were added in, and `pop` takes the newest; `union`, `issubset` and others take one set, `a.union(set(xs))` | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
 
 ### Errors
 
 | Python | Here | Why |
 | --- | --- | --- |
 | Exceptions unwind, and any function may raise | A function that can fail says so with `Raises[T, E]`; errors are return values | Failure is visible in signatures and costs one branch. [Errors](errors.md) |
-| Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught | A caught bug is an ignored bug. [Panics](errors.md#panics) |
+| Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught and run no `finally` | A caught bug is an ignored bug. [Panics](errors.md#panics) |
 | `re.compile` raises `re.PatternError` for a bad pattern | It stops the program; `re.try_compile` raises | A pattern written in the program should need no `try`. [Regular expressions](regular-expressions.md#differences-from-python) |
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
@@ -91,7 +92,7 @@ library modules that keep a Python module's name.
 | A `slice` past the end is cut short | A bound outside what it indexes panics, as in a written range | A range that is quietly shorter hides an error in its bounds. [Slices](class-indexing.md#slices) |
 | `@property` may have a setter and a deleter, and may cache what it computes | A property is read-only and computed on every read; `@x.setter` is an error; it takes `self` read-only and declares its return type | The card that decided it asked for read-only computed attributes first; a read then never changes the struct. [Properties](properties.md) |
 | `a.values[0] = 5.0`, where the property `values` makes a new list on each read, changes that list and drops it without a word | An error that says to name the value first; so is a method or an `InOut` argument that would change it | The change could never be seen, so the line is always a mistake. [Properties](properties.md) |
-| `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
+| `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, unless its class defines [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__), which cannot raise, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
 
 ### Functions and modules
 
@@ -101,6 +102,7 @@ library modules that keep a Python module's name.
 | Top-level code runs on import; modules have global variables | Only definitions at the top level; the program starts at `main` | Shared mutable state would race in parallel loops. [Source files](syntax.md#source-files) |
 | A second `def f` at the top level silently replaces the first | Each top-level name is defined once per module | A replaced definition is almost always a mistake. [Source files](syntax.md#source-files) |
 | `from . import x` imports relative to the current package | Imports always name modules from the package root | An import reads the same wherever the file sits. [Source files](syntax.md#source-files) |
+| `_` is an ordinary variable, and `print(_)` shows the last value given to it | `_` holds nothing: it takes a value of any type and drops it, and reading it is an error | A loop and an unpacking may both write `_` for values of different types. [The name `_`](syntax.md#the-name-_) |
 | A leading `_` marks a name private by convention only | A leading `_` makes a name private to its module; importing it is an error | A module's private helpers stay free to change. [Source files](syntax.md#source-files) |
 
 ### The operating system: `sys`, `os`, `subprocess` and `time`
@@ -143,11 +145,12 @@ library modules that keep a Python module's name.
 
 ## What Python has that version 0 does not
 
-`lambda` and nested functions, generators and `yield`, `async`, `global` and `nonlocal`, `del`
+Nested functions, a `lambda` kept in a variable rather than [given to a
+call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions but in
+star assignment, `:=`, generator expressions but in
 [`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
-`finally` or `else`, `raise ... from`, `with` other than `with unsafe:`, files and
+`else`, `raise ... from`, `with` other than `with unsafe:`, files and
 [context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
 `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
 [`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
@@ -158,10 +161,12 @@ accepted. Class inheritance will not come: it is left out by design (see the tab
 
 `math`, `random`, `sys`, `os` and `subprocess` are this language's standard library modules, not
 CPython's. They follow Python's names where Python has the function, so `from math import sqrt`
-reads as expected, but `random` provides counter-based generators such as `Philox` that Python's
-module does not. Running a program under CPython therefore needs a small shim library; roadmap
+reads as expected, but `random` provides NumPy's `default_rng` and the counter-based `Philox`, which
+Python's module does not. Running a program under CPython therefore needs a small shim library; roadmap
 idea I.11 proposes one, to use CPython as a reference for checking the compiler's output.
 
 A Python name Baryon does without is an error that names its replacement: `import numpy` says that
 arrays are built in, `import pandas` that `DataFrame` is, and `FileNotFoundError`, `isinstance`,
-`repr`, `random.random()` and `plt.xlabel()` each say what to write.
+`repr`, `random.random()` and `plt.xlabel()` each say what to write. So do the names of NumPy and
+pandas that are written another way here: `Array.square(a)` says to write `a ** 2`, `df.iloc[1:3]`
+to write `df[1:3]`, and `df * 2.0` to work on one column.

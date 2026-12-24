@@ -1,0 +1,220 @@
+"""The `os.path` module: questions about paths and their parts, with Python's names and answers
+(decision 0036, amended 2026-12-23).
+
+A path is a `str` or a `Path`, and a part of one is a new `str`. The functions that only read the
+text of a path ask the operating system nothing, so the path need not exist. `os.path.getsize` is
+built into the compiler and the runtime, as the rest of `os` is.
+
+`pathlib.Path` answers the same questions as methods; these are here for programs written with
+`os.path`.
+"""
+
+import os
+from pathlib import Path
+
+
+def join(path: str, name: str) -> str:
+    """`path` with `name` added after a `/`: `join("runs", "a.csv")` is `"runs/a.csv"`. A `name`
+    that starts with `/` stands alone, as in Python, and an empty one leaves `path` ending in
+    `/`."""
+    if name.startswith("/") or len(path) == 0:
+        return name.copy()
+    if path.endswith("/"):
+        return path + name
+    return path + "/" + name
+
+
+def join(path: str, name: str, last: str) -> str:
+    """`path`, `name` and `last` joined in order."""
+    return join(join(path, name), last)
+
+
+def join(path: str, name: str, middle: str, last: str) -> str:
+    """`path`, `name`, `middle` and `last` joined in order."""
+    return join(join(path, name, middle), last)
+
+
+def join(path: Path, name: str) -> str:
+    """The text of `path` with `name` added after a `/`. `path / name` gives a `Path` instead."""
+    return join(str(path), name)
+
+
+def join(path: Path, name: str, last: str) -> str:
+    """The text of `path` with `name` and `last` joined to it in order."""
+    return join(str(path), name, last)
+
+
+def split(path: str) -> tuple[str, str]:
+    """What comes before the last `/` of `path` and what comes after it: `("runs", "a.csv")` for
+    `"runs/a.csv"`. The first part keeps no `/` at its end, unless it is only `/`s."""
+    parts = path.split("/")
+    name = parts[len(parts) - 1].copy()
+    head = path[:len(path) - len(name)]
+    trimmed = head.rstrip("/")
+    if len(trimmed) > 0:
+        head = trimmed
+    return (head, name)
+
+
+def split(path: Path) -> tuple[str, str]:
+    """The two parts of the text of `path`."""
+    return split(str(path))
+
+
+def basename(path: str) -> str:
+    """What comes after the last `/` of `path`: `"a.csv"` for `"runs/a.csv"`, and `""` for a path
+    that ends in `/`."""
+    parts = path.split("/")
+    return parts[len(parts) - 1].copy()
+
+
+def basename(path: Path) -> str:
+    """What comes after the last `/` of `path`."""
+    return basename(str(path))
+
+
+def dirname(path: str) -> str:
+    """What comes before the last `/` of `path`: `"runs"` for `"runs/a.csv"`, and `""` for a path
+    with no `/`."""
+    head, _ = split(path)
+    return head
+
+
+def dirname(path: Path) -> str:
+    """What comes before the last `/` of `path`."""
+    return dirname(str(path))
+
+
+def splitext(path: str) -> tuple[str, str]:
+    """`path` without its extension, and the extension with its dot: `("runs/a", ".csv")` for
+    `"runs/a.csv"`. A dot that starts the name is part of the name, so `".profile"` has no
+    extension."""
+    parts = basename(path).lstrip(".").split(".")
+    if len(parts) == 1:
+        return (path.copy(), "")
+    extension = "." + parts[len(parts) - 1]
+    return (path[:len(path) - len(extension)], extension)
+
+
+def splitext(path: Path) -> tuple[str, str]:
+    """The text of `path` without its extension, and the extension."""
+    return splitext(str(path))
+
+
+def isabs(path: str) -> bool:
+    """Whether `path` starts at the root of the file system, with a `/`."""
+    return path.startswith("/")
+
+
+def isabs(path: Path) -> bool:
+    """Whether `path` starts at the root of the file system, with a `/`."""
+    return isabs(str(path))
+
+
+def normpath(path: str) -> str:
+    """`path` with its `.`, its doubled `/` and each `name/..` taken out: `"a/c"` for
+    `"a/./b/..//c"`. It reads only the text, so where `b` is a link the result can name another
+    file, as in Python. An empty path gives `"."`."""
+    # Two slashes at the start, and no more than two, mean something of their own in POSIX.
+    start = ""
+    if path.startswith("//") and not path.startswith("///"):
+        start = "//"
+    elif path.startswith("/"):
+        start = "/"
+    kept: list[str] = []
+    for name in path.split("/"):
+        if name == "" or name == ".":
+            continue
+        if name != "..":
+            kept.append(name.copy())
+        elif len(kept) > 0 and kept[len(kept) - 1] != "..":
+            kept.pop()
+        elif start == "":
+            kept.append(name.copy())
+    result = start + "/".join(kept)
+    if result == "":
+        return "."
+    return result
+
+
+def normpath(path: Path) -> str:
+    """The text of `path` with each `name/..` taken out."""
+    return normpath(str(path))
+
+
+def abspath(path: str) -> Raises[str, OSError]:
+    """`path` from the root of the file system, starting at the directory the program runs in and
+    put in the form `normpath` gives. Raises `OSError` when that directory cannot be read."""
+    if path.startswith("/"):
+        return normpath(path)
+    return normpath(join(str(os.getcwd()), path))
+
+
+def abspath(path: Path) -> Raises[str, OSError]:
+    """`path` from the root of the file system. Raises `OSError` when the directory the program
+    runs in cannot be read."""
+    return abspath(str(path))
+
+
+def expanduser(path: str) -> str:
+    """`path` with a `~` at its start replaced by the user's home directory, which the environment
+    variable `HOME` names. A path with no `~` at its start, one that names another user, `~ada`,
+    and any path when `HOME` is not set come back as they are. An empty `HOME` counts as `/`."""
+    home = os.getenv("HOME")
+    if home is None or not (path == "~" or path.startswith("~/")):
+        return path.copy()
+    expanded = home.rstrip("/") + path[1:]
+    return "/" if expanded == "" else expanded
+
+
+def expanduser(path: Path) -> str:
+    """The text of `path` with a `~` at its start replaced by the user's home directory."""
+    return expanduser(str(path))
+
+
+def exists(path: str) -> bool:
+    """Whether `path` names a file or a directory that can be looked at. A link is followed to
+    what it names."""
+    if path == "":
+        return False
+    if path.endswith("/"):
+        return isdir(path)
+    try:
+        return Path(path).exists()
+    except OSError:
+        return False
+
+
+def exists(path: Path) -> bool:
+    """Whether `path` names a file or a directory that can be looked at."""
+    return exists(str(path))
+
+
+def isfile(path: str) -> bool:
+    """Whether `path` names a file that exists. A link is followed to what it names."""
+    if path == "" or path.endswith("/"):
+        return False
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
+def isfile(path: Path) -> bool:
+    """Whether `path` names a file that exists."""
+    return isfile(str(path))
+
+
+def isdir(path: str) -> bool:
+    """Whether `path` names a directory that exists. A link is followed to what it names."""
+    if path == "":
+        return False
+    try:
+        return Path(path).is_dir()
+    except OSError:
+        return False
+
+
+def isdir(path: Path) -> bool:
+    """Whether `path` names a directory that exists."""
+    return isdir(str(path))

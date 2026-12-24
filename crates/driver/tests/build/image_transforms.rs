@@ -114,20 +114,20 @@ no overlap, 20 stars: 0 right, 0 wrong, 100 refused
 no overlap, 60 stars: 0 right, 0 wrong, 20 refused
 77 pairs, 77 right, mirrored True
 by chance: True
-a turn: ValueError(message='the frames do not match: no three stars lie as three of the other do')
+a turn: the frames do not match: no three stars lie as three of the other do
 a turn: 80 pairs
 a turn: 80 pairs
 a turn: 80 pairs
 a scale is no rigid motion
-two stars: ValueError(message='a match needs 3 stars in each frame, not 2 and 4')
-no stars: ValueError(message='a match needs 3 stars in each frame, not 4 and 0')
-three columns: ValueError(message='old and new must both be n by 2')
-no tolerance: ValueError(message='tolerance must be finite and > 0')
-no end to the tolerance: ValueError(message='tolerance must be finite and > 0')
-the two brightest: ValueError(message='brightest must be at least 3')
-a hole: ValueError(message='every place must be finite')
-on one line: ValueError(message='the frames do not match: no three stars lie as three of the other do')
-one place: ValueError(message='the frames do not match: no three stars lie as three of the other do')
+two stars: a match needs 3 stars in each frame, not 2 and 4
+no stars: a match needs 3 stars in each frame, not 4 and 0
+three columns: old and new must both be n by 2
+no tolerance: tolerance must be finite and > 0
+no end to the tolerance: tolerance must be finite and > 0
+the two brightest: brightest must be at least 3
+a hole: every place must be finite
+on one line: the frames do not match: no three stars lie as three of the other do
+one place: the frames do not match: no three stars lie as three of the other do
 ";
 
 /// Drawn planets and ground are lined up across shifts, noise and holes; unrelated ground is

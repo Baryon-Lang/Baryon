@@ -55,7 +55,9 @@ every pixel left out.
 
 The sizes must be at least two, increasing and not negative. Each profile is measured when it is
 made: one aperture photometry per size, costing the pixels of each aperture's bounding box. An
-aperture off the image measures NaN.
+aperture off the image measures NaN. Making a profile also reads the whole image once and keeps a
+copy of it, of the error and of the mask, about 9 ms for a 2048 by 2048 image: for many sources in a
+large image, a cutout about each saves that.
 
 `normalize(method="max")` divides `profile` and `profile_error` by their largest value, or by
 their sum with `method="sum"`, NaN values ignored; `normalization_value` holds what it divided

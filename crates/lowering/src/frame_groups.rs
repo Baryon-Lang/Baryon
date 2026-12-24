@@ -117,7 +117,9 @@ impl<'db> Builder<'db> {
                 (_, None) => return self.unsupported(argument, "this column of a grouping"),
                 (11, Some(read)) => self.group_distinct(&groups, read, argument),
                 (_, Some(read)) => match read.1.element.kind(self.db) {
-                    TypeKind::Str => self.group_text(&groups, read, how, argument),
+                    TypeKind::Str | TypeKind::Struct(_) => {
+                        self.group_text(&groups, read, how, argument)
+                    }
                     TypeKind::Optional(_) => self.group_optional(&groups, read, how, new, argument),
                     _ => self.group_column(&groups, read, how, new, argument),
                 },
@@ -313,7 +315,7 @@ impl<'db> Builder<'db> {
     /// would be ([`Builder::group_column`]). Where the checker made `new` a column that may
     /// hold `None`, for `min`, `max`, `first` and `last`, the library's `group_bits` marks
     /// the groups left with no value as `None`. Cost: two more passes over the rows.
-    fn group_optional(
+    pub(crate) fn group_optional(
         &mut self,
         groups: &Groups,
         (stored, column): (Place, &Column<'db>),
@@ -361,14 +363,15 @@ impl<'db> Builder<'db> {
         Some(Place::from(column))
     }
 
-    /// The place of a new array holding one value for each group of `groups`: the texts of
-    /// `read`, a column of `str`, reduced the way `how` numbers. `count` (5) is the size of
-    /// each group, which `group_integers` gives for any column, here the rows' positions.
-    /// For the others the library's `group_rows` picks one row of each group, whose texts
-    /// `text_taken` copies: `min` (1) and `max` (2) by the whole numbers `text_codes` gives
-    /// the column, `first` (3) and `last` (4) by the groups alone. Cost: one pass and the
-    /// copy, and for `min` and `max` a sort of the column, comparing text.
-    fn group_text(
+    /// The place of a new array holding one value for each group of `groups`: the texts or
+    /// the times of `read`, a column of them, reduced the way `how` numbers. `count` (5) is the
+    /// size of each group, which `group_integers` gives for any column, here the rows'
+    /// positions. For the others the library's `group_rows` picks one row of each group, which
+    /// `text_taken` copies for texts and `taken` for times: `min` (1) and `max` (2) by the whole
+    /// numbers that `text_codes` gives a column of texts and `ranked` one of times, `first` (3)
+    /// and `last` (4) by the groups alone. Cost: one pass and the copy, and for `min` and `max`
+    /// a sort of the column.
+    pub(crate) fn group_text(
         &mut self,
         groups: &Groups,
         (values, column): (Place, &Column<'db>),
@@ -381,6 +384,12 @@ impl<'db> Builder<'db> {
             return self.group_sizes(groups, node);
         }
         let compared = match how {
+            1 | 2 if self.is_object(column.element) => {
+                let ranked = ("ranked", column.element);
+                let ranks = self.object_call(ranked, vec![values.clone()], positions, node)?;
+                self.drop_later(ranks);
+                Place::from(ranks)
+            }
             1 | 2 => self.text_codes(values.clone(), node)?,
             5 => {
                 let count = vec![Place::from(groups.count)];

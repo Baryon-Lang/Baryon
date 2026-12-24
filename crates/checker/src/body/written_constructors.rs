@@ -12,6 +12,9 @@
 //! error: `Pair` needs `T` to be a `Number`, found `str`
 //! ```
 //!
+//! `counts: Counter[str] = Counter()` is built the same way: a call with no arguments of a generic
+//! struct takes the type arguments of the type its context needs.
+//!
 //! A built-in constructor takes no written type arguments: `Array[i64 | None, 1]([10, None])`
 //! and `DataFrame[Trade]({...})` are errors that say to name the type on the variable
 //! (roadmap 1.9.66). Taking them is idea I.70. The arguments are still checked against the
@@ -64,54 +67,82 @@ impl<'db> Body<'db> {
         if class.base != Base::Struct || class.type_parameters.is_empty() {
             return None;
         }
-        let parameters = class.type_parameters.clone();
         let built = self.lowerer.lower(function);
         let TypeKind::Struct(nominal) = built.kind(self.db) else {
             // The lowerer has reported type arguments that do not fit the class.
             return Some(self.untyped(arguments));
         };
-        let type_arguments = nominal.arguments.clone();
         let callee = self.tree.text(function, self.text).to_owned();
+        Some(self.typed_constructor((node, &callee), (built, nominal), arguments))
+    }
+
+    /// The type of `Counter()` at `node`, a call with no arguments of the generic struct `name`
+    /// of `file` where a `Counter[str]`, the type `expected`, is needed: nothing in the call says
+    /// what its type arguments are, so they are the ones needed, as `[]` is the list needed
+    /// (roadmap 1.7.94). `None` for any other call.
+    pub(super) fn expected_constructor(
+        &mut self,
+        node: NodeId,
+        (file, name): (File, NodeId),
+        arguments: &Arguments,
+        expected: Option<Type<'db>>,
+    ) -> Option<Type<'db>> {
+        if !arguments.positional.is_empty() || !arguments.keywords.is_empty() {
+            return None;
+        }
+        let built = expected?;
+        let TypeKind::Struct(nominal) = built.kind(self.db) else {
+            return None;
+        };
+        if (nominal.file, nominal.name) != (file, name) || nominal.arguments.is_empty() {
+            return None;
+        }
+        let callee = self.show(built);
+        Some(self.typed_constructor((node, &callee), (built, nominal), arguments))
+    }
+
+    /// The type of the call `node`, written `callee`, that builds `built`, the struct `nominal`
+    /// with its type arguments known: `built`, after `arguments` are checked against its
+    /// `__init__` or its fields.
+    fn typed_constructor(
+        &mut self,
+        (node, callee): (NodeId, &str),
+        (built, nominal): (Type<'db>, &Nominal<'db>),
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let (file, name) = (nominal.file, nominal.name);
         if let Some(first) =
             crate::initializers::initializer(self.db, self.lowerer.package, nominal)
         {
             let chosen = self.chosen_initializer(
                 node,
-                (callee.as_str(), Some(built)),
+                (callee, Some(built)),
                 (file, name),
                 first,
                 arguments,
             );
             let initializer = match chosen {
                 Ok(initializer) => initializer,
-                Err(error) => return Some(error),
+                Err(error) => return error,
             };
-            let class = (callee.as_str(), built);
-            return Some(self.written_initialized(
-                node,
-                class,
-                (file, name),
-                initializer,
-                arguments,
-            ));
+            let class = (callee, built);
+            return self.written_initialized(node, class, (file, name), initializer, arguments);
         }
         let package = self.lowerer.package;
         if let Some(note) = crate::receivers::missing_note(self.db, package, nominal, "__init__") {
             // Every `__init__` is written for another type (decision 0087).
             self.untyped(arguments);
             let message = format!("no `__init__` builds a `{}`", self.show(built));
-            return Some(self.lowerer.error(
-                node,
-                &message,
-                "no `__init__` for this type",
-                Some(&note),
-            ));
+            return self
+                .lowerer
+                .error(node, &message, "no `__init__` for this type", Some(&note));
         }
         let item = Item::new(self.db, package, file, name);
         let Declaration::Struct { fields, .. } = self.db.declaration(item).declaration.clone()
         else {
-            return Some(self.untyped(arguments));
+            return self.untyped(arguments);
         };
+        let parameters = self.class_type_parameters(file, name);
         let constructor = Signature {
             type_parameters: Vec::new(),
             parameters: fields
@@ -123,7 +154,7 @@ impl<'db> Body<'db> {
                         field.ty,
                         file,
                         &parameters,
-                        &type_arguments,
+                        &nominal.arguments,
                     ),
                     mode: Mode::Owned,
                     default: field.default,
@@ -132,14 +163,8 @@ impl<'db> Body<'db> {
             returns: built,
             borrows: false,
         };
-        Some(self.check_call(
-            node,
-            &callee,
-            &constructor,
-            None,
-            Callee::Constructor(item),
-            arguments,
-        ))
+        let target = Callee::Constructor(item);
+        self.check_call(node, callee, &constructor, None, target, arguments)
     }
 
     /// The type of `function(arguments)` at `node`, where `function` is a subscript that names

@@ -102,20 +102,20 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 
 ```text
 $ baryon run align
-frame 2: 40 stars, the middle is at 299.51, 199.50
-frame 3: 40 stars, the middle is at 299.51, 199.50
+frame 2: 40 stars, the middle is at 299.50, 199.50
+frame 3: 40 stars, the middle is at 299.50, 199.50
 frame 4 is left out: the frames do not match: at best 5 of 39 stars agree, which chance explains
 frame 5: 40 stars, the middle is at 299.50, 199.50
 frame 6: 40 stars, the middle is at 299.51, 199.50
-frame 7: 40 stars, the middle is at 299.50, 199.50
-frame 8: 40 stars, the middle is at 299.51, 199.49
-frame 9: 40 stars, the middle is at 299.51, 199.49
+frame 7: 40 stars, the middle is at 299.51, 199.50
+frame 8: 40 stars, the middle is at 299.50, 199.49
+frame 9: 40 stars, the middle is at 299.50, 199.49
 frame 10: 40 stars, the middle is at 299.51, 199.50
 frame 11: 40 stars, the middle is at 299.51, 199.50
-frame 12: 40 stars, the middle is at 299.50, 199.51
-frame 13: 40 stars, the middle is at 299.51, 199.50
+frame 12: 40 stars, the middle is at 299.50, 199.50
+frame 13: 40 stars, the middle is at 299.50, 199.50
 frames at the middle and in the corner: 12, 1
-noise: 4.03 in one frame, 1.07 in the stack
+noise: 4.02 in one frame, 1.06 in the stack
 sky on the trail: 113.6 in a plain mean, 100.1 here
 ```
 
