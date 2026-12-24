@@ -112,7 +112,7 @@ def refused(font: Font) -> Raises[None, ValueError]:
             elif case == 10:
                 paper.text((0, 0), "Viol", font=font, spacing=inf)
             elif case == 11:
-                paper.text((0, 0), "ö")
+                paper.text((0, 0), "ő")
             else:
                 paper.text((0, 0), "Viol", (1, 2, 3), font)
             print("passed")
