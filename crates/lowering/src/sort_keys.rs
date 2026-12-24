@@ -1,29 +1,43 @@
 //! `sorted(xs, key=f)` and `xs.sort(key=f)` (language reference, "Lists", roadmap 1.7.56).
 //!
 //! The key function is called once for each element, in order, and what it gives is kept in a
-//! list, or in one list for each item when it gives a tuple. The library's `sort_keys` file
-//! puts the elements' positions in the order of those lists (decision 0038). Then `sorted`
+//! list, or in one list for each item when it gives a tuple. A short list, or one that is nearly
+//! in order, is then sorted by comparing keys where they are (the `sort_in_order` module). For
+//! any other the library's `sort_keys` file puts the elements' positions in the order of those
+//! lists (decision 0038). Then `sorted`
 //! copies the elements in that order into a new list, and `xs.sort` swaps them where they are,
 //! which works for elements of any type, since none is copied. A key function that fails
 //! leaves the list as it was, because nothing moves before every key is known.
 
 use crate::builder::Builder;
+use crate::item_comparisons::Compared;
+use crate::sort_in_order::Sorting;
 use mir::{
     Argument, Builtin, Callee, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
     TerminatorKind,
 };
 use syntax::NodeId;
-use types::{Float, Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeDb, TypeKind};
 
 /// The keys of a list's elements: a place in the key function's result, and the list that
 /// holds what each call gave there.
-pub(crate) struct Keys<'db> {
+struct Keys<'db> {
     /// The item of a tuple, as projections of the result; none for a result that is one value.
     path: Vec<Projection>,
     /// The type of the keys.
-    pub(crate) ty: Type<'db>,
+    ty: Type<'db>,
     /// The list of the keys, in the order of the elements.
-    pub(crate) list: Place,
+    list: Place,
+}
+
+impl<'db> Keys<'db> {
+    /// The list of the keys, to compare its elements.
+    fn compared(&self, db: &'db dyn TypeDb) -> Compared<'db> {
+        Compared {
+            place: self.list.clone(),
+            ty: Type::new(db, TypeKind::List(self.ty)),
+        }
+    }
 }
 
 impl<'db> Builder<'db> {
@@ -117,66 +131,96 @@ impl<'db> Builder<'db> {
         key: Option<NodeId>,
         node: NodeId,
     ) -> Option<Local> {
+        let element = self.list_element(ty, node)?;
+        let key_type = match key {
+            Some(key) => self.key_type(key)?,
+            None => element,
+        };
+        if !self.has_key_sort(key_type) {
+            self.unsupported(node, "sorting by a value of this type");
+            return None;
+        }
         let boolean = self.boolean_type();
         let flag = self.reversed_flag(node);
         let reverse = self.held(boolean, flag, node);
-        let (columns, mut order) = self.key_columns((list, ty), key, node)?;
-        let positions = self.positions_type();
-        // The last item first: each sort keeps the order of the one before among equal keys.
-        for keys in columns.iter().rev() {
-            let Some((function, type_arguments)) = self.key_sort(keys.ty) else {
-                self.unsupported(node, "sorting by a value of this type");
-                return None;
-            };
-            let arguments = vec![keys.list.clone(), Place::from(order), Place::from(reverse)];
-            order = self.frame_call(function, type_arguments, arguments, positions, node)?;
-            self.drop_later(order);
-        }
-        Some(order)
-    }
-
-    /// The keys of the elements of the list at `list`, of type `ty`, and the positions of the
-    /// elements in rising order, dropped when the statement ends. The keys are what `key` gives
-    /// for each element, or the elements themselves without one; a tuple gives a list of keys
-    /// for each of its items. `None` after a report.
-    pub(crate) fn key_columns(
-        &mut self,
-        (list, ty): (&Place, Type<'db>),
-        key: Option<NodeId>,
-        node: NodeId,
-    ) -> Option<(Vec<Keys<'db>>, Local)> {
-        let element = self.list_element(ty, node)?;
-        let mut columns = Vec::new();
         let length = self.length(list, ty, 0, node);
         let count = self.held(self.int_type(), length, node);
-        if key.is_none() && !matches!(element.kind(self.db), TypeKind::Tuple(_)) {
-            columns.push(Keys {
-                path: Vec::new(),
-                ty: element,
-                list: list.clone(),
-            });
-        } else {
-            let key_type = match key {
-                Some(key) => self.key_type(key)?,
-                None => element,
-            };
-            self.key_lists((key_type, &mut Vec::new()), &mut columns, node);
-            let callee = key.map(|key| self.called_function(key));
-            let counted = Operand::Copy(Place::from(count));
-            self.loop_nest(&[counted], &mut Vec::new(), node, &mut |builder, at| {
-                let element = list.clone().project(Projection::Index(at.to_vec()));
-                let Some(callee) = &callee else {
-                    return builder.append_keys(&columns, &element, false, node);
-                };
-                let given = Place::from(builder.temporary(key_type, node));
-                builder.key_call(callee.clone(), element, given.clone(), node);
-                builder.append_keys(&columns, &given, true, node);
-            });
-        }
+        let elements = Compared {
+            place: list.clone(),
+            ty,
+        };
+        let columns = match key {
+            Some(_) => self.key_columns((&elements, element), (key, key_type), count, node),
+            None => Vec::new(),
+        };
+        let keys = match key {
+            Some(_) => columns
+                .iter()
+                .map(|keys| (keys.compared(self.db), keys.ty))
+                .collect(),
+            None => vec![(elements.clone(), element)],
+        };
         let (positions, arguments) = (self.positions_type(), vec![Place::from(count)]);
         let order = self.frame_call("sort_start", Vec::new(), arguments, positions, node)?;
         self.drop_later(order);
-        Some((columns, order))
+        let sorting = Sorting {
+            keys,
+            count,
+            reverse,
+            order,
+            node,
+        };
+        let done = self.new_block();
+        self.sort_in_order(&sorting, done)?;
+        self.enter();
+        let columns = match key {
+            Some(_) => columns,
+            None => self.key_columns((&elements, element), (key, key_type), count, node),
+        };
+        // The last item first: each sort keeps the order of the one before among equal keys.
+        for keys in columns.iter().rev() {
+            let (function, type_arguments) = self.key_sort(keys.ty)?;
+            let arguments = vec![keys.list.clone(), Place::from(order), Place::from(reverse)];
+            let sorted = self.frame_call(function, type_arguments, arguments, positions, node)?;
+            self.replace(Place::from(order), Operand::Move(Place::from(sorted)), node);
+        }
+        self.leave(node);
+        self.terminate(TerminatorKind::Goto(done), node);
+        self.start(done);
+        Some(order)
+    }
+
+    /// The keys of the `count` elements of `list`, of type `element`: what `key` gives for each,
+    /// of type `key_type`, or the elements themselves without one. A tuple gives a list of keys
+    /// for each of its items. A list of single values without a `key` is its own list of keys.
+    fn key_columns(
+        &mut self,
+        (list, element): (&Compared<'db>, Type<'db>),
+        (key, key_type): (Option<NodeId>, Type<'db>),
+        count: Local,
+        node: NodeId,
+    ) -> Vec<Keys<'db>> {
+        if key.is_none() && !matches!(element.kind(self.db), TypeKind::Tuple(_)) {
+            return vec![Keys {
+                path: Vec::new(),
+                ty: element,
+                list: list.place.clone(),
+            }];
+        }
+        let mut columns = Vec::new();
+        self.key_lists((key_type, &mut Vec::new()), &mut columns, node);
+        let callee = key.map(|key| self.called_function(key));
+        let counted = Operand::Copy(Place::from(count));
+        self.loop_nest(&[counted], &mut Vec::new(), node, &mut |builder, at| {
+            let element = list.place.clone().project(Projection::Index(at.to_vec()));
+            let Some(callee) = &callee else {
+                return builder.append_keys(&columns, &element, false, node);
+            };
+            let given = Place::from(builder.temporary(key_type, node));
+            builder.key_call(callee.clone(), element, given.clone(), node);
+            builder.append_keys(&columns, &given, true, node);
+        });
+        columns
     }
 
     /// Adds one element's keys, the parts of the value at `from`, to the lists of `columns`:
@@ -267,6 +311,15 @@ impl<'db> Builder<'db> {
             self.dispatch(&edge, &errors, node);
         }
         self.start(next);
+    }
+
+    /// Whether the values of type `ty`, or each item of a tuple of that type, have an order a sort
+    /// is built for.
+    fn has_key_sort(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Tuple(items) => items.iter().all(|&item| self.has_key_sort(item)),
+            _ => self.key_sort(ty).is_some(),
+        }
     }
 
     /// The function of the library's `sort_keys` file that sorts by keys of type `ty`, and its

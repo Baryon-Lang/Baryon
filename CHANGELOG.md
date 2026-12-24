@@ -1125,6 +1125,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- Sorting a list that is in order already, that falls all the way or that has new elements at the
+  end, and sorting a short list, takes a half to a tenth of the time, for `sorted(pairs)` and with
+  `key=`. Comparing two tuples with a text in them reads the text once
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.144).
 - Sorting more than 4,096 elements by a text, as `sorted(pairs)` of a text and a number or
   `sorted(xs, key=f)` of a text key does, takes about half the time
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.140).

@@ -257,6 +257,10 @@ def main():
   a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
   `--release`, where CPython takes 0.3 s. A sort of 200,000 pairs of a text and a number, by the
   pair or by its text, takes about 0.05 s; CPython takes 0.1 s by the pair and 0.05 s by the text.
+- **A list in order already**, or that falls all the way, takes one pass, and new elements at the
+  end of a sorted list are put in their places without sorting the others again: 200,000 pairs in
+  7 to 12 ms, as in CPython. So appending to a sorted list and sorting it again is a good way to
+  keep it sorted.
 
 ### The smallest and largest element
 

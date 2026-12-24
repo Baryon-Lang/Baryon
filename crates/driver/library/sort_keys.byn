@@ -5,19 +5,85 @@ file.
 The compiler puts what the key function gives for each element in a list, one list for each
 item when it gives a tuple. The `order_` functions put the positions of the elements in the
 order of one such list. Each is stable, so sorting by the last item of a tuple first and the
-first item last sorts by the tuple. `sort_swaps` then turns the order into swaps, which move the
+first item last sorts by the tuple. The compiler compares the elements of a short list, or of one
+that is nearly in order, itself (roadmap 1.7.144): the first functions keep its positions.
+`sort_swaps` then turns the order into swaps, which move the
 elements where they are, so nothing is copied.
 
 The last functions are what a built-in means as a key: `key=len`, `key=abs`, `key=str.lower`
 and `key=str.upper`.
 """
 
+from typing import Final
+
 from frame_order import ordered, ordered_flags, ordered_floats, ordered_integers
+
+# The most elements each put in its place by comparing it with those before: up to about 40 that
+# is faster than a list of keys, which takes memory for each (roadmap 1.7.144).
+_SHORT: Final = 32
 
 
 def sort_start(count: int) -> Array[i64, 1]:
     """The positions `0` to `count - 1` in rising order, which a sort starts from."""
     return Array([at for at in range(count)])
+
+
+def sort_way(settled: int, count: int) -> int:
+    """How to sort `count` elements whose first `settled` are in order, 1 at least: 0, they all are;
+    1, put each of the others in its place, in a short list or with few new ones; 2, look whether
+    they fall all the way; 3, none of these."""
+    if settled >= count:
+        return 0
+    if count <= _SHORT or (count - settled <= 8192 and count - settled <= count // 8):
+        return 1
+    return 2 if settled == 1 else 3
+
+
+def sort_done(settled: int, count: int) -> bool:
+    """Whether the first `settled` elements are all `count`."""
+    return settled >= count
+
+
+def sort_base(settled: int, count: int) -> int:
+    """Where the sorted elements begin that a new one is put among: at the first in a short list,
+    and at the first new one in a long list, whose new elements are sorted by themselves first."""
+    return 0 if count <= _SHORT else settled
+
+
+def sort_middle(low: int, high: int) -> int:
+    """The position halfway between two, which a search looks at next."""
+    return (low + high) // 2
+
+
+def sort_turned(order: InOut[Array[i64, 1]]):
+    """Turns the rising positions `order` to falling ones."""
+    count = len(order)
+    for at in range(count):
+        order[at] = count - 1 - at
+
+
+def sort_insert(order: InOut[Array[i64, 1]], slot: int, at: int):
+    """Moves the position at `at` to `slot`, and those from `slot` on up one place."""
+    position = order[at]
+    to = at
+    while to > slot:
+        order[to] = order[to - 1]
+        to -= 1
+    order[slot] = position
+
+
+def sort_new(order: Array[i64, 1], base: int) -> Array[i64, 1]:
+    """A copy of the positions of the new elements, those from `base` on, to merge with the ones
+    before; none when `base` is 0, since nothing is before them."""
+    return order[base if base > 0 else len(order):].copy()
+
+
+def sort_merge(order: InOut[Array[i64, 1]], slot: int, end: int, by: int, position: int):
+    """Puts `position`, the last of `by` new elements, before the settled ones from `slot` to
+    `end`, which move up `by` places. The settled positions rise from 0, so each is its place."""
+    for at in range(slot, end):
+        order[at + by] = at
+    order[slot + by - 1] = position
 
 
 def order_numbers[K: Number](

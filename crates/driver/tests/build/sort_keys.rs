@@ -236,3 +236,85 @@ def main():
 fn many_texts_keep_pythons_order() -> io::Result<()> {
     prints_cleanly("sort-many-texts", MANY_TEXTS, &"True 15000 0 0\n".repeat(6))
 }
+
+/// Lists of every shape the compiler sorts by comparing elements where they are (roadmap
+/// 1.7.144): in order, falling, with new elements at the end, and short; and one with none of
+/// these. Each is sorted both ways, by an item and as pairs, with many equal keys and with NaNs,
+/// and checked for the order Python gives, a NaN last, and for a stable order of equal keys.
+const SHAPES: &str = r#"
+from math import nan
+
+
+def number(shape: str, at: int, count: int) -> int:
+    mixed = at * 7919 % 101
+    if shape == "rising":
+        return at // 3
+    if shape == "falling":
+        return count - at
+    if shape == "new" and at < count - 1 - count // 20:
+        return at // 3
+    if shape == "new":
+        return mixed * count // 303
+    return mixed
+
+
+def comes_after(a: float, b: float, reverse: bool) -> bool:
+    if a != a or b != b:
+        return a != a and b == b
+    return a < b if reverse else a > b
+
+
+def steady(values: list[tuple[float, int]], count: int, reverse: bool) -> bool:
+    seen = [False for value in values]
+    for at in range(count):
+        seen[values[at][1]] = True
+        if at > 0 and comes_after(values[at - 1][0], values[at][0], reverse):
+            return False
+        if at > 0 and not comes_after(values[at][0], values[at - 1][0], reverse):
+            if values[at - 1][1] > values[at][1]:
+                return False
+    return all(seen) and len(values) == count
+
+
+def ordered(values: list[tuple[str, int]], reverse: bool) -> bool:
+    for at in range(1, len(values)):
+        if values[at - 1] < values[at] if reverse else values[at - 1] > values[at]:
+            return False
+    return True
+
+
+def main():
+    for shape in ["rising", "falling", "new", "mixed"]:
+        wrong = 0
+        sizes = [size for size in range(36)] + [100, 700, 5000]
+        for count in sizes:
+            for gaps in [0, 1, 7]:
+                floats: list[tuple[float, int]] = []
+                texts: list[tuple[str, int]] = []
+                for at in range(count):
+                    key = number(shape, at, count)
+                    gap = gaps > 0 and (at + 1) % (gaps * gaps * 13) == 0
+                    floats.append((nan if gap else key / 2, at))
+                    texts.append((f"{key:05d}", count - at))
+                for reverse in [False, True]:
+                    one = sorted(floats, key=lambda pair: pair[0], reverse=reverse)
+                    two = [pair for pair in floats]
+                    two.sort(key=lambda pair: (pair[0], 1), reverse=reverse)
+                    three = sorted(texts, reverse=reverse)
+                    four = sorted(texts, key=lambda pair: -pair[1], reverse=reverse)
+                    places = [n + 1 if reverse else count - n for n in range(count)]
+                    wrong += 0 if steady(one, count, reverse) else 1
+                    wrong += 0 if steady(two, count, reverse) else 1
+                    wrong += 0 if ordered(three, reverse) and len(three) == count else 1
+                    wrong += 0 if [pair[1] for pair in four] == places else 1
+        print(shape, wrong)
+"#;
+
+#[test]
+fn every_shape_of_list_is_sorted_stably() -> io::Result<()> {
+    prints_cleanly(
+        "sort-keys-shapes",
+        SHAPES,
+        "rising 0\nfalling 0\nnew 0\nmixed 0\n",
+    )
+}
