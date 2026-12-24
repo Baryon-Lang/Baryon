@@ -120,6 +120,7 @@ error: dict values must share one type, found `i64` and `str`
   |
 9 |     mixed = {"a": 1, "b": "two"}
   |                           ^^^^^ a different type
+  = note: a record of values of several types is a class: `class Item(Struct):` with a field for each key
 
 error: `get` with no default needs values that copy or are `str`, found `list[i64]`
   --> main.byn:11:11
