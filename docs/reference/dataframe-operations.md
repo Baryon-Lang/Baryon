@@ -228,6 +228,8 @@ trades.groupby("symbol").agg("max")  # trades.groupby("symbol").max()
 names, which a frame here does not have. Name each new column, as the first form of `agg`
 does.
 
+- **A value for every row**, not one for each group, comes from `transform`, `shift`, `rank` and
+  the other [methods inside each group](column-methods.md#inside-each-group).
 - **The result is always a frame**, with the keys as columns. pandas gives this with
   `as_index=False`; without it pandas makes the keys the index, and
   `df.groupby("symbol")["price"].mean()` a Series.

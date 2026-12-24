@@ -2107,6 +2107,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   in 0.5.0, by an integer and a text in 28 ms, from 283, and join on a text in 32 ms, from 401;
   four cores halve most of that. `drop_duplicates`, `value_counts`, `unique` and `nunique` are
   faster on such columns too (roadmap 3.13.45).
+- pandas's methods that walk down a column, on any array of numbers and on a column that may hold
+  `None`: `a.rolling(7).mean()`, and `sum`, `min`, `max`, `median`, `std`, `var` and `count` with
+  `min_periods` and `center`; `shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`,
+  `cummin`, `ffill`, `bfill`, `interpolate`, `between`, `abs` and `tolist`. Inside each group,
+  `df.groupby("key")["a"].transform("sum")`, `cumsum`, `shift`, `rank` and the rest, and
+  `df.groupby("key").cumcount()`, give a column for `df.assign`
+  ([Windows, ranks and steps of a column](docs/reference/column-methods.md), roadmap 3.13.46).
 
 ### Fixed
 

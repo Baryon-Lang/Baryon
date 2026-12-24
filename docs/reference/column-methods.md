@@ -1,0 +1,152 @@
+# Windows, ranks and steps of a column
+
+pandas's methods that walk down a column, under pandas's names: running windows, the change from
+the row before, ranks, quantiles and filled gaps, for a whole column or inside each group of a
+frame ([roadmap](../../ROADMAP.md) 3.13.46). A column is an [array](arrays.md) of rank 1, so the
+same methods work on any `Array` of numbers.
+
+```python
+from math import nan
+
+
+def main() -> None:
+    prices = DataFrame(
+        {
+            "shop": Array(["north", "south", "north", "south", "north"]),
+            "sold": Array([3, 1, 2, 5, 4]),
+            "price": Array([1.0, nan, 3.0, 4.0, 2.5]),
+        }
+    )
+    print(prices["price"].ffill())
+    print(prices["sold"].rolling(3).mean())
+    print(prices["sold"].rolling(3, min_periods=1).sum())
+    print(prices["price"].rank(ascending=False))
+    wider = prices.assign(
+        before=prices.groupby("shop")["sold"].shift(1),
+        total=prices.groupby("shop")["sold"].transform("sum"),
+        place=prices.groupby("shop")["price"].rank(),
+    )
+    print(wider.assign(share=wider["sold"] / wider["total"] * 100.0))
+```
+
+This prints:
+
+```text
+[1.  1.  3.  4.  2.5]
+[       nan        nan 2.         2.66666667 3.66666667]
+[ 3.  4.  6.  8. 11.]
+[ 4. nan  2.  1.  3.]
+    shop  sold  price  before  total  place      share
+0  north     3    1.0     NaN      9    1.0  33.333333
+1  south     1    NaN     NaN      6    NaN  16.666667
+2  north     2    3.0     3.0      9    3.0  22.222222
+3  south     5    4.0     1.0      6    1.0  83.333333
+4  north     4    2.5     2.0      9    2.0  44.444444
+```
+
+## Missing values
+
+These methods follow pandas, for which NaN is a missing value and is passed over. The input may
+also be a column that may hold [`None`](missing-values.md), read as if each `None` were NaN. The
+result never holds `None`: it is an array of `f64` with NaN where there is nothing, also for a
+column of whole numbers, as in pandas, since `shift` leaves the first row with no value.
+
+`a.mean()` and the other [reductions of an array](array-methods.md#means-and-variances) are NumPy's
+and give NaN when one element is NaN. `a.median()` and `a.quantile(q)`, which NumPy's arrays do not
+have, are pandas's.
+
+## The methods
+
+| Method | Gives |
+| --- | --- |
+| `a.shift(periods=1)` | Each value moved down by `periods` rows, or up when it is negative |
+| `a.diff(periods=1)` | Each value less the one `periods` rows before it |
+| `a.pct_change(periods=1)` | Each value over the one `periods` rows before it, less 1 |
+| `a.rank(method="average", ascending=True, pct=False)` | The place of each value, from 1 for the smallest; `method` says what equal values get: the mean of their places, `"min"`, `"max"`, `"first"`, or `"dense"` with no number left out |
+| `a.median()`, `a.quantile(q=0.5)` | One `f64`: the value below which the fraction `q` of the others lies, on the line between two of them |
+| `a.cummax()`, `a.cummin()` | The largest or smallest value so far, as numbers of the column's own type |
+| `a.ffill()`, `a.bfill()` | Each missing value replaced by the last one above it, or the next one below it |
+| `a.interpolate()` | Each missing value on the straight line between its neighbours; those after the last value take it |
+| `a.between(left, right, inclusive="both")` | A mask: whether each value lies in the range; `"neither"`, `"left"` and `"right"` leave out ends. Also for an array of `str`, so for ISO dates |
+| `a.abs()` | Each value without its sign, as numbers of the column's own type |
+| `a.tolist()` | A `list` of the values; also for arrays of `str` and `bool` |
+
+The words and flags, such as `"dense"` and `ascending=False`, are written out in the call. The
+numbers may be computed when the program runs.
+
+## Windows
+
+`a.rolling(window)` stands before `mean`, `sum`, `min`, `max`, `median`, `std`, `var` or `count`,
+and each row gets that of the `window` rows that end with it.
+
+- `min_periods` is how many values a window needs, or else its result is NaN. Left out, it is the
+  whole window, so the first `window - 1` rows are NaN.
+- `center=True` puts the row in the middle of its window.
+- `std` and `var` take `ddof`, which is 1 as in pandas.
+- An infinity counts as missing, as in pandas.
+- A window of time, `rolling("7D")`, needs dates and is not built.
+- A window of 0 rows, or a `min_periods` above the window, panics with pandas's message.
+
+A sum here is added from the window's own values, where pandas adds the value that enters to a
+running total and takes away the one that leaves, with a correction for what rounding lost. Their
+last digits can differ.
+
+## Inside each group
+
+After `df.groupby(keys)["column"]`, these give a column as long as the frame and in its order, for
+[`df.assign`](dataframes.md):
+
+- `transform("sum")`: each row gets its group's reduction. The names are those of
+  [`agg`](dataframe-operations.md#grouping).
+- `cumsum()`, `cummax()`, `cummin()`, `shift()`, `diff()`, `pct_change()`, `rank()`, `ffill()` and
+  `bfill()`: the method above, which never looks past the end of the group.
+- `df.groupby(keys).cumcount()`: how many rows of its group stand above each row. It takes no
+  column.
+
+A row whose key is missing is in no group and gets NaN. So after a key that may be missing, a float
+or a `T | None`, whole numbers come as `f64`.
+
+The chosen column holds numbers. For the rows with the largest value of each group, sort and take
+the first rows, or keep the rows by their rank:
+
+```python
+def main() -> None:
+    sales = DataFrame({"shop": Array([1, 2, 1, 1, 2]), "sold": Array([3, 1, 2, 5, 4])})
+    place = sales.groupby("shop")["sold"].rank(method="first", ascending=False)
+    print(sales[place <= 2.0])
+```
+
+This prints the two best sales of each shop:
+
+```text
+   shop  sold
+0     1     3
+1     2     1
+3     1     5
+4     2     4
+```
+
+## Cost
+
+For a column of `n` rows, `shift`, `diff`, `pct_change`, `ffill`, `between` and the running
+extremes are one pass. A window's sum, extreme, spread or count takes two to four passes whatever
+its length, and a window's median a search in the sorted window for each row. `rank` sorts the
+column. Inside groups the rows are first put in the order of their groups, on every core, and the
+result is put back.
+
+On a million rows and four cores, in release builds, against pandas 3.1.2: `rank` takes 25 ms and
+pandas 131, a mean over windows of 7 rows 5.8 and 11.7, `interpolate` 2.2 and 23.5, and
+`transform("mean")` 16 and 16. pandas is faster at `shift` (0.8 ms, 1.3 here), at `diff` (1.1 and
+2.2), and at `ffill` and `cumsum` inside groups (9 and 14 ms, 21 and 22 here), where it needs no
+order of the rows.
+
+## Differences from pandas
+
+- `shift`, `diff`, `pct_change`, `ffill`, `bfill` and `interpolate` give `f64` for a column of
+  `f32` too, where pandas keeps `float32`.
+- `shift(0)` inside groups leaves the rows of a missing key NaN; pandas keeps their values.
+- `cumsum()` inside groups after an infinity stays that infinity; pandas gives NaN.
+- `median()` and `quantile(q)` that fall on or between infinities can be an infinity where pandas
+  gives NaN.
+- `rolling` with `win_type`, `on` or `closed`, `ewm`, `rank(na_option=...)`, `interpolate` by a
+  curve, and `shift` of a column of text are not built.

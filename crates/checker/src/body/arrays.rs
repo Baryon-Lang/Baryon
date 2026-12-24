@@ -46,8 +46,10 @@ const FIXED_METHODS: &str = concat!(
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
     "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `cumsum`, `cumprod`, ",
-    "`nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique` and ",
-    "`sort`, and of floats `isna`, `notna`, `dropna` and `fillna`"
+    "`nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, ",
+    "`sort`, for floats `isna`, `notna`, `dropna` and `fillna`, and for numbers `rolling`, ",
+    "`shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`, `cummin`, ",
+    "`between`, `ffill`, `bfill`, `interpolate`, `abs` and `tolist`"
 );
 
 impl<'db> Body<'db> {
@@ -424,8 +426,8 @@ impl<'db> Body<'db> {
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
     /// `flatten`, `sort`, `nonzero`, `round` with places, `argmax`, `argmin`, `cumsum` or
-    /// `cumprod` of a matrix or with an axis or, for a line of floats, a method for missing
-    /// values, or `None` for any other name.
+    /// `cumprod` of a matrix or with an axis, for a line of floats a method for missing values, or
+    /// one of pandas's for a column ([`Body::column_walk`]). `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -435,6 +437,9 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         let given = !arguments.positional.is_empty() || !arguments.keywords.is_empty();
         let rank_one = matches!(base.kind(self.db), TypeKind::Array { rank: 1, .. });
+        if let Some(walked) = self.column_walk(node, base, name, arguments) {
+            return Some(walked);
+        }
         Some(match name {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
