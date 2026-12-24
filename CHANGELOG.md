@@ -577,6 +577,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a
   cutout's WCS ([reference](docs/reference/data-files.md#changing-the-hdus-of-a-file), roadmap
   4.2.19.5).
+- **`linalg.solve_banded`**, for matrices of a few diagonals, real or complex, as a step of the heat
+  or the Schrödinger equation needs, in half of SciPy's time; **`linalg.eigh_tridiagonal`**, all states
+  of a Hamiltonian on a grid or the lowest few with `select="i"`; and **`linalg.eigh(K, M)`**, the
+  frequencies and shapes of vibrating masses
+  ([reference](docs/reference/banded-matrices.md), roadmap 3.10.20).
 - **`linalg.norm`**, with NumPy's orders: the length of a vector, the Frobenius, 1, 2, infinity and
   nuclear norms of a matrix, and `norm(points, axis=1)`, the length of each row. It is right for
   lengths near 1e200 and 1e-200, where NumPy gives `inf` and 0

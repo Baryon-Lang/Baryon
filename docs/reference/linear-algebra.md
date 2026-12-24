@@ -29,6 +29,9 @@ and compute in `complex128`. A complex column's pivot is the entry with the larg
 and `eigvals` do not take complex matrices yet, and no function takes `complex64` ones (idea
 I.78).
 
+Matrices of a few diagonals, and the frequencies of masses joined by springs, have
+[a page of their own](banded-matrices.md).
+
 The matrix product is the operator [`@`](array-methods.md#the-matrix-product), not a function.
 
 ## Errors
@@ -457,8 +460,10 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv` and `cholesky` |
 | `linalg_qr` | `qr`: Householder reflections, gathered into matrix products for a large matrix |
 | `linalg_blocks` | Factoring and triangular solving in halves, which `linalg_factor` calls for large matrices: `factor_columns`, `solve_lower`, `solve_upper` and `factor_symmetric` |
+| `linalg_banded` | `solve_banded`: LAPACK's `gbtf2`, and `gtsv` for three diagonals, once for real and once for complex numbers |
+| `linalg_eigh_tridiagonal` | `eigh_tridiagonal` and `eigvalsh_tridiagonal`: bisection and inverse iteration for a few vectors |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
-| `linalg_symmetric` | `eigh` and `eigvalsh`, and their Hermitian `complex128` overloads |
+| `linalg_symmetric` | `eigh` and `eigvalsh`, of one matrix or of two, and their Hermitian `complex128` overloads |
 | `linalg_tridiagonal` | The two steps of `eigh`: `tridiagonalize`, by Householder reflections, and `diagonalize`, the implicit QL iteration |
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
