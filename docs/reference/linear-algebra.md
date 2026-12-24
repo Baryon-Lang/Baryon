@@ -338,6 +338,69 @@ NumPy's; sort them when the order matters. An `f32` matrix is computed in `f32` 
 iteration stopping at `f32`'s machine epsilon, so its eigenvalues match NumPy's to about 4
 significant digits. A complex matrix is not taken yet.
 
+## `linalg.norm`
+
+```python
+def norm(x: Array[f64, 1], ord: f64 = 2.0) -> f64: ...
+def norm(x: Array[f64, 2]) -> f64: ...
+def norm(x: Array[f64, 2], ord: f64) -> Raises[f64, LinAlgError]: ...
+def norm(x: Array[f64, 2], ord: str) -> Raises[f64, LinAlgError]: ...
+def norm(x: Array[f64, 2], ord: f64 = 2.0, *, axis: int) -> Array[f64, 1]: ...
+```
+
+`norm(x)` is the length of a vector, the square root of the sum of the squares of its entries, such
+as the distance of a point from the origin or the size of a residual. `norm(points, axis=1)` gives
+the length of each row of a matrix, and `axis=0` that of each column.
+
+```python
+from math import inf
+from linalg import norm
+
+
+def main():
+    points = Array([[3.0, 4.0], [6.0, -8.0], [0.0, 2.0]])
+    print(norm(points, axis=1))
+    step = Array([0.5, -2.0, 1.0])
+    print(norm(step, 1), norm(step, inf))
+```
+
+prints
+
+```text
+[ 5. 10.  2.]
+3.5 2.0
+```
+
+`ord` chooses another norm:
+
+| `ord` | Of a vector, or of each line with `axis=` | Of a matrix |
+| --- | --- | --- |
+| not given | The length | The Frobenius norm: the square root of the sum of the squares of every entry |
+| `2`, `-2` | For 2 the length, for -2 the last row of this table | The largest and the smallest singular value |
+| `1`, `-1` | For 1 the sum of the sizes, for -1 the last row | The largest and the smallest sum of sizes down a column |
+| `inf`, `-inf` | The largest and the smallest size | The largest and the smallest sum of sizes along a row |
+| `0` | How many entries are not 0 | Panics |
+| `"fro"` | Does not compile | The Frobenius norm |
+| `"nuc"` | Does not compile | The nuclear norm, the sum of the singular values |
+| Another number p | The sum of `\|x[i]\|**p` to the power `1 / p` | Panics |
+
+- An `f32` array gives an `f32` result, through overloads like those above. A `complex128` array
+  gives an `f64` one, from the sizes of its entries: a vector with any `ord`, a matrix by its
+  Frobenius norm or with `axis=`.
+- A matrix norm with `ord` returns `Raises[..., LinAlgError]`: 2, -2 and `"nuc"` need the singular
+  values, which [`svdvals`](#linalgsvd-and-linalgsvdvals) cannot find for an infinite or NaN entry.
+- An `ord` a matrix does not take panics with `Invalid norm order for matrices.`, and an `axis`
+  past the second with `axis 2 is out of bounds for array of dimension 2`, where NumPy raises
+  `ValueError`.
+- An infinite entry gives `inf` and a NaN gives NaN. A vector without entries has length 0.
+- Cost: one pass, about 1.3 ms for a million `f64`s on one core.
+
+Differences from NumPy: the length of `[3e200, 4e200]` is `5e200` and that of `[3e-200, 4e-200]`
+is `5e-200`, where NumPy gives `inf` and 0, since the squares leave the range of `f64`. Where such a
+sum overflows or loses digits, `norm` takes it again with the entries scaled by a power of two,
+which costs a second pass. `axis` is written by its name, and takes one axis; there is no
+`keepdims`, and `x` has one dimension or two.
+
 ## Files under `linalg`
 
 `linalg` is one public file, `<std>/linalg.byn`, that re-exports each function and
@@ -355,6 +418,7 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_symmetric` | `eigh` and `eigvalsh`: Householder tridiagonalization and the implicit QL iteration, and their Hermitian `complex128` overloads |
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
+| `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
 ## `fft`
