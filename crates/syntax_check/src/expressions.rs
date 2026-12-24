@@ -107,7 +107,8 @@ impl Checker<'_> {
 
     /// The generator expression that `call` may take: the first argument of a call of `sum`, `any`,
     /// `all` or `next`, which reads the values one by one and keeps none, so no generator has to
-    /// exist as a value (roadmap 1.7.70). The type checker reports one given to a program's own
+    /// exist as a value (roadmap 1.7.70). A call that keeps the values, such as `sorted`, has the
+    /// list already: the parser reads a generator there as a list comprehension. The type checker reports one given to a program's own
     /// function of such a name, which this check cannot tell apart.
     fn generator_taken(&self, call: NodeId) -> Option<NodeId> {
         let function = self.tree.child(call, Role::Function)?;
@@ -144,7 +145,8 @@ impl Checker<'_> {
                     span,
                     "",
                     &[
-                        "only `sum`, `any`, `all` and `next` take one, as their first argument",
+                        "only calls that read its values at once take one, as their first argument: `sum`, \
+                         `any`, `all`, `next`, `list`, `set`, `dict`, `sorted`, `min`, `max` and `join`",
                         &suggestion,
                     ],
                 );

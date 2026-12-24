@@ -238,15 +238,21 @@ impl<'a> Lowerer<'a> {
         });
     }
 
-    /// Adds an `Arguments` node with positional and keyword arguments in source order.
-    pub(crate) fn arguments(&mut self, arguments: &ast::Arguments) {
+    /// Adds an `Arguments` node with positional and keyword arguments in source order. A generator
+    /// given first to a call that `keeps_values` is the list of what it gives.
+    pub(crate) fn arguments(&mut self, arguments: &ast::Arguments, keeps_values: bool) {
         self.node(
             SyntaxKind::Arguments,
             Role::Arguments,
             arguments.range(),
             |this| {
-                for argument in arguments.iter_source_order() {
+                for (position, argument) in arguments.iter_source_order().enumerate() {
                     match argument {
+                        ast::ArgOrKeyword::Arg(ast::Expr::Generator(generator))
+                            if keeps_values && position == 0 =>
+                        {
+                            this.listed_generator(generator, Role::Item);
+                        }
                         ast::ArgOrKeyword::Arg(expression) => {
                             this.expression(expression, Role::Item);
                         }

@@ -121,7 +121,7 @@ impl Lowerer<'_> {
             this.identifier(&class.name, Role::Name);
             this.type_parameters(class.type_params.as_deref());
             if let Some(arguments) = &class.arguments {
-                this.arguments(arguments);
+                this.arguments(arguments, false);
             }
             this.statements(&class.body, Role::Body);
         });

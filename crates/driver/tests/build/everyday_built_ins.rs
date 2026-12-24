@@ -2,6 +2,7 @@
 //! prints what CPython prints for the same program, but where a test says it differs.
 
 use super::examples::prints;
+use std::io;
 
 /// `str(x)` gives the text `print(x)` writes, for every kind of value (roadmap 1.7.68).
 #[test]
@@ -253,4 +254,45 @@ def main():
          250 250\n",
     )
     .unwrap();
+}
+
+/// Calls that need every value of a generator take one: the program prints what Python prints for
+/// it (roadmap 1.7.133).
+#[test]
+fn calls_that_keep_their_values_take_a_generator() -> io::Result<()> {
+    let program = r#"
+from collections import Counter
+
+
+class Star(Struct):
+    name: str
+    mag: float
+
+
+def main():
+    ws = ["pear", "fig", "apple", "fig"]
+    xs = [3, 1, 2]
+    stars = [Star("Vega", 0.03), Star("Sirius", -1.46)]
+    print("+".join("-" * (len(w) + 2) for w in ws), ", ".join(str(x) for x in xs if x > 1))
+    print(sorted(len(w) for w in ws), sorted((x * x for x in xs), reverse=True))
+    print(list(x + 1 for x in xs), len(set(w[0] for w in ws)), sorted(set(len(w) for w in ws)))
+    print(min(s.mag for s in stars), max(len(w) for w in ws), max((x for x in xs if x > 5), default=0))
+    print(dict((w.upper(), len(w)) for w in ws), Counter(len(w) for w in ws).most_common(1))
+    xs.extend(x * 10 for x in range(2))
+    print(xs, sum(x for x in xs), "".join(c for c in "a1b2" if c.isdigit()))
+    print(", ".join(sorted(w.upper() for w in ws)), max((w.upper() for w in ws), key=len))
+    print("\n".join(" | ".join(str(c) for c in row) for row in [[1, 2], [3, 4]]))
+"#;
+    let expected = "\
+------+-----+-------+----- 3, 2
+[3, 3, 4, 5] [9, 4, 1]
+[4, 2, 3] 3 [3, 4, 5]
+-1.46 5 0
+{'PEAR': 4, 'FIG': 3, 'APPLE': 5} [(3, 2)]
+[3, 1, 2, 0, 10] 16 12
+APPLE, FIG, FIG, PEAR APPLE
+1 | 2
+3 | 4
+";
+    prints("kept-generators", program, expected)
 }

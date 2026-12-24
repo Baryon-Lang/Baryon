@@ -77,6 +77,10 @@ def main():
 - **`next` gives the first value** and ends the loops there. It needs a default, in case nothing
   passes, and so the generator has brackets of its own. In Python the rest of the values could be
   taken later; here they cannot, since the generator is no value.
+- **`list`, `set`, `dict`, `sorted`, `min`, `max`, `Counter`, `text.join` and `values.extend`** take
+  a generator too, `", ".join(str(x) for x in xs)` or `max(len(w) for w in words)`. They need
+  every value at once, so the generator is the list comprehension without its brackets: the list
+  is built, and freed when the call ends.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
 

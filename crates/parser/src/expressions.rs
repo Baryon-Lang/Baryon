@@ -72,7 +72,7 @@ impl Lowerer<'_> {
             ast::Expr::Compare(comparison) => self.comparison(comparison, role),
             ast::Expr::Call(call) => self.node(SyntaxKind::Call, role, range, |this| {
                 this.expression(&call.func, Role::Function);
-                this.arguments(&call.arguments);
+                this.arguments(&call.arguments, keeps_values(&call.func));
             }),
             ast::Expr::FString(string) => self.formatted_string(string, role),
             ast::Expr::TString(string) => self.template_string(string, role),
@@ -204,6 +204,17 @@ impl Lowerer<'_> {
             if generator.parenthesized {
                 this.builder.set_flags(Flags::PARENTHESIZED);
             }
+            this.expression(&generator.elt, Role::Value);
+            this.comprehensions(&generator.generators);
+        });
+    }
+
+    /// Adds the generator that a call reading every value is given, `sorted(f(x) for x in xs)`, as
+    /// the list comprehension it stands for: such a call needs all the values at once, so the
+    /// list is built whichever way it is written (roadmap 1.7.133).
+    pub(crate) fn listed_generator(&mut self, generator: &ast::ExprGenerator, role: Role) {
+        let range = generator.range();
+        self.node(SyntaxKind::ListComprehension, role, range, |this| {
             this.expression(&generator.elt, Role::Value);
             this.comprehensions(&generator.generators);
         });
@@ -399,5 +410,22 @@ impl Lowerer<'_> {
                 }
             },
         );
+    }
+}
+
+/// Whether a call of `function` reads every value of its first argument before it answers, as
+/// Python's own `list`, `set`, `dict`, `sorted`, `min`, `max` and `Counter` do, and the methods
+/// `join` of a text and `extend` of a list. A function of the program's own with such a name takes
+/// the list a generator stands for, which it could not tell from one written in brackets.
+fn keeps_values(function: &ast::Expr) -> bool {
+    match function {
+        ast::Expr::Name(name) => matches!(
+            name.id.as_str(),
+            "list" | "set" | "dict" | "sorted" | "min" | "max" | "Counter"
+        ),
+        ast::Expr::Attribute(attribute) => {
+            matches!(attribute.attr.as_str(), "join" | "extend")
+        }
+        _ => false,
     }
 }
