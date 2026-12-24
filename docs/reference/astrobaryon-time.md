@@ -42,6 +42,7 @@ other fields are the module's own.
 | `Time.now()` | The moment the call runs, in UTC by the system's clock, with the format `datetime`: `Time.now().iso` |
 | `Time(2460690.5, format="jd")` | A number in the format named, from the number formats below |
 | `Time(2460690.0, 0.25, format="jd")` | Two numbers whose sum is the value, AstroPy's `val` and `val2`, which keep a precision one `f64` cannot |
+| `Time(datetime(2025, 1, 15, 8))`, `Time([start, end])` | A [`datetime`](datetime.md), or a list of them, in UTC unless `scale=` says otherwise ([To and from `datetime`](#to-and-from-datetime)) |
 | `Time(t, format="mjd", scale="tt", precision=6)` | Another time, in the format, scale and precision named and in `t`'s where none is |
 | `t.copy(format="isot")`, `t.replicate(format="isot")` | The same time in another format; `t.copy()` is `t` again. AstroPy also sets `t.format = "isot"`, which Baryon does not take |
 
@@ -60,7 +61,7 @@ other fields are the module's own.
 | `yday` | Text | UTC | `"2025:015:08:00:00.000"`: the year, the day of the year and the time of day |
 | `fits` | Text | UTC | `"2025-01-15T08:00:00.000"`, or with a signed five-digit year, `"+12025-01-15"` |
 | `jyear_str`, `byear_str` | Text | TT | `"J2025.040"`, `"B2025.042"`, the letter in either case |
-| `datetime` | Text, named only | UTC | `"2025-01-15 08:00:00.500000"`: what Python's `str` writes for a `datetime` |
+| `datetime` | A `datetime`, or text when named | UTC | `datetime(2025, 1, 15, 8)`, or `"2025-01-15 08:00:00.500000"`, what `str` writes for one |
 
 Every form takes `scale=`, one of `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"` and `"tcb"`;
 without it the time is in its format's own scale, from the table. A count of seconds measures from
@@ -87,7 +88,7 @@ precision outside 0 to 9. A time asked for in UT1, `Time(t, scale="ut1")`, raise
 | `t.stardate` | The stardate |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
-| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second both raise `ValueError`, or the method moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
+| `t.datetime`, `t.to_datetime(timezone=None, leap_second_strict="raise")` | The time as a [`datetime`](datetime.md), rounded to the microsecond ([To and from `datetime`](#to-and-from-datetime)) |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
@@ -215,10 +216,10 @@ def main() -> Raises[None, ValueError]:
   `cannot guess format from input values with zero-size array or all elements masked`.
 - **Reading them**: `jd1` and `jd2` are arrays, and every format a single time reads out,
   `jd`, `mjd`, `unix`, `gps`, `decimalyear`, `jyear` and the rest, gives an `Array[f64, 1]`,
-  and every text format, `iso`, `yday`, `fits`, `jyear_str`, `datetime` and the rest, an
-  `Array[str, 1]`, each element as the single time writes it. `t.datetime` and
-  `t.to_datetime(leap_second_strict)` raise for the first time in a leap second. `scale`,
-  `format` and `precision` are shared by every time.
+  and every text format, `iso`, `yday`, `fits`, `jyear_str` and the rest, an `Array[str, 1]`,
+  each element as the single time writes it. `t.datetime` and `t.to_datetime()` give a list of
+  `datetime`s, and raise for the first time in a leap second. `scale`, `format` and `precision`
+  are shared by every time.
 - **Choosing among them**: `t[i]` is the time at `i`, one `Time`, and `t[-1]` the last. `t[1:3]`,
   `t[mask]` with one `bool` for each time and `t[order]` with an array of positions are the chosen
   times, copied, in the same scale, format and precision. `len(t)` counts them and `for time in t`
@@ -359,6 +360,50 @@ Cost, with `baryon build --release` on a 2.3 GHz Xeon: a million rows at 2,000 t
 0.33 s on one core and 0.12 s on 4, against 0.36 s for AstroPy's code broadcast per exposure
 and 76 s for its code with one time per row.
 
+## To and from `datetime`
+
+`t.datetime` is a `datetime` of the [`datetime`](datetime.md) module: its `year`, `hour` and
+`strftime` name files, label plots and compare with a schedule.
+
+```python
+from datetime import datetime, timedelta, timezone
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    t = Time("2025-01-15 08:00:00.5")
+    moment = t.datetime
+    print(moment.year, moment.strftime("%d %b"))
+    arizona = timezone(timedelta(hours=-7))
+    print(t.to_datetime(arizona))
+    start = Time(datetime(2025, 1, 15, 1, 30, tzinfo=arizona))
+    print(start.iso)
+```
+
+```text
+2025 15 Jan
+2025-01-15 01:00:00.500000-07:00
+2025-01-15 08:30:00.000
+```
+
+- **What is lost.** A `datetime` counts microseconds, so the time is rounded to the nearest one; a
+  `Time` holds well under a nanosecond. A `datetime` has no scale either: it shows a clock in the
+  time's own, so `t.tt.datetime` is 69 s ahead of `t.datetime`. Keep the `Time` for arithmetic,
+  since a `datetime` counts no leap seconds, and take the `datetime` last. The way back,
+  `Time(t.datetime)`, is in UTC unless `scale=` names another.
+- **A leap second** has no `datetime`. `t.datetime` and `t.to_datetime()` raise `ValueError` in one,
+  with AstroPy's message. `t.to_datetime(leap_second_strict="silent")` moves to the same part of the
+  next second, and `"warn"` does so with an `AstropyDatetimeLeapSecondWarning`. A year outside 1 to
+  9999 raises too.
+- **Time zones.** `t.to_datetime(zone)` shows the time on that zone's clock, for a time in UTC;
+  another scale raises `ValueError`. `Time(moment)` of a `datetime` with a `tzinfo` reads the
+  instant it names. As in AstroPy, `scale=` then only labels the UTC clock's numbers.
+- **Many times** give a `list[datetime]`, where AstroPy gives an array of objects, and a list of
+  `datetime`s makes one `Time` that holds them all.
+
+A million times become `datetime`s in 0.38 s on one core and 0.14 s on 4 (2.3 GHz Xeon,
+`baryon build --release`), and AstroPy takes 1.9 s.
+
 ## Sidereal time and patterns
 
 ```python
@@ -409,7 +454,7 @@ def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
 | `Time(2460690.5, format="jd", scale="tt")` | The same |
 | `t.tt`, `t.jd`, `t.iso`, `t.mjd`, `t.unix`, `t.yday`, `t.jyear` and the other formats | The same |
 | `Time(1736928000, format="unix")` | The same, with `1736928000.0`: the value is an `f64` |
-| `t.datetime`, `Time(datetime_object)` | Text: `t.datetime` is `str(t.datetime)`, and `Time(text, format="datetime")` reads it, as the list below says |
+| `t.datetime`, `t.to_datetime(timezone)`, `Time(datetime_object)` | The same; many times give and take a list, not an array of objects ([To and from `datetime`](#to-and-from-datetime)) |
 | `(t2 - t1).sec`, `TimeDelta(30, format="sec")` | The same, with `30.0`: the value is an `f64` |
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
@@ -442,10 +487,9 @@ These also differ from AstroPy, each on purpose:
 - **The supported formats are the eighteen in the table** for a `Time`, and `jd` and `sec` for a
   `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists
   `plot_date`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
-- **`datetime` is text.** `t.datetime` gives not a [`datetime`](datetime.md) but the text
-  `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
-  `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
-  zones are not read.
+- **The format `datetime` also reads text**, what `str` or `isoformat()` writes for a `datetime`:
+  `Time("2025-01-15 08:00:00.500000", format="datetime")`, with a time of day left out or cut after
+  the hour or minute. Time zones are not read. AstroPy takes only `datetime` objects.
 - **A number format reads a number only.** AstroPy also reads `Time("1736928000",
   format="unix")` from text, through `Decimal`; here that raises `ValueError`.
 - **A number needs its format named.** `Time(2460690.5)` raises `ValueError`, "A number needs

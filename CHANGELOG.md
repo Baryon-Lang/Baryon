@@ -188,6 +188,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   turned = aperture.theta * 180.0 / pi       # 0.5.0
   turned = aperture.theta.to(u.deg).value    # now
   ```
+- **`t.datetime` and `t.to_datetime()` of a `Time` give a real
+  [`datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime)**, as in AstroPy, and a list
+  of them for many times. They gave its text. `print` and f-strings write the same as before; where
+  the text itself is needed, write `str(t.datetime)`. `t.to_datetime("silent")` becomes
+  `t.to_datetime(leap_second_strict="silent")`, since AstroPy's first argument is a time zone
+  (roadmap 4.2.18.61).
 
 ### Added
 
@@ -2003,6 +2009,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `median([1.0, 2.0])` is told to write `Array([1.0, 2.0])`, and `ax.errorbar(counts, y)` to write
   `counts.astype(f64)`, where a long list of overloads was printed. A function of one number given
   an array says what to do as well (roadmap 4.2.19.38).
+- **A `Time` made from a `datetime`**, or from a list of them, as in AstroPy:
+  `Time(datetime(2025, 1, 15, 8))`, with or without a `tzinfo`; and `t.to_datetime(timezone)`, the
+  time on that zone's clock
+  ([To and from `datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime), roadmap
+  4.2.18.61).
 
 ### Fixed
 
