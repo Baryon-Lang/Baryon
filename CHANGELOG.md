@@ -1914,6 +1914,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A function with more than 4 KB of local arrays, called deep in a parallel loop, could write past
   the end of its thread's stack into another thread's. Every function now touches its part of the
   stack in order, so the program stops at the end (memory safety, issue #2677, roadmap 1.9.2177).
+- `shapiro` tests values of any size. Values spread over less than 1e-19, as fluxes in SI units
+  are, always gave a p-value of 1. Equal values give NaN, as in SciPy 1.18
+  ([#2907](https://github.com/Baryon-Lang/Baryon/issues/2907), found by Claude, roadmap 1.9.2202).
+- `copy()` of a `Fixed` array builds. An operator on a whole array of `Fixed` arrays, which is not
+  built yet, is reported where it stands
+  ([#2908](https://github.com/Baryon-Lang/Baryon/issues/2908), found by Claude, roadmap 1.9.2202).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
