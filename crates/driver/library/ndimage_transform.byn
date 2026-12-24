@@ -110,7 +110,7 @@ def _zoomed(
 
 
 def zoom(
-    input: Array[f64, 2], zoom: tuple[f64, f64], order: int = 3, mode: str = "constant",
+    input: Array[f64, 2], zoom: tuple[f64, f64], *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True, grid_mode: bool = False,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled to `round(shape * zoom)` pixels by the spline of `order`. The
@@ -124,7 +124,7 @@ def zoom(
 
 
 def zoom(
-    input: Array[f64, 2], zoom: f64, order: int = 3, mode: str = "constant", cval: f64 = 0.0,
+    input: Array[f64, 2], zoom: f64, *, order: int = 3, mode: str = "constant", cval: f64 = 0.0,
     prefilter: bool = True, grid_mode: bool = False,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled by the same `zoom` on both axes."""
@@ -254,7 +254,7 @@ def _shape(input: Array[f64, 2], output_shape: tuple[int, int] | None) -> tuple[
 
 def affine_transform(
     input: Array[f64, 2], matrix: Array[f64, 1], offset: tuple[f64, f64],
-    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    output_shape: tuple[int, int] | None = None, *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True,
 ) -> Raises[Array[f64, 2], RuntimeError]:
     """The image resampled so output pixel `(i, j)` reads input coordinate
@@ -286,18 +286,19 @@ def affine_transform(
 
 def affine_transform(
     input: Array[f64, 2], matrix: Array[f64, 1], offset: f64 = 0.0,
-    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    output_shape: tuple[int, int] | None = None, *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True,
 ) -> Raises[Array[f64, 2], RuntimeError]:
     """The image resampled by a diagonal matrix with the same `offset` on both axes."""
     return affine_transform(
-        input, matrix, (offset, offset), output_shape, order, mode, cval, prefilter,
+        input, matrix, (offset, offset), output_shape, order=order, mode=mode, cval=cval,
+        prefilter=prefilter,
     )
 
 
 def affine_transform(
     input: Array[f64, 2], matrix: Array[f64, 2], offset: tuple[f64, f64],
-    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    output_shape: tuple[int, int] | None = None, *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled so output pixel `(i, j)` reads input coordinate
@@ -350,10 +351,11 @@ def affine_transform(
 
 def affine_transform(
     input: Array[f64, 2], matrix: Array[f64, 2], offset: f64 = 0.0,
-    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    output_shape: tuple[int, int] | None = None, *, order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled by `matrix` with the same `offset` on both axes."""
     return affine_transform(
-        input, matrix, (offset, offset), output_shape, order, mode, cval, prefilter,
+        input, matrix, (offset, offset), output_shape, order=order, mode=mode, cval=cval,
+        prefilter=prefilter,
     )

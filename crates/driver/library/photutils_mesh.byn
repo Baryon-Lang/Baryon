@@ -220,7 +220,7 @@ def _median_filtered(
     the `except` passes the message on as a `ValueError` only because the call must handle it.
     """
     try:
-        return generic_filter(mesh, nanmedian, footprint, mode="constant", cval=nan)
+        return generic_filter(mesh, nanmedian, footprint=footprint, mode="constant", cval=nan)
     except RuntimeError as error:
         raise ValueError(error.message)
 

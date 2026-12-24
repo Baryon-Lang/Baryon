@@ -109,6 +109,7 @@ def stft(
     return_onesided: bool = True,
     boundary: str | None = "zeros",
     padded: bool = True,
+    *,
     scaling: str = "spectrum",
 ) -> tuple[Array[f64, 1], Array[f64, 1], Array[complex128, 2]]:
     """The frequencies, the times and the Fourier transform of `x` about each time, a row for each

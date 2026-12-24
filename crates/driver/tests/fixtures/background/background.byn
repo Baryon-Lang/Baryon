@@ -82,12 +82,14 @@ def _background(text: str) -> Raises[BackgroundEstimator, ValueError]:
     if parts[0] == "median":
         return MedianBackground(None)
     if parts[0] == "mode":
-        return ModeEstimatorBackground(None, float(parts[1]), float(parts[2]))
+        return ModeEstimatorBackground(
+            sigma_clip=None, median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )
     if parts[0] == "mmm":
         return MMMBackground(None)
     if parts[0] == "sextractor":
         return SExtractorBackground(None)
-    return BiweightLocationBackground(None, float(parts[1]), _centre(parts[2]))
+    return BiweightLocationBackground(sigma_clip=None, c=float(parts[1]), M=_centre(parts[2]))
 
 
 def _rms(text: str) -> Raises[RMSEstimator, ValueError]:
@@ -97,7 +99,7 @@ def _rms(text: str) -> Raises[RMSEstimator, ValueError]:
         return StdBackgroundRMS(None)
     if parts[0] == "mad_std":
         return MADStdBackgroundRMS(None)
-    return BiweightScaleBackgroundRMS(None, float(parts[1]), _centre(parts[2]))
+    return BiweightScaleBackgroundRMS(sigma_clip=None, c=float(parts[1]), M=_centre(parts[2]))
 
 
 def _clip(text: str) -> Raises[SigmaClip | None, ValueError]:

@@ -10,7 +10,7 @@ from stats_results import SignificanceResult, normal_pvalue, side
 from stats_shape import kurtosis, skew
 
 
-def skewtest(a: Array[f64, 1], alternative: str = "two-sided") -> SignificanceResult:
+def skewtest(a: Array[f64, 1], *, alternative: str = "two-sided") -> SignificanceResult:
     """Whether the skewness of `a` could be a normal distribution's, 0, as
     `scipy.stats.skewtest`, by D'Agostino's transformation. NaN for fewer than 8 values."""
     way = side(alternative)
@@ -27,7 +27,7 @@ def skewtest(a: Array[f64, 1], alternative: str = "two-sided") -> SignificanceRe
     return SignificanceResult(z, normal_pvalue(z, way))
 
 
-def kurtosistest(a: Array[f64, 1], alternative: str = "two-sided") -> SignificanceResult:
+def kurtosistest(a: Array[f64, 1], *, alternative: str = "two-sided") -> SignificanceResult:
     """Whether the kurtosis of `a` could be a normal distribution's, as
     `scipy.stats.kurtosistest`, by the transformation of Anscombe and Glynn. NaN for fewer than 5
     values; the p-value is meant for 20 or more."""

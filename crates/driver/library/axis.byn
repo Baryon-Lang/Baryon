@@ -236,7 +236,7 @@ def _locate(
         return [tick for tick in fixed.at]
     space = int(length / (spacing * FONT_SIZE))
     if log:
-        return LogLocator([1.0], min(9, max(2, space))).tick_values(vmin, vmax)
+        return LogLocator(subs=[1.0], numticks=min(9, max(2, space))).tick_values(vmin, vmax)
     return MaxNLocator(min(9, max(1, space)), [1.0, 2.0, 2.5, 5.0, 10.0]).tick_values(vmin, vmax)
 
 
@@ -253,7 +253,7 @@ def _minor(
     ticks = [log10(tick) for tick in _locate(fixed, vmin, vmax, length, spacing, log)]
     tolerance = abs(log10(vmax) - log10(vmin)) * 1e-5
     minor: list[f64] = []
-    for value in LogLocator([], space).tick_values(vmin, vmax):
+    for value in LogLocator(subs=[], numticks=space).tick_values(vmin, vmax):
         if len([tick for tick in ticks if abs(log10(value) - tick) <= tolerance]) == 0:
             minor.append(value)
     return minor
