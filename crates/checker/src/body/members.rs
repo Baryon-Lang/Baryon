@@ -461,6 +461,23 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// What to write for `wanted`, a parameter that Pillow's method `callee` has and the one of
+    /// `images`, the call's `target`, has not ([`crate::pillow_names`]).
+    pub(super) fn pillow_parameter_note(
+        &self,
+        target: &Callee<'db>,
+        callee: &str,
+        wanted: &str,
+    ) -> Option<&'static str> {
+        let Callee::Method(method) = target else {
+            return None;
+        };
+        let source = method.file(self.db).source(self.db);
+        (library_module(source.name()) == Some("images"))
+            .then(|| crate::pillow_names::parameter_note(callee, wanted))
+            .flatten()
+    }
+
     /// What `images` has in place of `wanted`, a member of Pillow's class of the same name as
     /// `nominal`, when that is a class of `images` ([`crate::pillow_names`]).
     fn pillow_note(&self, nominal: &Nominal<'db>, wanted: &str) -> Option<String> {

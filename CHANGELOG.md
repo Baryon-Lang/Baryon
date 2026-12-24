@@ -816,6 +816,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
   4.8.44). The minimum, maximum and grey morphology of `ndimage` over a footprint that is not a
   square use every core and take several pixels at a time, with the same results.
+- The simple picture calls take a half to a fifth of the time, with the same pixels: `split`, `merge`,
+  `convert`, `point`, `paste`, flips, and most of `ImageOps` and `ImageChops`. The watershed of
+  `images.analysis` and `photutils.segmentation` takes two thirds (roadmap 4.8.45).
 
 ### Changed
 

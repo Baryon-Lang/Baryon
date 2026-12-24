@@ -44,12 +44,12 @@ def samples_changed[S](
         bytes = Array.zeros(256, u8)
         for i in range(256):
             bytes[i] = to_byte(255.0 * change(f64(i) / 255.0, settings))
-        return Image.fromarray(_looked_up(image.to_array(u8), bytes, _byte_place))
+        return Image._of(_looked_up(image.to_array(u8), bytes, _byte_place))
     if depth == 16:
         words = Array.zeros(65536, u16)
         for i in range(65536):
             words[i] = to_word(65535.0 * change(f64(i) / 65535.0, settings))
-        return Image.fromarray(_looked_up(image.to_array(u16), words, _word_place))
+        return Image._of(_looked_up(image.to_array(u16), words, _word_place))
     samples = image.to_array(f32)
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
@@ -58,7 +58,7 @@ def samples_changed[S](
             for channel in range(colors):
                 old = f64(samples[row, column, channel])
                 samples[row, column, channel] = f32(change(old, settings))
-    return Image.fromarray(samples)
+    return Image._of(samples)
 
 
 def numbers_changed[S](
@@ -71,7 +71,7 @@ def numbers_changed[S](
     tables, depth = no_tables(), depth_in(solid_mode(image))
     if depth == 8:
         bytes = image.to_array(u8)
-        return Image.fromarray(
+        return Image._of(
             _changed(
                 bytes, settings, change, tables, number_in_byte, byte_for_number, unchanged,
                 unchanged,
@@ -79,14 +79,14 @@ def numbers_changed[S](
         )
     if depth == 16:
         words = image.to_array(u16)
-        return Image.fromarray(
+        return Image._of(
             _changed(
                 words, settings, change, tables, number_in_word, word_for_number, unchanged,
                 unchanged,
             )
         )
     floats = image.to_array(f32)
-    return Image.fromarray(
+    return Image._of(
         _changed(
             floats, settings, change, tables, number_in_float, float_for_number, unchanged,
             unchanged,
@@ -102,16 +102,16 @@ def light_changed[S](
     depth = depth_in(solid_mode(image))
     if depth == 8:
         bytes, tables = image.to_array(u8), byte_tables()
-        return Image.fromarray(
+        return Image._of(
             _changed(bytes, settings, change, tables, load_byte, store_byte, encoded, linear)
         )
     if depth == 16:
         words, tables = image.to_array(u16), word_tables()
-        return Image.fromarray(
+        return Image._of(
             _changed(words, settings, change, tables, load_word, store_word, encoded, linear)
         )
     floats, tables = image.to_array(f32), no_tables()
-    return Image.fromarray(
+    return Image._of(
         _changed(floats, settings, change, tables, load_float, store_float, encoded, linear)
     )
 
