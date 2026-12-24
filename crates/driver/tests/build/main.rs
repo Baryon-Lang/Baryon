@@ -501,6 +501,7 @@ mod text_columns;
 mod text_constants;
 mod text_growth;
 mod text_keys;
+mod text_letters;
 mod text_methods;
 mod text_positions;
 mod text_rows;
