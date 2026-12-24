@@ -1679,6 +1679,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Python's random numbers.** `rng = random.Random(42)` draws what Python's draws for that seed:
   `randint`, `choice`, `shuffle`, `sample`, `gauss` and the rest
   ([Random](docs/reference/random-numbers.md#random), roadmap 1.7.124).
+- **More of AstroPy's small methods on sky and time values**: `t.delta_ut1_utc` and
+  `t.get_delta_ut1_utc()`, the time formats `galexsec` and `stardate`, `a.is_within_bounds("0d",
+  "360d")`, many angles compared with many, `EarthLocation.from_geocentric`, `to_geocentric` and
+  `geocentric`, `z` and `compute_z()` of many distances, `spherical_offsets_to` and
+  `spherical_offsets_by` from each of many positions, and `isscalar`, `ndim`, `size` and `shape`
+  ([times](docs/reference/astrobaryon-time.md#reading-a-time),
+  [angles and places](docs/reference/angles-and-locations.md),
+  [offsets](docs/reference/sky-offsets.md#offsets-without-naming-the-frame), roadmap 4.2.18.45).
 
 ### Fixed
 

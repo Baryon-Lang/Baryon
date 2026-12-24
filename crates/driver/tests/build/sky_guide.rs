@@ -188,3 +188,15 @@ fn a_position_carries_what_it_does_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/carried.txt"));
     Ok(())
 }
+
+/// The small methods of times, angles, places and positions, one and many: UT1 − UTC, the formats
+/// `galexsec` and `stardate`, shapes, bounds, geocentric places and offsets (roadmap 4.2.18.45).
+#[test]
+fn small_methods_of_sky_values_are_astropy_s() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-small",
+        include_str!("../fixtures/sky_guide/small.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small.txt"));
+    Ok(())
+}
