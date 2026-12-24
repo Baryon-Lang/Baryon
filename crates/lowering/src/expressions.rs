@@ -153,6 +153,9 @@ impl<'db> Builder<'db> {
             if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
                 self.unsupported(node, "lending a conditional expression here");
             }
+            if self.characters.contains(&place.local) && matches!(ty.kind(self.db), TypeKind::Str) {
+                return self.element_copy(place, ty, node);
+            }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
             {

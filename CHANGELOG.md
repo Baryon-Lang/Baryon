@@ -960,6 +960,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A FITS viewer** among the example programs, [`fits_viewer.byn`](docs/examples/fits_viewer.byn):
   stretch and limits, zooming, the value and the place in the sky under the mouse, and a star's flux
   on a click ([its page](docs/guide/astronomy-viewer.md), roadmap 4.6.10.3).
+- Characters kept from a loop over a text with no `.copy()`: `found.append(c)` in `for c in text:`,
+  and `[c for c in text if c.isdigit()]`. An element kept from a list still needs one
+  ([Loops](docs/reference/values-and-references.md#loops-over-collections), roadmap 1.7.120).
 
 ### Changed
 
