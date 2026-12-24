@@ -74,7 +74,7 @@ class XAxis(Struct):
                 at = self.left + (_scaled(value, self.log) - low) * scale
                 ends = Array([self.bottom, self.bottom + length])
                 width = 0.8 if major else 0.6
-                renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", False)
+                renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", 1.0, False)
                 top = self.bottom + length + (TICK_PAD if major else MINOR_PAD)
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 baseline = top + tall - deep
@@ -154,7 +154,7 @@ class YAxis(Struct):
                 at = self.bottom - (_scaled(value, self.log) - low) * scale
                 ends = Array([self.left, self.left + outward * length])
                 width = 0.8 if major else 0.6
-                renderer.draw_path(ends, Array([at, at]), "#000000", width, [], "butt", False)
+                renderer.draw_path(ends, Array([at, at]), "#000000", width, [], "butt", 1.0, False)
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 middle = at + 0.5 * (tall - deep)
