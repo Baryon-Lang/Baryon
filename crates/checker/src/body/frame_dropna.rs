@@ -1,7 +1,7 @@
 //! The arguments of `df.dropna()` (decision 0045, part 3, roadmap 3.13.6): `how=`, which
 //! says whether one `None` drops a row or only a row of nothing but `None`, and `subset=`,
-//! the columns looked at. A NaN counts as a `None` does, as in pandas. Both are written as literals, since the result's type depends on
-//! them.
+//! the columns looked at. A NaN counts as a `None` does, as in pandas. Both are written as
+//! literals, since the result's type depends on them.
 
 use super::Body;
 use super::calls::Arguments;

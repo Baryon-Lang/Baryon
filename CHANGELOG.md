@@ -1690,6 +1690,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
   orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
   ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).
+- **`m[0]` is the first row of a matrix, and `c[0]` the first image of a stack**, as in NumPy: the
+  dimensions a subscript leaves out are read whole, `m[1:3]` and `x[None]` included. They are views,
+  so nothing is copied, `m[0] = 7.0` writes the row, and keeping one needs `.copy()`. `m[i][j]`
+  compiles to the same code as `m[i, j]` ([Indexing](docs/reference/arrays.md#indexing), roadmap
+  1.14.39).
 
 ### Fixed
 

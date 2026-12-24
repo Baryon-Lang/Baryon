@@ -434,6 +434,7 @@ mod optional_text;
 mod parallel;
 mod parallel_private;
 mod parallel_writes;
+mod partial_index;
 mod paths;
 mod patterns;
 mod process;

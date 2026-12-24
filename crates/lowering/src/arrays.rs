@@ -9,7 +9,7 @@ use mir::{
     BinaryOperator, Check, Constant, ConstantValue, Elementwise, Local, Operand, Place, Projection,
     Rvalue, TerminatorKind,
 };
-use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Shape, Type, TypeKind};
 
 /// How the lengths of an array's dimensions are known.
@@ -23,8 +23,8 @@ enum Lengths<'a> {
 impl<'db> Builder<'db> {
     /// The element `a[i, j]` names, after a bounds check of each index unless the program wrote
     /// `a.unchecked[i, j]` (decision 0010). A negative literal counts from the end. Indexing a
-    /// tuple with a constant names the item. A subscript with a slice or a `None` names a view
-    /// (the `slices` module).
+    /// tuple with a constant names the item. A subscript with a slice or a `None`, or with fewer
+    /// indices than the array has dimensions, names a view (the `slices` module).
     pub(crate) fn subscript(&mut self, node: NodeId) -> Option<Place> {
         if self.is_class_element(node) {
             return self.class_element(node);
@@ -33,20 +33,17 @@ impl<'db> Builder<'db> {
             self.tree.child(node, Role::Value)?,
             self.tree.child(node, Role::Index)?,
         );
-        let indices: Vec<NodeId> = if self.tree.kind(index) == SyntaxKind::Tuple
-            && !self.tree.node(index).flags().contains(Flags::PARENTHESIZED)
-        {
-            self.tree.children_with(index, Role::Item).collect()
-        } else {
-            vec![index]
-        };
+        let (value, indices) = self.joined_indices(value, self.index_parts(index));
         let (array, unchecked) = match self.unchecked_base(value) {
             Some(array) => (array, true),
             None => (value, false),
         };
-        if indices
-            .iter()
-            .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
+        let fewer =
+            self.is_array(self.ty(array)) && indices.len() < self.rank(self.ty(array)) as usize;
+        if fewer
+            || indices
+                .iter()
+                .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
         {
             // `v.unchecked[0:2]` views `v`: viewed as written, `.unchecked` was read as a
             // field (roadmap 1.9.1015).

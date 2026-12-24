@@ -210,7 +210,7 @@ impl<'db> Body<'db> {
                 iterator,
                 "a loop over an array of rank 2 or more is not built yet",
                 "its rows",
-                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"),
+                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i]`"),
             ),
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
