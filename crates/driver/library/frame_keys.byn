@@ -106,7 +106,8 @@ def _expected(before: int, found: int, parts: int) -> int:
     """About how many different keys a column holds when its first part has `before`, that part and
     one as long `found`, and `parts` more as long follow: each brings fewer new keys than the last
     by the same factor. Where keys are equally common that is right within a few percent. Where
-    some are common and many are rare it is too low at first, but higher at each look."""
+    some are common and many are rare it is too low at first, but higher at each look. Where the
+    keys come in rounds it is too high until the first round ends."""
     news = f64(found - before)
     factor = min(news / f64(before), 1.0)
     total = f64(found)
@@ -122,8 +123,10 @@ def _numbered(
     """A number for each row, the same for two rows exactly when their `keys` are, from 0 in the
     order the keys first appear, and the first row of each number. Without `every` the first array
     is empty. Two empty arrays when there are more than `most` different keys, or when a quarter or
-    half of the rows say that there will be (`_expected`). Cost: one pass over the rows and a hash
-    table of two to eight places for each different key, which grows as they are found."""
+    half of the rows hold more than `_few` and say that there will be (`_expected`). Fewer are no
+    reason to stop: where each key fills a few rows and then comes round again, the first round
+    looks as if every key were new. Cost: one pass over the rows and a hash table of two to eight
+    places for each different key, which grows as they are found."""
     ids = Array.zeros(len(keys) if every else 0, dtype=i64)
     firsts: list[i64] = []
     tags = Array.zeros(1024, dtype=i64)
@@ -133,7 +136,11 @@ def _numbered(
     before = 0
     for row in range(len(keys)):
         if row == mark:
-            if before > 0 and _expected(before, len(firsts), len(keys) // (mark // 2) - 2) > most:
+            # `_few` is more than any column of under 16 rows holds, so `mark // 2` is not zero.
+            if (
+                len(firsts) > _few(len(keys))
+                and _expected(before, len(firsts), len(keys) // (mark // 2) - 2) > most
+            ):
                 return (Array.zeros(0, dtype=i64), Array.zeros(0, dtype=i64))
             before = len(firsts)
             mark = 2 * mark
