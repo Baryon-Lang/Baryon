@@ -24,6 +24,7 @@ fn split_matches_python() {
     assert_eq!(split("a,,b", ","), ["a", "", "b"]);
     assert_eq!(split("", ","), [""]);
     assert_eq!(split("é,ß,", ","), ["é", "ß", ""]);
+    assert_eq!(split("1–2–", "–"), ["1", "2", ""]);
     assert_eq!(split("1.0 :: 2.0", " :: "), ["1.0", "2.0"]);
     assert_eq!(split_whitespace("  1.0\t2.0\n 3 "), ["1.0", "2.0", "3"]);
     assert!(split_whitespace(" \t\n").is_empty());
