@@ -158,6 +158,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   changed. The second run of a small script takes 4 ms where it took 0.15 to 1.2 s. The folder holds
   at most 512 MB and may be deleted at any time
   ([The kept program](docs/reference/commands.md#the-kept-program), roadmap 2.40).
+- **An error that nobody catches names the lines it came through**, as Python's traceback does, down
+  to the first `raise`. Before, the program printed only `error: ValueError: ...` and left you to
+  find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
+  same code as before and prints the error alone
+  ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
 
 ### What may need a change in your program
 
