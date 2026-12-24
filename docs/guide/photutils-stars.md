@@ -352,9 +352,9 @@ photometry](../reference/photutils-psf-photometry.md) list every argument.
 
 150 stars share 100 by 100 pixels, so many hide in the light of a neighbour. One pass finds 74.
 `IterativePSFPhotometry` fits those, subtracts them, searches what is left, and fits the old and
-the new together. Three passes find 125, and the spread of what is left falls from 53.55 to 10.25.
+the new together. Three passes find 127, and the spread of what is left falls from 53.55 to 9.52.
 Where the places are known from a better image, holding them fixed measures all 150 stars, to
-about 11 counts out of 300 to 3000.
+about 9 counts out of 300 to 3000.
 
 File `crowd/main.byn`:
 
@@ -439,12 +439,12 @@ def main() -> Raises[None, NonFiniteValueError | RuntimeError | ValueError]:
 ```text
 $ baryon run -W ignore crowd
 150 stars, 74 found in one pass, largest group 2
-125 after passes [1 2 3]
+127 after passes [1 2 3]
 found late: (65.56, 9.37)  flux 776
-found late: (36.26, 10.35)  flux 2050
+found late: (36.26, 10.35)  flux 2048
 found late: (53.63, 12.88)  flux 1666
-spread before 53.55, after 10.25
-with the places known, flux less the true flux: 1.70 +- 10.67
+spread before 53.55, after 9.52
+with the places known, flux less the true flux: 2.02 +- 9.28
 ```
 
 - **`-W ignore` hides a warning.** A few of the closest pairs do not settle, and both languages
