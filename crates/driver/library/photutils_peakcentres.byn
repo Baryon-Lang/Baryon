@@ -8,7 +8,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from photutils_centroid_sources import centroid_sources
-from photutils_peaks import Located, Search, located, nan_free, numbered
+from photutils_peaks import Located, Search, located, filled_in, numbered
 
 
 class CentroidedPeak(Struct):
@@ -66,7 +66,7 @@ def centres(
     y = found.y.astype(f64)
     if found.any_bad:
         return centroid_sources(
-            nan_free(data, found.bad), x, y, box_size=box_size, footprint=footprint,
+            filled_in(data, found.bad), x, y, box_size=box_size, footprint=footprint,
             mask=found.bad, centroid_func=centroid_func,
         )
     return centroid_sources(
@@ -87,7 +87,7 @@ def centres_with_error(
     y = found.y.astype(f64)
     if found.any_bad:
         return centroid_sources(
-            nan_free(data, found.bad), x, y, box_size=box_size, footprint=footprint,
+            filled_in(data, found.bad), x, y, box_size=box_size, footprint=footprint,
             error=error, mask=found.bad, centroid_func=centroid_func,
         )
     return centroid_sources(

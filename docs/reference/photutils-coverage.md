@@ -20,6 +20,27 @@ Baryon and in what order the rows are built. [Photutils' user
 guide, in Baryon](photutils-user-guide.md) goes through its examples page by page. What `print`
 writes for each class is Photutils' text too ([how the classes print](photutils-printing.md)).
 
+## Faults fixed in Photutils 3.2.0
+
+Photutils-Baryon gives the numbers of Photutils 3.1.1, but not where 3.2.0, of December 2026, says
+that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints something else:
+
+| Call | 3.1.1 | Photutils-Baryon and 3.2.0 |
+| --- | --- | --- |
+| An image with infinite pixels in `find_peaks` | An infinite pixel is a peak | It is left out, as NaN is |
+| An image constant but for masked or NaN pixels in `find_peaks` | Every pixel is a peak | None is |
+| Stars fitted together by `PSFPhotometry` whose boxes share pixels | A shared pixel counts once for each box, so the errors are too small and the fit leans to those pixels | It counts once. A group with fewer pixels than free parameters is not fitted, flag 256 |
+| A sky under each star in `make_model_image` | Where boxes overlap the skies add up | The mean of those skies |
+| An `ImagePSF` whose `origin` is not its middle, in `make_model_image` of a `PSFPhotometry` and of `photutils.datasets` | One side of the star is cut off | The whole star; 3.2.0 has the second as `photutils.simulation.make_image` |
+| The `gini` of a `SourceCatalog` with a `detection_catalog` | The detection image's | That of the catalog's own image |
+| A source wholly masked in this image alone, in `make_kron_apertures(kron_params)`, `make_circular_apertures` and `make_cutouts` with a `detection_catalog` | `None` | The detection catalog's aperture, and the cutout |
+| A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
+
+What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
+whose brightest pixel is at the edge of its box has its ordinary centroid as `centroid_quad`,
+where 3.1.1 and Baryon give that pixel and `centroid_quad_fallback` is true, and a background box
+filled from its neighbours takes in all that tie for the last place.
+
 
 ## `photutils`
 
