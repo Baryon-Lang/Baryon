@@ -1,0 +1,43 @@
+"""Prints what `record.py` records of images.fits, for the test to compare (4.2.19.26)."""
+
+import fits
+
+
+def told(path: str) -> Raises[None, OSError | KeyError | ValueError]:
+    """Prints every card of every header of the file `path`, a line each."""
+    with fits.open(path) as hdul:
+        for number, hdu in enumerate(hdul):
+            print("HDU", number, hdu.name, hdu.ver)
+            cards = fits.getheader(path, number).tostring(endcard=False, padding=False)
+            assert cards == hdu.header.tostring(endcard=False, padding=False), "they differ"
+            for card in range(len(cards) // 80):
+                print(cards[80 * card : 80 * card + 80].rstrip())
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    told("images.fits")
+    print("INFO")
+    fits.info("images.fits")
+    with fits.open("images.fits", disable_image_compression=True) as hdul:
+        hdul.info()
+        codec: str = hdul[4].header["ZCMPTYPE"]
+        assert codec == "GZIP_2", "the table's cards are not there"
+    print("UPDATED")
+    with fits.open("images.fits", mode="update") as hdul:
+        for number in [1, 2, 3, 4, 5, 7]:
+            hdul[number].header["OBJECT"] = f"new {number}"
+            hdul[number].header["OBSERVER"] = "me"
+            if "EXPTIME" in hdul[number].header:
+                del hdul[number].header["EXPTIME"]
+    told("images.fits")
+    # The table's own `BLOCKED` and `BLANK` stay when another card changes.
+    with fits.open("images.fits", mode="update") as hdul:
+        hdul[8].header["OBSERVER"] = "me"
+    changed = fits.getheader("images.fits", 8)
+    print("KEPT", "BLOCKED" in changed, "BLANK" in changed, "OBSERVER" in changed)
+    # The pixels are those of before, and an image made from one's header is a plain image.
+    with fits.open("images.fits") as hdul:
+        real: Array[f32, 2] = hdul[2].data
+        print("PIXELS", real[0, 1], hdul[2].section.shape)
+        fits.PrimaryHDU(real, hdul[2].header).writeto("plain.fits", overwrite=True)
+    print("ZIMAGE" in fits.getheader("plain.fits"), len(fits.getheader("plain.fits")))

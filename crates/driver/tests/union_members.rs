@@ -119,3 +119,26 @@ def main():
     // The arm for a `Square`; no `Circle` is made.
     assert_eq!(arms(main), Ok(1));
 }
+
+/// The code that draws a second axis of a plot is compiled only into a program that attaches one
+/// with `twinx` or `twiny` (decision 0046): any other plot does not pay for it.
+#[test]
+fn a_plot_without_a_second_axis_leaves_its_drawing_out() -> Result<(), String> {
+    let plain = "import byplot as plt\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    \
+                 ax = plt.axes()\n    ax.savefig(\"plot.svg\")\n";
+    let second = plain.replace("    ax.savefig", "    ax.twiny(plt.axes())\n    ax.savefig");
+    let drawing = ["_joint_range", "_draw_top", "_draw_right", "_twin_view"];
+    for (program, compiled) in [(plain, false), (second.as_str(), true)] {
+        let mut session = Session::new();
+        session
+            .add_file("main.byn", program)
+            .map_err(|error| format!("{error:?}"))?;
+        let module = session
+            .compile(None, Profile::Debug)
+            .map_err(|errors| format!("{errors:?}"))?;
+        for name in drawing {
+            assert_eq!(module.contains(name), compiled, "{name}");
+        }
+    }
+    Ok(())
+}

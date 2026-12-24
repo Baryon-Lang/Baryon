@@ -1,0 +1,55 @@
+"""Each frame printed by itself, with no attributes, with some and with all of them, at one time and
+at many (roadmap 4.2.18.35)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    AltAz, BarycentricMeanEcliptic, BarycentricTrueEcliptic, CIRS, EarthLocation, FK4, FK4NoETerms,
+    FK5, Galactic, Galactocentric, GCRS, GeocentricMeanEcliptic, GeocentricTrueEcliptic, HADec,
+    HCRS, HeliocentricMeanEcliptic, HeliocentricTrueEcliptic, ICRS, ITRS, LSR, LSRD, LSRK,
+    PrecessedGeocentric, SkyCoord, SkyOffsetFrame, Supergalactic, TEME, TETE,
+)
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    t = Time("2025-01-15 08:00:00")
+    nights = Time(["2025-01-15 08:00:00", "2025-01-16 08:00:00"])
+    site = EarthLocation.from_geodetic(-70.7375 * u.deg, -30.2407 * u.deg, 2715.0 * u.m)
+
+    print(ICRS(), Galactic(), Supergalactic(), LSRK(), LSRD(), LSR())
+    print(FK5(), FK5(equinox="J1975"), FK5(equinox="J2025.5"), FK5(equinox="B1975"))
+    print(FK5(equinox=Time("J1975")), FK5(equinox=Time("1975-01-01", scale="tt")))
+    print(FK4(), FK4(equinox="B1975"), FK4(equinox="J1975"), FK4(equinox="B1950", obstime=t))
+    print(FK4NoETerms(), FK4NoETerms(obstime=t))
+    print(BarycentricMeanEcliptic(), BarycentricTrueEcliptic(equinox="J1975"))
+    print(HCRS(), HCRS(obstime=t))
+    print(HeliocentricMeanEcliptic(), HeliocentricTrueEcliptic(equinox="J2010", obstime=t))
+    print(GeocentricMeanEcliptic(obstime=t), GeocentricTrueEcliptic(equinox="J2025"))
+    print(PrecessedGeocentric(), PrecessedGeocentric(equinox="J2025", obstime=t))
+
+    print(GCRS(obstime=t), CIRS(obstime=t), ITRS(obstime=t))
+    print(TETE(obstime=t), TETE(obstime=t, location=site), TEME(obstime=t))
+    print(AltAz(obstime=t, location=site))
+    print(HADec(obstime=t, location=site))
+    print(AltAz(obstime=t, location=site, pressure=750.0 * u.hPa, temperature=8.5 * u.deg_C,
+                relative_humidity=0.25, obswl=0.55 * u.micron))
+    print(AltAz(obstime=nights, location=site), GCRS(obstime=nights), TEME(obstime=nights))
+
+    print(Galactocentric())
+    centre = SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg)
+    print(Galactocentric(galcen_distance=8.0 * u.kpc, z_sun=25.0 * u.pc, roll=0.1 * u.rad,
+                         galcen_coord=centre))
+
+    print(SkyOffsetFrame(origin=centre), centre.skyoffset_frame(rotation=30.0 * u.arcmin))
+    moving = SkyCoord(ra=10.0 * u.deg, dec=-20.5 * u.deg, distance=3.0 * u.pc, frame="fk5",
+                      equinox="J1975", pm_ra_cosdec=1.0 * u.mas / u.yr, pm_dec=2.0 * u.mas / u.yr)
+    print(SkyOffsetFrame(origin=moving))
+    print(SkyOffsetFrame(origin=centre.galactic), SkyOffsetFrame(origin=centre.fk4))
+    print(SkyOffsetFrame(origin=centre.transform_to(AltAz(obstime=t, location=site))))
+
+    frame = FK5(equinox="J1975")
+    print(f"{frame}", [frame], f"{frame!r}", str(frame))
+    print(frame.equinox, FK4(equinox="B1975").equinox, GeocentricMeanEcliptic().equinox.scale)
+    if frame.equinox == Time("J1975"):
+        print(f"{FK5().equinox!r}")

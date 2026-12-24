@@ -1,0 +1,45 @@
+"""The text AstroPy prints for a `WCS` (roadmap 4.2.18.41), its `WCS.__repr__`: the keywords of
+the system, a line each. Internal: a program writes `print(w)`.
+
+    keywords_text(Wcsprm(2), None).split("\\n")[2]  # "Number of WCS axes: 2"
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_wcs_prm import Wcsprm
+
+
+def _numbers(name: str, values: Array[f64, 1]) -> str:
+    """The line of a keyword with a number for each axis: `CRVAL : 10.5 41.2`."""
+    return f"{name} : " + " ".join([f"{value}" for value in values])
+
+
+def _texts(name: str, values: list[str]) -> str:
+    """The line of a keyword with a text for each axis: `CUNIT : 'deg' 'deg'`."""
+    return f"{name} : " + " ".join([f"{value!r}" for value in values])
+
+
+def _matrix(lines: InOut[list[str]], name: str, values: Array[f64, 2]):
+    """Adds the lines of a matrix, a row each: `PC1_1 PC1_2  : 1.0 0.0`."""
+    rows, columns = values.shape
+    for i in range(rows):
+        names = " ".join([f"{name}{i + 1}_{j + 1}" for j in range(columns)])
+        lines.append(_numbers(f"{names} ", values[i, :]))
+
+
+def keywords_text(prm: Wcsprm, pixel_shape: tuple[int, int] | None) -> str:
+    """The text of a system with the keywords `prm` and an image of `pixel_shape`, `(columns,
+    rows)`, or of no known size."""
+    lines = [
+        "WCS Keywords", "", f"Number of WCS axes: {prm.naxis}", _texts("CTYPE", prm.ctype),
+        _texts("CUNIT", prm.cunit), _numbers("CRVAL", prm.crval), _numbers("CRPIX", prm.crpix),
+    ]
+    if prm.has_cd():
+        _matrix(lines, "CD", prm.cd)
+    else:
+        _matrix(lines, "PC", prm.pc)
+        lines.append(_numbers("CDELT", prm.cdelt))
+    columns, rows = (0, 0) if pixel_shape is None else pixel_shape
+    lines.append(f"NAXIS : {columns}  {rows}")
+    return "\n".join(lines)

@@ -1,0 +1,53 @@
+"""Angles from lists and texts, and from other angles (roadmap 4.2.18.32)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Latitude, Longitude, SkyCoord
+
+
+def many() -> Raises[None, ValueError]:
+    """Angles from lists of numbers and texts."""
+    print(Angle([1, 2, 3], unit=u.deg), Angle([1.5, 2.5], u.hourangle), Angle([1, 2] * u.rad))
+    print(Angle(["10.2345d", "-20d"]), Angle(["1h2m3s", "3d", "0.5h"]))
+    print(Angle(["1:2:30.43", "3d", "4h"], unit=u.deg), Angle(["1 2 0", "-3 0 0"], u.hourangle))
+    print(Longitude([1, 2, 370], unit=u.deg), Longitude([-1, 12], u.hourangle))
+    print(Longitude(["-10d", "350d30m"]), Longitude(["-1 30", "23 0"], unit=u.hourangle))
+    print(Longitude([190, 20], u.deg, wrap_angle=Angle(180.0, "deg")))
+    print(Latitude([4, 5, -90], unit=u.deg), Latitude(["-10d", "8d30m"]), Latitude([0.5], u.rad))
+    ra = Longitude([1, 2, 3], unit=u.deg)
+    dec = Latitude([4, 5, 6], unit="deg")
+    print(SkyCoord(ra, dec, frame="icrs"), SkyCoord(ra=ra, dec=dec, frame="fk5"))
+
+
+def again() -> Raises[None, ValueError]:
+    """An angle made of another."""
+    a = Angle(-10.25, u.deg)
+    b = Angle([-10, 20, 350], u.deg)
+    print(Angle(a), Longitude(a), Latitude(a), Longitude(a, wrap_angle=Angle(180.0, u.deg)))
+    print(Angle(b), Longitude(b), Latitude(Angle([1, -2], u.hourangle)))
+    print(Angle(Angle("1h30m")), Longitude(Angle("-1h30m")).unit)
+
+
+def refused(which: int) -> Raises[None, ValueError]:
+    """What none of them takes."""
+    if which == 0:
+        print(Latitude(Angle(100.0, u.deg)))
+    elif which == 1:
+        print(Latitude([10, 91], u.deg))
+    elif which == 2:
+        print(Angle(["1d", "x"]))
+    elif which == 3:
+        print(Angle(["1", "2"]))
+    elif which == 4:
+        print(Longitude(["1dN"]))
+    else:
+        print(Latitude(["1dE"]))
+
+
+def main() -> Raises[None, ValueError]:
+    many()
+    again()
+    for which in range(6):
+        try:
+            refused(which)
+        except ValueError:
+            print("refused", which)

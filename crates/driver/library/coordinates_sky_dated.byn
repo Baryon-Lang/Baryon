@@ -48,11 +48,11 @@ def equatorial_frame(frame: EquatorialFrame) -> DatedFrame:
     """What a transform needs of `frame`."""
     match frame:
         case GCRS() as geocentric:
-            return geocentric.frame
+            return geocentric._frame
         case CIRS() as intermediate:
-            return intermediate.frame
+            return intermediate._frame
         case TETE() as true:
-            return true.frame
+            return true._frame
 
 
 def each_equatorial_made(
@@ -64,24 +64,24 @@ def each_equatorial_made(
     differ."""
     match frame:
         case GCRS() as geocentric:
-            return each_made(ra, dec, distance, geocentric.frame, geocentric.obstime,
-                             geocentric.rows)
+            return each_made(ra, dec, distance, geocentric._frame, geocentric.obstime,
+                             geocentric._rows)
         case CIRS() as intermediate:
-            return each_made(ra, dec, distance, intermediate.frame, intermediate.obstime,
-                             intermediate.rows)
+            return each_made(ra, dec, distance, intermediate._frame, intermediate.obstime,
+                             intermediate._rows)
         case TETE() as true:
-            return each_made(ra, dec, distance, true.frame, true.obstime, true.rows)
+            return each_made(ra, dec, distance, true._frame, true.obstime, true._rows)
 
 
 def _cartesian_frame(frame: CartesianFrame) -> DatedFrame:
     """What a transform needs of `frame`."""
     match frame:
         case ITRS() as terrestrial:
-            return terrestrial.frame
+            return terrestrial._frame
         case TEME() as mean:
-            return mean.frame
+            return mean._frame
         case Galactocentric() as centre:
-            return centre_frame(merged_centre(centre.centre))
+            return centre_frame(merged_centre(centre._centre))
 
 
 def cartesian_made(x: f64, y: f64, z: f64, frame: CartesianFrame) -> SkyCoord[f64]:
@@ -89,7 +89,7 @@ def cartesian_made(x: f64, y: f64, z: f64, frame: CartesianFrame) -> SkyCoord[f6
     there = _cartesian_frame(frame)
     like = held(0.0, 0.0, 2, 0.0, LENGTH_PC, True, Vec3.zeros())
     out = sky_holding(sky_start(), held_at_vector(Vec3(x, y, z), like), there, there.code)
-    out.attributes.whole_velocity = False
+    out._attributes.whole_velocity = False
     if there.code != GALACTOCENTRIC_FRAME:
         out.obstime = there.obstime
     return out
@@ -122,7 +122,7 @@ def many_cartesian_made(
     there = _cartesian_frame(frame)
     n = x.shape[0]
     out = many_holding(many_start(n), _vectors_held(x, y, z), there, there.code)
-    out.attributes.whole_velocity = False
+    out._attributes.whole_velocity = False
     if there.code != GALACTOCENTRIC_FRAME:
         out.obstime = times_filled(there.obstime, n)
     return out
@@ -137,7 +137,7 @@ def _each_vector_made(
     position = _vectors_held(x, y, z)
     times_paired(rows, n)
     out = many_placed_rows(many_start(n), position, frame, obstime, rows)
-    out.attributes.whole_velocity = False
+    out._attributes.whole_velocity = False
     return out
 
 
@@ -148,19 +148,19 @@ def each_cartesian_made(
     `ValueError` as that does, and when the counts of positions and times differ."""
     match frame:
         case ITRS() as terrestrial:
-            return _each_vector_made(x, y, z, terrestrial.frame, terrestrial.obstime,
-                                     terrestrial.rows)
+            return _each_vector_made(x, y, z, terrestrial._frame, terrestrial.obstime,
+                                     terrestrial._rows)
         case TEME() as mean:
-            return _each_vector_made(x, y, z, mean.frame, mean.obstime, mean.rows)
+            return _each_vector_made(x, y, z, mean._frame, mean.obstime, mean._rows)
 
 
 def first_apparent(frame: ApparentFrames) -> DatedFrame:
     """What a transform needs of `frame` at its first time."""
     match frame:
         case TETE() as true:
-            return true.frame
+            return true._frame
         case TEME() as mean:
-            return mean.frame
+            return mean._frame
 
 
 def apparent_count(frame: ApparentFrames) -> int:
@@ -179,9 +179,9 @@ def many_apparent_to(
     Raises `ValueError` when the counts of positions and times differ."""
     match frame:
         case TETE() as true:
-            return many_rows_to(c, there, true.obstime, true.rows)
+            return many_rows_to(c, there, true.obstime, true._rows)
         case TEME() as mean:
-            return many_rows_to(c, there, mean.obstime, mean.rows)
+            return many_rows_to(c, there, mean.obstime, mean._rows)
 
 
 def placed_location(x: Quantity[u.pc], y: Quantity[u.pc], z: Quantity[u.pc]) -> EarthLocation:

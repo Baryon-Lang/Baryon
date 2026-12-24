@@ -293,13 +293,22 @@ def cells[T: Copy](column: Array[T, 1], whole: bool) -> list[str]:
     return [_signed(f"{column[row]}") for row in shown(len(column), whole)]
 
 
+def _one_line(text: str) -> str:
+    """`text` with each tab, line feed and carriage return written as `\\t`, `\\n` and `\\r`, as
+    pandas writes them, so that a text always stays on one line of the table and in its
+    column."""
+    return text.replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+
+
 def _text_cell(text: str, whole: bool) -> str:
-    """One cell of a column of `str`: a space and the text or, when that is longer than 50
-    characters, which is where pandas cuts a cell (`display.max_colwidth`), a space, the
-    first 46 characters and `...`. Nothing is cut when `whole`."""
-    if not whole and len(text) > 49:
-        return " " + text[0:46] + "..."
-    return " " + text
+    """One cell of a column of `str`: a space and the text as `_one_line` writes it or, when
+    that is longer than 50 characters, which is where pandas cuts a cell
+    (`display.max_colwidth`), a space, the first 46 characters and `...`. Nothing is cut
+    when `whole`."""
+    line = _one_line(text)
+    if not whole and len(line) > 49:
+        return " " + line[0:46] + "..."
+    return " " + line
 
 
 def text_cells(column: Array[str, 1], whole: bool) -> list[str]:
@@ -396,12 +405,13 @@ def frame_text(
     """
     if count == 0:
         return "Empty DataFrame\nColumns: [" + ", ".join(names) + "]\nIndex: []"
+    headings = [_one_line(name) for name in names]
     lines = 1
     for unit in units:
         if unit != "":
             lines = 2
     every = [column for column in range(len(names))]
-    table = _table(names, units, lines, columns, text, every, -1, count, whole)
+    table = _table(headings, units, lines, columns, text, every, -1, count, whole)
     widths = [len(column[0]) for column in table]
     excess = len(widths) - 80
     for width in widths:
@@ -423,7 +433,7 @@ def frame_text(
         picked = [column for column in range(half)]
         for column in range(len(names) - half, len(names)):
             picked.append(column)
-        table = _table(names, units, lines, columns, text, picked, half, count, whole)
+        table = _table(headings, units, lines, columns, text, picked, half, count, whole)
     written: list[str] = []
     for row in range(len(table[0])):
         written.append(" ".join([column[row].copy() for column in table]))

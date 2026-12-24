@@ -148,14 +148,14 @@ library modules that keep a Python module's name.
 Nested functions, a `lambda` kept in a variable rather than [given to a
 call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, generator expressions but in
-[`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
-`else`, `raise ... from`, `with` other than `with unsafe:`, files and
-[context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
-`@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
-[`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
-none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what is
-accepted. Class inheritance will not come: it is left out by design (see the table above).
+star assignment, `:=`, generator expressions but in [`sum`,
+`any`, `all` and `next`](built-in-functions.md#generators-in-sum-any-all-and-next), `try` with
+`else`, `raise ... from`, `with` other than `with unsafe:`, files and [context
+managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
+`@layout("C")`, [`@deprecated`](warnings.md#deprecations) and [`@property`](properties.md), and the
+`type` statement. The compiler rejects each with a message; none is silently ignored. Some will come
+later; the [Syntax](syntax.md) chapter lists what is accepted. Class inheritance will not come: it
+is left out by design (see the table above).
 
 ## Names that look like Python's modules
 

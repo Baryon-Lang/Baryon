@@ -69,7 +69,7 @@ pub use dict::{
 pub use files::{
     OsError, RaisedError, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
     baryon_rt_file_open, baryon_rt_file_read, baryon_rt_file_read_line, baryon_rt_file_read_lines,
-    baryon_rt_file_write,
+    baryon_rt_file_share, baryon_rt_file_write,
 };
 pub use fits::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
@@ -117,9 +117,10 @@ pub use panics::{
 };
 pub use parallel::{baryon_rt_chunk_count, baryon_rt_parallel_for};
 pub use paths::{
-    baryon_rt_current_directory, baryon_rt_path_glob, baryon_rt_path_is, baryon_rt_path_join,
-    baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
-    baryon_rt_path_rename, baryon_rt_path_size,
+    baryon_rt_current_directory, baryon_rt_path_copy, baryon_rt_path_glob, baryon_rt_path_is,
+    baryon_rt_path_join, baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part,
+    baryon_rt_path_remove, baryon_rt_path_remove_directory, baryon_rt_path_rename,
+    baryon_rt_path_size,
 };
 pub use philox::{baryon_rt_philox_new, baryon_rt_philox_uniform};
 pub use print_array::{

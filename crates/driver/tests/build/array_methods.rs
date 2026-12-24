@@ -412,3 +412,34 @@ def main():
     let expected = "[2.5 1.5] 8.5 4.0 [0 0 0]\n[2 2]\n[0.5 0.5]\n";
     prints("fixed_type_written_out", program, expected).unwrap();
 }
+
+/// Arrays of 32 MiB whose memory is used again (roadmap 2.33) start as zeros and keep their own
+/// values, in a loop and on the threads of a parallel one, and a freed one never shares its memory
+/// with two new ones.
+#[test]
+fn arrays_in_memory_used_again_start_as_zeros() {
+    let program = "\
+def passes(count: int) -> f64:
+    total = 0.0
+    for k in range(count):
+        made = Array.zeros(4194304)
+        total += made.sum()
+        made[:] = 1.0
+        other = Array.zeros(4194304)
+        twice = made + made
+        total += other.sum() + twice.sum() - 2.0 * made.sum()
+        other[:] = 5.0
+    return total
+
+def main() -> None:
+    print(passes(3))
+    found = Array.zeros(8)
+    for k in prange(8):
+        found[k] = passes(1)
+        made = Array.zeros(4194304)
+        made[k] = f64(k)
+        found[k] += made.sum()
+    print(found.sum())
+";
+    prints("array-memory-used-again", program, "0.0\n28.0\n").unwrap();
+}

@@ -66,9 +66,13 @@ are read as AstroPy reads them:
 - `CUNITi` of celestial axes may be `deg`, `arcmin`, `arcsec`, `mas`, `rad`, `mrad`, `urad` or
   `turn`, and `degrees`, `arcsecs`, `ARCSEC` and their like. `CRVALi`, `CDELTi` and `CDi_j` are
   turned into degrees when the header is read, as AstroPy turns them, so `w.wcs.cunit` is then
-  `["deg", "deg"]` and every scale is in degrees per pixel. Any other unit raises `ValueError`.
-  Linear axes keep their unit and their numbers. A unit the program sets,
-  `w.wcs.cunit = ["arcsec", "arcsec"]`, is not turned: mapping then raises `ValueError`.
+  `["deg", "deg"]` and every scale is in degrees per pixel. A longitude and a latitude without a
+  `CUNITi` are in degrees. Any other unit raises `ValueError`. Linear axes keep their unit and
+  their numbers. A unit the program sets, `w.wcs.cunit = ["arcsec", "arcsec"]`, is not turned:
+  mapping then raises `ValueError`.
+- An image of the Digitized Sky Survey carries its plate solution, `PLTRAH`, `AMDXi`, `AMDYi`,
+  beside the usual cards. AstroPy fits its map to the plate solution; AstroBaryon reads the usual
+  cards, and the two differ by up to about 0.02 arcseconds.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped,
 rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
@@ -116,6 +120,7 @@ of these projections of paper II:
 | `pixel_scale_matrix` | Degrees per pixel: `cd`, or `pc` with each row scaled by `cdelt` |
 | `calc_footprint()` | The world coordinates of the image's four corners, 4 rows of 2, clockwise from the bottom left: of `pixel_shape`, of `axes=(columns, rows)` or of a header given first; `center=False` takes the outer corners of the corner pixels, and `undistort=False` leaves out SIP |
 | `has_celestial`, `has_distortion`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
+| `print(w)` | AstroPy's list of the keywords: the axes, `CTYPE`, `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the image's size as `NAXIS` |
 
 Each takes two arrays of the same length and gives two, or two numbers and gives two. A point
 outside a projection's domain, such as a pixel past the edge of a SIN or AIT map, or the far
@@ -309,9 +314,10 @@ def main() -> Raises[None, KeyError | ValueError]:
   reference time of the header it was read from.
 - **The date of the observation** is `w.wcs.dateobs`, text, and `w.wcs.mjdobs`, a Modified Julian
   Date, from the header's `DATE-OBS` and `MJD-OBS`. When the header has one of them, the other is
-  made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`. Set
-  either on a system of your own to have it written. The dates of the start, middle and end of an
-  exposure, `DATE-BEG`, `DATE-AVG` and `DATE-END`, and `TIMESYS` are not kept.
+  made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`, and
+  `2026-01-10 03:04`, without seconds, `2026-01-10T03:04:00.0`. Set either on a system of your own
+  to have it written. The dates of the start, middle and end of an exposure, `DATE-BEG`, `DATE-AVG`
+  and `DATE-END`, and `TIMESYS` are not kept.
 - **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
   axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
@@ -333,6 +339,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `from astropy.wcs import WCS` | `from astrobaryon.wcs import WCS` | None |
 | `WCS(header)`, `WCS(naxis=2)` | The same | Two axes only |
 | `w.wcs.crval = [150.1, 2.2]` | `w.wcs.crval = Array([150.1, 2.2])` | An array, not a list |
+| `print(w)`, `repr(w)` | `print(w)`, `f"{w!r}"` | The same text, but a system filled in by hand shows `CUNIT` as it was set, where AstroPy writes `deg` once it has mapped a point |
+| `w.array_shape = (rows, columns)` | `w.pixel_shape = (columns, rows)` | `array_shape` is only read |
 | `w.wcs.cd` before it is set | NaN entries | AstroPy raises `AttributeError`; `has_cd()` is the same |
 | `w.pixel_to_world_values(x, y)` and the rest | The same | Within a few rounding errors of wcslib's, not to the bit |
 | `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |

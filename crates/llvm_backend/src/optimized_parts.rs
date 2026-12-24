@@ -287,10 +287,11 @@ fn declaration(text: &str) -> Option<String> {
         Some(_) => &line[..=end],
         None => line,
     };
-    Some(format!(
-        "declare {}",
-        signature.replace("ptr noalias", "ptr noalias nocapture")
-    ))
+    // The arguments say so already; the slot for a value that is returned does not.
+    let promised = signature
+        .replace("ptr noalias nocapture", "ptr noalias")
+        .replace("ptr noalias", "ptr noalias nocapture");
+    Some(format!("declare {promised}"))
 }
 
 #[cfg(test)]
@@ -373,8 +374,9 @@ mod tests {
 
     #[test]
     fn a_declaration_keeps_what_the_definition_promises() {
-        let read = "i64 @main.f(ptr noalias readonly align 8 dereferenceable(24) %a1, i64 %a2)";
-        let kept = read.replace("noalias", "noalias nocapture");
+        let read = "void @main.f(ptr noalias align 8 dereferenceable(24) %_0, \
+                    ptr noalias nocapture readonly align 8 dereferenceable(24) %a1, i64 %a2)";
+        let kept = read.replace("noalias align", "noalias nocapture align");
         for text in [
             format!("define {read} {{\nstart:"),
             format!("define {read} uwtable !dbg !3 {{\nstart:"),

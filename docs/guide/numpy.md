@@ -6,6 +6,7 @@ last what NumPy does that Baryon does not do yet, with what to write instead. Ev
 program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
 have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`. If you know
 NumPy from its page for beginners, [that page line by line](beginner-guides.md) is quicker.
+[NumPy's quickstart, line by line](numpy-quickstart.md) is the page for looking one line up.
 
 Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
 follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float
@@ -268,6 +269,10 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
+| `a[:, j]`, `a[i, :]`, with arrays `i` and `j` | `a.T[j].T`, `a[i]` |
+| `a[i, j]`, one element for each pair | `Array([a[r, c] for r, c in zip(i, j)])` |
+| `palette[image]`, with `image` of 2 rows and 4 columns and `palette` of 3 | `palette[image.flatten()].copy().reshape(2, 4, 3)` |
+| `c[1, ...]` | `c[1, :, :]` |
 | `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |
 
 When you type a NumPy name that is written another way here, the error says what to write.

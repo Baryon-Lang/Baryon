@@ -18,6 +18,9 @@ names it adds where Python has no spelling.
   and classes. There is no other top-level code and there are no module-level variables. A program
   starts at its `main` function, which takes no parameters and is defined in `main.byn` at the
   package's root. No other module may define a function named `main`.
+- Python's `if __name__ == "__main__": main()` may be a file's last statement, so one file can run in
+  both languages. It says what happens anyway. Any other body, place or use of `__name__` is an
+  error: code that should run belongs in `main`.
 
   Why: top-level statements and global variables are shared mutable state, which a parallel loop
   could race on. Without them, every function's inputs are its parameters.
@@ -86,7 +89,7 @@ the spelling to use instead.
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
 | `import m`, `from m import x`, `as` | yes | No `from m import *`, no relative imports; see [Source files](#source-files) |
-| `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
+| `raise E(...)`, `raise E` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else` |
 | `try` with `finally` | yes | The block runs on [every way out](errors.md#cleaning-up-with-finally); `return`, `break` and `continue` cannot leave it |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
@@ -200,7 +203,7 @@ class Samples(Struct):
 
     def __next__(self: InOut[Self]) -> Raises[tuple[f64, f64], StopIteration]:
         if self.left == 0:
-            raise StopIteration()
+            raise StopIteration
         self.left -= 1
         leapfrog(self.state, self.dt, 1)
         self.t += self.dt
@@ -234,8 +237,13 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   statement the comprehension stands in.
 - **`next(it)` takes one value**, and is `it.__next__()`: it raises `StopIteration` when the
   iterator has none left, which a `try` handles or the function declares. A header before a loop
-  is its usual use, `header = next(rows)`. Python's second argument, a value for the end, is not
-  built.
+  is its usual use, `header = next(rows)`.
+- **`next(it, default)` gives `default` at the end** and raises no `StopIteration`. The default has
+  the type of the values, or is `None`, which makes the result a `T | None`:
+  `next(rows, None)` skips a header that may be missing. It is computed whether it is used or not,
+  as every argument is. With a default, `it` may be a
+  [generator](built-in-functions.md#generators-in-sum-any-all-and-next), which finds the first value
+  that passes a test: `next((s.name for s in stars if s.flux < 0), "none")`.
 
 ### `else` on a loop
 
@@ -295,7 +303,7 @@ Rules:
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
-| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any` or `all`. See [Generators in `sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all) |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all` or `next`. See [Generators in `sum`, `any`, `all` and `next`](built-in-functions.md#generators-in-sum-any-all-and-next) |
 | Assignment expressions `x := e` | no | |
 | `lambda x: e` | yes | Only as an argument of a call, such as `sorted(words, key=lambda word: len(word))`; it reads the variables around it. See [A `lambda`](function-types.md#a-lambda) |
 
@@ -426,8 +434,9 @@ a `dict`'s keys in a list first, `[key.copy() for key in d]`.
   `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
   the largest `int` panics in a debug build, as any `+` does.
 - `zip(a, b, ...)` gives a tuple of one element from each sequence, and stops at the end of the
-  shortest, as Python does. It takes at least one sequence, and `strict=` is not built yet:
-  compare the lengths with `len` first.
+  shortest, as Python does. With `strict=True`, sequences of different lengths panic before the
+  first pass, where Python raises `ValueError` after the last whole one. It takes at least one
+  sequence.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
   `zip(reversed(a), reversed(b))`. Of a `str` it gives the characters from the last, from a copy

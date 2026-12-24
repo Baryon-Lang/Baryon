@@ -54,6 +54,35 @@ reads HDU 1, as AstroPy does.
   reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one of `i16`s coded
   `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
 
+### The header of a compressed image
+
+`fits.getheader` and `hdu.header` give the header of the image, card for card as AstroPy does: its
+`BITPIX`, its `NAXIS1` and `NAXIS2`, and the cards it had before it was compressed. So
+`WCS(fits.getheader("survey_field.fits.fz", 1))` has the image's shape, and a plain image written
+with the header is a plain image. The cards of the table and of the compression, such as `ZCMPTYPE`
+and `TFORM1`, are in the header of the table, which `disable_image_compression=True` asks for:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    width: int = fits.getheader("survey_field.fits.fz", 1)["NAXIS1"]
+    with fits.open("survey_field.fits.fz", disable_image_compression=True) as hdul:
+        codec: str = hdul[1].header["ZCMPTYPE"]
+        print(width, codec)
+```
+
+- **Changes go into the table.** After `fits.open(name, mode="update")`, a card set in the image's
+  header is stored among the table's own, and the compressed pixels stay as they are. A card that
+  says how the image is laid out, such as `NAXIS1`, keeps the value the image has.
+- **Baryon 0.4.2 and 0.5.0 gave the table's header** without an error, so there `header["NAXIS1"]`
+  was the length of a table row. A program that read a card of the compression from it now needs
+  `disable_image_compression=True`.
+- `fits.open(name, mode="update")` does not take `disable_image_compression` yet.
+
+### Writing a compressed image
+
 `fits.CompImageHDU` writes one, with AstroPy's names and defaults:
 
 ```python

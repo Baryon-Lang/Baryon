@@ -6,8 +6,9 @@
 //! into the list, so the new list owns its elements and the source is left as it was.
 
 use crate::builder::Builder;
+use crate::user_iterators::Given;
 use mir::{Argument, Builtin, Operand, Place, Rvalue, TerminatorKind};
-use syntax::NodeId;
+use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -29,30 +30,111 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The new list of type `to` a library function that takes any iterable is given for
+    /// `argument`, a `str`, an array, a tuple or a `dict`. `None` when `argument` is passed as
+    /// it is: the checker lets these types stand for a list in no other call.
+    pub(crate) fn list_of_iterable(&mut self, argument: NodeId, to: Type<'db>) -> Option<Place> {
+        let iterable = matches!(
+            self.ty(argument).kind(self.db),
+            TypeKind::Str
+                | TypeKind::Dict { .. }
+                | TypeKind::Array { .. }
+                | TypeKind::Fixed { .. }
+                | TypeKind::Tuple(_)
+                | TypeKind::TextArray
+                | TypeKind::OptionalArray(_)
+        );
+        if !iterable || !matches!(to.kind(self.db), TypeKind::List(_)) {
+            return None;
+        }
+        let made = self.temporary(to, argument);
+        self.new_list(&Place::from(made), argument, to, argument);
+        self.drop_later(made);
+        Some(Place::from(made))
+    }
+
     /// A new list of type `ty` of a copy of each element of `source`, in the order a `for` loop
     /// gives them, into `place`, for the call `node`.
     ///
     /// Cost: one pass over the elements, copying what each owns, with the appends that grow
     /// the list. The copy of a list is one allocation of its length.
     pub(crate) fn new_list(&mut self, place: &Place, source: NodeId, ty: Type<'db>, node: NodeId) {
-        if matches!(self.ty(source).kind(self.db), TypeKind::List(_)) {
+        if matches!(self.ty(source).kind(self.db), TypeKind::List(_)) && !self.is_loop_call(source)
+        {
             return self.built_copy(place.clone(), source, node);
         }
         let made = Place::from(self.temporary(ty, node));
         self.assign(made.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
         let list = made.clone();
-        self.each_walked(source, node, &mut |builder, from, element| {
-            let copy = builder.copied_part(from, element, node);
+        let add = &mut |builder: &mut Self, value, _| {
             let nothing = Type::new(builder.db, TypeKind::None);
             let done = Place::from(builder.temporary(nothing, node));
-            let arguments = vec![Argument::InOut(list.clone()), Argument::Owned(copy)];
+            let arguments = vec![Argument::InOut(list.clone()), Argument::Owned(value)];
             builder.builtin_call(Builtin::Append, arguments, done, node);
-        });
+        };
+        self.each_listed(source, node, add);
         self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
     }
 
+    /// The call `node`, `dict(source)`, its new `dict` into `place`: a copy of a `dict`, or an
+    /// entry for each pair of anything else, set in order, so a key given twice keeps its first
+    /// place and its last value, as in Python.
+    ///
+    /// Cost: one pass over the pairs, copying each, with the inserts that grow the table.
+    pub(crate) fn dict_call(&mut self, place: &Place, source: NodeId, node: NodeId) {
+        let ty = self.ty(node);
+        if matches!(self.ty(source).kind(self.db), TypeKind::Dict { .. }) {
+            let dict = Argument::Borrow(self.borrow(source));
+            return self.builtin_call(Builtin::Copy, vec![dict], place.clone(), node);
+        }
+        let made = Place::from(self.temporary(ty, node));
+        self.assign(made.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
+        let dict = made.clone();
+        let set = &mut |builder: &mut Self, pair, element| {
+            builder.enter();
+            builder.set_pair(&dict, (pair, element), node);
+            builder.leave(node);
+        };
+        self.each_listed(source, node, set);
+        self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
+    }
+
+    /// The loop over `source` that the call `node` makes a collection of: each pass gives `take`
+    /// a copy of the element that owns all it holds, or the value itself where the source gives
+    /// it away, and its type.
+    fn each_listed(
+        &mut self,
+        source: NodeId,
+        node: NodeId,
+        take: &mut dyn FnMut(&mut Self, Operand<'db>, Type<'db>),
+    ) {
+        if matches!(self.ty(source).kind(self.db), TypeKind::Struct(_)) {
+            let pass = &mut |builder: &mut Self, next, _| {
+                builder.terminate(TerminatorKind::Goto(next), node);
+            };
+            let given = &mut |builder: &mut Self, given, element| {
+                let value = match given {
+                    Given::Value(value) => builder.take(Place::from(value), element),
+                    Given::Part(place) => builder.copied_part(place, element, node),
+                };
+                take(builder, value, element);
+            };
+            // The checker recorded the loop's calls at the call's list of arguments.
+            let statement = self.tree.child(node, Role::Arguments).unwrap_or(node);
+            if !self.user_loop(statement, source, given, pass) {
+                self.unsupported(source, "a list of this");
+            }
+            return;
+        }
+        let copied = &mut |builder: &mut Self, from, element| {
+            let copy = builder.copied_part(from, element, node);
+            take(builder, copy, element);
+        };
+        self.each_walked(source, node, copied);
+    }
+
     /// Runs `visit` with the place and the type of each element of `source`, in the order a
-    /// `for` loop gives them, for the call `node`.
+    /// `for` loop gives them, for the call `node`. `source` is no value of a class.
     pub(crate) fn each_walked(
         &mut self,
         source: NodeId,
@@ -64,10 +146,7 @@ impl<'db> Builder<'db> {
         };
         if self.is_dict_loop(source) {
             self.dict_entries(node, source, visit, pass);
-        } else {
-            let Some(walk) = self.walk(source, false) else {
-                return;
-            };
+        } else if let Some(walk) = self.walk(source, false) {
             self.walk_loop((node, node, source), &walk, visit, pass);
         }
     }
@@ -90,7 +169,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A copy of the value at `from`, of type `ty`, that owns all it holds.
-    fn copied_part(&mut self, from: Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
+    pub(crate) fn copied_part(&mut self, from: Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
         if self.is_copy(ty) || matches!(ty.kind(self.db), TypeKind::Str) {
             return self.element_copy(from, ty, node);
         }
