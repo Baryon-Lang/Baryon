@@ -273,7 +273,7 @@ turned (97, 108) small (40, 45)
 skeleton of 64 pixels
 ```
 
-## What is not here yet
+## Coming
 
 Colour spaces beyond grey, HSV and L*a*b*, matching features between pictures and
 stacks of pictures. `from skimage import ...` says where to look. [The

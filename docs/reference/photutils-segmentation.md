@@ -345,7 +345,7 @@ row, the background's, is `background_color`, or the random colour with None. `c
 labels are edited. All are None for an image with no labels. `make_cmap` raises `ValueError`
 with matplotlib's message for a colour that is not one.
 
-`imshow(ax, cmap=None, alpha=1.0)` draws the labels on `ax` with row 0 at the bottom, each in its
+`imshow(ax, *, cmap=None, alpha=1.0)` draws the labels on `ax` with row 0 at the bottom, each in its
 row of `cmap`: the image's own colours, another table, or the name of a `byplot` colormap.
 `imshow_map(ax, *, cmap=None, alpha=1.0, max_labels=25)` suits a few labels with numbers far apart.
 It numbers the values 0, 1, 2 and on, draws those, and adds a colorbar that names each label. It

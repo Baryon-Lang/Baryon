@@ -358,19 +358,19 @@ does so with errors as well.
 
 ## Images of the fit
 
-`photometry.make_model_image(shape, psf_shape=..., include_local_bkg=...)` draws the fitted stars,
-each on a box of `psf_shape` or, without it, one that holds its model's bounding box. With
+`photometry.make_model_image(shape, *, psf_shape=..., include_local_bkg=...)` draws the fitted
+stars, each on a box of `psf_shape` or, without it, one that holds its model's bounding box. With
 `include_local_bkg=True` the sky measured around each star is added over its box, and where boxes
-overlap the mean of theirs.
-`make_residual_image(data, ...)` gives `data` less that image. What stands out in the residuals is
-what the fit did not explain: a missed star, a galaxy, or a model of the wrong width.
+overlap the mean of theirs. `make_residual_image(data, ...)` gives `data` less that image. What
+stands out in the residuals is what the fit did not explain: a missed star, a galaxy, or a model of
+the wrong width.
 
 ## One star, or its width
 
-`fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
-a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
-star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near
-its centre of mass. `fit_shape` is the box fitted: `7` for 7 by 7 pixels, or `(rows, columns)`.
+`fit_2dgaussian(data, *, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)`
+fits a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for
+each star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star,
+near its centre of mass. `fit_shape` is the box fitted: `7` for 7 by 7 pixels, or `(rows, columns)`.
 `fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
 maximum, which is the width to give a model for the rest of the image.
 

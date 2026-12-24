@@ -192,21 +192,21 @@ padded line of the input while they work, and the interpolation a padded copy of
 | --- | --- | --- |
 | `from scipy.ndimage import gaussian_filter, label` | `from ndimage import gaussian_filter, label` | A top-level module, as the standard library names SciPy's subpackages ([decision 0054](../decisions/0054-scipy-module-names.md)) |
 | `gaussian_filter(image, 2.0, mode="nearest")` | The same | None, to the last bit |
-| A 3-dimensional or any-dimensional array | Not yet | Lines for the `1d` functions and images for the rest; volumes come with roadmap 3.22 |
+| A 3-dimensional or any-dimensional array | Coming | Lines for the `1d` functions and images for the rest; volumes come with roadmap 3.22 |
 | `gaussian_filter(image, 2.0, order=2)`, `gaussian_laplace`, `rotate` | The same | SciPy works out the weights of order 2 and more, and a rotation's offsets, through BLAS, whose last digit depends on the processor: values of the filters agree within 1e-14 of the largest pixel. A rotation's difference grows with the image, because the last digit of a coordinate does: at worst about 2e-14 of the largest pixel at 50 pixels a side, 4e-14 at 100 and 2e-13 at 300 and 900, measured on random images. A `rotate` of order 0 whose point falls midway between two pixels may take the other one |
 | `median_filter` and the other rank filters of data with NaN | NaN counts as the largest value | SciPy's answer depends on where in the window the NaN stands |
 | `median_filter(line, size)` with a window longer than the line | The line extended by `mode`, as in an image | SciPy 1.18.1 reads memory it never set |
 | `sobel`, `rank_filter` and the other functions of roadmap 3.22.4 | Images | The rank filters and `gaussian_filter1d` also take a line |
 | `binary_dilation(mask, structure, iterations=3)` | The dilation done three times over | SciPy's shortcut for repeats now and then sets a pixel that three single dilations do not, for a structure with an even side; `brute_force=True` gives Baryon's answer |
-| `distance_transform_edt(..., return_indices=True)` | Not yet | The distances only. A `sampling` that is not a finite number above 0 raises `ValueError` |
+| `distance_transform_edt(..., return_indices=True)` | Coming | The distances only. A `sampling` that is not a finite number above 0 raises `ValueError` |
 | `rotate(image, nan)` | `ValueError: angle must be finite` | SciPy raises `ValueError` about negative dimensions, or gives an empty image for an infinite angle |
-| `origin=(1, -1)`, `mode=("wrap", "nearest")`, `axes=`, `output=` | Not yet | One `origin` and one `mode` for both axes; the result is always a new `f64` image |
+| `origin=(1, -1)`, `mode=("wrap", "nearest")`, `axes=`, `output=` | Coming | One `origin` and one `mode` for both axes; the result is always a new `f64` image |
 | `find_objects(labels)` giving a list of slice pairs | A list of `ObjectSlice` | `image[o.row_start:o.row_stop, o.column_start:o.column_stop]` is SciPy's `image[slices]` |
 | `zoom(image, 0.5, grid_mode=False)` warning about `grid_mode` | No warning | The values are SciPy's |
 | `map_coordinates` with NaN coordinates | `cval` in every mode | SciPy gives `cval` too, except under `"nearest"` and `"grid-constant"`, where it gives NaN, or an edge pixel at order 0 |
 | `map_coordinates` or `affine_transform` of an image with no pixels | `cval` at every point, in every mode | SciPy gives `cval` under `"constant"` and `"grid-constant"`, raises `ValueError` for a prefiltered `"nearest"`, and reads memory outside the array for the rest |
 | `label(image, output=array)`, `sum_labels(..., index=np.array)` | `label(image)`, `sum_labels(..., index=[1, 2])` | A list of labels |
-| `white_tophat`, `black_tophat`, `morphological_gradient`, `binary_hit_or_miss`, `geometric_transform`, `watershed_ift`, `histogram`, `mean` of labels and the rest | Not yet | Roadmap 3.22 |
+| `white_tophat`, `black_tophat`, `morphological_gradient`, `binary_hit_or_miss`, `geometric_transform`, `watershed_ift`, `histogram`, `mean` of labels and the rest | Coming | Roadmap 3.22 |
 
 ### Side by side with SciPy
 

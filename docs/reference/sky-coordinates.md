@@ -535,7 +535,7 @@ transform into `AltAz` takes 4.3 to 5.0 s for 200,000 rows on 4 cores. `erfa_ast
 to about 0.1 s for a stated loss of accuracy: see
 [Faster transforms at many times](sky-interpolation.md).
 
-## Not built yet
+## Coming
 
 - A frame of many times broadcast against positions of another count; `obstime` taken from
   the positions when a frame is given none; `SkyCoord.from_name` for many names.

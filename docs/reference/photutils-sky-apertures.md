@@ -85,7 +85,7 @@ the other sky apertures.
 `SkyPolygonAperture.from_vertices(vertices)` makes one from corners on the sky, a `list[SkyCoord]`
 or a `SkyCoord` holding many, all in one frame. Its position is where the corners' offsets average
 to, not the centroid of the area. `SkyPolygonAperture.from_regular_polygon(positions, n_vertices,
-radius, theta=0.0 * u.deg)` makes regular ones, `radius` an angle, the first corner to the north,
+radius, *, theta=0.0 * u.deg)` makes regular ones, `radius` an angle, the first corner to the north,
 turned `theta` toward the east. `to_polygon` of a `SkyCircularAperture`, a `SkyEllipticalAperture`
 or a `SkyRectangularAperture` gives its polygon. `is_regular`, `outer_radius`, `inner_radius`,
 `side_length`, `interior_angle`, `exterior_angle` and `theta` are [as in

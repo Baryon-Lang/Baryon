@@ -77,7 +77,7 @@ The file has a column the struct leaves out, `PassengerId`. It is not read.
 | `titanic = pd.read_csv("data/titanic.csv")` | `titanic: DataFrame[Passenger] = DataFrame.read_csv("titanic.csv")` | |
 | `titanic.head(8)` | `titanic.head(8)` | |
 | `titanic.dtypes`, `titanic.info()` | `titanic.info()` | No index and no memory line |
-| `titanic.to_excel("titanic.xlsx", index=False)` | `titanic.to_csv("passengers.csv")` | Excel files are not built yet; save as CSV, which Excel opens |
+| `titanic.to_excel("titanic.xlsx", index=False)` | `titanic.to_csv("passengers.csv")` | Coming: Excel files; save as CSV, which Excel opens |
 | `pd.read_excel("titanic.xlsx")` | | In Excel, save the sheet as CSV |
 
 ## How do I select a subset of a DataFrame?
@@ -104,7 +104,7 @@ Plots are drawn with [`byplot`](../reference/plotting.md), which has matplotlib'
 | `air_quality.plot.scatter(x="station_london", y="station_paris")` | `points.scatter(air["station_london"].fillna(nan), air["station_paris"].fillna(nan))` | |
 | `axs.set_ylabel("NO$_2$ concentration")` | `ax.set_ylabel("NO2 concentration")` | |
 | `fig.savefig("no2_concentrations.png")` | `ax.savefig("no2_concentrations.png")` | |
-| `air_quality.plot.box()` | | Not built yet |
+| `air_quality.plot.box()` | | Coming |
 
 ## How to create new columns derived from existing columns
 
