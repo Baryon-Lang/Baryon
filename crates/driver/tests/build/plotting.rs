@@ -239,12 +239,12 @@ import byplot as plt
 
 def main():
     ax = plt.axes()
-    ax.bar(Array.zeros(2), Array.zeros(2), color=\"navy\")
+    ax.bar(Array.zeros(2), Array.zeros(2), color=\"scarlet\")
 ";
     let (ran, _directory) = run("plotting-colors", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with("panic: assertion failed: 'navy' is not a color"),
+        panic_report(&ran).starts_with("panic: assertion failed: 'scarlet' is not a color"),
         "{}",
         panic_report(&ran)
     );
