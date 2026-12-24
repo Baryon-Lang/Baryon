@@ -32,7 +32,7 @@ from photutils_boxes import RectangularAnnulus as RectangularAnnulus
 from photutils_boxes import RectangularAperture as RectangularAperture
 from photutils_masks import ApertureMask as ApertureMask
 from photutils_masks import BoundingBox as BoundingBox
-from photutils_photometry import aperture_sums, mask_method
+from photutils_photometry import mask_method
 from photutils_placing import PixelAperture as PixelAperture
 from photutils_placing import Placed
 from photutils_placing import SkyAperture as SkyAperture
@@ -46,6 +46,7 @@ from photutils_skyapertures import SkyEllipticalAperture as SkyEllipticalApertur
 from photutils_skyboxes import SkyRectangularAnnulus as SkyRectangularAnnulus
 from photutils_skyboxes import SkyRectangularAperture as SkyRectangularAperture
 from photutils_skypolygon import SkyPolygonAperture as SkyPolygonAperture
+from photutils_sums import aperture_sums
 
 
 class ApertureRow(Struct):

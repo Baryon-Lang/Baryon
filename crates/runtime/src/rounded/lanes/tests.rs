@@ -2,8 +2,8 @@
 //! and on every path.
 
 use super::{
-    Arguments, LANES, Two, atan, atan2, cos, exp, finish, finish_two, hypot, log, log2, log10, pow,
-    sin, sin_and_cos,
+    Arguments, LANES, Two, asin, atan, atan2, cos, exp, finish, finish_two, hypot, log, log2,
+    log10, pow, sin, sin_and_cos,
 };
 use crate::rounded;
 
@@ -32,13 +32,14 @@ fn half<const COSINE: usize>(
 }
 
 /// The functions to compare.
-const FUNCTIONS: [Function; 9] = [
+const FUNCTIONS: [Function; 10] = [
     ("exp", rounded::exp, exp),
     ("log", rounded::log, log),
     ("log2", rounded::log2, log2),
     ("log10", rounded::log10, log10),
     ("sin", rounded::sin, sin),
     ("cos", rounded::cos, cos),
+    ("asin", rounded::asin, asin),
     ("atan", rounded::atan, atan),
     ("sin beside cos", rounded::sin, half::<0>),
     ("cos beside sin", rounded::cos, half::<1>),
@@ -119,7 +120,10 @@ fn edges_give_the_bits_of_one_number_in_every_lane() {
         f64::MIN_POSITIVE,
         f64::EPSILON,
         2.0_f64.powi(-54),
+        2.0_f64.powi(-26),
         2.0_f64.powi(-25),
+        0.5,
+        1.0,
         2.0_f64.powi(16),
         707.0,
         708.396_418_532_264_1,
