@@ -115,8 +115,13 @@ fn version_2_and_any_key_order_are_read() {
 
 #[test]
 fn what_is_not_a_header_is_invalid_data() {
-    let cases: [(&str, &[u8], &str); 4] = [
+    let cases: [(&str, &[u8], &str); 5] = [
         ("text", b"1.5 2.5\n", "the file is not a .npy file"),
+        (
+            "archive",
+            b"PK\x05\x06    ",
+            "the file is a .npz archive, whose arrays are read by name: Array.load(path)[\"x\"]",
+        ),
         (
             "short",
             b"\x93NU",
