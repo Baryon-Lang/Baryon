@@ -275,11 +275,22 @@ to make, read and transform many positions is on its own page,
   formula, as AstroPy's `separation` computes it.
 - **`a.position_angle(b)`** is the direction from `a` to `b`, east of north, from 0 to 360°, an
   `Angle` in radians, as AstroPy's.
+- **`a.separation_3d(b)`** is the distance between them in space, a `Distance` in parsecs. A
+  position without a distance raises AstroPy's `ValueError`; among many, one without gives NaN.
+- **`a.directional_offset_by(way, far)`** takes the angles the first two give, or quantities:
+  `a.directional_offset_by(a.position_angle(b), a.separation(b) / 2)` is the point halfway to `b`.
 
-Both bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
+These bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
 [Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions). Offsets in
 longitude and latitude, and the position at given offsets, are on
 [Offsets from a target](sky-offsets.md).
+
+**`a == b`** asks whether two positions are the same to the last bit, their distances and motions
+included, and `!=` whether they are not. With many on either side it gives a mask. Rounding alone
+makes `c.fk4.icrs == c` false, so ask `a.separation(b) < 1.0 * u.mas` when you mean "close". As in
+AstroPy the two must be alike to be compared, and `==` raises `ValueError` when they are not: in two
+frames, observed at two times, one with a distance and one without, or one with a motion and one
+without. So it is written inside `try`, or in a function that returns `Raises[..., ValueError]`.
 
 ## Moving a position
 
@@ -287,8 +298,14 @@ longitude and latitude, and the position at given offsets, are on
 by its radial velocity and distance when it has them, from its `obstime` to `new_obstime`,
 through ERFA's `pmsafe` in TDB, as AstroPy does. A coordinate without an `obstime` raises
 AstroPy's `ValueError`, `This object has no associated `obstime`. apply_space_motion() must
-receive an obstime`, and one without a proper motion `SkyCoord requires velocity data to
-evolve the position.` The moved coordinate holds the proper motion and the radial velocity
+receive a time difference, `dt`, and not a new obstime.`, and one without a proper motion
+`SkyCoord requires velocity data to evolve the position.`
+
+`coordinate.apply_space_motion(dt=10.0 * u.yr)` moves it for a span of time instead, a quantity or a
+`TimeDelta`, back for a negative one. It needs no `obstime`; the result has one only if the
+coordinate has.
+
+The moved coordinate holds the proper motion and the radial velocity
 at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as in AstroPy.
 
 ## For AstroPy users
@@ -309,7 +326,8 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `c.to_string("hmsdms", precision=2)` | The same | None |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |
 | `c.separation(d)`, `c.position_angle(d)` | The same | None, to the last bit |
-| `c.apply_space_motion(new_obstime=t)` | The same | ICRS positions; `dt=` is not taken; a moved position moved again can differ from AstroPy's in its last bits |
+| `c.separation_3d(d)`, `c == d`, `c != d` | The same | `separation_3d` is in parsecs. AstroPy's `TypeError`s of `==` are `ValueError`s |
+| `c.apply_space_motion(new_obstime=t)`, `c.apply_space_motion(dt=10 * u.yr)` | The same | ICRS positions; a moved position moved again can differ from AstroPy's in its last bits |
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
 | `c.transform_to(frame)`, `c.altaz.az`, `c.alt`, `c.secz` | `c.transform_to(frame)`, `c.az`, `c.alt`, `c.secz` | None, to the last bit |
 | `SkyCoord(az=..., alt=..., frame=frame)`, `HADec`, `c.ha` | The same | [Hour angles and pointing directions](sky-pointing.md) |
@@ -507,7 +525,7 @@ to about 0.1 s for a stated loss of accuracy: see
 - A dated frame's time in a scale other than UTC is converted to UTC first, where AstroPy
   converts it to TT directly; the two can differ in the last bits. Two frames at one time
   written in two scales are two frames, where AstroPy finds them the same.
-- Velocities in the frames of a time, and `apply_space_motion` outside ICRS or with `dt=`.
+- Velocities in the frames of a time, and `apply_space_motion` outside ICRS.
 - A distance kept in the unit it was given, beyond the au or km of a body from
   `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`, but for `AltAz`,
   `HADec` and an offset frame.
