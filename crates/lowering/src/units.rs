@@ -8,6 +8,7 @@
 //! about a quantity lowers as plain arithmetic.
 
 use crate::builder::Builder;
+use crate::evaluation_order::Evaluated;
 use crate::math::float_constant;
 use crate::unit_text::written;
 use mir::TerminatorKind;
@@ -179,9 +180,12 @@ impl<'db> Builder<'db> {
         Some(Place::from(text))
     }
 
-    /// The unit step the checker recorded at `node`, unless it is the one being built now.
+    /// The unit step the checker recorded at `node`, unless it is the one being built now or
+    /// is already taken: a value computed early, into a temporary, was converted when it was
+    /// written there, so converting it again on reading it would apply its factor twice.
     pub(crate) fn unit_step(&self, node: NodeId) -> Option<UnitStep> {
-        if self.converting == Some(node) {
+        let converted = matches!(self.evaluated.get(&node), Some(Evaluated::Value(_)));
+        if converted || self.converting == Some(node) {
             return None;
         }
         self.typed.unit_step(node)
