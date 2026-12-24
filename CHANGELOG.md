@@ -87,6 +87,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   parameter that is only read, a list changed in its own loop, a kept slice, a sum started at `0`
   and a list filled in a parallel loop. [Coming from Python](docs/guide/coming-from-python.md) shows
   the ten that come first (roadmap 0.8.36, [#2995](https://github.com/Baryon-Lang/Baryon/pull/2995)).
+- Faster: leap seconds. `erfa.dat` takes 11 ns where it took 28 in 0.5.0, since the table is read
+  in place and no longer written out by each call. Reading many UTC times from text takes 13%
+  less time than in 0.5.0 on one core (roadmap 4.2.14.17).
 
 ### What may need a change in your program
 
