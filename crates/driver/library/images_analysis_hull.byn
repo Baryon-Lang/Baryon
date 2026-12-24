@@ -1,0 +1,97 @@
+"""The convex hull of a mask for `images.analysis` (roadmap 4.8.43): how many pixels lie inside
+the shape a rubber band round the True pixels takes, as scikit-image 0.26.0's `area_convex` counts
+them.
+
+The band goes round the middles of the pixels' four edges. In half pixels those are whole
+numbers, so every comparison here is exact.
+
+Internal to the standard library: `images_analysis_regions` uses it. scikit-image is copyright (c)
+2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def _turn(points: list[tuple[int, int]], end: int, point: tuple[int, int]) -> int:
+    """Which way the path through the points before `end` and at it turns to reach `point`: above
+    0 for one side, below 0 for the other and 0 for straight on."""
+    row, column = points[end - 1]
+    middle_row, middle_column = points[end]
+    last_row, last_column = point
+    first = (middle_row - row) * (last_column - column)
+    return first - (middle_column - column) * (last_row - row)
+
+
+def _half(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """One side of the hull of `points`, which come in order, from the first to the last."""
+    kept: list[tuple[int, int]] = []
+    for point in points:
+        while len(kept) > 1 and _turn(kept, len(kept) - 1, point) <= 0:
+            kept.pop()
+        kept.append(point)
+    return kept
+
+
+def _edge_middles(image: Array[bool, 2]) -> list[tuple[int, int]]:
+    """The middles of the edges of each row's first and last True pixels, in half pixels, in the
+    order of their rows and then their columns."""
+    rows = image.shape[0]
+    first: Array[int, 1] = Array.zeros(2 * rows + 1, dtype=int)
+    last: Array[int, 1] = Array.zeros(2 * rows + 1, dtype=int) - 1
+    for i in range(rows):
+        low = 0
+        high = image.shape[1] - 1
+        while low <= high and not image[i, low]:
+            low += 1
+        while high >= low and not image[i, high]:
+            high -= 1
+        if low > high:
+            continue
+        # Half row 2 i + 1 passes through the pixels' middles, those beside it along their edges.
+        for step in range(3):
+            line = 2 * i + step
+            reach = 1 if step == 1 else 0
+            empty = last[line] < first[line]
+            first[line] = 2 * low - reach if empty else min(first[line], 2 * low - reach)
+            last[line] = max(last[line], 2 * high + reach)
+    points: list[tuple[int, int]] = []
+    for line in range(2 * rows + 1):
+        if last[line] >= first[line]:
+            points.append((line - 1, first[line]))
+            if last[line] > first[line]:
+                points.append((line - 1, last[line]))
+    return points
+
+
+def _floor_ceiling(numerator: int, denominator: int) -> tuple[int, int]:
+    """The quotient of two whole numbers rounded down and up, `denominator` above 0."""
+    return numerator // denominator, -(-numerator // denominator)
+
+
+def hull_area(image: Array[bool, 2]) -> int:
+    """How many pixels of `image` have their middle inside the convex hull of the True ones or on
+    its line. Cost: one pass over the picture, and the hull's corners for each row."""
+    points = _edge_middles(image)
+    if len(points) == 0:
+        return 0
+    corners = _half(points)
+    points.reverse()
+    for corner in _half(points):
+        corners.append(corner)
+    count = 0
+    for i in range(image.shape[0]):
+        low = 0
+        high = image.shape[1] - 1
+        for k in range(1, len(corners)):
+            row, column = corners[k - 1]
+            next_row, next_column = corners[k]
+            # Inside means left of every side: rise * (2 j - column) >= run * (2 i - row).
+            rise = next_row - row
+            right = (next_column - column) * (2 * i - row) + rise * column
+            if rise > 0:
+                _, least = _floor_ceiling(right, 2 * rise)
+                low = max(low, least)
+            elif rise < 0:
+                most, _ = _floor_ceiling(-right, -2 * rise)
+                high = min(high, most)
+        count += max(high - low + 1, 0)
+    return count

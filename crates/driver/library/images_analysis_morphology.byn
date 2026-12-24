@@ -1,0 +1,235 @@
+"""Footprints and the morphology of `images.analysis` (roadmap 4.8.42): scikit-image 0.26.0's
+`disk`, `diamond` and `footprint_rectangle`, and its `erosion`, `dilation`, `opening`, `closing`,
+`white_tophat` and `black_tophat`.
+
+Shrinking takes the darkest pixel under the footprint and growing the brightest, by `ndimage`'s
+`minimum_filter` and `maximum_filter`; a mask counts False as 0 and True as 1. Past the edges the
+picture is mirrored.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_rank import maximum_filter, minimum_filter
+
+
+def disk(radius: int) -> Raises[Array[bool, 2], ValueError]:
+    """A round footprint, `2 * radius + 1` pixels wide: True within `radius` of the middle. Raises
+    `ValueError` for a radius below 0."""
+    _not_below_zero(radius)
+    size = 2 * radius + 1
+    footprint: Array[bool, 2] = Array.zeros((size, size)) != 0.0
+    for i in range(size):
+        for j in range(size):
+            footprint[i, j] = (i - radius) ** 2 + (j - radius) ** 2 <= radius ** 2
+    return footprint
+
+
+def diamond(radius: int) -> Raises[Array[bool, 2], ValueError]:
+    """A diamond, `2 * radius + 1` pixels wide: True within `radius` steps of the middle along the
+    rows and the columns. `diamond(1)` is a pixel and its four edge neighbours."""
+    _not_below_zero(radius)
+    size = 2 * radius + 1
+    footprint: Array[bool, 2] = Array.zeros((size, size)) != 0.0
+    for i in range(size):
+        for j in range(size):
+            footprint[i, j] = abs(i - radius) + abs(j - radius) <= radius
+    return footprint
+
+
+def _not_below_zero(radius: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a radius below 0."""
+    if radius < 0:
+        raise ValueError(f"the radius must be 0 or more, not {radius}")
+
+
+def footprint_rectangle(shape: tuple[int, int]) -> Raises[Array[bool, 2], ValueError]:
+    """A rectangle of `shape`, rows then columns, all True. Raises `ValueError` for a side below
+    1."""
+    rows, columns = shape
+    if rows < 1 or columns < 1:
+        raise ValueError("the sides of a footprint must be 1 or more")
+    return Array.zeros((rows, columns)) == 0.0
+
+
+def _placed(footprint: Array[bool, 2] | None, turned: bool) -> Array[bool, 2]:
+    """The footprint as `ndimage` takes it: with an odd number of rows and columns, empty ones
+    being added before the first, and turned half round when `turned`. A pixel and its four edge
+    neighbours for none."""
+    if footprint is None:
+        cross: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+        for k in range(3):
+            cross[1, k] = True
+            cross[k, 1] = True
+        return cross
+    rows = footprint.shape[0]
+    columns = footprint.shape[1]
+    above = 1 - rows % 2
+    left = 1 - columns % 2
+    placed: Array[bool, 2] = Array.zeros((rows + above, columns + left)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            if turned:
+                placed[rows - 1 - i, columns - 1 - j] = footprint[i, j]
+            else:
+                placed[i + above, j + left] = footprint[i, j]
+    return placed
+
+
+def _is_box(footprint: Array[bool, 2]) -> bool:
+    """Whether a footprint is a full square, which `ndimage` passes over in two quick sweeps."""
+    return footprint.shape[0] == footprint.shape[1] and footprint.all()
+
+
+def _darkest(
+    image: Array[f64, 2], footprint: Array[bool, 2],
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The darkest pixel under `footprint`, its middle on each pixel in turn."""
+    if _is_box(footprint):
+        return minimum_filter(image, footprint.shape[0])
+    return minimum_filter(image, footprint)
+
+
+def _brightest(
+    image: Array[f64, 2], footprint: Array[bool, 2],
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The brightest pixel under `footprint`, its middle on each pixel in turn."""
+    if _is_box(footprint):
+        return maximum_filter(image, footprint.shape[0])
+    return maximum_filter(image, footprint)
+
+
+def erosion(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The darkest pixel under `footprint` about each one, which shrinks what is bright: a mask
+    loses the pixels at its edges. The footprint is a pixel and its four edge neighbours by
+    default."""
+    return _darkest(image, _placed(footprint, False))
+
+
+def erosion(
+    image: Array[u8, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[u8, 2], RuntimeError | ValueError]:
+    """A picture of bytes shrunk."""
+    return erosion(image.astype(f64), footprint).astype(u8)
+
+
+def erosion(
+    image: Array[bool, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """A mask shrunk."""
+    return erosion(image.astype(f64), footprint) != 0.0
+
+
+def dilation(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The brightest pixel under `footprint` about each one, which grows what is bright: a mask
+    gains the pixels around its edges."""
+    return _brightest(image, _placed(footprint, False))
+
+
+def dilation(
+    image: Array[u8, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[u8, 2], RuntimeError | ValueError]:
+    """A picture of bytes grown."""
+    return dilation(image.astype(f64), footprint).astype(u8)
+
+
+def dilation(
+    image: Array[bool, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """A mask grown."""
+    return dilation(image.astype(f64), footprint) != 0.0
+
+
+def opening(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`erosion`, then `dilation`: bright specks that `footprint` does not fit in disappear, and the
+    rest keeps its size."""
+    shrunk = _darkest(image, _placed(footprint, False))
+    return _brightest(shrunk, _placed(footprint, True))
+
+
+def opening(
+    image: Array[u8, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[u8, 2], RuntimeError | ValueError]:
+    """A picture of bytes opened."""
+    return opening(image.astype(f64), footprint).astype(u8)
+
+
+def opening(
+    image: Array[bool, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """A mask opened."""
+    return opening(image.astype(f64), footprint) != 0.0
+
+
+def closing(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`dilation`, then `erosion`: dark specks and gaps that `footprint` does not fit in are filled,
+    and the rest keeps its size."""
+    grown = _brightest(image, _placed(footprint, False))
+    return _darkest(grown, _placed(footprint, True))
+
+
+def closing(
+    image: Array[u8, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[u8, 2], RuntimeError | ValueError]:
+    """A picture of bytes closed."""
+    return closing(image.astype(f64), footprint).astype(u8)
+
+
+def closing(
+    image: Array[bool, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """A mask closed."""
+    return closing(image.astype(f64), footprint) != 0.0
+
+
+def white_tophat(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The picture less its `opening`: only the bright things smaller than `footprint`, on an even
+    ground."""
+    return image - opening(image, footprint)
+
+
+def white_tophat(
+    image: Array[u8, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[u8, 2], RuntimeError | ValueError]:
+    """A picture of bytes less its opening."""
+    return white_tophat(image.astype(f64), footprint).astype(u8)
+
+
+def white_tophat(
+    image: Array[bool, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """A mask less its opening."""
+    return white_tophat(image.astype(f64), footprint) != 0.0
+
+
+def black_tophat(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The `closing` of the picture less the picture: only the dark things smaller than
+    `footprint`."""
+    return closing(image, footprint) - image
+
+
+def black_tophat(
+    image: Array[u8, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[u8, 2], RuntimeError | ValueError]:
+    """A picture of bytes taken from its closing."""
+    return black_tophat(image.astype(f64), footprint).astype(u8)
+
+
+def black_tophat(
+    image: Array[bool, 2], footprint: Array[bool, 2] | None = None,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """A mask taken from its closing."""
+    return black_tophat(image.astype(f64), footprint) != 0.0

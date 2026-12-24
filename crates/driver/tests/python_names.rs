@@ -157,6 +157,22 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(check_one(program), "");
 }
 
+/// `skimage` says which module has its functions (roadmap 4.8.44).
+#[test]
+fn skimage_says_where_its_functions_are() {
+    let program = r"
+from skimage.filters import threshold_otsu
+";
+    let expected = r"
+error: no module named `skimage.filters`
+ --> main.byn:1:6
+  |
+1 | from skimage.filters import threshold_otsu
+  |      ^^^^^^^^^^^^^^^ no such module
+  = note: scikit-image's functions are in one module here, under their own names: `from images.analysis import label, threshold_otsu`";
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
 /// A name of Pillow's that `images` does another way says which (roadmap 4.8.40).
 #[test]
 fn a_name_of_pillow_says_what_images_has() {

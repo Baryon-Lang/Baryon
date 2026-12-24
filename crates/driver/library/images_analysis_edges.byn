@@ -1,0 +1,276 @@
+"""Blurs and edges for the `images.analysis` module (roadmap 4.8.42): scikit-image 0.26.0's
+`gaussian`, `sobel`, `scharr`, `prewitt`, `roberts` and `canny`.
+
+Each works on brightness from 0 to 1, so a picture of bytes is divided by 255 first and gives the
+same edges as its floats do.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+from images_analysis_levels import flat, img_as_float
+from ndimage_derivatives import sobel as slope
+from ndimage_filters import convolve
+from ndimage_gaussian import gaussian_filter
+from ndimage_label import connected_groups
+from stats import percentile
+
+# Added to the blurred mask, so that a pixel far from it is not divided by 0.
+_EPSILON: Final = 2.220446049250313e-16
+
+# The weakest edge `canny` keeps when `low_threshold` is 0: anything steeper than flat.
+_FLAT: Final = 1.0e-14
+
+
+def gaussian(
+    image: Array[f64, 2], sigma: f64 = 1.0, mode: str = "nearest", cval: f64 = 0.0,
+    truncate: f64 = 4.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`image` blurred by a bell curve of standard deviation `sigma` pixels, cut `truncate` of
+    them from its middle: `ndimage.gaussian_filter`, but the pixels past the edges are those of
+    the edge unless `mode` says otherwise. Raises `ValueError` for a `sigma` below 0."""
+    if sigma < 0.0:
+        raise ValueError("Sigma values less than zero are not valid")
+    return gaussian_filter(image, sigma, mode=mode, cval=cval, truncate=truncate)
+
+
+def gaussian(
+    image: Array[u8, 2], sigma: f64 = 1.0, mode: str = "nearest", cval: f64 = 0.0,
+    truncate: f64 = 4.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """A picture of bytes blurred, as floats from 0 to 1."""
+    return gaussian(img_as_float(image), sigma, mode, cval, truncate)
+
+
+def _steepness(
+    image: Array[f64, 2], smooth: tuple[f64, f64, f64], axis: int | None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The change of `image` along `axis`, smoothed across it with the weights `smooth`; for no
+    axis, the root mean square of the changes along both."""
+    if axis is not None:
+        return convolve(image, _weights(smooth, axis))
+    down = convolve(image, _weights(smooth, 0))
+    along = convolve(image, _weights(smooth, 1))
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(down.shape[1]):
+            result[i, j] = sqrt(down[i, j] * down[i, j] + along[i, j] * along[i, j]) / sqrt(2.0)
+    return result
+
+
+def _weights(smooth: tuple[f64, f64, f64], axis: int) -> Raises[Array[f64, 2], ValueError]:
+    """The 3 by 3 weights of a difference along `axis` and `smooth` across it."""
+    if axis != 0 and axis != 1:
+        raise ValueError(f"axis must be 0 or 1, not {axis}")
+    left, middle, right = smooth
+    across = Array([left, middle, right])
+    weights: Array[f64, 2] = Array.zeros((3, 3))
+    for k in range(3):
+        if axis == 0:
+            weights[0, k] = across[k]
+            weights[2, k] = -across[k]
+        else:
+            weights[k, 0] = across[k]
+            weights[k, 2] = -across[k]
+    return weights
+
+
+def sobel(
+    image: Array[f64, 2], axis: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How steep the brightness is at each pixel, from 0 for flat to 1, by Sobel's weights; with
+    `axis`, the signed change down the rows (0) or along them (1). `ndimage.sobel` gives SciPy's,
+    four times as large for one axis."""
+    return _steepness(image, (0.25, 0.5, 0.25), axis)
+
+
+def sobel(
+    image: Array[u8, 2], axis: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Sobel's steepness of a picture of bytes."""
+    return sobel(img_as_float(image), axis)
+
+
+def scharr(
+    image: Array[f64, 2], axis: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How steep the brightness is, by Scharr's weights, which depend less than Sobel's on the
+    direction of the edge."""
+    return _steepness(image, (0.1875, 0.625, 0.1875), axis)
+
+
+def scharr(
+    image: Array[u8, 2], axis: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Scharr's steepness of a picture of bytes."""
+    return scharr(img_as_float(image), axis)
+
+
+def prewitt(
+    image: Array[f64, 2], axis: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How steep the brightness is, by Prewitt's weights, which count the three rows alike."""
+    third = 1.0 / 3.0
+    return _steepness(image, (third, third, third), axis)
+
+
+def prewitt(
+    image: Array[u8, 2], axis: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Prewitt's steepness of a picture of bytes."""
+    return prewitt(img_as_float(image), axis)
+
+
+def roberts(image: Array[f64, 2]) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How steep the brightness is, by Roberts' cross: the differences between the pixels at the
+    corners of each 2 by 2 square."""
+    falling = convolve(image, Array([[1.0, 0.0], [0.0, -1.0]]))
+    rising = convolve(image, Array([[0.0, 1.0], [-1.0, 0.0]]))
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(falling.shape[1]):
+            square = falling[i, j] * falling[i, j] + rising[i, j] * rising[i, j]
+            result[i, j] = sqrt(square) / sqrt(2.0)
+    return result
+
+
+def roberts(image: Array[u8, 2]) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Roberts' steepness of a picture of bytes."""
+    return roberts(img_as_float(image))
+
+
+def _inside(mask: Array[bool, 2] | None, rows: int, columns: int) -> Array[bool, 2]:
+    """The pixels whose eight neighbours all lie in the picture and in `mask`: the only ones
+    whose edge can be compared with those beside it."""
+    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(1, rows - 1):
+        for j in range(1, columns - 1):
+            whole = True
+            if mask is not None:
+                for k in range(9):
+                    whole = whole and mask[i - 1 + k // 3, j - 1 + k % 3]
+            result[i, j] = whole
+    return result
+
+
+def _blurred_within(
+    image: Array[f64, 2], sigma: f64, mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`image` blurred, each pixel divided by how much of the blur fell inside the picture and
+    `mask`, so that the edges of either do not darken it."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    seen = image.copy()
+    share: Array[f64, 2] = Array.ones((rows, columns))
+    if mask is not None:
+        for i in range(rows):
+            for j in range(columns):
+                if not mask[i, j]:
+                    seen[i, j] = 0.0
+                    share[i, j] = 0.0
+    weight = gaussian(share, sigma, "constant") + _EPSILON
+    return gaussian(seen, sigma, "constant") / weight
+
+
+class _Slopes(Struct):
+    """The change of brightness at each pixel."""
+
+    down: Array[f64, 2]  # down the rows
+    along: Array[f64, 2]  # along the rows
+    steepness: Array[f64, 2]  # the length of the two together
+
+
+def _is_ridge(slopes: _Slopes, i: int, j: int) -> bool:
+    """Whether the change at a pixel is as steep as that a step away on both sides, across the
+    edge: the steepness there lies on the line between two neighbours."""
+    down = slopes.down[i, j]
+    along = slopes.along[i, j]
+    steep = slopes.steepness[i, j]
+    # Both changes have one sign, or one of them is 0: the edge's normal falls to the right.
+    falls = (down >= 0.0 and along >= 0.0) or (down <= 0.0 and along <= 0.0)
+    side = 1 if falls else -1
+    # The step towards the corner is always taken; the other is the larger change's own axis.
+    mostly_down = abs(down) > abs(along) if falls else abs(down) >= abs(along)
+    row = 1 if mostly_down else 0
+    column = 0 if mostly_down else side
+    share = abs(along) / abs(down) if mostly_down else abs(down) / abs(along)
+    ahead = slopes.steepness[i + 1, j + side] * share
+    ahead += slopes.steepness[i + row, j + column] * (1.0 - share)
+    behind = slopes.steepness[i - 1, j - side] * share
+    behind += slopes.steepness[i - row, j - column] * (1.0 - share)
+    return ahead <= steep and behind <= steep
+
+
+def canny(
+    image: Array[f64, 2], sigma: f64 = 1.0, low_threshold: f64 | None = None,
+    high_threshold: f64 | None = None, mask: Array[bool, 2] | None = None,
+    use_quantiles: bool = False,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """The edges of `image` as lines one pixel wide, by Canny's method (1986): the picture is
+    blurred by `sigma`, the pixels where its brightness changes fastest are kept if they are
+    steeper than `high_threshold`, by default 0.2, or steeper than `low_threshold`, by default 0.1,
+    and joined to one that is. A larger `sigma` leaves out finer edges.
+
+    With `use_quantiles` the thresholds are shares of the pixels, from 0 to 1, instead of
+    steepnesses. Only pixels inside `mask` are looked at. The outermost pixels are never edges.
+    Raises `ValueError` for a low threshold above the high one, for a quantile outside 0 to 1 and
+    for a mask of another shape."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    low = 0.1 if low_threshold is None else low_threshold
+    high = 0.2 if high_threshold is None else high_threshold
+    if use_quantiles and not (low >= 0.0 and low <= 1.0 and high >= 0.0 and high <= 1.0):
+        raise ValueError("Quantile thresholds must be between 0 and 1.")
+    if high < low:
+        raise ValueError("low_threshold should be lower then high_threshold")
+    if mask is not None and (mask.shape[0] != rows or mask.shape[1] != columns):
+        raise ValueError("the mask must have the shape of the image")
+    nothing: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    if rows < 3 or columns < 3:
+        return nothing
+    blurred = _blurred_within(image, sigma, mask)
+    down = slope(blurred, 0)
+    along = slope(blurred, 1)
+    steepness: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        for j in range(columns):
+            steepness[i, j] = sqrt(down[i, j] * down[i, j] + along[i, j] * along[i, j])
+    if use_quantiles:
+        levels = flat(steepness)
+        low = percentile(levels, 100.0 * low)
+        high = percentile(levels, 100.0 * high)
+    # The low level is compared in single precision, as scikit-image compares it.
+    least = f64(f32(low)) if low != 0.0 else f64(f32(_FLAT))
+    slopes = _Slopes(down=down, along=along, steepness=steepness)
+    inside = _inside(mask, rows, columns)
+    ridge = nothing.copy()
+    for i in prange(rows):
+        for j in range(columns):
+            if inside[i, j] and slopes.steepness[i, j] >= least:
+                ridge[i, j] = _is_ridge(slopes, i, j)
+    lines, count = connected_groups(ridge, nothing[:3, :3] == False)
+    strong: Array[bool, 1] = Array.zeros(count + 1) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            if ridge[i, j] and slopes.steepness[i, j] >= high:
+                strong[lines[i, j]] = True
+    for i in prange(rows):
+        for j in range(columns):
+            nothing[i, j] = strong[lines[i, j]]
+    return nothing
+
+
+def canny(
+    image: Array[u8, 2], sigma: f64 = 1.0, low_threshold: f64 | None = None,
+    high_threshold: f64 | None = None, mask: Array[bool, 2] | None = None,
+    use_quantiles: bool = False,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """The edges of a picture of bytes. Thresholds that are given count levels from 0 to 255, and
+    are shares of the pixels with `use_quantiles`; the defaults are 25.5 and 51."""
+    scale = 1.0 if use_quantiles else 255.0
+    low = 0.1 if low_threshold is None else low_threshold / scale
+    high = 0.2 if high_threshold is None else high_threshold / scale
+    return canny(img_as_float(image), sigma, low, high, mask, use_quantiles)
