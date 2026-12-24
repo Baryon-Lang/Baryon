@@ -331,7 +331,9 @@ impl<'db> Builder<'db> {
             SyntaxKind::Compare if self.is_array(ty) && !self.is_text_comparison(node) => {
                 self.comparison_tree(node)
             }
-            SyntaxKind::Call if self.is_element_call(node) => self.element_call_tree(node),
+            SyntaxKind::Call | SyntaxKind::Attribute if self.is_element_call(node) => {
+                self.element_call_tree(node)
+            }
             _ if self.is_array(ty) => Some(Elementwise::Leaf(self.array_leaf(node))),
             _ => Some(Elementwise::Leaf(self.operand_as(node, element))),
         }

@@ -84,6 +84,7 @@ mod class_items;
 mod classic;
 mod comparisons;
 mod complex;
+mod complex_arrays;
 mod compressed_edges;
 mod converted_arguments;
 mod cosmology;
