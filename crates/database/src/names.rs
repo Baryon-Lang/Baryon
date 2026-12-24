@@ -135,7 +135,8 @@ pub const BUILTINS: [&str; 74] = [
 /// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
-/// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// `astropy.units` and `astropy.constants` are; `astrobaryon.units.imperial` is its imperial units,
+/// `astropy.units.imperial` (roadmap 3.35.3). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
@@ -184,7 +185,7 @@ pub const BUILTINS: [&str; 74] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 86] = [
+pub const STANDARD_MODULES: [&str; 87] = [
     "math",
     "random",
     "sys",
@@ -240,6 +241,7 @@ pub const STANDARD_MODULES: [&str; 86] = [
     "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
+    "astrobaryon.units.imperial",
     "astrobaryon.constants",
     "astrobaryon.stats",
     "astrobaryon.table",
