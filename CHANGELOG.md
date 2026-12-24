@@ -523,6 +523,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented letters of
   Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap 4.6.10.2). The
   example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with layers and undo.
+- **A FITS viewer** among the example programs, [`fits_viewer.byn`](docs/examples/fits_viewer.byn):
+  stretch and limits, zooming, the value and the place in the sky under the mouse, and a star's flux
+  on a click ([its page](docs/guide/astronomy-viewer.md), roadmap 4.6.10.3).
 
 ### Changed
 

@@ -32,6 +32,7 @@ Read them in order:
 | [Choosing how to measure](astronomy-choices.md) | The choices in photometry: which point a coordinate names, one sky or a map of it, five ways to centre a star, widths and curves of growth, images of different sharpness, stars that must be fitted together, and what makes it fast, each beside its Photutils version |
 | [Line up and stack a night's frames](astronomy-align.md) | Find the stars in five exposures, match them, move each frame onto the first and stack them, leaving out one of another field |
 | [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) | Turn a raw camera frame into light with an error for every pixel, measure stars that overlap by fitting the shape of a star, fit a galaxy's emission lines with your own model joined to others, and draw a finding chart with sky axes, each beside its AstroPy and Photutils version |
+| [Look at a FITS image and measure a star](astronomy-viewer.md) | A FITS viewer in a window: stretch and limits, zoom, the place in the sky under the mouse, and a star's flux on a click |
 | [Coming from GIMP](coming-from-gimp.md) | Which call does the work of each entry in GIMP's menus, from Levels to Fuzzy Select, what is not here, and a picture brightened in its dark parts only |
 | [From a raw frame to a catalog](astronomy-survey.md) | One image measured from start to finish by an astronomer who knows Photutils: take the sky away, find and split the sources, measure and fit them, and check the answer against the stars that were drawn, beside the Photutils program |
 

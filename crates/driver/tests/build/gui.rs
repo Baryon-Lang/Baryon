@@ -15,7 +15,7 @@ const BACKGROUND: [u8; 3] = [246, 246, 248];
 ///
 /// A window is on the screen before the program has drawn in it, so a test that clicks waits for
 /// the first picture: a click before it is one more thing that the first turn of the loop sees.
-fn wait_for<const N: usize>(
+pub(super) fn wait_for<const N: usize>(
     screen: &Screen,
     places: [(usize, usize); N],
     expected: [[u8; 3]; N],

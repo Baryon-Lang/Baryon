@@ -219,6 +219,8 @@ away again.
 
 [`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, with
 layers, a brush, undo, zooming and files to open and save.
+[`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
+([its page](../guide/astronomy-viewer.md)).
 
 ## Limits
 

@@ -126,6 +126,7 @@ mod fits_header_numbers;
 mod fits_headers;
 mod fits_tables;
 mod fits_tables_write;
+mod fits_viewer;
 mod fitted_splines;
 mod float_generics;
 mod forwarded_callables;

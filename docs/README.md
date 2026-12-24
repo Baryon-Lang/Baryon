@@ -60,6 +60,8 @@ each as written, so every program in them builds and prints what the page shows.
     the answer, beside the Photutils program that prints the same lines.
 18. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
     exposures, matches them, moves each frame onto the first and stacks them.
+19. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
+    window, to use and to change.
 16. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
     GIMP's menus, what is not here, and brightens the dark part of a picture.
 
