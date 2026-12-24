@@ -15,6 +15,11 @@
 //! - When every row has a wildcard in the column, no shape can make a difference, so it drops
 //!   the column without trying them, whatever its type.
 //!
+//! A list has a shape for each length its cases tell apart, and one for every longer list: a
+//! pattern with a `*rest` looks at the first and the last items only. That last shape has room for
+//! the most first items any case names and the most last ones side by side, so that no item is
+//! both, as in `case [False, *_, _]:` beside `case [*_, True, _]:` (roadmap 1.7.121.8).
+//!
 //! A case with an `if` guard may not match, so it is left out of the matrix. The cost grows with
 //! the product of the shapes of the parts that some case takes apart, which is small for the
 //! tuples of enums and `bool`s that real `match` statements take apart. The last rule keeps the
@@ -32,6 +37,8 @@ pub(crate) enum Space {
     Optional(Box<Space>),
     /// A tuple, with the space of each item.
     Tuple(Vec<Space>),
+    /// A list, with the space of an item.
+    List(Box<Space>),
     /// A union of structs, enums and `None` (decision 0032), with the space of each member in
     /// the union's order.
     Union(Vec<Space>),
@@ -61,6 +68,14 @@ pub(crate) enum Pattern {
     None,
     /// A tuple pattern, one pattern per item.
     Tuple(Vec<Pattern>),
+    /// A list pattern such as `[first, *rest]`.
+    List {
+        /// One pattern per item before the `*rest`, or every item when there is none.
+        front: Vec<Pattern>,
+        /// One pattern per item after the `*rest`; `None` for a pattern without one, which
+        /// matches lists of one length only.
+        back: Option<Vec<Pattern>>,
+    },
     /// A pattern that matches one member of a union, by the member's position, and what it
     /// matches of that member.
     Variant(usize, Box<Pattern>),
@@ -86,6 +101,8 @@ enum Shape {
     Some,
     /// A tuple.
     Tuple,
+    /// A list of this many items, or of more when it says where the `*_` for them stands.
+    List(usize, Option<usize>),
     /// The union member with this position.
     Variant(usize),
     /// A struct.
@@ -113,7 +130,7 @@ fn uncovered(rows: &[Vec<Pattern>], spaces: &[Space]) -> Option<Vec<String>> {
         witness.insert(0, any);
         return Some(witness);
     }
-    let Some(shapes) = shapes(space) else {
+    let Some(shapes) = shapes(space, &rows) else {
         let defaults: Vec<Vec<Pattern>> = rows
             .iter()
             .filter(|row| row[0] == Pattern::Wild)
@@ -132,6 +149,10 @@ fn uncovered(rows: &[Vec<Pattern>], spaces: &[Space]) -> Option<Vec<String>> {
         let columns: Vec<Space> = parts.iter().chain(rest).cloned().collect();
         if let Some(mut witness) = uncovered(&specialized, &columns) {
             let tail = witness.split_off(parts.len());
+            // No case comes near a list of this length, so any items will do.
+            if matches!(shape, Shape::List(..)) && specialized.is_empty() {
+                witness.fill("_".to_owned());
+            }
             let mut result = vec![render(space, shape, witness)];
             result.extend(tail);
             return Some(result);
@@ -144,7 +165,11 @@ fn uncovered(rows: &[Vec<Pattern>], spaces: &[Space]) -> Option<Vec<String>> {
 /// `None` for a type without values, such as an enum without members. With `whole`, for a value
 /// no case comes near, a struct is given without its fields: `Robin()`, not `Robin(True)`.
 fn example(space: &Space, whole: bool) -> Option<String> {
-    let Some(shapes) = shapes(space) else {
+    // Any list will do, so it is left open.
+    if matches!(space, Space::List(_)) {
+        return Some("_".to_owned());
+    }
+    let Some(shapes) = shapes(space, &[]) else {
         return Some("_".to_owned());
     };
     shapes.into_iter().find_map(|shape| {
@@ -184,13 +209,34 @@ fn expand_alternatives(rows: &[Vec<Pattern>]) -> Vec<Vec<Pattern>> {
     expanded
 }
 
-/// The shapes a value of `space` can take, or `None` when they are too many to list.
-fn shapes(space: &Space) -> Option<Vec<Shape>> {
+/// The shapes a value of `space` can take, or `None` when they are too many to list. Those of a
+/// list are the lengths that the first patterns of `rows` tell apart.
+fn shapes(space: &Space, rows: &[Vec<Pattern>]) -> Option<Vec<Shape>> {
     match space {
         Space::Enum(members) => Some((0..members.len()).map(Shape::Member).collect()),
         Space::Bool => Some(vec![Shape::Bool(true), Shape::Bool(false)]),
         Space::Optional(_) => Some(vec![Shape::None, Shape::Some]),
         Space::Tuple(_) => Some(vec![Shape::Tuple]),
+        Space::List(_) => {
+            let (mut exact, mut first, mut last) = (0, 0, 0);
+            for row in rows {
+                if let Pattern::List { front, back } = &row[0] {
+                    if let Some(back) = back {
+                        first = first.max(front.len());
+                        last = last.max(back.len());
+                    } else {
+                        exact = exact.max(front.len() + 1);
+                    }
+                }
+            }
+            // The first items of one case and the last of another must not share a place.
+            let longest = exact.max(first + last);
+            let shape = |length| {
+                let star = (length == longest).then_some(length - last.min(length));
+                Shape::List(length, star)
+            };
+            Some((0..=longest).map(shape).collect())
+        }
         Space::Union(members) => Some((0..members.len()).map(Shape::Variant).collect()),
         Space::Struct { .. } => Some(vec![Shape::Struct]),
         Space::Open => None,
@@ -202,6 +248,7 @@ fn parts(space: &Space, shape: Shape) -> Vec<Space> {
     match (space, shape) {
         (Space::Optional(value), Shape::Some) => vec![(**value).clone()],
         (Space::Tuple(items), Shape::Tuple) => items.clone(),
+        (Space::List(item), Shape::List(length, _)) => vec![(**item).clone(); length],
         (Space::Union(members), Shape::Variant(index)) => vec![members[index].clone()],
         (Space::Struct { fields, .. }, Shape::Struct) => fields.clone(),
         _ => Vec::new(),
@@ -217,6 +264,17 @@ fn specialize(row: &[Pattern], shape: Shape, arity: usize) -> Option<Vec<Pattern
         (Pattern::Bool(a), Shape::Bool(b)) if *a == b => Vec::new(),
         (Pattern::None, Shape::None) => Vec::new(),
         (Pattern::Tuple(items), Shape::Tuple) if items.len() == arity => items.clone(),
+        (Pattern::List { front, back }, Shape::List(..)) => {
+            let ends = back.as_deref().unwrap_or_default();
+            let between = arity.checked_sub(front.len() + ends.len())?;
+            if back.is_none() && between > 0 {
+                return None;
+            }
+            let mut items = front.clone();
+            items.resize(front.len() + between, Pattern::Wild);
+            items.extend_from_slice(ends);
+            items
+        }
         (Pattern::Variant(a, inner), Shape::Variant(b)) if *a == b => vec![(**inner).clone()],
         (Pattern::Class(fields), Shape::Struct) if fields.len() == arity => fields.clone(),
         // Any pattern but `None` on a `T | None` matches a value of `T`.
@@ -243,6 +301,12 @@ fn render(space: &Space, shape: Shape, mut parts: Vec<String>) -> String {
             } else {
                 format!("{name}({})", parts.join(", "))
             }
+        }
+        (_, Shape::List(_, star)) => {
+            if let Some(place) = star {
+                parts.insert(place, "*_".to_owned());
+            }
+            format!("[{}]", parts.join(", "))
         }
         (_, Shape::Tuple) if parts.len() == 1 => format!("({},)", parts[0]),
         _ => format!("({})", parts.join(", ")),
@@ -333,6 +397,52 @@ mod tests {
             missing(&rows, &pair).as_deref(),
             Some("(Model29(), Model0())")
         );
+    }
+
+    /// A list pattern covers one length, or every length from its number of items when it has a
+    /// `*rest`, whose items around it are matched from both ends.
+    #[test]
+    fn lists_need_every_length() {
+        let space = Space::List(Box::new(Space::Bool));
+        let exact = |items: &[Pattern]| Pattern::List {
+            front: items.to_vec(),
+            back: None,
+        };
+        let open = |front: &[Pattern], back: &[Pattern]| Pattern::List {
+            front: front.to_vec(),
+            back: Some(back.to_vec()),
+        };
+        let (yes, no, any) = (Pattern::Bool(true), Pattern::Bool(false), Pattern::Wild);
+        let one = std::slice::from_ref(&any);
+        let missed = |rows: &[Pattern]| missing(rows, &space);
+        assert_eq!(missed(&[]).as_deref(), Some("_"));
+        assert_eq!(missed(&[exact(&[])]).as_deref(), Some("[_, *_]"));
+        assert_eq!(
+            missed(&[exact(&[]), exact(one)]).as_deref(),
+            Some("[_, _, *_]")
+        );
+        assert_eq!(missed(&[open(one, &[])]).as_deref(), Some("[]"));
+        assert_eq!(missed(&[exact(&[]), open(&[], one)]), None);
+        assert_eq!(missed(&[open(&[], &[])]), None);
+        assert_eq!(
+            missed(&[exact(&[]), open(std::slice::from_ref(&yes), &[])]).as_deref(),
+            Some("[False, *_]")
+        );
+        let ends = [
+            exact(&[]),
+            exact(one),
+            open(std::slice::from_ref(&yes), &[]),
+            open(&[], std::slice::from_ref(&no)),
+        ];
+        assert_eq!(missed(&ends).as_deref(), Some("[False, *_, True]"));
+        // The first item of one case is not the last but one of another.
+        let apart = [
+            exact(&[]),
+            exact(one),
+            open(&[], &[yes, any.clone()]),
+            open(std::slice::from_ref(&no), one),
+        ];
+        assert_eq!(missed(&apart).as_deref(), Some("[True, *_, False, True]"));
     }
 
     /// A type without values is covered by no case at all, alone or in a tuple.
