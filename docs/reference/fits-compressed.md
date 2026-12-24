@@ -49,7 +49,9 @@ reads HDU 1, as AstroPy does.
   more than 2,048 pixels for each byte of its table and heap, more than any codec but
   `HCOMPRESS_1` packs, which is refused before its memory is asked for. An `HCOMPRESS_1` tile
   whose pixels are all the same takes 25 bytes whatever its size, so there the limit is 4,194,304
-  pixels a byte. A header
+  pixels a byte. That leaves room for a file of 1.3 KB to claim an image of 60,000 by 60,000 pixels,
+  which stops the program where the computer has too little memory for it: look at the size in
+  `fits.getheader` first when you do not trust a file. A header
   byte past ASCII reads as `?`, as AstroPy reads it. Codes that no coder writes, a `PLIO_1`
   instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
@@ -58,8 +60,8 @@ reads HDU 1, as AstroPy does.
   of its pixels: one that holds more raises `OSError`. A 2048 by 2048 image of `f32`s, dithered and
   `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one
   of `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s. A 4096 by 4096 one of
-  `i16`s coded `HCOMPRESS_1` reads in 0.36 s on four cores, AstroPy's 0.88 s; stored as one tile, which one core
-  decodes, in 1.6 s, AstroPy's 1.2 s.
+  `i16`s coded `HCOMPRESS_1` reads in 0.36 s on four cores, AstroPy's 0.88 s; stored as one tile,
+  which one core decodes, in 1.6 s, AstroPy's 1.2 s.
 - **`SMOOTH = 1` is not read yet.** A header may ask the reader to smooth an `HCOMPRESS_1` image
   that lost detail, to hide its blocks. The rule for it is not in the convention, so such a tile
   raises `OSError`. A tile that lost nothing reads whatever its header says, as in AstroPy.
