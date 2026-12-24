@@ -2588,6 +2588,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   links that lead back to their own folder, a pipe or a device named like a source file, and
   messages show the control characters of a file they quote instead of sending them to the terminal
   ([#3120](https://github.com/Baryon-Lang/Baryon/issues/3120), found by Claude, roadmap 1.9.2225).
+- A FITS or NetCDF file that is written again keeps its owner and group where the system allows it,
+  never the bits that run a file as its owner, and `shutil.copy`, `copy2`, `copytree` and `move`
+  keep the copy of a private file private while it is written
+  ([#3122](https://github.com/Baryon-Lang/Baryon/issues/3122), found by Claude, roadmap 1.9.2227).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
