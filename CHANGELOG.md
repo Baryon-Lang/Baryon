@@ -1582,6 +1582,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.17).
 - `c.T` and `c.transpose(1, 2, 0)` of arrays of three and more dimensions, as in NumPy: views
   with the axes the other way round or in the order you write, without a copy.
+- **`collections.defaultdict` and `collections.deque`**, with Python's names:
+  `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
+  ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
 
 ### Fixed
 
