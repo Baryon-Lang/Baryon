@@ -823,6 +823,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   chapters from the first program to a simulation of the planets, each with recipes, and with boxes
   that compare Baryon with Python, and with Rust where a program's memory is the subject. Every
   program in it is run in CI.
+- **Angles and distances add, subtract, multiply and divide**: `b.ra - a.ra`, `a + 3.0 * u.arcmin`,
+  `2.0 * a`, `-a` and `d1 - d2`, one or many, with AstroPy's numbers, and a `Distance`, two
+  longitudes or two latitudes compare
+  ([reference](docs/reference/angles-and-locations.md#arithmetic), roadmap 4.2.18.24).
 
 ### Changed
 
