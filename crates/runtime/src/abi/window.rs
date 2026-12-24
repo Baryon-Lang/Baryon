@@ -40,7 +40,7 @@ const NUMBERS: i64 = 6;
 pub struct WindowTitle {
     /// The UTF-8 bytes.
     pub bytes: *const u8,
-    /// How many there are. The top bit marks a constant of the program.
+    /// How many there are, with the two flags of a `str`'s length word in the top bits.
     pub length: u64,
 }
 
@@ -76,7 +76,7 @@ pub struct WindowNumbers {
 unsafe fn written<'a>(title: *const WindowTitle) -> &'a str {
     // SAFETY: the caller guarantees that the pointer is readable.
     let title = unsafe { &*title };
-    let length = usize::try_from(title.length & !(1 << 63)).unwrap_or(0);
+    let length = crate::length_word::byte_count(title.length);
     // SAFETY: the caller guarantees the bytes.
     unsafe { text(title.bytes, length) }
 }

@@ -498,6 +498,7 @@ mod text_constants;
 mod text_growth;
 mod text_keys;
 mod text_methods;
+mod text_positions;
 mod text_rows;
 mod text_searches;
 mod text_stores;
