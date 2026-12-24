@@ -134,7 +134,8 @@ def _described(
 
 def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | ValueError]:
     """What `cards`, the header of a binary table of the file `path`, says of the table's columns.
-    A blank `TUNITn` is no unit, as in AstroPy."""
+    A blank `TUNITn` is no unit, as in AstroPy. Raises `ValueError` for two columns of one name,
+    as AstroPy does, since the second could never be asked for."""
     header = TableColumns([], [], [], [], [], [], [], [], [])
     for number in range(1, card_whole(cards, "TFIELDS", 0, path) + 1):
         name = card_text(card_value(cards, f"TTYPE{number}"))
@@ -145,6 +146,8 @@ def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | 
         lost = card_value(cards, f"TCTYP{number}") != "" and kind.startswith("float64 ")
         header.whole.append(f"'{name}', a Time" if times != "" or lost else "")
         header.times.append(times)
+        if name != "" and name in header.names:
+            raise ValueError(f"{path}: two columns of the table are named '{name}'")
         header.names.append(name)
         header.types.append(kind)
         # The one unit that FITS writes by a name of its own.
@@ -305,7 +308,7 @@ def fits_table_info(path: str) -> Raises[tuple[TableColumns, int, list[int]], OS
     """What the first binary table of the FITS file `path` holds, for `Table.info`: its columns,
     with the table's notes, how many rows it has, and how many values of each column are missing, as
     AstroPy counts them: a NaN, a whole number equal to `TNULLn`, an empty text. A column that a
-    frame cannot hold is not looked into, and counts none.
+    frame cannot hold, or that has no name to read it by, is not looked into, and counts none.
 
     Raises what `fits_table_open` raises for a file that is not FITS or has no table. Cost: the
     columns are read, so as much memory as they take."""
@@ -319,6 +322,8 @@ def fits_table_info(path: str) -> Raises[tuple[TableColumns, int, list[int]], OS
     pairs: list[bool] = []
     places: list[int] = []
     for at in range(len(header.names)):
+        if header.names[at] == "":
+            continue
         times = header.times[at] != ""
         if times or header.types[at].find(" ") < 0 and not header.types[at].startswith("complex"):
             names.append(header.names[at].copy())

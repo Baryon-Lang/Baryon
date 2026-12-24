@@ -10,6 +10,7 @@
 use super::cursor::{Cursor, Failure, Source, UNDEFINED, Visited, checked};
 use super::groups::node;
 use super::{Chunk, Index, btree2};
+use std::collections::HashSet;
 
 /// What the chunk index needs to know about the dataset.
 pub(super) struct Grid<'a> {
@@ -102,7 +103,7 @@ pub(super) fn chunks(
                 &mut found,
                 (0, &mut Visited::default()),
             )?;
-            Ok(found)
+            placed(found, grid)
         }
         Index::Single { address, filtered } => {
             let (size, mask) = filtered.unwrap_or((bytes, 0));
@@ -136,9 +137,9 @@ pub(super) fn chunks(
         }
         Index::Fixed(address) => fixed(source, address, grid),
         Index::Extensible(address) => super::extensible::chunks(source, address, grid),
-        Index::Tree2(address) => btree2::records(source, address)?
-            .iter()
-            .map(|record| {
+        Index::Tree2(address) => {
+            let records = btree2::records(source, address)?;
+            let entry = |record: &Vec<u8>| -> Result<Chunk, Failure> {
                 let mut cursor = source.cursor(record);
                 let address = cursor.address()?;
                 let (size, mask) = if grid.filtered {
@@ -161,9 +162,33 @@ pub(super) fn chunks(
                     size,
                     mask,
                 })
-            })
-            .collect(),
+            };
+            let found = records.iter().map(entry).collect::<Result<_, _>>()?;
+            placed(found, grid)
+        }
     }
+}
+
+/// `found`, the chunks of an index that stores each one's position, once checked that every
+/// position is a chunk's corner inside the dataset and that no two are the same. HDF5 takes a
+/// chunk out of the index when the dataset shrinks past it, so any other position is damage:
+/// the chunk's values would go to the wrong place, and its own place read as the fill value,
+/// with nothing said (roadmap 1.9.2196).
+fn placed(found: Vec<Chunk>, grid: &Grid) -> Result<Vec<Chunk>, Failure> {
+    let mut seen = HashSet::with_capacity(found.len());
+    let corner = |offset: &[u64]| {
+        offset
+            .iter()
+            .zip(grid.shape.iter().zip(grid.chunk))
+            .all(|(&at, (&length, &chunk))| at < length && at.is_multiple_of(chunk.max(1)))
+    };
+    if found
+        .iter()
+        .all(|chunk| corner(&chunk.offset) && seen.insert(&chunk.offset))
+    {
+        return Ok(found);
+    }
+    Err("the HDF5 file has a chunk where the dataset has none".to_owned())
 }
 
 /// Adds the chunks under the version 1 B-tree node at `address` to `found`. `visited` holds

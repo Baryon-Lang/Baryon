@@ -107,6 +107,7 @@ mod cosmology;
 mod counter;
 mod csv;
 mod curve_fit;
+mod damaged_data_files;
 mod default_calls;
 mod defaults;
 mod destructors;
