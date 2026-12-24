@@ -28,6 +28,31 @@ quotes, and can choose the number of digits.
 `str(f)` of an open file is a compile error that says to write `f.read()`, and so is `str` of a
 function. `str()` with nothing in the brackets is an error too: write `""`.
 
+## `repr`
+
+`repr(x)` is the text of `x` as a program writes it, so text keeps its quotes and shows a line end as
+`\n`. It shows what is in a value that looks odd when printed:
+
+```python
+def main():
+    name = "Sirius \n"
+    print(repr(name))                  # 'Sirius \n'
+    print(name.strip(), repr(1.5))     # Sirius 1.5
+    print(len("ab"), len(repr("ab")))  # 2 4
+```
+
+It is always the same text as [`f"{x!r}"`](types.md#indexing-slicing-and-methods), takes any value
+`str` takes, and only reads it. For most values it is what `str(x)` gives; text and a `Path`,
+`PosixPath('a/b')`, differ, and so does a class that
+[says how it is written](structs.md#how-a-class-prints-__str__-and-__repr__), whose `__repr__` it
+calls.
+
+## `len` of a tuple
+
+A tuple's type says how many items it has, so `len(t)` costs nothing: the compiler writes the
+number. `len` of [a list](collection-types.md#lists), a dict, text or an array counts as the program
+runs. A tuple that holds `*Ts`, whose number of items each call decides, has no `len` yet.
+
 ## `any` and `all`
 
 `any(values)` is `True` when at least one of the values is `True`, and `all(values)` when every one

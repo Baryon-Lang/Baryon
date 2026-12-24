@@ -46,6 +46,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
 - `del xs[i]` and `del xs[i:j]` take elements out of a list
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
+- `repr(x)` is the text `f"{x!r}"` writes, and
+  [`len` of a tuple](docs/reference/built-in-functions.md#len-of-a-tuple) is the number of items its
+  type gives (roadmap 1.7.121.4).
 - A class's comparison method may give anything, not only a `bool`: `fluxes > 2.0` can give an
   `Array[bool, 1]`, one for each value, to choose among them
   ([reference](docs/reference/operators.md#comparisons), roadmap 3.34.5).

@@ -137,8 +137,8 @@ impl<'db> Body<'db> {
         self.shows_no_function(node, ty);
     }
 
-    /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting what
-    /// `print` and an f-string cannot show either (roadmap 1.7.68).
+    /// `str(value)` or `repr(value)`, with `value` the node `node` of type `ty`: a `str`, after
+    /// reporting what `print` and an f-string cannot show either (roadmap 1.7.68 and 1.7.121.4).
     pub(super) fn text_of(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.shown(node, ty);
         Type::new(self.db, TypeKind::Str)

@@ -59,7 +59,7 @@ def main():
     try:
         print(1)
     except FileNotFoundError:
-        print(repr(2))
+        print(format(2))
 ";
     let expected = r#"
 error: undefined name `FileNotFoundError`
@@ -69,12 +69,12 @@ error: undefined name `FileNotFoundError`
   |            ^^^^^^^^^^^^^^^^^ not defined in this scope
   = note: catch `OSError` and look at its kind: `except OSError as error:`, then `if error.kind == ErrorKind.FILE_NOT_FOUND:`, after `from os import ErrorKind`
 
-error: undefined name `repr`
+error: undefined name `format`
  --> main.byn:5:15
   |
-5 |         print(repr(2))
-  |               ^^^^ not defined in this scope
-  = note: write it in an f-string: `f"{value!r}"`"#;
+5 |         print(format(2))
+  |               ^^^^^^ not defined in this scope
+  = note: write it in an f-string: `f"{value:.2f}"`"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
 

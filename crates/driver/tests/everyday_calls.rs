@@ -101,7 +101,7 @@ error: `any` takes no keyword arguments
 error: generator expressions are not supported
   --> main.byn:10:15
    |
-10 |     print(all(x > 1 for x in xs), max(x for x in xs))
+10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |               ^^^^^^^^^^^^^^^^^
    = note: only the built-in `sum`, `any` and `all` take one: write a list, in `[` and `]`
 
@@ -117,5 +117,42 @@ error: the start of a `sum` over a generator cannot call a function
 11 |     print(sum(w for w in ws), sum((x for x in xs), len(ws)))
    |                                                    ^^^^^^^ a call
    = note: compute the start on the line before, and give `sum` its name"#
+    );
+}
+
+/// `len` of a tuple with `*Ts` is not known in the function's body, `repr` takes one value, and
+/// `float` of text the compiler cannot read as a number can fail (roadmap 1.7.121).
+#[test]
+fn repr_len_and_float_say_what_they_cannot_take() {
+    let program = r#"
+def size[*Ts](values: tuple[*Ts]) -> int:
+    return len(values)
+
+
+def main():
+    print(size((1, 2)), repr(1, 2), float("abc"))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `len` of `tuple[*Ts]` is not built yet
+ --> main.byn:2:16
+  |
+2 |     return len(values)
+  |                ^^^^^^ not built yet
+  = note: how many items `*Ts` stands for is known only at each call
+
+error: `repr` of 2 values is not built
+ --> main.byn:6:25
+  |
+6 |     print(size((1, 2)), repr(1, 2), float("abc"))
+  |                         ^^^^^^^^^^ wrong number of values
+  = note: give it one value
+
+error: `float` can fail with `ValueError`, which is not handled here
+ --> main.byn:6:37
+  |
+6 |     print(size((1, 2)), repr(1, 2), float("abc"))
+  |                                     ^^^^^^^^^^^^ can fail with `ValueError`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#
     );
 }

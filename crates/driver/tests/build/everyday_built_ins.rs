@@ -288,3 +288,59 @@ def main():
     )
     .unwrap();
 }
+
+/// `repr(x)` is the text `f"{x!r}"` writes, and `len` of a tuple is its number of items, once
+/// the tuple has been computed (roadmap 1.7.121.4).
+#[test]
+fn repr_quotes_text_and_a_tuple_has_a_length() {
+    let program = r#"
+from pathlib import Path
+
+
+class Star(Struct):
+    name: str
+    mass: f64
+
+
+class Moon(Struct):
+    name: str
+
+    def __repr__(self) -> str:
+        return f"Moon({self.name!r})"
+
+
+def pair() -> tuple[i64, str]:
+    print("made")
+    return (1, "b")
+
+
+def quoted[T](value: T) -> str:
+    return repr(value)
+
+
+def main():
+    name = "it's\n"
+    print(repr(name), repr("a"), repr(1.5), repr(None), repr(("x", 1)), repr({"a": "b"}))
+    print(repr(name) + "!", len(repr("abc")), quoted("q"), quoted(["n\n"]))
+    print([repr(word) for word in ["a", "b"]], repr(repr("a")), repr(name) == f"{name!r}")
+    print(repr(Star("Sirius", 2.0)), repr(Path("a/b")), repr(Array([1.0, 2.0])))
+    print(repr(Moon("Io")), quoted(Moon("Io")), len(repr(Moon("Io"))))
+    print(len(Array([[1, 2]]).shape), len(pair()), len((1, 2, 3)))
+    kept = ("a", [1], 2.0)
+    count = len(kept)
+    print(count, kept)
+"#;
+    prints(
+        "built-ins-repr",
+        program,
+        "\"it's\\n\" 'a' 1.5 None ('x', 1) {'a': 'b'}\n\
+         \"it's\\n\"! 5 'q' ['n\\n']\n\
+         [\"'a'\", \"'b'\"] \"'a'\" True\n\
+         Star(name='Sirius', mass=2.0) PosixPath('a/b') [1. 2.]\n\
+         Moon('Io') Moon('Io') 10\n\
+         made\n\
+         2 2 3\n\
+         3 ('a', [1], 2.0)\n",
+    )
+    .unwrap();
+}
