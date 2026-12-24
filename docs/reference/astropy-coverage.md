@@ -446,8 +446,8 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `SplineSmoothingFitter` | Not yet built | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
 | `SplineSplrepFitter` | Not yet built | Roadmap 4.2.7; SciPy's splines are in [`interpolate`](interpolation.md) meanwhile |
 | `TRFLSQFitter` | Mapped | [`TRFLSQFitter`](astrobaryon-fitting.md) |
-| `Tabular1D` | Not yet built | Roadmap 4.2.7 |
-| `Tabular2D` | Not yet built | Roadmap 4.2.7 |
+| `Tabular1D` | Mapped | [`Tabular1D`](astrobaryon-modeling.md#tables-as-models) |
+| `Tabular2D` | Mapped | [`Tabular2D`](astrobaryon-modeling.md#tables-as-models) |
 | `Tangent1D` | Mapped | [`Tangent1D`](astrobaryon-modeling.md) |
 | `Trapezoid1D` | Mapped | [`Trapezoid1D`](astrobaryon-modeling.md) |
 | `TrapezoidDisk2D` | Mapped | [`TrapezoidDisk2D`](astrobaryon-modeling.md) |
@@ -469,7 +469,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `poly_map_domain` | Not yet built | Roadmap 4.2.7 |
 | `projcodes` | Not yet built | Roadmap 4.2.7: projections as models, which give two values; [`WCS`](astrobaryon-wcs.md) projects meanwhile |
 | `separability_matrix` | Not yet built | Roadmap 4.2.7.7, with models of several values |
-| `tabular_model` | Not yet built | Roadmap 4.2.7 |
+| `tabular_model` | Not provided | It makes a class while the program runs; [`Tabular1D` and `Tabular2D`](astrobaryon-modeling.md#tables-as-models) are there from the start |
 
 ## `astropy.nddata`
 
