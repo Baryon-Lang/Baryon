@@ -18,7 +18,7 @@
 //! 4. The columns move into the frame's tuple.
 //!
 //! For `hdu.data`, the calls of steps 1 and 2 are `hdu_table_plan(hdu, names)` and
-//! `hdu_table_read(plan, hdu)` of `<std>/fits_open.byn`, which read the HDU's file, or the data an
+//! `hdu_table_read(plan, hdu)` of `<std>/fits_made.byn`, which read the HDU's file, or the data an
 //! HDU the program made holds (roadmap 4.2.19.4).
 //!
 //! Every call can fail, so each has the error edge of the `getdata` call; the error each
