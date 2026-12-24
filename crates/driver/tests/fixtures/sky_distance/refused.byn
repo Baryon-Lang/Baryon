@@ -1,0 +1,40 @@
+"""Distances that cannot be, and positions that do not go in one `SkyCoord`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Distance, SkyCoord, concatenate
+
+
+def main() -> None:
+    """Prints the message of each refusal."""
+    try:
+        print(Distance(10.0, "deg").pc)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(Distance(-1.0 * u.pc).pc)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(Distance(Array([1.0, -2.0]), "kpc").pc)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(Distance(parallax=-1.0 * u.mas).pc)
+    except ValueError as error:
+        print(error.message)
+    try:
+        here = SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg)
+        far = SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg, distance=2.0 * u.pc)
+        both = [[here, here.galactic], [here, far]]
+        both.append([
+            SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg, frame="fk5", equinox="J2010"), here.fk5,
+        ])
+        for pair in both:
+            try:
+                print(len(concatenate(pair)))
+            except ValueError as error:
+                print(error.message)
+        none: list[SkyCoord[f64]] = []
+        print(len(concatenate(none)))
+    except ValueError as error:
+        print(error.message)
