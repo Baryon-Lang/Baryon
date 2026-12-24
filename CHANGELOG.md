@@ -559,6 +559,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   several `SkyCoord`s in one ([distances](docs/reference/angles-and-locations.md#distances),
   [joining](docs/reference/sky-coordinate-arrays.md#joining-positions), roadmap 4.2.18.11 and
   4.2.18.12).
+- **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in
+  its own unit; units of different kinds are a compile error
+  ([reference](docs/reference/astrobaryon-units.md#comparing-within-a-tolerance), roadmap
+  4.2.18.13).
 
 ### Changed
 
