@@ -103,7 +103,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
             worst.pixels = max(worst.pixels, abs(table.x_center[k] - want[2 * k]))
             worst.pixels = max(worst.pixels, abs(table.y_center[k] - want[2 * k + 1]))
         _relative(worst, table.aperture_sum, want, 6)
-        _sky(worst, table.sky_center, head)
+        _sky(worst, [table.sky_center[k].copy() for k in range(3)], head)
         ring = SkyCircularAnnulus(places, head[7] * arc, head[8] * arc)
         phot = AperturePhotometry(data, ring, wcs=w)
         want = _floats(lines[first + 2])
@@ -127,7 +127,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
             pixels[k, 0] = px
             pixels[k, 1] = py
         centres = aperture_photometry(data, CircularAperture(pixels, 4.0), wcs=w)
-        _sky(worst, centres.sky_center, _floats(lines[first + 7]))
+        _sky(worst, [centres.sky_center[k].copy() for k in range(3)], _floats(lines[first + 7]))
     if worst.degrees > 1e-11:
         print(f"positions on the sky differ by {worst.degrees} degrees")
     if worst.pixels > 1e-8:
