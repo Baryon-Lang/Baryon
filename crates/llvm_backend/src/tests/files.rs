@@ -77,17 +77,17 @@ start:
   %_3 = alloca { i8, [1 x i64] }
   br label %bb0
 bb0:
-  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 0
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 1
-  %t2 = and i64 %t1, 9223372036854775807
+  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387897 }, 0
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387897 }, 1
+  %t2 = and i64 %t1, 4611686018427387903
   %t3 = trunc i64 1 to i8
   %t4 = call zeroext i1 @baryon_rt_file_open(ptr %t0, i64 %t2, i8 zeroext %t3, ptr %_1, ptr %_3)
   br i1 %t4, label %bb3, label %bb1
 bb1:
   %t5 = load ptr, ptr %_1
-  %t6 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775806 }, 0
-  %t7 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775806 }, 1
-  %t8 = and i64 %t7, 9223372036854775807
+  %t6 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387902 }, 0
+  %t7 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387902 }, 1
+  %t8 = and i64 %t7, 4611686018427387903
   %t9 = call zeroext i1 @baryon_rt_file_write(ptr %t5, ptr %t6, i64 %t8, ptr %_2, ptr %_3)
   br i1 %t9, label %bb3, label %bb2
 bb2:
@@ -169,9 +169,9 @@ start:
   %_2 = alloca { i8, [1 x i64] }
   br label %bb0
 bb0:
-  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775799 }, 0
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775799 }, 1
-  %t2 = and i64 %t1, 9223372036854775807
+  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387895 }, 0
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387895 }, 1
+  %t2 = and i64 %t1, 4611686018427387903
   store [1 x i64] [i64 0], ptr %t3
   %t4 = insertvalue { i64, i64, i64, ptr } { i64 1, i64 1, i64 1, ptr null }, ptr %t3, 3
   store { i64, i64, i64, ptr } %t4, ptr %t5
@@ -179,9 +179,9 @@ bb0:
 ptr %_1, ptr %_2)
   br i1 %t6, label %bb3, label %bb1
 bb1:
-  %t7 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775800 }, 0
-  %t8 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775800 }, 1
-  %t9 = and i64 %t8, 9223372036854775807
+  %t7 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387896 }, 0
+  %t8 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387896 }, 1
+  %t9 = and i64 %t8, 4611686018427387903
   %t10 = call zeroext i1 @baryon_rt_array_to_file(ptr %t7, i64 %t9, ptr %_1, i64 1, i64 1, ptr %_2)
   br i1 %t10, label %bb3, label %bb2
 bb2:
@@ -258,18 +258,18 @@ start:
   %_2 = alloca { i8, [1 x i64] }
   br label %bb0
 bb0:
-  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775800 }, 0
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775800 }, 1
-  %t2 = and i64 %t1, 9223372036854775807
+  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387896 }, 0
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387896 }, 1
+  %t2 = and i64 %t1, 4611686018427387903
   %t3 = insertvalue { i64, i64, i64, ptr } { i64 4, i64 4, i64 0, ptr null }, ptr null, 3
   store { i64, i64, i64, ptr } %t3, ptr %t4
   %t5 = call zeroext i1 @baryon_rt_array_load(ptr %t0, i64 %t2, ptr %t4, ptr @baryon.str.1, \
 i64 3, i64 2, ptr %_1, ptr %_2)
   br i1 %t5, label %bb3, label %bb1
 bb1:
-  %t6 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -9223372036854775800 }, 0
-  %t7 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -9223372036854775800 }, 1
-  %t8 = and i64 %t7, 9223372036854775807
+  %t6 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -4611686018427387896 }, 0
+  %t7 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -4611686018427387896 }, 1
+  %t8 = and i64 %t7, 4611686018427387903
   %t9 = call zeroext i1 @baryon_rt_array_save(ptr %t6, i64 %t8, ptr %_1, i64 2, i64 4, \
 ptr @baryon.str.1, i64 3, ptr %_2)
   br i1 %t9, label %bb3, label %bb2
@@ -381,15 +381,15 @@ start:
   %_4 = alloca { ptr, [1 x i64], [1 x i64] }
   br label %bb0
 bb0:
-  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 0
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 1
-  %t2 = and i64 %t1, 9223372036854775807
+  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387897 }, 0
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387897 }, 1
+  %t2 = and i64 %t1, 4611686018427387903
   %t3 = call zeroext i1 @baryon_rt_fits_cards(ptr %t0, i64 %t2, i64 1, ptr %_1, ptr %_3)
   br i1 %t3, label %bb3, label %bb1
 bb1:
-  %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 0
-  %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 1
-  %t6 = and i64 %t5, 9223372036854775807
+  %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387897 }, 0
+  %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387897 }, 1
+  %t6 = and i64 %t5, 4611686018427387903
   %t7 = call zeroext i1 @baryon_rt_fits_read(ptr %t4, i64 %t6, i64 1, ptr %_4, i32 6, i64 2, \
 ptr %_2, ptr %_3)
   br i1 %t7, label %bb3, label %bb2
@@ -435,9 +435,9 @@ start:
   %_3 = alloca { i8, [1 x i64] }
   br label %bb0
 bb0:
-  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775800 }, 0
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775800 }, 1
-  %t2 = and i64 %t1, 9223372036854775807
+  %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387896 }, 0
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387896 }, 1
+  %t2 = and i64 %t1, 4611686018427387903
   %t3 = load ptr, ptr %_1
   %t4 = getelementptr inbounds { ptr, i64, i64 }, ptr %_1, i32 0, i32 1
   %t5 = load i64, ptr %t4

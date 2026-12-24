@@ -6,6 +6,7 @@ use super::super::print_array::ELEMENT_F64;
 use super::*;
 use crate::abi::text::OwnedText;
 use crate::baryon_rt_deallocate;
+use crate::length_word::byte_count;
 use std::mem::MaybeUninit;
 
 /// The file h5py wrote with `libver="latest"`.
@@ -20,7 +21,7 @@ fn texts(list: &OwnedList) -> Vec<String> {
         .map(|index| {
             // SAFETY: the list holds `length` owned `str`s.
             let owned: &OwnedText = unsafe { &*list.elements.wrapping_add(index) };
-            let length = usize::try_from(owned.length).unwrap();
+            let length = byte_count(owned.length);
             // SAFETY: an owned `str` is `length` bytes of UTF-8 at `bytes`.
             let text = unsafe { std::slice::from_raw_parts(owned.bytes, length) }.to_vec();
             // SAFETY: each is an owned `str` the runtime allocated, freed once.
@@ -81,16 +82,14 @@ fn the_deflated_chunks_are_listed_then_read_back_inflated() {
     let error = unsafe { error.assume_init() };
     let message = &error.error.strerror;
     // SAFETY: an owned `str` is `length` bytes of UTF-8 at `bytes`.
-    let text = unsafe {
-        std::slice::from_raw_parts(message.bytes, usize::try_from(message.length).unwrap())
-    };
+    let text = unsafe { std::slice::from_raw_parts(message.bytes, byte_count(message.length)) };
     assert_eq!(
         text,
         b"the inflated chunks ran out, in the HDF5 dataset deflated"
     );
     for owned in [&error.error.strerror, &error.error.filename] {
         // SAFETY: each is an owned `str` the runtime allocated, freed once.
-        unsafe { baryon_rt_deallocate(owned.bytes, usize::try_from(owned.length).unwrap(), 1) };
+        unsafe { baryon_rt_deallocate(owned.bytes, byte_count(owned.length), 1) };
     }
 }
 
@@ -157,7 +156,7 @@ fn a_subscript_that_picks_nothing_raises_index_error_or_value_error() {
             tag: written,
             message: text,
         } = unsafe { error.as_ptr().cast::<RaisedMessage>().read() };
-        let length = usize::try_from(text.length).unwrap();
+        let length = byte_count(text.length);
         // SAFETY: an owned `str` is `length` bytes of UTF-8 at `bytes`, freed once here.
         let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) }.to_vec();
         // SAFETY: as above.
