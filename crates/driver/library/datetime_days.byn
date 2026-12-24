@@ -195,7 +195,7 @@ class time(Struct, Copy):
     def fromisoformat(time_string: str) -> Raises[time, ValueError]:
         """The time of `05:06:07.25`, `050607` or a shorter one, with a `T` before it or not. Raises
         `ValueError` for any other text, one with a distance from UTC included."""
-        found = _read_time(list(time_string.removeprefix("T")))
+        found = _read_time([ord(letter) for letter in time_string.removeprefix("T")])
         if found is None or found.aware:
             raise ValueError(f"Invalid isoformat string: {time_string!r}")
         hour = found.hour

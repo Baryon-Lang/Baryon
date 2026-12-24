@@ -30,10 +30,14 @@ Inside a chunk the iterations run in order, as a `range` loop does and as fast: 
 the indices once for the whole chunk where it can, and runs several iterations at once where the
 processor allows, [mathematical functions](array-functions.md#in-loops) included.
 
-**Use `prange` for work that lasts a millisecond or more.** Handing the chunks to the cores costs up
-to 0.2 milliseconds for each loop, however little the loop does: on four cores 1,000 square roots
-take 0.17 milliseconds with `prange` and 0.001 with `range`. A loop over a small array is best
-written with `range`, and a function that gets arrays of any length can choose by `len`.
+**Use `prange` for work that lasts a tenth of a millisecond or more.** Waking the other cores takes
+15 to 40 microseconds, so on four cores a shorter loop gains little. The runtime therefore
+remembers a loop that took one core less than 20 microseconds, and the next time starts it on one
+core, waking the others only if it takes longer this time. A function that gets arrays of any
+length can use `prange` for all of them: on four cores 1,000 square roots take 1.6 microseconds
+with `range`, and with `prange` 0.1 milliseconds the first time and 5 microseconds after that. The
+choice never changes a result, since the chunks are the same. Where every nanosecond of a short
+loop counts, write `range`.
 
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:

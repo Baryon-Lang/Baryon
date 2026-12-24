@@ -103,9 +103,6 @@ impl<'db> Body<'db> {
         let Some((built, nominal)) = needed else {
             return factory.then(|| self.untyped_default_dict(node, arguments));
         };
-        if factory {
-            self.default_factory(nominal, arguments);
-        }
         let callee = self.show(built);
         Some(self.typed_constructor((node, &callee), (built, nominal), arguments))
     }
@@ -120,6 +117,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let (file, name) = (nominal.file, nominal.name);
+        if self.is_default_dict((file, name)) {
+            self.default_factory(nominal, arguments);
+        }
         if let Some(first) =
             crate::initializers::initializer(self.db, self.lowerer.package, nominal)
         {
@@ -189,7 +189,11 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         let written = self.tree.text(function, self.text).to_owned();
         let message = format!("`{builtin}` takes no type arguments at a call");
-        let hint = format!("name the type on the variable: `x: {written} = {builtin}(...)`");
+        let hint = if builtin == "Fixed" {
+            format!("name the type first: `Vector = {written}`, then `Vector(...)`")
+        } else {
+            format!("name the type on the variable: `x: {written} = {builtin}(...)`")
+        };
         let error = self
             .lowerer
             .error(function, &message, "type arguments written", Some(&hint));

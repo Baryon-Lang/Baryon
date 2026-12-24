@@ -40,10 +40,10 @@ def main():
 | --- | --- |
 | Smooth a recorded signal, or keep one band of it | `butter(N, Wn, btype, output="sos", fs=rate)`, then `sosfiltfilt(sos, x)`, which runs the filter forward and back so that nothing moves in time |
 | Filter as the samples come in | `sosfilt(sos, x, zi=state)`, which returns the state to go on from. `sosfilt_zi(sos)` is the state after a long run of ones |
-| Fall off faster than Butterworth's filter | `cheby1`, `cheby2` or `ellip`, which ripple by as many decibels as you allow |
+| Fall off faster than Butterworth's filter | `cheby1`, `cheby2` or `ellip`, which ripple by as many decibels as you allow. `ellip` needs `rs` above `rp` |
 | Find the order from what the filter must do | `iirdesign(wp, ws, gpass, gstop)`, or `buttord`, `cheb1ord`, `cheb2ord` and `ellipord` |
 | Delay every frequency by the same time | `firwin(numtaps, cutoff)` or `firwin2(numtaps, freq, gain)`, then `lfilter(taps, 1.0, x)`. `kaiserord(ripple, width)` gives the number of coefficients |
-| Run a filter given as `b` and `a` | `lfilter(b, a, x)` or `filtfilt(b, a, x)`; `lfilter_zi` and `lfiltic` give a state to start from |
+| Run a filter given as `b` and `a` | `lfilter(b, a, x)` or `filtfilt(b, a, x)`; `lfilter_zi` and `lfiltic` give a state to start from. A NaN in `x` spoils every later value, but with one number in `a`, as for `firwin`, only the next `len(b)` |
 | See what a filter does to each frequency | `freqz(b, a, fs=rate)` or `freqz_sos(sos)`, and `freqs(b, a)` for one of continuous time |
 | Change the form of a filter | `tf2zpk`, `zpk2tf`, `tf2sos`, `zpk2sos`, `sos2tf`, `sos2zpk` |
 
@@ -80,6 +80,5 @@ about 1,600 lines. What is left is in the last bits of the roots.
 - A bad argument panics with the message that SciPy raises.
 - `freqz` takes one filter at a time, and the design functions take a `list` of two edges where
   SciPy also takes a tuple.
-- Not built: Bessel's filters, `iirnotch`, `iirpeak`, `remez`, `firls`, `group_delay`, and the
-  system classes `lti`, `dlti`, `StateSpace` and `TransferFunction` with their `step` and
-  `impulse`.
+- Not built: Bessel's filters, `iirnotch`, `iirpeak`, `remez`, `firls` and `group_delay`.
+  [Linear systems](linear-systems.md) says which of the system classes are.

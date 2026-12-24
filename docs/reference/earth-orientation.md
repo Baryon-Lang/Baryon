@@ -56,7 +56,8 @@ print(f"pole: x = {x.value:.6f} arcsec, y = {y.value:.6f} arcsec")
 
 `iers.bundled_date()` gives the date the release's copy was taken from USNO's file, and
 `table.last_date()` the last day it covers, about a year later. The release's table holds about
-20,000 days; `IERS_A.open()` reads it in a few milliseconds and keeps about 700 KiB.
+20,000 days; `IERS_A.open()` reads it in about 0.5 ms and keeps about 700 KiB. A file read with
+`IERS_A.read(path)` takes some milliseconds.
 
 ## Reading a newer file
 

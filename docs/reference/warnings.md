@@ -309,6 +309,7 @@ warning: `old_step` is deprecated: use `step` instead
    |
 10 |     print(old_step(1.0))
    |           ^^^^^^^^ deprecated
+   = note: `@deprecated` marks it; `baryon build -W error` makes this an error (decision 0082)
 ```
 
 The message is a string written out, since it is read when the program is compiled.

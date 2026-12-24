@@ -10,7 +10,7 @@ from math import exp, expm1, inf, isnan, log, log1p, nan, pi, sqrt
 from random import Generator
 
 from special import log_ndtr, ndtr, ndtri
-from stats_densities import positive
+from stats_densities import positive, squared_scale
 from stats_draws import open_uniforms
 
 
@@ -24,6 +24,8 @@ def _log_mass(a: f64, b: f64) -> f64:
     if b > 0.0:
         return log1p(-ndtr(a) - ndtr(-b))
     top = log_ndtr(b)
+    if top == -inf:
+        return top
     return top + _log_of_rest(log_ndtr(a) - top)
 
 
@@ -307,7 +309,7 @@ class truncnorm(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, as `scipy.stats.truncnorm.mean`."""
-        return self.loc + self.scale * _mean(self.a, self.b)
+        return self.loc + positive(self.scale) * _mean(self.a, self.b)
 
     def mean(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The mean with the parameters given in the call."""
@@ -315,7 +317,7 @@ class truncnorm(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, as `scipy.stats.truncnorm.var`."""
-        return positive(self.scale) * self.scale * _variance(self.a, self.b)
+        return squared_scale(self.loc, self.scale) * _variance(self.a, self.b)
 
     def var(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""

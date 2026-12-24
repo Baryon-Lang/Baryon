@@ -280,6 +280,19 @@ fn gradient_methods_match_scipy() -> io::Result<()> {
     )
 }
 
+/// `stats.histogram` with a number of bins or their edges, `range=`, `density=` and `weights=`, and
+/// `integrate.trapezoid` along each axis of a matrix. Weights over edges differ from `NumPy`'s in
+/// the last digits, since it takes them from a running sum.
+#[test]
+fn histograms_and_matrix_integrals_match_numpy() -> io::Result<()> {
+    matches_scipy(
+        "histograms",
+        include_str!("../fixtures/scipy/histograms.byn"),
+        include_str!("../fixtures/scipy/histograms.txt"),
+        1e-13,
+    )
+}
+
 /// Systems of equations with and without a Jacobian, every way a search can end, and assignments of
 /// real and equal costs.
 #[test]
@@ -385,6 +398,39 @@ fn resampling_matches_scipy() -> io::Result<()> {
         include_str!("../fixtures/scipy/resampling.byn"),
         include_str!("../fixtures/scipy/resampling.txt"),
         1e-10,
+    )
+}
+
+/// A statistic that is an infinity in some samples has the limits `SciPy` 1.18.1 gives (issue
+/// #3080): with both signs, though the sum of its values is NaN, and between two values that are
+/// the same infinity.
+#[test]
+fn a_bootstrap_of_infinities_has_limits() -> io::Result<()> {
+    let program = "\
+from math import inf
+from stats import bootstrap, median
+
+def average(x: Array[f64, 1]) -> f64:
+    return x.mean()
+
+def middle(x: Array[f64, 1]) -> f64:
+    return median(x)
+
+def main() -> Raises[None, ValueError]:
+    x = Array([-inf, 1.0, 2.0, 3.0, inf])
+    for method in [\"percentile\", \"basic\"]:
+        found = bootstrap(
+            (x.copy(),), middle, n_resamples=200, method=method, confidence_level=0.6, rng=3
+        )
+        print(found.confidence_interval.low, found.confidence_interval.high)
+    raised = Array([inf, -3.2, -3.1])
+    found = bootstrap((raised,), average, n_resamples=200, method=\"percentile\", rng=3)
+    print(found.confidence_interval.low, found.confidence_interval.high)
+";
+    prints(
+        "bootstrap-infinities",
+        program,
+        "1.0 3.0\n1.0 3.0\n-3.2000000000000006 inf\n",
     )
 }
 
@@ -535,5 +581,51 @@ fn more_functions_match_scipy() -> io::Result<()> {
         include_str!("../fixtures/scipy/more_functions.byn"),
         include_str!("../fixtures/scipy/more_functions.txt"),
         1e-11,
+    )
+}
+
+/// Functions of `special` given arrays, numbers and arrays mixed, matrices and complex arrays,
+/// those with a real and a complex form among them.
+#[test]
+fn special_functions_take_arrays() -> io::Result<()> {
+    matches_scipy(
+        "special-arrays",
+        include_str!("../fixtures/scipy/special_arrays.byn"),
+        include_str!("../fixtures/scipy/special_arrays.txt"),
+        1e-7,
+    )
+}
+
+/// Step, impulse, driven and frequency responses of five systems, and matrix exponentials.
+#[test]
+fn linear_systems_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "linear-systems",
+        include_str!("../fixtures/scipy/linear_systems.byn"),
+        include_str!("../fixtures/scipy/linear_systems.txt"),
+        1e-10,
+    )
+}
+
+/// The program of the page on linear systems prints what the page shows.
+#[test]
+fn the_systems_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "systems-page",
+        include_str!("../../../../docs/reference/linear-systems.md"),
+    )
+}
+
+/// The program under `linalg.expm` in the reference prints what the page shows.
+#[test]
+fn the_exponential_in_the_reference_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/linear-algebra.md");
+    let example = page
+        .split("one gram of the first kind at the start:")
+        .last();
+    let example = example.and_then(|rest| rest.split("\n## ").next());
+    page_example_runs(
+        "exponential-reference",
+        example.unwrap_or("```text\nthe page has no example"),
     )
 }

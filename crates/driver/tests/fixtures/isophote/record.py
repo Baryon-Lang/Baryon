@@ -343,8 +343,10 @@ def shown(name, isolist):
 def fault_lines():
     """What `faults.byn` prints."""
     image = level_galaxy(61, 30.3, 29.8, 0.35, 0.7)
+    iso = Ellipse(image).fit_isophote(10.0, noniterate=True)
+    lines = [f"no geometry {iso.x0} {iso.y0} {iso.pa} {iso.intens:.4f}"]
+    lines.append(shown("fitted from it", Ellipse(image).fit_image(maxsma=20.0)))
     geometry = EllipseGeometry(30.0, 30.0, 8.0, 0.3, 0.75)
-    lines = []
     for mode in ["bilinear", "nearest_neighbor", "mean", "median"]:
         iso = Ellipse(image, geometry).fit_isophote(15.0, step=0.3, integrmode=mode)
         lines.append(f"{mode} {iso.x0:.4f} {iso.y0:.4f} {iso.intens:.4f}")
@@ -353,13 +355,13 @@ def fault_lines():
         start.find_center(image, verbose=False)
         lines.append(f"{name} {start.x0} {start.y0}")
     sample = EllipseSample(image, 8.0, x0=0.0, y0=29.8)
-    lines.append(f"x0 of 0 stays {sample.geometry.x0} {sample.geometry.y0}")
+    lines.append(f"x_center of 0 stays {sample.geometry.x0} {sample.geometry.y0}")
     ellipse = Ellipse(image, geometry)
     lines.append(shown("fixed", ellipse.fit_image(maxsma=20.0, fix_center=True, fix_pa=True)))
     lines.append(shown("free again", ellipse.fit_image(maxsma=20.0)))
     start = EllipseGeometry(30.0, 30.0, 8.0, 0.0, 0.0)
-    lines.append(shown("eps held at 0", Ellipse(image, start).fit_image(maxsma=20.0,
-                                                                        fix_eps=True)))
+    held = Ellipse(image, start).fit_image(maxsma=20.0, fix_eps=True)
+    lines.append(shown("ellipticity held at 0", held))
     lines.append(shown("from a circle", Ellipse(image, start).fit_image(maxsma=20.0)))
     mask = np.zeros(image.shape, dtype=bool)
     mask[30, 30] = True

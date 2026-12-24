@@ -12,7 +12,10 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
-| `ax.legend(loc="best", *, title="", ncols=1)` | A legend with a title, in columns | `Axes.legend` |
+| `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0)` | A legend with a title, in columns, with or without its box | `Axes.legend` |
+| `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
+| `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None)` | Says where the ticks stand, which way they point and whether they have numbers | `Axes.tick_params` |
+| `ax.minorticks_on()` | Draws minor ticks on even axes too | `Axes.minorticks_on` |
 
 ## A fit over its residuals
 
@@ -47,7 +50,35 @@ their own ticks in the range they share, where matplotlib gives all of them the 
 
 `height_ratios=[3, 1]` makes the first row three times as tall as the second, and `width_ratios`
 does the same for columns. The gaps between them stay as they were. `fig.tight_layout()` works with
-both.
+both. `fig.subplots_adjust(hspace=0)` closes the gap, so that the residuals touch the fit: `hspace` and
+`wspace` are parts of an axes' height and width, and `left`, `right`, `bottom` and `top` places in the
+figure from 0 to 1. A label that reaches into the axes below or beside it is then hidden behind them,
+as in matplotlib. A row of plots that share an axis needs its numbers once:
+`ax.tick_params(labelbottom=False)` leaves them out.
+
+## Ticks
+
+Ticks point outwards from the bottom and the left. Many journals want them inside, on all four edges:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.plot([12.1, 13.4, 14.8, 16.2], [0.41, 0.38, 0.52, 0.74], "*", markersize=10)
+    ax.minorticks_on()
+    ax.tick_params(which="both", direction="in", top=True, right=True)
+    ax.savefig("ticks.svg")
+```
+
+`direction` is `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` turn the ticks of an
+edge on or off. `which` picks the `"major"` ticks, those with numbers and the default, the `"minor"`
+ones or `"both"`, and `axis` the `"x"` or the `"y"` axis. What a call leaves out stays as it was.
+`minorticks_on` puts three or four ticks between two numbers, as matplotlib does; a logarithmic axis
+has them always. Other settings of matplotlib's `tick_params`, such as `length` and `labelsize`, are
+not offered, and neither are `top` and `right` numbers. A [second axis](plot-second-axes.md) keeps its
+ticks outside.
 
 ## Units of one length
 
@@ -107,4 +138,5 @@ has none. `hlines` and `vlines` draw every line in one color, where matplotlib t
 each. Ends may be one number for all the lines or one for each.
 
 A legend names lines, markers and bands first and what `bar` and `errorbar` drew after them, as
-matplotlib's does. `ncols` fills each column before the next.
+matplotlib's does. `ncols` fills each column before the next. `frameon=False` leaves out the white box,
+and `fontsize` sizes the labels and the space around them.

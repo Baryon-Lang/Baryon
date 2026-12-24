@@ -1,12 +1,13 @@
 """Photutils-Baryon's `photutils.isophote` (roadmap 4.7.13): elliptical isophotes fitted to a
-galaxy's image as Photutils 3.1.1 fits them, after IRAF's `ellipse` (Jedrzejewski 1987).
+galaxy's image as Photutils 3.2.0 fits them, after IRAF's `ellipse` (Jedrzejewski 1987).
 `EllipseGeometry` describes an ellipse, `EllipseSample` samples an image along one, and the
 harmonic fits measure how far the samples are from constant round it.
 
 ```
 from photutils.isophote import EllipseSample
+from astrobaryon import units as u
 
-sample = EllipseSample(image, 20.0, eps=0.3, position_angle=0.5)
+sample = EllipseSample(image, 20.0, ellipticity=0.3, orientation=30.0 * u.deg)
 sample.update()
 ```
 """

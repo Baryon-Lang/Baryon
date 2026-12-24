@@ -60,10 +60,10 @@ def integer_keys(values: Array[i64, 1], ascending: bool) -> Array[u64, 1]:
 def _inserted(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]) -> bool:
     """Sorts `keys`, almost in order already, and moves `order` with them unless it is empty: each
     key goes down past the larger ones before it. Gives up, with `False`, after 8 steps down for
-    each key; what it did until then keeps equal keys in their order."""
+    each key, which up to 32 never need; what it did until then keeps equal keys in their order."""
     count = len(keys)
     moved = len(order) > 0
-    steps = 8 * count
+    steps = 8 * max(count, 64)
     for at in range(1, count):
         key = keys[at]
         if keys[at - 1] > key:
@@ -130,15 +130,26 @@ def _passes(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]], digits: int
         order[:] = spare
 
 
+def _turned[T: Number](values: InOut[Array[T, 1]]):
+    """Puts `values` in the opposite order."""
+    last = len(values) - 1
+    for at in range(len(values) // 2):
+        held = values[at]
+        values[at] = values[last - at]
+        values[last - at] = held
+
+
 def _sorted(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]):
     """Sorts `keys` and moves `order` with them, unless it is empty; the sort is stable.
 
-    Up to 32 keys go to their places one after the other. For more, passes put them in order by
-    their highest bits that differ, 6 more than it takes to number them, and `_inserted` does the
-    rest. Where too many share those bits, as when one number is far from all the others, passes
-    for every bit that differs sort them."""
+    Up to 32 keys go to their places one after the other. More that rise already stay as they are,
+    and those that fall at every step, of which no two are equal, are turned round. For others,
+    passes put them in order by their highest bits that differ, 6 more than it takes to number them,
+    and `_inserted` does the rest. Where too many share those bits, as when one number is far from
+    all the others, passes for every bit that differs sort them."""
     count = len(keys)
-    if count <= 32 and _inserted(keys, order):
+    if count <= 32:
+        _inserted(keys, order)
         return
     either = u64(0)
     common = ~u64(0)
@@ -149,6 +160,10 @@ def _sorted(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]):
     for at in range(1, count):
         falls += 1 if keys[at - 1] > keys[at] else 0
     if falls == 0:
+        return
+    if falls == count - 1:
+        _turned(keys)
+        _turned(order)
         return
     differ = either ^ common
     high = 64

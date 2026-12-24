@@ -157,7 +157,7 @@ impl<'db> Body<'db> {
 
     /// Whether `node`, an index, is text before it is checked: a string literal, an f-string,
     /// or a variable that holds a `str`.
-    fn is_text(&self, node: NodeId) -> bool {
+    pub(super) fn is_text(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             SyntaxKind::StringLiteral | SyntaxKind::FormattedString => true,
             SyntaxKind::Name => match self.lowerer.definition(node) {

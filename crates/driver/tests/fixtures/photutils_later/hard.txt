@@ -1,0 +1,10 @@
+aperture 0 1.41333333e+02 1.31266667e+03 1.41333333e+02 9.10000000e+01
+aperture 1 nan nan nan nan
+aperture 2 nan nan nan nan
+aperture 3 nan nan nan nan
+source 0 1.33557330e+02 3.10191605e+03 1.33557330e+02 1.35218190e+02
+source 1 nan nan nan nan
+shape 0 7.71421720e+00 2.36941656e+00
+shape 1 nan nan
+bad errors 3 1808 nan
+bad errors 3 1808 nan

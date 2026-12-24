@@ -167,7 +167,7 @@ impl Lowerer<'_> {
 
     /// The value of the integer literal `node` as written, without a sign, or `None` past
     /// `u64`.
-    fn magnitude(&self, node: NodeId) -> Option<u64> {
+    pub(crate) fn magnitude(&self, node: NodeId) -> Option<u64> {
         let lowered = self
             .tree
             .text(node, self.text)
@@ -197,6 +197,7 @@ impl Lowerer<'_> {
         let written = self.tree.text(node, self.text);
         let (file, name) = match self.definition(node) {
             None => return None,
+            Some(_) if self.refused_import(node) => return None,
             Some(&Definition::Item(file, name)) => (file, name),
             Some(_) => {
                 let message = format!("`{written}` is not a constant");
@@ -243,9 +244,22 @@ impl Lowerer<'_> {
             "the compiler cannot compute this value",
             "not a constant expression",
             Some(match self.tree.kind(node) {
-                SyntaxKind::List | SyntaxKind::Dictionary => {
-                    "a constant is a number, a `bool` or text; make a list or a dict in the \
-                     function that uses it, or pass it in"
+                SyntaxKind::List
+                | SyntaxKind::Dictionary
+                | SyntaxKind::Set
+                | SyntaxKind::Tuple
+                | SyntaxKind::ListComprehension
+                | SyntaxKind::DictionaryComprehension
+                | SyntaxKind::SetComprehension => {
+                    "a constant is a number, a `bool` or text; for a list, a tuple or a \
+                     `dict`, \
+                     write a function that gives it, such as `def words() -> list[str]:` with \
+                     `return [\"a\", \"b\"]`, and call it where it is needed"
+                }
+                SyntaxKind::Call => {
+                    "a constant is built from number literals, other constants, `math.pi` and the \
+                     like, arithmetic and `math.sqrt`; for any other value, write a function that \
+                     gives it, and call it where it is needed"
                 }
                 _ => {
                     "a constant is built from number literals, other constants, `math.pi` and the \
