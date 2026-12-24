@@ -71,10 +71,6 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         }
         "abc" => "a class with the base `Protocol` lists the methods other classes must have",
         "copy" => "`.copy()` copies a value and everything in it, as `copy.deepcopy` does",
-        "datetime" => {
-            "dates are not built yet; `time` has the clocks, and `Time` of `astrobaryon.time` \
-             reads, writes and subtracts dates"
-        }
         "json" => {
             "JSON is not built yet (roadmap 3.29); a `DataFrame` reads and writes CSV and Parquet"
         }

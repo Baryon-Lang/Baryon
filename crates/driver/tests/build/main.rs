@@ -91,6 +91,7 @@ mod cosmology;
 mod counter;
 mod csv;
 mod curve_fit;
+mod datetime_module;
 mod default_calls;
 mod defaults;
 mod destructors;

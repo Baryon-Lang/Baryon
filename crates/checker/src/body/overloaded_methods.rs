@@ -22,6 +22,7 @@ use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
+use database::library_module;
 use syntax::NodeId;
 use types::{Declaration, Item, Parameter, Type, TypeKind};
 
@@ -69,6 +70,13 @@ impl<'db> Body<'db> {
             .collect();
         if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
+        }
+        // A library class whose overloads all have defaults, as `timedelta` has one for whole
+        // numbers and one for fractions, is built from nothing by the first.
+        if let (&[first, _, ..], true) = (&best[..], given.is_empty())
+            && library_module(candidates[first].0.file(self.db).source(self.db).name()).is_some()
+        {
+            return Ok(candidates[first].clone());
         }
         let tied: Vec<_> = best
             .iter()

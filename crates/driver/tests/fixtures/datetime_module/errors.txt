@@ -1,0 +1,90 @@
+day 30 must be in range 1..29 for month 2 in year 2024
+day 29 must be in range 1..28 for month 2 in year 1900
+'q' is a bad directive in format '%d %q'
+stray % in format '%d %'
+stray % in format '%d % b'
+unconverted data remains:  x
+1900-01-05 00:00:00
+second must be in 0..59, not 61
+second must be in 0..59, not 60
+Invalid week: 53
+ISO year directive '%G' must be used with the ISO week directive '%V' and a weekday directive ('%A', '%a', '%w', or '%u').
+ISO week directive '%V' is incompatible with the year directive '%Y'. Use the ISO year '%G' instead.
+ISO week directive '%V' must be used with the ISO year directive '%G' and a weekday directive ('%A', '%a', '%w', or '%u').
+Day of the year directive '%j' is not compatible with ISO year directive '%G'. Use '%Y' instead.
+1900-01-01 00:00:00+05:30
+1900-01-01 00:00:00+05:30:20.250000
+Inconsistent use of : in +05:3020
+1900-01-01 00:00:00-05:30:20.123456
+1900-01-01 00:00:00+00:00
+offset must be a timedelta strictly between -timedelta(hours=24) and timedelta(hours=24), not datetime.timedelta(days=4, seconds=10800)
+1900-01-01 00:00:00
+1900-01-05 00:00:00
+time data '  3   4' does not match format '%d %m'
+time data '0' does not match format '%Y'
+year must be in 1..9999, not 0
+year must be in 1..9999, not 10000
+2024-01-01 00:00:00
+2024-01-01 00:00:00
+1900-01-01 12:00:00
+1900-01-01 00:00:00
+1900-01-05 00:00:00
+1900-01-05 00:00:00
+2024-01-02 00:00:00
+2025-01-01 00:00:00
+year must be in 1..9999, not 10000
+minute, second, and microsecond must be 0 when hour is 24
+day 30 must be in range 1..29 for month 2 in year 2024
+second must be in 0..59, not 60
+2024-01-01 10:00:00
+Invalid isoformat string: '2024-01-01T10:00é'
+Invalid isoformat string: '2024-01-0'
+2024-01-01 00:00:00
+2024-01-07 00:00:00
+2024-01-07 10:00:00
+2024-01-01 10:00:00+00:00
+Invalid isoformat string: '2024-01-01T10:00z'
+Invalid isoformat string: '2024-01-01T10:00+24:00'
+2024-01-01 10:00:00+23:59:59.999999
+2024-01-01 10:00:00+00:00
+Invalid isoformat string: '2024-01-01T'
+Invalid isoformat string: '2024-01-01T10.5'
+2024-01-01 10:00:00.123456
+Invalid isoformat string: ''
+Invalid isoformat string: '2024'
+Invalid isoformat string: '2024-01-01T10:00:00.'
+Invalid isoformat string: '2024-01-01T1000:00'
+Invalid isoformat string: '2024-1-1 10:00'
+year must be in 1..9999, not 0
+year must be in 1..9999, not 0
+year must be in 1..9999, not 0
+year must be in 1..9999, not 10000
+year must be in 1..9999, not 10000
+month must be in 1..12, not 0
+Invalid week: 0
+month must be in 1..12, not 53
+Invalid week: 53
+day 29 must be in range 1..28 for month 2 in year 2023
+Invalid weekday: 29 (range is [1, 7])
+month must be in 1..12, not 53
+Invalid weekday: 8 (range is [1, 7])
+hour must be in 0..23, not 24
+2020-01-27
+minute must be in 0..59, not 60
+2020-01-27
+second must be in 0..59, not -1
+2020-01-27
+microsecond must be in 0..999999, not 1000000
+2020-01-27
+month must be in 1..12, not 52
+year must be in 1..9999, not 10000
+0001-01-01 04:00:00.000001
+0001-01-01
+offset must be a timedelta strictly between -timedelta(hours=24) and timedelta(hours=24), not datetime.timedelta(days=1)
+offset must be a timedelta strictly between -timedelta(hours=24) and timedelta(hours=24), not datetime.timedelta(days=-1)
+UTC+23:00
+Mon|Monday|Mar|March|09|05|03/05/87| 5|0987-03-05|87|0987|Mar|00|12|064| 0|12|03|07|
+|AM|am|%Q|12:07:09 AM|00:07|09|	|00:07:09|1|09|%v|10|1|10|03/05/87|00:07:09|87|0987|||%|%+|%E
+Mon|Monday|Mar|March|5|5|0|12|64|0|12|3|7|AM|9|1|9|10|1|10|87
+ 5| 0|12| 64| 3| 7| 9| 9|10|10|87
+MON|MONDAY|MAR|MARCH|AM é%  %:a

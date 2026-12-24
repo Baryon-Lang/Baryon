@@ -1,0 +1,54 @@
+"""The computer's own clock and time zone for the `datetime` module.
+
+The compiler reads this file for `<std>/datetime.byn`; a program cannot import it.
+"""
+
+import time as _clock
+from datetime_calendar import DAY_SECONDS, EPOCH, Fields, SECOND, after, clock_seconds, split
+
+
+def epoch(microsecond: int) -> Fields:
+    """The start of 1970 in UTC, and `microsecond` more, as a naive moment."""
+    return Fields(1970, 1, 1, 0, 0, 0, microsecond, 0, False)
+
+
+def instant(fields: Fields) -> int:
+    """When the computer's own clock showed `fields`, in whole seconds after 1970 began in UTC.
+    When it showed that twice, as the clocks were put back, the first time; when never, as they
+    were put forward, what it would have shown without the change."""
+    shown = clock_seconds(fields) - EPOCH * DAY_SECONDS
+    before = _clock._local_offset(shown)
+    one = shown - before
+    after = 0
+    if one + _clock._local_offset(one) == shown:
+        # One answer; another a day earlier's offset gives may come first.
+        after = _clock._local_offset(one - DAY_SECONDS)
+        if after == before:
+            return one
+    else:
+        after = _clock._local_offset(one)
+    two = shown - after
+    if two + _clock._local_offset(two) == shown:
+        return two
+    if one + _clock._local_offset(one) == shown:
+        return one
+    return max(one, two)
+
+
+def shown_at(timestamp: f64, ahead: int | None) -> Fields:
+    """What a clock shows `timestamp` seconds after 1970 began in UTC, to the nearest microsecond, a
+    half to the even one: one `ahead` microseconds ahead of UTC, or the computer's own. The fields
+    say nothing of its distance from UTC."""
+    fraction, whole = split(timestamp)
+    seconds = int(whole)
+    microsecond = int(round(fraction * 1e6))
+    if ahead is not None:
+        return after(epoch(0), microsecond + ahead, 0, seconds)
+    carried, microsecond = divmod(microsecond, SECOND)
+    seconds += carried
+    return after(epoch(microsecond), 0, 0, seconds + _clock._local_offset(seconds))
+
+
+def now() -> f64:
+    """The seconds since 1970 began in UTC."""
+    return _clock.time()

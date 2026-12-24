@@ -185,6 +185,7 @@ of its page. The promise and its limits are
 | [Files and processes](files-and-processes.md) | Command-line arguments, the exit status and environment variables: `sys` and `os` |
 | [Command-line tools](command-line-tools.md) | `argparse.parse_args` and options structs: a struct naming `Fields` read from the command line, with Python's help and errors, and the class functions `fields()`, `from_texts()` and `docstring()` |
 | [The `subprocess` module](subprocess.md) | `subprocess.run`: running another program, its input, what it prints and its exit status |
+| [Dates and times](datetime.md) | `date`, `time`, `datetime`, `timedelta` and `timezone`, read and written in any form, and when to use `astrobaryon.time` instead |
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |

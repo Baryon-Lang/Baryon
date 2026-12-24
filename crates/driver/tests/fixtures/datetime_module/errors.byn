@@ -1,0 +1,98 @@
+from datetime import date, datetime, time, timedelta, timezone
+
+
+def parse(text: str, form: str):
+    try:
+        print(datetime.strptime(text, form))
+    except ValueError as error:
+        print(error.message)
+
+
+def iso(text: str):
+    try:
+        print(datetime.fromisoformat(text))
+    except ValueError as error:
+        print(error.message)
+
+
+def make(y: int, m: int, d: int, h: int, n: int, s: int, u: int):
+    try:
+        print(datetime(y, m, d, h, n, s, u))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(date.fromisocalendar(y, m, d))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    parse("2024-02-30", "%Y-%m-%d")
+    parse("29 Feb", "%d %b")
+    parse("24 Feb", "%d %q")
+    parse("24 Feb", "%d %")
+    parse("24 Feb", "%d % b")
+    parse("24 Feb x", "%d %b")
+    parse("it's 5", "it's %d")
+    parse("10:20:61", "%H:%M:%S")
+    parse("10:20:60", "%H:%M:%S")
+    parse("2024 53 7", "%G %V %u")
+    parse("2024 5", "%G %V")
+    parse("2024 5 1", "%Y %V %u")
+    parse("5 1", "%V %u")
+    parse("2024 5 6 100", "%G %V %u %j")
+    parse("+0530", "%z")
+    parse("+05:30:20.25", "%z")
+    parse("+05:3020", "%z")
+    parse("-053020.123456", "%z")
+    parse("Z", "%z")
+    parse("+99:00", "%z")
+    parse("utc", "%Z")
+    parse("GMT 5", "%Z %d")
+    parse("  3   4", "%d %m")
+    parse("0", "%Y")
+    parse("0000", "%Y")
+    parse("9999 366", "%Y %j")
+    parse("2023 366", "%Y %j")
+    parse("2024 0 1", "%Y %U %w")
+    parse("12 PM", "%I %p")
+    parse("12 am", "%I %p")
+    parse("ÉTÉ 5", "été %d")
+    parse("5é", "%dÉ")
+    for text in [
+        "2024-01-01T24:00", "2024-12-31T24:00:00", "9999-12-31T24:00", "2024-01-01T24:01",
+        "2024-02-30T24:00", "2024-01-01T10:00:60", "2024-01-01é10:00", "2024-01-01T10:00é",
+        "2024-01-0", "20240101", "2024W017", "2024-W01-7T10", "2024-01-01T10:00Z",
+        "2024-01-01T10:00z", "2024-01-01T10:00+24:00", "2024-01-01T10:00+23:59:59.999999",
+        "2024-01-01T10:00-00:00", "2024-01-01T", "2024-01-01T10.5", "2024-01-01T10:00:00,123456789",
+        "", "2024", "2024-01-01T10:00:00.", "2024-01-01T1000:00", "2024-1-1 10:00", "0000-01-01"
+    ]:
+        iso(text)
+    make(0, 1, 1, 0, 0, 0, 0)
+    make(10000, 1, 1, 0, 0, 0, 0)
+    make(2023, 0, 1, 0, 0, 0, 0)
+    make(2023, 53, 1, 0, 0, 0, 0)
+    make(2023, 2, 29, 0, 0, 0, 0)
+    make(2020, 53, 8, 24, 0, 0, 0)
+    make(2020, 5, 1, 24, 0, 0, 0)
+    make(2020, 5, 1, 4, 60, 0, 0)
+    make(2020, 5, 1, 4, 0, -1, 0)
+    make(2020, 5, 1, 4, 0, 0, 1000000)
+    make(9999, 52, 7, 4, 0, 0, 1000000)
+    make(1, 1, 1, 4, 0, 0, 1)
+    for hours in [24, -24, 23]:
+        try:
+            print(timezone(timedelta(hours=hours)))
+        except ValueError as error:
+            print(error.message)
+    texts()
+
+
+def texts() -> Raises[None, ValueError]:
+    t = datetime(987, 3, 5, 0, 7, 9, 12)
+    print("|".join([t.strftime("%" + c) for c in "aAbBCdDeFgGhHIjklmMnpPQrRStTuUvVwWxXyYzZ%+E"]))
+    print("|".join([t.strftime("%-" + c) for c in "aAbBdeHIjklmMpSuUVwWy"]))
+    print("|".join([t.strftime("%_" + c) for c in "dHIjmMSUVWy"]))
+    print(
+        "|".join([t.strftime("%^" + c) for c in "aAbBp"]), t.strftime("é%"), t.strftime("%:z %:a")
+    )

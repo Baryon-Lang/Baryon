@@ -32,7 +32,7 @@ The source is the Fortran SciPy shipped under `scipy/integrate/quadpack/` until 
 
 Steps of CPython's own library modules, followed where a program must get Python's digits, line
 breaks and messages, and written anew in Baryon with its types (roadmap rows
-1.7.113 and 1.7.115).
+1.7.113, 1.7.115 and 1.7.118).
 What changed: the values have fixed types, whole numbers hold 64 bits, exact sums stand for
 fractions, plain loops for regular expressions, and some errors stop the program.
 
@@ -40,6 +40,8 @@ fractions, plain loops for regular expressions, and some errors stop the program
 | --- | --- |
 | [`crates/driver/library/statistics.byn`](crates/driver/library/statistics.byn) | The steps of `quantiles`, `median_grouped`, `correlation` and `linear_regression`, from `statistics.py` |
 | [`crates/driver/library/textwrap.byn`](crates/driver/library/textwrap.byn) | How `textwrap.py` fills lines, breaks long words, ends the last line and finds the common margin |
+| [`crates/driver/library/datetime_calendar.byn`](crates/driver/library/datetime_calendar.byn) | The day numbers and ISO weeks of `_pydatetime.py`, and its messages |
+| [`crates/driver/library/datetime_parsing.byn`](crates/driver/library/datetime_parsing.byn) | The checks and defaults of `_strptime.py`, and its messages |
 
 Copyright (c) 2001-2024 Python Software Foundation; All Rights Reserved. The PYTHON SOFTWARE
 FOUNDATION LICENSE VERSION 2:
