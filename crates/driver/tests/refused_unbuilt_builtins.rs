@@ -83,14 +83,8 @@ fn built_in_calls_that_no_stage_builds_are_errors() {
             "print(tuple(d))",
             "`tuple` of `dict[str, i64]` is not built yet",
         ),
-        (
-            "print(dict(d))",
-            "`dict` of `dict[str, i64]` is not built yet",
-        ),
-        (
-            "print(dict(pairs))",
-            "`dict` of `list[tuple[i64, i64]]` is not built yet",
-        ),
+        ("print(dict(xs))", "`dict` of `list[i64]` is not built yet"),
+        ("print(dict(f))", "`dict` of `File` is not built yet"),
         ("print(str(f))", "`str` of `File` is not built yet"),
         ("print(bool(5))", "`bool` of `i64` is not built yet"),
         ("print(bool(xs))", "`bool` of `list[i64]` is not built yet"),
