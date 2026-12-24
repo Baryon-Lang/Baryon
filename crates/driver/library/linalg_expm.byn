@@ -1,120 +1,270 @@
 """Internal file of `linalg` (decision 0040): `expm`, the exponential of a matrix (roadmap 3.36.7).
 
-The method is scaling and squaring with the Padé approximant of degree 13, of N. J. Higham, "The
-Scaling and Squaring Method for the Matrix Exponential Revisited" (SIAM J. Matrix Anal. Appl. 26,
-2005): `exp(a) == exp(a / 2ˢ) ** 2ˢ`, and a quotient of two polynomials gives the exponential of a
-matrix whose norm is at most `REACH` to the last bits.
-
-Before that, each row is divided and its column multiplied by a power of two that brings their sums
-together. The matrix of a differential equation often holds numbers of very different size, such as
-a frequency beside its square; this takes away most of its norm, and with it the squarings, whose
-rounding errors grow.
+The method is scaling and squaring: `exp(a) == exp(a / 2ˢ) ** 2ˢ`, and a quotient of two
+polynomials, the Padé approximant of degree 13, gives the exponential of a small matrix to the last
+bits. Each squaring adds rounding errors, so `s` should be no larger than it must. A. H. Al-Mohy and
+N. J. Higham, "A New Scaling and Squaring Algorithm for the Matrix Exponential" (SIAM J. Matrix
+Anal. Appl. 31, 2009), whose method this is and SciPy's too, read `s` off the size of powers of `a`
+rather than of `a` itself: a matrix with a few very large entries, such as a frequency beside its
+square, often has small powers. They also give the diagonal of a triangular matrix's exponential,
+and the line beside it, their values by formula after each squaring.
 """
 
 from linalg_common import LinAlgError
-from linalg_eig import balance
 from linalg_factor import solve
+from math import ceil, cos, cosh, exp, isfinite, log2, nan, sin, sinh
 
-# The largest 1-norm for which the approximant is as good as `f64` allows, Higham's θ₁₃.
+# The largest 1-norm for which the approximant is as good as `f64` allows, the paper's θ₁₃.
 REACH: Final = 5.371920351148152
 
+# The base-2 logarithm of the first coefficient of the approximant's relative error, that of a²⁷,
+# over the rounding of `f64`, 2⁻⁵³.
+ERROR: Final = -63.45
 
-def expm(a: Array[f64, 2]) -> Raises[Array[f64, 2], LinAlgError]:
+
+def expm(a: Array[f64, 2]) -> Array[f64, 2]:
     """The exponential of a square matrix, as `scipy.linalg.expm`: the sum of `aⁿ / n!`, not the
     exponential of each entry. `expm(a * t) @ y0` solves `dy/dt == a @ y`.
 
-    Six matrix products, a `solve`, and one more product for each doubling of the norm past 5.4.
-    Panics when `a` is not square; raises `LinAlgError` only for a matrix with entries that are not
-    finite.
+    Six matrix products and a `solve`, for a norm past 5.4 two products more, and one for each
+    squaring. NaN throughout for a matrix with an entry that is not finite, or whose sums are not.
+    Panics when `a` is not square.
     """
     n = a.shape[0]
     assert a.shape[1] == n, "expected a square matrix"
-    sizes = abs(a)
-    powers = balance(sizes, 0, n - 1)
-    halvings = _halvings(_column_norm(sizes))
+    norm = _norm(a)
+    if not isfinite(norm):
+        return Array.fill((n, n), nan)
+    halvings = _halvings(norm)
     x = a * 0.5**halvings
-    for i in range(n):
-        for j in range(n):
-            if powers[i] != powers[j]:
-                x[i, j] *= 2.0 ** (powers[j] - powers[i])
-    unit = Array.zeros((n, n))
-    for i in range(n):
-        unit[i, i] = 1.0
     x2 = x @ x
     x4 = x2 @ x2
     x6 = x4 @ x2
+    if halvings > 0:
+        sixth = _norm(x6) ** (1.0 / 6.0)
+        eighth = _norm(x4 @ x4) ** (1.0 / 8.0)
+        far = max(eighth, min(sixth, _norm(x4 @ x6) ** 0.1))
+        fewer = _fewer(x, far, halvings)
+        halvings -= fewer
+        x *= 2.0**fewer
+        x2 *= 4.0**fewer
+        x4 *= 16.0**fewer
+        x6 *= 64.0**fewer
+    unit = Array.zeros((n, n))
+    for i in range(n):
+        unit[i, i] = 1.0
     odd = x6 @ (x6 + 16380.0 * x4 + 40840800.0 * x2)
     odd += 33522128640.0 * x6 + 10559470521600.0 * x4 + 1187353796428800.0 * x2
     odd = x @ (odd + 32382376266240000.0 * unit)
     even = x6 @ (182.0 * x6 + 960960.0 * x4 + 1323241920.0 * x2)
     even += 670442572800.0 * x6 + 129060195264000.0 * x4 + 7771770303897600.0 * x2
     even += 64764752532480000.0 * unit
-    result = solve(even - odd, even + odd)
-    for _ in range(halvings):
+    try:
+        result = solve(even - odd, even + odd)
+    except LinAlgError:
+        # Cannot happen: within `REACH` the matrix has an inverse.
+        return Array.fill((n, n), nan)
+    side = _triangle(a)
+    _mend(result, x, 1.0, side)
+    for k in range(halvings):
         result = result @ result
-    for i in range(n):
-        for j in range(n):
-            if powers[i] != powers[j]:
-                result[i, j] *= 2.0 ** (powers[i] - powers[j])
+        _mend(result, x, 2.0 ** (k + 1), side)
     return result
 
-
-def expm(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]:
+def expm(a: Array[complex128, 2]) -> Array[complex128, 2]:
     """`expm` of a `complex128` matrix: `expm(-1j * t * h)` moves a quantum state `t` on in time
     under the Hamiltonian `h`, in units where ħ = 1.
     """
     n = a.shape[0]
     assert a.shape[1] == n, "expected a square matrix"
-    sizes = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(n):
-            sizes[i, j] = abs(a[i, j])
-    powers = balance(sizes, 0, n - 1)
-    halvings = _halvings(_column_norm(sizes))
+    norm = _norm(a)
+    if not isfinite(norm):
+        return Array.fill((n, n), complex(nan, nan))
+    halvings = _halvings(norm)
     x = a * complex(0.5**halvings, 0.0)
-    for i in range(n):
-        for j in range(n):
-            if powers[i] != powers[j]:
-                x[i, j] *= 2.0 ** (powers[j] - powers[i])
-    unit = Array.zeros((n, n), complex128)
-    for i in range(n):
-        unit[i, i] = 1.0 + 0.0j
     x2 = x @ x
     x4 = x2 @ x2
     x6 = x4 @ x2
+    if halvings > 0:
+        sixth = _norm(x6) ** (1.0 / 6.0)
+        eighth = _norm(x4 @ x4) ** (1.0 / 8.0)
+        far = max(eighth, min(sixth, _norm(x4 @ x6) ** 0.1))
+        fewer = _fewer(x, far, halvings)
+        halvings -= fewer
+        x *= complex(2.0**fewer, 0.0)
+        x2 *= complex(4.0**fewer, 0.0)
+        x4 *= complex(16.0**fewer, 0.0)
+        x6 *= complex(64.0**fewer, 0.0)
+    unit = Array.zeros((n, n), complex128)
+    for i in range(n):
+        unit[i, i] = 1.0 + 0.0j
     odd = x6 @ (x6 + 16380.0 * x4 + 40840800.0 * x2)
     odd += 33522128640.0 * x6 + 10559470521600.0 * x4 + 1187353796428800.0 * x2
     odd = x @ (odd + 32382376266240000.0 * unit)
     even = x6 @ (182.0 * x6 + 960960.0 * x4 + 1323241920.0 * x2)
     even += 670442572800.0 * x6 + 129060195264000.0 * x4 + 7771770303897600.0 * x2
     even += 64764752532480000.0 * unit
-    result = solve(even - odd, even + odd)
-    for _ in range(halvings):
+    try:
+        result = solve(even - odd, even + odd)
+    except LinAlgError:
+        # Cannot happen: within `REACH` the matrix has an inverse.
+        return Array.fill((n, n), complex(nan, nan))
+    side = _triangle(a)
+    _mend(result, x, 1.0, side)
+    for k in range(halvings):
         result = result @ result
-    for i in range(n):
-        for j in range(n):
-            if powers[i] != powers[j]:
-                result[i, j] *= 2.0 ** (powers[i] - powers[j])
+        _mend(result, x, 2.0 ** (k + 1), side)
     return result
 
+def _fewer(x: Array[f64, 2], far: f64, most: int) -> int:
+    """How many of the `most` halvings that made `x`, whose norm is within `REACH`, are not needed,
+    as the norms of its powers show. `far` is the paper's `η₅` of `x`: the least that its 6th, 8th
+    and 10th power allow the root of a high power to be."""
+    n = x.shape[0]
+    # `64 ** fewer` stays within `f64`.
+    fewer = 160 if far == 0.0 else int(log2(REACH / far))
+    fewer = min(fewer, most, 160)
+    # The size of the first term that the approximant leaves out, which powers of `abs(x)` bound.
+    sums = Array.ones(n)
+    for _ in range(27):
+        sums = sums @ abs(x)
+    reached = sums.max()
+    if reached == 0.0:
+        return fewer
+    term = ERROR + log2(reached / _norm(x)) + 26.0 * f64(fewer)
+    return max(fewer - max(int(ceil(term / 26.0)), 0), 0)
 
-def _column_norm(sizes: Array[f64, 2]) -> f64:
-    """The largest sum of a column of `sizes`, the 1-norm of the matrix with entries that large."""
+
+def _fewer(x: Array[complex128, 2], far: f64, most: int) -> int:
+    """`_fewer` of a complex matrix."""
+    return _fewer(_sizes(x), far, most)
+
+
+def _sizes(a: Array[complex128, 2]) -> Array[f64, 2]:
+    """The absolute value of each entry of `a`."""
+    sizes = Array.zeros(a.shape)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            sizes[i, j] = abs(a[i, j])
+    return sizes
+
+
+def _norm(a: Array[f64, 2]) -> f64:
+    """The largest sum of the absolute values of a column of `a`, its 1-norm."""
     largest = 0.0
-    for j in range(sizes.shape[1]):
+    for j in range(a.shape[1]):
         total = 0.0
-        for i in range(sizes.shape[0]):
-            total += sizes[i, j]
-        largest = max(largest, total)
+        for i in range(a.shape[0]):
+            total += abs(a[i, j])
+        # NaN stays.
+        if not total <= largest:
+            largest = total
     return largest
 
 
+def _norm(a: Array[complex128, 2]) -> f64:
+    """`_norm` of a complex matrix."""
+    return _norm(_sizes(a))
+
+
 def _halvings(norm: f64) -> int:
-    """How often a matrix of this norm is halved to come within `REACH`; none for one that is not
-    finite, whose exponential is not either."""
+    """How often a matrix of this norm, a finite number, is halved to come within `REACH`."""
     count = 0
     left = norm
-    while left > REACH and count < 1100:
+    while left > REACH:
         left /= 2.0
         count += 1
     return count
+
+
+def _triangle(a: Array[f64, 2]) -> int:
+    """1 for a matrix `a` that has nothing but 0 below its diagonal, -1 for one that has nothing
+    but 0 above it, and 0 for any other."""
+    below = False
+    above = False
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            if a[i, j] != 0.0:
+                below = below or i > j
+                above = above or j > i
+    if below and above:
+        return 0
+    return -1 if below else 1
+
+
+def _triangle(a: Array[complex128, 2]) -> int:
+    """`_triangle` of a complex matrix."""
+    return _triangle(_sizes(a))
+
+
+def _mend(result: InOut[Array[f64, 2]], x: Array[f64, 2], times: f64, side: int):
+    """Gives the diagonal of `result`, the exponential of `x * times`, and the line on its `side`
+    their values by formula, and the other side its zeros; `side` is `_triangle`'s, and for 0
+    nothing changes."""
+    n = x.shape[0]
+    if side == 0:
+        return
+    for i in range(n):
+        for j in range(i):
+            if side == 1:
+                result[i, j] = 0.0
+            else:
+                result[j, i] = 0.0
+        result[i, i] = exp(x[i, i] * times)
+    for i in range(n - 1):
+        slope = _slope(x[i, i] * times, x[i + 1, i + 1] * times)
+        if side == 1:
+            result[i, i + 1] = x[i, i + 1] * times * slope
+        else:
+            result[i + 1, i] = x[i + 1, i] * times * slope
+
+
+def _mend(result: InOut[Array[complex128, 2]], x: Array[complex128, 2], times: f64, side: int):
+    """`_mend` of complex matrices."""
+    n = x.shape[0]
+    if side == 0:
+        return
+    for i in range(n):
+        for j in range(i):
+            if side == 1:
+                result[i, j] = 0.0 + 0.0j
+            else:
+                result[j, i] = 0.0 + 0.0j
+        result[i, i] = _exp(x[i, i] * times)
+    for i in range(n - 1):
+        slope = _slope(x[i, i] * times, x[i + 1, i + 1] * times)
+        if side == 1:
+            result[i, i + 1] = x[i, i + 1] * times * slope
+        else:
+            result[i + 1, i] = x[i + 1, i] * times * slope
+
+
+def _slope(a: f64, b: f64) -> f64:
+    """`(exp(b) - exp(a)) / (b - a)`, and `exp(a)` when the two are equal, without the loss of
+    digits of a difference of near numbers."""
+    half = (b - a) / 2.0
+    if half == 0.0:
+        return exp(a)
+    if abs(half) < 1.0:
+        return exp(a + half) * (sinh(half) / half)
+    return exp(max(a, b)) * ((1.0 - exp(-2.0 * abs(half))) / (2.0 * abs(half)))
+
+
+def _slope(a: complex128, b: complex128) -> complex128:
+    """`_slope` of complex numbers."""
+    half = (b - a) / 2.0
+    if half == 0.0:
+        return _exp(a)
+    if abs(half) < 1.0:
+        x = half.real
+        y = half.imag
+        return _exp(a + half) * (complex(sinh(x) * cos(y), cosh(x) * sin(y)) / half)
+    if half.real > 0.0:
+        return _exp(b) * ((1.0 - _exp(-2.0 * half)) / (2.0 * half))
+    return _exp(a) * ((_exp(2.0 * half) - 1.0) / (2.0 * half))
+
+
+def _exp(z: complex128) -> complex128:
+    """The exponential of a complex number."""
+    size = exp(z.real)
+    return complex(size * cos(z.imag), size * sin(z.imag))

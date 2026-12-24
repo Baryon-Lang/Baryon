@@ -9,8 +9,8 @@ The steps follow SciPy 1.18's `_ltisys.py` and `_lti_conversion.py`, whose licen
 THIRD-PARTY-NOTICES.md.
 """
 
-from linalg import LinAlgError, expm
-from math import atan2, inf, log10, nan, pi
+from linalg import expm
+from math import atan2, inf, log10, pi
 from signal_response import freqs
 from signal_transfer import normalize, roots_of
 
@@ -139,7 +139,7 @@ def lsim(
     state = Array.zeros(n) if X0 is None else X0.copy()
     assert len(state) == n, "X0 must have one value for each power of s below the highest"
     if T[0] > 0.0:
-        state = _exponential(motion * T[0]) @ state
+        state = expm(motion * T[0]) @ state
     gap = T[1] - T[0] if count > 1 else 0.0
     for i in range(1, count):
         assert abs(T[i] - T[i - 1] - gap) <= 1e-8 + 1e-5 * abs(gap), (
@@ -152,7 +152,7 @@ def lsim(
     if len(system.den) > 1:
         longer[0, n] = gap
     longer[n, n + 1] = 1.0
-    moves = _exponential(longer)
+    moves = expm(longer)
     # The output is a sum of the states, and of the input when `num` is as long as `den`.
     weights = Array.zeros(n)
     top = Array.zeros(len(system.den))
@@ -227,15 +227,6 @@ def _companion(system: TransferFunction) -> Array[f64, 2]:
     for i in range(1, n):
         a[i, i - 1] = 1.0
     return a
-
-
-def _exponential(a: Array[f64, 2]) -> Array[f64, 2]:
-    """`expm(a)`. Its equations are singular only when a coefficient or a time is not a number, and
-    then the result is not one either."""
-    try:
-        return expm(a)
-    except LinAlgError:
-        return Array.fill(a.shape, nan)
 
 
 def _response_times(system: TransferFunction, count: int) -> Array[f64, 1]:
