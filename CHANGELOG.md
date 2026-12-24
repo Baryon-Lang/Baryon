@@ -1032,6 +1032,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
   `hilbert`, `convolve`, `correlate` and test waves
   ([reference](docs/reference/signal-spectra.md), roadmap 3.36.3).
+- The calls in the examples of Photutils' own descriptions: `fit_fwhm(data, fit_shape=7)`, a
+  `border_size` of one number, `centroid_func=CentroidQuadratic(fit_boxsize=3)`, lists of flags, and
+  `ShepardIDWInterpolator` along a line
+  ([user guide](docs/reference/photutils-user-guide.md#the-examples-in-the-descriptions),
+  roadmap 4.7.61).
 
 ### Changed
 

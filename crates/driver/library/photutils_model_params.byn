@@ -71,6 +71,18 @@ def make_model_params(
     return params
 
 
+def make_model_params(
+    shape: tuple[int, int], n_sources: int, ranges: dict[str, tuple[f64, f64]] = {}, *,
+    x_name: str = "x_0", y_name: str = "y_0", min_separation: f64 = 1.0, border_size: int,
+    seed: int | None = 0,
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """The same with a border of `border_size` pixels on every side."""
+    return make_model_params(
+        shape, n_sources, ranges, x_name=x_name, y_name=y_name, min_separation=min_separation,
+        border_size=(border_size, border_size), seed=seed,
+    )
+
+
 def make_random_models_table(
     n_sources: int, param_ranges: dict[str, tuple[f64, f64]], seed: int | None = None
 ) -> Raises[dict[str, Array[f64, 1]], ValueError]:
