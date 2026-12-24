@@ -747,7 +747,7 @@ The steps, names and arguments are the same. What a program moved from Photutils
 | `half_light[k].value` | `half_light[k]`, a plain number in pixels |
 | `Table({"x": x, "y": y})` as `init_params` | `PSFInitParams(x, y)` |
 | `row["flux_fit"]` for each row of the results | The same column by name, `fitted["flux_fit"]`, then an index |
-| `Table.read("truth.csv")` | `DataFrame.read_csv("truth.csv")`, with a type for the rows |
+| `Table.read("truth.csv")` | `DataFrame.read_csv("truth.csv")` or `Table.read("truth.csv")`, with a type for the rows |
 
 ## 8. Run it on a large image
 

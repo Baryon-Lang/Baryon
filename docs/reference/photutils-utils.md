@@ -205,7 +205,7 @@ determinant of the system's Jacobian there, found from the sky positions half a 
 side, as Photutils finds it for its sky apertures, so it follows the projection and any
 distortion. It is NaN for a position that is not finite or where the system is not defined.
 
-`compute_pixel_area_map(wcs, shape, interpolate=True, step=None)` is the area of every pixel of
+`compute_pixel_area_map(wcs, shape, *, interpolate=True, step=None)` is the area of every pixel of
 an image of `shape` `(ny, nx)`, for turning a surface brightness image into fluxes with each
 pixel's own area. By default it finds the areas on a coarse grid of nodes `step` pixels apart,
 64 when not given, padded two steps beyond each edge, and draws a bicubic spline through them,

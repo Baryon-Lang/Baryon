@@ -91,7 +91,7 @@ def main():
 | `pstdev(xs, mu=None)`, `pvariance(xs, mu=None)` | The spread of a whole population: `ddof=0` in NumPy |
 | `quantiles(xs, n=4, method="exclusive")` | The `n - 1` values that cut the data into `n` equal parts |
 | `covariance(x, y)`, `correlation(x, y, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
-| `linear_regression(x, y, proportional=False)` | The `slope` and `intercept` of the line of least squares |
+| `linear_regression(x, y, *, proportional=False)` | The `slope` and `intercept` of the line of least squares |
 
 They take a list, or whatever `list` makes one of, such as a `range`, an array or `d.values()`.
 
@@ -188,7 +188,7 @@ The comet brightened by two [...]
 | --- | --- |
 | `wrap(text, width=70)` | The lines of the paragraph `text`, each at most `width` characters, as a list |
 | `fill(text, width=70)` | The same lines joined with line ends |
-| `shorten(text, width, placeholder=" [...]")` | One line, cut after the last word that fits |
+| `shorten(text, width, *, placeholder=" [...]")` | One line, cut after the last word that fits |
 | `dedent(text)` | `text` without the spaces every line starts with, for a text written inside indented code |
 | `indent(text, prefix, predicate=None)` | `prefix` before every line that is not blank, or that `predicate` picks |
 | `TextWrapper(width=70, ...)` | The settings of `wrap`, kept for many paragraphs: `wrapper.fill(text)` |
@@ -221,7 +221,7 @@ def main() -> Raises[None, OSError]:
 | `copyfile(src, dst)` | Copies the contents of a file to the file `dst` |
 | `copy(src, dst)` | Copies a file and who may read, write and run it, to `dst`, or into it when it is a folder |
 | `copy2(src, dst)` | As `copy`, and when the file was last read and changed |
-| `copytree(src, dst, symlinks=False, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists. A symbolic link gives a copy of what it names, or with `symlinks=True` a link to the same |
+| `copytree(src, dst, *, symlinks=False, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists. A symbolic link gives a copy of what it names, or with `symlinks=True` a link to the same |
 | `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies, links as links, and then removes |
 | `rmtree(path)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes |
 
@@ -264,8 +264,8 @@ def main():
 
 | Function | What it gives |
 | --- | --- |
-| `glob(pathname, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does |
-| `iglob(pathname, recursive=False, include_hidden=False)` | The same list |
+| `glob(pathname, *, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does |
+| `iglob(pathname, *, recursive=False, include_hidden=False)` | The same list |
 | `escape(pathname)` | The pattern that matches that very name, for a name with `*`, `?` or `[` in it |
 | `fnmatch(name, pat)` | Whether all of `name` matches `pat` |
 | `fnmatchcase(name, pat)` | The same |
