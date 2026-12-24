@@ -264,7 +264,7 @@ fn gradient_methods_match_scipy() -> io::Result<()> {
 
 /// `curve_fit` with models written as `f(x, a, b)`, of one to six parameters, one of them a
 /// `lambda`, with and without `p0` and `sigma`, and a fit that runs out of calls. `exp` and `sin`
-/// differ from NumPy's in the last bit, which the finite differences of the fit, of steps near
+/// differ from `NumPy`'s in the last bit, which the finite differences of the fit, of steps near
 /// 1e-8, make 1e-7 of a covariance.
 #[test]
 fn models_of_separate_parameters_match_scipy() -> io::Result<()> {
