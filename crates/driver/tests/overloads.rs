@@ -68,6 +68,83 @@ error: no overload of `loggamma` takes these arguments
     );
 }
 
+/// The lines of the messages in `report` that say what is wrong and what to do.
+fn messages(report: &str) -> Vec<&str> {
+    report
+        .lines()
+        .filter(|line| line.starts_with("error") || line.starts_with("   = note"))
+        .collect()
+}
+
+/// An argument that fits no overload but can be converted is told how, however short the list of
+/// overloads is (roadmap 4.2.19.38).
+#[test]
+fn an_argument_that_can_be_converted_is_told_how() {
+    let program = "
+from random import default_rng
+from stats import median
+import byplot as plt
+
+
+def main() -> Raises[None, ValueError]:
+    counts = Array([3, 4, 5])
+    x = Array([1.0, 2.0, 3.0])
+    ax = plt.axes()
+    ax.errorbar(counts, x, yerr=x)
+    ax.plot(x, [1.0, 2.0, 3.0])
+    print(median([1.0, 2.0]))
+    print(default_rng(1).normal(0.0, 1.0, [3, 3]))
+";
+    assert_eq!(
+        messages(&check_one(program)),
+        [
+            "error: no overload of `errorbar` takes these arguments",
+            "   = note: `x` takes `Array[f64, 1]`, found `Array[i64, 1]`; convert it: \
+             `counts.astype(f64)`",
+            "error: no overload of `plot` takes these arguments",
+            "   = note: with the other arguments, `y` takes `Array[f64, 1]`, found `list[f64]`; an \
+             array is made from a list: `Array([1.0, 2.0, 3.0])`",
+            "error: no overload of `median` takes these arguments",
+            "   = note: `a` takes `Array[f64, 1]` or `Array[f64, 2]` or `Array[f64, 3]`, found \
+             `list[f64]`; an array is made from a list: `Array([1.0, 2.0])`",
+            "error: no overload of `normal` takes these arguments",
+            "   = note: `size` takes `i64` or `tuple[i64, i64]` or `tuple[i64, i64, i64]`, found \
+             `list[i64]`; write a tuple: `(3, 3)`",
+        ]
+    );
+}
+
+/// A function of one number given an array says what to do, and a call whose argument has no type,
+/// after an error of its own, reports nothing more about its type parameters.
+#[test]
+fn a_function_of_one_number_given_an_array_says_what_to_do() {
+    let program = "
+def square(x: f64) -> f64:
+    \"\"\"Of one number.\"\"\"
+    return x * x
+
+
+def width[T: Float](x: Array[T, 1]) -> T:
+    \"\"\"How far `x` reaches.\"\"\"
+    return x[len(x) - 1] - x[0]
+
+
+def main() -> None:
+    x = Array([1.0, 2.0, 3.0])
+    print(square(x))
+    print(width(0.3 * unknown))
+";
+    assert_eq!(
+        messages(&check_one(program)),
+        [
+            "error: undefined name `unknown`",
+            "error: `x` has type `f64`, found `Array[f64, 1]`",
+            "   = note: the parameter takes one number: declare it `Array[f64, 1]` to compute on \
+             the whole array, or call the function once for each element",
+        ]
+    );
+}
+
 #[test]
 fn an_overloaded_name_as_a_value_takes_the_callable_it_fills() {
     let program = r"

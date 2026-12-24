@@ -351,7 +351,7 @@ error: no overload of `show` takes these arguments
    |
 16 |     reader.show(\"a\", whole)
    |     ^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: {overloads}"
+   = note: `low` takes `u8 | None` or `f64 | None`, found `i64`; convert it: `f64(whole)`"
         )
     );
 }
