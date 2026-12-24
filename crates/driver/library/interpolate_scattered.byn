@@ -1,0 +1,211 @@
+"""`LinearNDInterpolator`, `NearestNDInterpolator` and `griddata` of the `interpolate` module
+(roadmap 3.21.13): values between points that lie anywhere, as SciPy's guide to scattered data has
+them. `CloughTocher2DInterpolator` is in `interpolate_clough`. An internal file: a program imports
+from `interpolate`.
+"""
+
+from math import isfinite, nan
+
+from interpolate_clough import CloughTocher2DInterpolator
+from interpolate_triangles import BLOCK, Net, net_of, unblocked
+from spatial import KDTree
+from spatial_mesh import held_by, is_ghost, shares
+
+
+class LinearNDInterpolator(Struct):
+    """The surface of flat triangles through values at points in the plane.
+
+    ```python
+    from interpolate import LinearNDInterpolator
+
+    points = Array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+    surface = LinearNDInterpolator(points, Array([0.0, 1.0, 2.0, 3.0]))
+    print(surface(Array([[0.5, 0.25], [2.0, 2.0]])))  # [1. nan]
+    ```
+    """
+
+    net: Net
+    """The triangles and the values at their corners."""
+    fill_value: f64
+    """The value outside the triangles."""
+
+    def __init__(
+        self, points: Array[f64, 2], values: Array[f64, 1], fill_value: f64 = nan,
+        rescale: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The surface through `values` at `points`, one to a row, over the triangles of
+        `spatial.Delaunay`, in about `n log n` steps. `rescale` brings both coordinates to one size
+        first, for coordinates in units that differ much. Raises `ValueError` as `Delaunay` does and
+        for as many values as there are not points."""
+        self.net = net_of(points, values, rescale)
+        self.fill_value = fill_value
+
+    def __call__(self, xi: Array[f64, 2]) -> Array[f64, 1]:
+        """The surface at each row of `xi`, on every core. Panics unless `xi` has two columns."""
+        assert xi.shape[1] == 2, "number of dimensions in xi does not match x"
+        blocks = (xi.shape[0] + BLOCK - 1) // BLOCK
+        table = Array.zeros((blocks, BLOCK))
+        for block in prange(blocks):
+            _flat(table[block, :], self.net, xi, block * BLOCK, self.fill_value)
+        return unblocked(table, xi.shape[0])
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The surface at each place of a grid, such as `meshgrid` gives."""
+        return self(_places(x, y)).reshape(x.shape[0], x.shape[1]).copy()
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The surface at each `(x[i], y[i])`."""
+        return self(_pairs(x, y))
+
+
+def _flat(
+    out: InOut[Array[f64, 1]], net: Net, xi: Array[f64, 2], start: int, fill_value: f64
+):
+    """The flat triangles' values at up to `BLOCK` rows of `xi` from `start` on."""
+    t = 0
+    for i in range(min(BLOCK, xi.shape[0] - start)):
+        x = (xi[start + i, 0] - net.shift_x) / net.scale_x
+        y = (xi[start + i, 1] - net.shift_y) / net.scale_y
+        out[i] = fill_value
+        if not isfinite(x) or not isfinite(y):
+            continue
+        t = held_by(net.mesh, x, y, t)
+        if is_ghost(net.mesh, t):
+            continue
+        a, b, c = shares(net.mesh, t, x, y)
+        total = a * net.values[net.mesh.corners[3 * t]]
+        total += b * net.values[net.mesh.corners[3 * t + 1]]
+        out[i] = total + c * net.values[net.mesh.corners[3 * t + 2]]
+
+
+class NearestNDInterpolator(Struct):
+    """The value of the nearest point, in any number of dimensions.
+
+    ```python
+    from interpolate import NearestNDInterpolator
+
+    nearest = NearestNDInterpolator(Array([[0.0, 0.0], [2.0, 0.0]]), Array([5.0, 7.0]))
+    print(nearest(Array([[0.4, 3.0], [1.5, 0.0]])))  # [5. 7.]
+    ```
+    """
+
+    tree: KDTree
+    """The points, for finding the nearest."""
+    values: Array[f64, 1]
+    """Their values."""
+    shift: Array[f64, 1]
+    """What is taken off each coordinate first."""
+    scale: Array[f64, 1]
+    """What it is then divided by."""
+
+    def __init__(
+        self, x: Array[f64, 2], y: Array[f64, 1], rescale: bool = False
+    ) -> Raises[None, ValueError]:
+        """The values `y` at the points `x`, one to a row. `rescale` brings all coordinates to one
+        size first. Raises `ValueError` for a point that is not finite and for as many values as
+        there are not points."""
+        if x.shape[0] != len(y):
+            raise ValueError("different number of values and points")
+        count = x.shape[1]
+        self.shift = Array.zeros(count)
+        self.scale = Array.ones(count)
+        if rescale:
+            for k in range(count):
+                self.shift[k] = x[:, k].mean()
+                size = x[:, k].max() - x[:, k].min()
+                self.scale[k] = size if size > 0.0 else 1.0
+        self.tree = KDTree(_moved(x, self.shift, self.scale))
+        self.values = y.copy()
+
+    def __call__(self, xi: Array[f64, 2]) -> Raises[Array[f64, 1], ValueError]:
+        """The value nearest each row of `xi`, on every core. Raises `ValueError` for a row of another length than
+        the points or not finite."""
+        for i in range(xi.shape[0]):
+            for k in range(xi.shape[1]):
+                if not isfinite(xi[i, k]):
+                    raise ValueError("xi must hold finite numbers")
+        places = _moved(xi, self.shift, self.scale)
+        blocks = (xi.shape[0] + BLOCK - 1) // BLOCK
+        table = Array.zeros((blocks, BLOCK))
+        for block in prange(blocks):
+            _nearest(table[block, :], self.tree, self.values, places, block * BLOCK)
+        return unblocked(table, xi.shape[0])
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+        """The same at each place of a grid, such as `meshgrid` gives."""
+        return self(_places(x, y)).reshape(x.shape[0], x.shape[1]).copy()
+
+
+def _nearest(
+    out: InOut[Array[f64, 1]], tree: KDTree, values: Array[f64, 1], places: Array[f64, 2], start: int
+):
+    """The values nearest up to `BLOCK` rows of `places` from `start` on, all finite."""
+    for i in range(min(BLOCK, places.shape[0] - start)):
+        try:
+            _, index = tree.query(places[start + i, :])
+            out[i] = values[index[0]]
+        except ValueError:
+            out[i] = nan  # no place that is not finite gets here
+
+
+def _moved(x: Array[f64, 2], shift: Array[f64, 1], scale: Array[f64, 1]) -> Array[f64, 2]:
+    """`x` less `shift`, over `scale`, column by column."""
+    assert x.shape[1] == len(shift), "number of dimensions in xi does not match x"
+    moved = x.copy()
+    for k in range(len(shift)):
+        if shift[k] != 0.0 or scale[k] != 1.0:
+            moved[:, k] = (x[:, k] - shift[k]) / scale[k]
+    return moved
+
+
+def _places(x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+    """The places of a grid, one to a row."""
+    assert x.shape == y.shape, "x and y must have one shape"
+    places = Array.zeros((x.shape[0] * x.shape[1], 2))
+    row = 0
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            places[row, 0] = x[i, j]
+            places[row, 1] = y[i, j]
+            row += 1
+    return places
+
+
+def _pairs(x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+    """`(x[i], y[i])` in row `i`."""
+    assert len(x) == len(y), "x and y must have one length"
+    places = Array.zeros((len(x), 2))
+    places[:, 0] = x
+    places[:, 1] = y
+    return places
+
+
+def griddata(
+    points: Array[f64, 2], values: Array[f64, 1], xi: Array[f64, 2], method: str = "linear",
+    fill_value: f64 = nan, rescale: bool = False,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The values at each row of `xi` between `values` at `points`, one to a row, as
+    `scipy.interpolate.griddata`.
+
+    `method` is "linear" for flat triangles, "cubic" for a smooth surface and "nearest" for the
+    value of the nearest point. `fill_value` stands outside the points for the first two. To ask
+    more than once, build the interpolator once: `LinearNDInterpolator`, `CloughTocher2DInterpolator` or
+    `NearestNDInterpolator`. Raises `ValueError` as they do; panics for another method."""
+    if method == "nearest":
+        nearest = NearestNDInterpolator(points, values, rescale)
+        return nearest(xi)
+    if method == "linear":
+        flat = LinearNDInterpolator(points, values, fill_value, rescale)
+        return flat(xi)
+    assert method == "cubic", "method must be 'nearest', 'linear' or 'cubic'"
+    smooth = CloughTocher2DInterpolator(points, values, fill_value, rescale=rescale)
+    return smooth(xi)
+
+
+def griddata(
+    points: Array[f64, 2], values: Array[f64, 1], xi: tuple[Array[f64, 2], Array[f64, 2]],
+    method: str = "linear", fill_value: f64 = nan, rescale: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same at each place of a grid, `(grid_x, grid_y)` as `meshgrid` gives them."""
+    found = griddata(points, values, _places(xi[0], xi[1]), method, fill_value, rescale)
+    return found.reshape(xi[0].shape[0], xi[0].shape[1]).copy()

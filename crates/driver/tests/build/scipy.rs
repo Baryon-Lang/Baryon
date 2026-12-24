@@ -417,3 +417,24 @@ the points are all on one line, so they have no ConvexHull
 ",
     )
 }
+
+/// `griddata` by its three methods on a grid and on places in rows, and the interpolators over
+/// triangles, `rescale` and places on the outline among them.
+#[test]
+fn scattered_interpolation_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "scattered",
+        include_str!("../fixtures/scipy/scattered.byn"),
+        include_str!("../fixtures/scipy/scattered.txt"),
+        1e-10,
+    )
+}
+
+/// The programs of the page on scattered points print what the page shows.
+#[test]
+fn the_scattered_page_s_examples_run() -> io::Result<()> {
+    page_example_runs(
+        "scattered-page",
+        include_str!("../../../../docs/reference/scattered-interpolation.md"),
+    )
+}
