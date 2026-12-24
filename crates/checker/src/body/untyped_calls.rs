@@ -235,11 +235,11 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
         (
             "random",
             "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
-            | "shuffle" | "sample" | "default_rng" | "rand" | "randn" | "normal" | "integers",
+            | "shuffle" | "sample" | "rand" | "randn" | "normal" | "integers",
         ) => Some(
             "every random number comes from a generator you make with its seed: \
-             `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next \
-             number from 0 up to 1"
+             `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is \
+             the next number from 0 up to 1"
                 .to_owned(),
         ),
         ("byplot", "xlabel" | "ylabel" | "title" | "xlim" | "ylim" | "xscale" | "yscale") => Some(
