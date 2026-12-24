@@ -149,6 +149,7 @@ error: expected `Array[bool, 1]`, found `Array[bool | None, 1]`
    |
 12 |     h: Array[bool, 1] = bids > 1.0
    |                         ^^^^^^^^^^ the annotation says `Array[bool, 1]`
+   = note: `(bids > 1.0).dropna()` leaves the missing values out
 
 error: a condition must be a `bool`, found `Array[bool | None, 1]`
   --> main.byn:13:8
