@@ -279,6 +279,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 | Call | Gives | Does |
 | --- | --- | --- |
 | `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
+| `data, header = fits.getdata(filename, ext=None, header=True)` | `tuple[Array[T, rank], fits.Header]` | reads the image and the header of the same HDU; `True` is written out, since it decides the type. For an image other than an `Array[f64, 2]`, give the pair its type |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext`, counted from the end when it is negative |
 | `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
@@ -719,8 +720,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 ### Not built yet
 
 ASCII tables, `HCOMPRESS_1` tiles
-(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
-`(data, header)` pair from `getdata(header=True)` and the header methods [FITS
+(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps
+and the header methods [FITS
 headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
 ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
 pixels.
