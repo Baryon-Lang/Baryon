@@ -1,0 +1,213 @@
+"""NumPy's functions that put arrays in order, or look numbers up in an ordered one:
+`Array.sort`, `Array.flip`, `Array.searchsorted` and `Array.unique`, and the method `a.sort()`
+(roadmap 1.14.29).
+
+Programs call them through `Array`, as every NumPy function on arrays is called (decision 0043),
+and none can import this file. The checker picks the function by the arrays given: `sort_axis`
+and `flip_axis` take a matrix, `searchsorted_many` an array of numbers to look up, and the
+functions `unique_...` give what `return_index`, `return_inverse` and `return_counts` ask for.
+
+A NaN stands after every number, and one NaN equals another, as in NumPy.
+"""
+
+
+def sort[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`Array.sort(a)`: `numpy.sort` of a rank-1 array, a new array of its elements in rising
+    order. Cost: a sort of the positions, `a.argsort()`, and one more pass."""
+    return a[a.argsort()]
+
+
+def sort_in_place[T: Number](a: InOut[Array[T, 1]]) -> None:
+    """`a.sort()`: puts the elements of a rank-1 array in rising order. It sorts a copy and
+    writes it back, so it needs the memory of a second array while it runs."""
+    a[:] = a[a.argsort()]
+
+
+def _outside(axis: int) -> str:
+    """NumPy's message for an `axis` a matrix does not have."""
+    return f"axis {axis} is out of bounds for array of dimension 2"
+
+
+def sort_axis[T: Number](a: Array[T, 2], axis: int = -1) -> Array[T, 2]:
+    """`Array.sort(a, axis=k)` of a matrix: a new matrix with each row in rising order, or each
+    column when `axis` is 0. Any other axis panics, where NumPy raises `AxisError`."""
+    assert -2 <= axis and axis < 2, _outside(axis)
+    rows, columns = a.shape
+    result = Array.zeros((rows, columns), T)
+    if axis == 0 or axis == -2:
+        for j in range(columns):
+            result[:, j] = sort(a[:, j])
+    else:
+        for i in range(rows):
+            result[i, :] = sort(a[i, :])
+    return result
+
+
+def flip[T: Copy](a: Array[T, 1]) -> Array[T, 1]:
+    """`Array.flip(a)`: `numpy.flip` of a rank-1 array, a new array of its elements from last to
+    first. The slice `a[::-1]` is the same elements with no copy."""
+    return a[::-1].copy()
+
+
+def flip_axis[T: Copy](a: Array[T, 2], axis: int | None = None) -> Array[T, 2]:
+    """`Array.flip(a, axis=k)` of a matrix: a new matrix with its rows in reverse order for
+    axis 0, its columns for axis 1, and both with no axis. Any other axis panics, where NumPy
+    raises `AxisError`."""
+    if axis is None:
+        return a[::-1, ::-1].copy()
+    assert -2 <= axis and axis < 2, _outside(axis)
+    if axis == 0 or axis == -2:
+        return a[::-1, :].copy()
+    return a[:, ::-1].copy()
+
+
+def _less[T: Number](x: T, y: T) -> bool:
+    """Whether `x` stands before `y` in rising order, a NaN after every number."""
+    return x < y or (y != y and x == x)
+
+
+def _place[T: Number](a: Array[T, 1], value: T, right: bool) -> int:
+    """The first position in the ordered array `a` whose element does not stand before `value`,
+    or with `right` the first whose element stands after it, by bisection."""
+    low = 0
+    high = len(a)
+    while low < high:
+        middle = (low + high) // 2
+        if (not _less(value, a[middle])) if right else _less(a[middle], value):
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _is_right(side: str) -> bool:
+    """Whether `side`, `"left"` or `"right"`, is `"right"`; any other text panics with NumPy's
+    message."""
+    assert side == "left" or side == "right", f"side must be 'left' or 'right' (got '{side}')"
+    return side == "right"
+
+
+def searchsorted[T: Number](a: Array[T, 1], v: T, side: str = "left") -> int:
+    """`Array.searchsorted(a, v)`: `numpy.searchsorted` of one number, the position in the
+    ordered array `a` where `v` goes to keep the order: before the elements equal to it, or
+    after them with `side="right"`. `a` must be in rising order, which is not checked, as NumPy
+    does not check it. Cost: about `log2(len(a))` comparisons."""
+    return _place(a, v, _is_right(side))
+
+
+def searchsorted_many[T: Number](
+    a: Array[T, 1], v: Array[T, 1], side: str = "left"
+) -> Array[int, 1]:
+    """`Array.searchsorted(a, v)` of an array of numbers: the position of each, as
+    `searchsorted` gives it."""
+    right = _is_right(side)
+    result = Array.zeros(len(v), int)
+    for i in range(len(v)):
+        result[i] = _place(a, v[i], right)
+    return result
+
+
+def _starts[T: Number](a: Array[T, 1], order: Array[int, 1]) -> Array[int, 1]:
+    """The positions in `order`, which puts `a` in rising order, where a new distinct element
+    begins, then `len(a)`, so distinct element `k` stands at `result[k]` up to
+    `result[k + 1]`."""
+    fresh = Array.fill(len(a), True)
+    for i in range(1, len(a)):
+        fresh[i] = _less(a[order[i - 1]], a[order[i]])
+    first = fresh.nonzero()[0].copy()
+    result = Array.fill(len(first) + 1, len(a))
+    result[:len(first)] = first
+    return result
+
+
+def _counts(starts: Array[int, 1]) -> Array[int, 1]:
+    """How many elements equal each distinct one, from the `starts` of `_starts`."""
+    return starts[1:] - starts[:len(starts) - 1]
+
+
+def _inverse(order: Array[int, 1], starts: Array[int, 1]) -> Array[int, 1]:
+    """For each element of the array `order` sorts, the position of its value among the
+    distinct ones."""
+    result = Array.zeros(len(order), int)
+    for k in range(len(starts) - 1):
+        for i in range(starts[k], starts[k + 1]):
+            result[order[i]] = k
+    return result
+
+
+def _first(order: Array[int, 1], starts: Array[int, 1]) -> Array[int, 1]:
+    """The position of the first element equal to each distinct one. The sort keeps equal
+    elements in their order, so it is the first of each run."""
+    return order[starts[:len(starts) - 1]]
+
+
+def unique[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`Array.unique(a)`: `numpy.unique`, the distinct elements of a rank-1 array in rising
+    order. The method `a.unique()` keeps the order they first appear in, as pandas does. Cost: a
+    sort and a pass, and arrays of `len(a)` whole numbers while it runs."""
+    order = a.argsort()
+    return a[_first(order, _starts(a, order))]
+
+
+def unique_index[T: Number](a: Array[T, 1]) -> tuple[Array[T, 1], Array[int, 1]]:
+    """`Array.unique(a, return_index=True)`: the distinct elements, and the position in `a` where
+    each first appears."""
+    order = a.argsort()
+    first = _first(order, _starts(a, order))
+    return (a[first], first)
+
+
+def unique_inverse[T: Number](a: Array[T, 1]) -> tuple[Array[T, 1], Array[int, 1]]:
+    """`Array.unique(a, return_inverse=True)`: the distinct elements `u`, and for each element of
+    `a` its position in `u`, so `u[inverse]` is `a` again."""
+    order = a.argsort()
+    starts = _starts(a, order)
+    return (a[_first(order, starts)], _inverse(order, starts))
+
+
+def unique_counts[T: Number](a: Array[T, 1]) -> tuple[Array[T, 1], Array[int, 1]]:
+    """`Array.unique(a, return_counts=True)`: the distinct elements, and how many times each
+    appears."""
+    order = a.argsort()
+    starts = _starts(a, order)
+    return (a[_first(order, starts)], _counts(starts))
+
+
+def unique_index_inverse[T: Number](
+    a: Array[T, 1]
+) -> tuple[Array[T, 1], Array[int, 1], Array[int, 1]]:
+    """`Array.unique` with `return_index` and `return_inverse`."""
+    order = a.argsort()
+    starts = _starts(a, order)
+    first = _first(order, starts)
+    return (a[first], first, _inverse(order, starts))
+
+
+def unique_index_counts[T: Number](
+    a: Array[T, 1]
+) -> tuple[Array[T, 1], Array[int, 1], Array[int, 1]]:
+    """`Array.unique` with `return_index` and `return_counts`."""
+    order = a.argsort()
+    starts = _starts(a, order)
+    first = _first(order, starts)
+    return (a[first], first, _counts(starts))
+
+
+def unique_inverse_counts[T: Number](
+    a: Array[T, 1]
+) -> tuple[Array[T, 1], Array[int, 1], Array[int, 1]]:
+    """`Array.unique` with `return_inverse` and `return_counts`."""
+    order = a.argsort()
+    starts = _starts(a, order)
+    return (a[_first(order, starts)], _inverse(order, starts), _counts(starts))
+
+
+def unique_index_inverse_counts[T: Number](
+    a: Array[T, 1]
+) -> tuple[Array[T, 1], Array[int, 1], Array[int, 1], Array[int, 1]]:
+    """`Array.unique` with `return_index`, `return_inverse` and `return_counts`, in the order
+    NumPy returns them."""
+    order = a.argsort()
+    starts = _starts(a, order)
+    first = _first(order, starts)
+    return (a[first], first, _inverse(order, starts), _counts(starts))
