@@ -674,6 +674,10 @@ as the same lines would in Python.
   array; a record variable is read one record at a time. A subscript reads only the stretches
   of the file it picks, one run of values along the last axis at a time.
 
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA`, and so does a subscript that
+  picks more values than memory holds, so a header that claims billions of records never ends the
+  program. Neither format's values carry a checksum by default: altered ones read as they are.
+
 ### Differences from `netCDF4`
 
 - **Fill values are not masked.** `netCDF4` gives a masked array, with each point that holds

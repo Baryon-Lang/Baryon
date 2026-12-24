@@ -7,16 +7,16 @@ use super::*;
 use crate::files::fits::Pixel;
 use crate::files::netcdf::{Item, SubscriptFailure};
 
+mod chunks;
 mod loops;
 mod superblock;
 mod widths;
 
-/// The path of the fixture `name`.
+/// The path of the fixture `name`, or `name` itself when it is an absolute path.
 fn fixture(name: &str) -> String {
-    format!(
-        "{}/../driver/tests/fixtures/hdf5/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    )
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../driver/tests/fixtures/hdf5");
+    let path = std::path::Path::new(fixtures).join(name);
+    path.display().to_string()
 }
 
 /// The values of the dataset `name` of the fixture `file`, read as `f64`s, the chunks inflated
