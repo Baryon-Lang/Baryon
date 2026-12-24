@@ -265,4 +265,4 @@ def _fill(state: InOut[Trust], slopes: Array[f64, 2]):
     """Sets the Jacobian that `state` factors to `slopes`."""
     for i in range(slopes.shape[0]):
         for j in range(slopes.shape[1]):
-            state.fjac[i, j] = slopes[i, j]
+            state.columns[j, i] = slopes[i, j]
