@@ -1734,6 +1734,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   percentiles in one call, `percentile(a, [16.0, 50.0, 84.0])`, and NumPy's `nansum`, `nanmean`,
   `nanstd`, `nanmin`, `nanmax`, `nanmedian` and `nanpercentile`, which leave out NaNs
   ([Statistics](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.31).
+- Errors that say what to write in a script moved from AstroPy and matplotlib. An error nothing
+  handles names the import it needs, ``write `from astrobaryon.wcs import NoConvergence` ``, where
+  it said "from the module that raises it"; `lw=`, `ls=`, `c=` and `ms=` are answered with the full
+  name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`,
+  `Time(..., location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that
+  works (roadmap 4.2.19.32).
 
 ### Fixed
 
