@@ -1,7 +1,8 @@
 //! `random.default_rng` (roadmap 1.14.31), built and run: every method draws what `NumPy` 2.5.5's
 //! generator draws, in every shape, for five seeds, one of them past 2^64 and one longer than
 //! the words `SeedSequence` mixes first, and its errors have `NumPy`'s messages.
-//! [`fixtures/random`](../fixtures/random/README.md) says how the numbers were recorded.
+//! [`fixtures/random`](../fixtures/random/README.md) says how the numbers were recorded. Then
+//! `random.Random` (roadmap 1.7.124), against Python 3.13's.
 
 use super::examples::prints;
 use super::{BARYON, build_runtime, package, stderr};
@@ -125,4 +126,30 @@ fn random_reference_example_runs() -> io::Result<()> {
         after.split("```").next().unwrap_or_default()
     };
     prints("random-example", block("```python\n"), block("```text\n"))
+}
+
+/// `random.Random` draws what Python's draws: single numbers, picks, samples, orders and each
+/// distribution, for eight seeds, among them negative ones and ones past 32 bits.
+#[test]
+fn random_class_draws_pythons_numbers() -> io::Result<()> {
+    prints(
+        "random-python",
+        include_str!("../fixtures/random/python.byn"),
+        include_str!("../fixtures/random/python.txt"),
+    )
+}
+
+/// `Random()` takes another seed each time.
+#[test]
+fn random_class_without_a_seed_differs() -> io::Result<()> {
+    let program = r"
+from random import Random
+
+
+def main():
+    first = Random()
+    second = Random()
+    print([first.getrandbits(60) for _ in range(3)] == [second.getrandbits(60) for _ in range(3)])
+";
+    prints("random-python-unseeded", program, "False\n")
 }

@@ -575,6 +575,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "random_checks",
     "random_choice",
     "random_exponential",
+    "random_mersenne",
     "random_normal",
     "random_poisson",
     "random_seed",

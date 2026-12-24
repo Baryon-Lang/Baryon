@@ -121,7 +121,7 @@ error: `random.random` is not in Baryon yet
   |
 6 |     print(random.random())
   |           ^^^^^^^^^^^^^^^ not built
-  = note: every random number comes from a generator you make with its seed: `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is the next number from 0 up to 1
+  = note: every random number comes from a generator you make with its seed: `rng = random.Random(42)`, then `rng.random(...)` gives Python's numbers for that seed
 
 error: `byplot.xlabel` is not in Baryon yet
  --> main.byn:7:5
