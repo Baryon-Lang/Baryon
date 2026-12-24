@@ -146,8 +146,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   all the cores. The pixels are the same.
 - Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
   microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
-  took 0.48. `mean`, `var` and `std` gain with them
-  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54).
+  took 0.48. `mean`, `var` and `std` gain with them, and the sum of a short vector, such as a
+  position, or the dot product of two takes 4 nanoseconds, where they took 5 and 6
+  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54,
+  2.56).
 - **`@` of a matrix and a vector, on either side, is up to twice as fast**, with the same bits: it
   reads four rows of the matrix together, and a large `v @ m` runs on every core as `m @ v` does
   ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.23).
