@@ -1127,7 +1127,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 - **Short `prange` loops, and library calls on small inputs, no longer pay for waking the other
   cores.** A loop that took one core less than 20 microseconds starts on one core the next time,
-  and a loop of many tiny iterations hands them out several at a time. On four cores `label` of a
+  and a loop that had only tiny iterations hands them out several at a time. On four cores `label` of a
   32 by 32 image takes 7 microseconds where it took 51, `fft2` of it 10 where it took 36, and 1,000
   square roots in a `prange` 5 where they took 116. Results are the same
   ([reference](docs/reference/parallel-loops.md#prange), roadmap 2.48).

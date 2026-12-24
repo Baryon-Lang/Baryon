@@ -23,14 +23,14 @@
 use crate::warnings::LoopWarnings;
 #[cfg(feature = "race-check")]
 use pthread::{Condvar, Mutex, MutexGuard};
-use short::{Pace, ShortLoops};
+use short::{KnownLoops, Pace, Start};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError};
 #[cfg(not(feature = "race-check"))]
 use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(feature = "race-check")]
 pub(crate) mod pthread;
@@ -121,13 +121,22 @@ struct Job {
     /// The index of the next chunk no thread has taken yet; at or past `chunks` when none is
     /// left.
     next: AtomicI64,
-    /// How many chunks have finished running.
-    finished: Mutex<i64>,
-    /// Signalled when `finished` reaches `chunks`.
+    /// What the threads have finished.
+    finished: Mutex<Finished>,
+    /// Signalled when every chunk has finished.
     all_finished: Condvar,
     /// The warnings its chunks hold for the loop's thread; `None` for a loop that a chunk runs
     /// alone, whose warnings that chunk holds.
     warnings: Option<LoopWarnings>,
+}
+
+/// How far a loop has come.
+#[derive(Default)]
+struct Finished {
+    /// How many chunks have finished running.
+    chunks: i64,
+    /// The longest that chunks a thread took at once lasted.
+    longest: Duration,
 }
 
 impl Job {
@@ -137,28 +146,24 @@ impl Job {
             task,
             chunks,
             next: AtomicI64::new(0),
-            finished: Mutex::new(0),
+            finished: Mutex::new(Finished::default()),
             all_finished: Condvar::new(),
             warnings: LoopWarnings::new(pooled),
         }
     }
 
-    /// Takes chunks and runs them until none is left, or, with `alone`, until it has run
-    /// for [`LONGEST_ALONE`](short::LONGEST_ALONE). Records how many this thread ran, and
+    /// Takes chunks and runs them until none is left, or, for a thread that runs the loop
+    /// alone, until that has taken too long ([`Pace`]). Records how many this thread ran, and
     /// returns it.
-    ///
-    /// A thread takes the next chunk, or the next few while they are short
-    /// ([`Pace`](short::Pace)): the counter costs a tenth of a microsecond when several cores
-    /// change it at once, and neighbouring chunks write to neighbouring memory.
     ///
     /// # Safety
     ///
     /// Calling the task's body for any of its chunks, on this thread, while other threads run
     /// other chunks, is sound: the promise `baryon_rt_parallel_for`'s caller makes.
     #[allow(unsafe_code, reason = "calls the compiled loop body")]
-    unsafe fn work(&self, alone: bool) -> i64 {
+    unsafe fn work(&self, start: Start) -> i64 {
         let mut ran = 0;
-        let mut pace = Pace::new(self.chunks, alone);
+        let mut pace = Pace::new(self.chunks, start);
         // Read once, so a chunk touches nothing beside the counter that other threads change.
         let warnings = self.warnings.as_ref();
         // The outer chunk to go back to, once this thread has a chunk to run. A thread that comes
@@ -196,8 +201,9 @@ impl Job {
                 warnings.leave(outer);
             }
             let mut finished = lock(&self.finished);
-            *finished += ran;
-            if *finished == self.chunks {
+            finished.chunks += ran;
+            finished.longest = finished.longest.max(pace.longest());
+            if finished.chunks == self.chunks {
                 self.all_finished.notify_all();
             }
         }
@@ -205,22 +211,24 @@ impl Job {
     }
 
     /// Blocks until every chunk has finished. The mutex makes every write the body made on any
-    /// thread visible to the caller once this returns.
-    fn wait(&self) {
+    /// thread visible to the caller once this returns. Gives the longest that chunks a thread took
+    /// at once lasted.
+    fn wait(&self) -> Duration {
         let mut finished = lock(&self.finished);
-        while *finished < self.chunks {
+        while finished.chunks < self.chunks {
             finished = self
                 .all_finished
                 .wait(finished)
                 .unwrap_or_else(PoisonError::into_inner);
         }
+        finished.longest
     }
 }
 
 /// What the workers wait on: the current job and a count of jobs published so far.
 struct Board {
-    /// The job being run, if any.
-    job: Option<Arc<Job>>,
+    /// The job being run, if any, and how threads take its chunks.
+    job: Option<(Arc<Job>, Start)>,
     /// Increases by one each time a job is published, so a worker can tell a new job from one it
     /// has already worked on.
     generation: u64,
@@ -236,9 +244,9 @@ struct Shared {
 
 /// The worker threads and the lock that lets one loop run at a time.
 struct Pool {
-    /// Held while a loop runs, so two threads that start loops at once take turns. Holds which
-    /// loops are too short to share.
-    running: Mutex<ShortLoops>,
+    /// Held while a loop runs, so two threads that start loops at once take turns. Holds what
+    /// is known of the loops that ran.
+    running: Mutex<KnownLoops>,
     /// The state the workers share.
     shared: Arc<Shared>,
 }
@@ -294,7 +302,7 @@ impl Pool {
             started += usize::from(thread.is_ok());
         }
         (started > 0).then(|| Self {
-            running: Mutex::new(ShortLoops::new()),
+            running: Mutex::new(KnownLoops::new()),
             shared,
         })
     }
@@ -307,28 +315,32 @@ impl Pool {
     /// As for [`Job::work`].
     #[allow(unsafe_code, reason = "runs the compiled loop body")]
     unsafe fn run(&self, job: &Arc<Job>) {
-        let mut short_loops = lock(&self.running);
-        let mut start = Instant::now();
+        let mut loops = lock(&self.running);
+        let mut start = loops.start(&job.task);
+        let mut began = Instant::now();
         let mut ran = 0;
-        if short_loops.holds(&job.task) {
+        if start == Start::Alone {
             // SAFETY: the caller's promise, passed on.
-            ran = unsafe { run_chunks(job, true) };
+            ran = unsafe { run_chunks(job, start) };
+            // If any are left, some have become long.
+            start = Start::OneAtOnce;
         }
         if ran < job.chunks {
             {
                 let mut board = lock(&self.shared.board);
-                board.job = Some(Arc::clone(job));
+                board.job = Some((Arc::clone(job), start));
                 board.generation += 1;
                 // Signalled while the lock is held, so a race checker sees the job published
                 // under the lock the workers wait with.
                 self.shared.published.notify_all();
             }
-            start = Instant::now();
+            began = Instant::now();
             // SAFETY: the caller's promise, passed on.
-            ran = unsafe { run_chunks(job, false) };
+            ran = unsafe { run_chunks(job, start) };
         }
-        short_loops.note(&job.task, job.chunks, ran, start.elapsed());
-        job.wait();
+        let time = began.elapsed();
+        let longest = job.wait();
+        loops.note(&job.task, job.chunks, ran, time, longest);
         // A worker that wakes late finds no job instead of this one's empty counter.
         lock(&self.shared.board).job = None;
     }
@@ -349,29 +361,29 @@ fn work_forever(shared: &Shared) {
             seen = board.generation;
             board.job.clone()
         };
-        if let Some(job) = job {
+        if let Some((job, start)) = job {
             // SAFETY: the job was published by `Pool::run`, whose caller promised that its body
             // may run on any thread.
             #[allow(unsafe_code, reason = "runs the compiled loop body")]
             unsafe {
-                run_chunks(&job, false);
+                run_chunks(&job, start);
             }
         }
     }
 }
 
-/// Runs chunks of `job` on this thread, for a short time only with `alone`, marked as inside a
-/// chunk while it does, and returns how many it ran.
+/// Runs chunks of `job` on this thread as `start` says, marked as inside a chunk while it does, and
+/// returns how many it ran.
 ///
 /// # Safety
 ///
 /// As for [`Job::work`].
 #[allow(unsafe_code, reason = "runs the compiled loop body")]
-unsafe fn run_chunks(job: &Job, alone: bool) -> i64 {
+unsafe fn run_chunks(job: &Job, start: Start) -> i64 {
     IN_CHUNK.set(true);
     let outer = IN_LOOP.replace(true);
     // SAFETY: the caller's promise, passed on.
-    let ran = unsafe { job.work(alone) };
+    let ran = unsafe { job.work(start) };
     IN_LOOP.set(outer);
     IN_CHUNK.set(false);
     ran
@@ -399,7 +411,7 @@ pub(crate) unsafe fn parallel_for(task: Task) {
         Some(pool) => unsafe { pool.run(&job) },
         // SAFETY: the caller's promise, passed on; here every chunk runs on this thread.
         None => unsafe {
-            job.work(false);
+            job.work(Start::OneAtOnce);
         },
     }
     IN_LOOP.set(outer);
