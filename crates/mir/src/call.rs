@@ -255,6 +255,11 @@ pub enum Builtin {
     /// jump when the system's date is set, so time a computation with
     /// [`MonotonicClock`](Self::MonotonicClock) instead. The call cannot fail.
     WallClock,
+    /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
+    /// destination has type `None`. The thread that calls it waits that long, or a little longer,
+    /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
+    /// system's clock panic.
+    Sleep,
     /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13): two arguments, the list
     /// passed `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
     /// has type `None`. The elements are numbers, `bool`s or `str`s, which Python orders: numbers
@@ -390,6 +395,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Exit.name(), "sys.exit");
     /// assert_eq!(mir::Builtin::MonotonicClock.name(), "time.monotonic");
     /// assert_eq!(mir::Builtin::WallClock.name(), "time.time");
+    /// assert_eq!(mir::Builtin::Sleep.name(), "time.sleep");
     /// assert_eq!(mir::Builtin::Sort.name(), "sorted");
     /// assert_eq!(mir::Builtin::Copy.name(), "copy through a type parameter");
     /// assert_eq!(mir::Builtin::FromBuffer.name(), "Array.frombuffer");
@@ -441,6 +447,7 @@ impl Builtin {
             Self::Exit => "sys.exit",
             Self::MonotonicClock => "time.monotonic",
             Self::WallClock => "time.time",
+            Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
             Self::FromBuffer => "Array.frombuffer",
