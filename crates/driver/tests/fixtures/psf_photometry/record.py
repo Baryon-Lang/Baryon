@@ -5,8 +5,8 @@ Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.1.1:
 model's parameters; the parameters that are free; the image; the mask; the errors; the starting
 table, a column after another; the results, likewise; the other free parameters' values and
 errors; and the model image followed by the residuals. A case ends with what differs from its
-usual fitter and finder, and a case of `convert` gives the tables the results turn into. A line that does not apply is `None`, and
-an image that is the last case's is `same`.
+usual fitter and finder, and a case of `convert` gives the tables the results turn into. A
+line that does not apply is `None`, and an image that is the last case's is `same`.
 
 Photutils' model of a group has no derivatives, so its fitter differences it, which ends a fit
 some 1e-8 away from where the exact slope does. Baryon gives a group its exact derivatives, as

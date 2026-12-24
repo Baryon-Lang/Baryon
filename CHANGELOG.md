@@ -434,6 +434,82 @@ Changes merged since 0.5.0. They become the notes of the next release.
   [a page of their own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness
   onto a screen, `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps
   colours apart in grey, and `dither` makes do with few colours (roadmap 4.8.6).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG,
+  JPEG and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit
+  colour included, keeps palettes, turns photographs upright, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take and give an
+  alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be renamed.
+  The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5,
+  4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG, JPEG
+  and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit colour
+  included, reads DDS textures, keeps palettes, turns photographs upright, and gives their pixels as
+  arrays: `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take and give an
+  alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be renamed.
+  The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5,
+  4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
+- **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
+  menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
+  area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
+  other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
+  limits both to a part of a picture. [Coming from GIMP](docs/guide/coming-from-gimp.md) names the
+  call for each menu entry (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG, JPEG
+  and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit colour
+  included, reads GIF animations and DDS textures, keeps palettes, turns photographs upright, and
+  gives their pixels as arrays: `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`,
+  `paste`, `line`, `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take
+  and give an alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be
+  renamed. The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4,
+  4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
+- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
+  and the same errors. Ten million rows, 424 MB, take 0.65 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file under
+  128 KiB takes up to 8% longer: 13 microseconds for 3 kB, where it took 12
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
+- Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
+  took 0.15 s (roadmap 3.14.4.5).
+- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
+  and the same errors. Ten million rows, 424 MB, take 0.59 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file
+  under 128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for
+  long ones ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
+- **FITS files of several HDUs**, made with AstroPy's names: `fits.PrimaryHDU(image, header)`,
+  `fits.ImageHDU(image, name="SCI")`, `fits.BinTableHDU(frame, name="STARS")`,
+  `fits.HDUList([...])`, `hdul.append(hdu)` and `hdul.writeto(name, overwrite=True)`, which also
+  writes the HDUs `fits.open` gave. The files are AstroPy's byte for byte
+  ([reference](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap 4.2.19.4).
+- The rest of the everyday methods of `str`, each as in Python: `rsplit`, `partition`,
+  `rpartition`, `removeprefix`, `removesuffix`, `rfind`, `index`, `rindex`, `capitalize`,
+  `swapcase`, `zfill`, `isalpha`, `isalnum`, `isdecimal`, `isnumeric`, `isspace`, `islower` and
+  `isupper`. `split` takes `maxsplit`, `replace` a count, `find` the positions to look between,
+  and `startswith` and `endswith` a tuple
+  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.91).
+- **A Python name Baryon does without says what to use**: `import numpy`, `pandas`, `scipy`,
+  `matplotlib`, `astropy` and fourteen more modules, built-ins such as `isinstance` and
+  `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
+  ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
+  roadmap 1.7.89).
+- **Type errors show the line that works**, with the program's own names: a list where an array is
+  needed (`Array(x)`), a row of a grid (`a[0, :]`), a shape (`Array.zeros((20, 30))`), a new column
+  (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names
+  one `Raises` that covers them all, and a call that none of many overloads takes says which
+  argument is wrong instead of listing 8,000 characters of signatures (roadmap 1.7.90).
+- `baryon run tool -- 1 2` starts the program with the arguments after `--`, which it reads in
+  `sys.argv` ([Arguments for the program](docs/reference/commands.md#arguments-for-the-program),
+  roadmap 1.7.86).
+- A `prange` loop reads where each shared array lies once, not again for every element: copying 10
+  million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
+  where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
+  photometry 11%. The results are the same (roadmap 1.13.32).
+- Photutils-Baryon measures rectangles, their rings and polygons of up to six corners up to 2.5
+  times as fast, with the same results (roadmap 4.7.50).
+- `find_peaks` takes `wcs=`, a world coordinate system, and gives each peak's position on the sky,
+  and its centroid's with a `centroid_func`
+  ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
+  roadmap 4.7.49).
 
 ### Changed
 
@@ -616,6 +692,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
   are now as close to the exact ones as AstroPy's
   ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.11).
+- `baryon run main.byn` says to name the folder that holds the file, `baryon hello` says to write
+  `baryon run hello`, a command called wrongly shows how to call that command, and
+  `baryon --help` gives each command and option a line
+  ([The `baryon` command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
+- **`Array.zeros` costs no pass over its memory.** One core wrote every zero before a loop could
+  write the real values; now the operating system hands out memory that holds zeros. A new array of
+  24 million numbers filled by a `prange` loop on four cores takes 0.024 s where it took 0.041
+  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.13.33).
+- `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
+  24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
+  where it took 0.051 s (roadmap 2.29).
 
 ### Fixed
 
@@ -685,6 +772,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
   once with `out of memory`, where it first filled the memory, and an empty list repeats at once
   ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
+- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw, so
+  the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap 1.9.1444).
+- `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern or
+  written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue #2527,
+  roadmap 1.9.1443).
+- `star in stars`, `stars.count(star)`, `index`, `remove` and `==` on lists and tuples of structs
+  call the struct's `__eq__`, in Python's order; the check passed them and the build stopped. For
+  items no comparison is built for, and for a slice `stars[0:1] = more` of structs that move, the
+  check now says so ([Comparing tuples and
+  lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
+  1.9.1442).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

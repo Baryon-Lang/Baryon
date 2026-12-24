@@ -27,6 +27,7 @@ from images.layers import Blend, with_layer
 from images.selections import Selection
 from images_brushes_paint import painted
 from images_named import color_of
+from images_solid import solid_mode
 
 
 class Shape(Enum):
@@ -138,7 +139,7 @@ def tiled(
                 samples[row, column, channel] = pixels[
                     (row - down) % tall, (column - right) % wide, channel
                 ]
-    return Image.fromarray(samples).convert(tile.mode)
+    return Image.fromarray(samples).convert(solid_mode(tile))
 
 
 def fill(

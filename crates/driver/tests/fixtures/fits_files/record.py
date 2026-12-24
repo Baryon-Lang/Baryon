@@ -4,7 +4,8 @@
 Writes `start.fits`, a file of each type of HDU, and `changes.txt`: a line a call, tab-separated,
 then after each group of calls a line with the SHA-256 of the whole file, or before it a line
 with the message of the `KeyError` a call raised. Writes also `sealed.fits` and
-`sealed_after.fits`, for the checksum cards, and `open.txt`, what `open.byn` prints. Run it with
+`sealed_after.fits`, for the checksum cards, `open.txt`, what `open.byn` prints, and
+`made.fits`, `joined.fits` and `write.txt`, what `write.byn` writes and prints first. Run it with
 `python record.py` where AstroPy 8.0.3 is installed; it writes next to itself.
 """
 
@@ -124,12 +125,65 @@ def opened():
         print(hdul[0].name, hdul[0].is_image, hdul.index_of("primary"))
 
 
+def written():
+    """What `write.byn` writes, `made.fits` and `joined.fits`, and the list it prints, by
+    AstroPy. `do_not_scale_image_data` copies the scaled image as it is stored, as Baryon
+    does."""
+    os.chdir(HERE)
+    header = fits.Header()
+    header["OBJECT"] = "M31"
+    header["EXPTIME"] = (30.0, "seconds")
+    header["BSCALE"] = 2.0
+    header["BZERO"] = 7.0
+    header["EXTNAME"] = ("old", "its name")
+    header["EXTVER"] = 4
+    header["LONG"] = "a value far too long for one card, " * 2 + "it's"
+    header.add_comment("a comment")
+    header.add_history("a step")
+    counts = np.arange(6)
+    grid = counts.reshape(2, 3)
+    primary = fits.PrimaryHDU(grid.astype("u2"), header)
+    primary.header["OBSERVER"] = "me"
+    hdul = fits.HDUList([primary, fits.ImageHDU(grid.astype("i2"), header, name="sci")])
+    hdul.append(fits.ImageHDU(grid.astype("i4"), hdul[0].header, "it's", ver=2))
+    hdul.append(fits.ImageHDU(counts.reshape(1, 2, 3)))
+    hdul.append(fits.ImageHDU(counts.astype("u1"), name="U8"))
+    hdul.append(fits.ImageHDU(counts.astype("i1"), name="I8"))
+    hdul.append(fits.ImageHDU(grid.astype("u4")[:, ::2], name="U32"))
+    hdul.append(fits.ImageHDU(grid.T.astype("u8"), name="U64"))
+    hdul.append(fits.ImageHDU(grid.astype("f4"), name="F32"))
+    hdul.append(fits.PrimaryHDU(grid.astype("f8")))
+    hdul.append(fits.ImageHDU(name="EMPTY", header=header))
+    columns = [
+        fits.Column("name", "6A", array=["Vega", "Sirius"]),
+        fits.Column("mag", "D", array=[0.03, -1.46]),
+        fits.Column("small", "I", null=-32768, array=np.array([1, -32768], "i2")),
+        fits.Column("big", "J", bzero=2**31, array=np.array([7, 9], "u4")),
+        fits.Column("seen", "L", array=[True, False]),
+    ]
+    hdul.append(fits.BinTableHDU.from_columns(columns, header, name="stars", ver=3))
+    hdul.info()
+    hdul.writeto("made.fits", overwrite=True, checksum=True)
+    with fits.open("start.fits", do_not_scale_image_data=True) as start:
+        start[0].header["OBJECT"] = "Vega"
+        joined = fits.HDUList()
+        joined.append(start[3])
+        joined.append(fits.ImageHDU(start[0].data, start[0].header))
+        joined.append(start[8])
+        joined.append(start[5])
+        joined.append(fits.ImageHDU(grid.astype("f4"), name="F32"))
+        joined.append(start[1])
+        joined.writeto("joined.fits", overwrite=True)
+
+
 def main():
     """Writes the start file, the calls and what comes of them."""
     warnings.simplefilter("ignore")
     choose = random.Random(20261223)
     start(HERE / "start.fits")
     sealed()
+    with open(HERE / "write.txt", "w") as told, contextlib.redirect_stdout(told):
+        written()
     work = HERE / "work.fits"
     lines = []
     for _ in range(60):

@@ -31,6 +31,7 @@ from images_recolor import (
     hues_rotated,
     palette_entry,
 )
+from images_solid import solid_mode
 
 _Numbers = tuple[f64, f64, f64]
 
@@ -209,8 +210,8 @@ def color_to_alpha(
             pixels[row, column, 1] = f32(green)
             pixels[row, column, 2] = f32(blue)
             pixels[row, column, 3] *= f32(alpha)
-    channels = 2 if channels_in(image.mode) < 3 else 4
-    return Image.fromarray(pixels).convert(mode_name(depth_in(image.mode), channels))
+    channels = 2 if channels_in(solid_mode(image)) < 3 else 4
+    return Image.fromarray(pixels).convert(mode_name(depth_in(solid_mode(image)), channels))
 
 
 def gradient_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
@@ -309,7 +310,7 @@ def decompose(image: Image, model: Model) -> Raises[list[Image], ValueError]:
             parts[row, column, 1] = f32(second)
             parts[row, column, 2] = f32(third)
             parts[row, column, 3] = f32(fourth)
-    mode = mode_name(depth_in(image.mode), 1)
+    mode = mode_name(depth_in(solid_mode(image)), 1)
     return [Image.fromarray(parts[:, :, i].copy()).convert(mode) for i in range(count)]
 
 
@@ -349,7 +350,7 @@ def compose(parts: list[Image], model: Model) -> Raises[Image, ValueError]:
             result[row, column, 0] = f32(red)
             result[row, column, 1] = f32(green)
             result[row, column, 2] = f32(blue)
-    return Image.fromarray(result).convert(mode_name(depth_in(parts[0].mode), 3))
+    return Image.fromarray(result).convert(mode_name(depth_in(solid_mode(parts[0])), 3))
 
 
 def _listed(colors: list[str]) -> Raises[Array[f64, 2], ValueError]:

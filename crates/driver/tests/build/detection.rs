@@ -6,6 +6,7 @@
 //! rest, which Baryon rounds correctly, so they are Photutils' to the last bit too.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -84,6 +85,38 @@ fn the_reference_s_centroided_peaks_example_runs() -> io::Result<()> {
     };
     prints(
         "photutils-peak-centroids-page",
+        block("```python\n"),
+        block("```text\n"),
+    )
+}
+
+/// `find_peaks` with a `wcs` gives Photutils' peaks, positions and centroids in every form of the
+/// call, in four systems, and refuses one without celestial axes.
+#[test]
+fn peaks_with_positions_match_photutils() -> io::Result<()> {
+    prints_and_warns(
+        "photutils-peak-positions",
+        include_str!("../fixtures/detection/sky.byn"),
+        include_str!("../fixtures/detection/sky.txt"),
+        "NoDetectionsWarning: No local peaks were found.\n",
+    )
+}
+
+/// The page's program with a position beside each peak prints what the page shows, which is what
+/// Photutils prints for the same image.
+#[test]
+fn the_reference_s_peak_positions_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-detection.md");
+    let section = page
+        .split("### A position beside each peak\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = |kind: &str| -> &str {
+        let rest = section.split(kind).nth(1).unwrap_or_default();
+        &rest[..rest.find("```").unwrap_or_default()]
+    };
+    prints(
+        "photutils-peak-positions-page",
         block("```python\n"),
         block("```text\n"),
     )

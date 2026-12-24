@@ -1,6 +1,6 @@
 """The exact overlap of a rectangle with a pixel, Photutils' `photutils.geometry` (roadmap
 4.7.4): the rectangle, as a four-cornered polygon, is clipped to the pixel's four sides by
-`photutils_polygon`, and the area of what is left is the overlap.
+`photutils_clipping`, and the area of what is left is the overlap.
 
 Internal to the standard library: `photutils.aperture` calls it through the photometry driver.
 
@@ -11,7 +11,7 @@ is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from photutils_polygon import polygon_pixel_overlap
+from photutils_clipping import corners_from, corners_pixel_overlap
 
 # A rectangle's parameters, as `rect_block` lays them out from `at` in a shape's parameters:
 # half width, half height, the bounding box's half extents, then the four corners' x and y.
@@ -86,14 +86,6 @@ def rectangle_overlap_subpixel(
     return count / float(subpixels * subpixels)
 
 
-def _corners(params: Array[f64, 1], first: int) -> list[f64]:
-    """The four corner coordinates stored from `first`."""
-    corners: list[f64] = []
-    for k in range(4):
-        corners.append(params[first + k])
-    return corners
-
-
 def rect_frac(
     params: Array[f64, 1], at: int, pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64,
     cos_theta: f64, sin_theta: f64, axrot: f64, ayrot: f64, use_exact: bool, subpixels: int,
@@ -118,11 +110,8 @@ def rect_frac(
         return 0.0
     if axrot <= half_width - margin and ayrot <= half_height - margin:
         return 1.0
-    area = polygon_pixel_overlap(
-        pxmin, pymin, pxmax, pymax, _corners(params, at + CORNER_X),
-        _corners(params, at + CORNER_Y),
-    )
-    return area / (dx * dy)
+    corners = corners_from(params, at + CORNER_X, 4)
+    return corners_pixel_overlap(pxmin, pymin, pxmax, pymax, corners) / (dx * dy)
 
 
 def rect_pixel_frac(

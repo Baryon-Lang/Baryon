@@ -10,6 +10,7 @@ from images import Image
 from images_blend import Blend, Composite, laid_over
 from images_light import light_of
 from images_modes import channels_in, depth_in
+from images_solid import solid_mode
 from images_tables import (
     Tables,
     byte_tables,
@@ -48,7 +49,7 @@ def mixed(
     # Errors
 
     None for pictures of one size; `ValueError` is what `convert` lists."""
-    depth, channels = depth_in(image.mode), channels_in(image.mode)
+    depth, channels = depth_in(solid_mode(image)), channels_in(solid_mode(image))
     light = light_of(above)
     if channels < 3:
         # The channels can come out different, and are weighed into grey at the end.
@@ -57,7 +58,7 @@ def mixed(
             colored, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float,
             to_float,
         )
-        return Image.fromarray(colored).convert(image.mode)
+        return Image.fromarray(colored).convert(solid_mode(image))
     if depth == 8:
         bytes = image.to_array(u8)
         _mix(
