@@ -6,7 +6,8 @@ C. The `interpolate` module ports the parts of it SciPy's one-dimensional spline
 `LSQUnivariateSpline` — and the rectangular-grid interpolator `RectBivariateSpline`
 (roadmap 3.21.7). They follow SciPy 1.18's `dfitpack.c` operation for operation, so knots,
 coefficients and values have SciPy's bits on Linux x86_64. The rest of the module, and the
-conventions every interpolator shares, are in [Interpolation](interpolation.md).
+conventions every interpolator shares, are in [Interpolation](interpolation.md). Curves through
+points, and the integral and zeros of a `tck`, are in [Smooth curves](spline-curves.md).
 
 ## `splrep` and `splev`
 
