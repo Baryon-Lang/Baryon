@@ -70,6 +70,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`@` of a large matrix and a vector runs on every core**, with the same bits: 3000 × 3000 `f64`s
   take 1.3 ms on four cores, where they took 5.1
   ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.19).
+- **`@` of a matrix and a vector, on either side, is up to twice as fast**, with the same bits: it
+  reads four rows of the matrix together, and a large `v @ m` runs on every core as `m @ v` does
+  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.23).
 - Faster: `Array.sort` and `argsort` of `f64`s and `i64`s go by the bits of the numbers, with the same
   results. Four million random `f64`s sort in 0.10 seconds on one core and 0.04 on four, where they
   took 0.23 and 0.09, and `argsort` takes 0.16 on one, where it took 0.21. Numbers of very different

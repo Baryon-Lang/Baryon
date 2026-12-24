@@ -23,10 +23,11 @@
 //! package built with `--blas` (decision 0040, roadmap 3.10.2) every such product calls the
 //! system BLAS, which does not keep that order, so the last bits can differ.
 //!
-//! An `Array` matrix times a vector of the same float type calls `matrix_vector` of
-//! `<std>/arrays_products.byn` when it takes [`LEAST_SHARED`] products or more: the same loops, with
-//! the rows shared among the cores, so with the same bits (roadmap 3.10.19). A vector times a
-//! matrix, `Fixed` arrays, integers and mixed element types keep the loops.
+//! An `Array` matrix and a vector of the same float type, on either side, call `matrix_vector` or
+//! `vector_matrix` of `<std>/arrays_products.byn` when they take [`LEAST_GROUPED`] products or
+//! more. They read four rows together and share a large matrix among the cores, with the bits of
+//! the loops (roadmap 3.10.19 and 3.10.23). `Fixed` arrays, integers and mixed element types keep
+//! the loops.
 
 use crate::builder::Builder;
 use mir::{
@@ -44,9 +45,9 @@ const LEAST_PRODUCTS: i128 = 1728;
 /// loops. It copies both operands first, which fewer sums an element do not repay.
 const LEAST_LENGTH: i128 = 4;
 
-/// The products, `rows * inner`, from which a matrix times a vector is faster with its rows shared
-/// among the cores: about 80 microseconds of work on one, where starting the threads takes 15.
-const LEAST_SHARED: i128 = 200_000;
+/// The products of a matrix and a vector from which reading four rows together is worth a call:
+/// those of an 8 × 8 matrix.
+const LEAST_GROUPED: i128 = 64;
 
 impl<'db> Builder<'db> {
     /// Whether `node` is the binary operation `a @ b`.
@@ -106,14 +107,16 @@ impl<'db> Builder<'db> {
             .all(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }));
         let alike = float && arrays && (left_element, right_element) == (element, element);
         let callable = alike && (left_rank, right_rank) == (2, 2);
-        let shared = (alike && (left_rank, right_rank) == (2, 1))
-            .then(|| self.library_function("arrays_products", "matrix_vector"))
-            .flatten();
+        let grouped = match (left_rank, right_rank) {
+            (2, 1) if alike => self.library_function("arrays_products", "matrix_vector"),
+            (1, 2) if alike => self.library_function("arrays_products", "vector_matrix"),
+            _ => None,
+        };
         let blas = *self.package.blas(self.db);
         let multiply = |builder: &mut Self, call: bool| {
             if call {
                 let callee =
-                    shared.map_or(Callee::Builtin(Builtin::MatrixProduct { blas }), |item| {
+                    grouped.map_or(Callee::Builtin(Builtin::MatrixProduct { blas }), |item| {
                         Callee::Function {
                             item,
                             type_arguments: vec![element],
@@ -132,9 +135,9 @@ impl<'db> Builder<'db> {
                 );
             }
         };
-        if shared.is_some() {
+        if grouped.is_some() {
             let products = self.product_count(&[&lengths[0], &inner], node);
-            let large = self.at_least(products, LEAST_SHARED, node);
+            let large = self.at_least(products, LEAST_GROUPED, node);
             self.choose(large, node, multiply);
         } else if callable && !blas {
             let large = self.many_products([&lengths[0], &inner, &lengths[1]], node);

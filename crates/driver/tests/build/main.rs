@@ -306,6 +306,7 @@ mod match_captures;
 mod match_text;
 mod math;
 mod math_values;
+mod matrix_vector;
 mod method_overloads;
 mod minimize;
 mod minimize_nan;
