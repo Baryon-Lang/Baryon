@@ -1,0 +1,68 @@
+"""A position on the sky as text, AstroPy's `SkyCoord.to_string` (roadmap 4.2.18.19): each angle
+written by `Angle.to_string`, the longitude in hours and the latitude with its sign for the style
+`"hmsdms"`, which most catalogs and papers print.
+
+Internal to the standard library: `SkyCoord.to_string` in `coordinates_sky` gives it to users.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from coordinates_angle_parts import made_angle
+
+
+class SkyText(Struct):
+    """How to write a position: the style, and the keywords of `Angle.to_string`, which go before
+    what the style sets."""
+
+    style: str  # "decimal", "dms" or "hmsdms"
+    unit: str  # the unit of both angles, or "" for the style's
+    sep: str  # what stands between hours, minutes and seconds
+    precision: int | None  # the digits after the point, or all that matter
+    fields: int  # how many of hours, minutes and seconds are written
+    decimal: bool | None  # whether to write a number, or the style's choice
+    alwayssign: bool | None  # whether a plus is written, or the style's choice
+    pad: bool | None  # whether a single digit gets a zero in front, or the style's choice
+
+
+def _chosen(given: bool | None, own: bool) -> bool:
+    """`given`, or the style's `own` choice when it is `None`."""
+    if given is None:
+        return own
+    return given
+
+
+def _written(
+    degrees: f64, unit: str, plain: bool, sign: bool, pad: bool, how: SkyText,
+) -> Raises[str, ValueError]:
+    """The angle `degrees` in `unit`, or `how`'s, as a number for `plain`, always with its sign
+    for `sign` and padded for `pad`, unless `how` says otherwise."""
+    in_unit = unit.copy() if how.unit == "" else how.unit.copy()
+    decimal = _chosen(how.decimal, plain)
+    signed = _chosen(how.alwayssign, sign)
+    padded = _chosen(how.pad, pad)
+    return made_angle(degrees, "deg").to_string(
+        in_unit, decimal, how.sep, how.precision, signed, padded, how.fields
+    )
+
+
+def sky_text(lon: f64, lat: f64, how: SkyText) -> Raises[str, ValueError]:
+    """The longitude `lon` and the latitude `lat`, degrees, as `how` writes them. Raises
+    `ValueError` with AstroPy's message for an unknown style, and as `Angle.to_string` does."""
+    if how.style not in ["hmsdms", "dms", "decimal"]:
+        raise ValueError("Invalid style.  Valid options are: hmsdms,dms,decimal")
+    in_hours = how.style == "hmsdms"
+    plain = how.style == "decimal"
+    first = _written(lon, "hourangle" if in_hours else "deg", plain, False, in_hours, how)
+    second = _written(lat, "deg", plain, in_hours, in_hours, how)
+    return f"{first} {second}"
+
+
+def sky_texts(
+    lon: Array[f64, 1], lat: Array[f64, 1], how: SkyText,
+) -> Raises[list[str], ValueError]:
+    """`sky_text` of each longitude and latitude."""
+    out: list[str] = []
+    for i in range(len(lon)):
+        out.append(sky_text(lon[i], lat[i], how))
+    return out

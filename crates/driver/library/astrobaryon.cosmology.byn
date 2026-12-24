@@ -30,4 +30,5 @@ from cosmology_flat import FlatLambdaCDM as FlatLambdaCDM, FlatwCDM as FlatwCDM
 from cosmology_flat import Flatw0waCDM as Flatw0waCDM, Flatw0wzCDM as Flatw0wzCDM
 from cosmology_flat import FlatwpwaCDM as FlatwpwaCDM
 from cosmology_model import Distances as Distances, FLRW as FLRW
+from cosmology_model import cosmology_equal as cosmology_equal
 from cosmology_solve import CosmologyError as CosmologyError

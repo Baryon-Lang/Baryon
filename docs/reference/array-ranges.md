@@ -2,7 +2,8 @@
 
 NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
 under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
-numbers, `a.astype(dtype)` converts an array's elements to another number type (roadmap
+numbers, `Array.indices` and `Array.meshgrid` make the [coordinates of a
+grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number type (roadmap
 1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
 ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
 methods in [Methods](array-methods.md#methods).
@@ -46,6 +47,40 @@ def main() -> None:
   a `Raises`.
 - **Cost**: one allocation and one pass.
 
+## Grids of coordinates
+
+`Array.indices` and `Array.meshgrid` are NumPy's `indices` and `meshgrid` for two axes (roadmap
+4.7.52): two arrays that hold the coordinates of every element of an image, so that a formula in
+`x` and `y` makes the whole image.
+
+| Call | Result |
+| --- | --- |
+| `Array.indices((rows, columns))` | the row and the column of each element, two `Array[int, 2]` |
+| `Array.indices((rows, columns), f64)` | the same as numbers of that type |
+| `Array.meshgrid(x, y)` | the `x` and the `y` of each point of the grid of two rank-1 arrays, a row for each `y` |
+| `Array.meshgrid(x, y, indexing="ij")` | the same with a row for each `x` |
+
+```python
+from math import exp
+
+
+def main() -> None:
+    y, x = Array.indices((3, 4), f64)
+    star = exp(-((x - 1.0) ** 2 + (y - 1.0) ** 2) / 2.0)
+    print(star.round(2))
+    # [[0.37 0.61 0.37 0.08]
+    #  [0.61 1.   0.61 0.14]
+    #  [0.37 0.61 0.37 0.08]]
+```
+
+- **`np.mgrid[:rows, :columns]` is `Array.indices((rows, columns))`.** For a grid that starts
+  elsewhere, `np.mgrid[y0:y1, x0:x1]`, add the start to each array: `y + y0` and `x + x0`.
+- **The shape has two axes**, and `meshgrid` takes two arrays of one element type. NumPy takes any
+  number of either.
+- **Another `indexing` panics**, where NumPy raises `ValueError`.
+- **Cost**: two arrays of the grid's size. In a hot loop over a large image, compute from the
+  loop's `i` and `j` instead, which stores nothing.
+
 ## Converting elements
 
 `a.astype(dtype)` is NumPy's `astype` (roadmap 1.14.7): a new array with `a`'s shape and each
@@ -83,8 +118,9 @@ def main() -> None:
 ## Joining arrays
 
 `Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
-rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list, and `axis=` chooses
-the axis, the first when it is not given.
+rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, and `axis=`
+chooses the axis, the first when it is not given. `Array.vstack` and `Array.hstack` are the same by
+NumPy's other names (roadmap 1.14.30), and take no axis.
 
 | Call | Result |
 | --- | --- |
@@ -92,6 +128,8 @@ the axis, the first when it is not given.
 | `Array.concatenate([a, b], axis=1)` | The same along axis 1: for matrices, `b`'s columns to the right of `a`'s |
 | `Array.stack([a, b, c])` | An array of a rank more, with `a`, `b` and `c` along a new first axis: for rank-1 arrays, a matrix with them as its rows, of shape `(3, len(a))` |
 | `Array.stack([a, b], axis=1)` | The same with the new axis second: for rank-1 arrays, a matrix with them as its columns |
+| `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0 |
+| `Array.hstack((a, b))` | `a` beside `b`: rank-1 arrays join end to end, others along axis 1 |
 
 ```python
 def main() -> None:
@@ -106,11 +144,13 @@ def main() -> None:
     print(week.shape)   # (2, 6)
     pairs = Array.stack([morning, evening], axis=1)
     print(pairs[0, :])  # [ 1.5 -1. ]
+    print(Array.vstack((morning, evening)).shape)  # (2, 3)
+    print(Array.hstack((morning, evening)).shape)  # (6,)
 ```
 
-- **The arrays are only read.** The list is not built, so no array moves into it and each
+- **The arrays are only read.** The list or tuple is not built, so no array moves into it and each
   can be used afterwards, as the frames of [`concat`](dataframe-operations.md) can. The list
-  must be written out in the call: a list held in a variable is not taken yet.
+  or tuple must be written out in the call: one held in a variable is not taken yet.
 - **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
   type; here that is a compile error, and `astype` converts one first:
   `Array.concatenate([counts.astype(f64), weights])`.

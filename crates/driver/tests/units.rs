@@ -207,6 +207,50 @@ def main():
     );
 }
 
+/// A tuple of quantities given to a parameter in other units converts item by item only when it
+/// is written out there: one held in a variable keeps its units, and so does the tuple a variable
+/// already holds when it is given a new one (roadmap 4.2.19.6).
+#[test]
+fn a_tuple_converts_only_where_it_is_written() {
+    let program = r"
+import units as u
+
+
+def area(size: tuple[Quantity[u.m], Quantity[u.m]]) -> Quantity[u.m ** 2]:
+    return size[0] * size[1]
+
+
+def main():
+    print(area((1.0 * u.km, 2.0 * u.m)))
+    held = (1.0 * u.m, 2.0 * u.m)
+    held = (1.0 * u.km, 2.0 * u.m)
+    other = (1.0 * u.km, 2.0 * u.m)
+    print(area(other), held)
+    print(area((1.0 * u.s, 2.0 * u.m)))
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `held` has type `tuple[Quantity[f64, m], Quantity[f64, m]]`, so it cannot hold `tuple[Quantity[f64, km], Quantity[f64, m]]`
+  --> main.byn:11:12
+   |
+11 |     held = (1.0 * u.km, 2.0 * u.m)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ type `tuple[Quantity[f64, km], Quantity[f64, m]]`
+   = note: a variable keeps one type for its whole scope; give this value a new name
+
+error: `size` has type `tuple[Quantity[f64, m], Quantity[f64, m]]`, found `tuple[Quantity[f64, km], Quantity[f64, m]]`
+  --> main.byn:13:16
+   |
+13 |     print(area(other), held)
+   |                ^^^^^ type `tuple[Quantity[f64, km], Quantity[f64, m]]`
+
+error: `size` has type `tuple[Quantity[f64, m], Quantity[f64, m]]`, found `tuple[Quantity[f64, s], Quantity[f64, m]]`
+  --> main.byn:14:16
+   |
+14 |     print(area((1.0 * u.s, 2.0 * u.m)))
+   |                ^^^^^^^^^^^^^^^^^^^^^^ type `tuple[Quantity[f64, s], Quantity[f64, m]]`"
+    );
+}
+
 /// A quantity unpacked into a field or an element in another unit is an error, nested targets,
 /// a value from a call and a loop's target included: the target kept its old value, and a
 /// dictionary took the number as it was (issue #2093, roadmap 1.9.2100). In the target's own

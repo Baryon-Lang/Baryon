@@ -73,12 +73,12 @@ import byplot as plt
 
 
 def main():
-    plt.axes().add_patch(plt.Circle((0.0, 0.0), 1.0, color=\"white\"))
+    plt.axes().add_patch(plt.Circle((0.0, 0.0), 1.0, color=\"scarlet\"))
 ";
     let (ran, _directory) = run("plotting-patch-color", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with("panic: assertion failed: 'white' is not a color"),
+        panic_report(&ran).starts_with("panic: assertion failed: 'scarlet' is not a color"),
         "{}",
         panic_report(&ran)
     );

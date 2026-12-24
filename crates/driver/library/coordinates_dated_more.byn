@@ -42,11 +42,14 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.time import Time
+from astrobaryon_time_rules import JYEAR_STR
 from astrobaryon_frames import J2000_TT1, J2000_TT2, icrs_to_mean_ecliptic, matmul
 from astrobaryon_frames import wrap_longitude
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris
 from astrobaryon_frames_bodies import aticq_near, body_place
 from astrobaryon_frames_dated import aticq, plus, scaled
+from coordinates_apparent import apparent_from_icrs, apparent_to_icrs, is_apparent
+from coordinates_apparent import move_apparent
 from coordinates_dated import DatedFrame, gcrs_at_time_of, gcrs_frame_in, same_frame
 from coordinates_dated_paths import Held, between, cirs_at_time, distance_in_au, from_icrs
 from coordinates_dated_paths import held_angles, held_at_vector, held_radians, in_unit_of
@@ -79,6 +82,7 @@ def default_obstime() -> Time[f64]:
     except ValueError as error:
         assert False, error.message
     assert time is not None
+    time.format_code = JYEAR_STR
     return time
 
 
@@ -157,7 +161,7 @@ def gcrs_part(frame: DatedFrame) -> DatedFrame:
     return out
 
 
-def _same_time(a: DatedFrame, b: DatedFrame) -> bool:
+def same_moment(a: DatedFrame, b: DatedFrame) -> bool:
     """Whether two frames are at one time, in one scale."""
     return (
         a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
@@ -227,7 +231,10 @@ def _unturned(h: Held[f64], frame: DatedFrame) -> Held[f64]:
 def from_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The ICRS position `h` in the dated `frame`: AstroPy's `icrs_to_hcrs` and
     `icrs_to_helioecliptic`, the vector turned then moved to the Sun, `icrs_to_gcrs` then the
-    turn for a geocentric frame, `icrs_to_galactocentric`, and `from_icrs` for the rest."""
+    turn for a geocentric frame, `icrs_to_galactocentric`, `apparent_from_icrs` for `TETE` and
+    `TEME`, and `from_icrs` for the rest."""
+    if is_apparent(frame.code):
+        return apparent_from_icrs(h, frame)
     if frame.code == GALACTOCENTRIC_FRAME:
         return _into_centre(h, frame)
     if is_heliocentric(frame.code):
@@ -247,7 +254,10 @@ def to_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The position `h` in the dated `frame` in ICRS: AstroPy's `hcrs_to_icrs` and
     `helioecliptic_to_icrs`, the vector turned back then moved to the barycentre, the turn
     undone then `gcrs_to_icrs` at the frame's time for a geocentric frame,
-    `galactocentric_to_icrs`, and `to_icrs` for the rest."""
+    `galactocentric_to_icrs`, `apparent_to_icrs` for `TETE` and `TEME`, and `to_icrs` for the
+    rest."""
+    if is_apparent(frame.code):
+        return apparent_to_icrs(h, frame)
     if frame.code == GALACTOCENTRIC_FRAME:
         return _out_of_centre(h, frame)
     if is_heliocentric(frame.code):
@@ -267,7 +277,7 @@ def _gcrs_to_hcrs(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[
     with that GCRS's `apcs`, and with a distance the Sun's offset from the Earth added."""
     here = h
     astrom = source.astrom
-    if not _same_time(source, target):
+    if not same_moment(source, target):
         here = between(h, source, gcrs_part(target))
         astrom = target.astrom
     lon, lat = held_radians(here)
@@ -308,7 +318,7 @@ def _gcrs_between(source: DatedFrame, target: DatedFrame) -> DatedFrame:
         return target
     if is_dated_more(target.code):
         return gcrs_part(target)
-    if _same_time(source, target):
+    if same_moment(source, target):
         return gcrs_part(source)
     return gcrs_at_time_of(target)
 
@@ -317,10 +327,11 @@ def between_any(
     h: Held[f64], source: DatedFrame, target: DatedFrame, middle: DatedFrame | None = None,
 ) -> Held[f64]:
     """The position `h` in the dated frame `source` moved into the dated frame `target`, by
-    AstroPy's steps for this module's frames and `between` for the rest. `middle` is
-    `itrs_middle` of the two when it is made already."""
+    AstroPy's steps for this module's frames, `move_apparent` for `TETE` and `TEME`, and `between`
+    for the rest. `middle` is `path_middle` of the two when it is made already."""
+    apparent = is_apparent(source.code) or is_apparent(target.code)
     centred = source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME
-    if not (is_dated_more(source.code) or is_dated_more(target.code) or centred):
+    if not (is_dated_more(source.code) or is_dated_more(target.code) or centred or apparent):
         return between(h, source, target, middle)
     if same_frame(source, target):
         return h
@@ -328,6 +339,8 @@ def between_any(
         return _centre_shift(h, source, target)
     if source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME:
         return from_icrs_any(to_icrs_any(h, source), target)
+    if apparent:
+        return move_apparent(h, source, target, middle)
     if source.code == target.code and is_geocentric(source.code) and source.code != PRECESSED_FRAME:
         return from_icrs_any(to_icrs_any(h, source), target)
     if is_geocentric(source.code):
@@ -352,12 +365,12 @@ def to_icrs_toward(
     """The position `h` in the dated `frame` in ICRS on the way to FK4 or FK4NoETerms observed
     at the time of the GCRS `seen`: from a geocentric frame the GCRS between is at that time, and
     from ITRS the CIRS between, as AstroPy fills them in from the target; with no `seen`, or from
-    another frame, `to_icrs_any`. `middle` is `itrs_middle` of the two when it is made
-    already."""
+    another frame, `to_icrs_any`; a `TETE` and a `TEME` go through that GCRS too. `middle` is
+    `path_middle` of the two when it is made already."""
     if seen is None:
         return to_icrs_any(h, frame)
-    if is_geocentric(frame.code):
-        return to_icrs(between_any(h, frame, seen), seen)
+    if is_geocentric(frame.code) or is_apparent(frame.code):
+        return to_icrs(between_any(h, frame, seen, middle), seen)
     if frame.code == ITRS_FRAME:
         cirs = middle if middle is not None else cirs_at_time(seen, frame)
         return to_icrs(between(h, frame, cirs), cirs)

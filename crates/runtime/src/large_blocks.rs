@@ -1,0 +1,240 @@
+//! Where a large array starts in its block of memory, and the size of its pages, on Linux
+//! (roadmap 2.27).
+//!
+//! A processor finds a value in its cache by the lower digits of its address, and each such place
+//! holds only 8 to 16 values. Two habits of large arrays fill a few of those places over and over
+//! while the rest of the cache stands empty:
+//!
+//! - **Equal starts.** The system allocator starts every large block at the same distance from a
+//!   2 MiB boundary, so element `i` of one array has the place of element `i` of all the others.
+//!   Here each block starts its array 8,256 bytes further than the last one did.
+//! - **Steps of a large power of two within one array**, as down a column of a 4096 by 4096 array.
+//!   With pages of 4 KiB the system scatters the array over memory, which spreads the places; a
+//!   2 MiB page keeps them. So an array whose size a large power of two divides keeps small pages,
+//!   and the others ask for large ones, which are filled and found faster.
+//!
+//! Measured on a 2.3 GHz Xeon with 2 MiB of cache a core, in seconds, or milliseconds for the last
+//! two:
+//!
+//! | Program | Before large pages | Large pages for all | This |
+//! | --- | --- | --- | --- |
+//! | `bench/kernels/fft`, a million points | 0.92 | 1.07 | 0.66 |
+//! | Transposing 8192 by 8192 `f64` | 1.75 | 2.45 | 1.77 |
+//! | Adding up the columns of 4000 by 4000 `f64` | 139 | 38 | 38 |
+//! | Transposing 4000 by 4000 `f64` | 134 | 81 | 81 |
+//!
+//! An array of single bytes is left where the system puts it, and only asks for its pages: a text is
+//! one, and a text the runtime built, or that `text += piece` grew with the system's `realloc`
+//! (roadmap 1.13.37), lies in a block of its own that `place` never saw.
+//!
+//! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
+
+use std::alloc::Layout;
+use std::ptr::NonNull;
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) use elsewhere::{place, plain, start, whole};
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{place, plain, start, whole};
+
+/// The blocks of Linux.
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{Layout, NonNull};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
+    /// smaller one holds few or none.
+    pub(super) const LARGE: usize = 4 << 20;
+
+    /// How much further each array starts than the one before: two small pages and one line of
+    /// the cache, so both the first and the second cache find it in another place. Steps from
+    /// 4,160 to 36,928 bytes, each a multiple of 4,096 and 64 more, measured within 5% of it.
+    pub(super) const STEP: usize = 2 * 4096 + LINE;
+
+    /// How many starts there are before the first is used again. They take 256 KiB of addresses,
+    /// and no memory, since the bytes before an array are never written.
+    pub(super) const STARTS: usize = 32;
+
+    /// A line of the cache, the alignment of every array placed here.
+    pub(super) const LINE: usize = 64;
+
+    /// The power of two that divides the size of an array with small pages: 1 MiB. A 512 by 256
+    /// array of `f64` is the smallest that has it.
+    const SCATTERED: usize = 1 << 20;
+
+    /// The number of arrays placed so far, which picks the next start. It moves an array in memory
+    /// and changes no result.
+    static PLACED: AtomicUsize = AtomicUsize::new(0);
+
+    /// The block to ask the system for to hold an array of `layout`, or `None` when the array is
+    /// small, of single bytes, or aligned to more than a line of the cache, and takes a block of
+    /// just its size. The answer for one layout is always the same, so freeing an array can ask
+    /// again.
+    pub(crate) fn whole(layout: Layout) -> Option<Layout> {
+        if layout.size() < LARGE || layout.align() == 1 || layout.align() > LINE {
+            return None;
+        }
+        // One line to start the array at a multiple of one, and one for the block's own address,
+        // which `start` reads. The block asks for no more alignment than `malloc` gives, since the
+        // system allocator fills one that does with zeros by hand.
+        let size = layout.size().checked_add(2 * LINE + STARTS * STEP)?;
+        Layout::from_size_align(size, align_of::<usize>()).ok()
+    }
+
+    /// Where the array of `layout` starts in the block at `block`, which the system gave for
+    /// `whole`: a pointer aligned to a line, with room for the array after it. Null when `block`
+    /// is.
+    pub(crate) fn place(block: *mut u8, whole: Layout, layout: Layout) -> *mut u8 {
+        if block.is_null() {
+            return block;
+        }
+        if !layout.size().is_multiple_of(SCATTERED) {
+            advise_large_pages(block, whole.size());
+        }
+        let start = PLACED.fetch_add(1, Ordering::Relaxed) % STARTS;
+        // `whole` has `2 * LINE + STARTS * STEP` bytes more than the array, so the array lies inside
+        // the block, and so do the eight bytes before it, which belong to nothing.
+        let line = block.addr().next_multiple_of(LINE) - block.addr();
+        let array = block.wrapping_add(line + LINE + start * STEP);
+        let before = array.wrapping_sub(size_of::<*mut u8>());
+        // SAFETY: `before` points at those eight bytes, in a block just allocated.
+        #[allow(unsafe_code, reason = "keeps the block's address before the array")]
+        unsafe {
+            before.cast::<*mut u8>().write_unaligned(block);
+        }
+        array
+    }
+
+    /// The block at `block`, which the system gave for `layout` itself, once a large one of single
+    /// bytes has asked for its pages. Null when `block` is.
+    pub(crate) fn plain(block: *mut u8, layout: Layout) -> *mut u8 {
+        let asks = layout.size() >= LARGE && !layout.size().is_multiple_of(SCATTERED);
+        if asks && layout.align() == 1 && !block.is_null() {
+            advise_large_pages(block, layout.size());
+        }
+        block
+    }
+
+    /// The block that `place` put the array at `array` in.
+    ///
+    /// # Safety
+    ///
+    /// `array` came from [`place`], and its block is still allocated.
+    #[allow(unsafe_code, reason = "reads the block's address before the array")]
+    pub(crate) unsafe fn start(array: NonNull<u8>) -> *mut u8 {
+        let before = array.as_ptr().wrapping_sub(size_of::<*mut u8>());
+        // SAFETY: `place` wrote the block's address there, in the eight bytes before the array.
+        unsafe { before.cast::<*mut u8>().read_unaligned() }
+    }
+
+    /// Asks Linux to back the block of `bytes` at `block` with 2 MiB pages, as `NumPy` does.
+    /// Memory is given to a program a page at a time as it is first written, so a new 32 MB array
+    /// takes 16 large pages instead of 8,000 small ones, and copying into it half the time. Only
+    /// a hint: on any failure the block keeps its small pages.
+    fn advise_large_pages(block: *mut u8, bytes: usize) {
+        #[allow(unsafe_code, reason = "declares a function of the C library")]
+        unsafe extern "C" {
+            /// `madvise(2)`.
+            fn madvise(address: *mut u8, length: usize, advice: i32) -> i32;
+        }
+        /// `MADV_HUGEPAGE`, the same on every architecture Baryon builds for.
+        const HUGE_PAGES: i32 = 14;
+        /// The smallest page `madvise` takes an address on.
+        const PAGE: usize = 4096;
+        let skipped = block.addr().next_multiple_of(PAGE) - block.addr();
+        // SAFETY: the range starts at the first page boundary in the block, less than a page in,
+        // and ends with the block, so it lies inside memory just allocated. The advice changes
+        // neither its contents nor its addresses.
+        #[allow(unsafe_code, reason = "calls the C library's madvise")]
+        unsafe {
+            madvise(block.wrapping_add(skipped), bytes - skipped, HUGE_PAGES);
+        }
+    }
+}
+
+/// The blocks of other systems, which are all the system allocator's own.
+#[cfg(not(target_os = "linux"))]
+mod elsewhere {
+    use super::{Layout, NonNull};
+
+    /// `None`: every array takes a block of just its size.
+    pub(crate) fn whole(_: Layout) -> Option<Layout> {
+        None
+    }
+
+    /// Never called, since `whole` gives no block.
+    pub(crate) fn place(block: *mut u8, _: Layout, _: Layout) -> *mut u8 {
+        block
+    }
+
+    /// The block, whose pages the system chose.
+    pub(crate) fn plain(block: *mut u8, _: Layout) -> *mut u8 {
+        block
+    }
+
+    /// Never called, since `whole` gives no block.
+    ///
+    /// # Safety
+    ///
+    /// None is needed; the signature is that of Linux.
+    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
+    pub(crate) unsafe fn start(array: NonNull<u8>) -> *mut u8 {
+        array.as_ptr()
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::linux::{LARGE, LINE, STARTS, STEP, whole};
+    use crate::memory::{allocate, allocate_zeroed, array_layout, deallocate};
+
+    #[test]
+    fn only_a_large_array_gets_a_larger_block() {
+        let small = array_layout(1, LARGE - 1, 8).unwrap();
+        assert_eq!(whole(small), None);
+        let large = array_layout(1, LARGE, 8).unwrap();
+        let block = whole(large).unwrap();
+        assert_eq!(block.size(), LARGE + 2 * LINE + STARTS * STEP);
+        assert_eq!(block.align(), 8);
+        let bytes = array_layout(1, LARGE, 1).unwrap();
+        assert_eq!(whole(bytes), None);
+        let page_aligned = array_layout(1, LARGE, 4096).unwrap();
+        assert_eq!(whole(page_aligned), None);
+        let largest = array_layout(1, isize::MAX.cast_unsigned() - 64, 8).unwrap();
+        assert_eq!(whole(largest), None);
+    }
+
+    /// Large arrays that live at once do not overlap, hold what is written to them in every
+    /// byte, and are freed, whichever pages they have.
+    #[test]
+    fn large_arrays_are_aligned_and_apart() {
+        for size in [LARGE, LARGE + 24] {
+            let layout = array_layout(1, size, 8).unwrap();
+            let arrays: Vec<_> = (0..STARTS + 2)
+                .map(|_| allocate_zeroed(layout).unwrap())
+                .chain([allocate(layout).unwrap()])
+                .collect();
+            for (array, mark) in arrays.iter().zip(1..) {
+                assert_eq!(array.as_ptr().addr() % LINE, 0);
+                // SAFETY: the allocation has `size` bytes, and nothing else refers to them.
+                #[allow(unsafe_code, reason = "fills the array under test")]
+                unsafe {
+                    array.as_ptr().write_bytes(mark, size);
+                }
+            }
+            for (array, mark) in arrays.into_iter().zip(1..) {
+                // SAFETY: the allocation has `size` bytes, written above.
+                #[allow(unsafe_code, reason = "views the array under test as a slice")]
+                let bytes = unsafe { std::slice::from_raw_parts(array.as_ptr(), size) };
+                assert!(bytes.iter().all(|&byte| byte == mark));
+                // SAFETY: the array came from `allocate` or `allocate_zeroed` with this layout and
+                // is freed once.
+                #[allow(unsafe_code, reason = "frees the array under test")]
+                unsafe {
+                    deallocate(array, layout);
+                }
+            }
+        }
+    }
+}

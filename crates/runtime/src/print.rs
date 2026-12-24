@@ -57,6 +57,32 @@ pub(crate) fn captured() -> String {
     CAPTURED.take()
 }
 
+thread_local! {
+    /// The text held in [`CAPTURED`] at each call of a class's `__str__` or `__repr__` this
+    /// thread is inside, the outermost first.
+    static SHOWING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The most calls of `__str__` and `__repr__` inside one another, which is Python's limit on
+/// calls. A method that shows its own value would otherwise run until the stack ended.
+const DEEPEST: usize = 1000;
+
+/// Sets aside the text held for [`captured`], since the `__str__` or `__repr__` about to be called
+/// may hold text of its own, and says whether the call is at most [`DEEPEST`] deep.
+pub(crate) fn show_begin() -> bool {
+    SHOWING.with_borrow_mut(|showing| {
+        showing.push(CAPTURED.take());
+        showing.len() <= DEEPEST
+    })
+}
+
+/// Holds again the text the matching [`show_begin`] set aside.
+pub(crate) fn show_end() {
+    if let Some(held) = SHOWING.with_borrow_mut(Vec::pop) {
+        CAPTURED.set(held);
+    }
+}
+
 /// Writes out what standard output holds back: the start of a line that `print(..., end="")`
 /// left unended. The C `main` calls it through [`baryon_rt_flush`](crate::baryon_rt_flush)
 /// before it returns, and a panic before it exits, since the process ends without running
@@ -209,7 +235,7 @@ pub(crate) fn place_into(text: &mut String, shortest: &str, scientific: impl Fn(
 
 #[cfg(test)]
 mod tests {
-    use super::{bool, captured, float, float32, quoted, write};
+    use super::{DEEPEST, bool, captured, float, float32, quoted, show_begin, show_end, write};
     use crate::format::{FormatSpec, float as formatted, signed};
     use crate::shortest::shortest;
     use std::fmt::Write;
@@ -387,5 +413,27 @@ mod tests {
     fn bools_print_capitalized() {
         assert_eq!(bool(true), "True");
         assert_eq!(bool(false), "False");
+    }
+
+    /// A call of `__repr__` in the middle of an f-string leaves the text held so far as it was,
+    /// and one call too deep is told.
+    #[test]
+    fn text_is_set_aside_while_a_class_writes_itself() {
+        write(3, "[");
+        assert!(show_begin());
+        write(3, "inner");
+        assert_eq!(captured(), "inner");
+        show_end();
+        write(3, "]");
+        assert_eq!(captured(), "[]");
+        for _ in 0..DEEPEST {
+            assert!(show_begin());
+        }
+        assert!(!show_begin());
+        for _ in 0..=DEEPEST {
+            show_end();
+        }
+        assert!(show_begin());
+        show_end();
     }
 }

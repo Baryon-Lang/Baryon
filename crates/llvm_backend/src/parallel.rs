@@ -188,22 +188,28 @@ impl<'db> Function<'_, '_, 'db> {
         let signature = parallel_chunk::signature(&chunk_symbol);
         if !self.helpers.iter().any(|held| held.contains(&signature)) {
             let loop_symbol = format!("{}.loop{index}", self.name);
+            let debug = self
+                .chunk_debug(&chunk_symbol)
+                .zip(self.chunk_debug(&loop_symbol))
+                .map(|(chunk, looped)| [chunk, looped]);
             let symbols = [&chunk_symbol, &loop_symbol, &body_symbol].map(String::as_str);
-            let mut place = |symbol: &str| {
-                let scope = self.constants.subprogram(symbol, self.span)?;
-                let location = self.constants.debug_location(&scope, self.span);
-                Some(parallel_chunk::Debug { scope, location })
-            };
-            let debug = [place(&chunk_symbol), place(&loop_symbol)];
             self.helpers.push(chunk_function(
                 symbols,
                 &passed,
                 &reductions,
                 &headers,
-                &debug,
+                debug.as_ref(),
             ));
         }
         Ok(())
+    }
+
+    /// Where the function `symbol` that the loop at the current span is given stands in the line
+    /// tables, or `None` without debug information.
+    fn chunk_debug(&mut self, symbol: &str) -> Option<parallel_chunk::Debug> {
+        let scope = self.constants.subprogram(symbol, self.span)?;
+        let location = self.constants.debug_location(&scope, self.span);
+        Some(parallel_chunk::Debug { scope, location })
     }
 
     /// How each of the `count` argument parameters of `outlined` arrives: its parameters after

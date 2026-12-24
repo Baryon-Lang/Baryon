@@ -1,0 +1,47 @@
+"""Positions that cannot be made in the frames of a time, and a move that is not built."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, ITRS, SkyCoord, TEME, TETE
+from astrobaryon.coordinates.erfa_astrom import ErfaAstromInterpolator
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | IERSRangeError]:
+    """Prints the message of each refusal."""
+    table = IERS_A.open()
+    when = Time("2025-03-01 03:00:00")
+    site = EarthLocation.of_site("Paranal")
+    times = Time(Array([2460735.6, 2460735.7]), format="jd")
+    try:
+        print(SkyCoord(ra=10.0 * u.deg, dec=95.0 * u.deg, frame=GCRS(obstime=when)).dec.degree)
+    except ValueError as error:
+        print(error.message)
+    three = Array([1.0, 2.0, 3.0])
+    try:
+        nights = TETE(obstime=times, table=table)
+        print(len(SkyCoord(ra=three * u.deg, dec=three * u.deg, frame=nights).each()))
+    except ValueError as error:
+        print(error.message)
+    try:
+        orbit = TEME(obstime=times, table=table)
+        print(len(SkyCoord(x=three * u.km, y=three * u.km, z=three * u.km, frame=orbit).each()))
+    except ValueError as error:
+        print(error.message)
+    try:
+        two = Array([1.0, 2.0]) * u.km
+        ground = ITRS(obstime=when, table=table)
+        print(len(SkyCoord(x=two, y=two, z=three * u.km, frame=ground).each()))
+    except ValueError as error:
+        print(error.message)
+    stars = SkyCoord(ra=three[0:2] * u.deg, dec=three[0:2] * u.deg)
+    try:
+        fast = ErfaAstromInterpolator(300.0 * u.s)
+        seen = stars.transform_to(TETE(obstime=times, table=table))
+        nights_there = AltAz(obstime=times, location=site, table=table)
+        print(seen.transform_to(nights_there, erfa_astrom=fast).az.degree)
+    except ValueError as error:
+        print(error.message)
+    made = SkyCoord(ra=10.0 * u.deg, dec=5.0 * u.deg, frame=CIRS(obstime=when, table=table))
+    print(made.ra.degree, made.dec.degree)
+    print(TETE(obstime=when, location=site, table=table).name, TEME(obstime=when, table=table).name)

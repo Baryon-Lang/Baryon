@@ -292,3 +292,28 @@ def at_geocentre_many(
     except IERSRangeError as error:
         assert False, error.message
     return moved
+
+
+def in_order(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:
+    """The positions that put dates of these two parts in order, equal dates in the order they
+    have. As AstroPy sorts them: by what the sum of the parts loses, then by the sum, with a
+    stable sort."""
+    near = jd1 + jd2
+    lost = (jd1 - near) + jd2
+    order = lost.argsort()
+    return order[near[order].argsort()]
+
+
+def ranks(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:
+    """A whole number for each date of these two parts, in their order, the same for the same
+    date: 0 for the earliest, 1 for the next."""
+    order = in_order(jd1, jd2)
+    near = jd1 + jd2
+    lost = (jd1 - near) + jd2
+    rank: Array[i64, 1] = Array.zeros(len(jd1), dtype=i64)
+    for place in range(1, len(order)):
+        row = order[place]
+        before = order[place - 1]
+        same = near[row] == near[before] and lost[row] == lost[before]
+        rank[row] = rank[before] + (0 if same else 1)
+    return rank

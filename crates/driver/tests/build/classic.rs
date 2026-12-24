@@ -198,6 +198,10 @@ fn icon_files_hold_what_they_were_made_from() -> io::Result<()> {
             ("xpm_files.byn", include_str!("../../library/xpm_files.byn")),
             ("xbm_files.byn", include_str!("../../library/xbm_files.byn")),
             (
+                "css_colors.byn",
+                include_str!("../../library/css_colors.byn"),
+            ),
+            (
                 "images_named.byn",
                 include_str!("../../library/images_named.byn"),
             ),

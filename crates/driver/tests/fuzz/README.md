@@ -17,6 +17,7 @@ These files are not Rust tests: `cargo test` does not run them.
 | [`struct_modes.py`](struct_modes.py) | `Copy` structs and a struct that owns memory, passed read-only, `InOut` and `Owned`, written through fields and elements, and returned | CPython |
 | [`arrays.py`](arrays.py) | Array arithmetic with broadcasting, reductions, slices, `.T`, `.reshape` and assignments through views, `f64` for even seeds and `i64` for odd ones | NumPy |
 | [`features.py`](features.py) | A struct with `__del__` and its own `copy`, unions, optionals, generic structs and functions, `InOut` and `Owned` parameters, tuples, dicts, lists of lists, `with`, a user iterator, `Callable` arguments, default arguments, comprehensions, `Raises` functions, and subscript assignments whose `@property` key or index reads a value moved by the same statement (including narrowed optionals), mixed in a few functions and `main` over one prelude, [`features_prelude.byn`](features_prelude.byn) | CPython, running the same prelude through [`features_shims.py`](features_shims.py) |
+| [`sets.py`](sets.py) | Sets of integers, text and tuples through every method and operator a set has, printed sorted, since a Python set keeps no order | CPython |
 
 For each seed, [`fuzz.py`](fuzz.py) writes the program and its twin, builds the program in a
 debug build and with `--release`, and runs both builds under Valgrind and the twin under

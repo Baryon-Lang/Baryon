@@ -251,11 +251,14 @@ impl Session {
         let destructor = queries::destructors(database, package);
         let mut module = llvm_backend::Module::new(database, self, &declared, &names, &symbol);
         module.destructors(&destructor);
+        let shown_by = queries::shown_by(database, package);
+        module.shown_by(&shown_by);
         if let Some(root) = root {
             module.debug_info(root);
         }
         if profile == Profile::Release {
             module.wrap_on_overflow();
+            module.keep_private();
         }
         let mut errors = Vec::new();
         let mut entries = Vec::new();
@@ -315,7 +318,11 @@ impl Session {
             profile == Profile::Release,
         );
         prepare(&self.database, settings, &roots);
-        errors.extend(define(database, &mut module, settings, roots));
+        let reported: Vec<types::Type<'_>> = entries
+            .iter()
+            .flat_map(|(_, returns)| self.reported(*returns))
+            .collect();
+        errors.extend(define(database, &mut module, settings, (roots, &reported)));
         let tests = self.start(&mut module, program, &entries, &mut errors);
         if errors.is_empty() {
             Ok((split.finish(module), tests))
@@ -390,16 +397,17 @@ impl Session {
 }
 
 /// Adds to `module` each instance a program needs: `roots`, then each instance of a generic
-/// function, and each default's function, that a defined body calls. A call in the arm of a union's
-/// `match` for a struct that no defined body makes does not count ([`members`]), so bodies are
-/// written once every one is found. Each instance's body and text are the database's queries
-/// ([`queries::written`]), so a database kept between builds writes again only what an edit
-/// reached. Returns one error per function lowering or the backend cannot handle yet.
+/// function, and each default's function, that a defined body calls, and each method that writes a
+/// value as text, of an error among `reported`, those that can end the program, too. A call in the
+/// arm of a union's `match` for a struct that no defined body makes does not count ([`members`]),
+/// so bodies are written once every one is found. Each instance's body and text are the
+/// database's queries ([`queries::written`]), so a database kept between builds writes again only
+/// what an edit reached. Returns one error per function lowering or the backend cannot handle yet.
 fn define<'db>(
     db: &'db dyn TypeDb,
     module: &mut llvm_backend::Module<'_, 'db>,
     settings: queries::Settings<'db>,
-    roots: Vec<Instance<'db>>,
+    (roots, reported): (Vec<Instance<'db>>, &[types::Type<'db>]),
 ) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     let package = *settings.package(db);
@@ -410,13 +418,19 @@ fn define<'db>(
         let (item, arguments) = checker::copier(db, package, nominal)?;
         Some(Instance { item, arguments })
     };
+    let shown_by = |nominal: &Nominal<'db>, inside| checker::shown_by(db, package, nominal, inside);
     let mut instances = Instances::new(roots);
+    instances.follow_shown(db, reported.to_vec(), &declared, &shown_by);
     let mut made = Made::new(db, &declared);
     // Each function's lowering errors once, however many instances of it there are.
     let mut reported = std::collections::HashSet::new();
     let mut bodies: Vec<(queries::Wanted<'db>, &'db mir::Body<'db>, Reach<'db>)> = Vec::new();
     loop {
         while let Some(instance) = instances.next() {
+            if checker::is_builtin(db, instance.item.file(db), instance.item.name(db)) {
+                // The runtime holds its code, and the modules that call it declare it.
+                continue;
+            }
             let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
             match queries::ready_body(db, settings, wanted) {
                 queries::Ready::Body(body) => {
@@ -425,6 +439,8 @@ fn define<'db>(
                     instances.follow(db, body, &reach.blocks, &mut errors);
                     instances.follow_drops(db, body, &declared, &destructor);
                     instances.follow_copies(db, body, &declared, &copier);
+                    let shown = instances::shown_types(body);
+                    instances.follow_shown(db, shown, &declared, &shown_by);
                     bodies.push((wanted, body, reach));
                 }
                 queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {

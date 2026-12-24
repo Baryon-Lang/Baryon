@@ -6,6 +6,7 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::members::Member;
 use super::{Body, relations};
+use crate::forms::is_copy;
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
@@ -82,7 +83,8 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return self.lowerer.unknown();
         }
-        if let Some(result) = self.quantity_to(node, (value, base), &callee, arguments) {
+        let converted = self.standing_quantity(function, (value, base), &callee);
+        if let Some(result) = self.quantity_to(node, converted, &callee, arguments) {
             return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
@@ -108,6 +110,9 @@ impl<'db> Body<'db> {
             self.used_receiver(value, base, &callee);
             return result;
         }
+        if let Some(item) = base.set_item(self.db) {
+            return self.set_method(node, (value, base), item, &callee, arguments);
+        }
         if let &TypeKind::Dict { key, value: held } = base.kind(self.db) {
             return self.dict_method(node, (value, base), (key, held), &callee, arguments);
         }
@@ -124,6 +129,11 @@ impl<'db> Body<'db> {
         };
         if let Some(Trait::User(bound)) = self.trait_of(base) {
             return self.trait_method_call(node, function, base, bound, &receiver, arguments);
+        }
+        // A body checked for one choice of its type parameters still copies a number by
+        // `value.copy()`, as the type parameter it is written with does.
+        if callee == "copy" && self.lowerer.is_instance() && is_copy(self.db, base) {
+            return self.parameter_copy(node, base, receiver, arguments);
         }
         let nominal = match base.kind(self.db) {
             TypeKind::Union(_) => return self.union_method(node, function, value, base, arguments),

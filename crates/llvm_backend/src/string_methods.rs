@@ -134,7 +134,8 @@ impl<'db> Function<'_, '_, 'db> {
                 };
                 (symbol, returns, self.text_values(arguments)?)
             }
-            TextMethod::ParseInt
+            TextMethod::Append
+            | TextMethod::ParseInt
             | TextMethod::ParseFloat
             | TextMethod::Decode
             | TextMethod::Index

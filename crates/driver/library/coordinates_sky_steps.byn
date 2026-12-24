@@ -8,22 +8,24 @@ scalar step on every element, so an element holds exactly the bits one position 
 """
 
 from astrobaryon.time import Time
-from coordinates_dated import Carried, DatedFrame, gcrs_of_transform
+from coordinates_dated import DatedFrame, gcrs_of_transform
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TO_ICRS, TOWARD, HeldMany, between_many
 from coordinates_dated_many import from_icrs_many
 from coordinates_dated_rows import RowFrames, Rows, one_frame, rows_moved
 from coordinates_dated_more import between_any, default_obstime, from_icrs_any
 from coordinates_dated_more import has_frame_equinox, more_frame, to_icrs_toward
-from coordinates_dated_paths import OBSTIME, Held, frame_attributes, keeps_vector
+from coordinates_dated_paths import OBSTIME, Held, carried_from, frame_attributes, keeps_vector
 from coordinates_frame_paths import PathEnds, through_e_terms
-from coordinates_frames import ALTAZ_FRAME, GALACTOCENTRIC_FRAME, ICRS_FRAME, frame_has_equinox
-from coordinates_frames import is_fk4
-from coordinates_galactocentric import Centre, centre_frame, merged_centre
+from coordinates_frames import GALACTOCENTRIC_FRAME, ICRS_FRAME, frame_has_equinox, is_fk4
+from coordinates_galactocentric import Centre, centre_frame, into_centre, merged_centre
+from coordinates_galactocentric import out_of_centre
 from coordinates_offset import ORIGIN, Offset
 from coordinates_sky import SkyCoord
 from coordinates_sky_chosen import held_repeated
 from coordinates_sky_many import any_given, frames_of, held_copy, row_frames_for, rows_copy
 from coordinates_sky_many import fk4_times, times_copy, times_filled, turned_many
+from coordinates_sky_motion import carry_motions, carry_shifts, check_rest, check_rest_many
+from coordinates_sky_motion import with_motion, with_shift
 from coordinates_sky_offset import as_angles, many_as_angles, many_out_of_offset, many_turned_by
 from coordinates_sky_offset import out_of_offset, turned_by
 from coordinates_sky_paths import all_at, fixed_path, many_paths, same_fixed, same_time
@@ -58,6 +60,8 @@ def _fixed_to(
         seen = _seen_frame(code, obstime)
         h = to_icrs_toward(c.position, here, seen)
         icrs = sky_holding(c, h, None, ICRS_FRAME)
+        if here.code == GALACTOCENTRIC_FRAME:
+            icrs = with_shift(icrs, out_of_centre(here), c.position, c.moved)
         icrs.position.is_vector = h.is_vector
         return _fixed_to(icrs, code, equinox1, equinox2, obstime, through)
     given = c.attributes.given
@@ -78,10 +82,10 @@ def _fixed_to(
     has_motion = has_rates(c.pm_lon_coslat, c.pm_lat)
     has_speed = not isnan(c.radial_velocity_km_s)
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
+    check_rest(path, c.position)
     out.position = turned(c.position, path, part)
-    out.moved = has_motion or has_speed or c.moved
     out.attributes.whole_velocity = c.attributes.whole_velocity or through_e_terms(path)
-    return out
+    return with_motion(out, path, c.position)
 
 
 def sky_to(
@@ -145,13 +149,14 @@ def _dated_to(c: SkyCoord[f64], frame: DatedFrame) -> SkyCoord[f64]:
         moved = from_icrs_any(there.position, frame)
     out = sky_holding(there, moved, frame, frame.code)
     out.position.is_vector = moved.is_vector
+    if frame.code == GALACTOCENTRIC_FRAME and here is None:
+        out = with_shift(out, into_centre(frame), there.position, there.moved)
     if frame.code != GALACTOCENTRIC_FRAME:
         out.obstime = frame.obstime
     if has_frame_equinox(frame.code):
         out.equinox1 = frame.equinox1
         out.equinox2 = frame.equinox2
-    if frame.code == ALTAZ_FRAME:
-        out.attributes.carried = Carried(frame.place, frame.air)
+    out.attributes.carried = carried_from(frame, out.attributes.carried)
     return out
 
 
@@ -264,6 +269,8 @@ def _many_fixed_to(
         icrs = many_holding(c, moved, None, ICRS_FRAME)
         icrs.position.is_vector = vector
         icrs.rows = None
+        if here.code == GALACTOCENTRIC_FRAME:
+            carry_shifts(icrs, out_of_centre(here), c.position, c.moved)
         return _many_fixed_to(icrs, code, equinox1, equinox2, obstime, through)
     has_motion = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
     has_speed = any_given(c.radial_velocity_km_s)
@@ -272,6 +279,8 @@ def _many_fixed_to(
     paths = many_paths(ends, c.attributes.given, times_copy(c.obstime), obstime, through, beyond,
                        c.position.lon.shape[0])
     stays = not paths.each and len(paths.first) == 0
+    if not stays:
+        check_rest_many(paths, c.position)
     out = SkyCoord(c) if stays else SkyCoord(c, turned_many(c.position, paths, part))
     out.frame_code = code
     out.equinox1 = equinox1
@@ -282,9 +291,9 @@ def _many_fixed_to(
                                 c.position.lon.shape[0])
     if stays:
         return out
-    out.moved = has_motion or has_speed or c.moved
     if through_e_terms(paths.first):
         out.attributes.whole_velocity = True
+    carry_motions(out, paths, c.position)
     return out
 
 
@@ -324,32 +333,6 @@ def many_frames(c: SkyCoord[Array[f64, 1]], here: DatedFrame) -> RowFrames:
     return frames_of(here, c.obstime, c.rows, c.position.lon.shape[0])
 
 
-def sky_at(c: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
-    """The position of `c` at `index`, from the end when it is negative."""
-    i = index if index >= 0 else c.position.lon.shape[0] + index
-    here = c.attributes.dated
-    if here is None or c.rows is None:
-        return SkyCoord(c, i, here)
-    # Only this position's frame is made, so a loop over `c` makes one for each and no more.
-    alone = SkyCoord(c, Array([i]))
-    return SkyCoord(alone, 0, many_frames(alone, here).frames[0])
-
-
-def sky_each(c: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
-    """Every position of `c`, in order, each in its own time's frame when `c` is in a frame at
-    many times."""
-    found: list[SkyCoord[f64]] = []
-    here = c.attributes.dated
-    if here is None or c.rows is None:
-        for i in range(c.position.lon.shape[0]):
-            found.append(SkyCoord(c, i, here))
-        return found
-    each = many_frames(c, here)
-    for i in range(c.position.lon.shape[0]):
-        found.append(SkyCoord(c, i, each.frames[each.group[i]]))
-    return found
-
-
 def _many_dated_to(c: SkyCoord[Array[f64, 1]], frame: DatedFrame) -> SkyCoord[Array[f64, 1]]:
     """`many_dated_to` as one step of a longer transform, as `_dated_to` is for one position."""
     offset = c.attributes.offset
@@ -363,18 +346,21 @@ def _many_dated_to(c: SkyCoord[Array[f64, 1]], frame: DatedFrame) -> SkyCoord[Ar
         out = _many_raw(c, between_many(c.position, here, frame), frame)
     elif c.frame_code == ICRS_FRAME:
         out = _many_raw(c, from_icrs_many(c.position, frame), frame)
+        if frame.code == GALACTOCENTRIC_FRAME:
+            carry_shifts(out, into_centre(frame), c.position, c.moved)
     else:
         there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, _middle_time(frame),
                                _equinox_of(frame))
         out = _many_raw(there, from_icrs_many(there.position, frame), frame)
+        if frame.code == GALACTOCENTRIC_FRAME:
+            carry_shifts(out, into_centre(frame), there.position, there.moved)
     if frame.code != GALACTOCENTRIC_FRAME:
         out.obstime = times_filled(frame.obstime, c.position.lon.shape[0])
     out.rows = None
     if has_frame_equinox(frame.code):
         out.equinox1 = frame.equinox1
         out.equinox2 = frame.equinox2
-    if frame.code == ALTAZ_FRAME:
-        out.attributes.carried = Carried(frame.place, frame.air)
+    out.attributes.carried = carried_from(frame, out.attributes.carried)
     return out
 
 
@@ -489,8 +475,7 @@ def many_placed_rows(
     out = many_holding(c, h, frame, frame.code)
     out.obstime = obstime.copy()
     out.rows = rows_copy(rows)
-    if frame.code == ALTAZ_FRAME:
-        out.attributes.carried = Carried(frame.place, frame.air)
+    out.attributes.carried = carried_from(frame, out.attributes.carried)
     return out
 
 

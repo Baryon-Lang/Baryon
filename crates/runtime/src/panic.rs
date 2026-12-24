@@ -82,6 +82,11 @@ pub(crate) enum Failure<'text> {
         /// The value, as Python's `repr` writes it.
         value: &'text str,
     },
+    /// `s.remove(x)` of an element that is not in the `set` (roadmap 1.7.97).
+    MissingElement {
+        /// The element, as Python's `repr` writes it.
+        element: &'text str,
+    },
     /// Integer `**` with a negative exponent, whose result would be a fraction.
     NegativeExponent {
         /// The exponent.
@@ -172,6 +177,7 @@ impl fmt::Display for Failure<'_> {
             ),
             Self::MissingKey { key } => write!(formatter, "key {key} is not in the dict"),
             Self::MissingItem { value } => write!(formatter, "{value} is not in the list"),
+            Self::MissingElement { element } => write!(formatter, "{element} is not in the set"),
             Self::NegativeExponent { exponent } => {
                 write!(formatter, "negative exponent {exponent} in integer `**`")
             }
@@ -311,6 +317,10 @@ mod tests {
             (
                 Failure::MissingItem { value: "'Xe'" },
                 "'Xe' is not in the list",
+            ),
+            (
+                Failure::MissingElement { element: "'Xe'" },
+                "'Xe' is not in the set",
             ),
             (
                 Failure::NegativeExponent { exponent: -2 },

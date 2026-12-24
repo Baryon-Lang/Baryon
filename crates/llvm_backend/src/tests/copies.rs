@@ -162,15 +162,14 @@ fn a_list_of_numbers_is_copied_in_one_step() {
     assert!(!number.contains("call "), "{number}");
 }
 
-/// A copy of a `list[str]` copies each `str` through the runtime's string builder.
+/// A copy of a `list[str]` copies each `str` with one call of the runtime.
 #[test]
 fn a_list_of_text_copies_each_element() {
     let database = Database::default();
     let text_type = Type::new(&database, TypeKind::Str);
     let list = Type::new(&database, TypeKind::List(text_type));
     let text = module(&database, list).unwrap();
-    assert!(text.contains("call ptr @baryon_rt_text_new()"), "{text}");
-    assert!(text.contains("@baryon_rt_text_finish(ptr "), "{text}");
+    assert!(text.contains("@baryon_rt_text_copy(ptr "), "{text}");
 }
 
 /// A copy of a list of lists copies the outer buffer in one step, then each inner list's.
@@ -211,7 +210,7 @@ fn a_dict_is_copied_by_the_runtime() {
     );
     let text = module(&database, texts).unwrap();
     assert!(text.contains("call i64 @baryon_rt_dict_next("), "{text}");
-    assert!(text.contains("@baryon_rt_text_finish(ptr "), "{text}");
+    assert!(text.contains("@baryon_rt_text_copy(ptr "), "{text}");
 }
 
 /// A type with no copy, such as a file, is reported by name.

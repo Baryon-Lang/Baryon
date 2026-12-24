@@ -345,6 +345,9 @@ impl<'db> Body<'db> {
             }
             return Some(reduced);
         }
+        if ColumnClass::of(self.db, read.element) == Some(ColumnClass::Time) {
+            return self.time_reduction(column, read, how);
+        }
         if !self.orderable(column, read, "reduce") {
             return None;
         }
@@ -395,6 +398,31 @@ impl<'db> Body<'db> {
                          `min` and `max`",
                     ),
                 );
+                None
+            }
+        }
+    }
+
+    /// The element type of the column that reducing `read`, a column of times, the way `how`
+    /// names gives: `i64` for `count`, and a time for `first`, `last`, `min` and `max`, the
+    /// earliest and the latest. The rest are reported at `node`, where the column is named.
+    fn time_reduction(&mut self, node: NodeId, read: &Column<'db>, how: &str) -> Option<Type<'db>> {
+        match how {
+            "count" => Some(Type::new(
+                self.db,
+                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+            )),
+            "first" | "last" | "min" | "max" => Some(read.element),
+            _ => {
+                let message = format!(
+                    "`agg` cannot reduce `{}`, a column of times, with `{how}`",
+                    read.name
+                );
+                let hint = "a column of times has `count`, `size`, `first`, `last`, `min` and \
+                            `max`; for the rest make a column of numbers from the times, \
+                            `df.assign(day=df.when.mjd)`";
+                self.lowerer
+                    .error(node, &message, "a column of times", Some(hint));
                 None
             }
         }

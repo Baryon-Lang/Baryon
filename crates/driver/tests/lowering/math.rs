@@ -295,10 +295,10 @@ fn() -> f64 {
     );
 }
 
-/// A form not built for a type parameter's value names row 1.7.32 in its note, since the same
-/// form builds with a concrete type; any other form names 1.9.3 (roadmap 1.7.32).
+/// A form that has no one body for every type of a type parameter says so in its note, since the
+/// same form builds for each instance and with a concrete type (roadmap 1.7.32).
 #[test]
-fn a_form_a_type_parameter_reaches_names_checking_per_instance() {
+fn a_form_a_type_parameter_reaches_says_so() {
     let program = "\
         def magnitude[T: Number](v: T) -> T:\n\
         \x20   return abs(v)\n";
@@ -310,7 +310,7 @@ error: lowering does not handle `abs` of this type yet
   |
 2 |     return abs(v)
   |            ^^^^^^ not lowered yet
-  = note: a type parameter's value reaches this form, which waits for checking per instance \
-(roadmap item 1.7.32); give the value a concrete type for now"
+  = note: a type parameter's value reaches this form, which is not built for every type a \
+call gives it (roadmap item 1.9.3); give the value a concrete type for now"
     );
 }

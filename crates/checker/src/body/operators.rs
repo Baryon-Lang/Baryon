@@ -30,6 +30,9 @@ impl<'db> Body<'db> {
         if self.is_device_array(left_type) || self.is_device_array(right_type) {
             return self.not_on_host(node, &format!("`{}`", operator.symbol()));
         }
+        if let Some(refused) = self.frame_operator(node, operator.symbol(), left_type, right_type) {
+            return refused;
+        }
         if self.is_text_array(left_type) || self.is_text_array(right_type) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
         }

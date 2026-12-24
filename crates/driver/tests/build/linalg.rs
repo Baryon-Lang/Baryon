@@ -6,6 +6,7 @@
 mod blas;
 mod complex;
 mod edges;
+mod norm;
 mod tiny;
 
 use super::examples::prints;

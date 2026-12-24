@@ -291,20 +291,21 @@ def frame_rotation(wcs: WCS, coordinate: SkyCoord) -> Raises[f64, ValueError]:
 
 
 def _same_frame(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[bool, ValueError]:
-    """Whether `coordinate` is in `frame`, at its equinox for FK5."""
+    """Whether `coordinate` is in `frame`, at its equinox for FK5 and FK4."""
     if coordinate.frame_name != frame.name:
         return False
-    if frame.name != "fk5":
+    if frame.name == "icrs" or frame.name == "galactic":
         return True
-    first, second = equinox_parts(_equinox_text(frame.equinox))
+    first, second = equinox_parts(_equinox_text(frame.name, frame.equinox))
     return first == coordinate.equinox1 and second == coordinate.equinox2
 
 
-def _equinox_text(equinox: str | None) -> str:
-    """The frame's equinox as text, J2000 when the WCS names none."""
+def _equinox_text(name: str, equinox: str | None) -> str:
+    """The equinox of the frame called `name` as text, J2000 for FK5 and B1950 for FK4 when the
+    WCS names none."""
     if equinox is not None:
         return equinox.copy()
-    return "J2000"
+    return "J2000" if name == "fk5" else "B1950"
 
 
 def offset_north(lon: f64, lat: f64) -> tuple[f64, f64]:

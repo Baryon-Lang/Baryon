@@ -33,11 +33,18 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("growth.png")
 ```
 
-The image is 640 by 480 pixels, the 6.4 by 4.8 inch figure at matplotlib's 100 dots an inch,
-with white behind it and every pixel fully opaque. It is drawn with anti-aliasing: each edge pixel
-takes the color by the share of it the shape covers, worked out exactly. Lines and rectangles
-whose sides all run straight across or down, such as the axes' frame, ticks and grid lines, are
-moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay sharp.
+The image is 640 by 480 pixels, the 6.4 by 4.8 inch figure at matplotlib's 100 dots an inch.
+`savefig("growth.png", dpi=300)` draws it with 300 dots an inch, 1920 by 1440 pixels, for print:
+the same plot, with every line and letter three times as many pixels across. The time and memory
+a file takes grow with the square of `dpi`. An SVG or PDF file is drawn in points, not pixels, so
+`dpi` changes nothing there. A `dpi` that is not positive panics, where matplotlib raises
+`ValueError`.
+
+A PNG has white behind it and every pixel fully opaque. It is drawn with anti-aliasing: each edge
+pixel takes the color by the share of it the shape covers, worked out exactly. Lines and
+rectangles whose sides all run straight across or down, such as the axes' frame, ticks and grid
+lines, are moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay
+sharp.
 
 A line is cut to a margin around the image before it is drawn, as matplotlib cuts a path, so a
 point at 1e20 or a bar of NaN height costs no more than one on the image. A dash pattern shorter

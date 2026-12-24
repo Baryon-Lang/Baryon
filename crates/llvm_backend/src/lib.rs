@@ -65,6 +65,9 @@
 //! - **A function that can call itself is `weak_odr hidden`**, directly or through others, so LLVM
 //!   does not work out what memory it touches, which `clang` 15 to 17 get wrong (the `cycles`
 //!   module, roadmap 1.9.1437).
+//! - **A program's functions are its own.** With [`Module::keep_private`], as in a release build,
+//!   a program written as one module defines each function but `main` as `internal`, so LLVM
+//!   fits it to the calls it has (the `linkage` module).
 //! - **`print` calls the runtime once per argument**, which writes the value as Python does.
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
@@ -185,6 +188,7 @@ mod late_checks;
 mod late_loops;
 mod late_narrowing;
 mod late_replay;
+mod linkage;
 mod list;
 mod literal;
 mod math;
@@ -203,6 +207,7 @@ mod process;
 mod random;
 mod rounded;
 mod rvalue;
+mod shown;
 mod sort;
 mod split;
 mod streams;
@@ -231,6 +236,11 @@ pub use functions_of_eight::without_masks;
 pub use helpers::{FindHelper, Helper};
 pub use module::Module;
 pub use written::Written;
+
+/// The symbol of the method that writes a struct as text, `__str__` or `__repr__`, when its class
+/// has one (decision 0108): the one for a value inside another when the flag is set. The type
+/// checker knows it; the application passes it to [`Module::shown_by`] through a callback.
+pub type ShownBy<'a, 'db> = dyn Fn(&types::Nominal<'db>, bool) -> Option<String> + 'a;
 
 /// One test of a test program, as [`Module::tests`] takes it: the symbol of its function, and the
 /// error types the function can raise.
