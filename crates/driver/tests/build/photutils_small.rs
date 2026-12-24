@@ -1,7 +1,8 @@
 //! Small members of Photutils-Baryon that a check of every public member added (roadmap 4.7.46),
 //! and how its classes print (4.7.62), against what Photutils 3.1.1 printed in
-//! `tests/fixtures/photutils_small/` and `photutils_prints/`; and the faults of 3.1.1 that
-//! Photutils 3.2.0 fixes, against what 3.2.0 printed in `tests/fixtures/photutils_later/`.
+//! `tests/fixtures/photutils_small/` and `photutils_prints/`; the faults of 3.1.1 that Photutils
+//! 3.2.0 fixes, against what 3.2.0 printed in `tests/fixtures/photutils_later/`; and that whole
+//! apertures measured at once give what their masks give pixel by pixel.
 
 use super::examples::prints;
 use std::io;
@@ -41,5 +42,71 @@ fn faults_fixed_in_photutils_3_2_are_not_here() -> io::Result<()> {
         "photutils-later",
         include_str!("../fixtures/photutils_later/later.byn"),
         include_str!("../fixtures/photutils_later/later.txt"),
+    )
+}
+
+/// Circles and rings, whose edge pixels are worked out in batches (roadmap 4.7.48), sum to the
+/// last bit what the weights of their masks, found one pixel at a time, sum: from a part of a
+/// pixel to more edge pixels than a batch holds, on pixel centres, on their edges, between and
+/// across the edges of the image, by every method, with NaN and infinite pixels left out.
+#[test]
+fn circles_and_rings_sum_what_their_masks_weigh() -> io::Result<()> {
+    prints(
+        "photutils-circles-and-masks",
+        "\
+from math import isfinite
+
+from photutils.aperture import ApertureMask, ApertureStats, CircularAnnulus, CircularAperture
+from photutils.aperture import PixelAperture
+
+
+def weighed(mask: ApertureMask, data: Array[f64, 2]) -> tuple[f64, f64]:
+    total = 0.0
+    area = 0.0
+    for i in range(mask.data.shape[0]):
+        for j in range(mask.data.shape[1]):
+            y = mask.bbox.iymin + i
+            x = mask.bbox.ixmin + j
+            if y < 0 or x < 0 or y >= data.shape[0] or x >= data.shape[1]:
+                continue
+            if mask.data[i, j] > 0.0 and isfinite(data[y, x]):
+                total += data[y, x] * mask.data[i, j]
+                area += mask.data[i, j]
+    return (total, area)
+
+
+def differences[A: PixelAperture](
+    data: Array[f64, 2], aperture: A, masks: list[ApertureMask], method: str, subpixels: int,
+) -> Raises[int, ValueError]:
+    stats = ApertureStats(data, aperture, sum_method=method, subpixels=subpixels)
+    found = 0
+    for k in range(len(masks)):
+        total, area = weighed(masks[k], data)
+        if area > 0.0 and (stats.sum[k] != total or stats.sum_aper_area[k] != area):
+            found += 1
+    return found
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array.zeros((90, 100))
+    for i in range(90):
+        for j in range(100):
+            data[i, j] = 1.0 + float((i * 31 + j * 17) % 23) / 7.0
+    data[40, 50] = float(\"nan\")
+    data[45, 45] = float(\"inf\")
+    places = [(50.0, 45.0), (49.5, 44.5), (50.0, 44.5), (47.31, 41.87), (0.2, 3.9), (97.6, 88.1)]
+    different = 0
+    for method, subpixels in [(\"exact\", 5), (\"center\", 5), (\"subpixel\", 5)]:
+        for r in [0.1, 0.4, 0.5, 0.71, 1.0, 1.5, 3.0, 4.7, 8.0, 30.0]:
+            circle = CircularAperture(places, r)
+            masks = circle.to_mask(method=method, subpixels=subpixels)
+            different += differences(data, circle, masks, method, subpixels)
+            for width in [0.05, 0.6, 4.0]:
+                ring = CircularAnnulus(places, r, r + width)
+                masks = ring.to_mask(method=method, subpixels=subpixels)
+                different += differences(data, ring, masks, method, subpixels)
+    print(different)
+",
+        "0\n",
     )
 }

@@ -67,9 +67,9 @@ background        2.163     0.909     1.798      2.4  agree
 star_finder       2.328     0.627     1.101      3.7  agree
 detect            0.199     0.174     0.197      1.1  agree
 deblend           0.158     0.118     0.228      1.3  agree
-catalog           0.429     0.339     0.780      1.3  agree
-catalog_all       0.839     0.395     1.013      2.1  agree
-apertures         0.395     0.116     0.398      3.4  agree
+catalog           0.404     0.286     0.675      1.4  agree
+catalog_all       0.770     0.317     0.868      2.4  agree
+apertures         0.336     0.064     0.222      5.3  agree
 rectangles        0.361     0.129     0.470      2.8  agree
 polygons          0.509     0.180     0.647      2.8  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
@@ -77,9 +77,9 @@ psf_groups        1.954     0.160     0.188     12.2  agree
 ```
 
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
-`catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21, and
-`apertures` with the photometry of 4.7.24, on 2026-12-23, and `rectangles` and `polygons` that night
-with the clipping of 4.7.60. Before it `polygons` took 2.59 s on one core and 0.66 on four, and
+`catalog`, `catalog_all` and `apertures` were timed on 2026-12-24 with the arcs of roadmap 4.7.48,
+in the same minutes as without them: 0.71, 0.94 and 0.30 s on one core. `rectangles` and `polygons`
+were timed the night before with the clipping of 4.7.60. Before it `polygons` took 2.59 s on one core and 0.66 on four, and
 before 4.7.50 `rectangles` took 1.8 and 0.55. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
@@ -90,14 +90,14 @@ What they say:
   AstroPy's fitter, written in Python, once for each star, and Baryon a compiled one.
 - **Finding stars and measuring the background are 2 to 4 times faster** on 4 cores, and ahead on
   one core too.
-- **Apertures are 3 times faster** on 4 cores, and level on one, where Photutils' compiled code
-  does the same work.
+- **Apertures are 5 times faster** on 4 cores and circles 1.5 times on one, where Photutils'
+  compiled code does the same work one edge pixel at a time.
 - **Detecting and deblending are level.** Photutils does these in compiled code too. On one core
   `deblend` is 1.4 times slower.
 - **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
   measures a source's property when it is first read; Baryon measures them all when the catalog is
-  made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
-  times for thirteen, and on four cores it is 1.3 and 2.1 times faster.
+  made, on every core. So on one core Baryon takes 1.7 times as long for three properties and 1.1
+  times for thirteen, and on four cores it is 1.4 and 2.4 times faster.
 
 ### Polygons by their corners
 
@@ -130,14 +130,15 @@ Measured on 2026-12-23 by timing each step inside the two programs:
   cannot keep a property's first value yet, and working one out at every read would be slower:
   `x_centroid_win` and `y_centroid_win` would each measure both, and `catalog.x_centroid_win[i]` in
   a loop would measure every source each time round.
-- **Exact circles need an arcsine and a sine for each edge pixel** (`apertures`, and the
-  catalogue's radii). They are half of the time of a 4-pixel circle. Baryon's are rounded
-  correctly, the same on every machine, and one such pair takes 24 ns where the C library's takes
-  11. Working out several at once would win that back (roadmap 4.7.48).
 - **Aperture statistics are all worked out at once** (`ApertureStats`, which no case here times).
-  The mean of 5,000 circles of 5 pixels takes 58 ms on one core, and Photutils 19, for the
-  catalogue's reason: the sums with exact overlap, about half of it, and the medians, moments and
+  The mean of 5,000 circles of 5 pixels takes 46 ms on one core, and Photutils 13, for the
+  catalogue's reason: the sums with exact overlap, about a third of it, and the medians, moments and
   biweights are measured though the program reads only the mean.
+
+Exact circles were on this list. They need an arcsine and a sine for each edge pixel, half of the
+time of a 4-pixel circle when worked out one at a time and rounded correctly. Since roadmap 4.7.48
+an aperture's edge pixels are gathered first and their arcs worked out eight at a time, with the
+same bits.
 
 A new case is a function in `main.byn`, its twin in `photutils_cases.py`, and a line in `run.py`'s
 `CASES`, with its checksum printed the same way on both sides.
