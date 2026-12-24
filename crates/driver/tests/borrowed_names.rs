@@ -168,7 +168,7 @@ fn pandas_names_say_what_to_write() {
 def main() -> None:
     df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"])})
     print(df.loc[df["a"] > 1.0], df.iloc[0], df.index, df.dtypes)
-    print(df.nlargest(1, "a"), df["b"].str.upper(), DataFrame.merge(df, df))
+    print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
 "#;
     assert_eq!(
         check_one(program),
@@ -203,22 +203,22 @@ error: `DataFrame[a: f64, b: str]` has no column `dtypes`
 error: a `DataFrame` has no method `nlargest` yet
  --> main.byn:4:11
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.upper(), DataFrame.merge(df, df))
+4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
   |           ^^^^^^^^^^^^^^^^^^^ not defined yet
   = note: sort and take the first rows: `df.sort_values("a", ascending=False).head(3)`
 
-error: `str` is not built for an array of `str` yet
+error: `str.extract` of an array of text is not built yet
  --> main.byn:4:32
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.upper(), DataFrame.merge(df, df))
-  |                                ^^^^^^^^^^^ an array of `str`
-  = note: call the method on each element: `Array([name.lower() for name in names])`
+4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |                                ^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: there are `lower`, `upper`, `title`, `capitalize`, `strip`, `lstrip`, `rstrip`, `replace`, `contains`, `startswith`, `endswith`, `len`, `count`, `find`, `get` and `split(...).str.get(i)`; for any other work, go through the elements: `Array([name[:3] for name in names])`
 
 error: `DataFrame` has no function `merge`
- --> main.byn:4:53
+ --> main.byn:4:58
   |
-4 |     print(df.nlargest(1, "a"), df["b"].str.upper(), DataFrame.merge(df, df))
-  |                                                     ^^^^^^^^^^^^^^^^^^^^^^^ not defined
+4 |     print(df.nlargest(1, "a"), df["b"].str.extract("x"), DataFrame.merge(df, df))
+  |                                                          ^^^^^^^^^^^^^^^^^^^^^^^ not defined
   = note: it is a method: `left.merge(right, on="key")`"#
     );
 }

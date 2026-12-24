@@ -249,6 +249,61 @@ This prints `[2 1 0]`, then `Zed delta`.
 - **Cost:** `argsort` is a sort, about `n log n` comparisons of text; `min` and `max` are
   one pass.
 
+## Work on every element
+
+`names.str` stands before a method that does the same work on every element, with pandas's names.
+Each gives a new array, and none changes `names`:
+
+```python
+def main():
+    names = Array(["Braund, Mr. Owen", "Cumings, Mrs. John"])
+    print(names.str.lower())
+    print(names.str.contains("Mrs"))
+    print(names.str.split(",").str.get(0))
+```
+
+```text
+['braund, mr. owen' 'cumings, mrs. john']
+[False  True]
+['Braund' 'Cumings']
+```
+
+| Method | Each element of the result |
+| --- | --- |
+| `lower()`, `upper()`, `title()`, `capitalize()` | The text in that case |
+| `strip()`, `lstrip()`, `rstrip()` | The text without the spaces at its ends, or with a `str` given, without those characters |
+| `replace(pat, repl)` | The text with every `pat` replaced by `repl` |
+| `contains(pat)`, `startswith(pat)`, `endswith(pat)` | Whether `pat` is in it, or at that end: a mask, `df[df["name"].str.contains("Mrs")]` |
+| `len()` | How many characters it has |
+| `count(pat)`, `find(sub)` | How many times it holds `pat`; where the first `sub` is, or -1 |
+| `get(i)` | Character `i`, or `None` when there is none |
+| `split(pat).str.get(i)`, `split().str.get(i)` | Piece `i` of the text split at `pat`, or at spaces, or `None` when there is none |
+
+- **A missing element stays missing.** On an [array that may hold `None`](missing-values.md), every
+  method gives one too, as [comparisons](missing-comparisons.md) do: `contains`, `startswith` and
+  `endswith` an `Array[bool | None, 1]`. pandas gives False there, for these three alone. Both
+  choose the same rows with `cabin.str.contains("C")`, but not with its opposite:
+  `cabin[~cabin.str.contains("C")]` keeps the missing elements in pandas and leaves them out here.
+  For pandas's rows, fill the mask first: `~cabin.str.contains("C").fillna(False)`.
+- **`names.str` alone is no value**, and `split` is followed by `.str.get(i)`, since the lists it
+  gives are no array's elements. For `names.str[:3]` and any other work, go through the elements:
+  `Array([name[:3] for name in names])`.
+- **A text is not a pattern.** pandas reads the text of `contains` and `count`, and a separator of
+  `split` longer than one character, as a regular expression unless `regex=False` is given, so
+  `contains("Mr.")` finds `Mrs` too. Here every text is looked for as it is written. Where the two could differ, for a text with one of
+  `. ^ $ * + ? { } [ ] \ | ( )` in it or one worked out by the program, the compiler asks for
+  `regex=False`, which means the same in both. For a pattern, use [`re`](regular-expressions.md) on
+  each element.
+- **Cost:** one pass over the text and the new array; where the result is text, one `str` for each
+  element on the way.
+
+### Replacing whole elements
+
+`names.replace(old, new)` gives a new array with `new` where an element is the whole of `old`, and
+`names.replace({"male": "M", "female": "F"})` does it for each key of a dict. The first form works on
+arrays of numbers too, where NaN equals NaN: `depth.replace(-999.0, nan)`. An element that is not
+named stays, and a `None` stays `None`; [`fillna`](missing-values.md) replaces those.
+
 ## In a DataFrame
 
 A field of type `str` in a frame's schema is a text column: `df.symbol` is an `Array[str, 1]`.
@@ -340,8 +395,8 @@ Each of these is a compile error, and roadmap idea I.60 unless it says otherwise
   million of them would take hours. [Set all that a mask chooses](#setting-elements), or build a new
   array from a list. This limit may be lifted later.
 - **Arithmetic operators**: `names + other`.
-- **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and
-  `max`: `shape`, `size` and the rest.
+- **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `replace`, `argsort`,
+  `min`, `max` and those of [`names.str`](#work-on-every-element): `shape`, `size` and the rest.
 - **Built-in functions** other than `len`, `enumerate`, `zip` and `reversed`: `sorted`, `min`,
   `max`, `list`.
 - **Showing a list or tuple that holds a text array.** `print(names)`, `str(names)` and
