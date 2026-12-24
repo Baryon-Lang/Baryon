@@ -19,11 +19,11 @@ from astrobaryon_axes_ticks import (
 )
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_wcs import WCS
+from axes_draw import shown_range
 from axis import make_ticks
 from byplot import Axes, axes
 from colors import to_hex
 from coordinates_sky import SkyCoord
-from figure import shown_range
 
 
 class CoordinateHelper(Struct):
