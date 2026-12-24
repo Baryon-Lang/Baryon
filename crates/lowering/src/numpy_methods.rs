@@ -130,10 +130,25 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(array);
-        let element = self.element(ty);
         let int = self.int_type();
         let decimals = self.operand_as(decimals, int);
         let decimals = self.held(int, decimals, node);
+        let source = self.borrow(array);
+        let result = self.rounded_array(&source, ty, decimals, node);
+        let moved = self.take(Place::from(result), ty);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// The new array of [`Builder::array_round_to`], for the array of type `ty` borrowed at
+    /// `source` and the number of `decimals` a local holds. The caller owns it.
+    pub(crate) fn rounded_array(
+        &mut self,
+        source: &Place,
+        ty: Type<'db>,
+        decimals: Local,
+        node: NodeId,
+    ) -> Local {
+        let element = self.element(ty);
         let float = if self.is_float(element) {
             element
         } else {
@@ -143,9 +158,8 @@ impl<'db> Builder<'db> {
             )
         };
         let (scale, negative) = self.power_of_ten(decimals, float, node);
-        let source = self.borrow(array);
         let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
-            .map(|dimension| self.length(&source, ty, dimension, node))
+            .map(|dimension| self.length(source, ty, dimension, node))
             .collect();
         let result = self.temporary(ty, node);
         self.assign(
@@ -186,8 +200,7 @@ impl<'db> Builder<'db> {
             builder.terminate(mir::TerminatorKind::Goto(join), node);
             builder.start(join);
         });
-        let moved = self.take(Place::from(result), ty);
-        self.assign(place, Rvalue::Use(moved), node);
+        result
     }
 
     /// `a.nonzero()` of an `Array` of numbers or `bool`s, into `place`: for rank 1, a call of

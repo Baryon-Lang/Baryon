@@ -75,7 +75,7 @@ impl<'db> Builder<'db> {
     /// A new `Array[element, 1]` of the values of the array with missing values at `base`,
     /// with `value` where an element is `None`: the library's `filled`. `None` after a
     /// report.
-    fn none_filled(
+    pub(crate) fn none_filled(
         &mut self,
         base: &Place,
         element: Type<'db>,
