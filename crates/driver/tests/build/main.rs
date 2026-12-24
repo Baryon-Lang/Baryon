@@ -211,6 +211,7 @@ mod interpolation;
 mod ir_agreement;
 mod isophote;
 mod iterable_lists;
+mod iterable_reductions;
 mod joining;
 mod jpeg;
 mod jpl_ephemeris;

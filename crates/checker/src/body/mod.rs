@@ -349,6 +349,10 @@ struct Body<'db> {
     /// The `for` statements and comprehension clauses over a class that gives a new value on
     /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
+    /// The sequences of `min`, `max`, `sum`, `any` and `all` checked so far, where a call that only
+    /// a loop reads, `range(3)`, stands for a new list of what it gives (the `iterable_lists`
+    /// module).
+    listed: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
     /// error edge leaves from the loop's start, the end of its body and each `continue`

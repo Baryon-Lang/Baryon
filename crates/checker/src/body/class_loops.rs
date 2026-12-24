@@ -13,7 +13,7 @@
 use super::Body;
 use super::exclusive::Passed;
 use super::operator_methods::{Method, Operand};
-use syntax::Role;
+use syntax::{Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Mode, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -52,7 +52,10 @@ impl<'db> Body<'db> {
         let Some(statement) = self.iterating else {
             return Some(element);
         };
-        if self.tree.child(statement, Role::Iterator) == Some(iterator) {
+        // A call that makes a list of `iterator` stands for the loop by its arguments.
+        if self.tree.child(statement, Role::Iterator) == Some(iterator)
+            || self.tree.kind(statement) == SyntaxKind::Arguments
+        {
             self.typed.calls.insert(
                 Key(statement),
                 Call {

@@ -31,8 +31,8 @@ function. `str()` with nothing in the brackets is an error too: write `""`.
 ## `any` and `all`
 
 `any(values)` is `True` when at least one of the values is `True`, and `all(values)` when every one
-is. Give them a list or a rank-1 array of `bool`s, or a generator, the test written once with a
-loop beside it:
+is. Give them a list or a rank-1 array of `bool`s, `flags.values()` or anything else a `for` loop
+goes over, or a generator, the test written once with a loop beside it:
 
 ```python
 def main():

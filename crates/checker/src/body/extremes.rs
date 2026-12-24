@@ -53,6 +53,8 @@ impl<'db> Body<'db> {
                 .error(node, &message, "wrong number of arguments", Some(&hint));
         };
         let ty = self.expression(sequence, None);
+        let ty = self.taken_from(node, sequence, ty).unwrap_or(ty);
+        let ty = self.extreme_sequence(name, sequence, ty);
         self.lend_to_builtin(name, &[sequence]);
         let key = key.map(|key| (key, self.sort_key(key)));
         let element = self.extreme_element(name, (sequence, ty), key.is_some());
@@ -103,7 +105,10 @@ impl<'db> Body<'db> {
             self.no_order(name, sequence, ty);
             return None;
         }
-        if self.moves(element) && !matches!(element.kind(self.db), TypeKind::Str) {
+        // A list this call makes, as of `d.items()`, ends with it, so nothing else holds the
+        // element it gives.
+        let made = self.is_walked_call(sequence);
+        if self.moves(element) && !made && !matches!(element.kind(self.db), TypeKind::Str) {
             let message = format!(
                 "`{name}` of a `{}` would copy an element that owns memory",
                 self.show(ty)

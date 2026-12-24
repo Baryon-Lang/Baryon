@@ -26,7 +26,7 @@ use mir::{
     Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
-use types::{Primitive, TypeKind};
+use types::{Primitive, Type, TypeKind};
 
 /// How many elements of a row are asked about at once. Measured from 64 to 1,024: an array of a
 /// few hundred elements gains most from short stretches, since fewer of its elements are searched,
@@ -68,6 +68,18 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(array);
+        let source = self.borrow(array);
+        self.extreme_in(place, smallest, (source, ty), node);
+    }
+
+    /// [`array_extreme`](Self::array_extreme) of the array or list at `source`, of type `ty`.
+    pub(crate) fn extreme_in(
+        &mut self,
+        place: Place,
+        smallest: bool,
+        (source, ty): (Place, Type<'db>),
+        node: NodeId,
+    ) {
         let (element, rank, list) = match ty.kind(self.db) {
             TypeKind::List(element) => (*element, 1, true),
             _ => (self.element(ty), self.rank(ty), false),
@@ -81,7 +93,6 @@ impl<'db> Builder<'db> {
                 &format!("`{name}` of {sequence} whose elements are not numbers"),
             );
         }
-        let source = self.borrow(array);
         let number = matches!(
             element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_) | Primitive::Integer(_))
@@ -139,7 +150,7 @@ impl<'db> Builder<'db> {
     fn expression_extreme(
         &mut self,
         place: Place,
-        (source, element, smallest): (&Place, types::Type<'db>, bool),
+        (source, element, smallest): (&Place, Type<'db>, bool),
         node: NodeId,
     ) {
         let best = self.temporary(element, node);

@@ -28,9 +28,15 @@ use crate::frame_rows::Rows;
 use crate::loops::Pass;
 use crate::range_walks::Stride;
 use database::Definition;
-use mir::{Argument, BinaryOperator, Builtin, Constant, Local, Operand, Place, Projection, Rvalue};
+use mir::{
+    Argument, BinaryOperator, Builtin, Check, Constant, ConstantValue, Local, Operand, Place,
+    Projection, Rvalue, TerminatorKind,
+};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
+
+/// The panic of `zip(…, strict=True)` over sequences that do not have one length.
+const UNEQUAL: &str = "the arguments of `zip` with `strict=True` have different lengths";
 
 /// What one sequence of a loop reads on each pass.
 pub(crate) enum Walk<'db> {
@@ -128,21 +134,11 @@ impl<'db> Builder<'db> {
         pass: Pass<'_, 'db>,
     ) {
         let ty = self.walk_type(walk);
-        let int = self.int_type();
         let mut lengths = Vec::new();
         Self::walk_lengths(walk, &mut lengths);
-        let limit = self.temporary(int, iterator);
-        let Some((&first, rest)) = lengths.split_first() else {
+        let Some(limit) = self.shortest(&lengths, iterator) else {
             return;
         };
-        self.assign(
-            Place::from(limit),
-            Rvalue::Use(Operand::Copy(Place::from(first))),
-            iterator,
-        );
-        for &length in rest {
-            self.lower_limit(limit, length, iterator);
-        }
         let bind = &mut |builder: &mut Self, counter| {
             let place = builder.walk_element(walk, counter, target);
             bind(builder, place, ty);
@@ -214,11 +210,19 @@ impl<'db> Builder<'db> {
                 }
                 Some(Walk::Group(vec![Walk::Count { start }, walk]))
             }
-            Some("zip") if keywords.is_empty() && !positional.is_empty() => positional
-                .into_iter()
-                .map(|sequence| self.walk(sequence, false))
-                .collect::<Option<Vec<_>>>()
-                .map(Walk::Group),
+            Some("zip") if !positional.is_empty() => {
+                let parts = positional
+                    .into_iter()
+                    .map(|sequence| self.walk(sequence, false))
+                    .collect::<Option<Vec<_>>>()?;
+                if keywords
+                    .iter()
+                    .any(|&(_, value)| self.text_of(value) == "True")
+                {
+                    self.equal_lengths(&parts, node);
+                }
+                Some(Walk::Group(parts))
+            }
             Some("reversed") => self.walk(*positional.first()?, !reversed),
             Some("range") => self.range_walk(node, reversed),
             Some("zip" | "prange" | "simd") => {
@@ -324,6 +328,59 @@ impl<'db> Builder<'db> {
                     Self::walk_lengths(part, lengths);
                 }
             }
+        }
+    }
+
+    /// A new local holding the smallest of `lengths`; `None` for none.
+    fn shortest(&mut self, lengths: &[Local], node: NodeId) -> Option<Local> {
+        let (&first, rest) = lengths.split_first()?;
+        let limit = self.temporary(self.int_type(), node);
+        self.assign(
+            Place::from(limit),
+            Rvalue::Use(Operand::Copy(Place::from(first))),
+            node,
+        );
+        for &length in rest {
+            self.lower_limit(limit, length, node);
+        }
+        Some(limit)
+    }
+
+    /// Panics unless the sequences `parts` read, the arguments of `zip(…, strict=True)` at
+    /// `node`, have one length. Cost: a comparison for each before the loop, and nothing in it.
+    fn equal_lengths(&mut self, parts: &[Walk<'db>], node: NodeId) {
+        let mut first = None;
+        for part in parts {
+            let mut lengths = Vec::new();
+            Self::walk_lengths(part, &mut lengths);
+            let Some(length) = self.shortest(&lengths, node) else {
+                continue;
+            };
+            let Some(first) = first else {
+                first = Some(length);
+                continue;
+            };
+            let equal = self.temporary(self.boolean_type(), node);
+            self.assign(
+                Place::from(equal),
+                Rvalue::Binary(
+                    BinaryOperator::Equal,
+                    Operand::Copy(Place::from(first)),
+                    Operand::Copy(Place::from(length)),
+                ),
+                node,
+            );
+            let message = Constant {
+                ty: Type::new(self.db, TypeKind::Str),
+                value: ConstantValue::Str(UNEQUAL.to_owned()),
+            };
+            self.then(node, |target| TerminatorKind::Assert {
+                condition: Operand::Copy(Place::from(equal)),
+                check: Check::Assertion {
+                    message: Some(Operand::Constant(message)),
+                },
+                target,
+            });
         }
     }
 

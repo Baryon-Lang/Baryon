@@ -53,8 +53,7 @@ impl<'db> Body<'db> {
             ("tuple", _) => {
                 "a tuple's length is part of its type, so write its items, `(a, b)`, or keep a list"
             }
-            ("dict", TypeKind::Dict { .. }) => "copy it: `d.copy()`",
-            ("dict", _) => "start from `d: dict[str, i64] = {}` and store each item in a loop",
+            ("dict", _) => "it takes a list of pairs, `zip(keys, values)` or another `dict`",
             ("len", TypeKind::Tuple(_)) => {
                 "a tuple's length is part of its type, so write the number"
             }

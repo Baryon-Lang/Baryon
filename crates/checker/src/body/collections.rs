@@ -7,7 +7,7 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 /// What to write where a built-in does not walk a `dict` yet.
-pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
+const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
 impl<'db> Body<'db> {

@@ -162,7 +162,9 @@ def main():
     print(levels)  # [0, 1, 9, 8, 7, 4, 5]
 ```
 
-`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers, and so
+they do whatever else a `for` loop goes over: `max(masses.values())`, `sum(range(10))`,
+`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
 [generator](built-in-functions.md#generators-in-sum-any-all-and-next), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
@@ -179,7 +181,8 @@ an [array](array-methods.md#methods).
 
 `list(values)` is a new list of whatever a `for` loop over `values` goes over: the keys of a
 `dict`, `d.values()` and `d.items()`, `range`, `enumerate`, `zip` and `reversed`, the characters of
-a `str`, a tuple whose items have one type, a rank-1 array, or another list. Its elements are
+a `str`, a tuple whose items have one type, a rank-1 array, an [iterator](syntax.md#iterators)
+class, or another list. Its elements are
 copies, as `values.copy()` makes them, so changing one leaves `values` as it was.
 
 `sorted(values)` is a new list of the same elements from the smallest, and
@@ -289,6 +292,9 @@ def main():
 - **A NaN** among the numbers or keys is the result of both `min` and `max`, and ends the search,
   so `f` is not called for the elements after it. Inside a tuple a NaN compares as in Python,
   neither smaller nor larger than any number.
+- **A `dict`** gives its smallest or largest key, `max(counts, key=lambda word: counts[word])`, a
+  `str` its characters, and `max(counts.items(), key=lambda pair: pair[1])` the pair with the most.
+  These, `range`, `zip` and the like are put in a list first, which is freed at the end of the call.
 - **Two or more values**, `max(a, b)`, take no keyword: write `max([a, b], key=f)`.
 - **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
   hand costs. Only the result is copied.
@@ -301,6 +307,10 @@ that keeps its entries in the order they were first added
 of them. A float cannot be a key, because floats are not compared exactly (`0.1 + 0.2` is not
 `0.3`), so `{0.3: "x"}[0.1 + 0.2]` would miss; bin the value to an integer first. A struct cannot
 be a key either; use a tuple of its fields.
+
+`dict(pairs)` makes one of a list of pairs, `dict(zip(names, masses))`, `dict(enumerate(names))` or
+any loop that gives pairs, the last value winning where a key comes twice, and `dict(other)` is a
+copy. As with `list(values)`, the keys and values are copies.
 
 ```python
 def main():

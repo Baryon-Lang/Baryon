@@ -15,6 +15,12 @@ impl<'db> Builder<'db> {
     /// The call `node`, its result written into `place`. A built-in's arguments are computed
     /// first, in source order (the `evaluation_order` module).
     pub(crate) fn call(&mut self, place: Place, node: NodeId) {
+        // `sum(range(3))` reduces a list of what the loop gives.
+        if self.is_loop_call(node)
+            && let Some(ty) = self.made_list(node)
+        {
+            return self.new_list(&place, node, ty, node);
+        }
         let evaluated = self.evaluate_arguments(node);
         self.call_in_order(place, node);
         self.forget_evaluated(&evaluated);
@@ -179,6 +185,7 @@ impl<'db> Builder<'db> {
             }
             (None, [list, ..]) if name == "sorted" => self.sorted(&place, *list, node),
             (None, [source]) if name == "list" => self.list_call(&place, *source, node),
+            (None, [source]) if name == "dict" => self.dict_call(&place, *source, node),
             (None, [argument]) if name == "abs" => self.absolute(place, *argument, node),
             (None, _) if name == "print" => self.print(place, arguments, node),
             (None, [list]) if name == "Array" && self.is_text_array(node) => {

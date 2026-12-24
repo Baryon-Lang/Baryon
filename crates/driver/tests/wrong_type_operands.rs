@@ -199,7 +199,7 @@ error: a value of type `str` has no absolute value
             "error: `list` needs a sequence, found `i64`",
         ),
         // These checked clean and stopped the build (roadmap 1.9.2074).
-        ("print(min(d))", "error: `min` of a `dict` is not built yet"),
+        ("print(dict(5))", "error: `dict` of `i64` is not built yet"),
         (
             "print(max(p))",
             "error: `max` of one value needs a sequence, found `P`",

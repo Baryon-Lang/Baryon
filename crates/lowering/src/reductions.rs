@@ -77,7 +77,9 @@ impl<'db> Builder<'db> {
         (sequence, start): (NodeId, Option<NodeId>),
         node: NodeId,
     ) {
-        let ty = self.ty(sequence);
+        let ty = self
+            .listed_class(sequence, node)
+            .unwrap_or_else(|| self.ty(sequence));
         let element = match ty.kind(self.db) {
             TypeKind::List(element) if self.tree.kind(sequence) == SyntaxKind::Generator => {
                 return self.generator_sum(place, (sequence, *element), start, node);
@@ -98,7 +100,7 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "`sum` of a list of complex numbers");
         }
         let result = self.ty(node);
-        let list = self.borrow(sequence);
+        let list = self.reduced_sequence(sequence, node).place;
         let length = self.length(&list, ty, 0, node);
         let total = self.temporary(result, node);
         let initial = match start {
