@@ -66,6 +66,34 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
     Some(note)
 }
 
+/// The note for a method `method` of `Image` that has no parameter `wanted`, when Pillow's has one.
+pub(crate) fn parameter_note(method: &str, wanted: &str) -> Option<&'static str> {
+    let note = match (method, wanted) {
+        ("save", "optimize" | "progressive") => {
+            "leave it out: the picture is the same without it. `quality` sets the size of a JPEG \
+             file, and `compress_level` that of a PNG or TIFF file"
+        }
+        ("save", "save_all" | "append_images" | "duration" | "loop") => {
+            "`Image.save_all(path, frames, duration=100, loop=0)` writes a list of pictures as an \
+             animation"
+        }
+        ("save", "dpi" | "exif" | "icc_profile" | "pnginfo") => {
+            "notes beside the pixels are not written yet: leave it out"
+        }
+        ("open", "mode" | "formats") => {
+            "leave it out: the first bytes of the file say what kind it is"
+        }
+        ("resize" | "thumbnail", "reducing_gap") => {
+            "leave it out: every pixel is weighed, which gives the best picture"
+        }
+        ("convert", "dither" | "palette" | "colors") => {
+            "`image.quantize(colors)` makes a picture with a palette"
+        }
+        _ => return None,
+    };
+    Some(note)
+}
+
 /// The note for `images.<module>`, read or called where `images` has nothing of that name, when it
 /// is a module or a function of Pillow's.
 pub(crate) fn module_note(module: &str) -> Option<&'static str> {

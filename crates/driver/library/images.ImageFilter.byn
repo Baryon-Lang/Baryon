@@ -62,6 +62,8 @@ class Kernel(Struct, Filter):
         scale = sum(self.kernel) if given is None else given
         if scale == 0.0:
             raise ValueError("the weights add up to 0: give a scale, such as 1")
+        if image.mode == "P":
+            return self.filter(Image._of(image.to_array(u8)))
         weights = weights_of(self.size[0], self.kernel, scale, self.offset)
         # The largest result there can be, of samples of 16 bits.
         largest = abs(f64(weights.offset)) * 257.0
@@ -71,10 +73,10 @@ class Kernel(Struct, Filter):
             raise ValueError("the weights and the offset must be finite, and not too large")
         depth = depth_in(solid_mode(image))
         if depth == 8:
-            return Image.fromarray(convolved(image.to_array(u8), weights))
+            return Image._of(convolved(image._bytes, weights))
         if depth == 16:
-            return Image.fromarray(convolved(image.to_array(u16), weights))
-        return Image.fromarray(convolved(image.to_array(f32), weights))
+            return Image._of(convolved(image.to_array(u16), weights))
+        return Image._of(convolved(image.to_array(f32), weights))
 
 
 class Blur(Struct, Filter):
@@ -87,13 +89,14 @@ class Blur(Struct, Filter):
 
     def filter(self, image: Image) -> Raises[Image, ValueError]:
         """`image` through this filter."""
-        if depth_in(solid_mode(image)) == 8:
-            samples = image.to_array(u8)
-            return Image.fromarray(box_blurred(samples, self.across, self.down, self.passes))
-        if depth_in(solid_mode(image)) == 32:
+        if image.mode == "P":
+            return self.filter(Image._of(image.to_array(u8)))
+        if depth_in(image.mode) == 8:
+            return Image._of(box_blurred(image._bytes, self.across, self.down, self.passes))
+        if depth_in(image.mode) == 32:
             raise ValueError("image has wrong mode: images.filters has blurs for floats")
         words = image.to_array(u16)
-        return Image.fromarray(box_blurred(words, self.across, self.down, self.passes))
+        return Image._of(box_blurred(words, self.across, self.down, self.passes))
 
 
 def BoxBlur(radius: f64) -> Raises[Blur, ValueError]:
@@ -135,11 +138,13 @@ class UnsharpMask(Struct, Filter):
 
     def filter(self, image: Image) -> Raises[Image, ValueError]:
         """`image` through this filter."""
+        if image.mode == "P":
+            return self.filter(Image._of(image.to_array(u8)))
         soft = GaussianBlur(self.radius).filter(image)
-        if depth_in(solid_mode(image)) == 8:
-            sharp = sharpened(image.to_array(u8), soft.to_array(u8), self.percent, self.threshold)
-            return Image.fromarray(sharp)
-        return Image.fromarray(
+        if depth_in(image.mode) == 8:
+            sharp = sharpened(image._bytes, soft._bytes, self.percent, self.threshold)
+            return Image._of(sharp)
+        return Image._of(
             sharpened(image.to_array(u16), soft.to_array(u16), self.percent, self.threshold)
         )
 
@@ -161,10 +166,10 @@ class RankFilter(Struct, Filter):
             raise ValueError("bad rank value")
         depth = depth_in(solid_mode(image))
         if depth == 8:
-            return Image.fromarray(ranked(image.to_array(u8), self.size, self.rank))
+            return Image._of(ranked(image.to_array(u8), self.size, self.rank))
         if depth == 16:
-            return Image.fromarray(ranked(image.to_array(u16), self.size, self.rank))
-        return Image.fromarray(ranked(image.to_array(f32), self.size, self.rank))
+            return Image._of(ranked(image.to_array(u16), self.size, self.rank))
+        return Image._of(ranked(image.to_array(f32), self.size, self.rank))
 
 
 class MedianFilter(Struct, Filter):
@@ -212,7 +217,7 @@ class ModeFilter(Struct, Filter):
         """`image` through this filter."""
         if depth_in(solid_mode(image)) != 8:
             raise ValueError("ModeFilter takes 8 bits a sample: change the mode first")
-        return Image.fromarray(commonest(image.to_array(u8), self.size))
+        return Image._of(commonest(image.to_array(u8), self.size))
 
 
 def _check_radius(radius: tuple[f64, f64]) -> Raises[None, ValueError]:

@@ -410,8 +410,9 @@ impl<'db> Body<'db> {
                 None => {
                     self.expression(value, None);
                     let message = format!("`{callee}` has no parameter `{written}`");
+                    let pillow = self.pillow_parameter_note(&target, callee, written);
                     self.lowerer
-                        .error(name, &message, "unknown parameter", None);
+                        .error(name, &message, "unknown parameter", pillow);
                 }
             }
         }

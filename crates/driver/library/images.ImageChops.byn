@@ -105,18 +105,27 @@ def _combined(
         raise ValueError("images do not match")
     if ";" in image1.mode:
         raise ValueError("image has wrong mode")
-    first, second = image1.to_array(u8), image2.to_array(u8)
-    if first.shape[2] != second.shape[2]:
-        raise ValueError("images do not match")
+    if image1.mode == "P":
+        first = Image._of(image1.to_array(u8))
+        return _combined(first, Image._of(image2.to_array(u8)), settings, of)
+    return Image._of(_each_two(image1._bytes, image2._bytes, settings, of))
+
+
+def _each_two(
+    first: Array[u8, 3], second: Array[u8, 3], settings: _Settings,
+    of: Callable[[int, int, _Settings], int],
+) -> Array[u8, 3]:
+    """What `of` gives for each two samples, as far as both arrays go. They have as many channels."""
     rows = min(first.shape[0], second.shape[0])
     columns, channels = min(first.shape[1], second.shape[1]), first.shape[2]
     out: Array[u8, 3] = Array.zeros((rows, columns, channels), u8)
     for row in prange(rows):
-        for column in range(columns):
-            for channel in range(channels):
+        # A channel at a time, so that the processor takes many samples at once.
+        for channel in range(channels):
+            for column in range(columns):
                 one, other = first[row, column, channel], second[row, column, channel]
                 out[row, column, channel] = u8(of(int(one), int(other), settings))
-    return Image.fromarray(out)
+    return out
 
 
 def _added(one: int, other: int, settings: _Settings) -> int:
