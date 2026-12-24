@@ -1,0 +1,117 @@
+"""`splprep` and the functions that read a `tck` for `interpolate` (roadmap 3.21.10): a smooth
+curve through points in a plane or in space, and the integral, the zeros and the derivatives of
+the spline `splrep` fits, SciPy's `splprep`, `splint`, `sproot` and `spalde`.
+
+A curve is a spline for each coordinate, all over one parameter `u` that runs from 0 to 1 along
+the curve. FITPACK's `parcur` (`interpolate_curfit`) fits them together on the same knots, so
+results have SciPy's bits. `splev` (`interpolate_splrep`) gives the curve's points.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports these functions
+(decision 0062); a program cannot import it.
+"""
+
+from math import sqrt
+from interpolate_bspline import splint as _integral
+from interpolate_curfit import chord_lengths, parcur
+from interpolate_spalde import spalde as _derivatives, sproot as _zeros
+
+
+def splprep(
+    x: list[Array[f64, 1]],
+    w: Array[f64, 1] | None = None,
+    u: Array[f64, 1] | None = None,
+    ub: f64 | None = None,
+    ue: f64 | None = None,
+    k: int = 3,
+    task: int = 0,
+    s: f64 | None = None,
+    t: Array[f64, 1] | None = None,
+    nest: int | None = None,
+) -> tuple[tuple[Array[f64, 1], list[Array[f64, 1]], int], Array[f64, 1]]:
+    """The smooth curve through the points whose coordinates `x` lists, one array for each, as
+    `(tck, u)`, SciPy's `splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None,
+    t=None, nest=None)`. `tck` is the knots, a list of coefficients for each coordinate, and the
+    degree, which `splev(at, tck)` evaluates, and `u` is where on the curve each point lies.
+
+    `u` is the length along the straight lines between the points, over the whole length, unless
+    the program gives its own, increasing, from `ub` to `ue`. The curve is the one with the fewest
+    knots whose weighted squared distance from the points, added up over them, is at most `s`:
+    `s=0` goes through every point, and the default is `m - sqrt(2 * m)` for `m` points, which
+    suits weights `w` of one over each point's error. With `t` and `task=-1`, `t` is the whole
+    knot vector, whose first and last `k + 1` are replaced by `ub` and `ue`.
+
+    Current limits: `task=1` and `per=1`, which closes a curve, are not built, nor
+    `full_output`. Where SciPy warns that the fit is not what was asked for, the same curve is
+    returned without a warning.
+
+    Panics with SciPy's message where SciPy raises: more than 10 coordinates, `k` outside 1 to 5,
+    lengths that differ, no more points than `k`, too few knots, and "Invalid inputs." where two
+    points in a row are the same, `u` does not increase, or a weight is not positive. Costs about
+    `k * k * m` operations for each knot set tried.
+    """
+    dimensions = len(x)
+    assert 0 < dimensions and dimensions < 11, "0 < idim < 11 must hold"
+    m = len(x[0])
+    points: Array[f64, 2] = Array.zeros((m, dimensions))
+    for d in range(dimensions):
+        assert len(x[d]) == m, "Mismatch of input dimensions"
+        points[:, d] = x[d]
+    assert 1 <= k and k <= 5, f"1 <= k= {k} <=5 must hold"
+    assert -1 <= task and task <= 1, "task must be -1, 0 or 1"
+    assert task != 1, "splprep's task=1 is not built yet"
+    weights = Array.ones(m) if w is None else w.copy()
+    assert len(weights) == m, "Mismatch of input dimensions"
+    smoothing = f64(m) - sqrt(f64(2 * m)) if s is None else s
+    assert t is not None or task != -1, "Knots must be given for task=-1"
+    assert m > k, "m > k must hold"
+    room = max(m + 2 * k if nest is None else nest, 2 * k + 3)
+    if smoothing == 0.0:
+        room = max(m + k + 1, 2 * k + 3)
+    knots: Array[f64, 1] = Array.zeros(room)
+    if t is not None and task == -1:
+        assert len(t) >= 2 * k + 2, "There must be at least 2*k+2 knots for task=-1"
+        room = len(t)
+        knots = t.copy()
+    start = 0.0
+    end = 1.0
+    along: Array[f64, 1] = Array.zeros(0)
+    if u is None:
+        along = chord_lengths(points)
+    else:
+        assert len(u) == m, "Mismatch of input dimensions"
+        along = u.copy()
+        start = u[0] if ub is None else ub
+        end = u[m - 1] if ue is None else ue
+    knots, n, coefficients, fp, ier = parcur(
+        task, along, points, weights, start, end, k, smoothing, room, knots
+    )
+    assert ier <= 3, "Invalid inputs."
+    parts: list[Array[f64, 1]] = []
+    for d in range(dimensions):
+        parts.append(coefficients[: n - k - 1, d].copy())
+    return ((knots[:n].copy(), parts, k), along)
+
+
+def splint(a: f64, b: f64, tck: tuple[Array[f64, 1], Array[f64, 1], int]) -> f64:
+    """The integral from `a` to `b` of the spline `tck` that `splrep` gives, SciPy's
+    `splint(a, b, tck)`. The spline counts as 0 outside its knots, and the integral is negative
+    when `b < a`. Costs about `k * len(t)` operations."""
+    return _integral(tck[0], tck[1], tck[2], a, b)
+
+
+def sproot(tck: tuple[Array[f64, 1], Array[f64, 1], int], mest: int = 10) -> Array[f64, 1]:
+    """The zeros of the cubic spline `tck` that `splrep` gives, in increasing order, SciPy's
+    `sproot(tck, mest=10)`: at most `mest` of them, though SciPy says so in a warning when there
+    are more. A stretch where the spline is 0 throughout gives no zeros.
+
+    Panics with SciPy's message where SciPy raises: a spline of a degree other than 3, or fewer
+    than 8 knots. `CubicSpline.roots()` has neither limit."""
+    assert tck[2] == 3, "sproot works only for cubic (k=3) splines"
+    return Array(_zeros(tck[0], tck[1], mest))
+
+
+def spalde(x: f64, tck: tuple[Array[f64, 1], Array[f64, 1], int]) -> Array[f64, 1]:
+    """The value at `x` of the spline `tck` that `splrep` gives and its derivatives of order 1 to
+    `k`, `k + 1` numbers, SciPy's `spalde(x, tck)` on one point. Panics with SciPy's message where
+    `x` is outside the knots."""
+    return _derivatives(tck[0], tck[1], tck[2], x)
