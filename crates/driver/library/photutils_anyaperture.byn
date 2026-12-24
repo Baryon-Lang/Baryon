@@ -59,27 +59,32 @@ def every_sky_placed[A: SkyAperture](
     return found
 
 
+def mixed_placed(aperture: AnyPixelAperture, wcs: WCS | None) -> Raises[Placed, ValueError]:
+    """`placed` for an aperture of any shape."""
+    match aperture:
+        case CircularAperture() as circle:
+            return placed(circle, wcs)
+        case CircularAnnulus() as ring:
+            return placed(ring, wcs)
+        case EllipticalAperture() as ellipse:
+            return placed(ellipse, wcs)
+        case EllipticalAnnulus() as oval:
+            return placed(oval, wcs)
+        case RectangularAperture() as box:
+            return placed(box, wcs)
+        case RectangularAnnulus() as frame:
+            return placed(frame, wcs)
+        case PolygonAperture() as polygon:
+            return placed(polygon, wcs)
+
+
 def every_mixed_placed(
     apertures: list[AnyPixelAperture], wcs: WCS | None,
 ) -> Raises[list[Placed], ValueError]:
     """`every_placed` for a list of different shapes."""
     found: list[Placed] = []
     for aperture in apertures:
-        match aperture:
-            case CircularAperture() as circle:
-                found.append(placed(circle, wcs))
-            case CircularAnnulus() as ring:
-                found.append(placed(ring, wcs))
-            case EllipticalAperture() as ellipse:
-                found.append(placed(ellipse, wcs))
-            case EllipticalAnnulus() as oval:
-                found.append(placed(oval, wcs))
-            case RectangularAperture() as box:
-                found.append(placed(box, wcs))
-            case RectangularAnnulus() as frame:
-                found.append(placed(frame, wcs))
-            case PolygonAperture() as polygon:
-                found.append(placed(polygon, wcs))
+        found.append(mixed_placed(aperture, wcs))
     same_positions(found)
     return found
 

@@ -16,6 +16,7 @@ from photutils_psf_groupers import SourceGrouper
 from photutils_psf_profile import PSFModel
 from photutils_results import AperturePhotometry
 from photutils_shapes import CircularAperture
+from photutils_sizes import as_floats
 from photutils_starfinder import StarFinder
 
 # What finds the stars of an image, any of `photutils.detection`'s three star finders.
@@ -85,39 +86,45 @@ class PSFInitParams(Struct):
     extra_names: list[str]  # the other free parameters with first values of their own
     extra_values: Array[f64, 2]  # those values, a row per star and a column per name
 
-    def __init__(
-        self, x: Array[f64, 1], y: Array[f64, 1], *, flux: Array[f64, 1] | None = None,
+    def __init__[N: Number](
+        self, x: Array[N, 1], y: Array[N, 1], *, flux: Array[f64, 1] | None = None,
         id: Array[int, 1] | None = None, group_id: Array[int, 1] | None = None,
-        local_bkg: Array[f64, 1] | None = None, extra: dict[str, Array[f64, 1]] = {},
+        local_bkg: Array[f64, 1] | None = None, extra: dict[str, Array[f64, 1]] | None = None,
     ) -> Raises[None, ValueError]:
-        """The stars at `(x[k], y[k])`. Raises `ValueError` for arrays of other lengths, no star,
-        a number given twice, or a group that is not above 0."""
+        """The stars at `(x[k], y[k])`, fractions of a pixel or the whole pixels of `find_peaks`.
+        Raises `ValueError` for arrays of other lengths, no star, a number given twice, or a
+        group that is not above 0."""
         n = len(x)
         if n == 0:
             raise ValueError("init_params must contain at least one row")
         same = len(y) == n and _fits(flux, n) and _fits(local_bkg, n)
         same = same and (id is None or len(id) == n)
         same = same and (group_id is None or len(group_id) == n)
-        for values in extra.values():
-            same = same and len(values) == n
+        if extra is not None:
+            for values in extra.values():
+                same = same and len(values) == n
         if not same:
             raise ValueError("the init_params arrays must have one value for each star")
         if id is not None and id.nunique() != n:
             raise ValueError("init_params id column must contain unique values")
         if group_id is not None and group_id.min() <= 0:
             raise ValueError("group_id must contain only positive (> 0) integers")
-        self.x = x.copy()
-        self.y = y.copy()
+        self.x = as_floats(x)
+        self.y = as_floats(y)
         self.flux = _copied(flux)
         self.id = _numbers(id)
         self.group_id = _numbers(group_id)
         self.local_bkg = _copied(local_bkg)
-        self.extra_names = [name.copy() for name in extra]
-        self.extra_values = Array.zeros((n, len(extra)))
-        column = 0
-        for values in extra.values():
-            _put(self.extra_values, column, values)
-            column += 1
+        if extra is None:
+            self.extra_names = []
+            self.extra_values = Array.zeros((n, 0))
+        else:
+            self.extra_names = [name.copy() for name in extra]
+            self.extra_values = Array.zeros((n, len(extra)))
+            column = 0
+            for values in extra.values():
+                _put(self.extra_values, column, values)
+                column += 1
 
     def __init__(self, other: PSFInitParams):
         """A copy of `other`."""

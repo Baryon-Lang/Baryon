@@ -56,6 +56,15 @@ class RectangularAperture(Struct, PixelAperture):
         self.theta = finite_theta(theta)
 
     def __init__(
+        self, positions: Array[f64, 1], w: f64, h: f64, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One rectangle about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.w = positive_size(w, "w")
+        self.h = positive_size(h, "h")
+        self.theta = finite_theta(theta)
+
+    def __init__(
         self, positions: list[tuple[f64, f64]], w: f64, h: f64, theta: f64 = 0.0,
     ) -> Raises[None, ValueError]:
         """Rectangles about each `(x, y)` of `positions`, a list."""
@@ -77,6 +86,15 @@ class RectangularAperture(Struct, PixelAperture):
         self, positions: tuple[f64, f64], w: f64, h: f64, theta: Quantity[_rad],
     ) -> Raises[None, ValueError]:
         """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.w = positive_size(w, "w")
+        self.h = positive_size(h, "h")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: Array[f64, 1], w: f64, h: f64, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same, the position in an array `[x, y]`."""
         self.positions = checked_positions(one_position(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
@@ -219,6 +237,18 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.theta = finite_theta(theta)
 
     def __init__(
+        self, positions: Array[f64, 1], w_in: f64, w_out: f64, h_out: f64,
+        h_in: f64 | None = None, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One frame about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.w_in = positive_size(w_in, "w_in")
+        self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
+        self.h_out = positive_size(h_out, "h_out")
+        self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
+        self.theta = finite_theta(theta)
+
+    def __init__(
         self, positions: list[tuple[f64, f64]], w_in: f64, w_out: f64, h_out: f64,
         h_in: f64 | None = None, theta: f64 = 0.0,
     ) -> Raises[None, ValueError]:
@@ -247,6 +277,18 @@ class RectangularAnnulus(Struct, PixelAperture):
         h_in: f64 | None = None, *, theta: Quantity[_rad],
     ) -> Raises[None, ValueError]:
         """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.w_in = positive_size(w_in, "w_in")
+        self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
+        self.h_out = positive_size(h_out, "h_out")
+        self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: Array[f64, 1], w_in: f64, w_out: f64, h_out: f64,
+        h_in: f64 | None = None, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same, the position in an array `[x, y]`."""
         self.positions = checked_positions(one_position(positions))
         self.w_in = positive_size(w_in, "w_in")
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
