@@ -34,7 +34,9 @@ from astrobaryon_time_rules import (
     UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, GALEXSEC, STARDATE, at_geocentre, format_name,
     scale_name, with_table,
 )
-from astrobaryon_time_scales import convert_marked, notices, passes_ut1
+from astrobaryon_time_scales import (
+    convert_marked, notices, passes_ut1, tai_to_utc, utc_to_tai,
+)
 
 TAI: Final = 0  # the scale code of TAI, as `scale_name` numbers scales
 TT: Final = 4  # the scale code of TT
@@ -96,24 +98,31 @@ def from_count(
         extra = round_half_even(jd2)
         return (jd1 + extra, jd2 - extra)
     a, b = day_frac(jd1, jd2)
-    source = scale_name(start.scale)
-    target = scale_name(scale)
     why = ""
     try:
+        # The steps most counts take, without the names and lists of steps the others look up.
+        if start.scale == TAI and scale == UTC:
+            a, b = tai_to_utc(a, b)
+            return day_frac(a, b)
+        if start.scale == UTC and scale == TAI:
+            a, b = utc_to_tai(a, b)
+            return day_frac(a, b)
         orientation: IERS_A | None = None
-        if passes_ut1(source, target):
+        if passes_ut1(scale_name(start.scale), scale_name(scale)):
             orientation = earth_orientation_table()
         a, b = with_table(a, b, start.scale, scale, orientation)
         return day_frac(a, b)
     except OSError as error:
         why = f"{error.filename}: {error.strerror}"
+    except ErfaError as error:
+        why = error.message
     except ValueError as error:
         why = error.message
     except IERSRangeError as error:
         why = error.message
     raise ValueError(
-        f"Cannot convert from '{format_name(format)}' epoch scale '{source}' to specified scale "
-        + f"'{target}', got error:\n{why}"
+        f"Cannot convert from '{format_name(format)}' epoch scale '{scale_name(start.scale)}' to "
+        + f"specified scale '{scale_name(scale)}', got error:\n{why}"
     )
 
 
