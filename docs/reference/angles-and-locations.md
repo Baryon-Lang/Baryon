@@ -90,8 +90,37 @@ know it. A class of your own does not get the rule: write `x.quantity.to(unit)`.
 
 **`arcmin` and `arcsec`**, or `arcminute` and `arcsecond`, are the angle in those units as numbers.
 **`<`, `<=`, `>` and `>=`** compare an angle with another or with a quantity, `apart < 1.0 *
-u.arcsec`, and give one `bool` for each of many. Angles have no `+` or `*`: calculate with
-`a.quantity`.
+u.arcsec`, and give one `bool` for each of many; so do `==` and `!=`.
+
+### Arithmetic
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    a = SkyCoord(ra=10.0 * u.deg, dec=41.0 * u.deg)
+    b = SkyCoord(ra=11.5 * u.deg, dec=40.0 * u.deg)
+    print(b.ra - a.ra)                          # 1d30m00s
+    print((a.dec + b.dec) / 2)                  # 40d30m00s
+    print(a.dec + 90.0 * u.arcmin)              # 42d30m00s
+    print(a.ra - Angle("2h"))                   # -20d00m00s
+    print((b.ra - a.ra) / (0.5 * u.deg))        # 3.0
+```
+
+- **`a + b` and `a - b`** take two angles, or an angle and a quantity in any unit of angle, one or
+  many: two arrays go element by element, and one value goes with each of many.
+- **`a * x`, `x * a`, `a / x`, `-a` and `abs(a)`** take a plain number.
+- **The result is an `Angle`** in the unit of the first angle, not wrapped and not checked, as in
+  AstroPy: `Longitude(350.0, "deg") + 20.0 * u.deg` is 370°. Give it to `Longitude` to wrap it.
+- **`a / b`** is how many times `b`, an `Angle` or a quantity, goes into `a`: a plain number.
+- **A quantity on the left keeps its unit**, as in AstroPy: `2.0 * u.hourangle + a` is in hours. An
+  `Angle` holds degrees, hours or radians, so `3.0 * u.arcmin + a` is a compile error: write
+  `a + 3.0 * u.arcmin`, which is in the unit of `a`.
+- `a / b` of two units, 15° by 1 hour, is 1, where AstroPy gives `15.0 deg / hourangle`. For any
+  other sum, such as an angle by a time, use `a.quantity`.
+- A `Longitude` and a `Latitude` do not add: put one in an `Angle` first.
 
 ### Many angles
 
@@ -139,8 +168,13 @@ def main() -> Raises[None, ValueError]:
 - A negative distance or parallax is a `ValueError`, with AstroPy's message, unless the call says
   `allow_negative=True`; a negative parallax then gives NaN.
 - Each form takes an array for many distances, and `d[i]` is one of them.
-- `SkyCoord(ra=a, dec=b, distance=d)` takes a `Distance` with quantities in degrees. Elsewhere pass
-  a quantity, `d.quantity`: a `Distance` here has no arithmetic.
+- **`+`, `-`, `*`, `/`, `-d` and `abs(d)`** work as [an angle's do](#arithmetic), with lengths for
+  angles: `d1 - d2` and `d + 3.0 * u.pc` are a `Distance` in the unit of the first, which may be
+  negative, as in AstroPy, and `d1 / d2` a plain number. **`<`, `==`** and the rest compare a
+  distance with another or with a quantity, `d < 100.0 * u.pc`. A quantity on the left of `+` or
+  `-` is in `pc`, `kpc`, `Mpc`, `lyr`, `AU`, `km` or `m`, and the result too. For anything else, a
+  speed among them, use `d.quantity`.
+- `SkyCoord(ra=a, dec=b, distance=d)` takes a `Distance` with quantities in degrees.
 
 ## Places on Earth
 
@@ -240,9 +274,10 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
 | `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
-| `Distance(10 * u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, with arithmetic, and takes `unit=u.kpc` |
+| `Distance(10 * u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, and takes `unit=u.kpc` |
 | `d.parallax`, `d.to(u.km)`, `a.to(u.arcsec)`, `a.arcsec`, `a.arcmin` | The same | `d.parallax` is a quantity, not an `Angle`; `a.to` goes through degrees, so an angle held in hours or radians may differ in the last digit: `Angle(3.0, "hourangle").to(u.arcmin)` is 2699.9999999999995 arcmin, AstroPy's 2700.0 |
-| `apart < 1 * u.arcsec`, `angles[mask]` | The same | `==` and `!=` too; no arithmetic of angles: `a.quantity + b.quantity` |
+| `apart < 1 * u.arcsec`, `angles[mask]` | The same | `==` and `!=` too |
+| `a + b`, `a - 3 * u.arcmin`, `2 * a`, `a / 2`, `-a`, `d1 - d2`, `d / 2` | The same | `3 * u.arcmin + a` is a compile error, since an `Angle` does not hold arcminutes: write `a + 3 * u.arcmin`; `a / b` of two units is a plain number ([arithmetic](#arithmetic)) |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
 | `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
