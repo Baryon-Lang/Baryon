@@ -306,7 +306,7 @@ Each of these is a compile error, and roadmap idea I.60 unless it says otherwise
   The elements lie end to end, so one cannot change length in place. Build a new array from a
   list.
 - **Arithmetic operators**: `names + other`.
-- **Methods and attributes** other than `copy`, `unique`, `nunique`, `argsort`, `min` and
+- **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and
   `max`: `shape`, `size` and the rest.
 - **Built-in functions** other than `len`, `enumerate`, `zip` and `reversed`: `sorted`, `min`,
   `max`, `list`.

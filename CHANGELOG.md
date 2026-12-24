@@ -688,6 +688,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   has `min`, `max`, `mean`, `sort`, `argsort`, `argmin` and `argmax`, and
   `agg(first=("start", "min"))` finds the earliest time of each group
   ([three whole programs](docs/reference/astropy-table-programs.md), roadmap 4.2.6.19).
+- **`df.mean()`, `sum`, `min`, `max`, `count`, `var`, `std`, `median` and `nunique`** reduce every
+  column of a frame, with pandas's numbers, to a frame of one row
+  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column)), and
+  `df[df["name"].isin(["a", "b"])]` keeps the rows whose value is in a list
+  ([Choosing rows](docs/reference/dataframes.md#choosing-rows), roadmap 3.13.35).
 
 ### Changed
 

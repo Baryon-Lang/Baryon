@@ -174,6 +174,7 @@ mod frame_rows;
 mod frame_sort;
 mod frame_stack;
 mod frame_units;
+mod frame_whole;
 mod frames;
 mod from_name;
 mod fstring_forms;
