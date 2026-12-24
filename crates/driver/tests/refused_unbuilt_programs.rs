@@ -370,7 +370,7 @@ class A[T](Struct):
 /// `enumerate`, `zip` and `reversed` read a sequence by position, and `list` copies one, so a
 /// `dict`, a file or an iterator class is refused with what to write; the check passed and the
 /// build stopped (roadmap 1.9.2074, issue #2033). A loop that takes the count and the value of
-/// `enumerate` apart does go over these (roadmap 1.7.98), so the loops here keep the pair whole.
+/// `enumerate` apart does go over these (roadmap 1.7.105), so the loops here keep the pair whole.
 #[test]
 fn what_has_no_positions_is_refused_where_a_sequence_is_walked() {
     let program = r#"class Down(Struct):
