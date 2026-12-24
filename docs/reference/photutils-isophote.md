@@ -162,7 +162,8 @@ raises `ValueError` for an empty list.
 `isolist.to_table()` is a `DataFrame[IsophoteRow]`, one row per isophote, and `iso.to_table()` one
 of a single row. The columns are Photutils' main ones: `sma`, `intens`, `intens_err`, `ellipticity`,
 `ellipticity_err`, `pa` and `pa_err` in degrees, `grad`, `gradient_err`, `gradient_rel_err`, `x0`,
-`x0_err`, `y0`, `y0_err`, `n_data`, `n_flag`, `n_iter` and `stop_code`.
+`x0_err`, `y0`, `y0_err`, `n_data`, `n_flag`, `n_iter` and `stop_code`. The angles are plain numbers,
+so an aperture along an isophote takes `theta=table.pa[k] * u.deg`.
 
 ## `build_ellipse_model`
 

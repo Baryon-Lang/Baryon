@@ -1,0 +1,30 @@
+"""The angle of a pixel aperture, given in radians or in degrees, into another aperture, a Gaussian
+PSF, a sky aperture and back (roadmap 4.7.71)."""
+
+from math import cos
+
+from astrobaryon import units as u
+from astrobaryon.wcs import WCS
+from photutils.aperture import EllipticalAnnulus, EllipticalAperture, RectangularAnnulus
+from photutils.aperture import RectangularAperture
+from photutils.psf import GaussianPSF
+
+
+def main() -> Raises[None, ValueError]:
+    ellipse = EllipticalAperture((30.0, 40.0), 6.0, 3.0, theta=30.0 * u.deg)
+    ring = EllipticalAnnulus((30.0, 40.0), 3.0, 6.0, 4.0, theta=0.25)
+    box = RectangularAperture((30.0, 40.0), 8.0, 4.0, theta=ellipse.theta)
+    frame = RectangularAnnulus((30.0, 40.0), 4.0, 8.0, 5.0, theta=ring.theta)
+    print(f"{ellipse.theta:.6f}, {ring.theta:.6f}, {box.theta:.6f}, {frame.theta:.6f}")
+    print(f"{ellipse.theta.to(u.deg):.4f}, cosine {cos(ellipse.theta):.6f}")
+
+    star = GaussianPSF(flux=100.0, x_0=30.0, y_0=40.0, x_fwhm=6.0, y_fwhm=3.0, theta=ellipse.theta)
+    print(f"{star.theta.value:.4f} degrees, {star(33.0, 42.0):.6f}")
+
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([30.0, 40.0])
+    w.wcs.crval = Array([150.0, 2.0])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    back = ellipse.to_sky(w).to_pixel(w)
+    print(f"{back.a:.4f} {back.b:.4f} {back.theta:.4f}")
