@@ -302,7 +302,7 @@ filled from its neighbours takes in all that tie for the last place.
 | `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
-| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of |
+| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of: the error for `xcentroid` or `npixels` says to write `x_centroid` or `n_pixels` |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
