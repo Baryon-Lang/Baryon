@@ -38,30 +38,14 @@ const FUNCTIONS: &Notes = &[
         "an array is made from its values: `Array([1.0, 2.0])`",
     ),
     (
-        &["empty", "empty_like", "zeros_like"],
+        &["empty", "empty_like"],
         "every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of \
          another's shape",
     ),
-    (
-        &["ones_like"],
-        "give it the other array's shape: `Array.ones(a.shape)`",
-    ),
-    (
-        &["full", "full_like"],
-        "it is `fill` here: `Array.fill((2, 3), 7.5)`",
-    ),
-    (
-        &["eye", "identity"],
-        "start from zeros and set the diagonal: `m = Array.zeros((n, n))`, then `m[i, i] = 1.0` \
-         in a loop over `range(n)`",
-    ),
-    (
-        &["diag", "diagonal"],
-        "read it with a loop: `Array([m[i, i] for i in range(n)])`",
-    ),
+    (&["full"], "it is `fill` here: `Array.fill((2, 3), 7.5)`"),
+    (&["diagonal"], "it is `diag` here: `Array.diag(m)`"),
     (&["amax"], "it is a method here: `a.max()`"),
     (&["amin"], "it is a method here: `a.min()`"),
-    (&["ptp"], "write `a.max() - a.min()`"),
     (
         &["ravel"],
         "write `a.flatten()`, a copy of `a` as one row of numbers",
@@ -104,7 +88,6 @@ const FUNCTIONS: &Notes = &[
     (&["logical_not"], "write `~mask`"),
     (&["count_nonzero"], "write `(a != 0).sum()`"),
     (&["array_equal"], "write `(a == b).all()`"),
-    (&["allclose", "isclose"], "write `abs(a - b).max() < 1e-8`"),
     (
         &["append", "insert"],
         "an array keeps its length; join two into a new one: `Array.concatenate([a, b])`",

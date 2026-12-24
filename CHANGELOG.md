@@ -1908,6 +1908,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.58).
 - `Angle(c.ra)` and `Angle(c.dec)` give the plain angle of a `Longitude` and a `Latitude`, one or
   many, so the two can be added (roadmap 4.2.18.59).
+- **More of NumPy's functions, through `Array`**: `eye`, `identity`, `zeros_like`, `ones_like`,
+  `full_like`, `diag`, `fill_diagonal`, `trace`, `triu`, `tril`, `outer`, `kron`, `tile`, `repeat`,
+  `roll`, `gradient`, `bincount`, `ptp`, `isclose`, `allclose`, `sign`, `sinc`, `angle` and `roots`,
+  with NumPy's results; `Array.polyfit(x, y, deg, cov=True)`; and `(a > 0.0).mean()`
+  ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.47).
 
 ### Fixed
 

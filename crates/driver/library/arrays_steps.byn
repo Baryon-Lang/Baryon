@@ -1,0 +1,288 @@
+"""NumPy's functions that compare an array with itself moved along: `Array.roll` and
+`Array.gradient`, and those that take its elements together: `Array.bincount` and `Array.ptp`
+(roadmap 1.14.47).
+
+Programs call them through `Array` (decision 0043), and none can import this file. The checker picks
+the function by the rank of the array given, and `gradient_axis` and `ptp_axis` for a matrix and one
+axis.
+"""
+
+
+def _wrapped(shift: int, size: int) -> int:
+    """How far to the right `shift` moves each of `size` elements, from 0 to `size - 1`."""
+    return shift % size if size > 0 else 0
+
+
+def _row_or_column(axis: int) -> int:
+    """`axis` of a matrix counted from the front, 0 or 1. Panics on another, where NumPy raises
+    `AxisError`."""
+    assert -2 <= axis and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    return axis % 2
+
+
+def roll[T: Copy](a: Array[T, 1], shift: int) -> Array[T, 1]:
+    """`Array.roll(a, shift)`: the elements of `a` moved `shift` places to the right, those past
+    the end coming in at the front, as `numpy.roll`. A negative `shift` moves them left."""
+    size = len(a)
+    k = _wrapped(shift, size)
+    result = a.copy()
+    result[k:] = a[:size - k]
+    result[:k] = a[size - k:]
+    return result
+
+
+def roll_matrix[T: Copy](a: Array[T, 2], shift: int, axis: int | None = None) -> Array[T, 2]:
+    """`Array.roll(m, shift, axis)` of a matrix: its rows moved down for axis 0, its columns to
+    the right for axis 1, as the neighbours of a lattice with periodic edges are read. Without an
+    axis every element moves along the rows read one after another."""
+    rows, columns = a.shape
+    if axis is None:
+        return roll(a.flatten(), shift).reshape(rows, columns).copy()
+    result = a.copy()
+    if _row_or_column(axis) == 0:
+        k = _wrapped(shift, rows)
+        for i in range(rows):
+            result[i, :] = a[i - k if i >= k else i - k + rows, :]
+    else:
+        k = _wrapped(shift, columns)
+        for i in range(rows):
+            result[i, k:] = a[i, :columns - k]
+            result[i, :k] = a[i, columns - k:]
+    return result
+
+
+def roll_stack[T: Copy](a: Array[T, 3], shift: int, axis: int) -> Array[T, 3]:
+    """`Array.roll(a, shift, axis)` of an array of three dimensions, such as a cubic lattice."""
+    assert -3 <= axis and axis < 3, f"axis {axis} is out of bounds for array of dimension 3"
+    result = a.copy()
+    if axis % 3 == 0:
+        k = _wrapped(shift, a.shape[0])
+        for i in range(a.shape[0]):
+            result[i, :, :] = a[(i - k) % a.shape[0], :, :]
+    else:
+        for i in range(a.shape[0]):
+            result[i, :, :] = roll_matrix(a[i, :, :], shift, axis % 3 - 1)
+    return result
+
+
+def bincount(x: Array[int, 1], *, minlength: int = 0) -> Array[int, 1]:
+    """`Array.bincount(x)`: how often each whole number from 0 to the largest in `x` occurs, as
+    `numpy.bincount`, with zeros up to `minlength` counts when there are fewer. A negative number
+    panics, where NumPy raises `ValueError`."""
+    result = Array.zeros(_count_of(x, minlength), int)
+    for value in x:
+        result[value] += 1
+    return result
+
+
+def bincount(x: Array[int, 1], weights: Array[f64, 1], minlength: int = 0) -> Array[f64, 1]:
+    """`Array.bincount(x, weights)`: the sum of the `weights` that stand beside each number, as a
+    histogram of energies by shell adds them up."""
+    assert len(x) == len(weights), "The weights and list don't have the same length."
+    result = Array.zeros(_count_of(x, minlength))
+    for i in range(len(x)):
+        result[x[i]] += weights[i]
+    return result
+
+
+def _count_of(x: Array[int, 1], minlength: int) -> int:
+    """How many counts `bincount` gives. Panics on a negative number in `x` or `minlength`."""
+    assert minlength >= 0, "'minlength' must not be negative"
+    if len(x) == 0:
+        return minlength
+    assert x.min() >= 0, "'list' argument must have no negative elements"
+    return max(minlength, x.max() + 1)
+
+
+def ptp[T: Number](a: Array[T, 1]) -> T:
+    """`Array.ptp(a)`: from the smallest element to the largest, "peak to peak", as `numpy.ptp`.
+    Panics on an empty array, as `a.max()` does."""
+    return a.max() - a.min()
+
+
+def ptp_matrix[T: Number](a: Array[T, 2]) -> T:
+    """`ptp` of every element of a matrix."""
+    return a.max() - a.min()
+
+
+def ptp_stack[T: Number](a: Array[T, 3]) -> T:
+    """`ptp` of every element of an array of three dimensions."""
+    return a.max() - a.min()
+
+
+def ptp_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 1]:
+    """`Array.ptp(m, axis=k)`: `ptp` of each column of a matrix for axis 0, of each row for 1."""
+    if _row_or_column(axis) == 0:
+        return a.max(axis=0) - a.min(axis=0)
+    return a.max(axis=1) - a.min(axis=1)
+
+
+class _Spacing(Struct):
+    """The distances between neighbouring points along one axis."""
+
+    gaps: Array[f64, 1]  # from each point to the next, or one number for all of them
+    even: bool  # whether `gaps` holds that one number
+
+
+def _evenly(h: f64) -> _Spacing:
+    """Points `h` apart."""
+    return _Spacing(Array([h]), True)
+
+
+def _between(x: Array[f64, 1], size: int) -> _Spacing:
+    """The distances between the `size` points at `x`; as NumPy does, points that are exactly as far
+    apart everywhere count as evenly spaced. Panics when there are not `size` of them."""
+    assert len(x) == size, "when 1d, distances must match the length of the corresponding dimension"
+    _enough(size, 1)
+    gaps = x[1:] - x[:-1]
+    if (gaps == gaps[0]).all():
+        return _evenly(gaps[0])
+    return _Spacing(gaps, False)
+
+
+def _enough(size: int, edge_order: int) -> None:
+    """Panics unless `size` points along an axis are enough for a slope, where NumPy raises
+    `ValueError`."""
+    assert size > edge_order, (
+        "Shape of array too small to calculate a numerical gradient, at least (edge_order + 1) "
+        + "elements are required."
+    )
+
+
+def _weights(at: _Spacing, i: int, size: int, edge_order: int) -> tuple[int, f64, f64, f64]:
+    """What to do at point `i` of `size`: the first of three neighbouring points, and the number to
+    multiply each by, for a slope that is exact for a parabola. For a first-order edge the third
+    number is 0, and on evenly spaced points inside so is the middle one."""
+    first = min(max(i - 1, 0), size - 3) if size > 2 else 0
+    before = at.gaps[0] if at.even else at.gaps[first]
+    after = at.gaps[0] if at.even or size < 3 else at.gaps[first + 1]
+    both = before + after
+    if 0 < i and i < size - 1:
+        return (
+            first, -after / (before * both), (after - before) / (before * after),
+            before / (after * both),
+        )
+    if i == 0:
+        return (
+            first, -(2.0 * before + after) / (before * both), both / (before * after),
+            -before / (after * both),
+        )
+    return (
+        first, after / (before * both), -both / (before * after),
+        (2.0 * after + before) / (after * both),
+    )
+
+
+def _slopes(f: Array[f64, 2], at: _Spacing, edge_order: int) -> Array[f64, 2]:
+    """The gradient of `f` down its columns, row by row, so that every step runs along contiguous
+    memory. Inside, the points on both sides; at the two ends the nearest pair, or for `edge_order`
+    2 the nearest three points. Panics as `numpy.gradient` raises `ValueError`."""
+    assert edge_order == 1 or edge_order == 2, "'edge_order' greater than 2 not supported"
+    size = f.shape[0]
+    _enough(size, edge_order)
+    result = Array.zeros(f.shape)
+    last = len(at.gaps) - 1
+    for i in range(size):
+        edge = i == 0 or i == size - 1
+        if edge and edge_order == 1:
+            low = 0 if i == 0 else size - 2
+            result[i, :] = (f[low + 1, :] - f[low, :]) / at.gaps[0 if i == 0 else last]
+        elif not edge and at.even:
+            result[i, :] = (f[i + 1, :] - f[i - 1, :]) / (2.0 * at.gaps[0])
+        elif at.even:
+            h = at.gaps[0]
+            k = 0 if i == 0 else size - 3
+            a, b, c = (-1.5 / h, 2.0 / h, -0.5 / h) if i == 0 else (0.5 / h, -2.0 / h, 1.5 / h)
+            result[i, :] = a * f[k, :] + b * f[k + 1, :] + c * f[k + 2, :]
+        else:
+            k, a, b, c = _weights(at, i, size, edge_order)
+            result[i, :] = a * f[k, :] + b * f[k + 1, :] + c * f[k + 2, :]
+    return result
+
+
+def _along(f: Array[f64, 2], at: _Spacing, axis: int, edge_order: int) -> Array[f64, 2]:
+    """The gradient of the matrix `f` along `axis`, 0 or 1."""
+    if axis == 0:
+        return _slopes(f, at, edge_order)
+    return _slopes(f.T.copy(), at, edge_order).T.copy()
+
+
+def _line(f: Array[f64, 1], at: _Spacing, edge_order: int) -> Array[f64, 1]:
+    """The gradient of the values `f` along a line, as `_slopes` finds a matrix's."""
+    return _slopes(f.copy().reshape(len(f), 1).copy(), at, edge_order).flatten()
+
+
+def gradient(f: Array[f64, 1], h: f64 = 1.0, *, edge_order: int = 1) -> Array[f64, 1]:
+    """`Array.gradient(f, h)`: the slope at each of the values `f`, measured `h` apart, as
+    `numpy.gradient`: half the difference of the values on both sides over `h`, and at the two
+    ends the difference to the one neighbour, or for `edge_order=2` the slope of the parabola
+    through the nearest three points.
+
+    Fewer than `edge_order + 1` values panic, where NumPy raises `ValueError`. Cost: one pass.
+    """
+    return _line(f, _evenly(h), edge_order)
+
+
+def gradient(f: Array[f64, 1], x: Array[f64, 1], *, edge_order: int = 1) -> Array[f64, 1]:
+    """`Array.gradient(f, x)`: the slope of `f` measured at the points `x`, however they are
+    spaced."""
+    return _line(f, _between(x, len(f)), edge_order)
+
+
+def gradient(
+    f: Array[complex128, 1], h: f64 = 1.0, *, edge_order: int = 1,
+) -> Array[complex128, 1]:
+    """`gradient` of complex values, such as a wave function, `h` apart."""
+    real = gradient(f.real, h, edge_order=edge_order)
+    imaginary = gradient(f.imag, h, edge_order=edge_order)
+    return real + 1j * imaginary
+
+
+def gradient(
+    f: Array[complex128, 1], x: Array[f64, 1], *, edge_order: int = 1,
+) -> Array[complex128, 1]:
+    """`gradient` of complex values at the points `x`."""
+    real = gradient(f.real, x, edge_order=edge_order)
+    imaginary = gradient(f.imag, x, edge_order=edge_order)
+    return real + 1j * imaginary
+
+
+def gradient_matrix(
+    f: Array[f64, 2], h: f64 = 1.0, *, edge_order: int = 1,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """`Array.gradient(f, h)` of a matrix: its slope down the columns, then along the rows, `h`
+    from one element to the next both ways."""
+    return gradient_matrix(f, h, h, edge_order=edge_order)
+
+
+def gradient_matrix(
+    f: Array[f64, 2], dy: f64, dx: f64, *, edge_order: int = 1,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """`gradient` of a matrix whose rows are `dy` apart and whose columns are `dx` apart."""
+    down = _along(f, _evenly(dy), 0, edge_order)
+    return (down, _along(f, _evenly(dx), 1, edge_order))
+
+
+def gradient_matrix(
+    f: Array[f64, 2], y: Array[f64, 1], x: Array[f64, 1], *, edge_order: int = 1,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """`gradient` of a matrix whose row `i` lies at `y[i]` and whose column `j` at `x[j]`, as
+    `Ey, Ex = Array.gradient(-V, y, x)` gives a field from its potential."""
+    down = _along(f, _between(y, f.shape[0]), 0, edge_order)
+    return (down, _along(f, _between(x, f.shape[1]), 1, edge_order))
+
+
+def gradient_axis(
+    f: Array[f64, 2], h: f64 = 1.0, *, axis: int, edge_order: int = 1,
+) -> Array[f64, 2]:
+    """`Array.gradient(f, h, axis=k)` of a matrix: the slope along one axis only."""
+    return _along(f, _evenly(h), _row_or_column(axis), edge_order)
+
+
+def gradient_axis(
+    f: Array[f64, 2], x: Array[f64, 1], *, axis: int, edge_order: int = 1,
+) -> Array[f64, 2]:
+    """`gradient` along one axis of a matrix measured at the points `x` along it."""
+    chosen = _row_or_column(axis)
+    size = f.shape[0] if chosen == 0 else f.shape[1]
+    return _along(f, _between(x, size), chosen, edge_order)
