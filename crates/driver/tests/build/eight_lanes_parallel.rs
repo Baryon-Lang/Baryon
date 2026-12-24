@@ -62,6 +62,12 @@ def main() -> Raises[None, ValueError]:
 #[test]
 fn parallel_loops_of_eight_give_the_bits_of_one_at_a_time() {
     build_runtime();
+    // The function of eight numbers is in the module only when a loop asks for it. The program is
+    // no place to look: a Mac's linker leaves its name out once every call is inlined.
+    let mut session = driver::Session::new();
+    session.add_file("main.byn", PARALLEL).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    assert!(module.contains("@baryon_exp_f64x8"));
     let directory = package("eight-lanes-parallel", &[("main.byn", PARALLEL)]).unwrap();
     let mut ran = Vec::new();
     for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
@@ -74,10 +80,6 @@ fn parallel_loops_of_eight_give_the_bits_of_one_at_a_time() {
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", stderr(&output));
-        // The function of eight numbers is in the program only when a loop asks for it.
-        let bytes = std::fs::read(&executable).unwrap();
-        let eight = b"baryon_exp_f64x8";
-        assert!(bytes.windows(eight.len()).any(|held| held == eight));
         let runs = ["1", "7", "1023", "1999", "5000"].map(|count| {
             let ran = Command::new(&executable).arg(count).output().unwrap();
             (
