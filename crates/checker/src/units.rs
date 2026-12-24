@@ -67,10 +67,13 @@ impl<'db> Lowerer<'db> {
         }
     }
 
-    /// The unit a name refers to: a constant whose type is a unit.
+    /// The unit a name refers to: a constant whose type is a unit, or a variable that holds one,
+    /// for a `def_unit` inside a function.
     fn unit_constant(&mut self, node: NodeId) -> Option<Unit> {
-        let Some(&Definition::Item(file, name)) = self.definition(node) else {
-            return None;
+        let (file, name) = match self.definition(node) {
+            Some(&Definition::Item(file, name)) => (file, name),
+            Some(Definition::Local(binding)) => return self.local_units.get(binding).cloned(),
+            _ => return None,
         };
         let is_constant = outline(self.db, file)
             .get(name)
@@ -192,7 +195,7 @@ impl<'db> Lowerer<'db> {
     }
 
     /// `def_unit("name")`, a base unit, or `def_unit("name", unit)`, a name for `unit`.
-    fn defined_unit(&mut self, node: NodeId) -> Option<Unit> {
+    pub(crate) fn defined_unit(&mut self, node: NodeId) -> Option<Unit> {
         let function = self.tree.child(node, Role::Function)?;
         if !matches!(
             self.definition(function),
@@ -208,7 +211,10 @@ impl<'db> Lowerer<'db> {
         let name = arguments
             .first()
             .filter(|&&name| self.tree.kind(name) == SyntaxKind::StringLiteral)
-            .map(|&name| self.tree.text(name, self.text).trim_matches('"').to_owned());
+            .map(|&name| {
+                let written = self.tree.text(name, self.text);
+                written.trim_matches(['"', '\'']).to_owned()
+            });
         let Some(name) = name else {
             self.error(
                 node,

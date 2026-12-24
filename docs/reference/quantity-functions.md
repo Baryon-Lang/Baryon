@@ -132,8 +132,8 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
 ## Not built yet
 
 - `prod`: its unit depends on how many elements the array holds when the program runs.
-- `decompose(bases=...)`, `represents`, `u.Quantity(...)`, `repr(q)` in AstroPy's form,
-  `u.Unit("km / s")` in a program, `u.imperial`, and `def_unit` inside a function.
+- `decompose(bases=...)`, `represents`, `repr(q)` in AstroPy's form, and `u.Unit("km / s")` in a
+  program.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
 - The formats `fits`, `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
