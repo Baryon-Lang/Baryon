@@ -489,6 +489,7 @@ mod stack_values;
 mod statements;
 mod states;
 mod statistics;
+mod statistics_module;
 mod stats;
 mod streams;
 mod struct_copies;

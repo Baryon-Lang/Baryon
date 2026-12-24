@@ -1600,6 +1600,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A `lambda` chooses between overloads that take different functions by what it gives: an `int` for
   `Callable[[int], int]`, a fraction for `Callable[[int], f64]`
   ([Overloads](docs/reference/overloads.md), roadmap 1.7.119).
+- **`statistics`**, with Python's names and Python's digits: `mean`, `median`, `stdev`, `quantiles`,
+  `linear_regression` and thirteen more, for a list
+  ([`statistics`](docs/reference/python-modules.md#statistics), roadmap 1.7.113).
 
 ### Fixed
 
