@@ -176,55 +176,67 @@ impl<'db> Builder<'db> {
         unsorted: bool,
         node: NodeId,
     ) -> Option<(Place, Option<Place>)> {
+        if let [(key, column)] = keys {
+            let numbers = self.whole_key(key, column, node)?;
+            // Floats, as whole numbers, lie far apart, and so may numbers.
+            if !self.is_far_key(column.element, unsorted) {
+                return Some((numbers, None));
+            }
+            let floats = self.is_float_key(column.element);
+            let numbers = self.numbered_keys("few_numbers", (numbers, floats), node)?;
+            return Some((numbers, None));
+        }
         let mut whole = Vec::with_capacity(keys.len());
         for (key, column) in keys {
-            whole.push((self.whole_key(key, column, node)?, column.element));
+            let numbers = self.whole_key(key, column, node)?;
+            let floats = if self.is_float_key(column.element) {
+                Some(self.sorted_floats(&[(key.clone(), column)], node)?)
+            } else {
+                None
+            };
+            whole.push((numbers, floats));
         }
-        match whole.as_slice() {
-            // Floats, as whole numbers, lie far apart, and so may numbers.
-            [(key, element)] if self.is_far_key(*element, unsorted) => {
-                let floats = self.is_float_key(*element);
-                let numbers = self.numbered_keys("few_numbers", (key.clone(), floats), node)?;
-                Some((numbers, None))
-            }
-            [(key, _)] => Some((key.clone(), None)),
-            _ => {
-                let (folded, known) = self.paired_columns(whole, node)?;
-                let numbers = self.numbered_keys("few_numbers", (folded, false), node)?;
-                Some((numbers, known))
-            }
-        }
+        let (folded, known) = self.paired_columns(whole, false, node)?;
+        let numbers = self.numbered_keys("few_numbers", (folded, false), node)?;
+        Some((numbers, known))
     }
 
     /// One column of whole numbers for the columns `keys` of a grouping's key, each the place of
-    /// its numbers and its element type, as `paired_keys` gives them for two. With a key of floats
-    /// the second result is what the library's `pair_rows` gives: the rows in the order of the
+    /// its numbers and, for one of floats, that of the floats, as `paired_keys` gives them for two.
+    /// With a key of floats the second result is what the library's `pair_rows` gives: the rows in the order of the
     /// numbers, when the floats are too different to be numbered without a sort. The columns are
     /// then folded from the last to the first, so that each step keeps the order of those before.
-    /// `None` after a report.
-    fn paired_columns(
+    /// With `close` the numbers lie in a range no wider than about the number of rows. `None` after
+    /// a report.
+    pub(crate) fn paired_columns(
         &mut self,
-        keys: Vec<(Place, Type<'db>)>,
+        keys: Vec<(Place, Option<Place>)>,
+        close: bool,
         node: NodeId,
     ) -> Option<(Place, Option<Place>)> {
-        if !keys.iter().any(|(_, element)| self.is_float_key(*element)) {
+        if keys.iter().all(|(_, floats)| floats.is_none()) {
             let numbers = keys.into_iter().map(|(key, _)| key).collect();
-            return Some((self.folded_keys(numbers, false, node)?, None));
+            return Some((self.folded_keys(numbers, close, node)?, None));
         }
         let positions = self.positions_type();
         let mut keys = keys.into_iter().rev();
-        let (mut whole, element) = keys.next()?;
-        let mut whole_floats = self.is_float_key(element);
+        let (mut whole, mut whole_floats) = keys.next()?;
+        let nothing = self.sorted_floats(&[], node)?;
         let empty = self.frame_call("no_known_rows", Vec::new(), Vec::new(), positions, node)?;
         self.drop_later(empty);
         let mut known = Place::from(empty);
-        for (key, element) in keys {
-            let flags = [self.is_float_key(element), whole_floats];
-            let flags = flags.map(|flag| Place::from(self.held_flag(flag, node)));
+        let last = keys.len().saturating_sub(1);
+        for (at, (key, floats)) in keys.enumerate() {
+            let closed = Place::from(self.held_flag(close && at == last, node));
+            let floats = [floats, whole_floats.take()];
+            let floats = floats.map(|floats| floats.unwrap_or_else(|| nothing.clone()));
             for function in ["pair_rows", "pair_numbers"] {
                 let mut arguments = vec![key.clone(), whole.clone()];
-                arguments.extend(flags.iter().cloned());
+                arguments.extend(floats.iter().cloned());
                 arguments.push(known.clone());
+                if function == "pair_numbers" {
+                    arguments.push(closed.clone());
+                }
                 let made = self.frame_call(function, Vec::new(), arguments, positions, node)?;
                 self.drop_later(made);
                 if function == "pair_rows" {
@@ -233,7 +245,6 @@ impl<'db> Builder<'db> {
                     whole = Place::from(made);
                 }
             }
-            whole_floats = false;
         }
         Some((whole, Some(known)))
     }

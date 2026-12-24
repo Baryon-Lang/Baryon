@@ -1,5 +1,5 @@
-"""The rows of a frame in the order of several key columns, one of them of floats, for a `groupby`
-(roadmap 3.13.45), written in Baryon.
+"""The rows of a frame in the order of several key columns, one of them of floats, for a `groupby`,
+a `merge` or `drop_duplicates` (roadmap 3.13.45), written in Baryon.
 
 The compiler calls these functions; a program cannot import this file. Two key columns are folded
 into one by `paired_keys` of `<std>/frame_keys.byn`, which needs numbers that lie close: floats
@@ -9,9 +9,7 @@ the pairs in that order, and the grouping reads its rows in it (`known_rows`, `k
 `known_order`). An empty array of rows says that no such order is known.
 """
 
-from frame_keys import (
-    close_numbers, decoded_floats, key_order, many_pairs, no_floats, paired_keys,
-)
+from frame_keys import close_numbers, key_order, many_pairs, paired_keys
 from frame_sums import group_firsts
 
 
@@ -21,41 +19,40 @@ def no_known_rows() -> Array[i64, 1]:
 
 
 def pair_rows(
-    first: Array[i64, 1], second: Array[i64, 1], first_floats: bool, second_floats: bool,
-    known: Array[i64, 1],
+    first: Array[i64, 1], second: Array[i64, 1], first_floats: Array[f64, 1],
+    second_floats: Array[f64, 1], known: Array[i64, 1],
 ) -> Array[i64, 1]:
     """Every row in the order of `first` and, where that is equal, of `second`, when many of those
-    pairs are different, or when `known` holds the rows in the order of
-    `second` already. Otherwise an empty array. `first_floats` and `second_floats` say which
-    columns hold numbers that `float_codes` gave. Cost: that of `key_order` for each column whose
-    order is not known, or a small sample of the rows."""
+    pairs are different, or when `known` holds the rows in the order of `second` already. Otherwise
+    an empty array. `first_floats` and `second_floats` hold the floats that `float_codes` made the
+    numbers of, and nothing for other columns. Cost: that of `key_order` for each column whose order
+    is not known, or a small sample of the rows."""
     if len(known) == 0:
         if not many_pairs(first, second):
             return no_known_rows()
         rows = Array([row for row in range(len(first))])
-        floats = decoded_floats(second) if second_floats else no_floats()
-        rows = key_order(second, rows, floats)
-        return key_order(first, rows, decoded_floats(first) if first_floats else no_floats())
-    return key_order(first, known, decoded_floats(first) if first_floats else no_floats())
+        return key_order(first, key_order(second, rows, second_floats), first_floats)
+    return key_order(first, known, first_floats)
 
 
 def pair_numbers(
-    first: Array[i64, 1], second: Array[i64, 1], first_floats: bool, second_floats: bool,
-    known: Array[i64, 1],
+    first: Array[i64, 1], second: Array[i64, 1], first_floats: Array[f64, 1],
+    second_floats: Array[f64, 1], known: Array[i64, 1], close: bool,
 ) -> Array[i64, 1]:
     """One number for each row from two columns of its key, equal and in order as `paired_keys`
-    gives them. `known` is what `pair_rows` gave for the two columns. When it holds the rows, the
-    numbers lie too far apart for a table with a place for each, so that the reductions read the
-    rows in that order. Cost: three passes over the rows, two of them on every core, or what
-    `close_numbers` of the floats and `paired_keys` cost."""
+    gives them, and with `close` as close together. `known` is what `pair_rows` gave for the two
+    columns. When it holds the rows and `close` is false, the numbers lie too far apart for a table
+    with a place for each, so that the reductions read the rows in that order. Cost: three passes
+    over the rows, two of them on every core, or what `close_numbers` of the floats and
+    `paired_keys` cost."""
     rows = len(known)
     if rows == 0:
-        if not first_floats:
-            return paired_keys(first, close_numbers(second, second_floats), False)
+        if len(first_floats) == 0:
+            return paired_keys(first, close_numbers(second, len(second_floats) > 0), close)
         closer = close_numbers(first, True)
-        if not second_floats:
-            return paired_keys(closer, second, False)
-        return paired_keys(closer, close_numbers(second, True), False)
+        if len(second_floats) == 0:
+            return paired_keys(closer, second, close)
+        return paired_keys(closer, close_numbers(second, True), close)
     firsts = Array.zeros(rows, dtype=i64)
     seconds = Array.zeros(rows, dtype=i64)
     for at in prange(rows):
@@ -63,9 +60,10 @@ def pair_numbers(
         seconds[at] = second[known[at]]
     result = Array.zeros(rows, dtype=i64)
     number = 0
+    step = 1 if close else 2 * rows
     for at in range(rows):
         if at > 0 and (firsts[at] != firsts[at - 1] or seconds[at] != seconds[at - 1]):
-            number += 2 * rows
+            number += step
         result[known[at]] = number
     return result
 

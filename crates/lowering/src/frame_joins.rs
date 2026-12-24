@@ -283,8 +283,11 @@ impl<'db> Builder<'db> {
             joined.extend(self.joined_keys(sides, element, sort, key)?);
         }
         // Only an outer join needs its keys' order, or numbers close together: the others look them
-        // up.
-        let ids = if sort {
+        // up. Floats lie too far apart for that, and take numbers.
+        let floats = joined
+            .iter()
+            .any(|(_, element)| self.is_float_key(*element));
+        let ids = if sort || floats {
             self.key_ids(&joined, node)?
         } else {
             let mut numbers = Vec::with_capacity(joined.len());
@@ -361,7 +364,7 @@ impl<'db> Builder<'db> {
     /// the same number for two rows exactly when every column holds the same value in both,
     /// two NaN counting as the same. The numbers are in the order of the keys and start at 0, in a
     /// range no wider than about the number of rows ([`Builder::key_numbers`], the library's
-    /// `close_numbers` and `paired_keys`). `None` after an error is reported.
+    /// `close_numbers`, `paired_keys` and `pair_rows`). `None` after an error is reported.
     pub(crate) fn key_ids(&mut self, keys: &[(Place, Type<'db>)], node: NodeId) -> Option<Place> {
         if let [(key, element)] = keys {
             let key = self.key_numbers(key.clone(), *element, node)?;
@@ -370,9 +373,15 @@ impl<'db> Builder<'db> {
         }
         let mut numbers = Vec::with_capacity(keys.len());
         for (key, element) in keys {
-            numbers.push(self.key_numbers(key.clone(), *element, node)?);
+            let whole = self.key_numbers(key.clone(), *element, node)?;
+            let float = self.float_type();
+            let floats = self
+                .is_float_key(*element)
+                .then(|| self.converted(key.clone(), *element, float, node));
+            numbers.push((whole, floats));
         }
-        self.folded_keys(numbers, true, node)
+        let (whole, _) = self.paired_columns(numbers, true, node)?;
+        Some(whole)
     }
 
     /// The value the call `node` gives its keyword argument `name`, if it writes one.
