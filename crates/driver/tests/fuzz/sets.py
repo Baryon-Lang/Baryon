@@ -46,6 +46,10 @@ def early(s: set[{T}], n: int) -> set[{T}]:
 kept depends on the order, so a program prints only how many."""
 
 
+METHODS = ["union", "intersection", "difference", "symmetric_difference"]
+"""The methods that make a set of two, as the operators do (roadmap 1.7.102)."""
+
+
 class Writer:
     """Writes the statements of one program from one seed."""
 
@@ -76,7 +80,10 @@ class Writer:
             return self.random.choice("abc")
         if kind == 4:
             return self.random.choice(["set(held)", "{x for x in held}", "c.copy()"])
-        return f"({self.set(depth + 1)} {self.random.choice('|&-^')} {self.set(depth + 1)})"
+        left, right = self.set(depth + 1), self.set(depth + 1)
+        if self.random.random() < 0.3:
+            return f"{left}.{self.random.choice(METHODS)}({right})"
+        return f"({left} {self.random.choice('|&-^')} {right})"
 
     def statement(self):
         """One statement of the loop's body, as lines."""
@@ -90,12 +97,17 @@ class Writer:
             return [f"one = make({self.number()})", f"if one in {name}:", f"    {name}.remove(one)"]
         if kind == 4:
             other = "b" if name == "a" else "a"
+            if self.random.random() < 0.3:
+                return [f"{name}.{self.random.choice(METHODS[1:])}_update({other})"]
             return [f"{name} {self.random.choice('|&-^')}= {other}"]
         if kind == 5:
             low = self.random.randrange(20)
             return [f"{name}.update(some({low}, {low + 4}))"]
         if kind == 6:
             return [f"{name} = {self.set()}.copy()"]
+        if kind == 7 and self.random.random() < 0.4:
+            ask = self.random.choice(["issubset", "issuperset", "isdisjoint"])
+            return [f"print({self.set()}.{ask}({self.set()}))"]
         if kind == 7:
             compare = self.random.choice(["<=", "<", ">=", ">", "==", "!="])
             return [f"print({self.set()} {compare} {self.set()}, {self.value()} not in {name})"]
