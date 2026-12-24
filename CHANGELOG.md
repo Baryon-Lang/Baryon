@@ -792,6 +792,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Text is made faster: `f"{x:.3f}"` takes a sixth of the time, `text.copy()` two thirds and
   `line.split(",")` three quarters, and a file is read line by line in two thirds of the time.
   `f.read()` holds the text once in memory, where it held it twice (roadmap 1.13.36).
+- `text += piece` and `text = text + piece` add to the text where it is, so building a long text in
+  a loop takes time in proportion to its length; each addition copied the whole text before. Fifty
+  thousand additions take under 1 ms, where they took 1,026
+  ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

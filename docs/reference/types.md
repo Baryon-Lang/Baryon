@@ -417,7 +417,10 @@ def table(names: list[str], masses: list[f64], width: i64):
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`
-build new text, which the value owns and frees when it is dropped.
+build new text, which the value owns and frees when it is dropped. `s += piece`, and
+`s = s + piece` on a variable, add to the end of the text where it is: it keeps up to an eighth of
+its length as spare room, so building a long text piece by piece in a loop takes time in proportion
+to its length, as in CPython.
 
 ## Errors
 

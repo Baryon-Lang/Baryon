@@ -7,10 +7,10 @@
 //! code needs to know about it.
 
 use crate::Unsupported;
-use crate::function::Function;
+use crate::function::{Function, block_label};
 use crate::print::{CAPTURE, Form};
 use crate::ty::Number;
-use mir::{Piece, Place};
+use mir::{Argument, BlockId, Piece, Place};
 use types::{FormatSpec, Type, TypeKind};
 
 /// The LLVM type of a `str` value.
@@ -71,7 +71,30 @@ impl Function<'_, '_, '_> {
     }
 }
 
-impl Function<'_, '_, '_> {
+impl<'db> Function<'_, '_, 'db> {
+    /// Writes `text += piece` ([`TextMethod::Append`](mir::TextMethod::Append)) and goes to
+    /// `target`: the runtime adds the piece to the end of the `str` at the text's address.
+    pub(crate) fn text_append(
+        &mut self,
+        arguments: &[Argument<'db>],
+        target: BlockId,
+    ) -> Result<(), Unsupported> {
+        let [Argument::InOut(text), piece] = arguments else {
+            return Err(Unsupported::new("`str +=` with these arguments"));
+        };
+        let (bytes, length) = self.text_argument(piece)?;
+        let (address, _) = self.place(text)?;
+        self.declare(
+            "baryon_rt_text_append",
+            "declare void @baryon_rt_text_append(ptr, ptr, i64) nounwind",
+        );
+        self.line(&format!(
+            "call void @baryon_rt_text_append(ptr {address}, ptr {bytes}, i64 {length})"
+        ));
+        self.line(&format!("br label %{}", block_label(target)));
+        Ok(())
+    }
+
     /// The new, owned `str` that `pieces` build, through the runtime's string builder: one call
     /// per piece, then one that hands the bytes over (the `Format` rvalue).
     pub(crate) fn format(&mut self, pieces: &[Piece]) -> Result<String, Unsupported> {
