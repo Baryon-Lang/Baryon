@@ -301,6 +301,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 then,
                 otherwise,
             } => {
+                self.keep_early_reads();
                 let (condition, _) = self.value(condition)?;
                 if self.late_exit(&condition, *then, *otherwise) {
                     return Ok(());
