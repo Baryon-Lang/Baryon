@@ -14,6 +14,7 @@ point, is preceded by `~`, as TrueType marks it. Units are the font's: 2048 to t
 
 from math import ceil, isfinite, nan, sqrt
 from dejavu_sans import characters, glyphs, kerning
+from dejavu_sans_latin import characters as latin_characters, glyphs as latin_glyphs
 
 UNITS: Final = 2048.0  # the font's units to the em: a glyph's size in points is size / UNITS
 
@@ -84,17 +85,49 @@ class Font(Struct):
 
 def load() -> Font:
     """DejaVu Sans, decoded from `dejavu_sans`."""
+    digits = _digits()
+    font = Font([], {}, {})
+    # The empty box comes first, so the characters' places start at 1.
+    _add(font, digits, 1, characters(), glyphs())
+    numbers: list[int] = []
+    for letter in kerning():
+        numbers.append(digits[letter])
+        if len(numbers) == 6:
+            first = 64 * numbers[0] + numbers[1]
+            second = 64 * numbers[2] + numbers[3]
+            font.pairs[1000 * first + second] = float(64 * numbers[4] + numbers[5] - 2048)
+            numbers = []
+    return font
+
+
+def load_latin() -> Font:
+    """The same with the letters and signs of `dejavu_sans_latin`, such as `é` and `ł`, for text a
+    person types. It takes about three times as long."""
+    font = load()
+    _add(font, _digits(), len(font.glyphs), latin_characters(), latin_glyphs())
+    return font
+
+
+def _digits() -> dict[str, int]:
+    """The number each letter of base64 stands for."""
     digits: dict[str, int] = {}
     k = 0
     for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/":
         digits[letter] = k
         k += 1
-    font = Font([], {}, {})
-    k = 1
-    for letter in characters():
+    return digits
+
+
+def _add(
+    font: InOut[Font], digits: dict[str, int], first: int, letters: str, outlines: str
+) -> None:
+    """Adds to `font` the outlines written in `outlines`, the first of `letters` at the place
+    `first`."""
+    k = first
+    for letter in letters:
         font.places[letter] = k
         k += 1
-    for entry in glyphs().split(","):
+    for entry in outlines.split(","):
         values: list[int] = []
         glyph = Glyph(0.0, [], [], [], [])
         on_curve = True
@@ -119,15 +152,6 @@ def load() -> Font:
         if len(glyph.x) > 0:
             glyph.ends.append(len(glyph.x))
         font.glyphs.append(glyph)
-    numbers: list[int] = []
-    for letter in kerning():
-        numbers.append(digits[letter])
-        if len(numbers) == 6:
-            first = 64 * numbers[0] + numbers[1]
-            second = 64 * numbers[2] + numbers[3]
-            font.pairs[1000 * first + second] = float(64 * numbers[4] + numbers[5] - 2048)
-            numbers = []
-    return font
 
 
 def approximate_width(text: str) -> f64:
