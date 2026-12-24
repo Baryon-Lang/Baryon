@@ -506,6 +506,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   photometry 11%. The results are the same (roadmap 1.13.32).
 - Photutils-Baryon measures rectangles, their rings and polygons of up to six corners up to 2.5
   times as fast, with the same results (roadmap 4.7.50).
+- `find_peaks` takes `wcs=`, a world coordinate system, and gives each peak's position on the sky,
+  and its centroid's with a `centroid_func`
+  ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
+  roadmap 4.7.49).
 
 ### Changed
 
