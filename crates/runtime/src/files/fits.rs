@@ -390,6 +390,7 @@ fn padded(size: u64) -> u64 {
 mod checksum;
 mod image;
 mod numbers;
+mod saving;
 mod source;
 mod tiled;
 mod writing;
@@ -398,6 +399,7 @@ pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
 pub(crate) use numbers::store;
+pub(crate) use saving::save;
 pub(crate) use source::{Runs, Source};
 pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;

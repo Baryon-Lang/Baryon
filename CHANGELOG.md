@@ -912,6 +912,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `[1, 2] * 3` still repeats the list
   ([decision 0112](docs/decisions/0112-a-list-beside-a-unit.md),
   [reference](docs/reference/units.md#quantities-and-their-types), roadmap 4.2.18.29).
+- **FITS files changed in place** with `fits.open(name, mode="update")`, `hdul.flush()` and
+  `hdul.close()`, as in AstroPy. A crash or a full disk halfway loses nothing: small header changes
+  are written card by card, and anything else is a new file that takes the old one's place once it
+  is whole ([reference](docs/reference/fits-updates.md), roadmap 4.2.19.16).
 
 ### Changed
 

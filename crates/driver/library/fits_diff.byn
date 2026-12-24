@@ -14,7 +14,8 @@ from fits_diff_image import image_cards, image_report, raw_report
 from fits_diff_table import table_report
 from fits_diff_text import indented, matches, wild
 from fits_diff_values import Limits
-from fits_open import HDU, HDUList, open
+from fits_open import HDU, HDUList
+from fits_opening import open
 from fits_tiles_header import plain, text, value
 
 

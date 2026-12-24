@@ -11,8 +11,8 @@
 
 use super::files::{RaisedError, finish};
 use super::strings::text;
-use crate::files::OsFailure;
 use crate::files::arrays::{self, Element};
+use crate::files::{OsFailure, fits};
 use crate::memory;
 use crate::panic::panic;
 use std::io::{self, Write};
@@ -122,6 +122,9 @@ pub unsafe extern "C" fn baryon_rt_array_from_file(
 /// memory, in row-major order. Returns `true`, with the error at `error`, when the operating
 /// system refuses or a write fails.
 ///
+/// After a NUL, which no path holds, `path` is a FITS file to save as the plan in the array says,
+/// for `<std>/fits_save.byn` (`files/fits/saving.rs`, roadmap 4.2.19.16).
+///
 /// Cost: one pass over the bytes. An array that is not a view is one write; a view is written
 /// one run of neighbouring elements at a time, through a 64 KiB buffer.
 ///
@@ -173,10 +176,19 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
     let lengths = unsafe { std::slice::from_raw_parts(array.wrapping_add(1), rank) };
     // SAFETY: and its `rank` strides follow the lengths.
     let strides = unsafe { std::slice::from_raw_parts(array.wrapping_add(1 + rank), rank) };
-    let result = arrays::write(path, |writer| {
+    let emit = |writer: &mut dyn Write| {
         // SAFETY: the caller's promise about the elements, passed on.
         unsafe { runs(writer, data, lengths, strides, element_size) }
-    });
+    };
+    let result = match path.strip_prefix('\0') {
+        None => arrays::write(path, emit),
+        Some(saved) => {
+            let mut plan = Vec::new();
+            emit(&mut plan)
+                .map_err(|error| OsFailure::from_io(&error, saved))
+                .and_then(|()| fits::save(saved, &plan))
+        }
+    };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, |()| {}, error) }
 }
