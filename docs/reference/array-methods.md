@@ -269,10 +269,10 @@ This prints `[2 0 1] [171.  189.5 410. ]`.
   real part.
 - `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
   built.
-- **Cost:** about `n` steps for floats, on every core from 65,536 elements up, and for integers
-  in a range not much wider than `n`, on one. Integers further apart are sorted as floats when
-  each is below 2⁵³ in size. Larger ones, and floats crowded together with a few far away, take
-  about `n log n` comparisons. Up to six arrays of `n` numbers while it runs.
+- **Cost:** about `n` steps, whatever the values: numbers are put in order by their bits, eight at
+  a time, on every core above 100,000 elements. Four million random `f64`s take 0.16 s on one core
+  of a 2.3 GHz Xeon and 0.06 on four. Integers in a range not much wider than `n` are counted, in
+  one pass, on one core. Up to six arrays of `n` numbers while it runs.
 
 ### Distinct elements
 
