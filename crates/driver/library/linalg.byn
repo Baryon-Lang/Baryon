@@ -21,4 +21,5 @@ from linalg_eigh_tridiagonal import eigh_tridiagonal as eigh_tridiagonal
 from linalg_eigh_tridiagonal import eigvalsh_tridiagonal as eigvalsh_tridiagonal
 from linalg_svd import svd as svd, svdvals as svdvals
 from linalg_eig import eig as eig, eigvals as eigvals
+from linalg_lstsq import lstsq as lstsq, matrix_rank as matrix_rank, pinv as pinv
 from linalg_norm import norm as norm

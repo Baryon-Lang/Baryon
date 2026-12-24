@@ -1,0 +1,93 @@
+"""Internal file of `linalg` (decision 0040): what the singular values of a matrix solve, `lstsq`,
+`pinv` and `matrix_rank` (roadmap 3.10.21). `linalg` re-exports each (decision 0062); a program
+cannot import this file.
+"""
+
+from linalg_common import LinAlgError, epsilon
+from linalg_qr import qr
+from linalg_svd import svd, svdvals
+
+
+def lstsq(
+    a: Array[f64, 2], b: Array[f64, 1], rcond: f64 | None = None
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, Array[f64, 1]], LinAlgError]:
+    """The `x` for which the squares of `a @ x - b` add up to the least, as `numpy.linalg.lstsq`:
+    `x, residuals, rank, s`. Of several such `x` it is the shortest.
+
+    `residuals` holds that least sum, and nothing when `a` has no more rows than columns or its
+    columns depend on each other. `rank` counts the singular values `s` of `a` above `rcond` times
+    the largest, which is the machine epsilon times the longer side of `a` when it is not given;
+    the others are taken as 0.
+
+    `qr` of a matrix with more rows than columns, then `svd` of its triangle: about 2mn² + 30n³
+    multiply-adds for m rows and n columns. Panics when `b` has not one value for each row of `a`;
+    raises `LinAlgError` as `svd` does.
+    """
+    assert len(b) == a.shape[0], "Incompatible dimensions"
+    x, residuals, rank, s = lstsq(a, b[:, None], rcond)
+    return x[:, 0].copy(), residuals, rank, s
+
+
+def lstsq(
+    a: Array[f64, 2], b: Array[f64, 2], rcond: f64 | None = None
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1], int, Array[f64, 1]], LinAlgError]:
+    """`lstsq` for each column of `b`: a column of `x` and one of `residuals` for each."""
+    m = a.shape[0]
+    n = a.shape[1]
+    assert b.shape[0] == m, "Incompatible dimensions"
+    # The part of `b` that `a` can reach, and the matrix that is left to solve with.
+    reached = b.copy()
+    square = a.copy()
+    if m > n:
+        q, square = qr(a)
+        reached = q.T @ b
+    u, s, vh = svd(square, full_matrices=False)
+    rank = _above(s, _share(a, rcond))
+    parts = u.T @ reached
+    for i in range(len(s)):
+        for j in range(b.shape[1]):
+            parts[i, j] = parts[i, j] / s[i] if i < rank else 0.0
+    x = vh.T @ parts
+    if rank < n or m <= n:
+        return x, Array.zeros(0), rank, s
+    residuals = ((b - a @ x) ** 2).sum(axis=0)
+    return x, residuals, rank, s
+
+
+def pinv(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[Array[f64, 2], LinAlgError]:
+    """The Moore-Penrose inverse of `a`, as `scipy.linalg.pinv`: the matrix `p` for which
+    `p @ b` is the `x` of `lstsq(a, b)`. It is `inv(a)` when `a` has an inverse. Singular values
+    below `rtol` times the largest count as 0, by default as in `lstsq`.
+
+    To solve for one `b`, call `lstsq`: it does less and rounds less. Costs an `svd`; raises
+    `LinAlgError` as that does.
+    """
+    u, s, vh = svd(a, full_matrices=False)
+    rank = _above(s, _share(a, rtol))
+    for i in range(len(s)):
+        for j in range(vh.shape[1]):
+            vh[i, j] = vh[i, j] / s[i] if i < rank else 0.0
+    return vh.T @ u.T
+
+
+def matrix_rank(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[int, LinAlgError]:
+    """How many rows of `a` do not follow from the others, as `numpy.linalg.matrix_rank`: the
+    singular values above `rtol` times the largest, by default as in `lstsq`. Raises `LinAlgError`
+    as `svdvals` does."""
+    s = svdvals(a)
+    return _above(s, _share(a, rtol))
+
+
+def _share(a: Array[f64, 2], rtol: f64 | None) -> f64:
+    """`rtol`, or when it is not given the machine epsilon times the longer side of `a`: the size,
+    beside the largest singular value, that rounding alone can give one that is 0."""
+    return epsilon(1.0) * f64(max(a.shape[0], a.shape[1])) if rtol is None else rtol
+
+
+def _above(s: Array[f64, 1], share: f64) -> int:
+    """How many of the singular values `s`, which fall, are above `share` times the first."""
+    count = 0
+    for value in s:
+        if value > share * s[0]:
+            count += 1
+    return count
