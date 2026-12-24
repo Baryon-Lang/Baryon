@@ -195,6 +195,7 @@ error: `v` has type `i64` here, found `f64`
   |
 8 |     print(Array.searchsorted(words, "a"), Array.searchsorted(a, 1.5))
   |                                                                 ^^^ type `f64`
+  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `+` cannot combine `Array[i64, 1]` and `str`
  --> main.byn:9:47
