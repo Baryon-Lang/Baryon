@@ -273,3 +273,15 @@ fn unusual_headers_match_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_headers.txt"));
     Ok(())
 }
+
+/// Angles in minutes and seconds of arc, `mas` and `uas`, made from numbers, texts and quantities,
+/// converted, added, wrapped and written (roadmap 4.2.18.58).
+#[test]
+fn angles_in_small_units_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-small-units",
+        include_str!("../fixtures/sky_guide/small_units.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small_units.txt"));
+    Ok(())
+}
