@@ -192,9 +192,9 @@ names, imported from `math` rather than called as `np.sin`
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `np.vstack((a, b))`, `np.hstack((a, b))`, `np.column_stack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))`, `Array.column_stack((a, b))` | |
 | `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, tuples read as lists |
-| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(a.size)` | `flatten` copies and the other is a view, as in NumPy |
+| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
 | `a.ndim`, `len(a.shape)` | `a.ndim` | |
-| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`, except that a new array, `Array.arange(15).reshape(3, 5)`, needs none; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -264,7 +264,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `x[1:].reshape(2, 3)`, `a.reshape(-1)` | `x[1:].copy().reshape(2, 3)`, `a.reshape(a.size)` |
+| `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `a[:, j]`, `a[i, :]`, with arrays `i` and `j` | `a.T[j].T`, `a[i]` |
 | `a[i, j]`, one element for each pair | `Array([a[r, c] for r, c in zip(i, j)])` |

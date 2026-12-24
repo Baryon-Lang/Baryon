@@ -149,7 +149,8 @@ impl Reads {
             }
             Rvalue::Aggregate(_, operands)
             | Rvalue::NewArray(_, operands)
-            | Rvalue::ZeroedArray(_, operands) => {
+            | Rvalue::ZeroedArray(_, operands)
+            | Rvalue::Reshaped(_, operands) => {
                 for operand in operands {
                     self.operand(operand);
                 }

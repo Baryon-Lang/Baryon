@@ -99,6 +99,9 @@ impl<'db> Body<'db> {
         // as many dimensions as it has items (roadmap 1.7.100).
         let mut dimensions = lengths.len();
         let mut failed = false;
+        // One length written `-1` is worked out from the others when the program runs (decision
+        // 0074, amended 2026-12-24); two leave no way to tell.
+        let mut inferred = false;
         for &length in &lengths {
             let found = self.expression(length, Some(int));
             if let (TypeKind::Tuple(items), 1) = (found.kind(self.db), lengths.len())
@@ -109,12 +112,12 @@ impl<'db> Body<'db> {
             }
             failed |= !relations::compatible(self.db, int, found);
             self.expect(length, int, found, "each length is");
-            if self.is_minus_one(length) {
+            if self.is_minus_one(length) && std::mem::replace(&mut inferred, true) {
                 self.lowerer.error(
                     length,
-                    "a length of `-1` in `reshape` is not built yet",
-                    "worked out from the others in NumPy",
-                    Some("write the length out: `a.size // n`"),
+                    "only one length of `reshape` may be `-1`",
+                    "a second length to work out",
+                    Some("`-1` is worked out from the other lengths, so write this one out"),
                 );
                 failed = true;
             }
@@ -172,7 +175,7 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `node` is written `-1`.
+    /// Whether `node` is written `-1`, as lowering's `views` module asks too.
     fn is_minus_one(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::UnaryOperation
             && self.tree.text(node, self.text).replace(' ', "") == "-1"
@@ -265,6 +268,56 @@ impl<'db> Body<'db> {
                     TypeKind::Array { .. } | TypeKind::Fixed { .. }
                 )
             })
+    }
+
+    /// The array that `node` reshapes, `a` of `a.reshape(...)`, when it is an `Array`. `None` for
+    /// any other expression, and for a `Fixed` or a quantity array.
+    fn reshaped(&self, node: NodeId) -> Option<NodeId> {
+        if self.tree.kind(node) != SyntaxKind::Call || !self.is_array_view(node) {
+            return None;
+        }
+        let function = self.tree.child(node, Role::Function)?;
+        let name = self.tree.child(function, Role::Attribute)?;
+        let array = self.tree.child(function, Role::Value)?;
+        let ty = self.typed.expression(array)?;
+        (self.tree.text(name, self.text) == "reshape"
+            && matches!(ty.kind(self.db), TypeKind::Array { .. }))
+        .then_some(array)
+    }
+
+    /// Whether `node` is `a.reshape(...)` of an array made in the same expression, by a call or an
+    /// operation, as in `Array.arange(15).reshape(3, 5)`. Nothing else holds that array, so
+    /// keeping its reshape keeps the array itself in its new shape, with no copy (decision 0074,
+    /// amended 2026-12-24). A `Fixed` array's elements are not memory that can be handed over, and
+    /// a conditional may lend an array that has a name, so the reshape of either is a view.
+    pub(in crate::body) fn reshapes_new_array(&self, node: NodeId) -> bool {
+        self.reshaped(node).is_some_and(|array| {
+            matches!(
+                self.tree.kind(array),
+                SyntaxKind::Call
+                    | SyntaxKind::BinaryOperation
+                    | SyntaxKind::UnaryOperation
+                    | SyntaxKind::Compare
+            ) && !self.is_array_view(array)
+        })
+    }
+
+    /// How to keep the view `node` in a name: with a copy. The reshape of an array that has a name
+    /// says why it needs one, since that of an array made in the same expression does not.
+    pub(in crate::body) fn kept_view_advice(&self, node: NodeId) -> String {
+        let view = self.tree.text(node, self.text);
+        match self.reshaped(node) {
+            Some(array) if self.tree.kind(array) == SyntaxKind::Name => format!(
+                "`{}` still holds this array, so to keep it in another shape, copy it: \
+                 `{view}.copy()`; only an array made in the same expression, as in \
+                 `Array.arange(6).reshape(2, 3)`, needs no copy",
+                self.tree.text(array, self.text)
+            ),
+            _ => format!(
+                "a view can be passed to a call or assigned to, but to keep it, copy it: \
+                 `{view}.copy()`"
+            ),
+        }
     }
 
     /// Reports `target`, a target of unpacking or of a `for` loop, when it is a view of an

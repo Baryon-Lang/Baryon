@@ -24,7 +24,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
-use mir::{Local, SliceIndex};
+use mir::{Local, Operand, SliceIndex};
 use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
@@ -140,6 +140,53 @@ impl<'db> Function<'_, '_, 'db> {
             .iter()
             .map(|&length| self.index(length))
             .collect::<Result<Vec<_>, _>>()?;
+        let strides = self.strides_of(&lengths);
+        self.header(element, &data, &lengths, &strides)
+    }
+
+    /// The header of an owned array read in a new shape, a [`Reshaped`](mir::Rvalue::Reshaped)
+    /// value of type `ty`: the memory of the first of `operands`, an array that this moves, with
+    /// the lengths that follow it and their row-major strides. The new header owns the memory.
+    ///
+    /// Cost: a multiply per dimension; nothing is allocated or copied.
+    pub(crate) fn reshaped(
+        &mut self,
+        ty: Type<'db>,
+        operands: &[Operand<'db>],
+    ) -> Result<String, Unsupported> {
+        let (_, rank) = self.array(ty)?;
+        let Some((array, lengths)) = operands.split_first() else {
+            return Err(Unsupported::new("a reshape of no array"));
+        };
+        if lengths.len() != rank as usize {
+            return Err(Unsupported::new(
+                "a reshape with the wrong number of lengths",
+            ));
+        }
+        let (array, from) = self.value(array)?;
+        self.array(from)?;
+        let from = self.types.value(from)?;
+        let header = self.types.value(ty)?;
+        let data = self.emit(&format!("extractvalue {from} {array}, 0"));
+        let lengths = lengths
+            .iter()
+            .map(|length| self.value(length).map(|(value, _)| value))
+            .collect::<Result<Vec<_>, _>>()?;
+        let strides = self.strides_of(&lengths);
+        let mut value = self.emit(&format!("insertvalue {header} poison, ptr {data}, 0"));
+        for (part, values) in [(1, &lengths), (2, &strides)] {
+            for (dimension, item) in values.iter().enumerate() {
+                value = self.emit(&format!(
+                    "insertvalue {header} {value}, i64 {item}, {part}, {dimension}"
+                ));
+            }
+        }
+        Ok(value)
+    }
+
+    /// The row-major strides of `lengths`, whose product is known to fit: each is the product of
+    /// the lengths after it.
+    fn strides_of(&mut self, lengths: &[String]) -> Vec<String> {
         let mut strides = vec!["1".to_owned(); lengths.len()];
         for dimension in (0..lengths.len().saturating_sub(1)).rev() {
             strides[dimension] = self.emit(&format!(
@@ -148,7 +195,7 @@ impl<'db> Function<'_, '_, 'db> {
                 lengths[dimension + 1]
             ));
         }
-        self.header(element, &data, &lengths, &strides)
+        strides
     }
 
     /// The base of a view of the array of type `ty` at `address`: its element type, where its
