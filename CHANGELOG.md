@@ -147,6 +147,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   sixth of the time, `resize` and `thumbnail` of an 8-bit picture between half and three quarters,
   and a stroke of a round brush 600 pixels wide about half on one core. `paste` through a mask uses
   all the cores. The pixels are the same.
+- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
+  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
+  took 0.48. `mean`, `var` and `std` gain with them
+  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54).
 
 ### What may need a change in your program
 
