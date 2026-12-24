@@ -88,7 +88,7 @@ takes them after `x` and `y`.
 
 ## Models from images
 
-`ImagePSF(data, flux=1.0, x_0=0.0, y_0=0.0, origin=None, oversampling=1, fill_value=0.0)` takes
+`ImagePSF(data, *, flux=1.0, x_0=0.0, y_0=0.0, origin=None, oversampling=1, fill_value=0.0)` takes
 its shape from an image. A bicubic spline through the pixels gives the values between them.
 `origin`, the image's middle unless given, is the point that lies at `(x_0, y_0)`.
 `oversampling` says how many of the image's pixels make one of the detector's, as one number or
@@ -96,7 +96,7 @@ as `(y, x)`. Points outside the image have `fill_value`, or with `None` the valu
 edge. For `flux` to be the total light, `data` should sum to the product of its two oversampling
 factors.
 
-`GriddedPSFModel(data, grid_xypos, oversampling=..., flux=1.0, x_0=0.0, y_0=0.0,
+`GriddedPSFModel(data, grid_xypos, *, oversampling=..., flux=1.0, x_0=0.0, y_0=0.0,
 fill_value=0.0)` takes one image for each of a grid of places on the detector, since a star's
 image changes across a wide field. `grid_xypos` has a row `(x, y)` for each image, in any order;
 the places must be every crossing of two or more `x` and two or more `y`, or one place alone.

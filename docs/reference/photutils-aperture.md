@@ -211,7 +211,7 @@ carried to pixels through a world coordinate system. They have a page of their o
 ## `aperture_photometry`
 
 `aperture_photometry(data, apertures, error=None, mask=None, method="exact", subpixels=5,
-wcs=None)` sums `data`, an `Array[f64, 2]` with its background already subtracted, inside
+*, wcs=None)` sums `data`, an `Array[f64, 2]` with its background already subtracted, inside
 each aperture. `apertures` is any of the seven apertures above, or a
 [sky aperture](#sky-apertures) with `wcs=`, the system that carries it into the image. Each
 pixel counts by the fraction of it the aperture covers, found by `method`:

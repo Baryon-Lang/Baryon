@@ -58,10 +58,10 @@ The methods, with NumPy's names, defaults and order of arguments:
 | `standard_exponential(size)`, `exponential(scale=1.0, size)` | The exponential distribution of mean `scale` |
 | `poisson(lam=1.0, size)` | An `int` of the Poisson distribution of mean `lam` |
 | `poisson(image)` | One `int` for each mean in an array of rank 1 or 2: photon counts from the counts expected |
-| `integers(low, high, size, endpoint=False)` | An `int` from `low` up to but not `high`, or from 0 up to but not `low` where `high` is left out; `endpoint=True` takes the upper end too |
+| `integers(low, high, size, *, endpoint=False)` | An `int` from `low` up to but not `high`, or from 0 up to but not `low` where `high` is left out; `endpoint=True` takes the upper end too |
 | `permutation(n)`, `permutation(x)` | The numbers from 0 to `n - 1`, or a copy of the rank-1 array `x`, in a random order |
 | `shuffle(x)` | Nothing: puts the rank-1 array `x` in a random order in place |
-| `choice(a, size, replace=True, p=None, shuffle=True)` | Elements of the rank-1 array `a`, or numbers from 0 to `a - 1`; each once at most with `replace=False`, and as likely as the array `p` says. `choice(n)` gives one `int` |
+| `choice(a, size, replace=True, p=None, *, shuffle=True)` | Elements of the rank-1 array `a`, or numbers from 0 to `a - 1`; each once at most with `replace=False`, and as likely as the array `p` says. `choice(n)` gives one `int` |
 
 `size` is a whole number for an array, or a tuple of two or three for a grid or a cube. Without it a
 method gives one number. A bad argument, such as a negative `scale`, is a `ValueError` with NumPy's
