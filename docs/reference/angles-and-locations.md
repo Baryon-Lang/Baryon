@@ -27,9 +27,10 @@ def main() -> Raises[None, ValueError]:
     Latitude(91.0, "deg")                                # raises ValueError
 ```
 
-- **`Angle(value, unit)`** is the angle `value` in `unit`: `"deg"` (or `"degree"`),
-  `"hourangle"` or `"rad"` (or `"radian"`). It keeps that unit, as AstroPy does, so writing it
-  back loses no digit. Another unit is a `ValueError`.
+- **`Angle(value, unit)`** is the angle `value` in `unit`: `u.deg`, `u.hourangle` or `u.rad`, or
+  its name, `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or `"radian"`). `u.hour` is read as
+  the hour angle, as in AstroPy. The angle keeps its unit, as AstroPy does, so writing it back
+  loses no digit. Another unit is a `ValueError`.
 - **`Angle(quantity)`** takes a quantity in degrees, hour angle or radians,
   `Angle(2.5 * u.hourangle)`, and keeps its unit ([Units of measure](units.md)).
 - **`Angle(text, unit="")`** reads the text AstroPy's `Angle(text)` reads: a number, or degrees
@@ -267,14 +268,14 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.coordinates import Angle, Latitude, Longitude, EarthLocation` | `from astrobaryon.coordinates import Angle, Latitude, Longitude, EarthLocation` | None |
-| `Angle("10d41m05.25s")`, `Angle("10:41:05", unit=u.deg)` | `Angle("10d41m05.25s")`, `Angle("10:41:05", "deg")` | The unit is a name or a quantity's unit |
-| `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | `Angle(10.5, "deg")`, `Angle(10.5 * u.deg)` | Degrees, hour angle and radians; convert other units first |
+| `Angle("10d41m05.25s")`, `Angle("10:41:05", unit=u.deg)` | The same | None |
+| `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | The same | Degrees, hour angle and radians; convert other units first |
 | `a.hms`, `a.dms`, `a.signed_dms`, `a.hms.h`, `a.dms[0]` | The same | The parts do not unpack, `h, m, s = a.hms`; those of many angles read by name only |
 | `a.degree`, `a.hour`, `a.radian`, `a.to_string(...)`, `a.wrap_at(...)` | The same | None, to the last digit |
 | `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
 | `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
-| `Distance(10 * u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, and takes `unit=u.kpc` |
+| `Distance(10 * u.kpc)`, `Distance(10, u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, and takes `unit=u.kpc` |
 | `d.parallax`, `d.to(u.km)`, `a.to(u.arcsec)`, `a.arcsec`, `a.arcmin` | The same | `d.parallax` is a quantity, not an `Angle`; `a.to` goes through degrees, so an angle held in hours or radians may differ in the last digit: `Angle(3.0, "hourangle").to(u.arcmin)` is 2699.9999999999995 arcmin, AstroPy's 2700.0 |
 | `apart < 1 * u.arcsec`, `angles[mask]` | The same | `==` and `!=` too |
 | `a + b`, `a - 3 * u.arcmin`, `2 * a`, `a / 2`, `-a`, `d1 - d2`, `d / 2` | The same | `3 * u.arcmin + a` is a compile error, since an `Angle` does not hold arcminutes: write `a + 3 * u.arcmin`; `a / b` of two units is a plain number ([arithmetic](#arithmetic)) |

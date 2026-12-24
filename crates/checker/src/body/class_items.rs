@@ -162,9 +162,9 @@ impl<'db> Body<'db> {
             return true;
         };
         let parameters = method.1.parameters.clone();
-        let written = self.argument(value, &parameters[2], false);
+        let written = self.argument(value, &parameters[2], false, None);
         self.expression(receiver, None);
-        let found = self.argument(index, &parameters[1], false);
+        let found = self.argument(index, &parameters[1], false, None);
         self.written_through(target);
         self.class_change(
             target,

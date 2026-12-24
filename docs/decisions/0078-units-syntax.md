@@ -187,6 +187,14 @@ approves it:
    needed, and a property named `quantity` in a program's own class, such as how many of an item
    were ordered, need not be what `to` should convert. It can be widened to programs' classes
    later without breaking one, since `x.to(unit)` on such a class is a compile error today.
+8. **A unit given by itself** (added 2026-12-24 with roadmap 4.2.18.28). Nearly every AstroPy
+   program writes `Angle(1.0, u.deg)` or `SkyCoord(text, unit=(u.hourangle, u.deg))`. A class that
+   learns its unit while the program runs keeps the unit's name, so its parameter is `unit: str`,
+   and the compiler gives such a parameter of the standard library the name of the unit written
+   there: `"deg"`, and for a tuple `"hourangle,deg"`. It costs nothing while the program runs, and
+   the names keep working. Another parameter, and a program's own function, takes no unit: a
+   function that wants a unit takes a quantity, whose unit is checked. A type for a unit that a
+   function could name stays open, and would not change these calls.
 
 ## Consequences
 
