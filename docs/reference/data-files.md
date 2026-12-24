@@ -320,8 +320,9 @@ It prints:
 | `hdul.index_of(key)` | `int` | the number of the HDU of a name, or of a name and a version |
 | `hdul.info()` | `None` | prints what [`fits.info`](#changing-and-listing-a-file) prints, from the headers as they now are |
 | `hdul.filename()` | `str` | the name `fits.open` was given; `""` for a list made in the program, where AstroPy gives None |
-| `hdul.close()` | `None` | nothing: no file stays open, and the list can still be read after it or after its `with` block |
-| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file; [`fits.setval`](#changing-and-listing-a-file) changes the file |
+| `hdul.close()` | `None` | saves the changes of a file opened [to change it](fits-updates.md); else nothing: no file stays open, and the list can still be read after it or after its `with` block |
+| `fits.open(name, mode="update")` | `fits.HDUList` | opens the file [to change it](fits-updates.md) |
+| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file, unless it is open [for update](fits-updates.md); [`fits.setval`](#changing-and-listing-a-file) changes the file |
 | `hdu.name` | `str` | the card `EXTNAME`; without one, `PRIMARY` for the first HDU, `COMPRESSED_IMAGE` for a compressed image, and `""` |
 | `hdu.ver` | `int` | the card `EXTVER`, or 1 |
 | `hdu.columns` | `fits.ColDefs` | the names, formats and units of [a table's columns](fits-tables.md#tables-made-of-columns); raises `ValueError` for an image |
@@ -338,7 +339,7 @@ It prints:
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
-- **Not built yet:** `mode="update"` and `memmap=`; `hdu.section` reads a part of a large image.
+- **Not built yet:** `memmap=`; `hdu.section` reads a part of a large image.
 
 #### Reading a part of an image
 
@@ -465,7 +466,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 ### Changing the HDUs of a file
 
 `fits.append` adds an HDU to a file and `fits.update` replaces one, each in one call. For more
-changes, `fits.open` the file, change the list, and write it (roadmap 4.2.19.5):
+changes, `fits.open` the file, change the list, and write it (roadmap 4.2.19.5), or open it with
+[`mode="update"`](fits-updates.md), which also keeps the file safe from a crash:
 
 ```python
 import fits

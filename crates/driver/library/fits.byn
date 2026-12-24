@@ -41,9 +41,9 @@ from fits_header_values import card_at
 from fits_make import stripped
 from fits_open import HDU as HDU
 from fits_open import HDUList as HDUList
-from fits_open import info as info
-from fits_open import fitsopen as fitsopen
-from fits_open import open as open
+from fits_opening import info as info
+from fits_opening import fitsopen as fitsopen
+from fits_opening import open as open
 from fits_section import Section as Section
 from fits_tiles import tiles as _decoded
 from fits_tiles_header import first_image
