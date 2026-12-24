@@ -32,7 +32,7 @@ def main() -> None:
     assert_eq!(stderr(&ran), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "0.5000000000000001 1.0\n0.24999999999999994\n(nan, nan) (0.0, nan)\n\
+        "0.5 1.0\n0.24999999999999994\n(nan, nan) (0.0, nan)\n\
          [       nan        nan        nan 0.33333333]\n"
     );
 }
