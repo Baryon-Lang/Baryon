@@ -1906,6 +1906,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   was 0.13″ off for a `star` observed in 2016. `old.separation(star)`, with `old` in FK4 or
   FK4NoETerms and no `obstime`, takes `star` at `old`'s equinox, not at `star`'s time: 0.31″
   ([#2838](https://github.com/Baryon-Lang/Baryon/issues/2838), found by Claude, roadmap 4.2.18.44).
+- `shapiro` tests values of any size. Values spread over less than 1e-19, as fluxes in SI units
+  are, always gave a p-value of 1. Equal values give NaN, as in SciPy 1.18
+  ([#2907](https://github.com/Baryon-Lang/Baryon/issues/2907), found by Claude, roadmap 1.9.2202).
+- `copy()` of a `Fixed` array builds. An operator on a whole array of `Fixed` arrays, which is not
+  built yet, is reported where it stands
+  ([#2908](https://github.com/Baryon-Lang/Baryon/issues/2908), found by Claude, roadmap 1.9.2202).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
