@@ -193,11 +193,11 @@ impl<'db> Body<'db> {
         })
     }
 
-    /// The type that `values`, the argument of `Array(values)`, needs when it is written out in
-    /// whole numbers and floats: a list of `f64`, as deep as its lists go. `None` for any other
-    /// list, one that holds anything but real number literals or a whole number that an `f64`
-    /// does not hold exactly, whose items then keep their own types.
-    fn mixed_floats(&self, values: NodeId) -> Option<Type<'db>> {
+    /// The type that `values`, the argument of `Array(values)` or of an overloaded function,
+    /// needs when it is written out in whole numbers and floats: a list of `f64`, as deep as its
+    /// lists go. `None` for any other list, one that holds anything but real number literals or a
+    /// whole number that an `f64` does not hold exactly, whose items then keep their own types.
+    pub(in crate::body) fn mixed_floats(&self, values: NodeId) -> Option<Type<'db>> {
         let mut depth = 0_u32;
         let mut level = Some(values);
         while let Some(list) = level.filter(|&list| self.is_list_display(list)) {
