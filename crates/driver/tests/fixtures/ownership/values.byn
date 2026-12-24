@@ -33,6 +33,20 @@ def discard_result():
     make_list(2)
 
 
+# site: give_to_unused
+# Values given to `_`: a new one, a variable, both parts of a pair, and one that replaces another
+# on a later pass, each dropped at once.
+def give_to_unused():
+    a = NEW1
+    _ = NEW2
+    _ = a
+    _, _ = (NEW1, NEW2)
+    for i in range(2):
+        _ = NEW1
+        kept, _ = (NEW2, NEW1)
+        show(kept)
+
+
 # site: cond_new_new
 # A conditional expression choosing between two new values.
 def cond_new_new():

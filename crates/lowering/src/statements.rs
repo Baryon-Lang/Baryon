@@ -53,13 +53,13 @@ impl<'db> Builder<'db> {
                 let targets: Vec<NodeId> =
                     self.tree.children_with(statement, Role::Target).collect();
                 match (targets.as_slice(), child(Role::Value)) {
-                    ([target], Some(value)) => self.store(*target, value),
+                    ([target], Some(value)) => self.store_or_discard(*target, value),
                     _ => self.unsupported(statement, "assignments to several targets"),
                 }
             }
             SyntaxKind::AnnotatedAssign => {
                 if let (Some(target), Some(value)) = (child(Role::Target), child(Role::Value)) {
-                    self.store(target, value);
+                    self.store_or_discard(target, value);
                 }
             }
             SyntaxKind::AugmentedAssign => match child(Role::Target) {
@@ -177,6 +177,24 @@ impl<'db> Builder<'db> {
         self.write(Place::from(temporary), returns, value);
         let moved = Operand::Move(Place::from(temporary));
         self.assign(Place::from(Local::RETURN), Rvalue::Use(moved), value);
+    }
+
+    /// `target = value`, where a value given to `_` is dropped at once, as a call on its own line
+    /// drops what it returns (decision 0113).
+    fn store_or_discard(&mut self, target: NodeId, value: NodeId) {
+        self.store(target, value);
+        self.drop_unused(target);
+    }
+
+    /// Drops the value just moved into `target` when `target` is the name `_`, which holds
+    /// nothing. The variable is then empty, so leaving the function drops nothing twice.
+    pub(crate) fn drop_unused(&mut self, target: NodeId) {
+        if self.text_of(target) == "_"
+            && let Some(variable) = self.target_variable(target)
+            && self.needs_drop(self.local_type(variable))
+        {
+            self.push(StatementKind::Drop(Place::from(variable)), target);
+        }
     }
 
     /// `target = value`. The value is computed first, then the old value of a target that owns

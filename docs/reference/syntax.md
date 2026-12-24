@@ -76,6 +76,7 @@ the spelling to use instead.
 | Annotated assignment `x: T = e` | yes | Declares the variable's type |
 | Augmented assignment `x += e` | yes | Every operator Python has: `+= -= *= /= //= %= **= @= &= \|= ^= <<= >>=` |
 | Tuple assignment `a, b = e` | yes | Evaluates the whole right side before assigning; see [moves](values-and-references.md#tuple-assignment) |
+| `_` as a target, `_ = e`, `a, _ = e`, `for _ in e` | yes | Holds nothing: takes a value of any type, and cannot be read; see [the name `_`](#the-name-_) |
 | Star targets `a, *rest = e` | no | |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
 | `while` | yes | With [`else`](#else-on-a-loop) or without |
@@ -445,3 +446,41 @@ does ([values and references](values-and-references.md)).
 Names follow Python's rules. By convention, functions, variables and modules are `snake_case`,
 types are `CapWords` and constants are `UPPER_CASE`; the formatter and linter enforce what Python
 tools already enforce. A name starting with `_` is private to its module.
+
+## The name `_`
+
+`_` stands for a value the program does not need. It holds nothing, as in `case _:`, so each `_`
+may be given a value of another type, where any other name keeps one type for its whole function:
+
+```python
+def main():
+    total = 0.0
+    for _ in range(3):
+        total += 0.5
+    slope, _ = (total, "metres")
+    print(slope)
+```
+
+```text
+1.5
+```
+
+- **Reading it is an error**, `print(_)`, `_ += 1` and a parameter named `_` included:
+
+  ```text
+  error: `_` holds nothing, so it cannot be read
+   --> main.byn:3:15
+    |
+  3 |         print(_)
+    |               ^ read here
+    = note: `_` stands for a value the program does not need; to use the value, write a name such as `value` in place of `_`, where it is set and here
+  ```
+
+- **The value is dropped at once** in `_ = e` and `a, _ = e`, as a call on its own line drops its
+  result. Give it a name to keep it to the end of the function. A loop's `_` holds its value for
+  the pass, and `with open(path) as _:` keeps the file open for the block.
+- **Everything else is as for a name.** `_ = xs` moves `xs`, `_: int = e` checks the type, and a
+  call that can raise must still be handled.
+- Only `_` itself is special. `__` and `_count` are ordinary names.
+
+The rule is [decision 0113](../decisions/0113-underscore-holds-nothing.md).
