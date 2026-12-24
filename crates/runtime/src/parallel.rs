@@ -417,7 +417,7 @@ pub(crate) unsafe fn parallel_for(task: Task) {
         Some(pool) => unsafe { pool.run(&job) },
         // SAFETY: the caller's promise, passed on; here every chunk runs on this thread.
         None => unsafe {
-            job.work(Start::OneAtOnce);
+            job.work(Start::Unshared);
         },
     }
     IN_LOOP.set(outer);

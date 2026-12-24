@@ -54,6 +54,9 @@ pub(super) enum Start {
     SeveralAtOnce,
     /// On the thread that starts it, which wakes the others after [`LONGEST_ALONE`].
     Alone,
+    /// On the thread that starts it to the end, without a look at the clock: there are no other
+    /// threads, or they are busy with the loop around it.
+    Unshared,
 }
 
 /// A loop whose chunks were all short: its body, which tells it from every other loop of the
@@ -146,10 +149,8 @@ pub(super) struct Pace {
     stretch: i64,
     /// The most it may take.
     most: i64,
-    /// When it took its first chunks.
-    began: Instant,
-    /// When it took the last ones.
-    took: Instant,
+    /// When it took its first chunks and when the last ones, or `None` when nothing depends on it.
+    clock: Option<(Instant, Instant)>,
     /// The longest that chunks taken at once have lasted.
     longest: Duration,
 }
@@ -157,21 +158,22 @@ pub(super) struct Pace {
 impl Pace {
     /// The pace of a thread that starts on a loop of `chunks` chunks.
     ///
-    /// Alone nobody competes for the counter, but reading the clock takes as long as a short
-    /// chunk, so it is read 32 times a loop at most.
+    /// Reading the clock can take longer than a short chunk: once for each of the 90 chunks of a
+    /// loop over 90 numbers doubled the time of `docs/examples/conjugate_gradient.byn` on one core.
+    /// So a thread alone takes ever more chunks between two looks while they are short, and an
+    /// unshared loop has no clock.
     pub(super) fn new(chunks: i64, start: Start) -> Self {
         let most = match start {
             Start::OneAtOnce => 1,
             Start::SeveralAtOnce => (chunks / 64).clamp(1, MOST_AT_ONCE),
-            Start::Alone => (chunks / 32).max(1),
+            Start::Alone | Start::Unshared => chunks,
         };
-        let now = Instant::now();
+        let shared = start != Start::Unshared;
         Self {
             start,
-            stretch: if start == Start::Alone { most } else { 1 },
+            stretch: if shared { 1 } else { most },
             most,
-            began: now,
-            took: now,
+            clock: shared.then(Instant::now).map(|now| (now, now)),
             longest: Duration::ZERO,
         }
     }
@@ -189,19 +191,19 @@ impl Pace {
     /// Settles the next stretch from how long the last one took. Whether the thread takes one at
     /// all: always, except alone for too long.
     pub(super) fn goes_on(&mut self) -> bool {
+        let Some((began, took)) = self.clock else {
+            return true;
+        };
         let now = Instant::now();
-        let lasted = now - self.took;
-        self.took = now;
+        let lasted = now - took;
+        self.clock = Some((began, now));
         self.longest = self.longest.max(lasted);
-        if self.start == Start::Alone {
-            return now - self.began < LONGEST_ALONE;
-        }
         self.stretch = if lasted < AT_ONCE {
             (self.stretch * 2).min(self.most)
         } else {
             (self.stretch / 2).max(1)
         };
-        true
+        self.start != Start::Alone || now - began < LONGEST_ALONE
     }
 }
 
@@ -280,8 +282,31 @@ mod tests {
         assert_eq!(pace.stretch(), 1);
         assert!(pace.longest() >= AT_ONCE);
         assert_eq!(Pace::new(1024, Start::OneAtOnce).most, 1);
-        assert_eq!(Pace::new(1024, Start::Alone).stretch(), 32);
-        assert_eq!(Pace::new(7, Start::Alone).stretch(), 1);
+    }
+
+    #[test]
+    fn a_thread_alone_looks_at_the_clock_a_few_times() {
+        let mut pace = Pace::new(1024, Start::Alone);
+        let mut taken = 0;
+        let mut looks = 0;
+        while taken < 1024 && looks < 1024 {
+            taken += pace.stretch();
+            looks += 1;
+            pace.goes_on();
+        }
+        assert!(looks < 200, "{looks} looks at the clock");
+        std::thread::sleep(LONGEST_ALONE);
+        assert!(!pace.goes_on());
+    }
+
+    #[test]
+    fn an_unshared_loop_never_looks_at_the_clock() {
+        let mut pace = Pace::new(1024, Start::Unshared);
+        assert_eq!(pace.stretch(), 1024);
+        assert!(pace.clock.is_none());
+        std::thread::sleep(LONGEST_ALONE);
+        assert!(pace.goes_on());
+        assert_eq!(pace.longest(), Duration::ZERO);
     }
 
     #[test]
