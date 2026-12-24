@@ -1,13 +1,21 @@
 """The reductions of a whole frame, `df.mean()` and the like, written in Baryon (roadmap 3.13.35).
 
 The compiler calls these functions; a program cannot import this file. A whole frame is one group of
-every row, so a column of text or one that may hold `None` is reduced by the functions of
-`<std>/frame_groups.byn`, which read the group `every_row` gives. A column of numbers takes the
-shorter ways here, which add as NumPy adds, so that `df.sum()` has the bits of pandas's.
+every row, so a column of text is reduced by the functions of `<std>/frame_groups.byn`, which read
+the group `every_row` gives. A column of numbers takes the shorter ways here. One that cannot hold
+`None` is added as NumPy adds, so that `df.sum()` has the bits of pandas's. One that may is added
+exactly and rounded once, as in a group.
 """
 
-from math import inf, isnan, nan, sqrt
+from frame_gaps import gaps_as_nan
+from frame_groups import exact_sum
+from frame_sums import keyed_spreads, keyed_sums
+from math import fsum, inf, isnan, nan, sqrt
 from stats_select import median_of
+
+# From this many rows on, the floats of a column that may hold `None` are added on every core: the
+# threads and the key column they need cost more than they save below it.
+LONG: Final = 262144
 
 
 def every_row(count: int, how: int) -> Array[i64, 1]:
@@ -76,3 +84,127 @@ def whole_integers(column: Array[i64, 1], how: int) -> Array[i64, 1]:
     if how == 0:
         return Array([column.sum()])
     return Array([column.min() if how == 1 else column.max()])
+
+
+def _there(bits: Array[u8, 1], at: int) -> bool:
+    """Whether element `at` is there: its bit in the validity bitmap `bits` is 1."""
+    return ((int(bits[at >> 3]) >> (at & 7)) & 1) == 1
+
+
+def _present_floats(column: Array[f64, 1], bits: Array[u8, 1]) -> list[f64]:
+    """The values of `column` that are there and no NaN."""
+    return [
+        column[at] for at in range(len(column)) if _there(bits, at) and column[at] == column[at]
+    ]
+
+
+def whole_gap_floats(column: Array[f64, 1], bits: Array[u8, 1], how: int) -> Array[f64, 1]:
+    """`whole_floats` for a column that may hold `None`, by its validity bitmap `bits`, with the
+    bits `group_floats` of `<std>/frame_groups.byn` gives one group of every row. Cost: a pass over
+    the column, and a copy of the values that are there for all but the count, `min` and `max`. From
+    `LONG` rows on, sums, means and spreads are worked out on every core."""
+    rows = len(column)
+    if how == 1 or how == 2:
+        return Array([_furthest(column, bits, how == 2)])
+    if how == 5:
+        count = 0
+        for at in range(rows):
+            if _there(bits, at) and column[at] == column[at]:
+                count += 1
+        return Array([f64(count)])
+    if how == 9:
+        return Array([_signed_median(_present_floats(column, bits))])
+    if rows >= LONG:
+        filled = gaps_as_nan(column, bits)
+        key: Array[i64, 1] = Array.zeros(rows, dtype=i64)
+        if how == 7 or how == 8:
+            return keyed_spreads(filled, key, Array([0]), Array([0, 1]), how)
+        return keyed_sums(filled, key, Array([0]), Array([0, 1]), True, how)
+    return Array([_added(_present_floats(column, bits), how)])
+
+
+def _signed_median(present: list[f64]) -> f64:
+    """The median of `present`, which holds no NaN, and NaN when it is empty. One of 0 is found
+    again by a stable sort, for its sign, as in `<std>/frame_middles.byn`."""
+    count = len(present)
+    if count == 0:
+        return nan
+    values = Array(present)
+    median = median_of(values, count)
+    if median != 0.0:
+        return median
+    ordered = sorted(present)
+    return (ordered[(count - 1) // 2] + ordered[count // 2]) / 2.0
+
+
+def _added(values: list[f64], how: int) -> f64:
+    """The sum, mean, variance or standard deviation of `values`, which hold no NaN, as `how`
+    numbers it."""
+    total = exact_sum(values)
+    if how == 0:
+        return total
+    count = len(values)
+    if count == 0:
+        return nan
+    mean = total / f64(count)
+    if how == 6:
+        return mean
+    if count == 1:
+        return nan
+    spread = fsum([(value - mean) * (value - mean) for value in values]) / f64(count - 1)
+    return spread if how == 7 else sqrt(spread)
+
+
+def _furthest(column: Array[f64, 1], bits: Array[u8, 1], largest: bool) -> f64:
+    """The smallest or the largest value of `column` that is there and no NaN, the first of equal
+    ones, and NaN when there is none."""
+    found = nan
+    for at in range(len(column)):
+        value = column[at]
+        if _there(bits, at) and value == value:
+            if found != found or (value > found if largest else value < found):
+                found = value
+    return found
+
+
+def whole_gap_integers(column: Array[i64, 1], bits: Array[u8, 1], how: int) -> Array[i64, 1]:
+    """`whole_integers` for a column that may hold `None`, by its validity bitmap `bits`: 0 sum,
+    1 min and 2 max, each 0 when no value is there. Cost: one pass."""
+    found = 0
+    empty = True
+    if how == 0:
+        for at in range(len(column)):
+            if _there(bits, at):
+                found += column[at]
+        return Array([found])
+    for at in range(len(column)):
+        if _there(bits, at):
+            value = column[at]
+            if empty or (value < found if how == 1 else value > found):
+                found = value
+                empty = False
+    return Array([found])
+
+
+def whole_gap_count(bits: Array[u8, 1], rows: int) -> Array[i64, 1]:
+    """How many of the `rows` elements of a column are there by its validity bitmap `bits`. Cost:
+    one pass over the bitmap, eight elements at a time."""
+    count = 0
+    for byte in range(rows // 8):
+        pairs = int(bits[byte])
+        pairs = pairs - ((pairs >> 1) & 0x55)
+        fours = (pairs & 0x33) + ((pairs >> 2) & 0x33)
+        count += (fours + (fours >> 4)) & 0x0F
+    for at in range(rows // 8 * 8, rows):
+        if _there(bits, at):
+            count += 1
+    return Array([count])
+
+
+def whole_gap_bits(bits: Array[u8, 1], rows: int) -> Array[u8, 1]:
+    """The validity bitmap of the least or greatest value of a column with the bitmap `bits` and
+    `rows` rows: there is one when a row has a value. The rows are read until one has."""
+    for at in range(rows):
+        if _there(bits, at):
+            return Array([u8(1)])
+    return Array([u8(0)])
