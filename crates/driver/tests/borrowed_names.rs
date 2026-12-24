@@ -106,7 +106,7 @@ error: `Array[f64, 1]` has no method `ravel` taking these arguments
   |
 3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
   |                    ^^^^^^^^^ not defined
-  = note: write `a.reshape(a.size)`, a view of `a` as one row of numbers
+  = note: write `a.flatten()`, a copy of `a` as one row of numbers
 
 error: `Array[f64, 1]` has no method `tolist` taking these arguments
  --> main.byn:3:31
@@ -274,7 +274,7 @@ def main() -> None:
   |
 2 |     print(np.zeros(3), pd.read_csv("x.csv"), plt.axes())
   |           ^^ not defined in this scope
-  = note: arrays are built in, with no prefix: `Array.zeros(3)` for `np.zeros(3)`, and `sin` and the like come from `math` (guide, "Coming from NumPy")
+  = note: arrays are built in, so `Array.` stands for `np.`: write `Array.zeros`, and the compiler says so if Baryon does that another way (guide, "Coming from NumPy")
 
 error: undefined name `pd`
  --> main.byn:2:24
