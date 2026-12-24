@@ -5,6 +5,7 @@ your option. This file lists every piece of third-party content the repository c
 opposed to a dependency `Cargo.toml` declares, with its license and the files that hold it. Each
 license below permits the use made of it. [Rule 6](CONTRIBUTING.md#rule-6-few-dependencies) asks
 that new content be listed here in the pull request that adds it.
+[Sharing a program you built](docs/guide/sharing-programs.md) says when to ship this file.
 
 ## QUADPACK
 
