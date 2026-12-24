@@ -17,6 +17,7 @@ from ndimage_measure import ObjectSlice
 
 from astrobaryon_nddata_utils import OverlapErrors, extracted, overlap_slices
 from astrobaryon_wcs_convert import skycoord_to_pixel
+from astrobaryon_wcs_prm import copied
 from astrobaryon_wcs_scales import proj_plane_pixel_scales
 from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_solve import NoConvergence
@@ -381,20 +382,9 @@ def moved_wcs(wcs: WCS, x: f64, y: f64) -> Raises[WCS, ValueError]:
     """A copy of `wcs` with its reference pixel, and the distortion's, moved back by `x` and
     `y` pixels, and no `pixel_shape`: `moved_wcs(wcs, 0.0, 0.0)` is a plain copy."""
     out = WCS(naxis=wcs.wcs.naxis)
-    out.wcs.crpix = wcs.wcs.crpix.copy()
+    out.wcs = copied(wcs.wcs)
     out.wcs.crpix[0] = out.wcs.crpix[0] - x
     out.wcs.crpix[1] = out.wcs.crpix[1] - y
-    out.wcs.cdelt = wcs.wcs.cdelt.copy()
-    out.wcs.crval = wcs.wcs.crval.copy()
-    out.wcs.ctype = wcs.wcs.ctype.copy()
-    out.wcs.cunit = wcs.wcs.cunit.copy()
-    out.wcs.pc = wcs.wcs.pc.copy()
-    out.wcs.cd = wcs.wcs.cd.copy()
-    out.wcs.lonpole = wcs.wcs.lonpole
-    out.wcs.latpole = wcs.wcs.latpole
-    out.wcs.radesys = wcs.wcs.radesys.copy()
-    out.wcs.equinox = wcs.wcs.equinox
-    out.wcs.pv = wcs.wcs.pv.copy()
     out.sip = moved_sip(wcs.sip, x, y)
     return out
 

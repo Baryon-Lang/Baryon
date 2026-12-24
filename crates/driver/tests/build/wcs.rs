@@ -100,7 +100,7 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-errors",
         include_str!("../fixtures/wcs/errors.byn"),
-        "the TPV projection is not built yet\n\
+        "a TPV distortion without PV1_1 is not built: the convention takes it as 1, AstroPy as 0\n\
          Inconsistent projection types (expected DEC--TAN, got GLAT-TAN in CTYPE2).\n\
          Inconsistent projection types (expected DEC--TAN, got DEC--SIN in CTYPE2).\n\
          PCi_ja matrix is singular.\n\
@@ -261,6 +261,7 @@ from astrobaryon.wcs import WCS
 def shown(first: str, second: str, pv: list[tuple[int, int, f64]]) -> None:
     w = WCS(naxis=2)
     w.wcs.ctype = [first.copy(), second.copy()]
+    w.wcs.cdelt = Array([0.5, 0.5])
     w.wcs.set_pv(pv.copy())
     try:
         print(w.pixel_to_world_values(0.0, 0.0), w.has_celestial)
@@ -270,6 +271,8 @@ def shown(first: str, second: str, pv: list[tuple[int, int, f64]]) -> None:
 
 def main() -> None:
     shown(\"RA---TAN\", \"DEC--TAN\", [(1, 1, 1.0), (1, 5, 0.1)])
+    shown(\"RA---TPV\", \"DEC--TPV\", [(1, 1, 1.0), (2, 1, 1.0)])
+    shown(\"DEC--TPV\", \"RA---TPV\", [(1, 1, 1.0), (2, 1, 1.0)])
     shown(\"RA---TAN\", \"DEC--TAN\", [(1, 1, 30.0)])
     shown(\"WAVE-LOG\", \"X\", [(1, 1, 1.0)])
     shown(\"ra---tan\", \"dec--tan\", [(1, 1, 1.0)])
@@ -289,7 +292,11 @@ fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-refused-cards",
         REFUSED_CARDS,
-        "the TPV distortion of a TAN projection, PVi_5 and up, is not built yet True\n\
+        "a TPV distortion without PV2_1 is not built: the convention takes it as 1, AstroPy as 0 \
+         True\n\
+         a TPV distortion with CDELTi other than 1 is not built: write the matrix as CDi_j, in \
+         degrees True\n\
+         a TPV distortion with the latitude first is not built yet True\n\
          a projection's own reference point, PVi_1 and PVi_2 of the longitude, is not built yet \
          True\n\
          the axis type WAVE-LOG is not built yet False\n\

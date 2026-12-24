@@ -5,15 +5,16 @@ FITS WCS papers I and II from pixels to world coordinates and back. Internal to
 
 The steps from a pixel to the sky: subtract `CRPIX` from the 1-based pixel; multiply by the
 `CD` matrix, or by `PC` with each row scaled by `CDELT`, to get intermediate world
-coordinates in degrees; deproject them to native `(phi, theta)`; rotate those to celestial
-`(lng, lat)`. Axes whose `CTYPE` names no projection are linear: `CRVAL` plus the
-intermediate coordinate.
+coordinates in degrees; bend them by the TPV distortion when there is one; deproject them to
+native `(phi, theta)`; rotate those to celestial `(lng, lat)`. Axes whose `CTYPE` names no
+projection are linear: `CRVAL` plus the intermediate coordinate.
 """
 
 from math import isfinite, nan
 
 from astrobaryon_wcs_project import CEA, SIN, is_zenithal, native, projected, projection_code
 from astrobaryon_wcs_sphere import Pole, celestial, native_of, pole
+from astrobaryon_wcs_tpv import Tpv, bent, no_tpv, tpv_of, unbent
 
 
 class Wcsprm(Struct):
@@ -44,6 +45,8 @@ class Wcsprm(Struct):
     dateobs: str  # `DATE-OBS`, the date of the observation; empty when not given
     mjdobs: f64  # `MJD-OBS`, the same date as a Modified Julian Date; NaN when not given
     pv: list[tuple[int, int, f64]]  # the `PVi_m` projection parameters, `(i, m, value)`
+    _has_tpv: bool  # whether there is a TPV distortion, taken out of `ctype` and `pv`
+    _tpv: list[tuple[int, int, f64]]  # its `PVi_m`, as in `pv`
 
     def __init__(self, naxis: int = 2):
         """The keywords of an empty system with `naxis` axes, as AstroPy sets them: reference
@@ -68,6 +71,8 @@ class Wcsprm(Struct):
         self.dateobs = ""
         self.mjdobs = nan
         self.pv = []
+        self._has_tpv = False
+        self._tpv = []
 
     def has_cd(self) -> bool:
         """Whether the `CD` matrix is given, every entry finite."""
@@ -103,6 +108,8 @@ def copied(prm: Wcsprm) -> Wcsprm:
     made.dateobs = prm.dateobs.copy()
     made.mjdobs = prm.mjdobs
     made.pv = prm.pv.copy()
+    made._has_tpv = prm._has_tpv
+    made._tpv = prm._tpv.copy()
     return made
 
 
@@ -110,6 +117,7 @@ class Setup(Struct):
     """A `Wcsprm` made ready for transforming points: its axes, projection, matrices and pole."""
 
     celestial: bool  # whether the axes are a longitude and a latitude under a projection
+    has_tpv: bool  # whether a TPV distortion bends the plane
     lng: int  # the longitude axis, 0 or 1
     lat: int  # the latitude axis
     code: int  # the projection, as numbered in `astrobaryon_wcs_project`
@@ -119,6 +127,7 @@ class Setup(Struct):
     crpix: Array[f64, 1]  # the reference pixel, 1-based
     crval: Array[f64, 1]  # the reference value
     rotation: Pole  # the native pole, for celestial axes
+    tpv: Tpv  # the TPV distortion, of no terms without one
 
 
 def _axis_kind(ctype: str) -> int:
@@ -240,16 +249,38 @@ def has_scamp(prm: Wcsprm) -> bool:
     return False
 
 
+def take_tpv(prm: InOut[Wcsprm]) -> bool:
+    """Makes a system with a TPV distortion the TAN one it bends, as wcslib does: types that name
+    TPV name TAN, and the `PVi_m` move from `pv` to `_tpv`, so that none is read as a parameter of
+    the projection. Says whether it did."""
+    if prm.naxis != 2:
+        return False
+    first, second = projection_of(prm.ctype[0]), projection_of(prm.ctype[1])
+    plain = prm.ctype[0].endswith("-TAN") and prm.ctype[1].endswith("-TAN")
+    if not (first == "TPV" and second == "TPV") and not (plain and has_scamp(prm)):
+        return False
+    for i in range(2):
+        prm.ctype[i] = prm.ctype[i][:5] + "TAN"
+    prm._has_tpv = True
+    prm._tpv = prm.pv.copy()
+    prm.pv = []
+    return True
+
+
+def _taken(prm: Wcsprm) -> Wcsprm:
+    """A copy of `prm` after `take_tpv`, for one a program set by hand."""
+    made = copied(prm)
+    take_tpv(made)
+    return made
+
+
 def _check_parameters(prm: Wcsprm) -> Raises[None, ValueError]:
-    """Raises `ValueError` for a `PVi_m` no projection takes, as wcslib does: `m` of 40 or more
-    of a TAN axis, whose polynomial has 40 coefficients, and `m` of 5 or more of the longitude of
-    any other projection. wcslib ignores one of a latitude or a linear axis."""
+    """Raises `ValueError` for a `PVi_m` no projection takes, as wcslib does: `m` of 5 or more of a
+    TAN axis or of the longitude of any other projection. wcslib ignores one of any other latitude
+    or a linear axis."""
     for axis, number, _ in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
-        if name == "TAN":
-            if number >= 40:
-                raise ValueError(f"Invalid parameter number ({number}) for TPV on axis {axis}.")
-        elif number >= 5 and _axis_kind(prm.ctype[axis - 1]) == 1:
+        if number >= 5 and (name == "TAN" or _axis_kind(prm.ctype[axis - 1]) == 1):
             message = "Unrecognized coordinate transformation parameter."
             raise ValueError(f"PV{axis}_{number}: {message}")
 
@@ -265,22 +296,30 @@ def is_celestial(prm: Wcsprm) -> bool:
         if matrix[row, 0] == 0.0 and matrix[row, 1] == 0.0:
             return False
     try:
-        ready = _set_up(prm, Array([[1.0, 0.0], [0.0, 1.0]]))
+        ready = _set_up(_taken(prm), Array([[1.0, 0.0], [0.0, 1.0]]))
         return ready.celestial
     except ValueError:
         return False
 
 
-def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
-    """`prm` made ready for transforming points. Raises `ValueError` as `_set_up` does, for
-    SCAMP's distortion (`has_scamp`) and for a projection whose reference point is not its own.
-    Those two still have celestial axes, as `is_celestial` says."""
-    if prm.naxis != 2:
+def setup(given: Wcsprm) -> Raises[Setup, ValueError]:
+    """`given` made ready for transforming points. Raises `ValueError` as `_set_up` and `tpv_of`
+    do, for a projection whose reference point is not its own, and for a TPV distortion whose first
+    axis is the latitude or whose matrix is not all in `CDi_j`: there wcslib bends other coordinates
+    than the convention does. Those still have celestial axes, as `is_celestial` says."""
+    if given.naxis != 2:
         raise ValueError("only two-axis world coordinate systems are built yet")
+    prm = _taken(given)
     _check_parameters(prm)
-    if has_scamp(prm):
-        raise ValueError("the TPV distortion of a TAN projection, PVi_5 and up, is not built yet")
     ready = _set_up(prm, linear_matrix(prm))
+    if prm._has_tpv:
+        ready.has_tpv = True
+        ready.tpv = tpv_of(prm._tpv)
+        if ready.lng == 1:
+            raise ValueError("a TPV distortion with the latitude first is not built yet")
+        if not prm.has_cd() and (prm.cdelt[0] != 1.0 or prm.cdelt[1] != 1.0):
+            message = "a TPV distortion with CDELTi other than 1 is not built: "
+            raise ValueError(message + "write the matrix as CDi_j, in degrees")
     if ready.celestial:
         axis = ready.lng + 1
         theta0 = 90.0 if is_zenithal(ready.code) else 0.0
@@ -316,6 +355,7 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
         return Setup(
             celestial=False, lng=0, lat=1, code=0, lam=1.0, matrix=matrix, inverse=inverse,
             crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation,
+            has_tpv=False, tpv=no_tpv(),
         )
     if first == 0 or second == 0:
         raise ValueError("Unmatched celestial axes.")
@@ -352,7 +392,8 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     rotation = pole((prm.crval[lng], prm.crval[lat]), theta0, lonpole, latpole)
     return Setup(
         celestial=True, lng=lng, lat=lat, code=code, lam=lam, matrix=matrix, inverse=inverse,
-        crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation,
+        crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation, has_tpv=False,
+        tpv=no_tpv(),
     )
 
 
@@ -385,6 +426,10 @@ def to_world(ready: Setup, u: f64, v: f64) -> tuple[f64, f64]:
     y = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
     if not ready.celestial:
         return (ready.crval[0] + x, ready.crval[1] + y)
+    if ready.has_tpv:
+        point = bent(ready.tpv, x, y)
+        x = point.x
+        y = point.y
     plane_x = x
     plane_y = y
     if ready.lng == 1:
@@ -419,6 +464,8 @@ def to_offsets(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
         if ready.lng == 1:
             x = plane_y
             y = plane_x
+        if ready.has_tpv:
+            x, y = unbent(ready.tpv, x, y)
     u = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y
     v = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y
     return (u, v)

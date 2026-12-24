@@ -13,10 +13,11 @@ import re
 import warnings
 
 import numpy as np
-from astropy import units
+from astropy import log, units
 from astropy.utils import iers
 
 warnings.simplefilter("ignore")
+log.disabled = True
 iers.conf.auto_download = False
 iers.earth_orientation_table.set(iers.IERS_A.open(iers.IERS_A_FILE))
 here = pathlib.Path(__file__).parent

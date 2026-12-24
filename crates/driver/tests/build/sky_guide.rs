@@ -212,3 +212,16 @@ fn the_frames_of_orbits_and_of_galactic_rest_match_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fixed_frames.txt"));
     Ok(())
 }
+
+/// The TPV distortion of survey cameras, by its name and by SCAMP's older one, with every term
+/// and beside SIP cards: positions, the way back, footprints and the header written (roadmap
+/// 4.2.18.47).
+#[test]
+fn a_survey_camera_s_distortion_matches_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-tpv",
+        include_str!("../fixtures/sky_guide/tpv.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tpv.txt"));
+    Ok(())
+}

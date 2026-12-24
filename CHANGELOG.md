@@ -675,6 +675,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.18.14 and 4.2.18.17).
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
+- **`WCS` reads the TPV distortion** of DECam, PTF and other survey images solved with SCAMP, under
+  its own name and in older headers as `TAN` with `PVi_5` or higher. It raised `ValueError` before,
+  and `CCDData.read` left `wcs` as None
+  ([reference](docs/reference/astrobaryon-wcs.md#the-distortion-of-survey-cameras), roadmap
+  4.2.18.47).
 - **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
   orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
   ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).

@@ -1,0 +1,160 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.47): the TPV distortion, the polynomial
+of wide-field survey cameras. Internal to `astrobaryon.wcs`.
+
+SCAMP writes it, and so do the pipelines of DECam, PTF and many others: the types `RA---TPV` and
+`DEC--TPV`, or in older headers `RA---TAN` and `DEC--TAN`, with `PVi_m` cards for `m` from 0 to 39.
+It bends the plane between the matrix and the gnomonic projection. With `(x, y)` the intermediate
+world coordinates in degrees and `r` their distance from the reference point, the first axis
+becomes the sum of `PV1_m` times these terms, and the second the sum of `PV2_m` times the same with
+`x` and `y` exchanged:
+
+| `m` | Terms |
+| --- | --- |
+| 0 | 1 |
+| 1 to 3 | x, y, r |
+| 4 to 6 | x**2, x y, y**2 |
+| 7 to 11 | x**3, x**2 y, x y**2, y**3, r**3 |
+| 12 to 16 | x**4 to y**4 |
+| 17 to 23 | x**5 to y**5, r**5 |
+| 24 to 30 | x**6 to y**6 |
+| 31 to 39 | x**7 to y**7, r**7 |
+
+Written from the TPV convention in the FITS registry, which describes what SCAMP writes, not from
+wcslib. The way back has no formula: Newton's method finds it.
+"""
+
+from math import hypot, nan
+
+TERMS: Final = 40  # the coefficients of an axis, `PVi_0` to `PVi_39`
+SIDE: Final = 8  # the powers of a coordinate, 0 to 7
+STEPS: Final = 60  # Newton's steps before a point counts as having no solution
+SMALLEST: Final = 1.0e-13  # the step, against the size of the plane point, that ends them
+
+
+class Tpv(Struct):
+    """The two polynomials of a TPV distortion, sorted by the powers of `x` and `y`."""
+
+    powers: Array[f64, 3]  # `powers[i, q, p]`, axis `i`'s coefficient of `x**p * y**q`
+    radial: Array[f64, 2]  # `radial[i, k]`, axis `i`'s coefficient of `r**(2 k + 1)`
+    order: int  # the highest power of `x` or `y` with a coefficient, from 1 to 7
+
+
+class Bent(Struct, Copy):
+    """A point through a distortion, with its slopes."""
+
+    x: f64  # the first coordinate, degrees
+    y: f64  # the second
+    xx: f64  # the slope of the first along `x`
+    xy: f64  # the slope of the first along `y`
+    yx: f64  # the slope of the second along `x`
+    yy: f64  # the slope of the second along `y`
+
+
+def no_tpv() -> Tpv:
+    """Polynomials of no terms, for a system without a distortion."""
+    return Tpv(powers=Array.zeros((2, SIDE, SIDE)), radial=Array.zeros((2, 4)), order=1)
+
+
+def tpv_of(terms: list[tuple[int, int, f64]]) -> Raises[Tpv, ValueError]:
+    """The distortion of the `PVi_m` cards `terms`, each `(i, m, value)`. One not given is 0, as in
+    AstroPy. Raises `ValueError` for an `m` of 40 or more, with wcslib's message, and for an axis
+    without `PVi_1`: the convention takes it as 1 and AstroPy as 0, which puts the whole image on a
+    line."""
+    made = no_tpv()
+    scaled = [False, False]
+    for axis, number, value in terms:
+        if number >= TERMS:
+            raise ValueError(f"Invalid parameter number ({number}) for TPV on axis {axis}.")
+        if number == 1:
+            scaled[axis - 1] = True
+        degree = 0
+        first = 0  # the number of the degree's first term
+        while number >= first + degree + 1 + degree % 2:
+            first += degree + 1 + degree % 2
+            degree += 1
+        across = number - first  # the power of the second coordinate
+        if across > degree:
+            made.radial[axis - 1, degree // 2] = value
+        elif axis == 1:
+            made.powers[0, across, degree - across] = value
+        else:
+            made.powers[1, degree - across, across] = value
+        if value != 0.0:
+            made.order = max(made.order, degree)
+    for axis in range(1, 3):
+        if not scaled[axis - 1]:
+            message = f"a TPV distortion without PV{axis}_1 is not built: "
+            raise ValueError(message + "the convention takes it as 1, AstroPy as 0")
+    return made
+
+
+def _axis(tpv: Tpv, axis: int, x: f64, y: f64) -> tuple[f64, f64, f64]:
+    """The coordinate `axis`, 0 or 1, of the plane point `(x, y)` through the distortion, and its
+    slopes along `x` and `y`."""
+    value = 0.0
+    along = 0.0
+    up = 0.0
+    q = tpv.order
+    while q >= 0:
+        row = 0.0
+        slope = 0.0
+        p = tpv.order - q
+        while p >= 0:
+            slope = slope * x + row
+            row = row * x + tpv.powers[axis, q, p]
+            p -= 1
+        up = up * y + value
+        value = value * y + row
+        along = along * y + slope
+        q -= 1
+    r = hypot(x, y)
+    if r != 0.0:
+        rr = r * r
+        a, b = tpv.radial[axis, 0], tpv.radial[axis, 1]
+        c, d = tpv.radial[axis, 2], tpv.radial[axis, 3]
+        value += r * (a + rr * (b + rr * (c + rr * d)))
+        steep = (a + rr * (3.0 * b + rr * (5.0 * c + rr * 7.0 * d))) / r
+        along += steep * x
+        up += steep * y
+    return (value, along, up)
+
+
+def bent(tpv: Tpv, x: f64, y: f64) -> Bent:
+    """The plane point `(x, y)`, degrees, through the distortion, with its slopes. Cost: at most
+    two polynomials of 36 terms."""
+    first, xx, xy = _axis(tpv, 0, x, y)
+    second, yx, yy = _axis(tpv, 1, x, y)
+    return Bent(x=first, y=second, xx=xx, xy=xy, yx=yx, yy=yy)
+
+
+def unbent(tpv: Tpv, x: f64, y: f64) -> tuple[f64, f64]:
+    """The plane point that the distortion bends to `(x, y)`, by Newton's method from `(x, y)`
+    itself; NaN where it finds none, as far outside the image, where a polynomial may fold. A
+    step that would take the point farther from its goal is halved until it does not."""
+    u = x
+    v = y
+    now = bent(tpv, u, v)
+    miss = hypot(now.x - x, now.y - y)
+    for _ in range(STEPS):
+        area = now.xx * now.yy - now.xy * now.yx
+        across = (now.yy * (now.x - x) - now.xy * (now.y - y)) / area
+        up = (now.xx * (now.y - y) - now.yx * (now.x - x)) / area
+        if not (hypot(across, up) > SMALLEST * (1.0 + hypot(u, v))):
+            if area == 0.0 or across != across or up != up:
+                return (nan, nan)
+            return (u - across, v - up)
+        share = 1.0
+        while True:
+            ahead = bent(tpv, u - share * across, v - share * up)
+            left = hypot(ahead.x - x, ahead.y - y)
+            if left < miss or share < 1.0e-6:
+                break
+            share *= 0.5
+        if not (left < miss):
+            # No step comes closer: the point is as near as its digits allow, or has no solution.
+            return (u, v) if miss <= 1.0e-11 * (1.0 + hypot(x, y)) else (nan, nan)
+        u -= share * across
+        v -= share * up
+        now = ahead
+        miss = left
+    return (nan, nan)

@@ -70,11 +70,9 @@ are read as AstroPy reads them:
   cards, and the two differ by up to about 0.02 arcseconds.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped,
-rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
-`PVi_5` or higher, as SCAMP and the pipelines built on it write, is a `TPV` polynomial, which is
-not built yet. When such a header has SIP cards and `-SIP` in both `CTYPEi` too, SIP is used and
-the `PVi_m` are dropped, as in AstroPy. A `PVi_m` no projection takes raises `ValueError` too: `m`
-of 40 or more of a `TAN` axis, and of 5 or more of the longitude in any other projection.
+rather than being left out. A `PVi_m` no projection takes raises `ValueError` too: `m` of 40 or
+more of a `TAN` axis, and of 5 or more of the longitude in any other projection. A `TAN` header
+with `PVi_5` or higher has [the distortion of survey cameras](#the-distortion-of-survey-cameras).
 
 `w.wcs` is a `Wcsprm`, whose fields are AstroPy's: `crpix`, `cdelt`, `crval` and `pc` arrays,
 `cd` (NaN until given; `has_cd()` says whether it is), `ctype` and `cunit` lists, `lonpole` (NaN
@@ -261,6 +259,58 @@ slowly at the end, raise `NoConvergence`, whose `best_solution_x` and `best_solu
 returns the best pixels instead, and `world_to_pixel_values` always does, as AstroPy's does
 after its warning.
 
+### The distortion of survey cameras
+
+Images from DECam, PTF and many other wide-field cameras, solved with SCAMP, carry the *TPV*
+distortion instead: `RA---TPV` and `DEC--TPV`, with cards `PV1_m` and `PV2_m` for `m` from 0 to 39.
+Older ones say `TAN` and have `PVi_5` or higher. `WCS(header)` reads both, and every method maps
+through the distortion, `wcs_pix2world` too:
+
+```python
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header()
+    header["CTYPE1"] = "RA---TPV"
+    header["CTYPE2"] = "DEC--TPV"
+    header["CRVAL1"] = 150.116
+    header["CRVAL2"] = 2.2058
+    header["CRPIX1"] = -3125.5
+    header["CRPIX2"] = 6821.25
+    header["CD1_2"] = 7.286e-5
+    header["CD2_1"] = -7.285e-5
+    header["PV1_1"] = 1.0129  # x
+    header["PV1_7"] = 0.0082  # x**3
+    header["PV2_1"] = 1.0087  # y
+    header["PV2_7"] = 0.0071  # y**3
+    w = WCS(header)
+    ra, dec = w.pixel_to_world_values(1023.5, 2047.5)
+    x, y = w.world_to_pixel_values(ra, dec)
+    print(f"{ra:.8f} {dec:.8f} {x:.4f} {y:.4f}")
+```
+
+```text
+149.76324212 1.90061294 1023.5000 2047.5000
+```
+
+The polynomials bend the plane between the matrix and the projection, in degrees. With `x` and `y`
+the plane's coordinates and `r` their distance from the reference point, `PV1_m` multiplies, from
+`m` = 0: 1, x, y, r, x², xy, y², x³, x²y, xy², y³, r³, and so on to y⁷ and r⁷; `PV2_m` multiplies
+the same with `x` and `y` exchanged. A term without a card is 0. The way back is found by Newton's
+method, and is NaN where the polynomials reach no point, as they may far outside the image.
+
+- `w.wcs.ctype` then says `RA---TAN` and `DEC--TAN` and `get_pv()` is empty, as in AstroPy, and
+  `to_header` writes `TPV` and its cards again. `has_distortion` stays False: it is about SIP.
+- With SIP cards too, `CTYPEi` decides, as in AstroPy: `TAN-SIP` uses SIP alone, `TPV` or `TAN`
+  uses TPV alone, and `TPV-SIP` uses both.
+- Three kinds of header raise `ValueError` when points are mapped, because AstroPy reads them
+  otherwise than the convention does. Without `PV1_1` or `PV2_1` the convention takes 1, and
+  AstroPy 0, which puts the image on a line. With the matrix in `PCi_j` and `CDELTi` the convention
+  bends degrees, and AstroPy pixels. With the latitude first AstroPy exchanges the two axes. SCAMP
+  writes none of them.
+
 ### How it works
 
 Written from FITS WCS papers I and II (Greisen and Calabretta 2002, Calabretta and Greisen
@@ -348,6 +398,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.sip`, `Sip(a, b, ap, bp, crpix)`, `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | The same | Bit for bit; `InvalidTransformError` is `ValueError` |
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
+| `TPV`, and `TAN` with `PVi_5` or higher | The same | Not without `PVi_1`, with `CDELTi` other than 1 or with the latitude first |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames ITRS and planetary not built |
@@ -400,12 +451,16 @@ FK5, FK4 and Galactic axes, turned any way, two with distortions, and recorded A
 each. The fitted systems put three pixels within 4e-11 degrees of where AstroPy's do. The pixels of
 images in five frames, seen in each of the others, agree within 2e-10 pixels.
 
+`tests/fixtures/sky_guide/tpv.byn` prints the same text here and in AstroPy 8.0.3: five pixels of a
+detector through a cubic TPV distortion and through one of all 40 terms, by both names and beside
+SIP cards, to ten decimals of a degree, the pixels they map back to, positions up to 110 degrees
+from the image, a footprint, and what `to_header` writes.
+
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
 `WCS`: `to_header`'s `key` for alternate systems, `sub` and `celestial`, more
 than two axes, spectral axes such as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and
-`WAVE-GRI`, the other projections (TPV, ZPN, the conic and polyconic ones), SCAMP's distortion of
-`TAN` (`PVi_5` to `PVi_39`, idea I.93), a projection's reference point moved by `PVi_1` and
-`PVi_2` of the longitude, units other than degrees, SIN's slant parameters, and the
-distortion paper's lookup tables.
+`WAVE-GRI`, the other projections (ZPN, the conic and polyconic ones), a projection's reference
+point moved by `PVi_1` and `PVi_2` of the longitude, units other than degrees, SIN's slant
+parameters, and the distortion paper's lookup tables.

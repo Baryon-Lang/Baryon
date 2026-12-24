@@ -13,7 +13,7 @@ from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
 from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
-from astrobaryon_wcs_prm import to_offsets, to_world
+from astrobaryon_wcs_prm import take_tpv, to_offsets, to_world
 from astrobaryon_wcs_shown import keywords_text
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
@@ -53,6 +53,9 @@ class WCS(Struct):
         if self.sip is not None and named and has_scamp(self.wcs):
             # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
             self.wcs.pv = []
+        if take_tpv(self.wcs) and not named:
+            # SIP cards beside a TPV distortion the types do not name: AstroPy keeps TPV alone.
+            self.sip = None
         self.pixel_shape = None
         if "NAXIS1" in header and "NAXIS2" in header:
             self.pixel_shape = (header["NAXIS1"], header["NAXIS2"])

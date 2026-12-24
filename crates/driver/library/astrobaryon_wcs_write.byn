@@ -5,10 +5,11 @@ The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written h
 AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's, `CDELTi`,
 `CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
 `LATPOLE`, `MJDREF`, `DATE-OBS` and `MJD-OBS` when known, then `RADESYS` and `EQUINOX` for
-equatorial and ecliptic axes. As AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1,
-celestial axes are in degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and
-`RADESYS` and `EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4
-before 1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
+equatorial and ecliptic axes, and the `PVi_m` of a TPV distortion that are not 0. As
+AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1, celestial axes are in degrees,
+`LONPOLE` and `LATPOLE` are the ones the transformation uses, and `RADESYS` and `EQUINOX` take FITS
+WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4 before 1984 and FK5 after, with
+an equinox of 1950 for FK4 and 2000 for FK5.
 
 The values are written whole, each float as Python's shortest text for it, where AstroPy
 rounds to 14 significant digits, and the comments are Baryon's own words (the chief designer,
@@ -70,6 +71,11 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
     each celestial `CTYPEi`; without it, neither. Raises `ValueError` for a system that cannot
     be set up, as `WCS` does."""
     ready = setup(prm)
+    given = prm.pv.copy()  # the projection's own parameters
+    terms = prm._tpv.copy()
+    if ready.has_tpv and not prm._has_tpv:  # set by hand, and still among them
+        terms = given.copy()
+        given = []
     header = fits.Header()
     header["WCSAXES"] = (prm.naxis, "Number of world coordinate axes")
     for i in range(prm.naxis):
@@ -100,15 +106,18 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         note = "Axis type"
         if ready.celestial:
             note = f"{_axis_name(kind)}, {projection_of(kind)} projection"
+            if ready.has_tpv:
+                kind = kind[:5] + "TPV"
+                note = note + ", TPV"
             if relax and sip is not None:
                 kind = kind + "-SIP"
-                note = note + " with SIP distortion"
+                note = note + ", SIP"
         if kind != "":
             header[f"CTYPE{i + 1}"] = (kind.copy(), note)
     for i in range(prm.naxis):
         note = _unit_note(units[i], "World coordinate at the reference pixel")
         header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
-    for axis, number, value in prm.pv:
+    for axis, number, value in given:
         name = projection_of(prm.ctype[axis - 1])
         written = value
         if ready.celestial and axis == ready.lng + 1:
@@ -132,6 +141,9 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
         if equinox == equinox:
             header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")
+    for axis, number, value in terms:
+        if value != 0.0:
+            header[f"PV{axis}_{number}"] = (value, f"Term {number} of the TPV distortion")
     if relax:
         _write_sips(header, sip)
     return header

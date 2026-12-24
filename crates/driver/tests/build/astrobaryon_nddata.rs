@@ -272,11 +272,15 @@ fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
 }
 
 /// `CCDData.read` still reads the image when its world coordinate system is not built yet: `wcs`
-/// is None, and the cards stay in `meta`.
+/// is None, and the cards stay in `meta`. A TPV system with both its scales is built.
 #[test]
 fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
     let (printed, _) = run_with("unbuilt_wcs.byn", &[])?;
-    assert_eq!(printed, "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n");
+    assert_eq!(
+        printed,
+        "RA---TPV 0.01 6.0 True\nFalse False False\n\
+         RA---TAN 0.01 6.0 True\nFalse False False\n"
+    );
     Ok(())
 }
 
