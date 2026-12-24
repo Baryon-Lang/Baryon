@@ -19,8 +19,10 @@
 //! kind of node, calling the function on each element; the checker has already checked that
 //! each argument's element fits its parameter.
 //!
-//! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, and `abs` of
-//! integers or complex numbers, which report that lowering does not handle them.
+//! `abs` of complex numbers arrives as such a call, of the library's `modulus`.
+//!
+//! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, which report that
+//! lowering does not handle them.
 
 use crate::builder::Builder;
 use crate::math::{float_constant, function};
@@ -177,7 +179,7 @@ impl<'db> Builder<'db> {
                 if let TypeKind::Primitive(Primitive::Integer(integer)) = *element.kind(self.db) {
                     return Some(integer_absolute(trees.next()?, element, integer));
                 }
-                self.unsupported(node, "`abs` of an array of complex numbers");
+                self.unsupported(node, "`abs` of an array of this type");
                 None
             }
             _ => match function(&member) {
