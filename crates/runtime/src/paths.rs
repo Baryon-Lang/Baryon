@@ -256,18 +256,26 @@ const COPY_BYTES: i64 = 1;
 const COPY_PERMISSIONS: i64 = 2;
 /// What [`copy`] copies, added up: when it was last read and changed.
 const COPY_TIMES: i64 = 4;
+/// What [`copy`] copies, alone: a symbolic link itself, rather than what it names.
+const COPY_LINK: i64 = 8;
 
 /// `shutil.copyfile(source, destination)`, `copy` and `copy2`, by what `what` adds up. Links are
-/// followed, and a file at `destination` is replaced.
+/// followed, and a file at `destination` is replaced. [`COPY_LINK`] makes `destination` a link to
+/// what the link `source` names, which need not exist, and replaces nothing.
 ///
 /// # Errors
 ///
 /// Fails, naming the path at fault, when `source` cannot be read or `destination` written. Before
 /// anything is written it fails when the two are one file, which opening it to write would
-/// empty, and when the bytes of a directory are asked for.
+/// empty, and when the bytes of a directory are asked for. A link is refused when `source` is
+/// none, with the system's number `EINVAL`, or when something is at `destination`.
 pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsFailure> {
     let unread = |error| OsFailure::from_io(&error, source);
     let unwritten = |error| OsFailure::from_io(&error, destination);
+    if what == COPY_LINK {
+        let named = fs::read_link(source).map_err(unread)?;
+        return std::os::unix::fs::symlink(named, destination).map_err(unwritten);
+    }
     let from = fs::metadata(source).map_err(unread)?;
     if what & COPY_BYTES != 0 {
         if from.is_dir() {

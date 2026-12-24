@@ -257,8 +257,8 @@ fn gives_the_current_directory() {
     assert_eq!(current_directory().unwrap(), expected.to_str().unwrap());
 }
 
-/// `copy` copies the bytes, permissions and times asked for, refuses a file onto itself without
-/// emptying it, and `remove_tree` leaves what a link inside names.
+/// `copy` copies the bytes, permissions and times asked for, or a link itself, refuses a file onto
+/// itself without emptying it, and `remove_tree` leaves what a link inside names.
 #[test]
 fn files_and_trees_are_copied_and_removed() {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -290,6 +290,13 @@ fn files_and_trees_are_copied_and_removed() {
     assert!(copy(&path("missing"), &path("other"), COPY_BYTES).is_err());
 
     symlink(path("run.sh"), path("tree/link")).unwrap();
+    symlink("nowhere", path("lost")).unwrap();
+    copy(&path("lost"), &path("tree/lost"), COPY_LINK).unwrap();
+    let named = fs::read_link(path("tree/lost")).unwrap();
+    assert_eq!(named, std::path::Path::new("nowhere"));
+    assert!(copy(&path("lost"), &path("bytes"), COPY_LINK).is_err());
+    let refused = copy(&path("run.sh"), &path("other"), COPY_LINK).unwrap_err();
+    assert_eq!(refused.errno, 22);
     symlink(path("tree"), path("shortcut")).unwrap();
     assert!(remove_tree(&path("shortcut")).is_err());
     assert!(remove_tree(&path("run.sh")).is_err());
