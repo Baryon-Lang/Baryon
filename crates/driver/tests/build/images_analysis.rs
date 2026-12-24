@@ -42,6 +42,21 @@ fn matching_and_rebuilding_give_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do superpixels and the colours of L*a*b*, as `record_analysis_superpixels.py` recorded it.
+#[test]
+fn superpixels_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-superpixels",
+        include_str!("../fixtures/images/analysis_superpixels.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_superpixels.txt")
+    );
+    Ok(())
+}
+
 /// Pictures without a pixel, NaN, infinity and settings that make no sense raise an error, or give
 /// the result the reference names.
 #[test]
@@ -84,6 +99,21 @@ fn mistakes_in_matching_are_refused() -> io::Result<()> {
     assert_eq!(
         found,
         include_str!("../fixtures/images/analysis_match_errors.txt")
+    );
+    Ok(())
+}
+
+/// So does `slic`, and settings at the ends of their range give a result.
+#[test]
+fn mistakes_with_superpixels_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-superpixels-errors",
+        include_str!("../fixtures/images/analysis_superpixels_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_superpixels_errors.txt")
     );
     Ok(())
 }

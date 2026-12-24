@@ -1659,8 +1659,8 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ## scikit-image
 
-`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 and
-4.8.52): the steps
+`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49, 4.8.50
+and 4.8.52): the steps
 of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
@@ -1670,6 +1670,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_thresholds.byn`](crates/driver/library/images_analysis_thresholds.byn) | The thresholds |
 | [`crates/driver/library/images_analysis_edges.byn`](crates/driver/library/images_analysis_edges.byn) | `gaussian`, `difference_of_gaussians`, the edge filters and `canny` |
 | [`crates/driver/library/images_analysis_morphology.byn`](crates/driver/library/images_analysis_morphology.byn) | Footprints, erosion, dilation and what is made of them |
+| [`crates/driver/library/images_analysis_lab.byn`](crates/driver/library/images_analysis_lab.byn) | `rgb2lab` and `lab2rgb` |
 | [`crates/driver/library/images_analysis_labels.byn`](crates/driver/library/images_analysis_labels.byn) | Labels, borders, small objects, `expand_labels` and `find_boundaries` |
 | [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops` and the properties |
 | [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts and `convex_hull_image` fills |
@@ -1686,6 +1687,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_noise.byn`](crates/driver/library/images_analysis_noise.byn) | `random_noise` and `denoise_tv_chambolle` |
 | [`crates/driver/library/images_analysis_sampling.byn`](crates/driver/library/images_analysis_sampling.byn) | The interpolation of `warp` |
 | [`crates/driver/library/images_analysis_skeleton.byn`](crates/driver/library/images_analysis_skeleton.byn) | `skeletonize`, with its table |
+| [`crates/driver/library/images_analysis_superpixels.byn`](crates/driver/library/images_analysis_superpixels.byn) | `slic` |
 | [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
 
 ```text
