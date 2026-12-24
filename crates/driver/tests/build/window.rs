@@ -67,10 +67,14 @@ impl Screen {
     }
 
     /// The red, green and blue of the pixels at `places`, columns and rows of the screen.
+    ///
+    /// The server copies a picture into its file from the top down and answers nobody meanwhile. So
+    /// this asks it a question first: a picture of which a test saw one pixel is there as a whole.
     pub(super) fn colors<const N: usize>(
         &self,
         places: [(usize, usize); N],
     ) -> io::Result<[[u8; 3]; N]> {
+        self.act("getmouselocation")?;
         // The file is an X window dump: big-endian numbers, then a table of 12-byte colours, then
         // the rows, four bytes a pixel, blue first.
         let file = std::fs::read(&self.pixels)?;
