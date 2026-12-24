@@ -60,7 +60,7 @@ library modules that keep a Python module's name.
 | `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
 | `xs.remove(x)` and `xs.index(x)` raise `ValueError` when `x` is missing | The program stops: `'flux' is not in the list` | A missing `dict` key does the same. Ask `if x in xs:` first when it may be missing. [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
-| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others take any collections | A `set` keeps the order its elements were added in; `union`, `issubset` and others take one set, `a.union(set(xs))` | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
+| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others take any collections | A `set` keeps the order its elements were added in, and `pop` takes the newest; `union`, `issubset` and others take one set, `a.union(set(xs))` | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
 
 ### Errors
 

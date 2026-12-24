@@ -438,6 +438,7 @@ def main():
 | `x in s`, `x not in s`, `len(s)` | Whether the element is there, and how many there are |
 | `s.add(x)` | Adds `x` last, or leaves the set as it is when `x` is there |
 | `s.remove(x)`, `s.discard(x)` | Takes `x` out. When it is missing, `remove` panics, `'Xe' is not in the set`, and `discard` does nothing |
+| `s.pop()` | Takes the newest element out and gives it. An empty set panics, `pop from an empty set` |
 | `s.update(other)`, `s.clear()`, `s.copy()` | Adds the elements of another set, removes every element, and gives a new set |
 | `a \| b`, `a & b`, `a - b`, `a ^ b` | In both or either, in both, in `a` only, in one but not both: a new set, the elements of `a` first |
 | `a \|= b`, `a &= b`, `a -= b`, `a ^= b` | The same, changing `a` in place |
@@ -452,8 +453,9 @@ def main():
 - **Both sides of an operator are sets of one type,** and so is what a method takes. For a list,
   write `a | set(xs)` or `a.union(set(xs))`; Python's methods take any collection, and several at
   once.
-- **`pop` and `frozenset` are not in the language.** Python's `pop` takes out an element of no
-  particular place; `sorted(s)[0]` and a tuple serve instead.
+- **`pop` takes the element added last**, at the same cost at any size. Python promises no order
+  there, so a program that must give one answer in both uses `sorted(s)[0]`.
+- **`frozenset` is not in the language;** a tuple serves instead.
 - **A set changed by the call cannot be its argument**: `s |= s` and `s.update(s)` are errors, and
   so is changing a set in a loop over it. Use `s.copy()`.
 - **A set is not an element of a set**, nor a `dict` key, since it can change.
