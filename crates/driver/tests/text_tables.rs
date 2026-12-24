@@ -208,6 +208,6 @@ error: `s` was moved
    |
 16 |         Array.savetxt(take(s), fail())
    |                            - `s` moved here
-   = note: to keep both, move a copy: `s.copy()`"
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `Array.savetxt(take(s.copy()), fail())`"
     );
 }

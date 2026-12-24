@@ -119,7 +119,7 @@ error: `o.items` cannot be changed while a loop goes over it
    |
 48 |     for x in o.items:
    |              ------- the loop goes over `o.items` here
-   = note: loop over the indices instead: `for i in range(len(o.items)):`
+   = note: loop over a copy instead: `for x in o.items.copy():`
 
 error: `o.inner` is changed by a call in this statement and is also used in it
   --> main.byn:50:11
@@ -148,4 +148,4 @@ error: a field cannot be moved out of a value whose class has `__del__`
    |
 55 |     taken = h.items
    |             ^^^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `h.items.copy()`"#;
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `taken = h.items.copy()`"#;

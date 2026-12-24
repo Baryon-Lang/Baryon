@@ -96,7 +96,7 @@ def main():
             "an array is made from a list: `Array(readings)`",
             "an array is made from a list: `Array([1, 2]).astype(f64)`",
             "convert it: `f64(counts[0])`",
-            "write the number inside an f-string: `f\"n = {n}\"`",
+            "write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a number into one: `int(text)`",
             "arithmetic on every element is an array's: make one from the list, `Array(values)`",
         ]
     );
@@ -131,7 +131,7 @@ error: a slice of an array cannot be kept
   |
 9 |     kept = grid[row]
   |            ^^^^^^^^^ a view of the array's memory
-  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `grid[row].copy()`
+  = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `kept = grid[row].copy()`
 
 error: index 2 is out of range for dimension 0 of length 2
   --> main.byn:10:25
@@ -513,8 +513,8 @@ def main():
     assert_eq!(
         notes(program),
         [
-            "a record of values of several types is a class: `class Item(Struct):` with a field \
-             for each key",
+            "a dict maps every key to one type; for facts about one thing, write a class with a field \
+             for each: `class Star(Struct):`",
             "a variable's type is known when compiling, and never changes; `match` tells the members \
              of a union apart",
             "give the class a field for what it carries: write `message: str` in its body",
@@ -609,5 +609,10 @@ def main():
     ax.twiny(top)
     top.set_xlabel("late")
 "#;
-    assert_eq!(notes(late), ["to keep both, move a copy: `top.copy()`"]);
+    assert_eq!(
+        notes(late),
+        [
+            "a value has one owner, so once it is moved `top` no longer holds it; to keep both, move a copy: `ax.twiny(top.copy())`"
+        ]
+    );
 }

@@ -46,7 +46,7 @@ def main() -> None:
   |
 2 |     a.sort()
   |     ^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = a.copy()`
+  = note: to change the caller's value, declare `a: InOut[Array[f64, 1]]`; to change a copy, start with `work = a.copy()`
 
 error: `Array.sort` takes the array first
  --> main.byn:9:11

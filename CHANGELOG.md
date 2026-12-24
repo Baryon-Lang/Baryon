@@ -82,6 +82,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   exact sums in ellipses of 4 pixels and more take a fifth to a half less time, sums by the pixels'
   centres up to half less, and no combination of shape, size and method takes longer
   ([times](bench/photutils/README.md#every-shape-size-and-method), roadmap 4.7.68).
+- The errors about who owns a value say why, and show the program's own line corrected: `a value has
+  one owner, so once it is moved ...; move a copy: nights.append(stars.copy())`. So do those for a
+  parameter that is only read, a list changed in its own loop, a kept slice, a sum started at `0`
+  and a list filled in a parallel loop. [Coming from Python](docs/guide/coming-from-python.md) shows
+  the ten that come first (roadmap 0.8.36, [#2995](https://github.com/Baryon-Lang/Baryon/pull/2995)).
 
 ### What may need a change in your program
 

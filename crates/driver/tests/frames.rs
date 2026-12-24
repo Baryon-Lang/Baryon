@@ -192,7 +192,7 @@ error: `trades` is borrowed from the caller, so it cannot be moved
    |
 15 |     i = trades
    |         ^^^^^^ moved here
-   = note: move a copy instead: `trades.copy()`, or take the parameter as `Owned[...]`"#
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `i = trades.copy()`, or take it over with `trades: Owned[DataFrame[Trade]]`"#
     );
 }
 
@@ -309,7 +309,7 @@ error: `column` is borrowed from the caller, so it cannot be moved
    |
 13 |     g = DataFrame({"a": column})
    |                         ^^^^^^ moved here
-   = note: move a copy instead: `column.copy()`, or take the parameter as `Owned[...]`"#
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `g = DataFrame({"a": column.copy()})`, or take it over with `column: Owned[Array[f64, 1]]`"#
     );
 }
 

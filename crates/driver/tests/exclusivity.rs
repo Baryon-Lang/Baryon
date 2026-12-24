@@ -193,42 +193,42 @@ error: `u` is a read-only parameter, so it cannot be changed
    |
 18 |     u[0] = 1.0
    |     ^^^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = u.copy()`
+   = note: to change the caller's value, declare `u: InOut[Array[f64, 1]]`; to change a copy, start with `work = u.copy()`
 
 error: `u` is a read-only parameter, so it cannot be changed
   --> main.byn:19:5
    |
 19 |     u += 1.0
    |     ^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = u.copy()`
+   = note: to change the caller's value, declare `u: InOut[Array[f64, 1]]`; to change a copy, start with `work = u.copy()`
 
 error: `u` is a read-only parameter, so it cannot be changed
   --> main.byn:20:10
    |
 20 |     axpy(u, u.copy())
    |          ^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = u.copy()`
+   = note: to change the caller's value, declare `u: InOut[Array[f64, 1]]`; to change a copy, start with `work = u.copy()`
 
 error: `values` is a read-only parameter, so it cannot be changed
   --> main.byn:21:5
    |
 21 |     values.append(1.0)
    |     ^^^^^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = values.copy()`
+   = note: to change the caller's value, declare `values: InOut[list[f64]]`; to change a copy, start with `work = values.copy()`
 
 error: `atoms` is a read-only parameter, so it cannot be changed
   --> main.byn:22:5
    |
 22 |     atoms.clear()
    |     ^^^^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = atoms.copy()`
+   = note: to change the caller's value, declare `atoms: InOut[Atoms]`; to change a copy, start with `work = atoms.copy()`
 
 error: `u` is a read-only parameter, so it cannot be changed
   --> main.byn:23:5
    |
 23 |     u = Array(values)
    |     ^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = u.copy()`"
+   = note: to change the caller's value, declare `u: InOut[Array[f64, 1]]`; to change a copy, start with `work = u.copy()`"
     );
 }
 
@@ -253,7 +253,7 @@ def clear(u: InOut[Array[f64, 1]], v: Array[f64, 1]):
   |
 8 |     v.fill(0.0)
   |     ^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`"
+  = note: to change the caller's value, declare `v: InOut[Array[f64, 1]]`; to change a copy, start with `work = v.copy()`"
     );
 }
 
@@ -289,35 +289,35 @@ def run(words: list[str]) -> list[str]:
   |
 2 |     again = [w for w in words]
   |              ^ moved here
-  = note: to keep the element, keep a copy: `w.copy()`
+  = note: to keep the element, keep a copy: `again = [w.copy() for w in words]`
 
 error: `name` is moved in one pass of the loop and read in the next
  --> main.byn:4:13
   |
 4 |     many = [name for _ in range(2)]
   |             ^^^^ moved here, inside a loop
-  = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+  = note: the first pass moves the value on, so the next has none; move a copy: `many = [name.copy() for _ in range(2)]`, or give `name` a new value on every path before the next pass
 
 error: `name` borrows an element of `species`, so it cannot be moved
   --> main.byn:10:23
    |
 10 |         copies.append(name)
    |                       ^^^^ moved here
-   = note: to keep the element, keep a copy: `name.copy()`
+   = note: to keep the element, keep a copy: `copies.append(name.copy())`
 
 error: `n` borrows an element of `species`, so it cannot be moved
   --> main.byn:12:13
    |
 12 |     kept = [n for n, m in species if m > total]
    |             ^ moved here
-   = note: to keep the element, keep a copy: `n.copy()`
+   = note: to keep the element, keep a copy: `kept = [n.copy() for n, m in species if m > total]`
 
-error: a value cannot be moved out of an element
+error: `words[0]` belongs to `words`, so it cannot be moved out
   --> main.byn:13:14
    |
 13 |     twice = [words[0] for _ in range(2)]
    |              ^^^^^^^^ moved out of an element
-   = note: move a copy instead: `words[0].copy()`"
+   = note: move a copy instead: `twice = [words[0].copy() for _ in range(2)]`"
     );
 }
 
@@ -337,12 +337,12 @@ def run(words: list[str], fallback: str) -> str:
 ";
     assert_eq!(
         check_one(program),
-        "error: a value cannot be moved out of an element
+        "error: `words[0]` belongs to `words`, so it cannot be moved out
  --> main.byn:2:13
   |
 2 |     first = words[0] if len(words) > 0 else fallback.copy()
   |             ^^^^^^^^ moved out of an element
-  = note: move a copy instead: `words[0].copy()`
+  = note: move a copy instead: `first = words[0].copy() if len(words) > 0 else fallback.copy()`
 
 error: `name` was moved
  --> main.byn:5:11
@@ -353,7 +353,7 @@ error: `name` was moved
   |
 4 |     other = name if len(words) > 1 else first
   |             ---- `name` moved here
-  = note: to keep both, move a copy: `name.copy()`"
+  = note: a value has one owner, so once it is moved `name` no longer holds it; to keep both, move a copy: `other = name.copy() if len(words) > 1 else first`"
     );
 }
 
@@ -505,6 +505,6 @@ def run(names: list[str]) -> list[str]:
   |
 5 |         kept.append(name)
   |                     ^^^^ moved here
-  = note: to keep the element, keep a copy: `name.copy()`"
+  = note: to keep the element, keep a copy: `kept.append(name.copy())`"
     );
 }

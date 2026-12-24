@@ -311,7 +311,7 @@ error: `a` was moved
    |
 16 |     b = a
    |         - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `b = a.copy()`
 
 ```
 
