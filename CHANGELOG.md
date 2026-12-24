@@ -173,6 +173,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `root`, `parse` and `iterparse` take `source`, `tree.write` takes `file_or_filename`, each of
   which was `path`, and `fromstring` of bytes takes `text`, which was `data`. Only calls that write
   the name change; the field `tree.root` stays (roadmap 1.14.58).
+- **`Array.indices(dimensions=...)` and `Array.unravel_index(indices=...)`** have NumPy's names; the
+  arguments were `shape` and `index`. Calls by position stay as they are (roadmap 1.14.60).
 - **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
   whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
   so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and

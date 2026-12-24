@@ -256,7 +256,7 @@ def main() -> None:
 fn grids_of_coordinates_are_numpys() {
     let program = r#"
 def main() -> None:
-    i, j = Array.indices((2, 3))
+    i, j = Array.indices(dimensions=(2, 3))
     print(i)
     print(j)
     y, x = Array.indices((2, 3), f64)
