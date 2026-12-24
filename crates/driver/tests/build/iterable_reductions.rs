@@ -21,6 +21,34 @@ fn what_a_loop_reads_is_reduced_and_listed() {
     .unwrap();
 }
 
+/// `sum`, `any` and `all` take a tuple of one type, a set and a `dict`, whose keys count, with what
+/// Python 3.13 prints (roadmap 1.7.149).
+#[test]
+fn tuples_sets_and_dicts_are_summed_and_tested() -> io::Result<()> {
+    let program = "\
+def total(point: tuple[f64, f64, f64]) -> f64:
+    return sum(point)
+
+
+def main():
+    print(sum((1, 2, 3)), sum((0.1, 0.2, 0.3)), sum((0.1,), 1), total((1.5, 2.0, 3.0)))
+    numbers = {5, 7, 9}
+    print(sum(numbers), sum(numbers, 0.5), sum({4: \"a\", 6: \"b\"}), len(numbers))
+    print(sum((True, False, True)), sum((1 + 2j, 3 - 1j)), [sum(p) for p in [(1, 2), (3, 4)]])
+    print(any((False, True)), all((False, True)), any({False}), all({True: 0, False: 1}))
+    empty: set[int] = set()
+    print(sum(empty))
+";
+    let expected = "\
+6 0.6 1.1 6.5
+21 21.5 10 3
+2 (4+1j) [3, 7]
+True False False False
+0
+";
+    prints("iterables-tuples", program, expected)
+}
+
 /// `zip(..., strict=True)` over sequences of two lengths panics before the first pass, where
 /// Python raises `ValueError` after the last whole one.
 #[test]

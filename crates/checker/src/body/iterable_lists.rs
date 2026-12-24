@@ -51,6 +51,11 @@ impl<'db> Body<'db> {
         if let (&[sequence], [ty]) = (all, &mut types[..]) {
             *ty = self.extreme_sequence(name, sequence, *ty);
         }
+        if let (true, Some(&sequence)) = (matches!(name, "sum" | "any" | "all"), values)
+            && let TypeKind::Dict { .. } | TypeKind::Tuple(_) = types[0].kind(self.db)
+        {
+            types[0] = self.made_from(sequence, types[0]).unwrap_or(types[0]);
+        }
         types
     }
 
