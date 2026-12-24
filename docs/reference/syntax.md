@@ -357,7 +357,7 @@ def main():
 | A [union](structs.md#unions-of-structs) | The member it holds, as that member prints: `Dirichlet(value=300.0)` |
 | A tuple | `(1, 2.5)`; one item keeps its comma, `(1,)`; the empty tuple is `()` |
 | An enum member | The enum's name and the member's: `Phase.GAS` |
-| A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints |
+| A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
 | A list | `[1, 2, 3]`; the empty list is `[]` |
 | A dict | `{'a': 1, 'b': 2}`, its entries in insertion order; the empty dict is `{}` |
 | An `Array` or `Fixed` array | As NumPy prints an `ndarray`: `[1.  2.5]`, rows on their own lines, only the corners of more than 1000 elements ([Printing arrays](array-functions.md#printing)) |

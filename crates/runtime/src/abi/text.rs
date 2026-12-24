@@ -129,6 +129,38 @@ pub unsafe extern "C" fn baryon_rt_text_captured(
     unsafe { push(builder, spec, |spec| format::text(&text, spec)) };
 }
 
+/// Called before a class's `__str__` or `__repr__` writes a value: sets aside the text this thread
+/// holds for an f-string or a `print` to a file, which the method may be a part of, and returns
+/// whether the calls inside one another are at most 1000, Python's limit. On `false` the caller
+/// panics. [`baryon_rt_show_end`] follows the call.
+///
+/// # Example
+///
+/// ```
+/// assert!(runtime::baryon_rt_show_begin());
+/// runtime::baryon_rt_show_end();
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_show_begin() -> bool {
+    crate::print::show_begin()
+}
+
+/// Called after a class's `__str__` or `__repr__` returned: holds again the text the matching
+/// [`baryon_rt_show_begin`] set aside.
+///
+/// # Example
+///
+/// ```
+/// assert!(runtime::baryon_rt_show_begin());
+/// runtime::baryon_rt_show_end();
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_show_end() {
+    crate::print::show_end();
+}
+
 /// Appends the `length` bytes of UTF-8 text at `text`, formatted with `spec`: a `str` value, or
 /// a literal piece of an f-string with a null `spec`.
 ///

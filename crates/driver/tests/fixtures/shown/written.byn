@@ -1,0 +1,97 @@
+# Classes that say how they are written, by `__str__`, `__repr__`, both or neither (decision 0108):
+# every line below is what Python prints for the same classes, each written as a dataclass.
+import sys
+
+
+class Point(Struct, Copy):
+    x: f64
+    y: f64
+
+    def __repr__(self) -> str:
+        return f"<Point {self.x}, {self.y}>"
+
+    def __str__(self) -> str:
+        return f"({self.x}; {self.y})"
+
+
+class Only(Struct):
+    names: list[str]
+
+    def __repr__(self) -> str:
+        return f"Only{len(self.names)}"
+
+
+class Text(Struct):
+    name: str
+
+    def __str__(self) -> str:
+        return self.name.copy()
+
+
+class Plain(Struct):
+    at: Point
+    text: Text
+    n: int
+
+
+class Box[T](Struct):
+    value: T
+
+    def __str__(self) -> str:
+        return f"[{self.value}]"
+
+    def __repr__(self) -> str:
+        return f"Box<{self.value}>"
+
+
+class Node(Struct):
+    name: str
+    children: list[Node]
+
+    def __repr__(self) -> str:
+        return f"{self.name}{self.children}"
+
+
+class Empty(Struct):
+    def __str__(self) -> str:
+        return "nothing"
+
+
+class Bad(Exception):
+    why: str
+
+    def __repr__(self) -> str:
+        return f"Bad: {self.why}"
+
+
+def show[T](x: T) -> None:
+    print(x, [1], f"<{x}>")
+
+
+def fail() -> Raises[None, Bad]:
+    raise Bad("tired")
+
+
+def maybe(there: bool) -> Point | None:
+    return Point(5.0, 6.0) if there else None
+
+
+def main() -> Raises[None, Bad]:
+    p = Point(1.0, 2.0)
+    print(p, p.__repr__(), p.__str__(), str(p))
+    print(f"{p}", [p, p], (p, 1), {"a": p})
+    print(Only(["a"]), [Only([])], Text("hi"), Plain(p, Text("t"), 3))
+    print(Box(p), Box("s"), [Box(1)], maybe(True), maybe(False))
+    show(p)
+    show(Box(2.5))
+    tree = Node("a", [Node("b", []), Node("c", [Node("d", [])])])
+    print(tree, f"-{tree}-{(1, p)}-")
+    print(Empty(), file=sys.stderr)
+    print(Empty())
+    print(f"{p!r} {p=} {p=!s} {[p]!r} {p!r:>20}| {tree!r} {maybe(True)}")
+    print(f"{Box(1)!r}")
+    t = Text("hi")
+    print(f"{t!r} {t=} {t!r:>16}|{t!s:>4}|", str([p, p]), str(maybe(True)))
+    seen: list[f64 | None] = [1.0, None]
+    print((p, Array(seen)), {"k": (p, Array(seen))})
+    fail()

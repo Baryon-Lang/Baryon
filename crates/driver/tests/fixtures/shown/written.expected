@@ -1,0 +1,12 @@
+(1.0; 2.0) <Point 1.0, 2.0> (1.0; 2.0) (1.0; 2.0)
+(1.0; 2.0) [<Point 1.0, 2.0>, <Point 1.0, 2.0>] (<Point 1.0, 2.0>, 1) {'a': <Point 1.0, 2.0>}
+Only1 [Only0] hi Plain(at=<Point 1.0, 2.0>, text=Text(name='t'), n=3)
+[(1.0; 2.0)] [s] [Box<1>] (5.0; 6.0) None
+(1.0; 2.0) [1] <(1.0; 2.0)>
+[2.5] [1] <[2.5]>
+a[b[], c[d[]]] -a[b[], c[d[]]]-(1, <Point 1.0, 2.0>)-
+nothing
+<Point 1.0, 2.0> p=<Point 1.0, 2.0> p=(1.0; 2.0) [<Point 1.0, 2.0>]     <Point 1.0, 2.0>| a[b[], c[d[]]] (5.0; 6.0)
+Box<1>
+Text(name='hi') t=Text(name='hi')  Text(name='hi')|  hi| [<Point 1.0, 2.0>, <Point 1.0, 2.0>] (5.0; 6.0)
+(<Point 1.0, 2.0>, [1.0 None]) {'k': (<Point 1.0, 2.0>, [1.0 None])}
