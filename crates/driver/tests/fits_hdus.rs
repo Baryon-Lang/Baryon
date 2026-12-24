@@ -324,14 +324,14 @@ def main() -> Raises[None, OSError]:
   |
 5 |     fits.BinTableHDU.from_rows([1])
   |          ^^^^^^^^^^^ not a constant
-  = note: only a module's constants are read without a call, such as `math.pi`; the language reference lists what `fits` has
+  = note: only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `fits` has
 
 error: `fits.ImageHDU` is not a value in Baryon
  --> main.byn:6:10
   |
 6 |     fits.ImageHDU.from_columns([1])
   |          ^^^^^^^^ not a constant
-  = note: only a module's constants are read without a call, such as `math.pi`; the language reference lists what `fits` has
+  = note: only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `fits` has
 
 error: no overload of `fits.BinTableHDU.from_columns` takes these arguments
  --> main.byn:7:5
@@ -345,13 +345,13 @@ error: `fits.Column` can fail with `ValueError`, which is not handled here
   |
 8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
   |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`
 
 error: `fits.Column` can fail with `VerifyError`, which is not handled here
  --> main.byn:8:31
   |
 8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
   |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `VerifyError`
-  = note: catch it with `try:` and `except VerifyError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError]`"#
+  = note: import `VerifyError` from the module that raises it, then catch it with `try:` and `except VerifyError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`"#
     );
 }
