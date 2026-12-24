@@ -258,18 +258,18 @@ impl<'db> Body<'db> {
             .error(axis, &message, "no such axis", Some(&hint)))
     }
 
-    /// The type a sum of elements of type `element` gives: `int` for `bool`, counting the `True`
-    /// elements as `NumPy` does (roadmap 1.9.36), and `element` itself otherwise. `min` and
-    /// `max` keep the element type.
+    /// The type a sum or a product of elements of type `element` gives: `int` for `bool`,
+    /// counting the `True` elements (roadmap 1.9.36), and for a signed integer, `u64` for an
+    /// unsigned one, so that the sum of a 16-bit image does not wrap round, all as in `NumPy`
+    /// (decision 0122); and `element` itself otherwise. `min` and `max` keep the element type.
     pub(super) fn summed(&self, element: Type<'db>) -> Type<'db> {
-        if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
-            Type::new(
-                self.db,
-                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
-            )
-        } else {
-            element
-        }
+        let wide = match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Bool) => Integer::I64,
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.is_signed() => Integer::I64,
+            TypeKind::Primitive(Primitive::Integer(_)) => Integer::U64,
+            _ => return element,
+        };
+        Type::new(self.db, TypeKind::Primitive(Primitive::Integer(wide)))
     }
 }
 

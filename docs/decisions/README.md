@@ -148,3 +148,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
 | [0118. A tuple never changes](0118-tuples-never-change.md) | Accepted |
 | [0120. `baryon run` keeps the programs it builds](0120-run-keeps-programs.md) | Accepted |
+| [0122. The sum of integers narrower than 64 bits is a 64-bit integer](0122-sums-of-narrow-integers.md) | Accepted |

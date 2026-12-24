@@ -298,6 +298,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the name change; the field `tree.root` stays (roadmap 1.14.58).
 - **`Array.indices(dimensions=...)` and `Array.unravel_index(indices=...)`** have NumPy's names; the
   arguments were `shape` and `index`. Calls by position stay as they are (roadmap 1.14.60).
+- **The sum of 8-, 16- and 32-bit integers is a 64-bit integer**, an `int`, or a `u64` for unsigned
+  ones, as in NumPy: `sum`, `prod`, `cumsum` and `cumprod`, whole or along an axis, and the built-in
+  `sum`. The sum of a 16-bit image wrapped round in a `--release` build with no error, so a number
+  that 0.5.0 gave may have been wrong. A program that keeps the sum in the elements' type converts
+  it, and a generic function that returned `values.sum()` as its own number type adds in a loop when
+  it is called with such integers
+  ([Sums of integers](docs/reference/array-methods.md#sums-of-integers), roadmap 1.14.53).
+
+  ```python
+  total: u16 = counts.sum()    # 0.5.0
+  total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
+  ```
 
 ### Added
 
