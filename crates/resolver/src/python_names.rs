@@ -150,6 +150,10 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
             "bytes are an `Array[u8, 1]`: `text.encode()` makes one, and `data.decode()` reads \
              text from one"
         }
+        "frozenset" => {
+            "use a `set`: a function that takes one cannot change it, unless its parameter is \
+             `InOut[set[T]]`"
+        }
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };
