@@ -203,11 +203,11 @@ impl<'db> Builder<'db> {
 
     /// One column of whole numbers for the columns `keys` of a grouping's key, each the place of
     /// its numbers and, for one of floats, that of the floats, as `paired_keys` gives them for two.
-    /// With a key of floats the second result is what the library's `pair_rows` gives: the rows in the order of the
-    /// numbers, when the floats are too different to be numbered without a sort. The columns are
-    /// then folded from the last to the first, so that each step keeps the order of those before.
-    /// With `close` the numbers lie in a range no wider than about the number of rows. `None` after
-    /// a report.
+    /// With a key of floats the second result is what the library's `pair_rows` gives: the rows in
+    /// the order of the numbers, when the floats are too different to be numbered without a sort.
+    /// The columns are then folded from the last to the first, so that each step keeps the order of
+    /// those before. With `close` the numbers lie in a range no wider than about the number of
+    /// rows. `None` after a report.
     pub(crate) fn paired_columns(
         &mut self,
         keys: Vec<(Place, Option<Place>)>,
