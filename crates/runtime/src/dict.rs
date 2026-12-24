@@ -10,7 +10,8 @@
 //! Removing a key leaves a hole: its entry's hash becomes [`HOLE`], which iteration skips, and its
 //! index slot becomes [`DELETED`], which probing steps over. Holes are reclaimed when the entries
 //! array is full and the table is rebuilt, so removing never moves an entry and positions stay
-//! valid until the next insertion.
+//! valid until the next insertion. Holes at the end go at once, so the last entry always holds a
+//! key and taking the newest key out, again and again, costs the same at any size.
 //!
 //! The runtime does not know the key type. The compiler describes it with a [`DictLayout`]: the
 //! size of an entry and of the key, and the key's [`KeyPart`]s, each an integer of 1, 2, 4 or 8
@@ -278,6 +279,12 @@ impl Table {
 
     /// Removes the entry at `position`, which holds a key: marks the entry a hole and its slot
     /// deleted. Compiled code has already moved the value out and dropped the key.
+    ///
+    /// Holes at the end of the entries are dropped. Their index slots stay deleted, so the room
+    /// they took goes with them: the table is rebuilt after as many insertions as if they were
+    /// still there, and the index always keeps an empty slot for probing to stop at.
+    ///
+    /// Cost: one lookup, and each hole is dropped once.
     pub(crate) fn remove(&mut self, layout: &DictLayout, position: i64) {
         let hash = self.hash_at(layout, position);
         let mask = self.index.len() - 1;
@@ -292,6 +299,15 @@ impl Table {
         let words = words_per_entry(layout);
         self.storage[at(position) * words] = HOLE;
         self.live -= 1;
+        while self.used > 0 && self.storage[(self.used - 1) * words] == HOLE {
+            self.used -= 1;
+            self.capacity -= 1;
+        }
+    }
+
+    /// The position of the newest key, the last in insertion order, or -1 when there is none.
+    pub(crate) fn last(&self) -> i64 {
+        position_of(self.used) - 1
     }
 
     /// A new table with the same entries at the same positions, their bytes copied as they are.

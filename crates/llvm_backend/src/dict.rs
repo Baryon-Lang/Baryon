@@ -23,12 +23,14 @@
 //! | [`DictInsert`](mir::Builtin::DictInsert) | `baryon_rt_dict_insert(&table, layout, key, location)` |
 //! | [`DictRemove`](mir::Builtin::DictRemove) | the value moved out, the key dropped, then `baryon_rt_dict_remove` |
 //! | [`DictNext`](mir::Builtin::DictNext) | `baryon_rt_dict_next(table, layout, position)` |
+//! | [`DictLast`](mir::Builtin::DictLast) | `baryon_rt_dict_last(table)` |
 //! | `Length` of a `dict` | `baryon_rt_dict_length(table)` |
 //! | a copy | `baryon_rt_dict_copy`, then what each key and value owns copied (the `copies` module) |
 //! | a drop | each key and value dropped when they own memory, then `baryon_rt_dict_free` |
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
+use crate::panic::Failure;
 use mir::{Argument, BlockId, Local, Operand, Place};
 use types::{Layout, Primitive, Type, TypeKind};
 
@@ -71,13 +73,18 @@ impl<'db> Function<'_, '_, 'db> {
         };
         let position = self.index(position)?;
         let table = self.emit(&format!("load ptr, ptr {address}"));
+        Ok((self.pair_at(&table, &position, &shape), shape.pair))
+    }
+
+    /// The address of the key and value at `position` of the table at `table`, whose type has
+    /// the shape `shape`.
+    fn pair_at(&mut self, table: &str, position: &str, shape: &Shape<'db>) -> String {
         let entries = self.emit(&format!("load ptr, ptr {table}"));
         let offset = self.emit(&format!("mul i64 {position}, {}", shape.entry_size));
         let offset = self.emit(&format!("add i64 {offset}, 8"));
-        let pair = self.emit(&format!(
+        self.emit(&format!(
             "getelementptr inbounds i8, ptr {entries}, i64 {offset}"
-        ));
-        Ok((pair, shape.pair))
+        ))
     }
 
     /// The number of keys of the `dict` at `address`, an `i64`.
@@ -168,6 +175,60 @@ impl<'db> Function<'_, '_, 'db> {
             shape.layout
         ));
         self.store_position(destination, &next, target)
+    }
+
+    /// Writes `SetPop(dict)`: moves the key of the newest entry to `destination`, then has the
+    /// runtime take the entry out. An empty `dict` panics with Python's message.
+    pub(crate) fn set_pop(
+        &mut self,
+        arguments: &[Argument<'db>],
+        destination: &Place,
+        target: BlockId,
+    ) -> Result<(), Unsupported> {
+        let [Argument::InOut(set)] = arguments else {
+            return Err(Unsupported::new("`set.pop` with these arguments"));
+        };
+        let (address, ty) = self.place(set)?;
+        if let TypeKind::Dict { value, .. } = ty.kind(self.types.db)
+            && self.owns_memory(*value)
+        {
+            return Err(Unsupported::new(
+                "`set.pop` on a `dict` whose values own memory",
+            ));
+        }
+        let shape = self.dict_shape(ty)?;
+        self.declare(
+            "baryon_rt_dict_last",
+            "declare i64 @baryon_rt_dict_last(ptr) nounwind readonly",
+        );
+        let table = self.emit(&format!("load ptr, ptr {address}"));
+        let last = self.emit(&format!("call i64 @baryon_rt_dict_last(ptr {table})"));
+        let filled = self.emit(&format!("icmp sge i64 {last}, 0"));
+        self.check(
+            &filled,
+            &Failure::Message("pop from an empty set".to_owned()),
+        );
+        let pair = self.pair_at(&table, &last, &shape);
+        let llvm = self.types.value(shape.pair)?;
+        let key_at = self.emit(&format!(
+            "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 0"
+        ));
+        if let Some(key) = self.load(&key_at, shape.key)? {
+            let (out, _) = self.place(destination)?;
+            let key_type = self.types.value(shape.key)?;
+            self.line(&format!("store {key_type} {key}, ptr {out}"));
+            self.zero_padding(&out, shape.key)?;
+        }
+        self.declare(
+            "baryon_rt_dict_remove",
+            "declare void @baryon_rt_dict_remove(ptr, ptr, i64) nounwind",
+        );
+        self.line(&format!(
+            "call void @baryon_rt_dict_remove(ptr {table}, ptr {}, i64 {last})",
+            shape.layout
+        ));
+        self.line(&format!("br label %{}", block_label(target)));
+        Ok(())
     }
 
     /// Writes `DictRemove(dict, position)`: moves the entry's value to `destination`, drops its

@@ -93,6 +93,56 @@ fn reclaims_holes_instead_of_growing_forever() {
     assert!(table.index.len() <= 8);
 }
 
+/// The newest key is found after any removals, and the holes behind it are gone: the entries end
+/// at a key.
+#[test]
+fn the_last_position_holds_the_newest_key() {
+    let layout = integers();
+    let mut table = Table::new(&layout).unwrap();
+    assert_eq!(table.last(), -1);
+    for key in 0..10_i64 {
+        table.insert(&layout, integer(&key.to_ne_bytes())).unwrap();
+    }
+    for position in [7, 8, 3] {
+        table.remove(&layout, position);
+    }
+    assert_eq!(table.last(), 9);
+    table.remove(&layout, 9);
+    assert_eq!((table.last(), table.used), (6, 7));
+    assert_eq!(keys(&table, &layout), [0, 1, 2, 4, 5, 6]);
+    // A copy of the shrunk table grows on its own.
+    let mut copy = table.duplicate().unwrap();
+    for key in 20..200_i64 {
+        copy.insert(&layout, integer(&key.to_ne_bytes())).unwrap();
+    }
+    assert_eq!((copy.len(), copy.last()), (186, 185));
+    assert_eq!(copy.find(&layout, integer(&199_i64.to_ne_bytes())), 185);
+    for left in (0..6).rev() {
+        table.remove(&layout, table.last());
+        assert_eq!(table.len(), left);
+    }
+    assert_eq!(table.last(), -1);
+}
+
+/// Adding a key and taking it out, at the end of a table that holds others, never fills the
+/// index with deleted slots: a lookup of a missing key still ends, and the table does not grow.
+#[test]
+fn adding_and_removing_at_the_end_keeps_the_index_open() {
+    let layout = integers();
+    let mut table = Table::new(&layout).unwrap();
+    for key in 0..100_i64 {
+        table.insert(&layout, integer(&key.to_ne_bytes())).unwrap();
+    }
+    for key in 100..100_000_i64 {
+        table.insert(&layout, integer(&key.to_ne_bytes())).unwrap();
+        table.remove(&layout, table.last());
+        assert_eq!(table.find(&layout, integer(&key.to_ne_bytes())), -1);
+    }
+    assert_eq!(keys(&table, &layout), (0..100).collect::<Vec<_>>());
+    assert!(table.index.contains(&super::EMPTY));
+    assert!(table.index.len() <= 512);
+}
+
 #[test]
 fn tuple_keys_compare_their_parts_and_ignore_padding() {
     // `tuple[bool, i64]`: the flag at byte 0, seven bytes of padding, the integer at byte 8.
