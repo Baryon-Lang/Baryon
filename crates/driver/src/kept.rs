@@ -25,7 +25,8 @@
 //! Some network disks have no locks. Nothing is kept there, as nothing could be used or removed.
 //!
 //! **Nobody else's files.** A program is used only when it, its folders and the cache folder
-//! belong to this user and no other user may write to them ([`Programs::is_private`]).
+//! belong to this user and no other user may write to them ([`Programs::is_private`]), and when no
+//! other user may put another folder in the place of one above them ([`Programs::stays`]).
 
 mod inputs;
 
@@ -51,6 +52,14 @@ pub(crate) const PROGRAM: &str = "program";
 
 /// The name of the file that says what a program was built from.
 const INPUTS: &str = "inputs";
+
+/// The bit of a folder's mode that lets only the owner of a file in it rename or remove the file, as
+/// in `/tmp`.
+const STICKY: u32 = 0o1000;
+
+/// The user that a container shows in place of every user it does not know, such as the root of the
+/// machine around it, who owns `/home` there.
+const NOBODY: u32 = 65534;
 
 /// The folder of kept programs, found to belong to this user alone.
 pub(crate) struct Programs {
@@ -105,6 +114,9 @@ impl Programs {
             user,
             limit,
         };
+        if !cache.ancestors().skip(1).all(|above| programs.stays(above)) {
+            return None;
+        }
         // Each is checked before anything is created in it.
         for folder in [&cache, &parent, &programs.folder] {
             create(folder)?;
@@ -120,6 +132,15 @@ impl Programs {
     fn is_private(&self, path: &Path) -> bool {
         fs::symlink_metadata(path).is_ok_and(|found| {
             !found.is_symlink() && found.uid() == self.user && found.mode() & 0o022 == 0
+        })
+    }
+
+    /// Whether what this user has in the folder `above` stays there: no other user but root may
+    /// rename it. One who could would put a folder of their own in its place after it was checked.
+    fn stays(&self, above: &Path) -> bool {
+        fs::metadata(above).is_ok_and(|found| {
+            [self.user, 0, NOBODY].contains(&found.uid())
+                && (found.mode() & 0o022 == 0 || found.mode() & STICKY != 0)
         })
     }
 
