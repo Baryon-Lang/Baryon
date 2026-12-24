@@ -243,6 +243,35 @@ two places of one type, each in a list or a struct, written the same on both sid
 may use numbers, variables, fields, elements of other lists, `len` and arithmetic, but call no
 function, since it could give another place the second time. Anything else, such as three elements
 or two values of a `dict`, is the error above.
+### Several targets
+
+`x = y = e` computes `e` once and assigns it to `x`, then to `y`, as in Python (roadmap 1.7.98). A
+target may be a variable, a field or an element:
+
+```python
+class Box(Struct):
+    width: f64
+    height: f64
+
+    def __init__(self):
+        self.width = self.height = 0.0
+
+
+def main():
+    rows = columns = 100
+    print(Array.zeros((rows, columns)).shape)  # (100, 100)
+    seen = {"a": 0, "b": 0}
+    seen["a"] = seen["b"] = last = 3
+    print(seen, last)                          # {'a': 3, 'b': 3} 3
+```
+
+- **The value is one that is copied by its bits**: a number, a `bool`, a quantity, `None`, or a tuple
+  or `Copy` struct of them. A list, an array or a `str` is a compile error. In Python `a = b = [0]`
+  gives one list two names, so `a.append(1)` changes `b` too; here a value has one owner. Write
+  `a = [0]`, then `b = a.copy()` for a list each.
+- **It has one type for every target.** `x = y = 0` makes two integers, or sets two `f64` variables
+  to `0.0`. Where `x` is an `f64` and `y` is new, write two lines.
+- **A tuple is not one of the targets**: unpack it on a line of its own.
 
 ## Parameters
 
