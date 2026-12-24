@@ -1623,6 +1623,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([`glob` and `fnmatch`](docs/reference/python-modules.md#glob-and-fnmatch), roadmap 1.7.127).
 - `c.cumsum()` and `c.cumprod()` of arrays of three dimensions, whole or with `axis=`, as in
   NumPy.
+- `optimize.minimize` with constraints, by SLSQP: `ineq=` and `eq=` are functions that return an
+  array of values to keep at 0 or above, or at 0. `optimize.nnls` finds least squares with no value
+  below zero ([reference](docs/reference/optimize-methods.md#constraints), roadmap 3.20.4).
 
 ### Fixed
 

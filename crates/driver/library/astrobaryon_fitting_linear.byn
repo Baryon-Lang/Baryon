@@ -6,8 +6,9 @@ taken from the data, each column divided by its sum of squares, and the least-sq
 of least norm, with singular values below `rcond` times the largest taken as 0.
 
 `AstroPy` solves through LAPACK's `gelsd`; this file solves through `linalg.svd`, one-sided
-Jacobi rotations, so the fitted values agree with `AstroPy`'s to the accuracy of the problem,
-not to the bit: within about 1e-12 of their size where the columns are well conditioned.
+Jacobi rotations, so the fitted values agree with `AstroPy`'s to the
+accuracy of the problem, not to the bit: within about 1e-12 of their size where the columns are
+well conditioned.
 
 Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;

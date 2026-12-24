@@ -530,11 +530,11 @@ text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 ## SciPy's optimize (gradients, equations and assignment)
 
-`minimize` by BFGS, CG and Newton-CG, `root`, `fsolve` and `linear_sum_assignment` of SciPy 1.18.1,
-ported to Baryon for `optimize` (roadmap 3.20.9 and 3.20.10). They are part of SciPy, under the BSD
-3-clause license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above. The
-hybrid method comes from SciPy's C translation of MINPACK, whose own notice is under
-[MINPACK](#minpack).
+`minimize` by BFGS, CG, Newton-CG and SLSQP, `nnls`, `root`, `fsolve` and `linear_sum_assignment`
+of SciPy 1.18.1, ported to Baryon for `optimize` (roadmap 3.20.4, 3.20.9 and 3.20.10). They are
+part of SciPy, under the BSD 3-clause license whose text is given under [SciPy's FITPACK in
+C](#scipys-fitpack-in-c) above. The hybrid method comes from SciPy's C translation of MINPACK,
+whose own notice is under [MINPACK](#minpack).
 
 | File | Holds |
 | --- | --- |
@@ -544,6 +544,9 @@ hybrid method comes from SciPy's C translation of MINPACK, whose own notice is u
 | [`crates/driver/library/optimize_rosen.byn`](crates/driver/library/optimize_rosen.byn) | Rosenbrock's function and its derivatives, from `_optimize.py` |
 | [`crates/driver/library/optimize_root.byn`](crates/driver/library/optimize_root.byn) | `root` and `fsolve`, from `_minpack_py.py` |
 | [`crates/driver/library/optimize_assignment.byn`](crates/driver/library/optimize_assignment.byn) | `linear_sum_assignment`, from `rectangular_lsap.cpp` by P. M. Larsen, under the same terms |
+| [`crates/driver/library/optimize_slsqp.byn`](crates/driver/library/optimize_slsqp.byn) | SLSQP, by D. Kraft, from `src/slsqp.c` |
+| [`crates/driver/library/optimize_quadratic.byn`](crates/driver/library/optimize_quadratic.byn) | Its least squares with constraints, `lsq`, `lsei`, `lsi` and `ldp`, from `src/slsqp.c` |
+| [`crates/driver/library/optimize_nnls.byn`](crates/driver/library/optimize_nnls.byn) | `nnls`, from `src/nnls.c` and `_nnls.py` |
 
 ## ERFA
 

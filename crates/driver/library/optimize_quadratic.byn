@@ -1,0 +1,180 @@
+"""The step inside SLSQP (roadmap 3.20.4): the least-squares problem with linear constraints of
+Lawson and Hanson (chapter 23), as `lsei`, `lsi` and `ldp` of SciPy 1.18's `slsqp.c`. An internal
+file.
+"""
+
+from optimize_nnls import non_negative, reflected, reflector
+
+EPSILON: Final = 2.220446049250313e-16
+"""The spacing of f64 at 1."""
+SOLVED: Final = 1
+"""The state of a problem with an answer; the others are SLSQP's `status`."""
+
+
+class Answer(Struct):
+    """The answer to `constrained`."""
+
+    state: int
+    """`SOLVED`, or why there is none: 2 to 6 of SLSQP's `status`."""
+    x: Array[f64, 1]
+    """The solution."""
+    multipliers: Array[f64, 1]
+    """What a change of each constraint is worth, equalities first."""
+
+
+def _failed(state: int) -> Answer:
+    """No answer."""
+    return Answer(state, Array.zeros(0), Array.zeros(0))
+
+
+def _nearest(g: Array[f64, 2], h: Array[f64, 1]) -> Answer:
+    """The shortest `x` with `g @ x >= h`."""
+    m, n = g.shape
+    if n <= 0:
+        return _failed(2)
+    x = Array.zeros(n)
+    if m == 0:
+        return Answer(SOLVED, x, Array.zeros(0))
+    a = Array.zeros((n + 1, m))
+    for j in range(m):
+        for i in range(n):
+            a[i, j] = g[j, i]
+        a[n, j] = h[j]
+    b = Array.zeros(n + 1)
+    b[n] = 1.0
+    found = non_negative(a, b, 3 * m)
+    if not found.finished:
+        return _failed(3)
+    if found.residual <= 0.0:
+        return _failed(4)
+    room = 1.0 - h.dot(found.x)
+    if not (1.0 + room - 1.0 > 0.0):
+        return _failed(4)
+    for j in range(m):
+        for i in range(n):
+            x[i] += g[j, i] * found.x[j] / room
+    return Answer(SOLVED, x, found.x / room)
+
+
+def _bounded(
+    a: Array[f64, 2], b: Array[f64, 1], g: Array[f64, 2], h: Array[f64, 1]
+) -> Answer:
+    """The `x` that makes `a @ x` closest to `b` with `g @ x >= h`."""
+    n = a.shape[1]
+    r = a.copy()
+    c = b.copy()
+    for j in range(n):
+        tau = reflector(r, j, j)
+        for k in range(j + 1, n):
+            values = r[:, k].copy()
+            reflected(r, j, j, tau, values)
+            r[:, k] = values
+        reflected(r, j, j, tau, c)
+    for j in range(n):
+        if not (abs(r[j, j]) >= EPSILON):
+            return _failed(5)
+    # In the variables `r @ x - c` the least-squares problem is the shortest vector.
+    turned = g.copy()
+    limits = h.copy()
+    for i in range(g.shape[0]):
+        for j in range(n):
+            for k in range(j):
+                turned[i, j] -= turned[i, k] * r[k, j]
+            turned[i, j] /= r[j, j]
+            limits[i] -= turned[i, j] * c[j]
+    found = _nearest(turned, limits)
+    if found.state != SOLVED:
+        return found
+    x = found.x.copy()
+    for j in range(n - 1, -1, -1):
+        x[j] += c[j]
+        for k in range(j + 1, n):
+            x[j] -= r[j, k] * x[k]
+        x[j] /= r[j, j]
+    return Answer(SOLVED, x, found.multipliers.copy())
+
+
+def _turned_rows(a: InOut[Array[f64, 2]], vector: Array[f64, 1], tau: f64, rows: int):
+    """Applies a reflection to the first `rows` rows of `a` from the right."""
+    for i in range(rows):
+        total = 0.0
+        for j in range(len(vector)):
+            total += a[i, j] * vector[j]
+        for j in range(len(vector)):
+            a[i, j] -= total * tau * vector[j]
+
+
+def constrained(
+    a: InOut[Array[f64, 2]],
+    b: Array[f64, 1],
+    e: InOut[Array[f64, 2]],
+    f: Array[f64, 1],
+    g: InOut[Array[f64, 2]],
+    h: Array[f64, 1],
+) -> Answer:
+    """The `x` that makes `a @ x` closest to `b` with `e @ x == f` and `g @ x >= h`. Changes the
+    matrices: it turns the variables so that the equalities fix the last of them."""
+    n = a.shape[1]
+    equalities = e.shape[0]
+    if equalities > n:
+        return _failed(2)
+    free = n - equalities
+    height = a.shape[0]
+    limits = g.shape[0]
+    vectors = Array.zeros((equalities, n))
+    factors = Array.zeros(equalities)
+    for i in range(equalities - 1, -1, -1):
+        last = free + i
+        # The row back to front as a column, for `reflector`.
+        row = Array.zeros((last + 1, 1))
+        for j in range(last + 1):
+            row[j, 0] = e[i, last - j]
+        tau = reflector(row, 0, 0)
+        e[i, last] = row[0, 0]
+        row[0, 0] = 1.0
+        vector = Array([row[last - j, 0] for j in range(last + 1)])
+        for j in range(last + 1):
+            vectors[i, j] = vector[j]
+        factors[i] = tau
+        _turned_rows(e, vector, tau, i)
+        _turned_rows(a, vector, tau, height)
+        _turned_rows(g, vector, tau, limits)
+    x = Array.zeros(n)
+    for i in range(equalities):
+        if not (abs(e[i, free + i]) >= EPSILON):
+            return _failed(6)
+    for i in range(equalities - 1, -1, -1):
+        x[free + i] = f[i]
+        for k in range(i + 1, equalities):
+            x[free + i] -= e[i, free + k] * x[free + k]
+        x[free + i] /= e[i, free + i]
+    prices = Array.zeros(g.shape[0])
+    if free > 0:
+        found = _bounded(
+            a[:, :free].copy(), b - a[:, free:].copy() @ x[free:].copy(),
+            g[:, :free].copy(), h - g[:, free:].copy() @ x[free:].copy(),
+        )
+        if found.state != SOLVED:
+            return found
+        x[:free] = found.x
+        prices = found.multipliers.copy()
+    left = a.copy() @ x - b
+    multipliers = Array.zeros(equalities + len(prices))
+    for i in range(len(prices)):
+        multipliers[equalities + i] = prices[i]
+    for i in range(equalities):
+        total = 0.0
+        for k in range(a.shape[0]):
+            total += a[k, free + i] * left[k]
+        for k in range(g.shape[0]):
+            total -= g[k, free + i] * prices[k]
+        for k in range(i):
+            total -= e[k, free + i] * multipliers[k]
+        multipliers[i] = total / e[i, free + i]
+    for i in range(equalities):
+        total = 0.0
+        for j in range(free + i + 1):
+            total += vectors[i, j] * x[j]
+        for j in range(free + i + 1):
+            x[j] -= total * factors[i] * vectors[i, j]
+    return Answer(SOLVED, x, multipliers)

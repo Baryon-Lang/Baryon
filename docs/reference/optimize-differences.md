@@ -140,5 +140,4 @@ Signature, error-handling, and measured numerical accuracy differences between B
     from SciPy's.
   - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
     and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
-- `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
-  3.20.4 and 3.20.5).
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.5).
