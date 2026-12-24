@@ -109,9 +109,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
-- **A `lambda` of one parameter given to `curve_fit` with `p0`**, `lambda x, a: a * x`, may be a model
-  of a number or of an array now, so write it as a `def`. One that indexes its array, `p[0] * x`,
-  builds as before (roadmap 3.20.18).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and

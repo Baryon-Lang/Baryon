@@ -13,7 +13,8 @@ Signature, error-handling, and measured numerical accuracy differences between B
   `f64`. One with more takes them as one array, `f(x, p)`, and then needs `p0`, since the array does
   not say how many there are, unless `bounds` have an element for each. `p0` is an array:
   `Array([1.0, 2.0])`, not a list. One of the wrong length panics, where SciPy raises `TypeError`
-  when it calls the model. A `lambda x, a: ...` of one parameter with `p0` must be a `def`.
+  when it calls the model. For a model of one
+  parameter, `f(x, a)`, `p0` is a number, and so are the two `bounds`.
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `jac`,
   `check_finite`, `nan_policy`, `full_output` or `diag`. `method` is `"lm"` without `bounds` and

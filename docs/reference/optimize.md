@@ -114,8 +114,9 @@ def main() -> Raises[None, RuntimeError]:
 
 The search starts from 1 for each parameter unless `p0` gives a first guess, which a model with
 exponentials or sines usually needs: `p0=Array([1.0, 2.5])`. A model may be a `lambda`,
-`curve_fit(lambda x, a, b: a * x + b, x, y, p0=first)`. With `p0`, one of a single parameter,
-`lambda x, a: a * x`, could take a number or an array, so the compiler asks for a `def` in its place.
+`curve_fit(lambda x, a, b: a * x + b, x, y, p0=first)`. For a model of a single
+parameter `p0` is a number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array
+there says that the model takes an array.
 
 This form is for one to six parameters. A model with more, or one whose number of parameters is
 not fixed, takes them all as one array, and then `p0` must be given, since it says how many there
@@ -155,7 +156,8 @@ can give a different last bit.
 ### With bounds
 
 `curve_fit(f, xdata, ydata, bounds=(lower, upper))` keeps each parameter between two values (roadmap
-3.20.17). An array of one element is a bound for every parameter, and `inf` is none. The first
+3.20.17). An array of one element is a bound for every parameter, `inf` is none, and for a
+model of a single parameter the two are numbers, `bounds=(0.0, 5.0)`. The first
 guess `p0` can be left out where one of the bounds has an element for each parameter: the search
 then starts in the middle of the bounds, or 1 inside a single one, as in SciPy. A model
 with a number for each parameter also says how many there are, so it needs neither.

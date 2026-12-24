@@ -34,7 +34,9 @@ def bells(
 def main() -> Raises[None, RuntimeError | ValueError]:
     x = Array.linspace(0.0, 8.0, 41)
     noise = 0.02 * sin(23.0 * x)
-    popt, _ = curve_fit(through_zero, x, 1.7 * x + noise, bounds=(Array([0.0]), Array([1.5])))
+    popt, _ = curve_fit(through_zero, x, 1.7 * x + noise, bounds=(0.0, 1.5))
+    print(f"{popt[0]:.6f}")
+    popt, _ = curve_fit(lambda x, a: a * x, x, 1.7 * x + noise, p0=0.5, bounds=(-inf, inf))
     print(f"{popt[0]:.6f}")
 
     bounds = (Array([0.0, 0.0]), Array([inf, inf]))

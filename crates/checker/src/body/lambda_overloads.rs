@@ -22,15 +22,30 @@ impl<'db> Body<'db> {
         candidates: &[&[Parameter<'db>]],
         arguments: &Arguments,
     ) -> Option<usize> {
-        let lambdas = self.lambdas(arguments);
+        let positional = arguments
+            .positional
+            .iter()
+            .enumerate()
+            .map(|(place, &value)| (place, None, value));
+        let keywords = arguments
+            .keywords
+            .iter()
+            .map(|&(name, value)| (0, Some(self.tree.text(name, self.text)), value));
+        let lambdas: Vec<(usize, Option<&str>, NodeId)> = positional
+            .chain(keywords)
+            .filter(|&(.., value)| self.tree.kind(value) == SyntaxKind::Lambda)
+            .collect();
         if lambdas.is_empty() {
             return None;
         }
         let mut exact = Vec::new();
         for (index, parameters) in candidates.iter().enumerate() {
-            let fits = lambdas.iter().all(|(place, keyword, lambda)| {
-                parameter_at(parameters, *place, keyword.as_deref())
-                    .is_some_and(|parameter| self.gives_exactly(*lambda, parameter.ty))
+            let fits = lambdas.iter().all(|&(place, keyword, lambda)| {
+                let parameter = match keyword {
+                    Some(name) => parameters.iter().find(|parameter| parameter.name == name),
+                    None => parameters.get(place),
+                };
+                parameter.is_some_and(|parameter| self.gives_exactly(lambda, parameter.ty))
             });
             if fits {
                 exact.push(index);
@@ -40,56 +55,6 @@ impl<'db> Body<'db> {
             [index] => Some(index),
             _ => None,
         }
-    }
-
-    /// The lambdas among a call's `arguments`, each with its place among those without a keyword or
-    /// with its keyword.
-    fn lambdas(&self, arguments: &Arguments) -> Vec<(usize, Option<String>, NodeId)> {
-        let positional = arguments
-            .positional
-            .iter()
-            .enumerate()
-            .map(|(place, &value)| (place, None, value));
-        let keywords = arguments
-            .keywords
-            .iter()
-            .map(|&(name, value)| (0, Some(self.tree.text(name, self.text).to_string()), value));
-        positional
-            .chain(keywords)
-            .filter(|&(.., value)| self.tree.kind(value) == SyntaxKind::Lambda)
-            .collect()
-    }
-
-    /// What to write for a call that stays ambiguous because a lambda in its `arguments` may take
-    /// values of more than one type, as `curve_fit(lambda x, a: a * x, x, y, p0=first)`, where `a`
-    /// may be a number or an array: a `def`, whose parameters have types. `None` when the overloads
-    /// with the parameters `candidates` agree on what each lambda takes.
-    pub(super) fn def_for_lambda(
-        &self,
-        candidates: &[&[Parameter<'db>]],
-        arguments: &Arguments,
-    ) -> Option<String> {
-        self.lambdas(arguments)
-            .into_iter()
-            .find_map(|(place, keyword, _)| {
-                let mut taken = Vec::new();
-                for parameters in candidates {
-                    let ty = parameter_at(parameters, place, keyword.as_deref())?.ty;
-                    let TypeKind::Callable { parameters, .. } = ty.kind(self.db) else {
-                        return None;
-                    };
-                    if taken.iter().all(|(other, _)| *other != parameters) {
-                        taken.push((parameters, format!("`{}`", self.show(ty))));
-                    }
-                }
-                let shown: Vec<String> = taken.into_iter().map(|(_, shown)| shown).collect();
-                (shown.len() > 1).then(|| {
-                    format!(
-                        "the `lambda` may be a {}; write it as a `def`, whose parameters have types",
-                        shown.join(" or a ")
-                    )
-                })
-            })
     }
 
     /// Whether the expression of the lambda `lambda`, called with the values of the `Callable`
@@ -130,17 +95,5 @@ impl<'db> Body<'db> {
             TypeKind::Fallible { value, .. } => *value,
             _ => ty,
         }
-    }
-}
-
-/// The parameter among `parameters` that an argument at `place`, or with the name `keyword`, is for.
-fn parameter_at<'a, 'db>(
-    parameters: &'a [Parameter<'db>],
-    place: usize,
-    keyword: Option<&str>,
-) -> Option<&'a Parameter<'db>> {
-    match keyword {
-        Some(name) => parameters.iter().find(|parameter| parameter.name == name),
-        None => parameters.get(place),
     }
 }

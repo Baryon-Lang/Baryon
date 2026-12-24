@@ -386,29 +386,3 @@ error: no overload of `curve_fit` takes these arguments
         )
     );
 }
-
-/// A `lambda` whose last value may be a number or an array of one is told to be a `def`, and not
-/// shown the fourteen overloads of `curve_fit` (roadmap 3.20.18).
-#[test]
-fn a_lambda_of_two_readings_is_told_to_be_a_def() {
-    let program = r"
-from optimize import curve_fit
-
-
-def main() -> Raises[None, RuntimeError]:
-    x = Array([1.0, 2.0])
-    curve_fit(lambda x, a: a * x, x, x, p0=Array([1.0]))
-";
-    assert_eq!(
-        check_one(program),
-        "\
-error: this call of `curve_fit` fits more than one overload
- --> main.byn:6:5
-  |
-6 |     curve_fit(lambda x, a: a * x, x, x, p0=Array([1.0]))
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ambiguous call
-  = note: the `lambda` may be a `Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]]` or a \
-         `Callable[[Array[f64, 1], f64], Array[f64, 1]]`; write it as a `def`, whose parameters \
-         have types"
-    );
-}

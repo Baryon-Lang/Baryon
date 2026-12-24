@@ -51,7 +51,7 @@ def curve_fit(
     f: Callable[[Array[f64, 1], f64], Array[f64, 1]],
     xdata: Array[f64, 1],
     ydata: Array[f64, 1],
-    p0: Array[f64, 1] | None = None,
+    p0: f64 | None = None,
     sigma: Array[f64, 1] | None = None,
     absolute_sigma: bool = False,
     *,
@@ -63,10 +63,11 @@ def curve_fit(
     epsfcn: f64 = 2.220446049250313e-16,
     factor: f64 = 100.0,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
-    """`curve_fit` for a model of one parameter, `f(x, a)`, a number. Without `p0` the search starts
-    from 1, as in SciPy; with it, `p0` holds one value. The other arguments, the results and the
-    errors are those of a model that takes its parameters as an array."""
-    start = first_guess(p0, 1)
+    """`curve_fit` for a model of one parameter, `f(x, a)`, a number, with a number
+    for `p0` too. Without it the search starts from 1, as in SciPy. The other arguments, the results
+    and the errors are those of a model that takes its parameters as an array. An array for `p0`
+    says that the model takes an array, which is what a `lambda x, a: a * x` is given then."""
+    start = Array([p0 if p0 is not None else 1.0])
     tolerances = (ftol, xtol, gtol, epsfcn)
     limits = (maxfev, factor)
     return fitted(
@@ -287,11 +288,11 @@ def curve_fit(
     f: Callable[[Array[f64, 1], f64], Array[f64, 1]],
     xdata: Array[f64, 1],
     ydata: Array[f64, 1],
-    p0: Array[f64, 1] | None = None,
+    p0: f64 | None = None,
     sigma: Array[f64, 1] | None = None,
     absolute_sigma: bool = False,
     *,
-    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    bounds: tuple[f64, f64],
     method: Literal["trf"] = "trf",
     ftol: f64 | None = 1e-8,
     xtol: f64 | None = 1e-8,
@@ -301,9 +302,10 @@ def curve_fit(
     f_scale: f64 = 1.0,
     max_nfev: int | None = None,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
-    """`curve_fit` with `bounds=` for a model of one parameter, `f(x, a)`."""
-    start = p0.copy() if p0 is not None else feasible_start(bounds[0], bounds[1], 1)
-    check_count(len(start), 1)
+    """`curve_fit` with `bounds=` for a model of one parameter, `f(x, a)`: `p0` and the two bounds are
+    numbers."""
+    between = (Array([bounds[0]]), Array([bounds[1]]))
+    start = Array([p0]) if p0 is not None else feasible_start(between[0], between[1])
     scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
     options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
     return fitted_between(
@@ -313,7 +315,7 @@ def curve_fit(
         start,
         sigma,
         absolute_sigma,
-        bounds,
+        between,
         options,
     )
 
