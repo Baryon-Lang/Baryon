@@ -116,6 +116,31 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports `target`, a slice `xs[i:j]` of a list of type `held` that a list is assigned to,
+    /// when its elements are not copied by themselves, as numbers and texts are: the slice takes
+    /// copies, and moving the elements into it is not built.
+    pub(super) fn slice_takes_copies(&mut self, target: NodeId, held: Type<'db>) {
+        let &TypeKind::List(element) = held.kind(self.db) else {
+            return;
+        };
+        let copied = matches!(
+            element.kind(self.db),
+            TypeKind::Str | TypeKind::Parameter { .. }
+        );
+        if copied || !self.moves(element) {
+            return;
+        }
+        let message = format!(
+            "a slice of `{}` cannot be assigned to: it takes copies, and `{}` moves",
+            self.show(held),
+            self.show(element)
+        );
+        let hint = "assign the elements one by one, `xs[i] = value`, or change the list with \
+                    `insert` and `pop`";
+        self.lowerer
+            .error(target, &message, "not built yet", Some(hint));
+    }
+
     /// Checks `value`, which the method `name` looks for in `base`, a list of `item`s, as
     /// `value in xs` does: a value no element can equal is an error.
     fn looked_for(&mut self, value: NodeId, name: &str, base: Type<'db>, item: Type<'db>) {
@@ -133,7 +158,7 @@ impl<'db> Body<'db> {
 
     /// Checks `xs.sort()`, `xs.sort(reverse=flag)` or `xs.sort(key=f)` on `base`, a list of
     /// `item`s, which gives `None` as in Python: `reverse` is a `bool`, `key` a function of one
-    /// element (the `sort_keys` module), and without one the elements need an order.
+    /// element (the `sort_keys` module), and without one the elements need an order (`sorts`).
     fn list_sort(
         &mut self,
         node: NodeId,
@@ -169,24 +194,7 @@ impl<'db> Body<'db> {
         if let Some(key) = key {
             return self.sorted_by("list.sort", key, item, nothing);
         }
-        let ordered = match item.kind(self.db) {
-            TypeKind::Primitive(_) | TypeKind::Str => true,
-            _ => relations::is_open(self.db, item),
-        };
-        if self.complex(item).is_some() {
-            self.lowerer.error(
-                node,
-                "`list.sort` is not defined on complex numbers",
-                "complex numbers",
-                Some("complex numbers have no order; sort by their moduli, `key=abs`"),
-            );
-        } else if !ordered {
-            let message = format!("`list.sort` of a `{}` is not built yet", self.show(base));
-            let hint =
-                "a list of numbers, `bool`s or `str`s can be sorted; give `key=` for any other";
-            self.lowerer
-                .error(node, &message, "not built yet", Some(hint));
-        }
+        self.sorts(node, "list.sort", base, item);
         nothing
     }
 }

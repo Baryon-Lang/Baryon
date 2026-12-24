@@ -49,8 +49,10 @@ pub(crate) enum Fault {
     NoScreen = -2,
     /// The screen does not store a pixel as 8 bits each of red, green and blue.
     NotSupported = -3,
+    /// Baryon has no windows for this system yet.
+    NotBuilt = -4,
     /// A Mac opens windows only on the thread the program started on.
-    WrongThread = -4,
+    WrongThread = -5,
 }
 
 /// What happened. The numbers are the positions of the members of `EventKind` in

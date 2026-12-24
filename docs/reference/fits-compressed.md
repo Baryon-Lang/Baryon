@@ -50,9 +50,9 @@ reads HDU 1, as AstroPy does.
   instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
-  A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded, reads in 0.12 s where AstroPy
-  takes 0.08 s; one of `i16`s coded `GZIP_2` in 0.21 s, AstroPy's 0.20 s; the same image
-  stored plainly in 0.03 s.
+  Tiles are decoded on every core. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
+  reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one of `i16`s coded
+  `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
 
 `fits.CompImageHDU` writes one, with AstroPy's names and defaults:
 
@@ -98,7 +98,7 @@ whole numbers in 32 bits, raising `ValueError` when one does not fit.
   A tile whose values are too many steps from zero to count in 32 bits, such as 1e20 in steps
   of 1, is gzipped whole too, where AstroPy writes numbers that read back wrong.
 - **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
-  `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
+  HDU lists made in the program, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
   memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by

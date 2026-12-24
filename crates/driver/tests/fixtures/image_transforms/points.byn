@@ -1,0 +1,81 @@
+"""Finds the transform between two lists of places and compares it with SciPy's, in `points.txt`,
+which `record_points.py` wrote, by where the corners of a frame of 2000 by 1500 pixels go. Then
+tries each misuse.
+"""
+
+from pathlib import Path
+
+from images.transforms import Motion, Transform
+
+
+def motion_of(name: str) -> Motion:
+    """The motion called `name`."""
+    if name == "SHIFT":
+        return Motion.SHIFT
+    if name == "RIGID":
+        return Motion.RIGID
+    if name == "SIMILAR":
+        return Motion.SIMILAR
+    return Motion.AFFINE if name == "AFFINE" else Motion.PERSPECTIVE
+
+
+def places(words: list[str], start: int, rows: int) -> Raises[Array[f64, 2], ValueError]:
+    """`rows` places from the numbers of `words` from `start` on."""
+    out: Array[f64, 2] = Array.zeros((rows, 2))
+    for i in range(rows):
+        for j in range(2):
+            out[i, j] = float(words[start + 2 * i + j])
+    return out
+
+
+def listed() -> Raises[None, OSError | ValueError]:
+    """Compares every case of `points.txt`."""
+    cases = 0
+    worst = 0.0
+    for line in Path("points.txt").read_text().strip().split("\n"):
+        words = line.split(" ")
+        count = int(words[1])
+        old = places(words, 2, count)
+        new = places(words, 2 + 2 * count, count)
+        matrix: Array[f64, 2] = Array.zeros((3, 3))
+        for i in range(9):
+            matrix[i // 3, i % 3] = float(words[2 + 4 * count + i])
+        found = Transform.from_points(old, new, motion_of(words[0]))
+        wanted = Transform.from_matrix(matrix)
+        corners = Array([[0.0, 0.0], [2000.0, 0.0], [0.0, 1500.0], [2000.0, 1500.0]])
+        off = abs(found.apply(corners) - wanted.apply(corners)).max()
+        if off > 1e-5:
+            print(words[0], count, "off by", off)
+        worst = max(worst, off)
+        cases += 1
+    print(f"{cases} transforms as SciPy finds them")
+    if worst > 1e-5:
+        print(worst)
+
+
+def refused(
+    what: str, old: Array[f64, 2], new: Array[f64, 2], motion: Motion = Motion.SIMILAR
+) -> None:
+    """Prints what `Transform.from_points` raises."""
+    try:
+        Transform.from_points(old, new, motion)
+        print(what, "raised nothing")
+    except ValueError as error:
+        print(f"{what}: {error.message}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    listed()
+    square = Array([[0.0, 0.0], [9.0, 0.0], [9.0, 9.0], [0.0, 9.0]])
+    line = Array([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])
+    swapped = Array([[0.0, 0.0], [9.0, 9.0], [9.0, 0.0], [0.0, 9.0]])
+    refused("two lengths", square, square[:3, :].copy())
+    three = square[:3, :].copy()
+    refused("too few", three, three, Motion.PERSPECTIVE)
+    refused("one place", Array.zeros((3, 2)), three)
+    refused("to one place", square, Array.zeros((4, 2)), Motion.AFFINE)
+    refused("not finite", square, square / 0.0)
+    refused("on a line", line, square, Motion.AFFINE)
+    refused("on a line", line, square, Motion.PERSPECTIVE)
+    swapped[1, 1] = 5.0
+    refused("swapped", square, swapped, Motion.PERSPECTIVE)

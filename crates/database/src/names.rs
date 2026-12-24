@@ -24,7 +24,7 @@ use syntax::NodeId;
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
 /// `__getitem__` that hands out the element itself (decision 0101). `builtin` is the decorator
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
-pub const BUILTINS: [&str; 69] = [
+pub const BUILTINS: [&str; 75] = [
     "f64",
     "f32",
     "i64",
@@ -66,6 +66,12 @@ pub const BUILTINS: [&str; 69] = [
     "min",
     "max",
     "sum",
+    "any",
+    "all",
+    "divmod",
+    "pow",
+    "chr",
+    "ord",
     "enumerate",
     "zip",
     "sorted",
@@ -176,8 +182,12 @@ pub const BUILTINS: [&str; 69] = [
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
 /// `images.selections` is roadmap 4.8.13.2's selections.
+/// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
+/// frames.
+/// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
+/// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
-pub const STANDARD_MODULES: [&str; 75] = [
+pub const STANDARD_MODULES: [&str; 88] = [
     "math",
     "random",
     "sys",
@@ -192,9 +202,22 @@ pub const STANDARD_MODULES: [&str; 75] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.brushes",
+    "images.figures",
+    "images.fills",
     "images.filters",
+    "images.flames",
+    "images.fonts",
     "images.layers",
+    "images.paths",
+    "images.render",
+    "images.resources",
+    "images.retouch",
     "images.selections",
+    "images.stacking",
+    "images.symmetry",
+    "images.transforms",
+    "images.vectors",
     "spatial",
     "optimize",
     "fits",

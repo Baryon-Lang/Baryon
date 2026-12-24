@@ -1,13 +1,13 @@
-//! Calls to the language's built-in names: number conversions such as `f64(n)`, the built-in
-//! functions, and the iterators `range`, `prange`, `enumerate`, `zip` and `reversed` in a `for`
-//! loop.
+//! Calls to the language's built-in names: the built-in functions, and the iterators `range`,
+//! `prange`, `enumerate`, `zip` and `reversed` in a `for` loop. The number conversions, such as
+//! `f64(n)`, are the `number_conversions` module's.
 
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::traits::Trait;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Call, Callee, Float, Integer, Key, Primitive, Type, TypeKind};
+use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// A call to one of the language's names: a number conversion such as `f64(n)`, or a
@@ -23,26 +23,26 @@ impl<'db> Body<'db> {
         if matches!(name, "min" | "max") && !arguments.keywords.is_empty() {
             return self.extreme_with(node, name, arguments);
         }
+        if let Some(ty) = self.everyday_builtin(node, name, arguments) {
+            return ty;
+        }
         let all: Vec<NodeId> = arguments
             .positional
             .iter()
             .copied()
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
-        let key = self.key_keyword(name, arguments);
-        let types: Vec<Type<'db>> = all
-            .iter()
-            .map(|&argument| match key {
-                Some(key) if key == argument => self.sort_key(key),
-                _ => self.expression(argument, None),
-            })
-            .collect();
+        self.generator_start(name, arguments);
+        let mut types = self.builtin_arguments(name, arguments, &all);
         self.lend_to_builtin(name, &all);
         if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {
             return ty;
         }
         if self.needs_present(name, arguments, &types) {
             return self.lowerer.unknown();
+        }
+        if let Some(list) = self.list_made(name, arguments, &mut types) {
+            return list;
         }
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
@@ -56,7 +56,7 @@ impl<'db> Body<'db> {
             return refused;
         }
         if let Some(target) = Primitive::from_name(name) {
-            return self.number_conversion(node, (name, target), &all, &types);
+            return self.number_conversion(node, name, target, &all, &types);
         }
         if let Some(ty) = self.complex_builtin(name, &all, &types) {
             return ty;
@@ -65,6 +65,9 @@ impl<'db> Body<'db> {
             && let Some(ty) = self.reduction(node, name, arguments, &types)
         {
             return ty;
+        }
+        if matches!(name, "any" | "all") {
+            return self.truth_of(node, name, arguments, &types);
         }
         if name == "sorted" {
             return self.sorted(node, arguments, &types);
@@ -112,41 +115,16 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The type of `name(value)` at the call `node`, where `name` is that of the number type
-    /// `target`: a conversion of one number, `bool` or text. `all` are the call's arguments, of
-    /// types `types`.
-    fn number_conversion(
-        &mut self,
-        node: NodeId,
-        (name, target): (&str, Primitive),
-        all: &[NodeId],
-        types: &[Type<'db>],
-    ) -> Type<'db> {
-        if let Some(ty) = self.complex_conversion(node, name, target, all, types) {
-            return ty;
-        }
-        if types.len() != 1 {
-            let message = format!("`{name}(...)` converts one value, found {}", types.len());
-            return self
-                .lowerer
-                .error(node, &message, "wrong number of arguments", None);
-        }
-        if matches!(types[0].kind(self.db), TypeKind::Str) {
-            return self.number_from_text(node, name, target);
-        }
-        self.conversion_of_parameter(all[0], name, types[0])
-            .unwrap_or_else(|| Type::new(self.db, TypeKind::Primitive(target)))
-    }
-
     /// Reports each positional argument of the built-in `name`, of types `types`, that may be
     /// `None` where the built-in needs a value: a number conversion, `len`, `abs`, `round`,
-    /// `min`, `max`, `sum` and `sorted` (roadmap 1.9.152). Returns whether any was reported.
+    /// `min`, `max`, `sum`, `any`, `all` and `sorted` (roadmap 1.9.152). Returns whether any
+    /// was reported.
     /// `print` and `str` show `None`, so they take one.
     fn needs_present(&mut self, name: &str, arguments: &Arguments, types: &[Type<'db>]) -> bool {
         let needs = Primitive::from_name(name).is_some()
             || matches!(
                 name,
-                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted" | "list"
+                "len" | "abs" | "round" | "min" | "max" | "sum" | "any" | "all" | "sorted" | "list"
             );
         let mut reported = false;
         if needs {
@@ -155,26 +133,6 @@ impl<'db> Body<'db> {
             }
         }
         reported
-    }
-
-    /// `int(text)` or `float(text)` (decision 0037): `Raises[int, ValueError]` or
-    /// `Raises[float, ValueError]`, since text may not be a number. Another number type, such as
-    /// `f32(text)`, is an error that names the two that read text.
-    fn number_from_text(&mut self, node: NodeId, name: &str, target: Primitive) -> Type<'db> {
-        if !matches!(
-            target,
-            Primitive::Integer(Integer::I64) | Primitive::Float(Float::F64)
-        ) {
-            let message = format!("`{name}(...)` cannot read a number from a `str`");
-            return self.lowerer.error(
-                node,
-                &message,
-                "not `int` or `float`",
-                Some("read it with `int(text)` or `float(text)`, then convert the number"),
-            );
-        }
-        let value = Type::new(self.db, TypeKind::Primitive(target));
-        self.raises_library_error(node, value, "ValueError")
     }
 
     /// Checks `print`'s keyword arguments, whose types are `types`: `sep=` and `end=`, each a

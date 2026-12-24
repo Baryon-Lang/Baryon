@@ -115,7 +115,7 @@ impl<'db> Builder<'db> {
         self.branch(Operand::Copy(more), (body, end), node);
         self.start(body);
         let item = held.part(Projection::Index(vec![position]), element);
-        self.items_equal(&found, &sought, &item, node);
+        self.items_equal(&found, &item, &sought, node);
         self.branch(Operand::Copy(found.clone()), (end, next), node);
         self.start(next);
         let after = Rvalue::Binary(BinaryOperator::Add, here, number(1));

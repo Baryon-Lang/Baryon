@@ -1,14 +1,14 @@
 //! The comparison of one item of a tuple or a list with another, for the walks of the
-//! `sequence_comparisons` module (roadmap 1.7.47): two texts, two numbers, or two values of one
-//! type, each read where it is.
+//! `sequence_comparisons` module (roadmap 1.7.47): two texts, two numbers, two structs with an
+//! `__eq__`, or two values of one other type, each read where it is.
 
 use crate::builder::Builder;
 use mir::{
-    Argument, BinaryOperator, Builtin, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
-    TerminatorKind, UnaryOperator,
+    Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
+    Rvalue, TerminatorKind, UnaryOperator,
 };
 use syntax::NodeId;
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Declaration, Integer, Item, Mode, Primitive, Type, TypeKind};
 
 /// A value to compare: the place that holds it, and its type.
 #[derive(Clone)]
@@ -130,5 +130,67 @@ impl<'db> Builder<'db> {
             value: ConstantValue::Bool(answer),
         });
         self.assign(found.clone(), Rvalue::Use(answer), node);
+    }
+
+    /// The method that `==` between two values of the struct type `ty` calls where they are items
+    /// of a tuple or a list: the `__eq__` its class defines for two of its own values, borrowed,
+    /// that gives a `bool` and raises nothing. `None` when it defines none, or `ty` is no struct.
+    pub(crate) fn equality(&self, ty: Type<'db>) -> Option<Item<'db>> {
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        self.declared_methods(nominal, "__eq__").find(|&method| {
+            let Declaration::Function(signature) = &self.db.declaration(method).declaration else {
+                return false;
+            };
+            let [receiver, other] = signature.parameters.as_slice() else {
+                return false;
+            };
+            signature.type_parameters.is_empty()
+                && receiver.mode == Mode::Borrow
+                && other.mode == Mode::Borrow
+                && signature.returns == self.boolean_type()
+                && self.instantiated(other.ty, ty, (method, signature)) == ty
+        })
+    }
+
+    /// Whether comparing a value of type `ty` may call an [`__eq__`](Self::equality): it is a
+    /// struct that has one, or a tuple, a list or a `T | None` that holds such a struct.
+    pub(crate) fn holds_equality(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Struct(_) => self.equality(ty).is_some(),
+            &TypeKind::List(item) | &TypeKind::Optional(item) => self.holds_equality(item),
+            TypeKind::Tuple(items) => items.iter().any(|&item| self.holds_equality(item)),
+            _ => false,
+        }
+    }
+
+    /// Whether two structs of one type are equal, into the `bool` `found`: what the
+    /// [`__eq__`](Self::equality) of the left one gives.
+    pub(crate) fn structs_equal(
+        &mut self,
+        found: &Place,
+        left: &Compared<'db>,
+        right: &Compared<'db>,
+        node: NodeId,
+    ) {
+        let Some(item) = self.equality(left.ty) else {
+            return;
+        };
+        let type_arguments = self.class_type_arguments(left.ty);
+        let given = Place::from(self.temporary(self.boolean_type(), node));
+        self.then(node, |next| TerminatorKind::Call {
+            callee: Callee::Function {
+                item,
+                type_arguments,
+            },
+            arguments: [left, right]
+                .map(|side| Argument::Borrow(side.place.clone()))
+                .to_vec(),
+            destination: given.clone(),
+            target: next,
+            error: None,
+        });
+        self.assign(found.clone(), Rvalue::Use(Operand::Copy(given)), node);
     }
 }
