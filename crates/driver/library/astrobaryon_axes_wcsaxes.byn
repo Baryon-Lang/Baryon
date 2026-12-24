@@ -115,13 +115,13 @@ class WCSAxes(Struct):
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, aspect: str = "equal", alpha: f64 = 1.0,
-        origin: str = "lower",
+        origin: str = "lower", norm: str = "linear",
     ) -> None:
         """Draws `X` as `Axes.imshow` does, row 0 at the bottom, as AstroPy's `WCSAxes` always
         does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from. `origin` is
         `"lower"`; any other panics with AstroPy's message, where AstroPy raises `ValueError`."""
         assert origin == "lower", "Cannot use images with origin='upper' in WCSAxes."
-        self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha)
+        self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha, norm)
 
     def grid(
         self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
@@ -140,6 +140,20 @@ class WCSAxes(Struct):
         `Axes.scatter` draws one at a pixel. Raises `ValueError` as `WCS.world_to_pixel`."""
         x, y = self.wcs.world_to_pixel(coordinates)
         self.axes.scatter(x, y, s, color, marker, label)
+
+    def scatter_coord(
+        self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", *, edgecolors: str, facecolors: str = "",
+        linewidths: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """`scatter_coord` with edges in one color, as `Axes.scatter` draws them:
+        `edgecolors="r", facecolors="none"` rings each position and leaves what is there to be
+        seen."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.scatter(
+            x, y, s, color, marker, label, edgecolors=edgecolors, linewidths=linewidths,
+            facecolors=facecolors,
+        )
 
     def plot_coord(
         self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], color: str = "",

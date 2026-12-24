@@ -8,7 +8,7 @@ program cannot, so a program's own `legend.byn` is never hidden by it.
 lays it out from the axes' artists and draws it.
 """
 
-from artist import Artist, Kind, View, is_area, is_line, pixel_or
+from artist import Artist, Kind, View, is_area, is_line, pixel_or, scatter_edge
 from backend_bases import RendererBase
 from math import isfinite
 
@@ -156,13 +156,27 @@ def _draw_sample[R: RendererBase](
             across, level, artist.color, width, artist.dashes, cap, artist.alpha, False
         )
     if artist.marker != "" and artist.markersize > 0.0:
-        edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
+        edge = scatter_edge(artist.marker) if artist.kind == Kind.MARKERS else 1.0
         marker, size, around = pixel_or(artist.marker, artist.markersize, edge)
         at = Array([start + 10.0 * em])
         level = Array([middle])
-        renderer.draw_markers(
-            at, level, marker, size, artist.color, around, artist.alpha, False, []
-        )
+        if artist.kind == Kind.POINTS:
+            around = artist.linewidth
+            if artist.edge != artist.color:
+                # A marker in the color of the edge, and a smaller one in the fill's over it.
+                if artist.edge != "none":
+                    renderer.draw_markers(
+                        at, level, marker, size, artist.edge, around, 1.0, False, []
+                    )
+                    size = max(size - around, 0.0)
+                    renderer.draw_markers(
+                        at, level, marker, size, "#ffffff", 0.0, 1.0, False, []
+                    )
+                around = 0.0
+        if artist.color != "none":
+            renderer.draw_markers(
+                at, level, marker, size, artist.color, around, artist.alpha, False, []
+            )
 
 
 def _draw_errors[R: RendererBase](

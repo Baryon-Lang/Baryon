@@ -23,8 +23,8 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 from annotation import FancyArrowPatch as FancyArrowPatch
 from annotation import FancyBboxPatch as FancyBboxPatch
 from artist import (
-    Artist, Kind, check_alpha, dashes, drawn_size, error_bars, filled, plot_format,
-    takes_label, uneven,
+    Artist, Kind, check_alpha, count_of, dashes, drawn_size, error_bars, filled, plot_format,
+    scatter_edge, takes_label, uneven,
 )
 from axes_draw import copied_ticks
 from axes_fields import AxesFields, axes_fields
@@ -41,6 +41,7 @@ from patches import Ellipse as Ellipse
 from patches import Patch as Patch
 from patches import Polygon as Polygon
 from patches import Rectangle as Rectangle
+from points import Points, edge_color, middle_size, point_sizes
 
 
 class Axes(Struct):
@@ -91,6 +92,114 @@ class Axes(Struct):
             Artist(
                 Kind.MARKERS, across, y.copy(), Array.zeros(0), hue, 0.0, [], marker.copy(),
                 drawn_size(s) ** 0.5, label.copy(), alpha, mapped,
+            )
+        )
+
+    def scatter(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, *,
+        c: Array[f64, 1], norm: str, marker: str = "o", label: str = "", alpha: f64 = 1.0,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` colored by `c` through `norm`, `"linear"` or `"log"`, as `imshow` is."""
+        self.scatter(x, y, s, "", marker, label, alpha, c, cmap, vmin, vmax)
+        last = len(self.images) - 1
+        across = x.copy()
+        self.images[last] = make_point_values(across, y, c, cmap, vmin, vmax, alpha, norm)
+        drawn = len(self.artists) - 1
+        self.artists[drawn].x = across
+        self.artists[drawn].color = first_color(self.images[last])
+
+    def scatter(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: Array[f64, 1], color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        norm: str = "linear", *, linewidths: f64 | None = None, edgecolors: str = "face",
+        facecolors: str = "",
+    ) -> None:
+        """`scatter` with an area of its own for each marker, `s[i]`, and with edges in one color,
+        `edgecolors`, `linewidths` points wide, or 1: `"face"` for the marker's own color, or
+        `"none"` for no edge. `facecolors="none"` leaves the markers open, and a color fills them
+        all. The legend shows a marker of the middle size.
+
+        Panics when `s` is not one value a point, where matplotlib raises `ValueError`."""
+        self._scatter(
+            x, y, point_sizes(s, len(x)), color, marker, label, alpha, c, cmap, vmin, vmax, norm,
+            linewidths, edgecolors, facecolors,
+        )
+
+    def scatter(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        norm: str = "linear", *, edgecolors: str, linewidths: f64 | None = None,
+        facecolors: str = "",
+    ) -> None:
+        """`scatter` of markers of one size with edges in a color of their own,
+        `edgecolors="k"`, or with none, `edgecolors="none"`."""
+        self._scatter(
+            x, y, Array([drawn_size(s) ** 0.5]), color, marker, label, alpha, c, cmap, vmin, vmax,
+            norm, linewidths, edgecolors, facecolors,
+        )
+
+    def scatter(
+        self: InOut[Self], x: list[f64], y: list[f64], s: list[f64], color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        norm: str = "linear", *, linewidths: f64 | None = None, edgecolors: str = "face",
+        facecolors: str = "",
+    ) -> None:
+        """`scatter` of numbers in lists, with an area for each marker."""
+        self.scatter(
+            Array(x), Array(y), Array(s), color, marker, label, alpha, c, cmap, vmin, vmax, norm,
+            linewidths=linewidths, edgecolors=edgecolors, facecolors=facecolors,
+        )
+
+    def scatter(
+        self: InOut[Self], x: list[f64], y: list[f64], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        norm: str = "linear", *, edgecolors: str, linewidths: f64 | None = None,
+        facecolors: str = "",
+    ) -> None:
+        """`scatter` of numbers in lists, with edges in a color of their own."""
+        self.scatter(
+            Array(x), Array(y), s, color, marker, label, alpha, c, cmap, vmin, vmax, norm,
+            edgecolors=edgecolors, linewidths=linewidths, facecolors=facecolors,
+        )
+
+    def _scatter(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], sizes: Owned[Array[f64, 1]],
+        color: str, marker: str, label: str, alpha: f64, c: Array[f64, 1] | None, cmap: str,
+        vmin: f64 | None, vmax: f64 | None, norm: str, linewidth: f64 | None, edgecolors: str,
+        facecolors: str,
+    ) -> None:
+        """`scatter` with markers `sizes` points across, and edges and fills of their own."""
+        assert len(x) == len(y), uneven("scatter", "y", len(x), len(y))
+        check_alpha(alpha)
+        across = x.copy()
+        fill = facecolors.copy() if facecolors != "" else color.copy()
+        hue = "none"
+        mapped = -1
+        if c is not None:
+            assert fill == "", "Supply a 'c' argument or a 'color' argument but not both"
+            mapped = len(self.images)
+            self.images.append(make_point_values(across, y, c, cmap, vmin, vmax, alpha, norm))
+            hue = first_color(self.images[mapped])
+        elif fill != "none":
+            hue = self._color(fill, False)
+        edge = edge_color(edgecolors) if edgecolors != "face" else hue.copy()
+        plain = edgecolors == "face" and hue != "none"
+        if marker in ["+", "x", "_", "|"]:  # lines alone, in one color
+            plain = True
+            hue = edge.copy() if hue == "none" else hue.copy()
+            edge = hue.copy()
+        middle = middle_size(sizes)
+        width = scatter_edge(marker) if linewidth is None else linewidth
+        self._extras.append(Points(count_of(self.artists, Kind.POINTS), sizes, plain))
+        self.artists.append(
+            Artist(
+                Kind.POINTS, across, y.copy(), Array.zeros(0), hue, drawn_size(width), [],
+                marker.copy(), middle, label.copy(), alpha, mapped, edge=edge,
             )
         )
 
