@@ -129,6 +129,32 @@ fn figures_are_written_as_pdf_pages() {
     assert!(table.contains(&format!("trailer\n<< /Size {count} /Root 1 0 R >>")));
 }
 
+/// A PDF file holds the outlines of the characters it uses and no others, the signs of formulas
+/// among them, each with its Unicode name (roadmap 3.15.16).
+#[test]
+fn a_pdf_holds_the_characters_it_uses() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.set_xticks(Array.zeros(0))
+    ax.set_yticks(Array.zeros(0))
+    ax.set_title(\"√2 ħ\")
+    ax.savefig(\"signs.pdf\")
+";
+    let (ran, directory) = run("plotting-pdf-signs", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let file = fs::read(directory.join("signs.pdf")).unwrap();
+    let file = String::from_utf8_lossy(&file);
+    let codes = file
+        .split_once("/Differences [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(codes, _)| codes.split_whitespace().count() / 2);
+    assert_eq!(codes, Some(4), "a space, a 2 and two signs");
+}
+
 /// `savefig` writes no PDF for a file it cannot create, and raises `OSError`, as it does for
 /// SVG and PNG.
 #[test]
