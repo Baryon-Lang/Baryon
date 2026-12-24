@@ -5,6 +5,7 @@
 //! name, so both commands must name files the same way.
 
 use crate::usage;
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -13,15 +14,21 @@ use std::path::{Path, PathBuf};
 /// The extension of a source file.
 pub(crate) const EXTENSION: &str = "byn";
 
+/// How many times a package may reach a folder it has reached before, through links. A folder of
+/// shared modules linked in a few places stays far below it, and a linked folder of data counts
+/// only from the second link on.
+const MOST_REPEATS: usize = 10_000;
+
 /// Every `.byn` file under `root`, at any depth, sorted so the order is the same on every
 /// machine.
 ///
 /// # Errors
 ///
-/// Fails when a directory cannot be listed.
+/// Fails when a directory cannot be listed, and when links lead to the same folders more than
+/// [`MOST_REPEATS`] times.
 pub(crate) fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
-    collect(root, &mut Vec::new(), &mut paths)?;
+    collect(root, &mut Walk::default(), &mut paths)?;
     paths.sort();
     Ok(paths)
 }
@@ -59,30 +66,47 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
     })
 }
 
+/// The folders a walk through a package has come by, each by its device and number.
+#[derive(Default)]
+struct Walk {
+    /// Those around the folder being listed, itself included.
+    around: Vec<(u64, u64)>,
+    /// All of them.
+    seen: HashSet<(u64, u64)>,
+    /// How many times one was reached again.
+    repeats: usize,
+}
+
 /// Appends every `.byn` file under `directory`, at any depth, to `paths`.
 ///
-/// A linked folder counts as a folder. One that leads back to a folder it lies in, which are the
-/// `inside` by device and number, is left out: two such links would otherwise be followed in every
-/// order, which never ends.
+/// A linked folder counts as a folder. One that leads back to a folder it lies in is left out: two
+/// such links would otherwise be followed in every order, which never ends. Folders that link to
+/// each other in other ways can still be reached by more paths than anyone could wait for, so
+/// repeats are counted.
 ///
 /// # Errors
 ///
-/// Fails when a directory cannot be listed.
-fn collect(
-    directory: &Path,
-    inside: &mut Vec<(u64, u64)>,
-    paths: &mut Vec<PathBuf>,
-) -> io::Result<()> {
+/// Fails when a directory cannot be listed, and past [`MOST_REPEATS`].
+fn collect(directory: &Path, walk: &mut Walk, paths: &mut Vec<PathBuf>) -> io::Result<()> {
     let found = fs::metadata(directory)?;
     let identity = (found.dev(), found.ino());
-    if inside.contains(&identity) {
+    if walk.around.contains(&identity) {
         return Ok(());
     }
-    inside.push(identity);
+    if !walk.seen.insert(identity) {
+        walk.repeats += 1;
+        if walk.repeats > MOST_REPEATS {
+            return Err(io::Error::other(format!(
+                "links lead to the same folders over and over, last at `{}`",
+                directory.display()
+            )));
+        }
+    }
+    walk.around.push(identity);
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
         if path.is_dir() {
-            collect(&path, inside, paths)?;
+            collect(&path, walk, paths)?;
         } else if path
             .extension()
             .is_some_and(|extension| extension == EXTENSION)
@@ -90,7 +114,7 @@ fn collect(
             paths.push(path);
         }
     }
-    inside.pop();
+    walk.around.pop();
     Ok(())
 }
 
@@ -143,6 +167,25 @@ mod tests {
             .collect();
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(names, ["physics/nbody.byn", "shared/nbody.byn"]);
+    }
+
+    #[test]
+    fn folders_that_link_to_each_other_in_every_order_are_an_error() {
+        let root = std::env::temp_dir().join(format!("baryon-mesh-{}", std::process::id()));
+        let names: Vec<String> = (0..9).map(|index| format!("d{index}")).collect();
+        for name in &names {
+            fs::create_dir_all(root.join(name)).unwrap();
+            for other in &names {
+                let link = root.join(name).join(format!("to_{other}"));
+                std::os::unix::fs::symlink(root.join(other), link).unwrap();
+            }
+        }
+        let error = files(&root).unwrap_err().to_string();
+        fs::remove_dir_all(&root).unwrap();
+        assert!(
+            error.starts_with("links lead to the same folders over and over, last at `"),
+            "{error}"
+        );
     }
 
     #[test]
