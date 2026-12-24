@@ -148,6 +148,9 @@ interpolated = idw(positions, n_neighbors=8, eps=0.0, power=1.0, regularization=
                    conf_dist=1e-12)
 ```
 
+For values known along a line, `coordinates` is an array of numbers, and the interpolator is called
+on one number or an array of them: `ShepardIDWInterpolator(x, y)(0.4)`.
+
 A position within `conf_dist` of a known point takes that point's value. The neighbours come
 from a k-d tree ([`spatial`](spatial.md)), built once when the interpolator is made: each call
 costs one query per position, about `log n` steps. Where two neighbours lie at exactly the same

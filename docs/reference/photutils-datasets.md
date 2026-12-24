@@ -139,7 +139,7 @@ print(seen.shape)
 | Function | Gives |
 | --- | --- |
 | `make_model_image(shape, model, params)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box |
-| `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
+| `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` pixels, one number or `(rows, columns)`, from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
 | `make_random_models_table(n_sources, param_ranges)` | A table of values drawn evenly between the limits of each name, places included |
 | `params_table_to_models(params, model)` | A list with a copy of the model for each source |
 
