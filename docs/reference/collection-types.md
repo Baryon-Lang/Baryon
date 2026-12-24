@@ -106,6 +106,11 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   after it up. As in Python, any negative `i` counts from the end, and an `i` past either end puts
   `x` there with no error: `values.insert(100, x)` appends to a short list.
 - **`clear`** takes every element out and frees the list's memory.
+- **`del values[i]`** takes the element at `i` out and drops it, and `del values[i:j]` those of a
+  range, as in Python: `del values[:2]` the first two, `del values[:]` every one. The position and
+  the range follow the rules of [reading them](#lists), so one past the end panics. The elements
+  after it move forward, in one pass however many leave. A range with a step, `del values[::2]`, is
+  not built yet.
 - **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
   numbers. To take from the front of a long list many times, step an index through it instead.
 - **`index`**, `values.index(x)`, gives the position of the first element equal to `x`, and
