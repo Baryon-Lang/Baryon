@@ -661,6 +661,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **A frame class given a position says what to write**: `ICRS(ra=ra, dec=dec)`, which AstroPy
+  takes, was refused for having no parameter `ra`. The error now writes the line that holds the
+  position, `SkyCoord(ra=ra, dec=dec, frame="icrs")`, from the program's own arguments (roadmap
+  4.2.18.37).
 - **Fields of the sky and time classes that no page named are private**: the two-part equinoxes and
   `has_equinox` of the frames and of `SkyCoord`, its `frame_code` and `radial_velocity_km_s`, and the
   `scale_code` and `format_code` of `Time` and `TimeDelta` now start with `_`. Read `c.equinox`,

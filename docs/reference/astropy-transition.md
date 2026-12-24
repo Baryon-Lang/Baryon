@@ -44,7 +44,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 4. **A frame is made with its brackets**, `frame=ICRS()`, where AstroPy also takes the class,
    `frame=ICRS`. Beside angles that are not quantities it is named by text, with its attributes as
    keywords: `SkyCoord(ra, dec, unit="deg", frame="fk5", equinox="J1975")`
-   ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
+   ([Positions on the sky](sky-coordinates.md#for-astropy-users)). A frame holds no position of its
+   own: `ICRS(ra=ra, dec=dec)` is a compile error that writes the `SkyCoord` line to use.
 5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)` or
    `SkyCoord(ra=10.68, dec=41.27, unit=u.deg)`; `Time(2460690.5, format="jd")`, as a bare number
    raises ([Positions on the sky](sky-coordinates.md#for-astropy-users),
