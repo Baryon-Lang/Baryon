@@ -1,0 +1,21 @@
+"""The `signal` module: filters, their design, spectra and peaks, with `scipy.signal`'s names
+(decision 0115, roadmap 3.36).
+
+Each part is in a file of its own; this one re-exports what a program uses (decision 0062). The
+windows are in `signal.windows` too, as in SciPy.
+"""
+
+from signal_filtering import filtfilt as filtfilt, lfilter as lfilter, lfilter_zi as lfilter_zi
+from signal_filtering import lfiltic as lfiltic, sosfilt as sosfilt, sosfilt_zi as sosfilt_zi
+from signal_filtering import sosfiltfilt as sosfiltfilt
+from signal_fir import firwin as firwin, firwin2 as firwin2, kaiser_atten as kaiser_atten
+from signal_fir import kaiser_beta as kaiser_beta, kaiserord as kaiserord
+from signal_iir import butter as butter, cheby1 as cheby1, cheby2 as cheby2, ellip as ellip
+from signal_iirfilter import iirfilter as iirfilter
+from signal_orders import buttord as buttord, cheb1ord as cheb1ord, cheb2ord as cheb2ord
+from signal_orders import ellipord as ellipord, iirdesign as iirdesign
+from signal_response import freqs as freqs, freqz as freqz, freqz_sos as freqz_sos
+from signal_sections import tf2sos as tf2sos, zpk2sos as zpk2sos
+from signal_transfer import normalize as normalize, sos2tf as sos2tf, sos2zpk as sos2zpk
+from signal_transfer import tf2zpk as tf2zpk, zpk2tf as zpk2tf
+from signal_windows import get_window as get_window

@@ -1,0 +1,383 @@
+"""The lowest order that meets a specification: `buttord`, `cheb1ord`, `cheb2ord`, `ellipord`, and
+`iirdesign`, which designs the filter too (roadmap 3.36.1). An internal file: a program imports from
+`signal`.
+
+The steps follow SciPy 1.18's `_filter_design.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import acosh, atan, ceil, cosh, log10, pi, sqrt, tan
+from optimize import minimize_scalar
+from signal_design import designed
+from signal_sections import sections
+from signal_transfer import Zpk, polynomials
+from special import ellipk, ellipkm1
+
+
+def _least(values: list[f64]) -> f64:
+    """The smallest size among `values`."""
+    return min([abs(value) for value in values])
+
+
+def _stop_ratio(first: f64, second: f64, stop: list[f64]) -> f64:
+    """How far the nearer edge of a stopband is from the passband `first` to `second` around it, as
+    the ratio of frequencies it is for the low-pass prototype."""
+    return _least([edge * (first - second) / (edge * edge - first * second) for edge in stop])
+
+
+def _order(family: str, ratio: f64, gpass: f64, gstop: f64) -> f64:
+    """The order, not rounded up yet, for a loss of at most `gpass` decibels up to 1 and at least
+    `gstop` from `ratio` on."""
+    down = 10.0 ** (0.1 * gstop) - 1.0
+    ripple = 10.0 ** (0.1 * gpass) - 1.0
+    if family == "butter":
+        return log10(down / ripple) / (2.0 * log10(ratio))
+    if family == "ellip":
+        inner = 1.0 / (ratio * ratio)
+        outer = ripple / down
+        return ellipk(inner) * ellipkm1(outer) / (ellipkm1(inner) * ellipk(outer))
+    return acosh(sqrt(down / ripple)) / acosh(ratio)
+
+
+def _with_edge(
+    edge: f64, second: bool, passes: tuple[f64, f64], stops: tuple[f64, f64], need: tuple[f64, f64],
+    family: int,
+) -> f64:
+    """The order a band-stop filter needs with one edge of its passband moved to `edge`."""
+    first = passes[0] if second else edge
+    last = edge if second else passes[1]
+    name = "butter" if family == 0 else ("ellip" if family == 2 else "cheby")
+    return _order(name, _stop_ratio(first, last, [stops[0], stops[1]]), need[0], need[1])
+
+
+def _narrowed(
+    passes: list[f64], stops: list[f64], gpass: f64, gstop: f64, family: str
+) -> list[f64]:
+    """The passband edges of a band-stop filter moved towards its stopband, each to where the order
+    is lowest."""
+    code = 0 if family == "butter" else (2 if family == "ellip" else 1)
+    outer = (passes[0], passes[1])
+    inner = (stops[0], stops[1])
+    need = (gpass, gstop)
+    low = minimize_scalar(
+        _with_edge,
+        bounds=(passes[0], stops[0] - 1.0e-12),
+        args=(False, outer, inner, need, code),
+    )
+    moved = (low.x, passes[1])
+    high = minimize_scalar(
+        _with_edge,
+        bounds=(stops[1] + 1.0e-12, passes[1]),
+        args=(True, outer, inner, need, code),
+    )
+    return [moved[0], high.x]
+
+
+def _checked(edges: list[f64], analog: bool, fs: f64 | None) -> list[f64]:
+    """`edges` on the scale of the analog prototype."""
+    scaled = edges.copy()
+    if fs is not None:
+        assert not analog, "fs cannot be specified for an analog filter"
+        scaled = [2.0 * edge / fs for edge in edges]
+    for edge in scaled:
+        assert edge > 0.0, "Values for wp, ws must be greater than 0"
+        assert analog or edge < 1.0, "Values for wp, ws must be less than 1"
+    return scaled if analog else [tan(pi * edge / 2.0) for edge in scaled]
+
+
+def _band_of(wp: list[f64], ws: list[f64]) -> str:
+    """The kind of filter that passes `wp` and stops `ws`."""
+    if len(wp) == 1:
+        return "lowpass" if wp[0] < ws[0] else "highpass"
+    return "bandstop" if wp[0] < ws[0] else "bandpass"
+
+
+def _found(
+    family: str,
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool,
+    fs: f64 | None,
+) -> tuple[int, list[f64]]:
+    """The lowest order that loses at most `gpass` decibels in the passband `wp` and at least
+    `gstop` in the stopband `ws`, and the edges to design it with."""
+    assert gpass > 0.0, "gpass should be larger than 0.0"
+    assert gstop > 0.0, "gstop should be larger than 0.0"
+    assert gpass <= gstop, "gpass should be smaller than gstop"
+    assert len(wp) == len(ws) and (len(wp) == 1 or len(wp) == 2), _EDGES
+    band = _band_of(wp, ws)
+    passes = _checked(wp, analog, fs)
+    stops = _checked(ws, analog, fs)
+    if band == "bandstop":
+        passes = _narrowed(passes, stops, gpass, gstop, family)
+    ratio = 0.0
+    if band == "lowpass":
+        ratio = stops[0] / passes[0]
+    elif band == "highpass":
+        ratio = passes[0] / stops[0]
+    elif band == "bandstop":
+        ratio = _stop_ratio(passes[0], passes[1], stops)
+    else:
+        product = passes[0] * passes[1]
+        width = passes[0] - passes[1]
+        ratio = _least([(edge * edge - product) / (edge * width) for edge in stops])
+    order = ceil(_order(family, ratio, gpass, gstop))
+    edges = passes.copy()
+    if family == "butter":
+        edges = _butterworth_edges(band, passes, order, gpass)
+    elif family == "cheby2":
+        edges = _inverse_edges(band, passes, order, gpass, gstop)
+    if not analog:
+        edges = [atan(edge) * 2.0 / pi for edge in edges]
+    if fs is not None:
+        edges = [edge * fs / 2.0 for edge in edges]
+    return order, edges
+
+
+_EDGES: Final = "wp and ws must have one or two elements each, and the same shape"
+"""SciPy's message for bands that do not fit each other."""
+
+
+def _butterworth_edges(band: str, passes: list[f64], order: int, gpass: f64) -> list[f64]:
+    """Where a Butterworth filter of `order` that just meets the passband is 3 decibels down."""
+    shift = (10.0 ** (0.1 * gpass) - 1.0) ** (-1.0 / (2.0 * f64(order)))
+    if band == "lowpass":
+        return [shift * passes[0]]
+    if band == "highpass":
+        return [passes[0] / shift]
+    width = passes[1] - passes[0]
+    product = passes[0] * passes[1]
+    if band == "bandstop":
+        root = sqrt(width * width + 4.0 * shift * shift * product)
+        return sorted([abs((width + root) / (2.0 * shift)), abs((width - root) / (2.0 * shift))])
+    root = sqrt(shift * shift / 4.0 * width * width + product)
+    return sorted([abs(shift * width / 2.0 + root), abs(-shift * width / 2.0 + root)])
+
+
+def _inverse_edges(
+    band: str, passes: list[f64], order: int, gpass: f64, gstop: f64
+) -> list[f64]:
+    """Where an inverse Chebyshev filter of `order` that just meets the passband has its
+    stopband."""
+    down = sqrt((10.0 ** (0.1 * gstop) - 1.0) / (10.0 ** (0.1 * gpass) - 1.0))
+    shift = 1.0 / cosh(1.0 / f64(order) * acosh(down))
+    if band == "lowpass":
+        return [passes[0] / shift]
+    if band == "highpass":
+        return [passes[0] * shift]
+    width = passes[0] - passes[1]
+    product = passes[0] * passes[1]
+    if band == "bandstop":
+        low = shift / 2.0 * width + sqrt(shift * shift * width * width / 4.0 + product)
+        return [low, product / low]
+    low = 1.0 / (2.0 * shift) * width + sqrt(width * width / (4.0 * shift * shift) + product)
+    return [low, product / low]
+
+
+def _designed(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool,
+    ftype: str,
+    fs: f64 | None,
+) -> Zpk:
+    """The filter of the lowest order that meets a specification."""
+    family = ftype.copy()
+    if ftype in ["butterworth"]:
+        family = "butter"
+    elif ftype in ["elliptic", "cauer"]:
+        family = "ellip"
+    elif ftype in ["chebyshev1", "chebyshevi"]:
+        family = "cheby1"
+    elif ftype in ["chebyshev2", "chebyshevii"]:
+        family = "cheby2"
+    assert family in ["butter", "cheby1", "cheby2", "ellip"], "Invalid IIR filter type"
+    order, edges = _found(family, wp, ws, gpass, gstop, analog, fs)
+    return designed(family, order, edges, gpass, gstop, _band_of(wp, ws), analog, fs)
+
+
+def buttord(
+    wp: f64, ws: f64, gpass: f64, gstop: f64, analog: bool = False, fs: f64 | None = None
+) -> tuple[int, f64]:
+    """A Butterworth filter's lowest order that loses at most `gpass` decibels up to the
+    passband edge `wp` and at least `gstop` from the stopband edge `ws` on, and the edge to give
+    `butter` with it, as `scipy.signal.buttord`. A `wp` above `ws` is a high-pass filter."""
+    order, edges = _found("butter", [wp], [ws], gpass, gstop, analog, fs)
+    return order, edges[0]
+
+
+def buttord(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    fs: f64 | None = None,
+) -> tuple[int, list[f64]]:
+    """`buttord` for the two edges of a band."""
+    return _found("butter", wp, ws, gpass, gstop, analog, fs)
+
+
+def cheb1ord(
+    wp: f64, ws: f64, gpass: f64, gstop: f64, analog: bool = False, fs: f64 | None = None
+) -> tuple[int, f64]:
+    """A Chebyshev filter's lowest order that loses at most `gpass` decibels up to the
+    passband edge `wp` and at least `gstop` from the stopband edge `ws` on, and the edge to give
+    `cheby1` with it, as `scipy.signal.cheb1ord`. A `wp` above `ws` is a high-pass filter."""
+    order, edges = _found("cheby1", [wp], [ws], gpass, gstop, analog, fs)
+    return order, edges[0]
+
+
+def cheb1ord(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    fs: f64 | None = None,
+) -> tuple[int, list[f64]]:
+    """`cheb1ord` for the two edges of a band."""
+    return _found("cheby1", wp, ws, gpass, gstop, analog, fs)
+
+
+def cheb2ord(
+    wp: f64, ws: f64, gpass: f64, gstop: f64, analog: bool = False, fs: f64 | None = None
+) -> tuple[int, f64]:
+    """An inverse Chebyshev filter's lowest order that loses at most `gpass` decibels up to the
+    passband edge `wp` and at least `gstop` from the stopband edge `ws` on, and the edge to give
+    `cheby2` with it, as `scipy.signal.cheb2ord`. A `wp` above `ws` is a high-pass filter."""
+    order, edges = _found("cheby2", [wp], [ws], gpass, gstop, analog, fs)
+    return order, edges[0]
+
+
+def cheb2ord(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    fs: f64 | None = None,
+) -> tuple[int, list[f64]]:
+    """`cheb2ord` for the two edges of a band."""
+    return _found("cheby2", wp, ws, gpass, gstop, analog, fs)
+
+
+def ellipord(
+    wp: f64, ws: f64, gpass: f64, gstop: f64, analog: bool = False, fs: f64 | None = None
+) -> tuple[int, f64]:
+    """An elliptic filter's lowest order that loses at most `gpass` decibels up to the
+    passband edge `wp` and at least `gstop` from the stopband edge `ws` on, and the edge to give
+    `ellip` with it, as `scipy.signal.ellipord`. A `wp` above `ws` is a high-pass filter."""
+    order, edges = _found("ellip", [wp], [ws], gpass, gstop, analog, fs)
+    return order, edges[0]
+
+
+def ellipord(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    fs: f64 | None = None,
+) -> tuple[int, list[f64]]:
+    """`ellipord` for the two edges of a band."""
+    return _found("ellip", wp, ws, gpass, gstop, analog, fs)
+
+
+def iirdesign(
+    wp: f64,
+    ws: f64,
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    ftype: str = "ellip",
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The filter of the lowest order that loses at most `gpass` decibels in the passband `wp` and
+    at least `gstop` in the stopband `ws`, as `scipy.signal.iirdesign`. Each is one edge, in
+    half-cycles a sample or in the units of `fs`, or for a band `[low, high]`. `ftype` is "ellip",
+    which needs the lowest order, "cheby1", "cheby2" or "butter".
+    """
+    filter = _designed([wp], [ws], gpass, gstop, analog, ftype, fs)
+    return polynomials(filter)
+
+
+def iirdesign(
+    wp: f64,
+    ws: f64,
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    ftype: str = "ellip",
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`iirdesign` of one edge, as second-order sections."""
+    filter = _designed([wp], [ws], gpass, gstop, analog, ftype, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def iirdesign(
+    wp: f64,
+    ws: f64,
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    ftype: str = "ellip",
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> tuple[Array[complex128, 1], Array[complex128, 1], f64]:
+    """`iirdesign` of one edge, as zeros, poles and gain."""
+    return _designed([wp], [ws], gpass, gstop, analog, ftype, fs).arrays()
+
+
+def iirdesign(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    ftype: str = "ellip",
+    output: Literal["ba"] = "ba",
+    fs: f64 | None = None,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`iirdesign` for a band, as polynomials."""
+    filter = _designed(wp, ws, gpass, gstop, analog, ftype, fs)
+    return polynomials(filter)
+
+
+def iirdesign(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    ftype: str = "ellip",
+    *,
+    output: Literal["sos"],
+    fs: f64 | None = None,
+) -> Array[f64, 2]:
+    """`iirdesign` for a band, as second-order sections."""
+    filter = _designed(wp, ws, gpass, gstop, analog, ftype, fs)
+    return sections(filter, analog, "minimal" if analog else "nearest")
+
+
+def iirdesign(
+    wp: list[f64],
+    ws: list[f64],
+    gpass: f64,
+    gstop: f64,
+    analog: bool = False,
+    ftype: str = "ellip",
+    *,
+    output: Literal["zpk"],
+    fs: f64 | None = None,
+) -> tuple[Array[complex128, 1], Array[complex128, 1], f64]:
+    """`iirdesign` for a band, as zeros, poles and gain."""
+    return _designed(wp, ws, gpass, gstop, analog, ftype, fs).arrays()

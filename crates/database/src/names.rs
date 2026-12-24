@@ -198,7 +198,9 @@ pub const BUILTINS: [&str; 78] = [
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
-pub const STANDARD_MODULES: [&str; 98] = [
+/// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
+/// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
+pub const STANDARD_MODULES: [&str; 100] = [
     "math",
     "random",
     "sys",
@@ -236,6 +238,8 @@ pub const STANDARD_MODULES: [&str; 98] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "signal",
+    "signal.windows",
     "optimize",
     "fits",
     "netCDF4",
