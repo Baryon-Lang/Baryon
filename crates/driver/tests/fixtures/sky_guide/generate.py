@@ -15,6 +15,7 @@ import warnings
 
 import numpy as np
 from astropy import log, units
+from astropy.time import ScaleValueError
 from astropy.utils import iers
 
 warnings.simplefilter("ignore")
@@ -28,9 +29,9 @@ for path in sorted(here.glob("*.byn")):
     # Python's `math` takes no angle; NumPy's functions of the same names do.
     text = text.replace("\nfrom math import cos, sin, tan\n", "\nfrom numpy import cos, sin, tan\n")
     # AstroPy raises errors of its own for a wrong unit, `ValueError`s among them but not all.
-    text = text.replace("except ValueError", "except (ValueError, units.UnitsError, TypeError)")
+    text = text.replace("except ValueError", "except (ValueError, TypeError, *errors)")
     text = re.sub(r"-> Raises\[.*\]:", ":", text)
-    names = {"Array": np.array, "f64": float, "units": units}
+    names = {"Array": np.array, "f64": float, "errors": (units.UnitsError, ScaleValueError)}
     printed = io.StringIO()
     # The names of Baryon's types mean nothing to Python: annotations are not run.
     with contextlib.redirect_stdout(printed):

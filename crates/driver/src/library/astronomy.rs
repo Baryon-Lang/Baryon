@@ -167,6 +167,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_time_deltas",
     "astrobaryon_time_formats",
     "astrobaryon_time_many",
+    "astrobaryon_time_moments",
     "astrobaryon_time_order",
     "astrobaryon_time_rules",
     "astrobaryon_time_scales",

@@ -111,7 +111,7 @@ first part says what each status means and how the list is checked.
 | `TimeUnixTai` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeYMDHMS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeYearDayTime` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimezoneInfo` | Not yet built | Roadmap 4.2.2, with the `datetime` format |
+| `TimezoneInfo` | Not provided | A fixed distance from UTC is `timezone(timedelta(hours=-7))` of the [`datetime`](datetime.md) module, which `t.to_datetime` takes |
 | `update_leap_seconds` | Not provided | A download: AstroBaryon reads its tables offline, from the bundled files or files the settings name ([Settings](astrobaryon-settings.md)) |
 
 ## `astropy.timeseries`

@@ -112,20 +112,21 @@ fn intervals_are_multiplied_divided_and_compared_as_in_astropy() -> io::Result<(
     Ok(())
 }
 
-/// The program of the page on times that makes them from an interval prints the text beside it
-/// (roadmap 4.2.18.33).
+/// The programs of the page on times that make them from an interval and turn them into
+/// `datetime`s print the text beside them (roadmaps 4.2.18.33 and 4.2.18.61).
 #[test]
 fn the_page_on_times_prints_what_it_says() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/astrobaryon-time.md");
-    let mut blocks = page
-        .split("The same times from an interval")
-        .nth(1)
-        .unwrap_or_default()
-        .split("```");
-    let program = blocks.nth(1).unwrap_or_default();
-    let text = blocks.nth(1).unwrap_or_default();
-    let ran = printed("sky-guide-page", program.trim_start_matches("python\n"))?;
-    assert_eq!(ran, text.trim_start_matches("text\n"));
+    for (package, section) in [
+        ("sky-guide-page", "The same times from an interval"),
+        ("sky-guide-datetime", "## To and from `datetime`"),
+    ] {
+        let mut blocks = page.split(section).nth(1).unwrap_or_default().split("```");
+        let program = blocks.nth(1).unwrap_or_default();
+        let text = blocks.nth(1).unwrap_or_default();
+        let ran = printed(package, program.trim_start_matches("python\n"))?;
+        assert_eq!(ran, text.trim_start_matches("text\n"), "{section}");
+    }
     Ok(())
 }
 
@@ -307,6 +308,19 @@ fn everyday_forms_match_astropy() -> io::Result<()> {
         include_str!("../fixtures/sky_guide/everyday.byn"),
     )?;
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/everyday.txt"));
+    Ok(())
+}
+
+/// A time read as a `datetime`, moved to a time zone, rounded to the microsecond and made from
+/// one, for one time and for many, and the years and leap seconds none holds (roadmap
+/// 4.2.18.61).
+#[test]
+fn datetimes_of_times_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-moments",
+        include_str!("../fixtures/sky_guide/moments.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/moments.txt"));
     Ok(())
 }
 
