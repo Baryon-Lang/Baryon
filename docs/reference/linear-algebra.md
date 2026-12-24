@@ -515,13 +515,15 @@ def main() -> Raises[None, LinAlgError]:
 when `a` has no more rows than columns or when some columns follow from the others. Then many `x`
 do equally well, and `lstsq` gives the shortest. `s` holds the singular values of `a`, and `rank`
 counts those above `rcond` times the largest; the rest are taken as 0. Left out, `rcond` is the
-machine epsilon times the longer side of `a`. SciPy names it `cond`.
+machine epsilon times the longer side of `a`; `rcond=-1`, which older NumPy programs write, is the
+machine epsilon alone. SciPy names it `cond`.
 
 `pinv(a)` is the matrix that gives that `x` for any `b`, `pinv(a) @ b`, and is `inv(a)` where that
 exists. To solve for one `b`, `lstsq` does less work. `matrix_rank(a)` is the `rank` alone.
 
 All three stand on `svd`, `lstsq` after `qr` when `a` has more rows than columns: 100 points and 3
-curves take about 6 µs, 100,000 points and 4 curves 9 ms. They raise `LinAlgError` as `svd` does,
+curves take about 6 µs, 100,000 points and 4 curves 9 ms. Many curves are slow, as `svd` is: 300
+points and 300 curves take 243 ms, where NumPy takes 14. They raise `LinAlgError` as `svd` does,
 and `lstsq` panics when `b` has not one row for each of `a`. They take `f64` only.
 
 ## Files under `linalg`

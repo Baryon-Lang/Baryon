@@ -33,7 +33,21 @@ def solve_all(name: str, a: Array[f64, 2]) -> Raises[None, LinAlgError]:
     show("few", inverse[0, :].copy())
 
 
+def nearly_flat() -> Raises[None, LinAlgError]:
+    """A singular value between the two limits that `rcond=-1` and no `rcond` set."""
+    a = Array.zeros((40, 2))
+    a[0, 0] = 1.0
+    a[1, 1] = 2e-15
+    b = Array.zeros(40)
+    b[1] = 1e-15
+    old, _, rank, _ = lstsq(a, b, rcond=-1)
+    print(old[1], rank)
+    new, _, few, _ = lstsq(a, b)
+    print(new[1], few)
+
+
 def main() -> Raises[None, LinAlgError]:
+    nearly_flat()
     x = Array.linspace(0.0, 3.0, 40)
     solve_all("line", Array([[value, 1.0] for value in x]))
     solve_all("waves", Array([[1.0, sin(value), cos(value), value**2] for value in x]))

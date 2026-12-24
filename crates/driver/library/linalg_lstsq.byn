@@ -16,8 +16,8 @@ def lstsq(
 
     `residuals` holds that least sum, and nothing when `a` has no more rows than columns or its
     columns depend on each other. `rank` counts the singular values `s` of `a` above `rcond` times
-    the largest, which is the machine epsilon times the longer side of `a` when it is not given;
-    the others are taken as 0.
+    the largest, which is the machine epsilon times the longer side of `a` when it is not given,
+    and the machine epsilon alone for `rcond=-1`, as older programs write; the others are taken as 0.
 
     `qr` of a matrix with more rows than columns, then `svd` of its triangle: about 2mn² + 30n³
     multiply-adds for m rows and n columns. Panics when `b` has not one value for each row of `a`;
@@ -42,7 +42,7 @@ def lstsq(
         q, square = qr(a)
         reached = q.T @ b
     u, s, vh = svd(square, full_matrices=False)
-    rank = _above(s, _share(a, rcond))
+    rank = _above(s, epsilon(1.0) if rcond is not None and rcond < 0.0 else _share(a, rcond))
     parts = u.T @ reached
     for i in range(len(s)):
         for j in range(b.shape[1]):
