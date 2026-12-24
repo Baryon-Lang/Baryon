@@ -16,7 +16,8 @@ Each name is one of:
 
 Photutils-Baryon keeps Photutils' module, class, function and argument names (the chief
 designer, 2026-12-09); [the plan](../design/photutils-roadmap.md) says how each part maps onto
-Baryon and in what order the rows are built.
+Baryon and in what order the rows are built. [Photutils' user
+guide, in Baryon](photutils-user-guide.md) goes through its examples page by page.
 
 
 ## `photutils`

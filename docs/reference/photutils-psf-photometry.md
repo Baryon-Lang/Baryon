@@ -298,8 +298,8 @@ it for one value or an array:
 `SourceGrouper(min_separation)` links any two stars at most `min_separation` pixels apart, and
 those linked to them, into one group, which is fitted at the same time. About 2.5 times the
 star's width at half maximum is a good distance. Called on `x` and `y` it gives each star's group,
-numbered from 1; `SourceGroups(x, y, groups)` then has the groups' number, sizes, centres and
-members. In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
+numbered from 1. With `return_groups_object=True` it gives a `SourceGroups`, which has the groups'
+number, sizes, centres and members; `SourceGroups(x, y, groups)` makes one from the numbers. In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
 keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
 draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
 `label_groups=True` each group's number.
@@ -341,7 +341,7 @@ what the fit did not explain: a missed star, a galaxy, or a model of the wrong w
 
 `fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
 a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
-star; without it the image is taken for a cutout of one star, near its centre of mass.
+star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near its centre of mass.
 `fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
 maximum, which is the width to give a model for the rest of the image.
 

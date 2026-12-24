@@ -304,6 +304,7 @@ mod photutils_profiles;
 mod photutils_psf;
 mod photutils_psf_matching;
 mod photutils_small;
+mod photutils_user_guide;
 mod photutils_utils;
 mod plotting;
 mod plotting_contour;

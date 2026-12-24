@@ -254,7 +254,7 @@ for a negative label.
 | `remove_label(label, relabel=False)`, `remove_labels(labels, relabel=False)` | Remove these labels |
 | `remove_border_labels(border_width, partial_overlap=True, relabel=False)` | Remove each label with a pixel within `border_width` of the edge, or with `partial_overlap=False` only those wholly inside that border |
 | `remove_masked_labels(mask, partial_overlap=True, relabel=False)` | Remove each label with a pixel under `mask`, or only those wholly under it |
-| `make_source_mask()`, `make_source_mask(size=s)`, `make_source_mask(size=(rows, columns))`, `make_source_mask(footprint=f)` | True on every labelled pixel, or on every pixel a box of that size, or the footprint reflected, centred on it covers a labelled pixel |
+| `make_source_mask()`, `make_source_mask(size=s)`, `make_source_mask(size=(rows, columns))`, `make_source_mask(footprint=f)` | True on every labelled pixel, or on every pixel a box of that size, or the footprint reflected, centred on it covers a labelled pixel. `f` is a mask, or whole numbers whose nonzero ones count, such as `circular_footprint(5)` |
 
 The edits raise `ValueError` with Photutils' messages: for a label the image lacks, naming
 every one once and in order (`labels [4, 8] are invalid`), a negative `new_label`, a

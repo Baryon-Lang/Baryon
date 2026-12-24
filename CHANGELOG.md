@@ -11,6 +11,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **Photutils' user guide runs in Baryon.** Every code example was run in both languages, and
+  [one page](docs/reference/photutils-user-guide.md) says how close the numbers are, which lines
+  read differently and which examples are left out. New with it: `circular_footprint` as the
+  `structure` of `binary_dilation`, `binary_erosion`, `binary_opening` and `binary_closing` and
+  as the `footprint` of `make_source_mask`,
+  `SourceGrouper(...)(x, y, return_groups_object=True)`, and a list of `(x, y)` pairs as the
+  `xypos` of `fit_fwhm` and `fit_2dgaussian`
+  (roadmap 4.7.57).
 - **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
   seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
   `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a
