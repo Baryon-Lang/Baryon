@@ -69,6 +69,8 @@ each as written, so every program in them builds and prints what the page shows.
     GIMP's menus, what is not here, and brightens the dark part of a picture.
 20. [Coming from Pillow](guide/coming-from-pillow.md) goes through the jobs of Pillow's tutorial as
     Baryon programs, and lists what is written another way.
+21. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
+    measuring things in pictures.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

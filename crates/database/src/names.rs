@@ -192,11 +192,12 @@ pub const BUILTINS: [&str; 78] = [
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
 /// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter` and `images.ImageOps` are
-/// roadmap 4.8.39's modules of Pillow's names.
+/// roadmap 4.8.39's modules of Pillow's names, and `images.analysis` roadmap 4.8.42's functions of
+/// scikit-image's names (decision 0109).
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
-pub const STANDARD_MODULES: [&str; 95] = [
+pub const STANDARD_MODULES: [&str; 96] = [
     "math",
     "random",
     "sys",
@@ -216,6 +217,7 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "images.ImageEnhance",
     "images.ImageFilter",
     "images.ImageOps",
+    "images.analysis",
     "images.brushes",
     "images.figures",
     "images.fills",

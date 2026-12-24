@@ -1,0 +1,74 @@
+"""scikit-image's functions for finding and measuring things in pictures (roadmap 4.8.42), under
+scikit-image's own names: thresholds, edges, shapes, labels, measurements and brightness.
+
+They work on arrays, as scikit-image's do. `Image.to_array` gives one of a picture:
+
+```python
+from images import Image
+from images.analysis import clear_border, label, regionprops, threshold_otsu
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    coins = Image.open("coins.png").convert("L").to_array(u8)[:, :, 0].copy()
+    mask = clear_border(coins > u8(threshold_otsu(coins)))
+    for coin in regionprops(label(mask)):
+        if coin.area >= 100.0:
+            print(coin.label, coin.area, coin.centroid)
+```
+
+A picture of bytes runs from 0 to 255 and one of floats from 0.0 to 1.0. scikit-image spreads these
+names over a dozen modules; here they are in one (decision 0109), and
+`docs/reference/image-analysis.md` has a table from each of its import lines to this one. This
+module is a preview: names and results may still change.
+
+This file only names them. The files `images_analysis_...` hold them, with their documentation.
+"""
+
+from images_analysis_colors import label2rgb as label2rgb
+from images_analysis_colors import mark_boundaries as mark_boundaries
+from images_analysis_contours import find_contours as find_contours
+from images_analysis_edges import canny as canny
+from images_analysis_edges import gaussian as gaussian
+from images_analysis_edges import prewitt as prewitt
+from images_analysis_edges import roberts as roberts
+from images_analysis_edges import scharr as scharr
+from images_analysis_edges import sobel as sobel
+from images_analysis_labels import clear_border as clear_border
+from images_analysis_labels import expand_labels as expand_labels
+from images_analysis_labels import find_boundaries as find_boundaries
+from images_analysis_labels import label as label
+from images_analysis_labels import remove_small_holes as remove_small_holes
+from images_analysis_labels import remove_small_objects as remove_small_objects
+from images_analysis_labels import watershed as watershed
+from images_analysis_levels import adjust_gamma as adjust_gamma
+from images_analysis_levels import adjust_log as adjust_log
+from images_analysis_levels import adjust_sigmoid as adjust_sigmoid
+from images_analysis_levels import cumulative_distribution as cumulative_distribution
+from images_analysis_levels import equalize_hist as equalize_hist
+from images_analysis_levels import histogram as histogram
+from images_analysis_levels import img_as_float as img_as_float
+from images_analysis_levels import img_as_ubyte as img_as_ubyte
+from images_analysis_levels import rescale_intensity as rescale_intensity
+from images_analysis_levels import rgb2gray as rgb2gray
+from images_analysis_morphology import black_tophat as black_tophat
+from images_analysis_morphology import closing as closing
+from images_analysis_morphology import diamond as diamond
+from images_analysis_morphology import dilation as dilation
+from images_analysis_morphology import disk as disk
+from images_analysis_morphology import erosion as erosion
+from images_analysis_morphology import footprint_rectangle as footprint_rectangle
+from images_analysis_morphology import opening as opening
+from images_analysis_morphology import white_tophat as white_tophat
+from images_analysis_peaks import peak_local_max as peak_local_max
+from images_analysis_regions import RegionProperties as RegionProperties
+from images_analysis_regions import regionprops as regionprops
+from images_analysis_thresholds import apply_hysteresis_threshold as apply_hysteresis_threshold
+from images_analysis_thresholds import threshold_isodata as threshold_isodata
+from images_analysis_thresholds import threshold_li as threshold_li
+from images_analysis_thresholds import threshold_local as threshold_local
+from images_analysis_thresholds import threshold_mean as threshold_mean
+from images_analysis_thresholds import threshold_niblack as threshold_niblack
+from images_analysis_thresholds import threshold_otsu as threshold_otsu
+from images_analysis_thresholds import threshold_sauvola as threshold_sauvola
+from images_analysis_thresholds import threshold_triangle as threshold_triangle
+from images_analysis_thresholds import threshold_yen as threshold_yen
