@@ -190,8 +190,7 @@ pub(crate) fn link(
         Some((clang, _)) => clang.clone(),
         None => search.unwrap_or_else(Search::start).found()?,
     };
-    let scratch = env::temp_dir().join(format!("baryon-build-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = crate::scratch::create("build")?;
     let objects: Vec<PathBuf> = (0..modules.len())
         .map(|index| scratch.join(format!("module{index}.o")))
         .collect();
