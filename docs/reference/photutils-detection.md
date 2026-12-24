@@ -355,6 +355,7 @@ every core.
 | `sharplo=`, `sharphi=`, `roundlo=`, `roundhi=`, `minsep_fwhm=` | Not taken | Deprecated in Photutils 3; use `sharpness_range`, `roundness_range` and `min_separation` |
 | The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees |
 | Stars of equal flux cut by `n_brightest` | Brightest first, equal fluxes in reverse order | As for `n_peaks` |
+| A smoothed value that equals the threshold but for rounding, as in an image of one constant value and a threshold of 0 | A star or none | The smoothed image is 0 to about 17 digits, and the last bit decides in both |
 | `StarFinder(threshold, kernel, min_separation=5.0)` | The same | None: the same stars, to the bit; the later arguments by keyword only, as for the other two |
 | The `StarFinder` table, a `QTable` | `DataFrame[Star]` | The same columns, read as `stars.max_value` |
 | `StarFinderBase`, `StarFinderCatalogBase`, `to_table(columns=...)`, the catalog's other properties | Not provided | Each finder returns its table; the catalog object is not exposed |
