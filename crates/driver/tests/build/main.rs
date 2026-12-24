@@ -106,6 +106,7 @@ mod drop_order;
 mod ds9_regions;
 mod edge_inputs;
 mod eight_lanes;
+mod eight_lanes_parallel;
 mod end_indices;
 mod enums;
 mod erfa;
