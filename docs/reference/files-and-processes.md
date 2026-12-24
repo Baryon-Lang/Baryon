@@ -324,18 +324,25 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `path.parent` | a `Path` |
 | `path.with_suffix(".png")` | a `Path` with another suffix, `raw/m31.png` for `raw/m31.fits`; `""` removes it |
 | `path.with_name("m42.fits")`, `path.with_stem("m42")` | a `Path` with another name, or another name before the same suffix |
+| `path.joinpath(other)`, `path.is_absolute()` | `path / other`; whether the path starts with `/` |
+| `path.relative_to(folder)` | the `Path` from `folder` to this one, `night1/m31.fits` for `raw/night1/m31.fits` and `raw`; a `ValueError` when it does not start with `folder` |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
 | `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
+| `path.rglob(pattern)` | `path.glob("**/" + pattern)`: what matches in the directory and every one below it |
+| `path.rename(target)`, `path.replace(target)` | gives the file or directory another name, replacing a file of that name, and gives the new `Path` |
+| `path.unlink()`, `path.unlink(missing_ok=True)` | removes the file; `missing_ok` accepts one that is not there |
+| `path.touch()`, `path.touch(exist_ok=False)` | makes an empty file; `exist_ok=False` refuses one that is there |
 | `path.mkdir()`, `path.mkdir(parents=True, exist_ok=True)` | makes the directory; `parents` also makes every missing one above it, and `exist_ok` accepts a directory that is there |
 | `path.read_text()` | the file's text, a `str` |
 | `path.write_text(text)` | the number of characters written; the file is made or emptied first |
+| `path.read_bytes()`, `path.write_bytes(data)` | the whole file as an `Array[u8, 1]`, which stands where Python has `bytes`; the number of bytes written |
 | `str(path)`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
 
 `with_name`, `with_stem` and `with_suffix` make a new path from text alone: the file keeps its name
-until `os.rename` moves it. They raise a `ValueError`, with Python's message, when the result
+until `path.rename` moves it. They raise a `ValueError`, with Python's message, when the result
 would not be a name: a suffix without its `.` (`with_suffix("png")`), a name that is empty or
 holds a `/`, or a path without a name, such as `/`. The function that calls them catches it or
 declares it:
@@ -364,8 +371,9 @@ path does, `open` included:
 | `os.listdir(path)`, `os.listdir()` | the names in the directory, `.` when left out, as a `list[str]` in the order the system gives |
 | `os.mkdir(path)` | makes one directory |
 | `os.makedirs(path)`, `os.makedirs(path, exist_ok=True)` | makes the directory and every missing one above it |
-| `os.remove(path)` | removes a file |
-| `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
+| `os.remove(path)`, `os.unlink(path)` | removes a file |
+| `os.rename(source, destination)`, `os.replace(source, destination)` | moves `source`, replacing a file at `destination` |
+| `os.walk(top)`, `os.walk(top, topdown=False)` | [every folder below `top`](#walking-through-folders) |
 | `os.getcwd()` | the directory the program runs in, a `str` |
 
 ### `os.path`
@@ -406,11 +414,36 @@ with an `OSError` that carries Python's `errno`, text and file name:
 `File exists`, `runs`. A directory entry whose name is not UTF-8 is an `OSError` of the kind
 `INVALID_DATA` naming the directory, since a program could not open that name again.
 
-Three things differ from Python. `iterdir()` gives a list rather than an iterator, so `len` works
+Four things differ from Python. `touch()` leaves a file that is there as it is, where Python sets its
+time to now. `iterdir()` gives a list rather than an iterator, so `len` works
 on it. A `Path` inside a list, a tuple, a `dict` or a struct cannot be printed yet, where Python
 shows `PosixPath('runs')`: print each path on its own, or keep `str(path)`. Paths compare with
 `==` and `!=` only; `<` between two, which Python has, is not built, though a list of them sorts. A
 part cannot be assigned, `path.name = "x"`, as in Python: make a new path, `path.parent / "x"`.
+
+### Walking through folders
+
+`os.walk(top)` gives every folder from `top` down, each as its path, the names of the folders in it
+and the names of its files:
+
+```python
+import os
+
+
+def main() -> Raises[None, OSError]:
+    total = 0
+    for folder, folders, files in os.walk("raw"):
+        print(folder, len(files))
+        for name in files:
+            total += os.path.getsize(os.path.join(folder, name))
+    print(total)
+```
+
+A folder comes before those in it, or after them with `topdown=False`. A link to a folder is listed
+and not followed. A folder that cannot be read counts as empty, as in Python, and a name that is not
+UTF-8 is an `OSError`. Names and folders come in alphabetical order, where Python gives them as the
+file system does. The whole tree is read before the loop starts, so taking a name out of `folders`,
+which in Python keeps the walk out of that folder, is a compile error: skip the folder in the loop.
 
 ### Finding files by a pattern
 
@@ -543,5 +576,5 @@ NumPy's text mode, `sep=`, is not in Baryon: an array file is binary, and text i
 Every part of decision 0036 now builds. A name the decision leaves for later is reported by
 name: `` `sys.path` is not in Baryon yet ``. Idea I.39 lists what comes later,
 `subprocess.run(check=True)` and a keyword of `subprocess.run` given a value that may be `None`
-among them. The rest of `os` and `pathlib`, such as `os.chdir`, `Path.unlink` and `Path.rglob`,
+among them. The rest of `os` and `pathlib`, such as `os.chdir` and `Path.stat`,
 is not part of decision 0036 and is reported the same way.

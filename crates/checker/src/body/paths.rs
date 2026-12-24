@@ -17,7 +17,9 @@ use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 /// What a `Path` has, for the hint of an error about something it does not have.
 const HAS: &str = "a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, \
                    `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, \
-                   `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)";
+                   `with_name`, `with_stem`, `with_suffix`, `joinpath`, `relative_to`, \
+                   `is_absolute`, `rename`, `replace`, `unlink`, `touch`, `rglob`, `read_bytes`, \
+                   `write_bytes` and `copy` (decision 0036)";
 
 /// The methods of a `Path`, which are called: `path.exists()`.
 const METHODS: [&str; 9] = [
@@ -32,9 +34,23 @@ const METHODS: [&str; 9] = [
     "write_text",
 ];
 
-/// The methods of a `Path` that the library's `pathlib` file writes in Baryon, since they only
-/// make text from text. They are checked and called as any struct's methods are.
-const WRITTEN: [&str; 3] = ["with_name", "with_stem", "with_suffix"];
+/// The methods of a `Path` that the library's `pathlib` file writes in Baryon, from the built-in
+/// ones and the functions of `os`. They are checked and called as any struct's methods are.
+const WRITTEN: [&str; 13] = [
+    "is_absolute",
+    "joinpath",
+    "read_bytes",
+    "relative_to",
+    "rename",
+    "replace",
+    "rglob",
+    "touch",
+    "unlink",
+    "with_name",
+    "with_stem",
+    "with_suffix",
+    "write_bytes",
+];
 
 impl<'db> Body<'db> {
     /// The type `pathlib.Path`, when the package has the library's `pathlib` file, as every
@@ -333,6 +349,8 @@ impl<'db> Body<'db> {
                 Type::new(self.db, TypeKind::List(str)),
                 "os.listdir(\"runs\")",
             ),
+            // What `os.walk` is made of, for the standard library alone.
+            "_entries" if self.in_library() => (1..=1, Type::new(self.db, TypeKind::List(str)), ""),
             "remove" => (1..=1, nothing, "os.remove(\"out.tmp\")"),
             "rename" => (2..=2, nothing, "os.rename(\"out.tmp\", \"out.csv\")"),
             "mkdir" => (1..=1, nothing, "os.mkdir(\"runs\")"),

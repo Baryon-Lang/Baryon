@@ -1119,6 +1119,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `max(d, key=f)`, `sum(range(n))`, `min(text)`. So do `list` and `sorted` of an iterator class;
   `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics when the lengths
   differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123).
+- **`heapq`** and **`bisect`**, with Python's names and answers, for numbers, texts, tuples and
+  structs with `__lt__` ([Python's everyday modules](docs/reference/python-modules.md#heapq), roadmap
+  1.7.132).
+- **`os.walk`**, `os.replace` and `os.unlink`; `Path.rename`, `replace`, `unlink`, `touch`, `rglob`,
+  `joinpath`, `relative_to`, `is_absolute`, `read_bytes` and `write_bytes`
+  ([reference](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.132).
+- **`subprocess.check_output`**, `check_call`, `check_returncode` and `CalledProcessError`
+  ([reference](docs/reference/subprocess.md#a-program-that-must-succeed), roadmap 1.7.132).
 - **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
   ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).

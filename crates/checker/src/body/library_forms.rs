@@ -50,6 +50,38 @@ const FORMS: &[(&str, &str, usize, Option<&str>, &str)] = &[
         "_zip_longest_filled",
     ),
     ("itertools", "groupby", 2, Some("key"), "_groupby_key"),
+    ("heapq", "nsmallest", 3, Some("key"), "_nsmallest_by"),
+    ("heapq", "nlargest", 3, Some("key"), "_nlargest_by"),
+    ("bisect", "bisect_left", usize::MAX, Some("key"), "_left_by"),
+    (
+        "bisect",
+        "bisect_right",
+        usize::MAX,
+        Some("key"),
+        "_right_by",
+    ),
+    ("bisect", "bisect", usize::MAX, Some("key"), "_right_by"),
+    (
+        "bisect",
+        "insort_left",
+        usize::MAX,
+        Some("key"),
+        "_insort_left_by",
+    ),
+    (
+        "bisect",
+        "insort_right",
+        usize::MAX,
+        Some("key"),
+        "_insort_right_by",
+    ),
+    (
+        "bisect",
+        "insort",
+        usize::MAX,
+        Some("key"),
+        "_insort_right_by",
+    ),
 ];
 
 impl Body<'_> {
@@ -62,7 +94,8 @@ impl Body<'_> {
         arguments: &Arguments,
     ) -> (File, NodeId) {
         let source = file.source(self.db);
-        let Some(module @ "itertools") = library_module(source.name()) else {
+        let Some(module @ ("itertools" | "heapq" | "bisect")) = library_module(source.name())
+        else {
             return (file, name);
         };
         let called = self.db.parse(file).tree().text(name, source.text());

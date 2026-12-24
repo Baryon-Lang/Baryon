@@ -35,7 +35,7 @@ def main() -> Raises[None, OSError]:
     subprocess.run(line)
     subprocess.run(["ls"], shell=True)
     subprocess.run()
-    subprocess.check_output(["ls"])
+    subprocess.getoutput(["ls"])
     pipe = subprocess.PIPE
 
 
@@ -72,19 +72,19 @@ error: `subprocess.run` takes one command, a `list[str]`
   |     ^^^^^^^^^^^^^^^^ wrong arguments
   = note: `subprocess.run` takes a `list[str]`, then `capture_output=`, `input=`, `cwd=`, `env=` and `timeout=`
 
-error: `subprocess.check_output` is not in Baryon yet
+error: `subprocess.getoutput` is not in Baryon yet
   --> main.byn:10:5
    |
-10 |     subprocess.check_output(["ls"])
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built
-   = note: `subprocess` has `run` and `CompletedProcess` (decision 0036)
+10 |     subprocess.getoutput(["ls"])
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built
+   = note: `subprocess` has `run`, `check_output`, `check_call`, `CompletedProcess` and `CalledProcessError` (decision 0036)
 
 error: `subprocess.PIPE` is not in Baryon yet
   --> main.byn:11:23
    |
 11 |     pipe = subprocess.PIPE
    |                       ^^^^ not built
-   = note: `subprocess` has `run` and `CompletedProcess` (decision 0036)
+   = note: `subprocess` has `run`, `check_output`, `check_call`, `CompletedProcess` and `CalledProcessError` (decision 0036)
 
 error: `subprocess.run` can fail with `OSError`, which is not handled here
   --> main.byn:15:5
@@ -130,7 +130,7 @@ error: `check=True` is not in Baryon yet
   |
 9 |     subprocess.run(["ls"], check=True)
   |                            ^^^^^ not built
-  = note: test `returncode` after the call: `if result.returncode != 0:`
+  = note: call `result.check_returncode()` after it, which raises the same `CalledProcessError`, or test `result.returncode`; `subprocess.check_output(...)` gives the output of a program that must succeed
 
 error: `subprocess.run` gives output as text
   --> main.byn:10:28
