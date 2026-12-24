@@ -16,6 +16,8 @@ from stats import median
 
 from astrobaryon_viz_steps import finite_count, finite_values, flat, image_scaled, limits_scaled
 
+_MANY: Final = 262144  # pixels from which an image is counted on every core, where it lies
+
 
 class ZScaleInterval(Struct):
     """IRAF's zscale limits, as AstroPy's `ZScaleInterval`.
@@ -55,8 +57,22 @@ class ZScaleInterval(Struct):
         self.max_iterations = max_iterations
 
     def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
-        """The limits for the image `values`."""
-        return self.get_limits(flat(values))
+        """The limits for the image `values`. Reads an image without gaps where it lies."""
+        rows, columns = values.shape
+        if rows * columns < _MANY:
+            return self.get_limits(flat(values))
+        finite: Array[int, 1] = Array.zeros(rows, int)
+        for i in prange(rows):
+            finite[i] = finite_count(values[i, :])
+        if finite.sum() < rows * columns:
+            return self.get_limits(flat(values))
+        stride = _stride(rows * columns, self.n_samples)
+        taken: list[f64] = []
+        for k in range(0, rows * columns, stride):
+            if len(taken) == self.n_samples:
+                break
+            taken.append(values[k // columns, k % columns])
+        return self._limits(_ordered(taken))
 
     def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
         """The zscale limits of the finite `values`; their minimum and maximum when too many
@@ -71,6 +87,10 @@ class ZScaleInterval(Struct):
             if finite == len(values)
             else _samples(finite_values(values), self.n_samples)
         )
+        return self._limits(samples)
+
+    def _limits(self, samples: Array[f64, 1]) -> tuple[f64, f64]:
+        """The limits from the sorted `samples`, at least one."""
         npix = len(samples)
         vmin = samples[0]
         vmax = samples[npix - 1]
@@ -118,15 +138,25 @@ class ZScaleInterval(Struct):
         return limits_scaled(values, self.get_limits(values), clip)
 
 
+def _stride(size: int, n_samples: int) -> int:
+    """AstroPy's step between the samples of `size` values: `int(max(1.0, size / n_samples))`."""
+    return int(max(1.0, float(size) / float(n_samples)))
+
+
 def _samples(finite: Array[f64, 1], n_samples: int) -> Array[f64, 1]:
     """Up to `n_samples` of `finite` at an even stride, sorted: AstroPy's
-    `values[::stride][:n_samples]` with `stride = int(max(1.0, size / n_samples))`."""
-    stride = int(max(1.0, float(len(finite)) / float(n_samples)))
+    `values[::stride][:n_samples]`."""
+    stride = _stride(len(finite), n_samples)
     taken: list[f64] = []
     k = 0
     while k < len(finite) and len(taken) < n_samples:
         taken.append(finite[k])
         k += stride
+    return _ordered(taken)
+
+
+def _ordered(taken: list[f64]) -> Array[f64, 1]:
+    """The values `taken`, sorted."""
     ordered = sorted(taken)
     out: Array[f64, 1] = Array.zeros(len(ordered))
     for k in range(len(ordered)):
