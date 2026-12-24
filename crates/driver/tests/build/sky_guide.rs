@@ -297,3 +297,37 @@ fn plain_angles_match_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/plain_angles.txt"));
     Ok(())
 }
+
+/// The sine of an angle, positions from a table of two columns and from many pixels, a site
+/// written as text, and whether two positions share a frame (roadmap 4.2.18.60).
+#[test]
+fn everyday_forms_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-everyday",
+        include_str!("../fixtures/sky_guide/everyday.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/everyday.txt"));
+    Ok(())
+}
+
+/// A table of positions with another number of columns than two is an error that says so.
+#[test]
+fn a_table_of_positions_has_two_columns() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-three-columns",
+        "\
+from astrobaryon.coordinates import SkyCoord
+
+def main() -> None:
+    try:
+        print(SkyCoord(Array([[1.0, 2.0, 3.0]]), unit=\"deg\"))
+    except ValueError as error:
+        print(error)
+",
+    )?;
+    assert_eq!(
+        ran,
+        "a table of positions has 2 columns, the two angles, found 3\n"
+    );
+    Ok(())
+}

@@ -9,6 +9,8 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import cos, sin, tan
+
 from astrobaryon.units import deg as _deg
 from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
 from coordinates_angle import Angle
@@ -299,6 +301,37 @@ class Latitude[V](Struct):
         """The place of the smallest latitude, the first of equal ones or the first NaN. Panics when
         there are none."""
         return self.value.argmin()
+
+    def _sin(self: Latitude[f64]) -> f64:
+        """The sine, which `math.sin` of a latitude reads."""
+        return sin(self.radian)
+
+    def _cos(self: Latitude[f64]) -> f64:
+        """The cosine, which `math.cos` of a latitude reads."""
+        return cos(self.radian)
+
+    def _tan(self: Latitude[f64]) -> f64:
+        """The tangent, which `math.tan` of a latitude reads."""
+        return tan(self.radian)
+
+    def _sin(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Latitude(self, 0)
+        middle.value = self.value.mean()
+        return middle
 
     def max(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
         """The largest latitude, NaN when one is. Panics when there are none."""

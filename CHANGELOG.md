@@ -171,6 +171,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   angle = catalog.orientation[0].to(u.rad).value      # now
   angle = catalog.orientation[0]                      # for an aperture, `sin` and `cos`
   ```
+- `pixel_to_skycoord(xs, ys, w)` gives one `SkyCoord` that holds every pixel's position, as
+  AstroPy's does, where it gave a list of them. Loops, `positions[0]` and `len(positions)` work as
+  before; where the type is written, `positions: list[SkyCoord]`, call `.each()` for the list
+  (roadmap 4.2.18.60).
 
 ### Added
 
@@ -1948,6 +1952,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `None`, and after `except OSError: sys.exit(1)` what the `try` gave is there. `sys.exit(message)`
   writes the message to standard error and ends with status 1
   ([Exit status](docs/reference/files-and-processes.md#exit-status), roadmap 1.7.135).
+- **What an observer's first scripts write**, as in AstroPy: `sin`, `cos` and `tan` of an `Angle`, a
+  `Longitude` or a `Latitude`, and `mean()` of many
+  ([Sines and cosines](docs/reference/angles-and-locations.md#sines-and-cosines)); a site from
+  texts, `EarthLocation(lat="52d09m16s", lon="4d29m01s")`; positions from a table of two columns,
+  `SkyCoord(w.calc_footprint(), unit="deg")`; and `a.is_equivalent_frame(b)` (roadmap 4.2.18.60).
 
 ### Fixed
 
