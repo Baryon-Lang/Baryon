@@ -1658,6 +1658,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `getheader`, `info` and `Table.read` read one as it is, whatever its name, as AstroPy does. A
   damaged one is an error ([Gzipped files](docs/reference/data-files.md#gzipped-files), roadmap
   4.2.19.29).
+- **`ccd.header` and `ccd.to_hdu()` of a `CCDData`**, as in AstroPy: `exposure: float =
+  ccd.header["EXPTIME"]` reads a card, and `to_hdu` gives the HDUs that `write` writes, to change or
+  to put in a file with others. `ccd.header` is to read; a change to it is an error that says to
+  change `ccd.meta`. Also `ccd.size`, `ccd.ndim`, `CCDData.read(name, hdu="SCI")`,
+  `key_uncertainty_type=` in `read` and `write`, and None for a mask or an uncertainty to leave out
+  ([reference](docs/reference/astrobaryon-nddata.md#the-header-and-the-hdus), roadmap 4.2.19.30).
 
 ### Fixed
 
