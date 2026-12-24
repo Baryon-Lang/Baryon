@@ -16,9 +16,10 @@ def lu_factor[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 2], Array[int, 
 
     Returns `(lu, piv)`: `lu` holds the unit lower triangle `L` below its diagonal and the upper
     triangle `U` on and above it, and row `k` was swapped with row `piv[k]` at step `k`, so
-    `a[perm] == L @ U` for the permutation the swaps make. The order of operations is LAPACK's
-    unblocked `getf2`: about 2n³/3 multiply-adds. Raises `LinAlgError` when a pivot is exactly
-    zero, where SciPy only warns; panics when `a` is not square.
+    `a[perm] == L @ U` for the permutation the swaps make. Up to `SMALL` rows the order of
+    operations is LAPACK's unblocked `getf2`, and past it `linalg_blocks` works in halves: about
+    2n³/3 multiply-adds either way. Raises `LinAlgError` when a pivot is exactly zero, where SciPy
+    only warns; panics when `a` is not square.
     """
     n = a.shape[0]
     assert a.shape[1] == n, "lu_factor needs a square matrix"
@@ -88,9 +89,9 @@ def lu_solve(
 def solve(a: Array[f64, 2], b: Array[f64, 1]) -> Raises[Array[f64, 1], LinAlgError]:
     """The vector `x` with `a @ x == b`, for a square matrix `a`, as `numpy.linalg.solve`.
 
-    `lu_factor` then `lu_solve`, LAPACK's `gesv` order unblocked: about 2n³/3 multiply-adds and
-    one n × n copy of `a`. Raises `LinAlgError` when a pivot is exactly zero; panics when `a` is
-    not square or `b`'s length is not `a`'s.
+    `lu_factor` then `lu_solve`, as LAPACK's `gesv`: about 2n³/3 multiply-adds and one n × n copy
+    of `a`. Raises `LinAlgError` when a pivot is exactly zero; panics when `a` is not square or
+    `b`'s length is not `a`'s.
     """
     assert len(b) == a.shape[0], "solve needs b as long as a has rows"
     lu, piv = lu_factor(a)
@@ -172,9 +173,9 @@ def _lu_solve_vector[T: Float](lu: Array[T, 2], piv: Array[int, 1], b: Array[T, 
 
 
 def _lu_solve_matrix[T: Float](lu: Array[T, 2], piv: Array[int, 1], b: Array[T, 2]) -> Array[T, 2]:
-    """The body of `lu_solve` for a matrix of right-hand sides: each column of `b` is copied out,
-    solved by `_lu_solve_vector`, and copied into the result, so every column gets the bits it
-    would get alone.
+    """The body of `lu_solve` for a matrix of right-hand sides: the swaps of `piv` on a copy of `b`,
+    then forward and back substitution on all of its columns at once, in halves
+    (`linalg_blocks`). A column gets the same bits beside any others.
     """
     n = lu.shape[0]
     # Checked here too, so a `b` of no columns, which never reaches the vector solve, is
@@ -226,8 +227,8 @@ def det(a: Array[complex128, 2]) -> complex128:
 
 
 def inv[T: Float](a: Array[T, 2]) -> Raises[Array[T, 2], LinAlgError]:
-    """The inverse of a square matrix `a`, as `numpy.linalg.inv`: `lu_solve` of each column of
-    the identity. Prefer `solve(a, b)` to `inv(a) @ b`, which costs more and is less accurate.
+    """The inverse of a square matrix `a`, as `numpy.linalg.inv`: `lu_solve` of the identity.
+    Prefer `solve(a, b)` to `inv(a) @ b`, which costs more and is less accurate.
 
     About 8n³/3 multiply-adds. Raises `LinAlgError` when `a` is singular; panics when `a` is not
     square.
@@ -249,9 +250,10 @@ def cholesky[T: Float](a: Array[T, 2]) -> Raises[Array[T, 2], LinAlgError]:
     """The lower triangular `l` with `l @ lᵀ == a`, for a symmetric positive definite matrix
     `a`, as `numpy.linalg.cholesky`.
 
-    Reads only `a`'s lower triangle, as NumPy does, in LAPACK's unblocked `potf2` order: about
-    n³/3 multiply-adds. Raises `LinAlgError` when a diagonal entry is not positive, so `a` is not
-    positive definite; panics when `a` is not square.
+    Reads only `a`'s lower triangle, as NumPy does, in the order of LAPACK's unblocked `potf2` up
+    to `SMALL` rows and in halves (`linalg_blocks`) past it: about n³/3 multiply-adds. Raises
+    `LinAlgError` when a diagonal entry is not positive, so `a` is not positive definite; panics
+    when `a` is not square.
     """
     n = a.shape[0]
     assert a.shape[1] == n, "cholesky needs a square matrix"

@@ -412,3 +412,43 @@ def main():
     let expected = "[2.5 1.5] 8.5 4.0 [0 0 0]\n[2 2]\n[0.5 0.5]\n";
     prints("fixed_type_written_out", program, expected).unwrap();
 }
+
+/// `@` in a function generic over `T: Float`, of two matrices, a matrix and a vector and a vector
+/// and a matrix, gives each instance what `@` of its own type gives (roadmap 3.10.16).
+#[test]
+fn a_generic_function_multiplies_matrices() -> io::Result<()> {
+    let program = "\
+def products[T: Float](
+    a: Array[T, 2], b: Array[T, 2], x: Array[T, 1],
+) -> tuple[Array[T, 2], Array[T, 1], Array[T, 1]]:
+    return a.T @ b, a @ x, x @ b[:2, :]
+
+
+def check[T: Float](a: Array[T, 2], b: Array[T, 2]) -> bool:
+    n = a.shape[0]
+    largest: T = 0.0
+    square = a @ b
+    for i in range(n):
+        for j in range(n):
+            total: T = 0.0
+            for k in range(n):
+                total += a[i, k] * b[k, j]
+            largest = max(largest, abs(total - square[i, j]))
+    return largest == 0.0
+
+
+def main():
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    b = Array([[0.5, -1.0], [2.0, 0.1]])
+    x = Array([1.0, -1.0])
+    print(products(a, b, x))
+    print(products(a.astype(f32), b.astype(f32), x.astype(f32)))
+    large = Array.fill((70, 70), 0.1)
+    print(check(large, large), check(large.astype(f32), large.astype(f32)))
+";
+    let (output, status, report) = run("generic-matrix-product", program)?;
+    assert_eq!((status, report.as_str()), (Some(0), ""));
+    let products = "([[ 6.5 -0.7]\n [ 9.  -1.6]], [-1. -1.], [-1.5 -1.1])\n";
+    assert_eq!(output, format!("{products}{products}True True\n"));
+    Ok(())
+}

@@ -176,7 +176,8 @@ def factor_symmetric[T: Float](l: InOut[Array[T, 2]]) -> Raises[None, LinAlgErro
 
 def _take_out[T: Float](l: InOut[Array[T, 2]], across: Array[T, 2]):
     """Subtracts the lower triangle of `acrossᵀ @ across` from that of the square `l`, whose
-    entries above the diagonal only change within `2 * LEAF` of it."""
+    entries above the diagonal stay as they are.
+    """
     n = l.shape[0]
     if n <= 2 * LEAF:
         product = across.T @ across

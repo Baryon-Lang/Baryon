@@ -114,7 +114,7 @@ def main():
     assert_eq!(
         panic_report(&ran),
         "panic: assertion failed: lu_solve needs a square lu\n  \
-         --> <std>/linalg_factor.byn:182:5\n"
+         --> <std>/linalg_factor.byn:183:5\n"
     );
 }
 
