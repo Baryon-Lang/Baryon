@@ -163,7 +163,7 @@ impl<'db> Builder<'db> {
 
     /// `sorted(source)`, with `reverse=` and `key=`, into `place` (roadmap 1.13.13, 1.7.65): a
     /// new list of the elements a `for` loop over `source` gives, in rising order. Numbers,
-    /// `bool`s and `str`s are sorted by [`Builtin::Sort`], which is stable and puts every float
+    /// `bool`s, `str`s and `Path`s are sorted by [`Builtin::Sort`], which is stable and puts every float
     /// NaN last (chief designer, 2026-11-10); tuples, and any element with `key=`, by the
     /// `sort_keys` module.
     ///
@@ -180,11 +180,12 @@ impl<'db> Builder<'db> {
             || matches!(
                 element.kind(self.db),
                 TypeKind::Str | TypeKind::Primitive(_)
-            ) && !self.is_complex(element);
+            ) && !self.is_complex(element)
+            || self.is_path(element);
         if key.is_none() && whole {
             self.new_list(place, source, ty, node);
             let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
-            return self.sort_in_place(Place::from(nothing), place.clone(), node);
+            return self.sort_in_place(Place::from(nothing), (place.clone(), element), node);
         }
         // The order first, then a copy of each element in that order, saves the swaps.
         let listed = matches!(self.ty(source).kind(self.db), TypeKind::List(_));
@@ -201,7 +202,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether the elements of the list type `ty` can be copied into a new list: copy types and
-    /// `str`s. Reports `operation`, such as "copy", as not lowered yet for other elements.
+    /// `str`s, a `Path` being one. Reports `operation`, such as "copy", as not lowered yet for other elements.
     pub(crate) fn copyable_elements(
         &mut self,
         ty: Type<'db>,
@@ -211,7 +212,7 @@ impl<'db> Builder<'db> {
         let Some(element) = self.list_element(ty, node) else {
             return false;
         };
-        let is_text = matches!(element.kind(self.db), TypeKind::Str);
+        let is_text = matches!(element.kind(self.db), TypeKind::Str) || self.is_path(element);
         if !self.is_copy(element) && !is_text {
             let element = element.display(self.db);
             self.unsupported(node, &format!("`{operation}` of a list of `{element}`"));
@@ -245,6 +246,9 @@ impl<'db> Builder<'db> {
         element: Type<'db>,
         node: NodeId,
     ) -> Operand<'db> {
+        if self.is_path(element) {
+            return self.copy_of_path(from, element, node);
+        }
         if !matches!(element.kind(self.db), TypeKind::Str) {
             return Operand::Copy(from);
         }

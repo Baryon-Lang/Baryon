@@ -156,7 +156,8 @@ impl<'db> Body<'db> {
             let hint = "complex numbers have no order; sort by their moduli, `key=abs`";
             self.lowerer
                 .error(node, &message, "complex numbers", Some(hint));
-        } else if !self.has_order(item) && !relations::is_open(self.db, item) {
+        } else if !self.has_order(item) && !self.is_path(item) && !relations::is_open(self.db, item)
+        {
             let message = format!("`{callee}` of a `{}` is not built yet", self.show(list));
             let hint = "a list of numbers, `bool`s, `str`s or tuples of those can be sorted; give \
                         `key=` for any other";
