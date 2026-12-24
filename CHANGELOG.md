@@ -67,6 +67,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   0.44. The library's functions are compiled on every core at once, and `baryon check` no longer
   looks for the lines of library files that a program does not use, 8 ms where a small program took
   20 (roadmap 2.42).
+- **`@` of a large matrix and a vector runs on every core**, with the same bits: 3000 × 3000 `f64`s
+  take 1.3 ms on four cores, where they took 5.1
+  ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.19).
 
 ### What may need a change in your program
 
