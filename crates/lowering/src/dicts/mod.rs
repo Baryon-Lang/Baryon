@@ -1,5 +1,6 @@
 //! Dictionaries (decision 0035): displays, `d[k]` read and written, `k in d`, `len(d)`,
-//! `get`, `pop`, `copy`, and loops over the keys, values or items.
+//! `get`, `pop`, `copy`, and loops over the keys, values or items. The `sets` module builds sets
+//! on the same operations.
 //!
 //! Every operation is built from four IR built-ins on positions: [`Builtin::DictFind`] gives
 //! the position of a key's entry or -1, [`Builtin::DictInsert`] adds a key that is not there,
@@ -13,6 +14,7 @@
 mod environment;
 mod loops;
 mod methods;
+mod sets;
 mod text;
 
 use crate::builder::Builder;
@@ -241,7 +243,11 @@ impl<'db> Builder<'db> {
         self.terminate(
             TerminatorKind::Assert {
                 condition: Operand::Copy(Place::from(found)),
-                check: Check::KeyPresent { key: text },
+                check: if ty.set_item(self.db).is_some() {
+                    Check::ElementPresent { element: text }
+                } else {
+                    Check::KeyPresent { key: text }
+                },
                 target: ok,
             },
             node,
@@ -343,12 +349,7 @@ impl<'db> Builder<'db> {
         let Some((key_type, _)) = self.dict_types(ty, key) else {
             return self.owned_key(ty, key);
         };
-        let named = matches!(
-            self.tree.kind(key),
-            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
-        );
-        let named = named || self.typed.lends_in_place(key);
-        if !named || !self.needs_drop(key_type) {
+        if !self.is_kept(key) || !self.needs_drop(key_type) {
             return self.owned_key(ty, key);
         }
         let source = self.borrowed_key(key_type, key);
@@ -357,6 +358,15 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(local), Rvalue::Use(copy), key);
         self.drop_later(local);
         local
+    }
+
+    /// Whether something else still holds the value of the key `key` after it is stored: a
+    /// variable, a field or an element it is read from, or the object that lends it in place.
+    fn is_kept(&self, key: NodeId) -> bool {
+        matches!(
+            self.tree.kind(key),
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) || self.typed.lends_in_place(key)
     }
 
     /// A new copy of the key part at `source`, or of a value `get` or `setdefault` reads out, of
