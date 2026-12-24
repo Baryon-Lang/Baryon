@@ -884,6 +884,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   from the package, as in Python.
 - [Five AstroPy data programs in Baryon](docs/reference/astropy-data-programs.md), each beside the
   AstroPy program that prints the same text.
+- **`print(fitted_model)`** writes AstroPy's text, the expression, the models and the table of
+  parameters, for every model and compound; so do `print` of a parameter, of `SigmaClip`, of a FITS
+  table's `columns` and of one column, a header and a card, and `f"{header!r}"` lists a header's
+  cards a line each ([reference](docs/reference/astrobaryon-modeling.md#printing-a-model), roadmap
+  4.2.19.11).
 
 ### Changed
 
@@ -1242,11 +1247,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   it alone, without its other fields, unless it defines `__str__`. An error that ends the program
   is reported as `error: ValueError: no such mass`
   ([reference](docs/reference/errors.md#what-an-error-prints), roadmap 4.2.18.27).
-- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
-  the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
-  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
-  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
-  4.2.14.12).
 - Faster: choosing elements of an array of text, `names[mask]`, `names[order]` or `names[1:3]`,
   `dropna` and `fillna` of one, and the columns of text of a frame that is filtered, sorted or
   joined. A million texts take 7 to 19 ms, where they took 55 to 170; a sort of a frame of a
@@ -1264,6 +1264,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   cache blocks, in the widest vector registers of the processor it runs on, and on every core.
   Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
   ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.15).
+- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
+  the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
+  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
+  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
+  4.2.14.12).
 
 ### Fixed
 

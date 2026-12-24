@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_waves import Cosine1D, Sine1D, Tangent1D
 
@@ -44,6 +45,10 @@ class ArcSine1D(Struct, Fittable1DModel):
         self.amplitude = Parameter("amplitude", amplitude)
         self.frequency = Parameter("frequency", frequency)
         self.phase = Parameter("phase", phase)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("ArcSine1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -177,6 +182,10 @@ class ArcCosine1D(Struct, Fittable1DModel):
         self.frequency = Parameter("frequency", frequency)
         self.phase = Parameter("phase", phase)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("ArcCosine1D", self.fit_parameters())
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, in `AstroPy`'s order."""
@@ -307,6 +316,10 @@ class ArcTangent1D(Struct, Fittable1DModel):
         self.amplitude = Parameter("amplitude", amplitude)
         self.frequency = Parameter("frequency", frequency)
         self.phase = Parameter("phase", phase)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("ArcTangent1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

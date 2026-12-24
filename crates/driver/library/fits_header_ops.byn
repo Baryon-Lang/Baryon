@@ -339,6 +339,15 @@ def op_rename(
     _tell_duplicate(records, card)
 
 
+def op_shown(records: list[str], sep: str, whole: bool) -> str:
+    """What `print(header)` writes: `op_text` with `END` and its padding when `whole`. `print`
+    cannot fail, so a header `op_text` refuses is written as its records are, unfixed."""
+    try:
+        return op_text(records, sep, whole, whole)
+    except ValueError:
+        return sep.join([card_padded(record[: min(len(record), 80)]) for record in records])
+
+
 def op_text(
     records: list[str], sep: str, endcard: bool, padding: bool
 ) -> Raises[str, ValueError]:

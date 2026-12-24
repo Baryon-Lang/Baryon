@@ -177,6 +177,31 @@ class SigmaClip(Struct):
             use_mad_std=self.stdfunc == "mad_std", grow=self.grow,
         )
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text: a line for each setting."""
+        return (
+            f"<SigmaClip>\n    sigma: {self.sigma}\n    sigma_lower: {self.sigma_lower}\n"
+            f"    sigma_upper: {self.sigma_upper}\n    maxiters: {self._passes()}\n"
+            f"    cenfunc: '{self.cenfunc}'\n    stdfunc: '{self.stdfunc}'\n"
+            f"    grow: {self._reach()}"
+        )
+
+    def __repr__(self) -> str:
+        """The settings on one line, as `AstroPy`'s `repr` writes them."""
+        return (
+            f"SigmaClip(sigma={self.sigma}, sigma_lower={self.sigma_lower}, "
+            f"sigma_upper={self.sigma_upper}, maxiters={self._passes()}, "
+            f"cenfunc='{self.cenfunc}', stdfunc='{self.stdfunc}', grow={self._reach()})"
+        )
+
+    def _passes(self) -> str:
+        """`maxiters` as `AstroPy` shows it: `inf` for None."""
+        return "inf" if self.maxiters is None else f"{self.maxiters}"
+
+    def _reach(self) -> str:
+        """`grow` as `AstroPy` shows it: `False` for no growing."""
+        return "False" if self.grow == 0.0 else f"{self.grow}"
+
     def __call__(
         self, data: Array[f64, 1], axis: int | None = None,
     ) -> Raises[Array[f64, 1], ValueError]:

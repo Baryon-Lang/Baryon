@@ -16,6 +16,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from special import gammaincinv
 
@@ -52,6 +53,10 @@ class Ellipse2D(Struct, Fittable2DModel):
         self.a = Parameter("a", a)
         self.b = Parameter("b", b)
         self.theta = Parameter("theta", theta)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("Ellipse2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -203,6 +208,10 @@ class GeneralSersic2D(Struct, Fittable2DModel):
         self.ellip = Parameter("ellip", ellip)
         self.theta = Parameter("theta", theta)
         self.c = Parameter("c", c)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("GeneralSersic2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
