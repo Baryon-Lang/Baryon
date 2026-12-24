@@ -83,3 +83,7 @@ def main():
     print(len(bodies), bodies[1].path[0].parts)
     body(4).path[at(1)] += vector(2.0)
     [vector(1.0), vector(2.0)][at(0)] += vector(5.0)
+    for first in [True, False]:
+        (body(5) if first else body(6)).place += vector(1.0)
+        (body(5) if first else body(6)).path[at(0)] += vector(2.0)
+        ([vector(1.0)] if first else [vector(2.0)])[at(0)] += vector(3.0)

@@ -91,50 +91,44 @@ impl<'db> Builder<'db> {
         parts
     }
 
-    /// Computes the indices in the place `target`, `next()` in `items[next()].x`, from the
-    /// outermost value inwards, so the place can be read and then written without computing
-    /// them twice, and gives the nodes computed, for [`forget_evaluated`](Self::forget_evaluated).
-    /// A variable or a constant is read where it is.
-    pub(crate) fn compute_indices(&mut self, target: NodeId) -> Vec<NodeId> {
-        let mut indices = Vec::new();
-        let mut place = target;
-        while let Some(value) = self.tree.child(place, Role::Value) {
-            if let Some(index) = self.tree.child(place, Role::Index) {
-                let parts: Vec<NodeId> = match self.tree.kind(index) {
+    /// Computes the value the place `target` starts from, `load()` in `load().speeds[next()].x`,
+    /// when it is no variable, then the indices, from the outermost value inwards, so the place
+    /// can be read and then written with each call run once (roadmap 1.9.2237). Gives the nodes
+    /// computed, for [`forget_evaluated`](Self::forget_evaluated). An index that is a variable
+    /// or a constant is read where it is.
+    pub(crate) fn compute_target(&mut self, target: NodeId) -> Vec<NodeId> {
+        let mut parts = Vec::new();
+        let mut start = target;
+        // Only a field and an item lead further in: a conditional's first branch, a value too,
+        // runs only where its condition says so.
+        while matches!(
+            self.tree.kind(start),
+            SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) && let Some(value) = self.tree.child(start, Role::Value)
+        {
+            if let Some(index) = self.tree.child(start, Role::Index) {
+                let written: Vec<NodeId> = match self.tree.kind(index) {
                     SyntaxKind::Tuple => self.tree.children(index).collect(),
                     _ => vec![index],
                 };
-                indices.extend(parts.into_iter().rev());
+                parts.extend(
+                    written
+                        .into_iter()
+                        .rev()
+                        .filter(|&part| self.runs_code(part)),
+                );
             }
-            place = value;
+            start = value;
         }
-        indices.reverse();
-        indices.retain(|&index| self.runs_code(index) && !self.evaluated.contains_key(&index));
-        for &index in &indices {
-            self.evaluate_early(index);
+        if self.tree.kind(start) != SyntaxKind::Name {
+            parts.push(start);
         }
-        indices
-    }
-
-    /// Computes the value the place `target` starts from, `load()` in `load().speeds[next()]`,
-    /// when it is no variable, then its [indices](Self::compute_indices), so the place can be
-    /// read and then written with each call run once (roadmap 1.9.2237). Gives the nodes computed.
-    pub(crate) fn compute_target(&mut self, target: NodeId) -> Vec<NodeId> {
-        let mut root = target;
-        while let Some(value) = self.tree.child(root, Role::Value) {
-            root = value;
+        parts.reverse();
+        parts.retain(|part| !self.evaluated.contains_key(part));
+        for &part in &parts {
+            self.evaluate_early(part);
         }
-        let mut computed = Vec::new();
-        if !matches!(
-            self.tree.kind(root),
-            SyntaxKind::Name | SyntaxKind::Conditional
-        ) && !self.evaluated.contains_key(&root)
-        {
-            self.evaluate_early(root);
-            computed.push(root);
-        }
-        computed.extend(self.compute_indices(target));
-        computed
+        parts
     }
 
     /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the

@@ -207,7 +207,7 @@ fn an_in_place_target_computes_its_index_once() {
 /// In-place operators whose target holds calls run each call once and in Python's order, whose
 /// output the expected text is (roadmap 1.9.2237, issue #3181): on a `defaultdict` and a class
 /// with item methods, under a key cut out of a text that a call makes, and on an item of what a
-/// call or a list display gives.
+/// call, a list display or a conditional gives.
 #[test]
 fn calls_in_an_in_place_target_run_once() {
     let printed = run(
