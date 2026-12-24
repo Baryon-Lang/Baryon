@@ -6,8 +6,8 @@ import fits
 def altered(
     ext: int, start: str, card: str, source: str = "first.fits"
 ) -> Raises[None, OSError]:
-    """Writes `damaged.fits`, the file `source` with the card of the HDU `ext` that starts with `start`
-    replaced by `card`."""
+    """Writes `damaged.fits`, the file `source` with the card of the HDU `ext` that starts with
+    `start` replaced by `card`."""
     raw = Array.fromfile(source, u8)
     seen = -1
     for at in range(0, len(raw), 80):
