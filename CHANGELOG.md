@@ -1817,6 +1817,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **One `with` opens several files**, `with open(a) as old, open(b, "w") as new:`, as in Python,
   and takes files and context managers together
   ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131).
+- [Ten everyday astronomy programs](docs/guide/astronomy-examples.md), a guide page of short jobs,
+  each beside its AstroPy version: a night's frames calibrated and stacked, a varying star, a
+  catalog match, an observing plan, a color-magnitude diagram, a color picture, a fitted line, a
+  folded period, a table with units and a cutout (roadmap 4.2.19.36).
 
 ### Fixed
 
