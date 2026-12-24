@@ -414,9 +414,13 @@ fn lane_paths(shape: &[u64]) -> Vec<String> {
 
 /// The chunk function's part for the accumulated arrays whose headers have the LLVM types
 /// `headers`, whose context slots start at `first`: the entry code that builds each view, the
-/// arguments that pass the views to the body, and the code that tells the runtime the chunk is
+/// names of the views, which the body gets as pointers, and the code that tells the runtime the chunk is
 /// done. `slots` is the context's size.
-pub(crate) fn chunk_views(headers: &[String], first: usize, slots: usize) -> [String; 3] {
+pub(crate) fn chunk_views(
+    headers: &[String],
+    first: usize,
+    slots: usize,
+) -> (String, Vec<String>, String) {
     let mut entry = String::new();
     let mut arguments = Vec::new();
     let mut done = String::new();
@@ -439,13 +443,13 @@ pub(crate) fn chunk_views(headers: &[String], first: usize, slots: usize) -> [St
              %wt{index} = getelementptr inbounds {view}, ptr %w{index}, i32 0, i32 3\n  \
              store ptr null, ptr %wt{index}"
         );
-        arguments.push(format!("ptr %w{index}"));
+        arguments.push(format!("%w{index}"));
         let _ = writeln!(
             done,
             "  call void @baryon_rt_accumulator_chunk_done(ptr %a{index}, i64 %chunk)"
         );
     }
-    [entry, arguments.join(", "), done]
+    (entry, arguments, done)
 }
 
 /// Declares `baryon_rt_accumulator_chunk_done` for a chunk function that calls it.
@@ -471,7 +475,7 @@ mod tests {
     #[test]
     fn a_chunk_builds_a_view_per_array() {
         let header = "{ ptr, [1 x i64], [1 x i64] }".to_owned();
-        let [entry, arguments, done] = chunk_views(&[header], 1, 3);
+        let (entry, views, done) = chunk_views(&[header], 1, 3);
         assert_eq!(
             entry,
             "  %ha0 = getelementptr inbounds [3 x ptr], ptr %context, i64 0, i64 1
@@ -489,7 +493,7 @@ mod tests {
   store ptr null, ptr %wt0
 "
         );
-        assert_eq!(arguments, "ptr %w0");
+        assert_eq!(views, ["%w0"]);
         assert_eq!(
             done,
             "  call void @baryon_rt_accumulator_chunk_done(ptr %a0, i64 %chunk)\n"

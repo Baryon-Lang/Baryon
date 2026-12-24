@@ -29,7 +29,7 @@ MODES = [(depth, channels) for depth in (8, 16, 32) for channels in (1, 2, 3, 4)
 
 def opened(data):
     """The picture in the PNG file `data` and its bits a sample: 16 when the file has them, else
-    8, with palettes as colours and transparent colours as alpha."""
+    8, with palettes as their colours and transparent colours as alpha."""
     reader = png.Reader(bytes=data)
     reader.preamble()
     if reader.bitdepth == 16 and reader.trns is None:
@@ -108,4 +108,6 @@ with open("../png/images.txt") as files, open("modes.txt", "w") as out:
             zlib.crc32(np.ascontiguousarray(converted(pixels, depth, *mode)).tobytes())
             for mode in MODES
         ]
-        print(name, name_of(depth, pixels.shape[2]), *checks, file=out)
+        # The colour type 3 of the header is a picture with a palette.
+        mode = "P" if bytes.fromhex(text)[25] == 3 else name_of(depth, pixels.shape[2])
+        print(name, mode, *checks, file=out)

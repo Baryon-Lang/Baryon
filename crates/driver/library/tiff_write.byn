@@ -1,7 +1,7 @@
 """Internal file of the image library (roadmap 4.6.13.2): writes TIFF files, as TIFF 6.0 and the
 BigTIFF layout have them. A program cannot import this file.
 
-`page_of_bytes`, `page_of_words` and `page_of_floats` turn an array into a `TiffPage`, and
+`page_of_bytes` and those beside it turn an array into a `TiffPage`, and
 `write_tiff` makes a file of one or more. Any `TiffPage` that `read_tiff` gives can be written too.
 The lowest byte always comes first, and pages are cut into strips, which every reader takes.
 """
@@ -52,6 +52,18 @@ def page_of_bytes(samples: Array[u8, 3]) -> TiffPage:
     for row in prange(height):
         rows[row, :] = samples[row, :, :].tobytes()
     return _page(rows, (width, height, channels), 8, False)
+
+
+def page_of_indexes(indexes: Array[u8, 3], palette: Array[u8, 2]) -> TiffPage:
+    """The page whose pixels, rows by columns by one channel, name colours of `palette`, at most 256
+    by red, green and blue."""
+    page = page_of_bytes(indexes)
+    page.meaning = INDEXED
+    page.palette = Array.zeros(768, u16)
+    for index in range(palette.shape[0]):
+        for channel in range(3):
+            page.palette[256 * channel + index] = 257 * u16(palette[index, channel])
+    return page
 
 
 def page_of_words(samples: Array[u16, 3]) -> TiffPage:

@@ -76,23 +76,8 @@ impl<'db> Body<'db> {
                 Some("the table's header is made from the frame's columns"),
             );
         }
-        let TypeKind::DataFrame { columns, .. } = frame.kind(self.db) else {
+        if !self.fits_columns_written(node, "fits.writeto", frame) {
             return self.lowerer.unknown();
-        };
-        for column in columns {
-            if !self.is_csv_element(column.element) {
-                let message = format!(
-                    "`fits.writeto` cannot write the column `{}` of type `{}` to a table",
-                    column.name,
-                    self.show(column.element)
-                );
-                return self.lowerer.error(
-                    node,
-                    &message,
-                    "not built yet",
-                    Some(self.plain_columns_hint(column.element, PLAIN_WRITTEN)),
-                );
-            }
         }
         let call = Call {
             callee: Callee::Builtin("fits.write_table".to_owned()),
@@ -102,5 +87,34 @@ impl<'db> Body<'db> {
         self.typed.calls.insert(Key(node), call);
         let nothing = Type::new(self.db, TypeKind::None);
         self.raises_library_errors(node, nothing, &["OSError", "ValueError"])
+    }
+    /// Whether a FITS table can hold every column of the frame type `frame`, which `callee`, the
+    /// call `node`, writes; reports the first one it cannot.
+    pub(super) fn fits_columns_written(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        frame: Type<'db>,
+    ) -> bool {
+        let TypeKind::DataFrame { columns, .. } = frame.kind(self.db) else {
+            return false;
+        };
+        for column in columns {
+            if !self.is_csv_element(column.element) {
+                let message = format!(
+                    "`{callee}` cannot write the column `{}` of type `{}` to a table",
+                    column.name,
+                    self.show(column.element)
+                );
+                self.lowerer.error(
+                    node,
+                    &message,
+                    "not built yet",
+                    Some(self.plain_columns_hint(column.element, PLAIN_WRITTEN)),
+                );
+                return false;
+            }
+        }
+        true
     }
 }

@@ -202,8 +202,9 @@ def sizes(a: Array[f64, 2]) -> i64:
     );
 }
 
-/// `Array.zeros` allocates the array, then a loop per dimension sets each element, the last
-/// dimension innermost; an array of `Fixed` elements fills each with a built value.
+/// `Array.ones` allocates the array, then a loop per dimension sets each element, the last
+/// dimension innermost; an array of `Fixed` elements fills each with a built value. `Array.zeros`
+/// of numbers asks for memory that holds zeros and sets nothing.
 #[test]
 fn new_arrays_are_allocated_then_filled() {
     let program = r"
@@ -211,14 +212,18 @@ Vec3 = Fixed[f64, (3,)]
 
 
 def make(n: i64) -> Array[f64, 2]:
-    return Array.zeros((n, 3))
+    return Array.ones((n, 3))
 
 
 def cube(n: i64) -> Array[Vec3, 1]:
     return Array.zeros(n, dtype=Vec3)
+
+
+def blank(n: i64) -> Array[bool, 2]:
+    return Array.zeros((n, 3), bool)
 ";
     assert_eq!(
-        lower(program, &["make", "cube"]),
+        lower(program, &["make", "cube", "blank"]),
         r"fn(_1: i64) -> Array[f64, 2] {
     let _0: Array[f64, 2]; // return
     let _1: i64; // parameter n
@@ -257,7 +262,7 @@ def cube(n: i64) -> Array[Vec3, 1]:
     }
 
     bb5: {
-        _0[_4, _6] = 0.0_f64;
+        _0[_4, _6] = 1.0_f64;
         _6 = Add(copy _6, 1_i64);
         goto -> bb4;
     }
@@ -296,6 +301,20 @@ fn(_1: i64) -> Array[Fixed[f64, (3,)], 1] {
     }
 
     bb3: {
+        return;
+    }
+}
+
+fn(_1: i64) -> Array[bool, 2] {
+    let _0: Array[bool, 2]; // return
+    let _1: i64; // parameter n
+    let _2: i64;
+    let _3: i64;
+
+    bb0: {
+        _2 = copy _1;
+        _3 = 3_i64;
+        _0 = zeroed Array[bool, 2](copy _2, copy _3);
         return;
     }
 }

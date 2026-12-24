@@ -229,7 +229,8 @@ inside the process, on one core, from the frame or table in memory to the file c
 | `data["RA"]`, `data.field("RA")` | `stars.RA`, `stars["RA"]` | A frame's column, not a NumPy array view |
 | `fits.open(path)[1].data` | `stars: DataFrame[Star] = fits.open(path)[1].data` | The frame's type is written, and each use reads the file ([Opening a file](data-files.md#opening-a-file)) |
 | Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
-| `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; no `header=` |
+| `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; a `header` goes to `fits.BinTableHDU` |
+| `BinTableHDU(table, header, name="STARS")` | `fits.BinTableHDU(frame, header, name="STARS")` | A `DataFrame` ([Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus)) |
 | `BinTableHDU.from_columns` and `fits.Column` | Not built | The columns come from the frame's fields |
 
 The worked example is [`observing_list.byn`](../examples/observing_list.byn), which reads a

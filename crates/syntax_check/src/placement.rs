@@ -35,7 +35,17 @@ impl Checker<'_> {
                 if !annotation.is_some_and(|annotation| self.is_final(annotation)) {
                     let target = self.tree.child(id, Role::Target);
                     let name = target.map_or("NAME", |target| self.text(target));
-                    let suggestion = format!("mark a constant with `Final`: `{name}: Final = ...`");
+                    let value = self.tree.child(id, Role::Value);
+                    let suggestion = match value.map(|value| self.tree.kind(value)) {
+                        // `Final` holds a number or a text, never one of these.
+                        Some(
+                            SyntaxKind::List
+                            | SyntaxKind::Dictionary
+                            | SyntaxKind::ListComprehension
+                            | SyntaxKind::DictionaryComprehension,
+                        ) => format!("make `{name}` in the function that uses it, or pass it in"),
+                        _ => format!("mark a constant with `Final`: `{name}: Final = ...`"),
+                    };
                     self.error(
                         "module-level variables are not supported",
                         span,

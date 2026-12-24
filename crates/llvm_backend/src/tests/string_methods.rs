@@ -182,3 +182,37 @@ fn padding_checks_the_fill() {
         );
     }
 }
+
+/// `key, _, _ = line.partition("=")`: the separator is checked, then the runtime writes the
+/// three texts straight into the destination tuple; the last argument before it says which end
+/// the search starts from.
+#[test]
+fn partition_writes_the_tuple() {
+    let database = Database::default();
+    let str = Type::new(&database, TypeKind::Str);
+    let parts = Type::new(&database, TypeKind::Tuple(vec![str; 3]));
+    let mut body = Body::new(parts, span());
+    let line = body.push_local(str, parameter("line", Mode::Borrow), span());
+    let equals = Operand::Constant(Constant {
+        ty: str,
+        value: ConstantValue::Str("=".to_owned()),
+    });
+    body.push_block(end(TerminatorKind::Call {
+        callee: Callee::Builtin(Builtin::Text(TextMethod::PartitionEnd)),
+        arguments: vec![Argument::Borrow(line.into()), Argument::Owned(equals)],
+        destination: Local::RETURN.into(),
+        target: BlockId::new(1),
+        error: None,
+    }));
+    body.push_block(end(TerminatorKind::Return));
+    let written = module(&database, &[("cut", body)]);
+    for expected in [
+        "call void @baryon_rt_str_partition(ptr %t1, i64 %t3, ptr %t4, i64 %t6, i1 zeroext true, ptr %_0)\n",
+        "empty separator",
+    ] {
+        assert!(
+            written.contains(expected),
+            "{expected} missing from\n{written}"
+        );
+    }
+}

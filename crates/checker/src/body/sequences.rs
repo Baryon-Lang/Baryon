@@ -56,7 +56,7 @@ impl<'db> Body<'db> {
                     self.show(right)
                 );
                 self.lowerer.error(node, &message, "different types", None);
-            } else {
+            } else if !self.never_compared(node, (symbol, operator), (a, b)) {
                 self.comparable(node, operator, a, b);
             }
             if self.lowerer.diagnostics.len() > reported {
@@ -114,6 +114,11 @@ impl<'db> Body<'db> {
         let never =
             |&item: &Type<'db>| self.never_equal(sought, item) || (array && self.outer_kind(item));
         if items.is_empty() || !items.iter().all(never) {
+            for &item in items {
+                if self.never_compared(node, (asked, Operator::Equal), (sought, item)) {
+                    return;
+                }
+            }
             return;
         }
         let message = format!(

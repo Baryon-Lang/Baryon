@@ -1,0 +1,153 @@
+//! How to call `baryon`: the text `--help` prints, and what a wrong call prints instead of it.
+//!
+//! A newcomer meets this text first, so each command has a line of its own and says what it
+//! does, and a call that is nearly right gets the form of the command it names rather than
+//! the whole list.
+
+use std::path::Path;
+
+/// One command: its name, what follows the name, and what it does.
+struct Usage {
+    /// The word after `baryon`.
+    name: &'static str,
+    /// Its options and arguments, as the reference writes them.
+    form: &'static str,
+    /// What it does, in a line.
+    purpose: &'static str,
+}
+
+/// Every command that has arguments of its own, in the order the reference lists them.
+const COMMANDS: [Usage; 7] = [
+    Usage {
+        name: "check",
+        form: " <directory>",
+        purpose: "report a program's errors without building it",
+    },
+    Usage {
+        name: "build",
+        form: " [--release] [--blas] [--timings] [-W error] <directory> <output>",
+        purpose: "compile a program into the executable <output>",
+    },
+    Usage {
+        name: "run",
+        form: " [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]",
+        purpose: "build a program and run it",
+    },
+    Usage {
+        name: "test",
+        form: " [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>",
+        purpose: "run a program's @test functions",
+    },
+    Usage {
+        name: "watch",
+        form: " [--release] [--blas] [--run] <directory> <output>",
+        purpose: "build a program again each time one of its files is saved",
+    },
+    Usage {
+        name: "doc",
+        form: " <directory> <output>",
+        purpose: "write a program's documentation as Markdown",
+    },
+    Usage {
+        name: "lsp",
+        form: "",
+        purpose: "serve an editor",
+    },
+];
+
+/// The lines after the commands: what a directory is, and what the options do.
+const DETAILS: &str = "\
+<directory> is the folder that holds main.byn; inside it, write a dot: baryon run .
+
+  --release    optimize the program: slower to build, faster to run
+  --blas       multiply matrices with the system's BLAS library
+  --timings    print how long each stage of the build took
+  --run        run the program after each build
+  -W <filter>  add a warnings filter, as Python's -W does
+  -k <text>    run only the tests whose name contains <text>
+  <argument>   everything after -- goes to the program, as its sys.argv[1:]
+  --version    print the release";
+
+/// The text `baryon --help` prints: each command's form, what each does, and the options.
+pub(crate) fn help() -> String {
+    let forms: Vec<String> = COMMANDS.iter().map(form).collect();
+    let purposes: Vec<String> = COMMANDS
+        .iter()
+        .map(|command| format!("  {:<11}  {}", command.name, command.purpose))
+        .collect();
+    format!(
+        "usage: {}\n\n{}\n\n{DETAILS}",
+        forms.join("\n       "),
+        purposes.join("\n")
+    )
+}
+
+/// What a call with `arguments` that fit no command prints: the form of the command it names,
+/// or that there is no such command, with how to run the program when it names one, or the whole
+/// of [`help`] when it names nothing.
+pub(crate) fn wrong(arguments: &[String]) -> String {
+    let Some(first) = arguments.first() else {
+        return help();
+    };
+    if let Some(command) = COMMANDS.iter().find(|command| command.name == first) {
+        return format!("usage: {}", form(command));
+    }
+    let what = if first.starts_with('-') {
+        "option"
+    } else {
+        "command"
+    };
+    let path = Path::new(first);
+    if path.exists() {
+        return format!(
+            "there is no {what} `{first}`; to run a program, write `baryon run {}`",
+            directory_of(path)
+        );
+    }
+    format!("there is no {what} `{first}`\n{}", help())
+}
+
+/// The error for `path`, a file, given where a command takes a program's directory.
+pub(crate) fn not_a_directory(path: &Path) -> String {
+    format!(
+        "{} is a file; name the folder that holds it instead: `{}`",
+        path.display(),
+        directory_of(path)
+    )
+}
+
+/// The directory to give for `path`: itself, or the one that holds it when it is a file, which
+/// is `.` for a file named on its own.
+fn directory_of(path: &Path) -> String {
+    if !path.is_file() {
+        return path.display().to_string();
+    }
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.display().to_string(),
+        _ => ".".to_owned(),
+    }
+}
+
+/// How `command` is written, with its options and arguments.
+fn form(command: &Usage) -> String {
+    format!("baryon {}{}", command.name, command.form)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_called_wrongly_shows_its_own_form() {
+        let arguments = ["doc".to_owned()];
+        assert_eq!(wrong(&arguments), "usage: baryon doc <directory> <output>");
+    }
+
+    #[test]
+    fn a_file_is_answered_with_the_folder_that_holds_it() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/package/main.byn");
+        let folder = file.parent().unwrap().display().to_string();
+        assert_eq!(directory_of(&file), folder);
+        assert_eq!(directory_of(Path::new(&folder)), folder);
+    }
+}
