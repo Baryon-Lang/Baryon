@@ -382,10 +382,10 @@ impl<'db> Body<'db> {
                 arguments.positional.len() + arguments.keywords.len()
             );
             self.untyped(arguments);
-            let note = self.fieldless_note(callee, &target);
+            let advice = self.fieldless_note(callee, &target);
             return self
                 .lowerer
-                .error(node, &message, "too many arguments", note);
+                .error(node, &message, "too many arguments", advice);
         }
         let mut pairs: Vec<(NodeId, usize)> =
             arguments.positional.iter().copied().zip(0..).collect();
