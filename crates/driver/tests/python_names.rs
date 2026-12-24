@@ -78,6 +78,31 @@ error: undefined name `repr`
     assert_eq!(check_one(program), expected.trim_start());
 }
 
+/// `str.format` and `frozenset` say what to write instead.
+#[test]
+fn text_formatting_and_frozen_sets_say_what_to_write() {
+    let program = r#"
+def main():
+    print("{} is {:.2f}".format("argon", 39.948))
+    print(frozenset([1]))
+"#;
+    let expected = r#"
+error: undefined name `frozenset`
+ --> main.byn:3:11
+  |
+3 |     print(frozenset([1]))
+  |           ^^^^^^^^^ not defined in this scope
+  = note: use a `set`: a function that takes one cannot change it, unless its parameter is `InOut[set[T]]`
+
+error: `str` has no method `format`
+ --> main.byn:2:11
+  |
+2 |     print("{} is {:.2f}".format("argon", 39.948))
+  |           ^^^^^^^^^^^^^^^^^^^^^ not defined on `str`
+  = note: write the values inside an f-string: `f"{name} is {mass:.2f}"` for `"{} is {:.2f}".format(name, mass)`"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
 /// `random.random()` and pyplot's functions on the current axes say how the same is written.
 #[test]
 fn a_module_function_done_another_way_says_which() {
