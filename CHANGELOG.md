@@ -707,6 +707,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the column, and `Array.where(condition, x, y)`, with NumPy's results
   ([positions](docs/reference/array-methods.md#positions-in-an-image),
   [choosing](docs/reference/array-methods.md#choosing-between-two-arrays), roadmap 4.2.18.21).
+- **`__str__` and `__repr__`** of a class say how `print`, `str`, an f-string and `{x!r}` write it, as in
+  Python, inside a list, a tuple, a dict or another class too, and its `__format__` what
+  `f"{x:.2f}"` writes
+  ([reference](docs/reference/structs.md#how-a-class-prints-__str__-and-__repr__),
+  [decision 0108](docs/decisions/0108-a-class-writes-itself.md), roadmap 4.2.18.22).
 
 ### Changed
 
@@ -1010,6 +1015,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   error of `fdtr` at large degrees of freedom is a quarter of what it was
   ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
   roadmap 3.18.42).
+- **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its fields
+  whatever the class defined. One that takes more than `self`, may raise or returns anything but a
+  `str` is a compile error (roadmap 4.2.18.22).
 
 ### Fixed
 
