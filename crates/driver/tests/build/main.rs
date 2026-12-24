@@ -146,6 +146,7 @@ mod frame_group_unsorted;
 mod frame_groups;
 mod frame_join_keys;
 mod frame_joins;
+mod frame_lookup;
 mod frame_missing;
 mod frame_order;
 mod frame_outer;
