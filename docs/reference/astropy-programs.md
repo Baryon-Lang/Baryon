@@ -527,8 +527,8 @@ diagonal 2.0209 arcmin
 
 ## Printing
 
-What a program prints is the one thing that differs everywhere a little. A quantity prints with its
-unit and takes a format, `f"{speed:.2f}"`, as AstroPy's does. An angle, a time or a position is an
-object of its own class, which Baryon prints as its fields and which takes no format: print the
-number, `f"{angle.deg:.2f}"`, the text of `to_string()`, or `times[0].iso`. AstroPy writes an
-`Angle` to six digits, and `print(angle.to(u.arcsec))` writes all of them here.
+A quantity, an angle, a time, a distance, a place and a position print AstroPy's text, inside a list
+too, and `f"{speed:.2f}"` and `f"{angle:.2f}"` format the number and add the unit
+([What they print](printing-sky-values.md)). A position prints its distance in parsecs. AstroPy
+writes an `Angle` made by a unit change, `print(angle.to(u.arcsec))`, to six digits; here that is a
+quantity and prints all of them.

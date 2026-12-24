@@ -712,6 +712,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `f"{x:.2f}"` writes
   ([reference](docs/reference/structs.md#how-a-class-prints-__str__-and-__repr__),
   [decision 0108](docs/decisions/0108-a-class-writes-itself.md), roadmap 4.2.18.22).
+- **Positions, angles, times, distances and places print AstroPy's text**: `print(c)` is
+  `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, `print(c.ra)` `10d41m04.488s`, `print(t)`
+  `2026-01-10 21:00:00.000`, and `f"{c.ra:.3f}"` `10.685 deg`, one or many
+  ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.23).
 
 ### Changed
 
