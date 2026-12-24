@@ -39,7 +39,7 @@
 //! The price is memory for an array of zeros of such a size that a program writes only in part:
 //! each write brings in 2 MiB where it brought in 4 KiB, as in arrays of every other size.
 //!
-//! A long array of zeros with small pages is written to once in each when it is made
+//! An array of zeros is written to once in each of its small pages when it is made
 //! (`large_blocks/zeros.rs`), so that threads that add into it do not wait for each other.
 //!
 //! An array of single bytes is left where the system puts it, and only asks for its pages: a text is

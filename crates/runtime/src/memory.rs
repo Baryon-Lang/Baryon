@@ -130,8 +130,8 @@ fn allocate_large(layout: Layout) -> *mut u8 {
 /// Pages the system hands out empty are filled by the threads that first write them, and with pages
 /// of 4 KiB those threads wait for each other in the system: measuring the sources of a 512 by 512
 /// image, whose arrays have 2 MiB, took 73 ms on four cores with `calloc` and takes 40 with the
-/// zeros written here (roadmap 2.49). A larger array gains from a `prange` loop that fills it on
-/// every core. For the smallest blocks `calloc` is slower too, by about 8 ns, since glibc's does
+/// zeros written here (roadmap 2.49). A larger array gains from having its pages cleared on every
+/// core. For the smallest blocks `calloc` is slower too, by about 8 ns, since glibc's does
 /// not use the blocks that `malloc` keeps at hand for each thread.
 const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 
@@ -141,8 +141,7 @@ const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 ///
 /// Cost: one pass over the memory below [`WRITTEN_ZEROS`] bytes. The system allocator maps a larger
 /// request as fresh pages, which the operating system zeroes as each is first touched, so that
-/// costs no pass, but for a long array whose size a large power of two divides, such as one of 4096
-/// by 4096 numbers, whose pages `large_blocks::touch` has the system clear at once.
+/// costs no pass over its large pages. `large_blocks::touch` has it clear the small ones at once.
 ///
 /// # Errors
 ///
