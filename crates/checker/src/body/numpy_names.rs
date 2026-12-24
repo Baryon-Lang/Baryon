@@ -195,7 +195,10 @@ const ARRAY_CALLS: &Notes = &[
         "two names cannot share one array's elements: pass `a` or a slice of it to a function, or \
          keep `a.copy()`",
     ),
-    (&["swapaxes"], "write `a.T` for a matrix"),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),
     (

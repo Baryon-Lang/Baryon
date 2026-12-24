@@ -130,7 +130,7 @@ columns.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `arr.T`, `arr.transpose()` | `m.T`, `m.transpose()` | |
+| `arr.T`, `arr.transpose()` | `m.T`, `m.transpose()` | An array of three dimensions takes an order too, `c.transpose(1, 2, 0)` |
 | `np.flip(arr)`, `np.flip(arr, axis=0)` | `Array.flip(d)`, `Array.flip(m, axis=0)` | |
 | `arr_2d[1] = np.flip(arr_2d[1])` | `m[1, :] = m[1, ::-1]` | |
 | `x.flatten()` | `m.flatten()` | |

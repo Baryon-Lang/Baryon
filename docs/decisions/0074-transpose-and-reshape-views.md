@@ -35,6 +35,8 @@ as slices are"). The card stated the four points below, so the answer approves t
 
 1. **`.T` is a view.** `a.T` of a rank-2 array is its transpose, a view of `a`'s memory with
    the two dimensions swapped. Nothing is copied.
+   Since roadmap 1.14.40, an array of more dimensions has the same view, with all of them the
+   other way round, and `c.transpose(1, 2, 0)` gives the view with its dimensions in that order.
 2. **`reshape` is a view.** `a.reshape(shape)` gives a view of `a` with the new shape, for
    results of rank 1 to 4.
 3. **The slice rules.** Both are views under the rules slices follow. They can be passed as an
