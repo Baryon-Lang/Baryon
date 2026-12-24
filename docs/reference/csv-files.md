@@ -263,10 +263,10 @@ columns it gives are as large as the same columns built any other way. A column 
 of a whole number type narrower than `i64` is read as `f64` or `i64` first, 8 bytes for each
 cell, and narrowed.
 
-A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs,
-and gives the same frame or the same error, naming the same row, as one read in order. Ten
-million rows of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s
-on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. A million orders of eight columns, three of them of
+A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs, and
+gives the same frame or the same error, naming the same row, as one read in order. Ten million rows
+of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s on one of them,
+where pandas 3.1.2 takes 0.20 s and 0.72 s. A million orders of eight columns, three of them of
 `str`, 60 MB, take 0.12 s and 0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of
 the work on one core:
 

@@ -4,9 +4,10 @@
 A text array stores a column in two buffers: the cells' bytes end to end, and where each cell starts
 in them. `csv_text_offsets` gives the second, and `csv_text_bytes` then the first.
 
-A file that `<std>/frame_csv_parts.byn` has cut into parts is read on every core. Two iterations of a
-parallel loop may not write one row of an array, so both buffers are filled as the rows of a table,
-each a block of the buffer, and the table is then copied into one array of the right length.
+A file that `<std>/frame_csv_parts.byn` has cut into parts is read on every core. Two iterations
+of a parallel loop may not write one row of an array, so both buffers are filled as the rows of a
+table, each a block of the buffer, and the table is then copied into one array of the right
+length.
 """
 
 from frame_csv_parts import csv_cell, csv_column, csv_rows
