@@ -86,11 +86,12 @@ impl<'db> Builder<'db> {
         self.file_call(method, passed, place, node);
     }
 
-    /// `with value as name:` and its body, the file closed on every way out of the body: where
+    /// `with value as name:` and what is inside it, the items `rest` after it and the body of
+    /// `statement`, the file closed on every way out of the body: where
     /// it falls through, and before `return`, `break`, `continue` or an error leaves it, as a
     /// context manager's `__exit__` is called (roadmap 1.9.369). A `NetCDF` `Dataset` is bound
     /// and left as it is, since its file is closed after each call.
-    pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId) {
+    pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId, rest: &[NodeId]) {
         let (Some(value), Some(target)) = (
             self.tree.child(item, Role::Value),
             self.tree.child(item, Role::Target),
@@ -109,11 +110,11 @@ impl<'db> Builder<'db> {
         self.store(target, value);
         self.leave(statement);
         if !is_file {
-            return self.block(statement, Role::Body);
+            return self.with_items(statement, rest);
         }
         let file = self.held_part(file, self.ty(value));
         self.enter_with(WithEnd::close(file, statement));
-        self.block(statement, Role::Body);
+        self.with_items(statement, rest);
         self.leave_with();
     }
 
