@@ -435,6 +435,7 @@ mod table_fits;
 mod tests;
 mod text;
 mod text_arrays;
+mod text_columns;
 mod text_methods;
 mod text_searches;
 mod unions;

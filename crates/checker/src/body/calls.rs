@@ -12,6 +12,7 @@ use types::{
 };
 
 /// The arguments of one call, as written.
+#[derive(Clone)]
 pub(super) struct Arguments {
     /// The positional arguments, in order.
     pub(super) positional: Vec<NodeId>,
@@ -105,7 +106,8 @@ impl<'db> Body<'db> {
             None if self.os_path_value(function) => self.os_path_call(node, function, &arguments),
             None if self.tree.kind(function) == SyntaxKind::Attribute => {
                 let grouped = self.grouped_call(node, function, &arguments);
-                grouped.unwrap_or_else(|| self.method_call(node, function, &arguments, expected))
+                let known = grouped.or_else(|| self.text_column_call(node, function, &arguments));
+                known.unwrap_or_else(|| self.method_call(node, function, &arguments, expected))
             }
             // Any other expression, such as the result of a call, `p.derivative()(2.0)`, or
             // an element, `fs[0](2.0)`, is called as its value is.

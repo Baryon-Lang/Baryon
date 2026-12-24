@@ -49,7 +49,10 @@ impl<'db> Body<'db> {
         let message = format!("{what} is not built for an array of `str` yet");
         // pandas's `names.str.lower()` (roadmap 1.7.99).
         let hint = match what {
-            "`str`" => "call the method on each element: `Array([name.lower() for name in names])`",
+            "`str`" => {
+                "`str` stands before a method, as in `names.str.lower()`; for any other work, go \
+                 through the elements: `Array([name[:3] for name in names])`"
+            }
             _ => BUILT,
         };
         self.lowerer

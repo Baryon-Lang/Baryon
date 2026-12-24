@@ -383,7 +383,8 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
-    /// `<std>/sort_keys.byn`, `<std>/text_repeats.byn` and, last,
+    /// `<std>/sort_keys.byn`, `<std>/text_columns.byn`,
+    /// `<std>/text_repeats.byn` and, last,
     /// `<std>/arrays.byn`. In that last file `argmax`, `argmin`, `cumsum`, `cumprod` and
     /// `nonzero` are the array methods of those names, and `put_where` and `put_at` write an
     /// array to chosen elements. `None` when no file defines `name`. Costs one pass over the
@@ -422,6 +423,7 @@ impl<'db> Builder<'db> {
             "frame_parquet_whole",
             "frame_parquet_write",
             "sort_keys",
+            "text_columns",
             "text_repeats",
             "frame_groups",
             "frame_members",

@@ -300,6 +300,9 @@ impl<'db> Body<'db> {
         if is_searched && let Some(mask) = self.array_isin(node, base, name, arguments) {
             return Some(mask);
         }
+        if is_searched && let Some(array) = self.array_replace(node, base, name, arguments) {
+            return Some(array);
+        }
         let nothing = Type::new(self.db, TypeKind::None);
         let (element, rank_one) = match base.kind(self.db) {
             TypeKind::Array { element, rank } => (*element, *rank == 1),

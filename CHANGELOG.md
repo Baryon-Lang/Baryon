@@ -11,6 +11,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`names.str.lower()`** and pandas's other names for work on a whole column of text: `upper`,
+  `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
+  values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too
+  ([Work on every element](docs/reference/text-arrays.md#work-on-every-element), roadmap 3.13.39).
 - **`df.melt(id_vars=, value_vars=, var_name=, value_name=)`** turns columns into rows, and
   **`df.groupby(k).head(n)`** and `tail(n)` keep the first and last rows of each group, as in pandas.
   `pivot` and `pivot_table` are errors that write out the grouping with the same numbers
