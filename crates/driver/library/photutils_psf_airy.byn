@@ -16,6 +16,7 @@ from photutils_psf_profile import (
     pixel_values, point_slopes, point_values, square,
 )
 from photutils_psf_shapes import AiryProfile
+from photutils_shown import model_brief
 
 # The distance, in radius of the first zero units of `pi r'`, where an Airy disk is half its
 # peak, as Photutils has it.
@@ -132,6 +133,10 @@ class AiryDiskPSF(Struct, PSFModel):
         """`bounding_box` of the model of the parameter `values`, for a function that draws any
         `PSFModel`."""
         return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("AiryDiskPSF", self.param_names, self.parameters)
 
 
 class AiryDiskPRF(Struct, PSFModel):
@@ -252,6 +257,10 @@ class AiryDiskPRF(Struct, PSFModel):
         """`bounding_box` of the model of the parameter `values`, for a function that draws any
         `PSFModel`."""
         return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("AiryDiskPRF", self.param_names, self.parameters)
 
 
 def _fwhm(radius: f64) -> f64:
