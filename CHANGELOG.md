@@ -1109,6 +1109,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
   errors that hold a message may leave it out
   ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
+- **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
+  the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
+  line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
 
 ### Changed
 

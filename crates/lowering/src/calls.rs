@@ -418,6 +418,9 @@ impl<'db> Builder<'db> {
         if let Some(name) = self.unit_name(argument, ty) {
             return self.borrowed_unit_name(name, ty, argument);
         }
+        if let Some(rows) = self.rows_of_text(argument, ty) {
+            return rows;
+        }
         let from = self.ty(argument);
         if !self.converts(from, ty) {
             return self.borrow(argument);

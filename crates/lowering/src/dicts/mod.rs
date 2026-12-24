@@ -40,6 +40,11 @@ impl<'db> Builder<'db> {
                 self.unsupported(entry, "`**` in a dict display");
                 continue;
             };
+            if self.typed.is_cell_row(node) {
+                let (name, cell) = (self.cell(key), self.cell(value));
+                self.set_entry(place, name, Operand::Move(Place::from(cell)), entry);
+                continue;
+            }
             let key = self.owned_key(ty, key);
             self.dict_set(place, key, value, entry);
         }
