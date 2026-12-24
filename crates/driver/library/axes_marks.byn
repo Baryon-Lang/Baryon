@@ -1,5 +1,5 @@
 """The `axes_marks` library file: the `Axes` methods that draw steps, bands across the axes and
-straight segments, as matplotlib's `axes/_axes.py` has them (decision 0046).
+straight segments, and write text, as matplotlib's `axes/_axes.py` has them (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_marks.byn` is never hidden by it.
@@ -8,10 +8,11 @@ cannot, so a program's own `axes_marks.byn` is never hidden by it.
 `AxesFields` embeds it.
 """
 
-from artist import Artist, Kind, check_alpha, dashes, drawn_size
+from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
+from artist import Artist, Kind, Text, check_alpha, dashes, drawn_size
 from axes_base import AxesBase, axes_base
 from colors import to_hex
-from math import isfinite, nan
+from math import inf, isfinite, nan
 
 
 class AxesMarks(Struct):
@@ -19,6 +20,70 @@ class AxesMarks(Struct):
     `axes_marks()`."""
 
     base: Embed[AxesBase]  # the lines, titles, ranges, scales and ticks
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k",
+    ) -> None:
+        """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
+        `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
+        `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
+        axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
+        below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
+        draws nothing, as in matplotlib. Panics on any other `ha` or `va`, or a NaN or infinite
+        `fontsize`."""
+        self._extras.append(checked_text(x, y, s, fontsize, ha, va, color))
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, bbox: FancyBboxPatch,
+    ) -> None:
+        """`text` in a box, matplotlib's `bbox=dict(...)`:
+        `ax.text(1.0, 2.0, "M31", bbox=plt.FancyBboxPatch(boxstyle="round", facecolor="w"))`. The
+        box is drawn behind the text, 4 points around it unless its `boxstyle` or `pad` says
+        otherwise."""
+        self.annotate(
+            s, (x, y), annotation_clip=False, fontsize=fontsize, ha=ha, va=va, color=color,
+            bbox=bbox.copy(),
+        )
+
+    def annotate(
+        self: InOut[Self], text: str, xy: tuple[f64, f64], xytext: tuple[f64, f64] | None = None,
+        xycoords: str = "data", textcoords: str | None = None,
+        arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
+        fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
+        bbox: FancyBboxPatch | None = None,
+    ) -> None:
+        """Writes `text` about the point `xy`, as matplotlib's `annotate`: at `xytext`, or at the
+        point itself without one, and with `arrowprops` an arrow from the text to the point.
+        matplotlib's `arrowprops=dict(arrowstyle="->")` is
+        `arrowprops=plt.FancyArrowPatch(arrowstyle="->")`, and its `bbox=dict(...)` is
+        `bbox=plt.FancyBboxPatch(...)`.
+
+        `xycoords` is what `xy` is measured in: `"data"`; `"axes fraction"`, from 0 at the left or
+        bottom edge of the axes to 1 at the other; `"axes points"`; or `"axes pixels"`, a hundredth
+        of an inch. `textcoords` is the same for `xytext`, `xycoords` unless given, and may also be
+        `"offset points"`, `"offset pixels"` or `"offset fontsize"`, from the point `xy`.
+
+        A point in data coordinates that is outside the axes is left out with its text, unless
+        `annotation_clip` is `False`; `True` leaves out one in other coordinates too. The other
+        arguments are `text`'s. The range shown does not change. Panics on what matplotlib raises
+        `ValueError` for, and on an arrow or box style that `byplot` lacks."""
+        place = xy if xytext is None else xytext
+        said = checked_text(place[0], place[1], text, fontsize, ha, va, color)
+        arrow: FancyArrowPatch | None = None
+        if arrowprops is not None:
+            arrow = arrowprops.copy()
+        box: FancyBboxPatch | None = None
+        if bbox is not None:
+            box = bbox.copy()
+        note = Annotation(
+            said, xy, xycoords.copy(), xycoords.copy() if textcoords is None else textcoords.copy(),
+            arrow, box,
+            xycoords == "data" if annotation_clip is None else annotation_clip,
+        )
+        check_annotation(note)
+        self._extras.append(note)
 
     def step(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *,
@@ -135,6 +200,19 @@ class AxesMarks(Struct):
 def axes_marks() -> AxesMarks:
     """An axes with nothing drawn on it."""
     return AxesMarks(axes_base())
+
+
+def checked_text(
+    x: f64, y: f64, text: str, fontsize: f64, ha: str, va: str, color: str
+) -> Text:
+    """The `Text` that `Axes.text` writes. Panics on an alignment, size or color it lacks."""
+    across = ha == "left" or ha == "center" or ha == "right"
+    assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
+    assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
+    up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
+    assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
+    size = max(fontsize, 1.0)
+    return Text(x, y, text.copy(), size, ha.copy(), va.copy(), to_hex(color))
 
 
 def _band(
