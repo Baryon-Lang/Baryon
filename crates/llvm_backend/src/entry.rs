@@ -138,6 +138,7 @@ impl<'db> Function<'_, '_, 'db> {
         self.line_label(&format!("{prefix}done"));
         self.exit(0);
         self.line_label(&format!("{prefix}failed"));
+        self.report_trail();
         let index = self.error_tag(&error, fallible)?;
         let cases: Vec<String> = (1..errors.len())
             .map(|position| format!("i8 {position}, label %{prefix}e{position}"))
@@ -158,6 +159,18 @@ impl<'db> Function<'_, '_, 'db> {
             self.exit(1);
         }
         Ok(())
+    }
+
+    /// Prints where the error that ended the program was raised and the calls it left, before the
+    /// line that names the error, in a module that traces errors (the `trail` module).
+    fn report_trail(&mut self) {
+        if self.constants.traces {
+            self.declare(
+                "baryon_rt_error_trail",
+                "declare void @baryon_rt_error_trail() nounwind",
+            );
+            self.line("call void @baryon_rt_error_trail()");
+        }
     }
 
     /// Returns `status` from the C `main`, after writing out a line `print(..., end="")` left

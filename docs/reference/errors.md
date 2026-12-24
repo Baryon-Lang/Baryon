@@ -259,12 +259,58 @@ one branch to each way out. A program without `finally` is unchanged.
 ## `main`
 
 `main` may fail: `def main() -> Raises[None, ConfigError]`. An error that reaches the end of `main`
-prints its class and [its text](#what-an-error-prints) to standard error, as the last line of Python's
-report does, and ends the program with exit status 1:
+prints the calls it left, then its class and [its text](#what-an-error-prints), as Python's
+traceback does, and ends the program with exit status 1. This program reads a number from a word:
+
+File `weigh/main.byn`:
+
+```python
+def weight(text: str) -> Raises[float, ValueError]:
+    return float(text)
+
+
+def total(line: str) -> Raises[float, ValueError]:
+    result = 0.0
+    for word in line.split():
+        result += weight(word)
+    return result
+
+
+def main() -> Raises[None, ValueError]:
+    print(total("7.8 heavy 2.7"))
+```
 
 ```text
+$ baryon run weigh
+backtrace, most recent call last:
+  main.main at ./weigh/main.byn:13:11
+  main.total at ./weigh/main.byn:8:19
+  main.weight at ./weigh/main.byn:2:12
 error: ValueError: could not convert string to float: 'heavy'
 ```
+
+Read it from the bottom: the error, then the line that raised it, then who called that. All of it
+goes to standard error, so what the program prints to a file stays clean.
+
+- The last call is where the error was raised first, also when an `except` block raises it again
+  with a bare `raise` or `raise error`. A new error raised there starts at its own `raise`.
+- An error kept in a list, a field or an `E | None` variable and raised later starts at that later
+  `raise`. This is where Python differs: a loop that tries a download three times, keeps the error
+  with `last = error` and ends with `raise last` shows the line of `raise last`, and Python also
+  shows where the error came from. Print the error where it is caught to see that.
+- The calls are listed as [a panic's are](#the-backtrace). A thread remembers the last 256 steps of
+  its errors; of a longer way the list keeps both ends and says how many calls it leaves out.
+  After that many, an error caught and raised again with a bare `raise` shows the line of that
+  `raise` for the function that caught it, not of the call inside `try`.
+- **Only a debug build lists the calls**, which `baryon run` and `baryon test` make. A program built
+  with `--release` prints the `error:` line alone: noting the calls would cost time in every loop
+  that raises errors. Run it without `--release` to see them.
+- What it costs a debug build: about 5 ns for each error raised and 5 ns for each function it passes
+  through, and no memory. A million errors raised and caught took 8.5 ms in place of 3.8 for a small
+  class of one's own, 91 ms before and after for `int("x")`, and 104 ms in place of 91 when that
+  error passed through three functions first. Python 3.13 takes 245, 660 and 840 ms.
+- The `error:` line comes last and the exit status is 1 in every build. How the calls are written
+  may change in any 1.x release, so a script should not read them.
 
 An error whose text would leave out a field, one with more than a `message` and no `__str__`, is
 printed with all its fields instead:

@@ -25,7 +25,7 @@ mod sorts;
 use crate::{Database, Profile, Session};
 use cores::on_every_core;
 use diagnostics::{Diagnostic, Severity};
-use functions::{Function, Test, is_generic};
+use functions::{Function, Test, can_start, is_generic};
 use instances::{Instance, Instances};
 use members::{Made, Reach};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
@@ -273,6 +273,9 @@ impl Session {
         module.shown_by(&shown_by);
         if let Some(root) = root {
             module.debug_info(root);
+            if profile == Profile::Debug {
+                module.trace_errors();
+            }
         }
         if profile == Profile::Release {
             module.wrap_on_overflow();
@@ -306,14 +309,7 @@ impl Session {
                 continue;
             }
             if entry {
-                let returns_none = match signature.returns.kind(database) {
-                    TypeKind::None => true,
-                    TypeKind::Fallible { value, .. } => {
-                        matches!(value.kind(database), TypeKind::None)
-                    }
-                    _ => false,
-                };
-                if signature.parameters.is_empty() && returns_none {
+                if can_start(database, signature) {
                     entries.push((function, signature.returns));
                 } else {
                     let message = match program {

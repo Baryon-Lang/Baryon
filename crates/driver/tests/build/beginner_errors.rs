@@ -2,12 +2,12 @@
 //! 4.2.19.37): a file that is not there, a folder that is not there, a file that is there already,
 //! a column the file does not have, and two arrays of different lengths. Each says what to do.
 
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, error_report, package, stderr};
 use std::process::Command;
 use std::{fs, io};
 
 /// Runs a `main` with the lines `body`, after `imports`, in a folder of its own, and returns what
-/// it printed to standard error, with `HERE` for the path of that folder.
+/// it printed to standard error, without the calls and with `HERE` for the path of that folder.
 fn report(name: &str, imports: &str, body: &[&str]) -> io::Result<String> {
     let lines = format!("    {}\n", body.join("\n    "));
     let program =
@@ -19,7 +19,7 @@ fn report(name: &str, imports: &str, body: &[&str]) -> io::Result<String> {
     let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert!(!ran.status.success());
     let here = fs::canonicalize(&directory)?;
-    Ok(stderr(&ran).replace(&here.display().to_string(), "HERE"))
+    Ok(error_report(&ran).replace(&here.display().to_string(), "HERE"))
 }
 
 /// A missing file is looked for where the program was started, which the report names. A path from
@@ -66,7 +66,7 @@ def main() -> Raises[None, OSError]:
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
-    assert_eq!(stderr(&ran), "error: OSError: torn on page 2\n");
+    assert_eq!(error_report(&ran), "error: OSError: torn on page 2\n");
     Ok(())
 }
 

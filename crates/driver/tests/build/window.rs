@@ -7,7 +7,7 @@
 //! sets it (roadmap 0.9.6), which makes a missing one an error. The checks of the window code's own
 //! parts are unit tests of the `runtime` crate.
 
-use super::{Scratch, baryon_build, package, stderr};
+use super::{Scratch, baryon_build, error_report, package, stderr};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -114,7 +114,7 @@ pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     }
     let output = Command::new(&program).env_remove("DISPLAY").output()?;
     // A machine without Xlib says so instead.
-    let error = stderr(&output);
+    let error = error_report(&output);
     assert!(
         error.starts_with("error: WindowError: no window: th"),
         "{error}"
