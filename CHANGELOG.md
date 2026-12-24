@@ -1889,6 +1889,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and takes files and context managers together
   ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131). A later item
   may use an earlier one, `with open(p) as a, open(a.readline().strip()) as b:` (roadmap 1.7.134).
+- `optimize.curve_fit` with `bounds=(lower, upper)`, as in SciPy, which also lets it go without a
+  first guess ([reference](docs/reference/optimize.md#with-bounds), roadmap 3.20.17).
 
 ### Fixed
 
