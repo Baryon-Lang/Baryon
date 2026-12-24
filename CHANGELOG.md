@@ -19,6 +19,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SourceGrouper(...)(x, y, return_groups_object=True)`, and a list of `(x, y)` pairs as the
   `xypos` of `fit_fwhm` and `fit_2dgaussian`
   (roadmap 4.7.57).
+- The calls in the examples of Photutils' own descriptions: `fit_fwhm(data, fit_shape=7)`, a
+  `border_size` of one number, `centroid_func=CentroidQuadratic(fit_boxsize=3)`, lists of flags, and
+  `ShepardIDWInterpolator` along a line
+  ([user guide](docs/reference/photutils-user-guide.md#the-examples-in-the-descriptions),
+  roadmap 4.7.61).
 - **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
   seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
   `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a

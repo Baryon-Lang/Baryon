@@ -275,7 +275,7 @@ covariance.
 numbers they have in the table.
 
 `photometry.decode_flags()` names each star's flags by its `id`, and `decode_psf_flags(flags)` does
-it for one value or an array:
+it for one value, a list or an array:
 
 | Bit | Name | Meaning |
 | --- | --- | --- |
@@ -341,7 +341,8 @@ what the fit did not explain: a missed star, a galaxy, or a model of the wrong w
 
 `fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
 a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
-star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near its centre of mass.
+star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near
+its centre of mass. `fit_shape` is the box fitted: `7` for 7 by 7 pixels, or `(rows, columns)`.
 `fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
 maximum, which is the width to give a model for the rest of the image.
 
