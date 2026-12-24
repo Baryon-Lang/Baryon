@@ -23,7 +23,7 @@
 use super::reading::{Scale, place};
 use super::{Attribute, Header, Kind, Selection, Values, Variable};
 use crate::files::fits::Pixel;
-use crate::files::hdf5::{self, Datatype, Hdf5, Inflate, Object};
+use crate::files::hdf5::{self, Datatype, Deflated, Hdf5, Inflate, Object};
 use crate::files::netcdf::{Item, SubscriptFailure};
 use crate::files::{ErrorKind, OsFailure};
 
@@ -355,7 +355,7 @@ fn blocks(
     Ok((items, places))
 }
 
-/// The address and stored size of each deflated chunk that a read of the values `selection`
+/// The address, stored size and largest inflated size of each deflated chunk that a read of the values `selection`
 /// picks of `variable` takes inflated, in the order [`read`] takes them: none when it picks no
 /// values or the variable is not deflated.
 ///
@@ -366,7 +366,7 @@ pub(super) fn chunks(
     path: &str,
     netcdf4: &Netcdf4,
     (variable, selection): (&Variable, &Selection),
-) -> Result<Vec<(u64, u64)>, OsFailure> {
+) -> Result<Vec<Deflated>, OsFailure> {
     let dataset = dataset(path, netcdf4, variable)?;
     if selection.count() == 0 {
         return Ok(Vec::new());

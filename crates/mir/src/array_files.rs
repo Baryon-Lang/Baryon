@@ -106,8 +106,8 @@ pub enum ArrayFile {
     /// The deflated chunks a read of a NetCDF-4 variable needs inflated: the path and the
     /// variable's name, each a `str`, then four `int`s for each item of the subscript, as
     /// [`Self::NetcdfRead`] takes them. The destination is a new `list[str]`, one line for each
-    /// deflated chunk that holds a value picked, its address and its size in bytes separated by
-    /// a tab, as [`Self::Hdf5Chunks`] lists them; it is empty for a classic file, whose
+    /// deflated chunk that holds a value picked, its address, its size in bytes and the most
+    /// bytes it may inflate to, separated by tabs, as [`Self::Hdf5Chunks`] lists them; it is empty for a classic file, whose
     /// variables are never compressed. The standard library's `zlib` inflates them (decision
     /// 0049). The call fails as [`Self::NetcdfRead`] does. It reads the file's header and, for
     /// a NetCDF-4 file, the variable's chunk index.
@@ -149,8 +149,8 @@ pub enum ArrayFile {
     /// The deflated chunks a read of an HDF5 dataset needs inflated: the path and the
     /// dataset's path in the file, each a `str`, then four `int`s for each item of the
     /// subscript, as [`Self::Hdf5Read`] takes them. The destination is a new `list[str]`, one
-    /// line for each deflated chunk that holds a value picked: its address and its size in
-    /// bytes, separated by a tab, in the order [`Self::Hdf5Read`] takes them inflated. The
+    /// line for each deflated chunk that holds a value picked: its address, its size in bytes
+    /// and the most bytes it may inflate to, separated by tabs, in the order [`Self::Hdf5Read`] takes them inflated. The
     /// standard library's `zlib` inflates them (decision 0049), so Baryon has one deflate
     /// decoder. The call fails as [`Self::Hdf5Read`] does. It reads the dataset's chunk index.
     Hdf5Chunks,

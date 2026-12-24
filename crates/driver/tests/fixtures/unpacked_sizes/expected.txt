@@ -1,0 +1,5 @@
+HDF5: (8, 8) 0.0
+FITS: damaged: a tile of the compressed image holds more than 8 bytes for each of 64 pixels
+stack: (8, 0)
+Parquet: damaged: a page is not as long as its header says
+Parquet: damaged: a page is not as long as its header says

@@ -43,7 +43,8 @@ reads HDU 1, as AstroPy does.
   dithered and plain floats, and tiles cut short at the edges of the image.
 - **A damaged file raises `OSError`** with the kind `INVALID_DATA` before its sizes are trusted:
   a table whose rows, columns or descriptors point outside its data, a `TFORMn` that names no
-  type, a tile whose bytes are no whole number for each of its pixels, a setting that is not a
+  type, a tile whose bytes are no whole number for each of its pixels or that unpacks to
+  more than 8 bytes for each, a setting that is not a
   whole number, and an image of more than 2,048 pixels for each byte of its table and heap, more
   than any codec read here packs, which is refused before its memory is asked for. A header
   byte past ASCII reads as `?`, as AstroPy reads it. Codes that no coder writes, a `PLIO_1`

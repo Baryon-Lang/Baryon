@@ -10,7 +10,7 @@ use super::super::string_lists::{OwnedList, write_list};
 use super::super::strings::text;
 use super::{finish_subscript, subscript};
 use crate::files::fits::Pixel;
-use crate::files::hdf5::Inflate;
+use crate::files::hdf5::{Deflated, Inflate};
 use crate::files::netcdf::{self, Header, Item, Selection, SubscriptFailure, Variable};
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
@@ -84,11 +84,8 @@ pub unsafe extern "C" fn baryon_rt_netcdf_chunks(
                 .map_err(SubscriptFailure::Os)
         });
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |chunks: Vec<(u64, u64)>| unsafe {
-        let lines: Vec<String> = chunks
-            .iter()
-            .map(|(address, size)| format!("{address}\t{size}"))
-            .collect();
+    let write = |chunks: Vec<Deflated>| unsafe {
+        let lines: Vec<String> = chunks.iter().map(Deflated::line).collect();
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
         write_list(&lines, out);
     };

@@ -27,7 +27,7 @@ pub(super) struct Grid<'a> {
 
 impl Grid<'_> {
     /// The bytes of one chunk before its filters.
-    fn chunk_bytes(&self) -> u64 {
+    pub(super) fn chunk_bytes(&self) -> u64 {
         // The dataset's check at open keeps a chunk under 4 GiB; saturating all the same.
         self.chunk
             .iter()

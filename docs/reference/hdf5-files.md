@@ -54,7 +54,9 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   `temp: Array[f32, 3] = f["run1/temp"][...]`. With no context the result is an
   `Array[f64, 2]`. Every integer and float type HDF5 stores is read, in either byte order; a
   float array reads any of them, an integer array those it can hold. Another rank, or values
-  the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
+  the type cannot hold, raise `OSError` with the kind `INVALID_DATA`. A compressed chunk is
+  unpacked no further than the size its shape gives, so a small damaged file cannot fill the
+  memory.
 - **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
   `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
   `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks

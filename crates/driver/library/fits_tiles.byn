@@ -27,13 +27,13 @@ every core, and its pixels are copied into the image a row at a time. A program 
 this file.
 """
 
-import gzip
 import os
 from fits_plio import plio_decoded
 from fits_quantize import dequantized, random_values
 from fits_rice import rice_decoded
 from fits_tiles_header import Column, Tiled, damaged, tiled_header
 from math import nan
+from zlib_streams import first_bytes, message
 
 
 class _Part(Struct):
@@ -163,6 +163,19 @@ def _image_bytes(values: Array[i64, 1], bitpix: int) -> Array[u8, 1]:
     return values.astype(f64).tobytes()
 
 
+def _gunzipped(coded: Array[u8, 1], count: int, path: str) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of a gzipped tile of `count` pixels, one gzip member. No pixel takes more than 8
+    bytes, so it is unpacked no further than one byte past them: a damaged tile of 4 MB can hold
+    4 GB."""
+    raw, error = first_bytes(coded, 8 * count + 1, True)
+    if error != 0:
+        raise damaged(path, f"a tile of the compressed image cannot be unpacked: {message(error)}")
+    if len(raw) > 8 * count:
+        text = f"a tile of the compressed image holds more than 8 bytes for each of {count} pixels"
+        raise damaged(path, text)
+    return raw
+
+
 def _unshuffled(raw: Array[u8, 1], count: int) -> Array[u8, 1]:
     """The bytes of a `GZIP_2` tile of `count` pixels put back in order: the tile holds every
     number's first byte, then every number's second, and so on."""
@@ -188,7 +201,7 @@ def _decoded(
         return (plio_decoded(coded, count, path), nothing, False)
     if codec == "HCOMPRESS_1":
         raise damaged(path, "HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)")
-    raw = coded.copy() if codec == "NOCOMPRESS" else gzip.decompress(coded)
+    raw = coded.copy() if codec == "NOCOMPRESS" else _gunzipped(coded, count, path)
     if codec == "GZIP_2":
         raw = _unshuffled(raw, count)
     if tiled.bitpix < 0 and tiled.scales.offset < 0:
@@ -223,7 +236,7 @@ def _tile(
     coded = _heap(tiled, part, row, tiled.compressed, path)
     if len(coded) == 0:
         if tiled.gzipped.offset >= 0:
-            raw = gzip.decompress(_heap(tiled, part, row, tiled.gzipped, path))
+            raw = _gunzipped(_heap(tiled, part, row, tiled.gzipped, path), count, path)
             return _floats(raw, count, tiled.bitpix, path)
         if tiled.plain.offset >= 0:
             stored = _heap(tiled, part, row, tiled.plain, path)
@@ -291,9 +304,11 @@ def tile_rows(
 ) -> Raises[Array[u8, 1], OSError]:
     """The `count` rows, above 0, from row `top` on of the image `tiled` of two axes, as `tiles`
     gives the whole image. It reads and decodes only the tiles that hold them, so rows of the tiles
-    already read are decoded again. `tile_counts` must have passed the image."""
+    already read are decoded again. An image of no pixels gives no bytes."""
     tall = tiled.tiles[1]
     counts = tile_counts(tiled, path)
+    if len(counts) == 0:
+        return Array.fill((0,), u8(0))
     first = top // tall * counts[0]
     rows = ((top + count - 1) // tall + 1) * counts[0] - first
     size = rows * tiled.width

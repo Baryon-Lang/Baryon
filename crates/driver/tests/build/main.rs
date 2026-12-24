@@ -535,6 +535,7 @@ mod units_as_text;
 mod units_close;
 mod units_integral;
 mod univariate_splines;
+mod unpacked_sizes;
 mod unused_names;
 mod unwind_leaks;
 mod user_iterators;

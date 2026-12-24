@@ -257,7 +257,25 @@ fn place_block(
     }
 }
 
-/// The place in the file and stored size of each chunk of the dataset `name` of `file`, the file at
+/// A chunk that a caller inflates for [`read_dataset`].
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Deflated {
+    /// The byte of the file it starts at.
+    pub(crate) address: u64,
+    /// The bytes it takes there.
+    pub(crate) size: u64,
+    /// The bytes it may inflate to, at most: a damaged chunk of 4 MB can hold 4 GB.
+    pub(crate) most: u64,
+}
+
+impl Deflated {
+    /// The line the library reads: the three numbers, separated by tabs.
+    pub(crate) fn line(&self) -> String {
+        format!("{}\t{}\t{}", self.address, self.size, self.most)
+    }
+}
+
+/// The place in the file, stored size and largest inflated size of each chunk of the dataset `name` of `file`, the file at
 /// `path`, that passed through deflate and holds a value `items` pick, in the order
 /// [`read_dataset`] hands them to its inflater: the chunks a caller inflates for it.
 ///
@@ -269,7 +287,7 @@ pub(crate) fn deflated_chunks(
     path: &str,
     file: &Hdf5,
     (name, dataset, items): (&str, &Dataset, &[Item]),
-) -> Result<Vec<(u64, u64)>, SubscriptFailure> {
+) -> Result<Vec<Deflated>, SubscriptFailure> {
     let axes = select(items, &dataset.shape)?;
     let Layout::Chunked { chunk, index } = &dataset.layout else {
         return Ok(Vec::new());
@@ -285,6 +303,11 @@ pub(crate) fn deflated_chunks(
         element: dataset.datatype.size(&source),
         filtered: true,
     };
+    // A filter that ran before deflate may add a few bytes, as a checksum's 4.
+    let most = grid
+        .chunk_bytes()
+        .saturating_add(grid.chunk_bytes() / 64 + 64);
+    let most = most.min(i64::MAX as u64);
     let damaged = |failure: String| {
         OsFailure::new(
             ErrorKind::InvalidData,
@@ -303,7 +326,11 @@ pub(crate) fn deflated_chunks(
             let address = piece.address.checked_add(source.base).ok_or_else(|| {
                 damaged("the HDF5 file has a chunk past the end of any file".to_owned())
             })?;
-            Ok((address, piece.size))
+            Ok(Deflated {
+                address,
+                size: piece.size,
+                most,
+            })
         })
         .collect()
 }

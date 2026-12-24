@@ -34,7 +34,6 @@ or a `Dataset` keeps the path the program gave, as h5py names it, and its group'
 attributes are found at the path that one resolves to.
 """
 
-import zlib
 from h5by_lines import field as _field
 from h5by_lines import joined as _joined
 from h5by_lines import listed as _listed
@@ -47,6 +46,9 @@ from h5by_lines import parts as _parts
 from h5by_lines import quoted as _quoted
 from h5by_lines import resolved as _resolved
 from h5by_lines import whole as _whole
+from os import ErrorKind
+from zlib_streams import first_bytes as _first_bytes
+from zlib_streams import message as _message
 
 
 class File(Struct):
@@ -239,17 +241,19 @@ def _close(file: InOut[File]):
 
 
 def _inflate(path: str, chunks: list[str]) -> Raises[_Inflated, OSError]:
-    """The deflated chunks `chunks` of the file at `path`, each its address and its size
-    separated by a tab as the runtime lists them, read and inflated by `zlib`. Costs one read
-    and one inflation of each chunk, and one copy of the inflated bytes."""
+    """The deflated chunks `chunks` of the file at `path`, each its address, its size
+    and the most it may inflate to, separated by tabs as the runtime lists them, read and
+    inflated as `zlib` does, no further than that most: a damaged file of 4 MB can hold 4 GB.
+    Costs one read and one inflation of each chunk, and one copy of the inflated bytes."""
     pieces: list[Array[u8, 1]] = []
     total = 0
     for chunk in chunks:
-        tab = chunk.find("\t")
-        address = _whole(chunk[:tab].copy())
-        size = _whole(chunk[tab + 1 :].copy())
+        address = _whole(_field(chunk, 0))
+        size = _whole(_field(chunk, 1))
         stored = Array.fromfile(path, u8, count=size, offset=address)
-        piece = zlib.decompress(stored)
+        piece, error = _first_bytes(stored, _whole(_field(chunk, 2)))
+        if error != 0:
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), _message(error), "")
         total += len(piece)
         pieces.append(piece)
     data = Array.zeros(total, u8)

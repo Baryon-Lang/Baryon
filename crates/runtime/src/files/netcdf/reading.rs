@@ -4,7 +4,7 @@
 
 use super::{Header, Kind, Selection, Values, Variable, netcdf4, number};
 use crate::files::fits::Pixel;
-use crate::files::hdf5::Inflate;
+use crate::files::hdf5::{Deflated, Inflate};
 use crate::files::{BUFFER, ErrorKind, OsFailure};
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -125,7 +125,7 @@ pub(crate) fn within_file(
     Ok(())
 }
 
-/// The address and stored size of each deflated chunk a read of the values `selection` picks
+/// The address, stored size and largest inflated size of each deflated chunk a read of the values `selection` picks
 /// of `variable` of `header`, the file at `path`, takes inflated, in the order
 /// [`read_variable`] takes them: none for a classic file, whose variables are never
 /// compressed.
@@ -138,7 +138,7 @@ pub(crate) fn deflated_chunks(
     path: &str,
     header: &Header,
     (variable, selection): (&Variable, &Selection),
-) -> Result<Vec<(u64, u64)>, OsFailure> {
+) -> Result<Vec<Deflated>, OsFailure> {
     match &header.netcdf4 {
         Some(netcdf4) => netcdf4::chunks(path, netcdf4, (variable, selection)),
         None => Ok(Vec::new()),
