@@ -1,0 +1,312 @@
+"""`hdu.section`, a part of an image read without the rest (roadmap 4.2.19.13), from `Section` of
+AstroPy 8.0.3's `astropy/io/fits/hdu/image.py`. `fits` re-exports `Section`; a program cannot
+import this file.
+
+The compiler turns `section[1000:1100, ::4]` into a call of `section_held`, which gives a FITS file
+in memory of the pixels picked, and reads that as it reads `hdu.data`: one place converts pixels,
+with their `BSCALE`, `BZERO` and `BLANK`. The compiler makes the positions of the subscript into
+whole numbers, four for each: 0 and an index; 1 and a slice's start, stop and step, the least `int`
+for one left out; or 2 for `...`.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import os
+
+from fits_make import int_of
+from fits_open import HDU
+from fits_tiles import swapped, tiles
+from fits_tiles_header import damaged, hdu_at, plain, text, value
+from frame_fits_write import fits_card, fits_header
+
+# The most bytes read from the file at once, and the most read only to be passed over: opening a
+# file again costs about as much as reading this many.
+WINDOW: Final = 4194304
+GAP: Final = 65536
+
+
+class Section(Struct):
+    """A part of an image to be: `hdu.section[1000:1100, 2000:2100]` reads those pixels from the
+    file and no others, as a new array of the type the line needs. `shape` is the whole image's."""
+
+    _hdu: HDU  # the image
+
+    @property
+    def shape(self) -> list[int]:
+        """The lengths of the image's axes, the slowest first; empty for an HDU without an image."""
+        cards = [card.copy() for card in self._hdu._place.layout]
+        if self._hdu._compressed():
+            cards = _unpacked(self._hdu.header._cards)
+        elif not self._hdu.is_image:
+            return []
+        return _lengths(cards)
+
+
+class _Axis(Struct):
+    """The positions picked along one axis, from the least up."""
+
+    start: int  # the first
+    step: int  # from one to the next, 1 or more
+    count: int  # how many
+    kept: bool  # whether the result has this axis: a slice keeps it, an index does not
+    turned: bool  # whether the program asked for them from the last down
+
+
+def section_held(
+    section: Section, rank: int, words: list[int]
+) -> Raises[Array[u8, 1], OSError | IndexError]:
+    """The compiler's call for `section[...]` where an array of `rank` axes is needed: a FITS file
+    in memory whose image is the pixels that `words` picks, laid out as the module says. Raises
+    `IndexError` for an index past the end of its axis and for more positions than axes, and
+    `OSError` with the kind `INVALID_DATA` for an HDU without an image, one that the file cuts
+    short, or a part of another rank.
+
+    Cost: the headers up to the HDU, then the rows picked, a few megabytes at a time; a compressed
+    image is decoded whole."""
+    return _cut(section._hdu, rank, words)
+
+
+def _cut(
+    hdu: HDU, rank: int, words: list[int]
+) -> Raises[Array[u8, 1], OSError | IndexError]:
+    """`section_held` of the image `hdu`."""
+    path = hdu._place.path.copy() if hdu._place.path != "" else "the HDU"
+    cards = [card.copy() for card in hdu._place.layout]
+    start = 0
+    if hdu._place.path != "":
+        cards, start, size = hdu_at(hdu._place.path, hdu._place.ext)
+        if start + size > os.path.getsize(hdu._place.path):
+            raise damaged(path, "the file ends inside the FITS image")
+    elif hdu._place.zero != "":
+        cards.append(fits_card("BZERO", hdu._place.zero, ""))
+    packed = text(value(cards, "XTENSION")) == "BINTABLE" and plain(value(cards, "ZIMAGE")) == "T"
+    if packed:
+        cards = _unpacked(cards)
+    elif value(cards, "XTENSION") != "" and text(value(cards, "XTENSION")) != "IMAGE":
+        raise damaged(path, f"HDU {hdu._place.ext} of the FITS file is not an image")
+    lengths = _lengths(cards)
+    if len(lengths) == 0:
+        raise damaged(path, f"HDU {hdu._place.ext} of the FITS file holds no image")
+    axes = _picked(lengths, words)
+    shape = [axis.count for axis in axes if axis.kept]
+    if len(shape) != rank:
+        raise damaged(
+            path, f"the section has rank {len(shape)}, not rank {rank} as the program asks"
+        )
+    width = abs(int_of(plain(value(cards, "BITPIX")))) // 8
+    head = _header(cards, shape)
+    if packed:
+        whole = swapped(tiles(hdu._place.path, hdu._place.ext), width)
+        return _pixels(head, (axes, lengths, width), "", 0, whole)
+    if hdu._place.path == "":
+        return _pixels(head, (axes, lengths, width), "", 0, hdu._place.held)
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    return _pixels(head, (axes, lengths, width), hdu._place.path, start, nothing)
+
+
+def _lengths(cards: list[str]) -> list[int]:
+    """The lengths of the axes that `cards` give, the slowest first, as an array's shape has
+    them."""
+    count = min(int_of(plain(value(cards, "NAXIS"))), 999)
+    return [int_of(plain(value(cards, f"NAXIS{axis}"))) for axis in range(count, 0, -1)]
+
+
+def _unpacked(cards: list[str]) -> list[str]:
+    """The cards of a compressed image's table as those of the image it holds: `ZBITPIX` and
+    `ZNAXISn` in place of the table's own."""
+    out: list[str] = []
+    for card in cards:
+        keyword = card[:8].strip()
+        if keyword == "ZBITPIX" or keyword.startswith("ZNAXIS"):
+            out.append(f"{keyword[1:]:<8}{card[8:]}")
+        elif not (keyword == "BITPIX" or keyword.startswith("NAXIS") or keyword == "XTENSION"):
+            out.append(card.copy())
+    return out
+
+
+def _header(cards: list[str], shape: list[int]) -> Array[u8, 1]:
+    """The header of an image of `shape` whose pixels are stored and scaled as `cards` say."""
+    records = [fits_card("SIMPLE", "T", "")]
+    records.append(fits_card("BITPIX", plain(value(cards, "BITPIX")), ""))
+    records.append(fits_card("NAXIS", f"{len(shape)}", ""))
+    for axis in range(len(shape)):
+        records.append(fits_card(f"NAXIS{axis + 1}", f"{shape[len(shape) - 1 - axis]}", ""))
+    for keyword in ["BSCALE", "BZERO", "BLANK"]:
+        field = plain(value(cards, keyword))
+        if field != "":
+            records.append(fits_card(keyword, field, ""))
+    return fits_header(records).encode()
+
+
+def _picked(lengths: list[int], words: list[int]) -> Raises[list[_Axis], IndexError]:
+    """What `words` picks along each axis of `lengths`, as NumPy reads the subscript: an index
+    below 0 counts from the end, a slice stops at the ends, and the axes left out are whole."""
+    given = 0
+    for at in range(0, len(words), 4):
+        if words[at] != 2:
+            given += 1
+    if given > len(lengths):
+        raise IndexError("too many indices for array")
+    out: list[_Axis] = []
+    for at in range(0, len(words), 4):
+        if words[at] == 2:
+            while len(out) + given < len(lengths):
+                out.append(_Axis(0, 1, lengths[len(out)], True, False))
+            continue
+        length = lengths[len(out)]
+        given -= 1
+        if words[at] == 1:
+            out.append(_sliced(length, words[at + 1], words[at + 2], words[at + 3]))
+            continue
+        index = words[at + 1] + length if words[at + 1] < 0 else words[at + 1]
+        if index < 0 or index >= length:
+            raise IndexError(f"Index {index} out of range.")
+        out.append(_Axis(index, 1, 1, False, False))
+    while len(out) < len(lengths):
+        out.append(_Axis(0, 1, lengths[len(out)], True, False))
+    return out
+
+
+def _sliced(length: int, start: int, stop: int, step: int) -> _Axis:
+    """The slice `start:stop:step` of an axis of `length`, as Python's `slice.indices`."""
+    least = -9223372036854775807 - 1
+    stride = 1 if step == least else step
+    assert stride != 0, "slice step cannot be zero"
+    low = 0 if stride > 0 else -1
+    high = length if stride > 0 else length - 1
+    first = _bound(start, length, low, high)
+    last = _bound(stop, length, low, high)
+    if start == least:
+        first = low if stride > 0 else high
+    if stop == least:
+        last = high if stride > 0 else low
+    if stride > 0:
+        count = (last - first - 1) // stride + 1 if last > first else 0
+        # One position has no step, and a step far past the axis would overflow what is made of it.
+        return _Axis(first, stride if count > 1 else 1, count, True, False)
+    # A step past the axis picks one position; held to its length, its negative always fits.
+    stride = -max(stride, -length - 1)
+    count = (first - last - 1) // stride + 1 if first > last else 0
+    if count < 2:
+        return _Axis(first, 1, count, True, False)
+    return _Axis(first - (count - 1) * stride, stride, count, True, True)
+
+
+def _bound(given: int, length: int, low: int, high: int) -> int:
+    """An end of a slice as a position: from the end when below 0, and within `low` and `high`."""
+    at = given + length if given < 0 else given
+    return min(max(at, low), high)
+
+
+def _pixels(
+    head: Array[u8, 1], picked: tuple[list[_Axis], list[int], int], path: str, start: int,
+    held: Array[u8, 1],
+) -> Raises[Array[u8, 1], OSError]:
+    """The header `head`, then the bytes of the pixels that `picked` picks of an image, in the
+    result's order: the axes, the image's lengths and the bytes of a pixel. They come from `held`,
+    the whole image, or when `path` names a file from the image that starts `start` bytes in."""
+    axes = [axis.copy() for axis in picked[0]]
+    lengths = picked[1].copy()
+    width = picked[2]
+    # The last axes that are whole make one run with the axis before them.
+    depth = len(axes) - 1
+    unit = width
+    while depth > 0 and axes[depth].count == lengths[depth] and not axes[depth].turned:
+        unit *= lengths[depth]
+        depth -= 1
+    along = axes[depth].copy()
+    row = along.count * unit
+    rows = 1
+    for axis in range(depth):
+        rows *= axes[axis].count
+    room = len(head)
+    if rows * row == 0:
+        return head.copy()
+    # The bytes from the first pixel of a row to past its last.
+    reach = ((along.count - 1) * along.step + 1) * unit
+    first = along.start * unit
+    if path != "" and depth == 0 and reach == row and not along.turned and start + first >= room:
+        # One run of the file: it is read in place, after as many bytes before it as the header
+        # takes, which the header then replaces.
+        whole = Array.fromfile(path, u8, count=room + row, offset=start + first - room)
+        if len(whole) < room + row:
+            raise damaged(path, "the file ends inside the FITS image")
+        whole[0:room] = head
+        return whole
+    out: Array[u8, 1] = Array.zeros(room + rows * row, u8)
+    out[0:room] = head
+    window = held[0:0].copy()
+    begins = 0
+    at = [0 for _ in range(depth)]
+    for number in range(rows):
+        begin, to = _row_at(axes, lengths, at, unit)
+        begin += first
+        if path != "" and (number == 0 or begin + reach > begins + len(window)):
+            begins = begin
+            size = _window(axes, lengths, at, unit, begin - first, reach) if depth > 0 else reach
+            window = Array.fromfile(path, u8, count=size, offset=start + begin)
+            if len(window) < size:
+                raise damaged(path, "the file ends inside the FITS image")
+        source = begin - begins if path != "" else begin
+        put = room + to * row
+        if source + reach > (len(window) if path != "" else len(held)):
+            raise damaged(path, "the file ends inside the FITS image")
+        if path == "":
+            _copied(out, put, held, source, along, unit)
+        else:
+            _copied(out, put, window, source, along, unit)
+        _advance(at, axes)
+    return out
+
+
+def _copied(
+    out: InOut[Array[u8, 1]], put: int, source: Array[u8, 1], begin: int, along: _Axis, unit: int
+):
+    """Copies a row's pixels, `unit` bytes for each position, from `begin` in `source` to `put` in
+    `out`."""
+    if along.step == 1 and not along.turned:
+        size = along.count * unit
+        out[put : put + size] = source[begin : begin + size]
+        return
+    for k in range(along.count):
+        to = put + (along.count - 1 - k if along.turned else k) * unit
+        origin = begin + k * along.step * unit
+        for byte in range(unit):
+            out[to + byte] = source[origin + byte]
+
+
+def _row_at(
+    axes: list[_Axis], lengths: list[int], at: list[int], unit: int
+) -> tuple[int, int]:
+    """Where the row at the positions `at` of the axes before the last starts in the image, in
+    bytes, and its number in the result."""
+    offset = 0
+    to = 0
+    for axis in range(len(at)):
+        picked = axes[axis].count
+        offset = (offset + axes[axis].start + at[axis] * axes[axis].step) * lengths[axis + 1]
+        to = to * picked + (picked - 1 - at[axis] if axes[axis].turned else at[axis])
+    return (offset * unit, to)
+
+
+def _window(
+    axes: list[_Axis], lengths: list[int], at: list[int], unit: int, begin: int, reach: int
+) -> int:
+    """How many bytes to read from the row at `at`, which starts at `begin`: up to the last row
+    that ends within `WINDOW` and lies no more than `GAP` past the row before it."""
+    along = axes[len(at) - 1].copy()
+    pitch = along.step * lengths[len(at)] * unit
+    more = along.count - 1 - at[len(at) - 1]
+    if pitch - reach > GAP:
+        return reach
+    return reach + min(more, max(WINDOW - reach, 0) // pitch) * pitch
+
+
+def _advance(at: InOut[list[int]], axes: list[_Axis]):
+    """Moves `at` to the next row, the last axis fastest."""
+    for axis in range(len(at) - 1, -1, -1):
+        at[axis] += 1
+        if at[axis] < axes[axis].count:
+            return
+        at[axis] = 0
