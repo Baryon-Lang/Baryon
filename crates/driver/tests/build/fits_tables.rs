@@ -402,6 +402,18 @@ def main() -> Raises[None, OSError | ValueError]:
     let (output, _directory) = run("fits_tables_unsigned", program).unwrap();
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        concat!("      U2          U4                    U8\n",)
+        concat!(
+            "      U2          U4                    U8\n",
+            "0  65535  4294967295  18446744073709551615\n",
+            "1   <NA>        <NA>                  <NA>\n",
+            "2      0           0                     0\n",
+            "3  16960      999998                999998\n",
+            "             U4                      U8\n",
+            "0  4.294967e+09  18446744073709551616.0\n",
+            "1           NaN                    <NA>\n",
+            "2  0.000000e+00                     0.0\n",
+            "3  9.999980e+05                999998.0\n",
+            "unsigned.fits: column 'U8', row 2: the value is missing, and the column's type has no None\n",
+        )
     );
 }
