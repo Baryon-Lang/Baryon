@@ -18,3 +18,6 @@ print(trapezoid(speed), trapezoid(speed.value, dx=2.0 * u.s))
 print(trapezoid(speed[1:3], np.array([1.0, 1.5])))
 print(trapezoid(speed, dx=0.5 * u.s).to(u.km), trapezoid(speed.value))
 print((2.0 * trapezoid(speed * 2.0, dx=1.0 * u.min)).to(u.m), speed)
+image = np.array([[1.0, 2.0, 4.0], [3.0, 5.0, 9.0]]) * u.Jy
+print(trapezoid(image, dx=2.0 * u.s))
+print(trapezoid(image, np.array([1.0, 3.0]) * u.s, axis=0))

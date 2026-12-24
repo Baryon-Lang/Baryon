@@ -16,7 +16,7 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `nansum`, `nanmean`, `nanstd`, `nanmin`, `nanmax`, `nanmedian`, `nanpercentile` | The statistics of [what is not NaN](#leaving-out-nans) | The same names |
 | `average(a, weights)` | The mean of `a` weighted by `weights` | `numpy.average(a, weights=weights)` |
 | `histogram2d(x, y, bins=10)` | The number of points in each cell of a grid, and the grid's edges in x and in y | `numpy.histogram2d(x, y, bins)` |
-| `histogram(a, bins)` | The counts of `a` in `bins` equal bins, or between the edges `bins`, and the bins' edges | `numpy.histogram(a, bins)` |
+| `histogram(a, bins=10, range=None, density=False, weights=None)` | The counts of `a` in equal bins or between given edges, and the bins' edges | `numpy.histogram` |
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
@@ -169,7 +169,7 @@ def center_of_mass(x: Array[f64, 1], m: Array[f64, 1]) -> f64:
 
 ## `histogram`
 
-`histogram(a, bins)` returns a tuple `(counts, edges)`: `counts` is an `Array[int, 1]` of `bins`
+`histogram(a, bins=10)` returns a tuple `(counts, edges)`: `counts` is an `Array[int, 1]` of `bins`
 counts, and `edges` an `Array[f64, 1]` of the `bins + 1` bin edges, evenly spaced from the
 smallest element of `a` to the largest. Bin `k` counts the elements from `edges[k]` up to but not
 including `edges[k + 1]`; the last bin also counts the largest element, so every element is
@@ -184,10 +184,6 @@ where NumPy raises `ValueError`. So do bins narrower than the spacing of `f64` a
 as 10 bins over `1e16` to `1e16 + 4`, where two edges would be equal: the panic says "Too many bins
 for data range", NumPy's words. It makes two passes over `a`.
 
-`bins` can be an `Array[f64, 1]` of edges instead, which need not be of one width, as in NumPy:
-`histogram(a, Array([0.0, 1.0, 10.0, 100.0]))` counts three bins. Elements outside the edges, and
-NaN, are not counted. Edges that fall, or fewer than two, panic.
-
 ```python
 from stats import histogram
 
@@ -198,6 +194,35 @@ def show_distribution(energies: Array[f64, 1]):
     for k in range(10):
         print(f"{edges[k]:8.3f} to {edges[k + 1]:8.3f}: {counts[k]}")
 ```
+
+The other arguments are NumPy's:
+
+- `range=(first, last)` spreads the bins over that range. Elements outside it, NaN among them, are
+  not counted.
+- `bins=` takes the edges as an array, `Array([0.0, 1.0, 10.0])`, evenly spaced or not. The counts
+  of elements outside them are left out, and `edges` is a copy. Edges that fall, or fewer than
+  two, panic.
+- `density=True`, written as a literal, divides each count by the number counted and its bin's
+  width, so the bars' areas add to 1. The counts are then an `Array[f64, 1]`.
+- `weights=` adds each element's weight in place of 1, and gives an `Array[f64, 1]` too. With
+  equal bins the sums have NumPy's bits; with edges NumPy takes them from a running sum of all the
+  weights, so its last digits can differ.
+
+```python
+from stats import histogram
+
+
+def main() -> None:
+    lifetimes = Array([0.3, 0.4, 1.2, 2.5, 7.0])
+    density, edges = histogram(lifetimes, bins=4, range=(0.0, 4.0), density=True)
+    print(density)  # [0.5  0.25 0.25 0.  ]
+    counts, _ = histogram(lifetimes, bins=Array([0.0, 1.0, 10.0]))
+    print(counts)  # [2 3]
+```
+
+Bins named by a rule, `bins="auto"`, are in
+[`astrobaryon.stats`](astrobaryon-blocks.md) for the blocks, Knuth, Scott and Freedman rules; count
+the bins yourself for the others.
 
 ## `histogram2d`
 

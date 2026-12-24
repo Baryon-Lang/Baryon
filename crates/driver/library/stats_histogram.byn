@@ -1,0 +1,276 @@
+"""`histogram` and `histogram2d` of the `stats` module, with NumPy's names, edges and counts
+(decision 0042, roadmap 3.23.5).
+
+`histogram` has six overloads, told apart by `bins`, a number of equal bins or an array of edges,
+by a literal `density=True`, which gives an `f64` for each bin where a plain call counts in `int`,
+and by `weights=`. An internal file: a program imports both names from `stats`.
+"""
+
+from math import isfinite, trunc
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: int = 10,
+    range: tuple[f64, f64] | None = None,
+    density: Literal[False] = False,
+) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """The counts of `a` in `bins` equal bins from its smallest to its largest element, or over
+    `range`, and the `bins + 1` edges of those bins, as `numpy.histogram(a, bins, range)`.
+
+    Bin `k` holds the elements from `edges[k]` up to but not including `edges[k + 1]`; the last
+    bin also holds the elements at its right edge. The edges are `numpy.linspace`'s, `start + k *
+    step` with the last edge exactly the largest element, and each element is placed by NumPy's
+    arithmetic and corrected against the edges as NumPy's is, so counts and edges match NumPy's
+    exactly. When every element is equal the range is widened by 0.5 on each side; an empty `a`
+    takes the range 0 to 1. With `range`, elements outside it, NaN among them, are not counted.
+
+    Panics when `bins` is less than 1 or the largest `int`, when `range` is not finite or falls,
+    when an element is NaN or infinite and there is no `range`, or when the bins are too narrow
+    for two edges to differ in `f64`, where NumPy raises `ValueError`. Two passes over `a`, one
+    with `range`.
+    """
+    edges = _equal_edges(bins, _span_of(a, range))
+    return _counted(a, edges), edges
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: int = 10,
+    range: tuple[f64, f64] | None = None,
+    *,
+    density: Literal[True],
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`histogram` with `density=True`: each count over the number counted and the bin's width, so
+    the bars' areas add to 1, as an estimate of the density the elements are drawn from."""
+    edges = _equal_edges(bins, _span_of(a, range))
+    return _density(_counted(a, edges).astype(f64), edges), edges
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: int = 10,
+    range: tuple[f64, f64] | None = None,
+    *,
+    weights: Array[f64, 1],
+    density: bool = False,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`histogram` with `weights=`: each element adds its own weight to its bin, added in NumPy's
+    order. With `density`, the sums are divided by all the weight counted and the bin's width.
+    Panics too when `weights` is not as long as `a`."""
+    assert len(weights) == len(a), "weights should have the same shape as a."
+    edges = _equal_edges(bins, _span_of(a, range))
+    totals = _weighed(a, weights, edges)
+    return (_density(totals, edges) if density else totals), edges
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: Array[f64, 1],
+    range: tuple[f64, f64] | None = None,
+    density: Literal[False] = False,
+) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """`histogram` with the edges of the bins given as an array, which need not be evenly spaced:
+    the counts and a copy of the edges. Elements outside the edges, NaN among them, are not
+    counted, and `range` changes nothing, as in NumPy.
+
+    Panics on fewer than two edges, and when they fall somewhere, where NumPy raises `ValueError`.
+    Each element is found by halving the edges, so the cost is that of `len(a) * log2(len(bins))`
+    comparisons.
+    """
+    _check_edges(bins)
+    counts = Array.zeros(len(bins) - 1, dtype=int)
+    for value in a:
+        index = _bin_among(value, bins)
+        if index >= 0:
+            counts[index] += 1
+    return counts, bins.copy()
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: Array[f64, 1],
+    range: tuple[f64, f64] | None = None,
+    *,
+    density: Literal[True],
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`histogram` with an array of edges and `density=True`: each count over the number counted
+    and its own bin's width."""
+    counts, edges = histogram(a, bins)
+    return _density(counts.astype(f64), edges), edges
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: Array[f64, 1],
+    range: tuple[f64, f64] | None = None,
+    *,
+    weights: Array[f64, 1],
+    density: bool = False,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`histogram` with an array of edges and `weights=`. The weights of a bin are added in the
+    order they stand in; NumPy sorts the elements and takes differences of a running sum of all
+    the weights, so its last digits can differ."""
+    assert len(weights) == len(a), "weights should have the same shape as a."
+    _check_edges(bins)
+    totals: Array[f64, 1] = Array.zeros(len(bins) - 1)
+    for value, weight in zip(a, weights):
+        index = _bin_among(value, bins)
+        if index >= 0:
+            totals[index] += weight
+    return (_density(totals, bins) if density else totals), bins.copy()
+
+
+def _span_of(a: Array[f64, 1], given: tuple[f64, f64] | None) -> tuple[f64, f64]:
+    """The first and the last edge of equal bins of `a`: the range `given`, or the smallest and
+    the largest element; 0.5 to each side when the two are equal. Panics as `histogram` does."""
+    if given is None:
+        return _span(a)
+    first, last = given
+    assert not first > last, "max must be larger than min in range parameter."
+    assert isfinite(first) and isfinite(last), "histogram needs a finite range"
+    return (first - 0.5, last + 0.5) if first == last else (first, last)
+
+
+def _span(a: Array[f64, 1]) -> tuple[f64, f64]:
+    """The first and the last edge of equal bins that hold all of `a`. Two passes over `a`."""
+    if len(a) == 0:
+        return (0.0, 1.0)
+    first = a.min()
+    last = a.max()
+    assert isfinite(first) and isfinite(last), "histogram needs finite elements"
+    return (first - 0.5, last + 0.5) if first == last else (first, last)
+
+
+def _equal_edges(bins: int, span: tuple[f64, f64]) -> Array[f64, 1]:
+    """The edges of `bins` equal bins over `span`, NumPy's `linspace`. Panics when there is no
+    bin, or two edges are equal."""
+    assert bins >= 1, "histogram needs at least one bin"
+    # `bins + 1` edges must be countable (roadmap 1.9.1377).
+    assert bins < 9223372036854775807, "histogram needs fewer bins"
+    first, last = span
+    edges = Array.zeros(bins + 1)
+    delta = last - first
+    step = delta / bins
+    for k in range(bins + 1):
+        if step == 0.0:
+            edges[k] = k / bins * delta + first
+        else:
+            edges[k] = k * step + first
+    edges[bins] = last
+    for k in range(bins):
+        # Bins narrower than the spacing of `f64` at the data repeat an edge, as NumPy checks
+        # (roadmap 1.9.395).
+        assert edges[k] < edges[k + 1], "Too many bins for data range: two edges are equal"
+    return edges
+
+
+def _bin_of(x: f64, edges: Array[f64, 1]) -> int:
+    """The bin of `edges`, from `_equal_edges`, that holds `x`, which lies between the first and the
+    last: placed by NumPy's arithmetic and corrected against the edges as NumPy's is."""
+    bins = len(edges) - 1
+    index = trunc((x - edges[0]) / (edges[bins] - edges[0]) * bins)
+    if index == bins:
+        index -= 1
+    if x < edges[index]:
+        index -= 1
+    if x >= edges[index + 1] and index != bins - 1:
+        index += 1
+    return index
+
+
+def _counted(a: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+    """How many elements of `a` lie in each of the equal bins of `edges`; those outside, and NaN,
+    in none."""
+    first, last = edges[0], edges[-1]
+    counts = Array.zeros(len(edges) - 1, dtype=int)
+    for i in range(len(a)):
+        if a[i] >= first and a[i] <= last:
+            counts[_bin_of(a[i], edges)] += 1
+    return counts
+
+
+def _weighed(
+    a: Array[f64, 1], weights: Array[f64, 1], edges: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The sum of the `weights` of the elements of `a` in each of the equal bins of `edges`. As
+    NumPy does, it adds up 65,536 elements at a time and then the sums."""
+    first, last = edges[0], edges[-1]
+    totals = Array.zeros(len(edges) - 1)
+    for start in range(0, len(a), 65536):
+        part = Array.zeros(len(totals))
+        for i in range(start, min(start + 65536, len(a))):
+            if a[i] >= first and a[i] <= last:
+                part[_bin_of(a[i], edges)] += weights[i]
+        totals += part
+    return totals
+
+
+def _check_edges(edges: Array[f64, 1]) -> None:
+    """Panics when there are fewer than two edges, which enclose nothing, or when an edge is below
+    the one before it, as NumPy raises."""
+    assert len(edges) >= 2, "histogram needs at least two edges"
+    for k in range(1, len(edges)):
+        assert not edges[k - 1] > edges[k], "`bins` must increase monotonically, when an array"
+
+
+def _bin_among(x: f64, edges: Array[f64, 1]) -> int:
+    """The bin of `edges`, which rise but not evenly, that holds `x`, or -1 when none does. A bin
+    holds its left edge, and the last its right edge too, as in NumPy."""
+    bins = len(edges) - 1
+    if not (x >= edges[0] and x <= edges[bins]):
+        return -1
+    if x == edges[bins]:
+        return bins - 1
+    # Edges are often evenly spaced: try the bin that would hold `x` then. An infinite edge makes
+    # `place` NaN.
+    place = (x - edges[0]) / (edges[bins] - edges[0]) * bins
+    if place >= 0.0 and place < bins:
+        guess = trunc(place)
+        if edges[guess] <= x and x < edges[guess + 1]:
+            return guess
+    low = 0
+    count = bins
+    while count > 1:
+        half = count // 2
+        low = low + half if edges[low + half] <= x else low
+        count -= half
+    return low
+
+
+def _density(totals: Array[f64, 1], edges: Array[f64, 1]) -> Array[f64, 1]:
+    """`totals` over their sum and the width of each bin, so the areas add to 1; NaN when nothing
+    was counted, as in NumPy."""
+    whole = totals.sum()
+    result: Array[f64, 1] = Array.zeros(len(totals))
+    for k in range(len(totals)):
+        result[k] = totals[k] / (edges[k + 1] - edges[k]) / whole
+    return result
+
+
+def histogram2d(
+    x: Array[f64, 1], y: Array[f64, 1], bins: int = 10
+) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+    """The number of points `(x[i], y[i])` in each cell of a grid of `bins` by `bins` equal
+    cells, and the grid's `bins + 1` edges in x and in y, as `numpy.histogram2d(x, y, bins)`.
+
+    Element `[i, j]` counts the points in bin `i` of x and bin `j` of y, as an `f64` as NumPy
+    gives it, so an image of it with x across is its transpose, `H.T`. Each direction has the
+    edges `histogram` gives, and a point on an edge goes to the cell above it, but for the last.
+    Panics when `x` and `y` differ in length and as `histogram` does. Three passes over the
+    points.
+    """
+    return histogram2d(x, y, (bins, bins))
+
+
+def histogram2d(
+    x: Array[f64, 1], y: Array[f64, 1], bins: tuple[int, int]
+) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+    """`histogram2d` with `bins[0]` bins in x and `bins[1]` in y."""
+    assert len(x) == len(y), "histogram2d needs x and y of the same length"
+    xedges = _equal_edges(bins[0], _span(x))
+    yedges = _equal_edges(bins[1], _span(y))
+    counts = Array.zeros((bins[0], bins[1]))
+    for i in range(len(x)):
+        counts[_bin_of(x[i], xedges), _bin_of(y[i], yedges)] += 1.0
+    return counts, xedges, yedges
