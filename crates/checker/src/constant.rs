@@ -197,6 +197,7 @@ impl Lowerer<'_> {
         let written = self.tree.text(node, self.text);
         let (file, name) = match self.definition(node) {
             None => return None,
+            Some(_) if self.refused_import(node) => return None,
             Some(&Definition::Item(file, name)) => (file, name),
             Some(_) => {
                 let message = format!("`{written}` is not a constant");

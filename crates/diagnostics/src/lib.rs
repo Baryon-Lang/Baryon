@@ -27,8 +27,10 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod nearest;
 mod render;
 
+pub use nearest::nearest;
 pub use render::{Rendered, render};
 
 use source::Span;

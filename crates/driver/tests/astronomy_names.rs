@@ -134,11 +134,11 @@ fn table_methods_have_another_form() {
     assert_eq!(
         notes("from astrobaryon.table import QTable, Table, vstack", &body),
         [
+            "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
+            "write `concat([a, b])`, which is built in",
             "it belongs to the class `Table`: `from astrobaryon.table import Table`, then `Table.write(t, \"stars.ecsv\", overwrite=True)`",
             "`t.columns` lists the names",
             "write `t.sort_values(\"a\")`, which gives a new table",
-            "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
-            "write `concat([a, b])`, which is built in",
         ]
     );
 }

@@ -201,6 +201,7 @@ impl<'db> Body<'db> {
                     Err(error) => error,
                 }
             }
+            Some(_) if self.lowerer.refused_import(node) => self.lowerer.unknown(),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),

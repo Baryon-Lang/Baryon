@@ -199,19 +199,19 @@ def main() -> Raises[None, ValueError]:
     image.show()
 "#;
     let expected = r#"
+error: `images.ImageDraw` is not in Baryon yet
+ --> main.byn:1:27
+  |
+1 | from images import Image, ImageDraw
+  |                           ^^^^^^^^^ not defined there
+  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves
+
 error: `Image` has no field or method `Transpose`
  --> main.byn:6:21
   |
 6 |     image.transpose(Image.Transpose.ROTATE_90)
   |                     ^^^^^^^^^^^^^^^ not defined on this class
   = note: import it beside `Image`: `from images import Image, Transpose`, then `Transpose.FLIP_LEFT_RIGHT`
-
-error: `images.ImageDraw` is not a value in Baryon
- --> main.byn:7:12
-  |
-7 |     draw = ImageDraw.Draw(image)
-  |            ^^^^^^^^^ not a constant
-  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves
 
 error: `Image` has no field or method `show`
  --> main.byn:8:5

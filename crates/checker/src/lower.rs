@@ -222,6 +222,7 @@ impl<'db> Lowerer<'db> {
         let written = self.tree.text(name, self.text);
         match self.resolution.definition(name) {
             None => self.unknown(),
+            Some(_) if self.refused_import(name) => self.unknown(),
             Some(Definition::Standard { module, member }) => {
                 self.standard_type(node, module, member.as_deref(), subscript)
             }
