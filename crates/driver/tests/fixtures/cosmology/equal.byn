@@ -1,0 +1,39 @@
+"""Whether pairs of cosmologies are equal, `E`, equivalent, `e`, or neither, `.`, as AstroPy
+8.0.3's `cosmology_equal` says of the same twelve in `../../build/cosmology.rs`."""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import (
+    FLRW, FlatLambdaCDM, FlatwCDM, LambdaCDM, Planck15, Planck18, cosmology_equal, wCDM,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    masses = Array([0.0, 0.0, 0.06]) * u.eV
+    speed = u.km / u.s / u.Mpc
+    models: list[FLRW] = []
+    models.append(Planck18())
+    models.append(Planck15())
+    models.append(FlatLambdaCDM(70.0, 0.3))
+    models.append(FlatLambdaCDM(70.0, 0.4))
+    models.append(LambdaCDM(70.0, 0.3, 0.7))
+    models.append(LambdaCDM(70.0, 0.3, 0.6))
+    models.append(FlatwCDM(70.0, 0.3))
+    models.append(wCDM(70.0, 0.3, 0.7))
+    models.append(FlatwCDM(70.0, 0.3, w0=-0.9))
+    models.append(FlatLambdaCDM(70.0, 0.3, Tcmb0=2.725 * u.K))
+    models.append(FlatLambdaCDM(67.66, 0.30966, Tcmb0=2.7255 * u.K, Neff=3.046, Ob0=0.04897))
+    models.append(
+        FlatLambdaCDM(
+            67.66 * speed, 0.30966, Tcmb0=2.7255 * u.K, Neff=3.046, m_nu=masses, Ob0=0.04897,
+        )
+    )
+    for a in range(len(models)):
+        line = ""
+        for b in range(len(models)):
+            if cosmology_equal(models[a], models[b]):
+                line += "E"
+            elif cosmology_equal(models[a], models[b], allow_equivalent=True):
+                line += "e"
+            else:
+                line += "."
+        print(line)
