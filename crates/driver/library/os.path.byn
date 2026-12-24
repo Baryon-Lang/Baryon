@@ -159,11 +159,12 @@ def abspath(path: Path) -> Raises[str, OSError]:
 def expanduser(path: str) -> str:
     """`path` with a `~` at its start replaced by the user's home directory, which the environment
     variable `HOME` names. A path with no `~` at its start, one that names another user, `~ada`,
-    and any path when `HOME` is not set come back as they are."""
-    home = os.getenv("HOME", "").rstrip("/")
-    if home == "" or not (path == "~" or path.startswith("~/")):
+    and any path when `HOME` is not set come back as they are. An empty `HOME` counts as `/`."""
+    home = os.getenv("HOME")
+    if home is None or not (path == "~" or path.startswith("~/")):
         return path.copy()
-    return home + path[1:]
+    expanded = home.rstrip("/") + path[1:]
+    return "/" if expanded == "" else expanded
 
 
 def expanduser(path: Path) -> str:

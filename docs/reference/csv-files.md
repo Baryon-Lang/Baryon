@@ -319,7 +319,8 @@ def main() -> Raises[None, OSError | ValueError | StopIteration]:
 
 - `f` is an open file or a `list[str]` with one line in each item. The keywords are `delimiter=","`
   and `quotechar='"'`, one character each, and `skipinitialspace=False`. For tabs, write
-  `delimiter="\t"`.
+  `delimiter="\t"`, and for columns lined up with spaces,
+  `delimiter=" ", skipinitialspace=True`.
 - Quotes are read as Python reads them. A cell in quotes may hold the delimiter, a line end, and a
   quote written twice; a quote inside a bare cell is a character like any other.
 - A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such as
