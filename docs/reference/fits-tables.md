@@ -361,4 +361,7 @@ file. The columns a frame does not hold yet are checked for the error that names
   grouped as any [frame](dataframes.md) is.
 - **The program names the columns and their types**, and only those are read.
 - **Missing values follow `Table.read`**, which masks them, rather than `getdata`, which gives
-  the stored numbers: a `TNULL` value is `None` or an error, never the stored number.
+  the stored numbers: a `TNULL` value is `None` or an error, never the stored number. In a column
+  of `u16`, `u32` or `u64`, which a table stores shifted by `TZERO`, both numbers `TNULL` can mean
+  are missing: the stored one, as the standard says, and the value itself, as AstroPy writes and
+  reads it. So a missing number in a file AstroPy wrote is missing here.

@@ -1,0 +1,363 @@
+"""Powell's hybrid method for a system of equations, MINPACK's `hybrd` and `hybrj` (roadmap
+3.20.10), translated step for step from SciPy 1.18's C (`scipy/optimize/src/minpack.c`), so a root
+has SciPy's bits. An internal file.
+
+A struct cannot hold a function (decision 0026), so `Hybrid` says in `ask` what it needs next, and
+`optimize_root.byn` calls the program's functions.
+"""
+
+from math import sqrt
+from optimize_minpack import EPSILON, enorm, larger, qrfac, smaller
+
+DONE: Final = 0
+"""`ask` when the search has ended."""
+VALUES: Final = 1
+"""`ask` when it needs the equations' values at `trial`."""
+SLOPES: Final = 2
+"""`ask` when it needs the Jacobian at `x`, in `q`."""
+
+
+class Hybrid(Struct):
+    """A search for a root as it runs, with MINPACK's names where it has them."""
+
+    ask: int
+    """What it needs next."""
+    x: Array[f64, 1]
+    """The best point so far."""
+    fvec: Array[f64, 1]
+    """The values of the equations there."""
+    trial: Array[f64, 1]
+    """Where it needs values."""
+    q: Array[f64, 2]
+    """The orthogonal factor of the Jacobian, and the Jacobian itself where it is asked for."""
+    r: Array[f64, 2]
+    """The triangular factor."""
+    qtf: Array[f64, 1]
+    """The values turned by the orthogonal factor."""
+    diag: Array[f64, 1]
+    """The scale of each variable."""
+    step: Array[f64, 1]
+    """The last step."""
+    fnorm: f64
+    """The length of `fvec`."""
+    xnorm: f64
+    """The length of `x` in the variables' scales."""
+    factor: f64
+    """The first `delta`, in lengths of `x`."""
+    delta: f64
+    """How long a step may be."""
+    xtol: f64
+    """How close two points have to be to end the search, as a part of `x`."""
+    maxfev: int
+    """How many calls it may take."""
+    nfev: int
+    """How many it has taken, those for a Jacobian by differences among them."""
+    first: bool
+    """Whether no step has been taken yet."""
+    fresh: bool
+    """Whether the Jacobian was found at the last point, not updated."""
+    failures: int
+    """Bad steps in a row."""
+    successes: int
+    """Good steps in a row."""
+    slow_steps: int
+    """Steps in a row that barely changed the values."""
+    slow_jacobians: int
+    """Jacobians in a row that did."""
+    info: int
+    """MINPACK's `info`: 1 for a root, 2 to 5 for the reasons it gave up."""
+
+    def slopes(self: InOut[Self]):
+        """Factors the Jacobian that is in `q` and takes a step."""
+        n = len(self.x)
+        diagonal = Array.zeros(n)
+        norms = Array.zeros(n)
+        qrfac(self.q, [0 for _ in range(n)], diagonal, norms, False)
+        if self.first:
+            for j in range(n):
+                self.diag[j] = 1.0 if norms[j] == 0.0 else norms[j]
+            self.xnorm = enorm(self.diag * self.x, 0, n)
+            # A second Jacobian before the first good step starts from `factor` again, as MINPACK's.
+            self.delta = self.factor if self.xnorm == 0.0 else self.factor * self.xnorm
+        self.qtf = self.fvec.copy()
+        for j in range(n):
+            if self.q[j, j] != 0.0:
+                total = 0.0
+                for i in range(j, n):
+                    total += self.q[i, j] * self.qtf[i]
+                share = -total / self.q[j, j]
+                for i in range(j, n):
+                    self.qtf[i] += self.q[i, j] * share
+        for j in range(n):
+            for i in range(j):
+                self.r[i, j] = self.q[i, j]
+            self.r[j, j] = diagonal[j]
+        _formed(self.q)
+        for j in range(n):
+            self.diag[j] = larger(self.diag[j], norms[j])
+        self.fresh = True
+        self._step()
+
+    def _step(self: InOut[Self]):
+        """Finds the next step and asks for the values after it."""
+        n = len(self.x)
+        self.step = -1.0 * _dogleg(self.r, self.diag, self.qtf, self.delta)
+        self.trial = self.x + self.step
+        if self.first:
+            self.delta = smaller(self.delta, enorm(self.diag * self.step, 0, n))
+        self.ask = VALUES
+
+    def _ended(self: InOut[Self], pnorm: f64) -> bool:
+        """Whether the search is over, with the reason in `info`."""
+        if self.delta <= self.xtol * self.xnorm or self.fnorm == 0.0:
+            self.info = 1
+            return True
+        if self.nfev >= self.maxfev:
+            self.info = 2
+        if 0.1 * larger(0.1 * self.delta, pnorm) <= EPSILON * self.xnorm:
+            self.info = 3
+        if self.slow_jacobians == 5:
+            self.info = 4
+        if self.slow_steps == 10:
+            self.info = 5
+        return self.info != 0
+
+    def values(self: InOut[Self], found: Array[f64, 1]):
+        """Takes the values at `trial`, judges the step, and goes on."""
+        n = len(self.x)
+        self.nfev += 1
+        pnorm = enorm(self.diag * self.step, 0, n)
+        fnorm1 = enorm(found, 0, n)
+        actual = -1.0
+        if fnorm1 < self.fnorm:
+            actual = 1.0 - (fnorm1 / self.fnorm) * (fnorm1 / self.fnorm)
+        expected = self.qtf.copy()
+        for i in range(n):
+            total = 0.0
+            for j in range(i, n):
+                total += self.r[i, j] * self.step[j]
+            expected[i] = self.qtf[i] + total
+        left = enorm(expected, 0, n)
+        predicted = 0.0
+        if left < self.fnorm:
+            predicted = 1.0 - (left / self.fnorm) * (left / self.fnorm)
+        ratio = actual / predicted if predicted > 0.0 else 0.0
+        if ratio < 0.1:
+            self.successes = 0
+            self.failures += 1
+            self.delta *= 0.5
+        else:
+            self.failures = 0
+            self.successes += 1
+            if ratio >= 0.5 or self.successes > 1:
+                self.delta = larger(self.delta, pnorm / 0.5)
+            if abs(ratio - 1.0) <= 0.1:
+                self.delta = pnorm / 0.5
+        good = ratio >= 0.0001
+        if good:
+            self.x = self.trial.copy()
+            self.fvec = found.copy()
+            self.xnorm = enorm(self.diag * self.x, 0, n)
+            self.fnorm = fnorm1
+            self.first = False
+        self.slow_steps = 0 if actual >= 0.001 else self.slow_steps + 1
+        if self.fresh:
+            self.slow_jacobians += 1
+        if actual >= 0.1:
+            self.slow_jacobians = 0
+        if self._ended(pnorm):
+            self.ask = DONE
+            return
+        if self.failures == 2:
+            self.ask = SLOPES
+            return
+        self._updated(found, expected, pnorm, good)
+        self.fresh = False
+        self._step()
+
+    def _updated(
+        self: InOut[Self],
+        found: Array[f64, 1],
+        expected: Array[f64, 1],
+        pnorm: f64,
+        good: bool,
+    ):
+        """Changes the factors to those of a Jacobian that explains the last step."""
+        n = len(self.x)
+        side = Array.zeros(n)
+        change = Array.zeros(n)
+        for j in range(n):
+            total = 0.0
+            for i in range(n):
+                total += self.q[i, j] * found[i]
+            change[j] = (total - expected[j]) / pnorm
+            side[j] = self.diag[j] * ((self.diag[j] * self.step[j]) / pnorm)
+            if good:
+                self.qtf[j] = total
+        turns = _rank_one(self.r, side, change)
+        for i in range(n):
+            row = self.q[i, :].copy()
+            _turned(row, change, turns)
+            self.q[i, :] = row
+        _turned(self.qtf, change, turns)
+
+
+def hybrid(
+    x0: Array[f64, 1], values: Array[f64, 1], xtol: f64, maxfev: int, factor: f64
+) -> Hybrid:
+    """A search from `x0`, where the equations have these values. It asks for the Jacobian."""
+    n = len(x0)
+    assert n > 0 and xtol >= 0.0 and maxfev > 0 and factor > 0.0, _IMPROPER
+    return Hybrid(
+        SLOPES, x0.copy(), values.copy(), x0.copy(), Array.zeros((n, n)), Array.zeros((n, n)),
+        Array.zeros(n), Array.zeros(n), Array.zeros(n), enorm(values, 0, n), 0.0, factor,
+        factor, xtol, maxfev, 1, True, True, 0, 0, 0, 0, 0,
+    )
+
+
+_IMPROPER: Final = "Improper input parameters were entered."
+"""SciPy's message for a tolerance or a limit no search can use."""
+
+
+def _formed(q: InOut[Array[f64, 2]]):
+    """MINPACK's `qform`: the orthogonal matrix, from its Householder vectors below the diagonal."""
+    n = q.shape[0]
+    for j in range(1, n):
+        for i in range(j):
+            q[i, j] = 0.0
+    vector = Array.zeros(n)
+    for k in range(n - 1, -1, -1):
+        for i in range(k, n):
+            vector[i] = q[i, k]
+            q[i, k] = 0.0
+        q[k, k] = 1.0
+        if vector[k] != 0.0:
+            for j in range(k, n):
+                total = 0.0
+                for i in range(k, n):
+                    total += q[i, j] * vector[i]
+                share = total / vector[k]
+                for i in range(k, n):
+                    q[i, j] -= share * vector[i]
+
+
+def _dogleg(
+    r: Array[f64, 2], diag: Array[f64, 1], qtb: Array[f64, 1], delta: f64
+) -> Array[f64, 1]:
+    """MINPACK's `dogleg`: the step no longer than `delta` on the way from the steepest descent to
+    the root of the linear system."""
+    n = len(diag)
+    x = Array.zeros(n)
+    for j in range(n - 1, -1, -1):
+        total = 0.0
+        for i in range(j + 1, n):
+            total += r[j, i] * x[i]
+        pivot = r[j, j]
+        if pivot == 0.0:
+            for i in range(j + 1):
+                pivot = larger(pivot, abs(r[i, j]))
+            pivot *= EPSILON
+            if pivot == 0.0:
+                pivot = EPSILON
+        x[j] = (qtb[j] - total) / pivot
+    qnorm = enorm(diag * x, 0, n)
+    if qnorm <= delta:
+        return x
+    downhill = Array.zeros(n)
+    for j in range(n):
+        for i in range(j, n):
+            downhill[i] += r[j, i] * qtb[j]
+        downhill[j] /= diag[j]
+    gnorm = enorm(downhill, 0, n)
+    shortest = 0.0
+    alpha = delta / qnorm
+    if gnorm != 0.0:
+        for j in range(n):
+            downhill[j] = downhill[j] / gnorm / diag[j]
+        ahead = Array.zeros(n)
+        for j in range(n):
+            for i in range(j, n):
+                ahead[j] += r[j, i] * downhill[i]
+        length = enorm(ahead, 0, n)
+        shortest = (gnorm / length) / length
+        alpha = 0.0
+        if shortest < delta:
+            part = shortest / delta
+            reach = delta / qnorm
+            bnorm = enorm(qtb, 0, n)
+            first = (bnorm / gnorm) * (bnorm / qnorm) * part
+            off = first - reach
+            root = sqrt(off * off + (1.0 - reach * reach) * (1.0 - part * part))
+            alpha = reach * (1.0 - part * part) / (first - reach * (part * part) + root)
+    share = (1.0 - alpha) * smaller(shortest, delta)
+    for j in range(n):
+        x[j] = share * downhill[j] + alpha * x[j]
+    return x
+
+
+def _rotation(a: f64, b: f64) -> tuple[f64, f64, f64]:
+    """The sine and cosine of the turn that takes `a` into `b`, and the number that `_turned` gets
+    them back from."""
+    if abs(b) < abs(a):
+        cotangent = b / a
+        sine = 0.5 / sqrt(0.25 + 0.25 * (cotangent * cotangent))
+        cosine = sine * cotangent
+        return sine, cosine, 1.0 / cosine if abs(cosine) * 1.7976931348623157e308 > 1.0 else 1.0
+    tangent = a / b
+    cosine = 0.5 / sqrt(0.25 + 0.25 * (tangent * tangent))
+    return cosine * tangent, cosine, cosine * tangent
+
+
+def _rank_one(
+    r: InOut[Array[f64, 2]], side: Array[f64, 1], change: InOut[Array[f64, 1]]
+) -> Array[f64, 1]:
+    """MINPACK's `r1updt`: makes `r` triangular again after `change` times `side` is added to it.
+    The turns it takes are left in `change` and in the array it gives, for `_turned`."""
+    n = len(side)
+    last = n - 1
+    spike = Array.zeros(n)
+    spike[last] = r[last, last]
+    for j in range(last - 1, -1, -1):
+        if change[j] != 0.0:
+            sine, cosine, kept = _rotation(change[j], change[last])
+            change[last] = sine * change[j] + cosine * change[last]
+            change[j] = kept
+            for i in range(j, n):
+                value = cosine * r[j, i] - sine * spike[i]
+                spike[i] = sine * r[j, i] + cosine * spike[i]
+                r[j, i] = value
+    for i in range(n):
+        spike[i] += change[last] * side[i]
+    for j in range(last):
+        if spike[j] != 0.0:
+            sine, cosine, kept = _rotation(spike[j], r[j, j])
+            for i in range(j, n):
+                value = cosine * r[j, i] + sine * spike[i]
+                spike[i] = -sine * r[j, i] + cosine * spike[i]
+                r[j, i] = value
+            spike[j] = kept
+    r[last, last] = spike[last]
+    return spike
+
+
+def _turned(row: InOut[Array[f64, 1]], first: Array[f64, 1], second: Array[f64, 1]):
+    """MINPACK's `r1mpyq`: takes a row through the turns `_rank_one` took."""
+    last = len(row) - 1
+    for j in range(last - 1, -1, -1):
+        sine, cosine = _sides(first[j])
+        value = cosine * row[j] - sine * row[last]
+        row[last] = sine * row[j] + cosine * row[last]
+        row[j] = value
+    for j in range(last):
+        sine, cosine = _sides(second[j])
+        value = cosine * row[j] + sine * row[last]
+        row[last] = -sine * row[j] + cosine * row[last]
+        row[j] = value
+
+
+def _sides(kept: f64) -> tuple[f64, f64]:
+    """The sine and cosine that `_rotation` kept as one number."""
+    if abs(kept) > 1.0:
+        cosine = 1.0 / kept
+        return sqrt(1.0 - cosine * cosine), cosine
+    return kept, sqrt(1.0 - kept * kept)

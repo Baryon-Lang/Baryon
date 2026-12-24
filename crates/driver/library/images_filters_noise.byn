@@ -7,12 +7,12 @@ number of cores.
 """
 
 from images import Image
-from images_checks import check_count, check_radius, check_share
+from images_checks import check_count, check_radius, check_seed, check_share
 from images_clean import deinterlaced, neighbors_mean, quietened_light, wavelet_planes
 from images_modes import channels_in, depth_in, mode_name
 from images_noise import hurled, noisy, picked, scattered, slurred
 from images_solid import solid_mode
-from images_whole import closed, opened
+from images_whole import closed, is_empty, opened
 
 
 def noise_reduction(
@@ -37,6 +37,8 @@ def noise_reduction(
     """
     check_radius(strength, "strength")
     check_count("levels", levels, 1, 16)
+    if is_empty(image):
+        return image.convert(solid_mode(image))
     held = channels_in(solid_mode(image))
     colors = held - 1 if held % 2 == 0 else held
     pixels = image.to_array(f32)
@@ -128,11 +130,12 @@ def rgb_noise(
 
     # Errors
 
-    `ValueError` when an amount is outside 0 to 1.
+    `ValueError` when an amount is outside 0 to 1 or `seed` is below 0.
     """
     for amount in [amounts[0], amounts[1], amounts[2], alpha]:
         check_share("amount", amount)
     each = (amounts[0], amounts[1], amounts[2], alpha)
+    check_seed(seed)
     return _regreyed(image, noisy(opened(image, False, 4), each, normal, multiplied, seed))
 
 
@@ -147,9 +150,10 @@ def hurl(image: Image, share: f64 = 0.5, seed: int = 0) -> Raises[Image, ValueEr
 
     # Errors
 
-    `ValueError` when `share` is outside 0 to 1.
+    `ValueError` when `share` is outside 0 to 1 or `seed` is below 0.
     """
     check_share("share", share)
+    check_seed(seed)
     return _regreyed(image, hurled(opened(image, False, 4), share, seed))
 
 
@@ -166,10 +170,12 @@ def pick(
 
     # Errors
 
-    `ValueError` when `share` is outside 0 to 1 or `repeat` is not from 0 to 10000.
+    `ValueError` when `share` is outside 0 to 1, `repeat` is not from 0 to 10000 or `seed` is
+    below 0.
     """
     check_share("share", share)
     check_count("repeat", repeat, 0, 10000)
+    check_seed(seed)
     return closed(image, picked(opened(image, False, 4), share, repeat, seed), False)
 
 
@@ -186,10 +192,12 @@ def slur(
 
     # Errors
 
-    `ValueError` when `share` is outside 0 to 1 or `repeat` is not from 0 to 10000.
+    `ValueError` when `share` is outside 0 to 1, `repeat` is not from 0 to 10000 or `seed` is
+    below 0.
     """
     check_share("share", share)
     check_count("repeat", repeat, 0, 10000)
+    check_seed(seed)
     return closed(image, slurred(opened(image, False, 4), share, repeat, seed), False)
 
 
@@ -206,10 +214,11 @@ def spread(
 
     # Errors
 
-    `ValueError` when `across` or `down` is not from 0 to 1000000.
+    `ValueError` when `across` or `down` is not from 0 to 1000000, or `seed` is below 0.
     """
     check_count("across", across, 0, 1000000)
     check_count("down", down, 0, 1000000)
+    check_seed(seed)
     return closed(image, scattered(opened(image, False, 4), across, down, seed), False)
 
 

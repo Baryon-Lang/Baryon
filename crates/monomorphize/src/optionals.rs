@@ -164,7 +164,7 @@ impl<'db> Flattening<'_, 'db> {
             }
             // A view's elements are the array's.
             (
-                Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_),
+                Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_),
                 TypeKind::Array { .. } | TypeKind::Fixed { .. },
             ) => Some(ty),
             (Projection::Value, TypeKind::Optional(value)) => Some(*value),

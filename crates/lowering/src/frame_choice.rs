@@ -1,12 +1,13 @@
 //! Choosing the rows of a column where a mask is true, on every core: `df[mask]`, `dropna()`,
 //! `bids[mask]` of an array with missing values, and the elements `sum()` and `mean()` of such
-//! an array add up (roadmap 3.13.29 and 3.13.30).
+//! an array add up (roadmap 3.13.29, 3.13.30 and 3.13.41).
 //!
 //! `chosen_starts` of `<std>/frame_choice.byn` gives each block of rows its part of the result,
 //! and `choose_block` copies one block. The loop over the blocks is emitted here, as the
 //! [`ParallelFor`](TerminatorKind::ParallelFor) a `prange` becomes, because the checker lets a
 //! `prange` body write an array only at the loop variable's own index, and a block writes a run
-//! of elements. The parts do not overlap, so no element is written twice.
+//! of elements. The parts do not overlap, so no element is written twice. `gap_starts` and
+//! `present_block` do the same from a validity bitmap.
 //!
 //! A mask on a plain array, `a[mask]`, does not come here: the program did not ask for more
 //! than one core, and it stays the loop the `selection` module makes.
@@ -52,7 +53,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
         choose: impl FnOnce(&mut Self) -> Option<T>,
     ) -> Option<T> {
-        let starts = self.block_starts("long_starts", mask, node)?;
+        let starts = self.block_starts("long_starts", vec![mask.clone()], node)?;
         let outer = self.counted.replace((mask.clone(), starts));
         let chosen = choose(self);
         self.counted = outer;
@@ -62,9 +63,15 @@ impl<'db> Builder<'db> {
     /// The array the library function `function` counts the blocks of the mask at `mask` in,
     /// dropped when the statement ends: `chosen_starts`, or `long_starts`, which gives an
     /// empty one for a mask too short to be chosen in blocks. `None` after a report.
-    fn block_starts(&mut self, function: &str, mask: &Place, node: NodeId) -> Option<Local> {
+    /// `gap_starts` counts them in a validity bitmap, which `arguments` then has with its length.
+    fn block_starts(
+        &mut self,
+        function: &str,
+        arguments: Vec<Place>,
+        node: NodeId,
+    ) -> Option<Local> {
         let positions = self.array_of(self.int_type());
-        let starts = self.frame_call(function, Vec::new(), vec![mask.clone()], positions, node)?;
+        let starts = self.frame_call(function, Vec::new(), arguments, positions, node)?;
         self.drop_later(starts);
         Some(starts)
     }
@@ -129,13 +136,28 @@ impl<'db> Builder<'db> {
         mask: Place,
         node: NodeId,
     ) -> Option<Local> {
+        let starts = match &self.counted {
+            Some((counted, starts)) if *counted == mask => *starts,
+            _ => self.block_starts("chosen_starts", vec![mask.clone()], node)?,
+        };
+        self.copied_in_blocks(element, column, ("choose_block", mask), starts, node)
+    }
+
+    /// The elements of the array of `element`s at `column` that the library function `copy`,
+    /// `choose_block` or `present_block`, keeps of each block, by the mask or the validity
+    /// bitmap at `by`, as a new array that the caller owns. `starts` holds where each block's
+    /// elements go. `None` after a report.
+    fn copied_in_blocks(
+        &mut self,
+        element: Type<'db>,
+        column: Place,
+        (copy, by): (&str, Place),
+        starts: Local,
+        node: NodeId,
+    ) -> Option<Local> {
         let int = self.int_type();
         let positions = self.array_of(int);
         let array = erase(self.db, self.array_of(element));
-        let starts = match &self.counted {
-            Some((counted, starts)) if *counted == mask => *starts,
-            _ => self.block_starts("chosen_starts", &mask, node)?,
-        };
         let starts = Place::from(starts);
         // `starts` has one element more than there are blocks, the number of rows kept.
         let length = self.temporary(int, node);
@@ -158,23 +180,27 @@ impl<'db> Builder<'db> {
             node,
         );
 
-        let boolean = self.array_of(self.boolean_type());
+        let flags = if copy == "choose_block" {
+            self.array_of(self.boolean_type())
+        } else {
+            self.bitmap_type()
+        };
         let passed: [Passed<'db>; 5] = [
             ("block".into(), int, Mode::Owned, None),
             ("result".into(), array, Mode::InOut, None),
             ("column".into(), array, Mode::Borrow, None),
-            ("mask".into(), boolean, Mode::Borrow, None),
+            ("by".into(), flags, Mode::Borrow, None),
             ("starts".into(), positions, Mode::Borrow, None),
         ];
         let mut nested = self.nested(node, &passed, &BTreeSet::new());
-        let [block, chosen, column_there, mask_there, starts_there] =
+        let [block, chosen, column_there, by_there, starts_there] =
             [1, 2, 3, 4, 5].map(|position| Place::from(Local::new(position)));
         nested.frame_update(
-            "choose_block",
+            copy,
             vec![element],
             (
                 vec![chosen],
-                vec![column_there, mask_there, starts_there, block],
+                vec![column_there, by_there, starts_there, block],
             ),
             node,
         );
@@ -195,7 +221,7 @@ impl<'db> Builder<'db> {
             arguments: vec![
                 Argument::InOut(Place::from(result)),
                 Argument::Borrow(column),
-                Argument::Borrow(mask),
+                Argument::Borrow(by),
                 Argument::Borrow(starts),
             ],
             reductions: Vec::new(),
@@ -210,7 +236,7 @@ impl<'db> Builder<'db> {
     /// `bits` is 1, in order, as a new array dropped when the statement ends. `sum()` and
     /// `mean()` add this array up as they add any array, so each gives exactly what it gives
     /// `values.dropna()`: a float sum adds in the pairwise order of every array's sum. `None`
-    /// after a report. Cost: a mask of a byte for each element and a copy of the values kept.
+    /// after a report. Cost: a pass over the bitmap and a copy of the values kept.
     pub(crate) fn present_values(
         &mut self,
         element: Type<'db>,
@@ -221,9 +247,9 @@ impl<'db> Builder<'db> {
         let short = ("present", vec![element], vec![values.clone(), bits.clone()]);
         let kept = self.by_length(&values.clone(), returns, short, node, |builder| {
             let length = builder.values_length(&values, node);
-            let there = builder.validity_mask(bits, length, false, node)?;
-            builder.drop_later(there);
-            builder.chosen_in_blocks(element, values, Place::from(there), node)
+            let length = Place::from(builder.held(builder.int_type(), length, node));
+            let starts = builder.block_starts("gap_starts", vec![bits.clone(), length], node)?;
+            builder.copied_in_blocks(element, values, ("present_block", bits), starts, node)
         })?;
         self.drop_later(kept);
         Some(kept)

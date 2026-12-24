@@ -3,7 +3,9 @@
 //! writes of a `Header`'s values, each a call of a library function.
 //!
 //! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
-//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU.
+//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU. The cards of a
+//!   tile-compressed image go through `<std>/fits_image_header.byn`'s `header_cards` on the way,
+//!   which gives the image's instead of its table's (roadmap 4.2.19.26).
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
@@ -28,6 +30,7 @@
 use crate::builder::Builder;
 use mir::{
     Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
+    Rvalue,
 };
 use syntax::{NodeId, SyntaxKind};
 use types::{Item, Primitive, Type, TypeKind};
@@ -82,8 +85,7 @@ impl<'db> Builder<'db> {
                     || Operand::Constant(Constant::integer(int, 0)),
                     |ext| self.operand_as(ext, int),
                 ));
-                let given = vec![path, ext];
-                return self.wrapped_call(ArrayFile::FitsHeader, given, Vec::new(), place, node);
+                return self.fits_getheader(place, vec![path, ext], node);
             }
             ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
                 let path = self.text_argument(path);
@@ -100,6 +102,37 @@ impl<'db> Builder<'db> {
             _ => return self.unsupported(node, "these arguments of a `fits` function"),
         };
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsWrite), given, place, node);
+    }
+
+    /// `fits.getheader(path, ext)` into `place`, `given` being its arguments: the runtime reads the
+    /// cards, and `<std>/fits_image_header.byn`'s `header_cards` turns those of a tile-compressed
+    /// image's table into the image's, as `AstroPy` gives them (roadmap 4.2.19.26). The header is
+    /// written at once, as [`Self::wrapped_call`] says.
+    fn fits_getheader(&mut self, place: Place, given: Vec<Argument<'db>>, node: NodeId) {
+        let Some(item) = self.library_item("fits_image_header", "header_cards") else {
+            return self.unsupported(node, "`fits.getheader` without the standard library");
+        };
+        let texts = Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)));
+        let read = Place::from(self.temporary(texts, node));
+        self.raising_call(
+            Builtin::ArrayFile(ArrayFile::FitsHeader),
+            given,
+            read.clone(),
+            node,
+        );
+        let cards = Place::from(self.temporary(texts, node));
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = vec![Argument::Owned(Operand::Move(read))];
+        self.raising_callee(callee, given, cards.clone(), node);
+        let ty = self.ty(node);
+        self.assign(
+            place,
+            Rvalue::Aggregate(ty, vec![Operand::Move(cards)]),
+            node,
+        );
     }
 
     /// The value of a flag of `fits.writeto` or `fits.getdata`, `False` when left out.

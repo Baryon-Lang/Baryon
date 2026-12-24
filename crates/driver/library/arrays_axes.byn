@@ -1,10 +1,12 @@
-"""The running sums and products of a matrix, or along an axis of an array of rank 1 or 2:
-`m.cumsum()`, `m.cumsum(axis=1)` and `m.cumprod(axis=0)` (roadmap 1.14.32).
+"""The running sums and products of a matrix or of three dimensions, or along an axis:
+`m.cumsum()`, `m.cumsum(axis=1)`, `m.cumprod(axis=0)` (roadmap 1.14.32) and `c.cumsum(axis=2)`
+(roadmap 1.14.41).
 
 Programs call them as methods, and none can import this file. The checker picks the function by
 the array and the arguments: a function ending in `_axis` takes a matrix and an axis, one in
 `_whole` a matrix alone, which it reads row by row as one long array, and one in `_line` a rank-1
-array and its one axis. `arrays.byn` holds the methods of a rank-1 array with no axis.
+array and its one axis. `_layers` and `_solid` are `_axis` and `_whole` for three dimensions.
+`arrays.byn` holds the methods of a rank-1 array with no axis.
 """
 
 from arrays import cumprod, cumsum
@@ -72,4 +74,68 @@ def cumprod_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
     for i in range(1, rows):
         for j in range(columns):
             result[i, j] *= result[i - 1, j]
+    return result
+
+
+def cumsum_solid[T: Number](a: Array[T, 3]) -> Array[T, 1]:
+    """`c.cumsum()` of three dimensions: the running sums of its elements, the last axis
+    moving first, a rank-1 array."""
+    values = a.flatten()
+    return cumsum(values)
+
+
+def cumsum_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
+    """`c.cumsum(axis=k)` of three dimensions: an array of `c`'s shape with the running
+    sums along axis `k`. It keeps the element type."""
+    _check_axis(axis, 3)
+    layers, rows, columns = a.shape
+    result = a.copy()
+    along = axis % 3
+    if along == 0:
+        for i in range(1, layers):
+            for j in range(rows):
+                for k in range(columns):
+                    result[i, j, k] += result[i - 1, j, k]
+    elif along == 1:
+        for i in range(layers):
+            for j in range(1, rows):
+                for k in range(columns):
+                    result[i, j, k] += result[i, j - 1, k]
+    else:
+        for i in range(layers):
+            for j in range(rows):
+                for k in range(1, columns):
+                    result[i, j, k] += result[i, j, k - 1]
+    return result
+
+
+def cumprod_solid[T: Number](a: Array[T, 3]) -> Array[T, 1]:
+    """`c.cumprod()` of three dimensions: the running products of its elements, the last axis
+    moving first, a rank-1 array."""
+    values = a.flatten()
+    return cumprod(values)
+
+
+def cumprod_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
+    """`c.cumprod(axis=k)` of three dimensions: an array of `c`'s shape with the running
+    products along axis `k`. It keeps the element type."""
+    _check_axis(axis, 3)
+    layers, rows, columns = a.shape
+    result = a.copy()
+    along = axis % 3
+    if along == 0:
+        for i in range(1, layers):
+            for j in range(rows):
+                for k in range(columns):
+                    result[i, j, k] *= result[i - 1, j, k]
+    elif along == 1:
+        for i in range(layers):
+            for j in range(1, rows):
+                for k in range(columns):
+                    result[i, j, k] *= result[i, j - 1, k]
+    else:
+        for i in range(layers):
+            for j in range(rows):
+                for k in range(1, columns):
+                    result[i, j, k] *= result[i, j, k - 1]
     return result

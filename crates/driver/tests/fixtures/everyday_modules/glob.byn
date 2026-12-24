@@ -1,0 +1,34 @@
+import fnmatch
+import os
+from glob import escape, glob, iglob
+from pathlib import Path
+
+
+def main() -> Raises[None, OSError]:
+    for folder in ["data/2026/raw", "data/2027", "data/.cache/raw", "data/[x]"]:
+        os.makedirs(folder)
+    for file in [
+        "data/a.csv", "data/b.csv", "data/B.csv", "data/é.txt", "data/.hidden.csv",
+        "data/2026/a.csv", "data/2026/raw/m31.fits", "data/2027/m33.fits", "data/.cache/c.csv",
+        "data/[x]/one.csv",
+    ]:
+        Path(file).write_text("")
+    patterns = [
+        "data/*.csv", "data/[ab].csv", "data/[!ab].csv", "data/?.*", "data/*", "data/.*", "*",
+        "data/*/", "data/*/*.csv", "data/20[0-9][0-9]/*", "data//*.csv", "./data/*.txt",
+        "data/**/*.csv", "data/**", "**/*.fits", "**", "data/**/raw", "data/**/", "data/a.csv",
+        "data/a.csv/", "data/none", "data", "data/", "", "none/*", "data/a.csv/*", "data/a.csv/.",
+        "data/*/../a.csv", "data/[x]/*", "data/[[]x]/*", "data/lo*", "data/lost", "data/[a",
+    ]
+    for pattern in patterns:
+        print(pattern, sorted(glob(pattern)), sorted(glob(pattern, recursive=True)))
+        print("  ", sorted(iglob(pattern, recursive=True, include_hidden=True)))
+    print(escape("data/[x]/*?"), glob(escape("data/[x]") + "/*"))
+    names = ["a", "ab", "a.b", "]", "-", "[a", "^", "b", "\\a", "", "a\nb", "é"]
+    for pattern in [
+        "*", "?", "a*", "*b", "a?b", "[a-b]", "[b-a]", "[]]", "[!]]", "[]-a]", "[a-]", "[^a]", "[a",
+        "[", "[!", "[]", "\\a", "**a**", "[[]a", "a*b*", "",
+    ]:
+        print(f"{pattern!r}", fnmatch.filter(names, pattern))
+        print([fnmatch.fnmatch(name, pattern) for name in names].count(True))
+    print(fnmatch.fnmatchcase("A.csv", "a.*"), fnmatch.fnmatch("a" * 300, "*a" * 40 + "b"))

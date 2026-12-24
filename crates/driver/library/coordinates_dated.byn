@@ -77,8 +77,8 @@ class DatedFrame(Struct, Copy):
     c2i: Mat3  # GCRS to CIRS at the frame's time, ERFA's `c2i06a`, for CIRS and ITRS
     turn: Mat3  # CIRS to ITRS for ITRS, ITRS to AltAz or HADec, ICRS axes to an ecliptic's
     air: Air  # the air for AltAz and HADec, none given for the others
-    equinox1: f64  # the equinox of an ecliptic or `PrecessedGeocentric`, two-part TT; else 0
-    equinox2: f64
+    _equinox1: f64  # the equinox of an ecliptic or `PrecessedGeocentric`, two-part TT; else 0
+    _equinox2: f64
     offset: Vec3  # the Sun from the barycentre, or from the Galactic centre, for frames there
     offset_unit: int  # the length unit `offset` is in, numbered as in `coordinates_lengths`
 
@@ -90,10 +90,10 @@ def same_frame(a: DatedFrame, b: DatedFrame) -> bool:
     as it is, as AstroPy's merged loopback through ICRS leaves an equivalent frame's data."""
     return (
         a.code == b.code and a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
-        and a.obstime.scale_code == b.obstime.scale_code and same_place(a, b)
+        and a.obstime._scale_code == b.obstime._scale_code and same_place(a, b)
         and a.air.pressure == b.air.pressure and a.air.temperature == b.air.temperature
         and a.air.humidity == b.air.humidity and a.air.wavelength == b.air.wavelength
-        and a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
+        and a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
         and (a.code != GALACTOCENTRIC_FRAME or _same_shift(a, b))
     )
 
@@ -394,3 +394,8 @@ def frame_with(
         return _observed_at(obstime, when, frame.place, frame.air, frame.code, pole)
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+def earth_location(place: Site) -> EarthLocation:
+    """The place a frame is seen from as a program reads it, an `EarthLocation` in metres."""
+    return EarthLocation(place.x * u.m, place.y * u.m, place.z * u.m)

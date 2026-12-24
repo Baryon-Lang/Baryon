@@ -281,7 +281,9 @@ def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
     """The column of the table `cards` whose `TTYPEn` is `name`, found by adding up the
     widths of the columns before it, or a `Column` at -1 when there is none. Raises
     `INVALID_DATA` for a `TFIELDS` outside 0 to 999, as the standard bounds it, and for a
-    `TFORMn` that names no type or a repeat past 2**40."""
+    `TFORMn` that names no type or a repeat past 2**40; and, when there is no such column and so
+    the whole row was added up, for widths that are not the row's `NAXIS1`, since a type was
+    altered and the columns after it are out of place (roadmap 1.9.2196)."""
     count = whole(cards, "TFIELDS", 0, path)
     if count < 0 or count > 999:
         raise damaged(path, f"the FITS header has TFIELDS = {count}")
@@ -308,7 +310,9 @@ def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
         if text(value(cards, f"TTYPE{number}")) == name:
             return Column(offset, code, element)
         offset += repeat * _width(code) if code != "X" else (repeat + 7) // 8
-    return Column(-1, "", "")
+    if offset != whole(cards, "NAXIS1", 0, path):
+        raise damaged(path, "the widths of the compressed image's columns do not add up to NAXIS1")
+    return _none()
 
 
 def _none() -> Column:
@@ -342,6 +346,25 @@ def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int
             return whole(cards, f"ZVAL{number}", default, path)
         number += 1
     return default
+
+
+def _check_quantized(path: str, cards: list[str], tiled: Tiled) -> Raises[None, OSError]:
+    """Raises `INVALID_DATA` when `cards`, the header of the image `tiled` of floats, says that its
+    pixels were made whole numbers but not how to turn them back: a `ZSCALE` without a `ZZERO`,
+    either as a card for all tiles, or a dither without a `ZDITHER0`. Without this check such
+    pixels came out wrong with nothing said (roadmap 1.9.2196). A `ZDITHER0` that the standard does
+    not allow, outside 1 to 10,000, reads as AstroPy reads it."""
+    scaled = tiled.scales.offset >= 0
+    if scaled != (tiled.zeros.offset >= 0):
+        lost = "ZZERO" if scaled else "ZSCALE"
+        raise damaged(path, f"the compressed image has no {lost} column, which its pixels need")
+    if not scaled and (value(cards, "ZSCALE") != "" or value(cards, "ZZERO") != ""):
+        why = "gives ZSCALE or ZZERO in its header, not in a column, which is not read"
+        raise damaged(path, f"the compressed image {why}")
+    # AstroPy writes `ZQUANTIZ` for an image it kept lossless too, whose floats were never made
+    # whole numbers: such an image has neither column, and its dither means nothing.
+    if tiled.dither >= 1 and scaled and value(cards, "ZDITHER0") == "":
+        raise damaged(path, "the compressed image is dithered but has no ZDITHER0 card")
 
 
 def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
@@ -399,6 +422,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     width = whole(cards, "NAXIS1", 0, path)
     if rows < 0 or width < 0:
         raise damaged(path, f"the compressed image's table has {rows} rows of {width} bytes")
+    compressed = _inside(compressed, width, "COMPRESSED_DATA", True, path)
     # The heap starts after the rows and inside the data, so every row and every descriptor's
     # bytes are inside what `tiles` reads.
     heap = whole(cards, "THEAP", _times(rows, width, path), path)
@@ -423,7 +447,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         dithers[quantize],
         whole(cards, "ZDITHER0", 0, path),
         whole(cards, blank_card, 0, path),
-        _inside(compressed, width, "COMPRESSED_DATA", True, path),
+        compressed,
         gzipped,
         _inside(_column(cards, "UNCOMPRESSED_DATA", path), width, "UNCOMPRESSED_DATA", True, path),
         _inside(_column(cards, "ZSCALE", path), width, "ZSCALE", False, path),
@@ -432,4 +456,6 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         _setting(cards, "SMOOTH", 0, path) != 0,
         value(cards, blank_card) != "",
     )
+    if bitpix < 0:
+        _check_quantized(path, cards, tiled)
     return (tiled, True)

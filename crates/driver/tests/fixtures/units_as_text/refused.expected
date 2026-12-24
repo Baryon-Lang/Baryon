@@ -1,0 +1,84 @@
+error: `KM` is not a unit
+ --> main.byn:7:20
+  |
+7 |     print(speed.to("KM / s"))
+  |                    ^^^^^^^^ no unit has this name
+  = note: did you mean `km`?
+
+error: `km / s` and `m` are different kinds of unit
+ --> main.byn:8:11
+  |
+8 |     print(speed.to("m"))
+  |           ^^^^^^^^^^^^^ cannot be converted
+  = note: `km / s` reduces to `1000 m / s` and `m` to `m`
+
+error: a unit's text is written out in the program
+ --> main.byn:9:20
+  |
+9 |     print(speed.to(name))
+  |                    ^^^^ not a plain string
+  = note: a unit is part of a value's type, so it is known when the program is compiled: write `"km / s"` here, or `u.km / u.s`
+
+error: a unit's text is written out in the program
+  --> main.byn:10:18
+   |
+10 |     print(u.Unit(name))
+   |                  ^^^^ not a plain string
+   = note: a unit is part of a value's type, so it is known when the program is compiled: write `"km / s"` here, or `u.km / u.s`
+
+error: an empty text is not a unit
+  --> main.byn:11:18
+   |
+11 |     print(u.Unit(""))
+   |                  ^^ no unit
+   = note: the unit of a plain number is `u.dimensionless_unscaled`
+
+error: `,` is not part of a unit's text
+  --> main.byn:12:18
+   |
+12 |     print(u.Unit("m, s"))
+   |                  ^^^^^^ not a unit
+   = note: for example `"km / s"` or `"erg / (s cm2)"`
+
+error: `mag(...)` in a unit's text is not built yet
+  --> main.byn:13:18
+   |
+13 |     print(u.Unit("mag(AB)"))
+   |                  ^^^^^^^^^ not built yet
+   = note: `mag`, `dex` and `dB` are units of their own, as in `"mag"`
+
+error: `km(` is not a unit
+  --> main.byn:14:18
+   |
+14 |     print(u.Unit("km("))
+   |                  ^^^^^ not a unit
+   = note: for example `"km / s"` or `"erg / (s cm2)"`
+
+error: `Unit` takes a unit's text
+  --> main.byn:15:11
+   |
+15 |     print(u.Unit("km", format="cds"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `u.Unit("km / s")`, which is `u.km / u.s`
+
+error: `km` is not a number and a unit
+  --> main.byn:16:22
+   |
+16 |     print(u.Quantity("km"))
+   |                      ^^^^ no number at its start
+   = note: for example `u.Quantity("15 m / s")`, which is `15.0 * u.m / u.s`
+
+error: `Quantity` takes a number, an array of numbers or a quantity, found `str`
+  --> main.byn:17:22
+   |
+17 |     print(u.Quantity(name))
+   |                      ^^^^ not a number
+   = note: a unit is known when the program is compiled: write the text out here, `"15 m / s"`, or give the number a unit, `15.0 * u.m / u.s`
+
+error: a unit's text is written out in the program
+  --> main.byn:18:19
+   |
+18 |     print(u.km.to(name))
+   |                   ^^^^ not a plain string
+   = note: a unit is part of a value's type, so it is known when the program is compiled: write `"km / s"` here, or `u.km / u.s`
+

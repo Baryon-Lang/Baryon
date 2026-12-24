@@ -6,6 +6,7 @@ last what NumPy does that Baryon does not do yet, with what to write instead. Ev
 program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
 have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`. If you know
 NumPy from its page for beginners, [that page line by line](beginner-guides.md) is quicker.
+[NumPy's quickstart, line by line](numpy-quickstart.md) is the page for looking one line up.
 
 Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
 follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float
@@ -195,7 +196,8 @@ names, imported from `math` rather than called as `np.sin`
 | `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, tuples read as lists |
 | `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
 | `a.ndim`, `len(a.shape)` | `a.ndim` | |
-| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`, except that a new array, `Array.arange(15).reshape(3, 5)`, needs none; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `np.moveaxis(c, 2, 0)`, `np.swapaxes(c, 0, 1)` | `c.transpose(2, 0, 1)`, `c.transpose(1, 0, 2)` | The whole order, written as constants |
+| `a.T`, `a.transpose()`, `c.transpose(1, 2, 0)`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`, except that a new array, `Array.arange(15).reshape(3, 5)`, needs none; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -247,7 +249,7 @@ checked 1 file(s): 1 error(s)
 | `np.unique(a, return_counts=True)` | `Array.unique(a, return_counts=True)`; `a.unique()` is pandas's, in the order of first appearance |
 | `np.flip(a)`, `np.searchsorted(a, v)` | `Array.flip(a)`, `Array.searchsorted(a, v)` |
 | `np.median(a)`, `np.median(m, axis=0)`, `np.percentile` | `median`, `median(m, axis=0)`, `percentile` from `stats` |
-| `m.cumsum(axis=1)`, `m.cumprod(axis=0)` | the same |
+| `m.cumsum(axis=1)`, `m.cumprod(axis=0)`, `c.cumsum(axis=2)` | the same |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
@@ -268,6 +270,10 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
+| `a[:, j]`, `a[i, :]`, with arrays `i` and `j` | `a.T[j].T`, `a[i]` |
+| `a[i, j]`, one element for each pair | `Array([a[r, c] for r, c in zip(i, j)])` |
+| `palette[image]`, with `image` of 2 rows and 4 columns and `palette` of 3 | `palette[image.flatten()].copy().reshape(2, 4, 3)` |
+| `c[1, ...]` | `c[1, :, :]` |
 | `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |
 
 When you type a NumPy name that is written another way here, the error says what to write.

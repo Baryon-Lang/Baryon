@@ -15,6 +15,12 @@ impl<'db> Builder<'db> {
     /// The call `node`, its result written into `place`. A built-in's arguments are computed
     /// first, in source order (the `evaluation_order` module).
     pub(crate) fn call(&mut self, place: Place, node: NodeId) {
+        // `range(3)` as an argument of a library function stands for a list.
+        if self.is_loop_call(node)
+            && let Some(ty) = self.made_list(node)
+        {
+            return self.new_list(&place, node, ty, node);
+        }
         let evaluated = self.evaluate_arguments(node);
         self.call_in_order(place, node);
         self.forget_evaluated(&evaluated);
@@ -186,6 +192,7 @@ impl<'db> Builder<'db> {
             (None, [list, ..]) if name == "sorted" => self.sorted(&place, *list, node),
             (None, _) if name == "set" => self.set_call(&place, arguments, node),
             (None, [source]) if name == "list" => self.list_call(&place, *source, node),
+            (None, [source]) if name == "dict" => self.dict_call(&place, *source, node),
             (None, [argument]) if name == "abs" => self.absolute(place, *argument, node),
             (None, _) if name == "print" => self.print(place, arguments, node),
             (None, [list]) if name == "Array" && self.is_text_array(node) => {
@@ -417,6 +424,11 @@ impl<'db> Builder<'db> {
     pub(crate) fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
         if let Some(name) = self.unit_name(argument, ty) {
             return self.borrowed_unit_name(name, ty, argument);
+        }
+        if let Some(list) =
+            (self.rows_of_text(argument, ty)).or_else(|| self.list_of_iterable(argument, ty))
+        {
+            return list;
         }
         let from = self.ty(argument);
         if !self.converts(from, ty) {

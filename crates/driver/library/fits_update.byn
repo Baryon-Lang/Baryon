@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fits import Header
 from fits_card_class import VerifyError
-from fits_make import image_reset, laid_out, layout_of
+from fits_make import image_reset, layout_of
 from fits_open import HDU, HDUList
 from fits_opening import fitsopen
 from fits_plan import Plan
@@ -99,7 +99,7 @@ def hdu_data_set(hdu: InOut[HDU], made: Owned[HDU]) -> Raises[None, ValueError]:
     if not hdu._place.primary and text(value(hdu._place.layout, "XTENSION")) != "IMAGE":
         what = "a compressed image" if hdu._compressed() else "a table"
         raise ValueError(f"the HDU is {what}, whose data cannot be set to an image")
-    records = laid_out(hdu.header._cards, hdu._place.layout)
+    records = hdu._stored()
     image_reset(records, made._place.layout, made._place.zero)
     hdu.header = Header(records)
     hdu._place = made._place.copy()

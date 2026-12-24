@@ -182,6 +182,44 @@ groups, `df.std()`, `df.groupby("symbol").price.std()`, the `"std"` of
 [`describe`](dataframe-operations.md#describing-columns), divides by one less than the count, as
 in pandas.
 
+**A reduction of a column of plain numbers does not skip NaN.** Such a column is an array, so
+`trades.price.mean()`, `sum()`, `min()`, `max()`, `var()` and `std()` give NaN when the column
+holds one, as NumPy's do, where a pandas `Series` skips it. To leave the NaNs out, reduce the
+frame or choose the rows first:
+
+```python
+from math import isnan, nan
+
+
+class Star(Struct):
+    name: str
+    color: f64
+
+
+def main():
+    stars: DataFrame[Star] = DataFrame({
+        "name": Array(["a", "b", "c"]),
+        "color": Array([0.5, nan, 0.75]),
+    })
+    print(stars.color.mean())                         # nan
+    print(stars.color[~isnan(stars.color)].mean())    # 0.625
+    print(stars[["color"]].mean())                    # skips it, as pandas does
+```
+
+This prints:
+
+```text
+nan
+0.625
+   color
+0  0.625
+```
+
+A reduction of a frame, `describe` and the reductions of a
+[`groupby`](dataframe-operations.md#grouping) skip NaN, as pandas's do. The reductions of a
+column whose field is `f64 | None` skip its `None`s, but a NaN in it is a number and is not
+skipped ([missing values](missing-values.md#reductions-skip-none)).
+
 A name the frame does not have is a compile error that lists the names it has:
 
 ```text
@@ -561,6 +599,9 @@ options:
   1,000,000 and the column would be over 12 characters wide. A `NaN` prints as `NaN`.
 - **Missing values.** A `None` in a column that may hold one prints as `<NA>`, and that
   column's floats each have their own decimals: [missing values](missing-values.md#printing).
+- **Text.** A tab or a line end inside a text or a column's name prints as `\t`, `\n` or `\r`, so
+  every row stays on one line. A text of more than 49 characters, counted after that, prints
+  its first 46 and `...`.
 - **Long frames.** A frame of more than 60 rows prints its first 5 and last 5 rows, with a row
   of dots between them.
 - **Wide frames.** Columns that do not fit in 80 characters are left out of the middle, with

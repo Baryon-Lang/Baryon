@@ -522,7 +522,8 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
   of numbers named `statistic`.
 - **NaN is left out**, as in pandas. `std` divides by one less than the count, so one value
   has none and gives NaN. A column's own `std` asks which of the two you mean, `ddof=1` or
-  `ddof=0` ([Columns](dataframes.md#columns)). A column with no values has the count 0 and NaN for the rest.
+  `ddof=0` ([Columns](dataframes.md#columns)). A column with no values has the count 0 and
+  NaN for the rest.
 - **A quartile between two values is taken on the line between them**, as pandas and
   NumPy's `percentile` take it.
 - **A column holding both `0.0` and `-0.0` may print a zero with the other sign** in

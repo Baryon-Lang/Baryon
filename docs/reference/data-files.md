@@ -314,7 +314,7 @@ It prints:
 
 | Code | Gives | Does |
 | --- | --- | --- |
-| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function |
+| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function. `disable_image_compression=True` gives the [table that stores a compressed image](fits-compressed.md#the-header-of-a-compressed-image) |
 | `hdul[i]`, `hdul["SCI"]`, `hdul["SCI", 2]` | the `fits.HDU` in the list | finds it by number, -1 being the last; by name, in any case, the first when several have it; or by name and version, `EXTVER`. `"PRIMARY"` is also the first HDU. No such name raises `KeyError` with AstroPy's message; no such number stops the program |
 | `len(hdul)`, `for hdu in hdul`, `"SCI" in hdul`, `("SCI", 2) in hdul` | | as in AstroPy |
 | `hdul.index_of(key)` | `int` | the number of the HDU of a name, or of a name and a version |
@@ -331,8 +331,8 @@ It prints:
 
 - **One type, `fits.HDU`**, serves every kind of HDU, where AstroPy has `PrimaryHDU`, `ImageHDU`,
   `BinTableHDU` and others. Ask `hdu.is_image`, not `isinstance`.
-- **A compressed image's `header`** holds the cards of the table that stores it, as
-  `fits.getheader`'s does. AstroPy shows an image's.
+- **A compressed image's `header`** is the image's, not that of the table that stores it, as in
+  AstroPy ([The header of a compressed image](fits-compressed.md#the-header-of-a-compressed-image)).
 - **`hdu = hdul[1]` needs a copy**, `hdu = hdul[1].copy()`, since the list keeps its HDUs, and the
   error says so. The copy holds the header and the HDU's place in the file, and reads no data.
   `hdul[1].header` and `hdul[1].data` need no copy.
@@ -673,6 +673,10 @@ as the same lines would in Python.
   over the variable's values, converting them from big-endian as they are copied into the
   array; a record variable is read one record at a time. A subscript reads only the stretches
   of the file it picks, one run of values along the last axis at a time.
+
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA`, and so does a subscript that
+  picks more values than memory holds, so a header that claims billions of records never ends the
+  program. Neither format's values carry a checksum by default: altered ones read as they are.
 
 ### Differences from `netCDF4`
 

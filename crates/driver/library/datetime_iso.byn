@@ -1,0 +1,222 @@
+"""Reading dates and times written in the ISO 8601 form, for the `fromisoformat` functions of the
+`datetime` module. Everything Python 3.14 reads is read, `20261224T0506+02` as well as
+`2026-12-24 05:06:07.25`.
+
+The compiler reads this file for `<std>/datetime.byn`; a program cannot import it.
+"""
+
+from datetime_calendar import (
+    Fields, SECOND, days_in_month, from_iso_calendar, from_ordinal,
+)
+
+
+class _Clock(Struct, Copy):
+    """A time of day read from text."""
+
+    hour: int
+    minute: int
+    second: int
+    microsecond: int
+
+
+def _digits(letters: list[str], start: int, count: int) -> int | None:
+    """The number `count` digits from `start` on write, or `None` when they are not digits."""
+    if start + count > len(letters):
+        return None
+    number = 0
+    for i in range(start, start + count):
+        digit = "0123456789".find(letters[i])
+        if digit < 0:
+            return None
+        number = number * 10 + digit
+    return number
+
+
+def _is(letters: list[str], at: int, letter: str) -> bool:
+    """Whether the character at `at` is `letter`; none is past the end."""
+    return at < len(letters) and letters[at] == letter
+
+
+def _date(letters: list[str]) -> tuple[int, int, int] | None:
+    """The year, month and day of `2026-12-24`, `20261224`, `2026-W52-4`, `2026W524` or a week with
+    no day, its Monday. `None` for any other form and for a week that does not exist; the month
+    and day are not checked."""
+    year = _digits(letters, 0, 4)
+    if year is None:
+        return None
+    dashed = _is(letters, 4, "-")
+    dash = 1 if dashed else 0
+    at = 4 + dash
+    if _is(letters, at, "W"):
+        week = _digits(letters, at + 1, 2)
+        if week is None:
+            return None
+        at += 3
+        weekday = 1
+        if at < len(letters):
+            if _is(letters, at, "-") != dashed:
+                return None
+            written = _digits(letters, at + dash, 1)
+            if written is None or at + dash + 1 != len(letters):
+                return None
+            weekday = written
+        try:
+            return from_ordinal(from_iso_calendar(year, week, weekday))
+        except ValueError:
+            return None
+    month = _digits(letters, at, 2)
+    if month is None or _is(letters, at + 2, "-") != dashed:
+        return None
+    day = _digits(letters, at + 2 + dash, 2)
+    if day is None or at + dash + 4 != len(letters):
+        return None
+    return (year, month, day)
+
+
+def _date_length(letters: list[str]) -> int | None:
+    """How many characters at the start of the text of a date and a time are the date, at least 7
+    in all. `None` when no date can be told apart there."""
+    count = len(letters)
+    if count == 7:
+        return 7
+    if letters[4] == "-":
+        if letters[5] != "W":
+            return 10
+        if count > 8 and letters[8] == "-":
+            if count == 9:
+                return None
+            # `2026-W52-05`: a dash between the week and the time `05`, not the weekday 0.
+            return 8 if count > 10 and _digits(letters, 10, 1) is not None else 10
+        return 8
+    if letters[4] != "W":
+        return 8
+    at = 7
+    while at < count and _digits(letters, at, 1) is not None:
+        at += 1
+    if at < 9:
+        return at
+    # The digits after `2026W52` are an even number for a time, with one more for a weekday.
+    return 7 if at % 2 == 0 else 8
+
+
+def _clock(letters: list[str]) -> _Clock | None:
+    """The time `05:06:07.25`, `050607` or a shorter one, or `None` for any other form. Digits after
+    the sixth of a second's fraction are dropped."""
+    parts = [0, 0, 0]
+    at = 0
+    colon = 0
+    for i in range(3):
+        part = _digits(letters, at, 2)
+        if part is None:
+            return None
+        parts[i] = part
+        at += 2
+        if i == 0 and _is(letters, at, ":"):
+            colon = 1
+        if at >= len(letters) or i == 2:
+            break
+        if colon == 1 and letters[at] != ":":
+            return None
+        at += colon
+    microsecond = 0
+    if at < len(letters):
+        if letters[at] != "." and letters[at] != ",":
+            return None
+        fraction = len(letters) - at - 1
+        if fraction == 0:
+            return None
+        scale = SECOND
+        for i in range(at + 1, len(letters)):
+            digit = _digits(letters, i, 1)
+            if digit is None:
+                return None
+            scale = scale // 10
+            microsecond += digit * scale
+    return _Clock(parts[0], parts[1], parts[2], microsecond)
+
+
+def _zone_start(letters: list[str]) -> int:
+    """Where the distance from UTC starts in the text of a time, or its length without one."""
+    for sign in ("-", "+", "Z"):
+        for i in range(len(letters)):
+            if letters[i] == sign:
+                return i
+    return len(letters)
+
+
+def read_time(letters: list[str]) -> Fields | None:
+    """The time of day `letters` write, with its distance from UTC when they give one, on January 1
+    of year 1. `None` for a form that is not ISO 8601's; the numbers are not checked."""
+    count = len(letters)
+    zone = _zone_start(letters)
+    end = zone
+    # One space may stand before the distance, `18:30:00 +02:00`, as `git log` writes it, unless
+    # the seconds have a fraction.
+    clocks = letters[:zone]
+    if 0 < zone < count and letters[zone - 1] == " " and "." not in clocks and "," not in clocks:
+        end = zone - 1
+    clock = _clock(letters[:end])
+    if clock is None:
+        return None
+    offset = 0
+    if zone < count and letters[zone] == "Z":
+        if zone != count - 1:
+            return None
+    elif zone < count:
+        written = count - zone - 1
+        if written < 2 or written == 3:
+            return None
+        far = _clock(letters[zone + 1:])
+        if far is None:
+            return None
+        offset = (far.hour * 3600 + far.minute * 60 + far.second) * SECOND + far.microsecond
+        if letters[zone] == "-":
+            offset = -offset
+    return Fields(
+        1, 1, 1, clock.hour, clock.minute, clock.second, clock.microsecond, offset, zone < count
+    )
+
+
+def read_date(text: str) -> tuple[int, int, int] | None:
+    """The year, month and day of `text`, a date alone, or `None`; the month and day are not
+    checked."""
+    letters = list(text)
+    return _date(letters) if len(letters) in (7, 8, 10) else None
+
+
+def read_moment(text: str) -> Raises[Fields | None, ValueError]:
+    """The date and time of `text`, separated by any one character, or midnight for a date alone.
+    `None` for a form that is not ISO 8601's; the numbers are not checked. Hour 24, with nothing
+    after it, is midnight at the end of the day. Raises `ValueError` when something is after it."""
+    letters = list(text)
+    if len(letters) < 7:
+        return None
+    length = _date_length(letters)
+    if length is None:
+        return None
+    date = _date(letters[:min(length, len(letters))])
+    if date is None:
+        return None
+    year, month, day = date
+    if length >= len(letters):
+        return Fields(year, month, day, 0, 0, 0, 0, 0, False)
+    clock = read_time(letters[length + 1:])
+    if clock is None:
+        return None
+    hour = clock.hour
+    if hour == 24:
+        if clock.minute != 0 or clock.second != 0 or clock.microsecond != 0:
+            raise ValueError("minute, second, and microsecond must be 0 when hour is 24")
+        hour = 0
+        if 1 <= month <= 12 and 1 <= day <= days_in_month(year, month):
+            day += 1
+            if day > days_in_month(year, month):
+                day = 1
+                month += 1
+            if month > 12:
+                month = 1
+                year += 1
+    return Fields(
+        year, month, day, hour, clock.minute, clock.second, clock.microsecond, clock.offset,
+        clock.aware,
+    )

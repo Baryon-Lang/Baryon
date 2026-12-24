@@ -48,18 +48,18 @@ def observed_frame(frame: ObservedFrame) -> DatedFrame:
     """What a transform needs of `frame`."""
     match frame:
         case AltAz() as horizon:
-            return horizon.frame
+            return horizon._frame
         case HADec() as equatorial:
-            return equatorial.frame
+            return equatorial._frame
 
 
 def first_observed(frame: ObservedFrames) -> DatedFrame:
     """What a transform needs of `frame` at its first time."""
     match frame:
         case AltAz() as horizon:
-            return horizon.frame
+            return horizon._frame
         case HADec() as equatorial:
-            return equatorial.frame
+            return equatorial._frame
 
 
 def observed_count(frame: ObservedFrames) -> int:
@@ -78,9 +78,9 @@ def many_observed_to(
     Raises `ValueError` when the counts of positions and times differ."""
     match frame:
         case AltAz() as horizon:
-            return many_rows_to(c, there, horizon.obstime, horizon.rows)
+            return many_rows_to(c, there, horizon.obstime, horizon._rows)
         case HADec() as equatorial:
-            return many_rows_to(c, there, equatorial.obstime, equatorial.rows)
+            return many_rows_to(c, there, equatorial.obstime, equatorial._rows)
 
 
 def many_observed_between(
@@ -90,9 +90,9 @@ def many_observed_between(
     """`many_observed_to` with each time's frame interpolated by `by`."""
     match frame:
         case AltAz() as horizon:
-            return rows_interpolated_to(c, there, horizon.obstime, horizon.rows, by)
+            return rows_interpolated_to(c, there, horizon.obstime, horizon._rows, by)
         case HADec() as equatorial:
-            return rows_interpolated_to(c, there, equatorial.obstime, equatorial.rows, by)
+            return rows_interpolated_to(c, there, equatorial.obstime, equatorial._rows, by)
 
 
 def _hours(h: Held[f64]) -> f64:
@@ -149,8 +149,8 @@ def observed_made(
     if frame.code == HADEC_FRAME:
         around = angle_wrap(around, "deg", 180.0)
     out = sky_holding(sky_start(), held_degrees(around, lat, distance), frame, frame.code)
-    out.attributes.whole_velocity = False
-    out.attributes.carried = carried_from(frame, None)
+    out._attributes.whole_velocity = False
+    out._attributes.carried = carried_from(frame, None)
     out.obstime = frame.obstime
     return out
 
@@ -180,8 +180,8 @@ def many_observed_made(
     n = lon.shape[0]
     position = _angles_held(lon, lat, distance, frame.code)
     out = many_holding(many_start(n), position, frame, frame.code)
-    out.attributes.whole_velocity = False
-    out.attributes.carried = carried_from(frame, None)
+    out._attributes.whole_velocity = False
+    out._attributes.carried = carried_from(frame, None)
     out.obstime = times_filled(frame.obstime, n)
     return out
 
@@ -195,7 +195,7 @@ def each_made(
     position = _angles_held(lon, lat, distance, frame.code)
     times_paired(rows, n)
     out = many_placed_rows(many_start(n), position, frame, obstime, rows)
-    out.attributes.whole_velocity = False
+    out._attributes.whole_velocity = False
     return out
 
 
@@ -207,7 +207,7 @@ def each_observed_made(
     `ValueError` as that does, and when the counts of positions and times differ."""
     match frame:
         case AltAz() as horizon:
-            return each_made(lon, lat, distance, horizon.frame, horizon.obstime, horizon.rows)
+            return each_made(lon, lat, distance, horizon._frame, horizon.obstime, horizon._rows)
         case HADec() as equatorial:
-            return each_made(lon, lat, distance, equatorial.frame, equatorial.obstime,
-                              equatorial.rows)
+            return each_made(lon, lat, distance, equatorial._frame, equatorial.obstime,
+                              equatorial._rows)

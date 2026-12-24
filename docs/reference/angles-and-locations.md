@@ -69,7 +69,8 @@ def main() -> Raises[None, ValueError]:
 - **`wrap_at(wrap_angle)`** gives the angle moved by whole turns into the 360° that end at
   `wrap_angle`, its start included: `Angle(370.0, "deg").wrap_at(Angle(180.0, "deg"))` is 10°.
   As in AstroPy, an infinite angle becomes NaN, a NaN angle stays NaN, and a NaN `wrap_angle`
-  leaves the angle as it is.
+  leaves the angle as it is. The wrap angle may be a quantity or a text: `a.wrap_at(180 * u.deg)`,
+  `a.wrap_at("180d")`.
 - **`Longitude`** is an angle kept wrapped at `wrap_angle`, 360° by default, made from the same
   arguments as an `Angle` and then `wrap_angle`: `Longitude(-10.0 * u.deg)` is 350°,
   `Longitude("-1h", "", Angle(180.0, "deg"))` is −1 hour. Text that ends in `N` or `S` is the
@@ -126,16 +127,19 @@ def main() -> Raises[None, ValueError]:
 ### Many angles
 
 `Angle`, `Longitude` and `Latitude` hold an array as readily as one value, `Angle[Array[f64, 1]]`
-([decision 0084](../decisions/0084-one-time-or-many.md)): `Angle(values, "deg")` from an array and
-a unit, or `Angle(values * u.deg)` from a quantity in degrees, hour angle or radians, the array
-copied. `degree`, `hour`, `hourangle`, `radian`, `deg` and `rad` give an array, and `hms`, `dms`
-and `signed_dms` an array of each part, read by name. `Longitude` wraps each element as AstroPy
-wraps an array: when any element is out of range, every element goes through the arithmetic, so a
-−0.0 that would have stayed alone becomes 0.0. `Latitude` checks every element and raises AstroPy's
-message, which lists the values for fewer than five and gives their range otherwise: `Latitude
-angle(s) must be within -90 deg <= angle <= 90 deg, got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is
-one of them, and `a[1:3]`, `a[mask]` and `a[order]` the chosen ones, copied. `to_string` and
-`wrap_at` take one angle.
+([decision 0084](../decisions/0084-one-time-or-many.md)): `Angle(values, "deg")` from an array or a
+list and a unit, `Angle([1, 2, 3], u.deg)`, or `Angle(values * u.deg)` from a quantity in degrees,
+hour angle or radians, the numbers copied. A list of texts, `Angle(["10d30m", "2h"])`, is read text
+by text and held in `unit`, or in the first one's unit when none is given. Another `Angle` makes one
+too, `Longitude(Angle("-10d"))` or `Latitude(angles)`. `degree`, `hour`, `hourangle`, `radian`,
+`deg` and `rad` give an array, and `hms`, `dms` and `signed_dms` an array of each part, read by
+name. `Longitude` wraps each element as AstroPy wraps an array: when any element is out of range,
+every element goes through the arithmetic, so a −0.0 that would have stayed alone becomes 0.0.
+`Latitude` checks every element and raises AstroPy's message, which lists the values for fewer than
+five and gives their range otherwise: `Latitude angle(s) must be within -90 deg <= angle <= 90 deg,
+got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]` and `a[order]`
+the chosen ones, copied. `wrap_at` wraps each, and `to_string`, with the same keywords, gives a
+`list[str]`, a text for each.
 
 ## Distances
 
@@ -168,7 +172,8 @@ def main() -> Raises[None, ValueError]:
   the distance in any unit of length.
 - A negative distance or parallax is a `ValueError`, with AstroPy's message, unless the call says
   `allow_negative=True`; a negative parallax then gives NaN.
-- Each form takes an array for many distances, and `d[i]` is one of them.
+- Each form takes an array for many distances, `Distance([1.0, 2.0], u.kpc)` a list of numbers too.
+  `d[i]` is one of them, and `d[1:3]`, `d[mask]` and `d[order]` the chosen ones, copied.
 - **`+`, `-`, `*`, `/`, `-d` and `abs(d)`** work as [an angle's do](#arithmetic), with lengths for
   angles: `d1 - d2` and `d + 3.0 * u.pc` are a `Distance` in the unit of the first, which may be
   negative, as in AstroPy, and `d1 / d2` a plain number. **`<`, `==`** and the rest compare a
@@ -285,7 +290,8 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `print(a)`, `f"{a:.2f}"`, `print(d)`, `print(loc)`, `[a]` | The same text | `loc` prints in metres; formats are a sign, a width, a precision, `f` and `e` ([What they print](printing-sky-values.md)) |
 | `loc.to_geodetic("GRS80")` | The same | None |
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
-| `Angle(array, u.deg)`, `Longitude(array * u.deg)`, `a.degree` | `Angle(array, "deg")`, `Longitude(array * u.deg)`, `a.degree` | `to_string` and `wrap_at` of many are not built |
+| `Angle(array, u.deg)`, `Angle([1, 2], u.deg)`, `Angle(["1d", "2h"])`, `Longitude(angle)`, `a.degree`, `a.wrap_at(180 * u.deg)`, `a.to_string()` | The same | `to_string` gives a `list[str]`, where AstroPy gives an array of texts |
+| `a.to(u.hourangle)` | A quantity | AstroPy gives an angle, which prints `0h48m26.4s` where the quantity prints `0.807 hourangle`; write `a.to_string(unit="hourangle")` |
 | `Angle([...])`, `EarthLocation.of_address(...)` | Not built | Lists are not read |
 
 ## Side by side with AstroPy
@@ -339,8 +345,8 @@ round a last bit differently.
 
 ## Not built yet
 
-- `to_string` and `wrap_at` of many angles, and an `EarthLocation` that holds arrays:
-  `earth_geocentric_many` and `earth_geodetic_many` are the array path.
+- An `EarthLocation` that holds arrays: `earth_geocentric_many` and `earth_geodetic_many` are the
+  array path.
 - An angle from a quantity in another angle unit, such as `30.0 * u.arcmin`: convert it to
   degrees first, `(30.0 * u.arcmin).to(u.deg)`.
 - `EarthLocation.lat` as a `Latitude`: making a `Latitude` can raise, and reading the
