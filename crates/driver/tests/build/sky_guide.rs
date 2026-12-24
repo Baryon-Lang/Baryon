@@ -285,3 +285,15 @@ fn angles_in_small_units_match_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small_units.txt"));
     Ok(())
 }
+
+/// The plain angle of a longitude and of a latitude, one and many, added and written (roadmap
+/// 4.2.18.59).
+#[test]
+fn plain_angles_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-plain-angles",
+        include_str!("../fixtures/sky_guide/plain_angles.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/plain_angles.txt"));
+    Ok(())
+}

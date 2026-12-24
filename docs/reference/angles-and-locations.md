@@ -91,6 +91,11 @@ parsecs, and `to` and `to_value` on the object are those of its `quantity`. The 
 the call, as with a quantity's own `to` ([Units of measure](units.md)), since the compiler has to
 know it. A class of your own does not get the rule: write `x.quantity.to(unit)`.
 
+An angle's `to` differs from AstroPy's in what it prints, not in its number. AstroPy's gives an
+angle again, `1d22m12.55238061s`; here it is a quantity, `1.3701534390589423 deg`, which multiplies
+other quantities, `apart.to(u.rad) * distance`. For AstroPy's text, write
+**`apart.to_string(unit=u.deg)`**.
+
 **`arcmin` and `arcsec`**, or `arcminute` and `arcsecond`, are the angle in those units as numbers.
 **`<`, `<=`, `>` and `>=`** compare an angle with another or with a quantity, `apart < 1.0 *
 u.arcsec`, and give one `bool` for each of many; so do `==` and `!=`. Two arrays compare
@@ -129,7 +134,7 @@ def main() -> Raises[None, ValueError]:
   `a + 3.0 * u.arcmin`, which is in the unit of `a`.
 - `a / b` of two units, 15° by 1 hour, is 1, where AstroPy gives `15.0 deg / hourangle`. For any
   other sum, such as an angle by a time, use `a.quantity`.
-- A `Longitude` and a `Latitude` do not add: put one in an `Angle` first.
+- A `Longitude` and a `Latitude` do not add: put one in an `Angle` first, `Angle(c.ra) + c.dec`.
 
 ### Many angles
 
@@ -304,7 +309,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `loc.to_geodetic("GRS80")` | The same | None |
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
 | `Angle(array, u.deg)`, `Angle([1, 2], u.deg)`, `Angle(["1d", "2h"])`, `Longitude(angle)`, `a.degree`, `a.wrap_at(180 * u.deg)`, `a.to_string()` | The same | `to_string` gives a `list[str]`, where AstroPy gives an array of texts |
-| `a.to(u.hourangle)` | A quantity | AstroPy gives an angle, which prints `0h48m26.4s` where the quantity prints `0.807 hourangle`; write `a.to_string(unit="hourangle")` |
+| `print(a.to(u.deg))`, `print(a.to(u.hourangle))` | `print(a.to_string(unit=u.deg))`, `print(a.to_string(unit=u.hourangle))` | AstroPy's `to` gives an angle, which prints `0h48m26.4s`; here it gives a quantity, which prints `0.807 hourangle` ([why](#reading-in-any-unit)) |
 | `EarthLocation.of_address(...)` | Not built | It asks a web service |
 
 ## Side by side with AstroPy

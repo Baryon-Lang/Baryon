@@ -27,18 +27,26 @@ def angle_factor(unit: str, to: str) -> f64:
     there, not 15."""
     if unit == to:
         return 1.0
-    place = _place(to)
-    if place > 2 or _place(unit) > 2:
-        return _small_factor(_place(unit), place)
     if unit == "deg":
-        return 0.06666666666666668 if to == "hourangle" else 0.017453292519943295
-    if unit == "hourangle":
-        return 14.999999999999998 if to == "deg" else 0.2617993877991494
-    return 57.29577951308232 if to == "deg" else 3.8197186342054885
+        if to == "rad":
+            return 0.017453292519943295
+        if to == "hourangle":
+            return 0.06666666666666668
+    elif unit == "hourangle":
+        if to == "deg":
+            return 14.999999999999998
+        if to == "rad":
+            return 0.2617993877991494
+    elif unit == "rad":
+        if to == "deg":
+            return 57.29577951308232
+        if to == "hourangle":
+            return 3.8197186342054885
+    return _small_factor(_place(unit), _place(to))
 
 
 def _place(unit: str) -> int:
-    """Where `unit` stands in `angle_units`, without making the list."""
+    """Where `unit` stands in `angle_units`, without making the list, or -1 when it does not."""
     if unit == "deg":
         return 0
     if unit == "hourangle":
@@ -49,7 +57,9 @@ def _place(unit: str) -> int:
         return 3
     if unit == "arcsec":
         return 4
-    return 5 if unit == "mas" else 6
+    if unit == "mas":
+        return 5
+    return 6 if unit == "uas" else -1
 
 
 def _small_factor(unit: int, to: int) -> f64:
@@ -84,6 +94,8 @@ def angle_unit(unit: str) -> Raises[str, ValueError]:
     `"arcminute"` and `"arcsecond"`, by the short ones, and an hour, the name of `u.hour`, as
     `"hourangle"`, as AstroPy reads the unit of an angle. Raises `ValueError` when it is not an
     angle unit."""
+    if _place(unit) >= 0:
+        return unit.copy()
     if unit == "degree":
         return "deg"
     if unit == "radian":
@@ -94,10 +106,8 @@ def angle_unit(unit: str) -> Raises[str, ValueError]:
         return "arcmin"
     if unit == "arcsecond":
         return "arcsec"
-    known = angle_units()
-    if unit not in known:
-        raise ValueError(f"'{unit}' is not an angle unit; the units are {', '.join(known)}")
-    return unit.copy()
+    known = ", ".join(angle_units())
+    raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
 
 
 def _missing_precision() -> ValueError:
