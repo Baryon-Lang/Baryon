@@ -38,7 +38,7 @@ test main.test_centuries ... FAILED
 failures:
 
 ---- main.test_centuries ----
-panic: assertion failed: is_leap(2000), "2000 was a leap year"
+panic: assertion failed: 2000 was a leap year
   --> main.byn:18:5
 backtrace, most recent call last:
   ...

@@ -259,6 +259,9 @@ pub struct ClassNames {
     pub class: String,
     /// A struct's field names, or an enum's member names, in declaration order.
     pub members: Vec<String>,
+    /// The position of the field that `print` writes in place of the value, unquoted: the message
+    /// of an error whose class has no `__str__` (decision 0108).
+    pub message: Option<usize>,
 }
 
 /// The `__del__` of a struct's class, which a drop of the struct calls before it drops the

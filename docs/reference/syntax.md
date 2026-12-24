@@ -365,7 +365,8 @@ def main():
 | A [union](structs.md#unions-of-structs) | The member it holds, as that member prints: `Dirichlet(value=300.0)` |
 | A tuple | `(1, 2.5)`; one item keeps its comma, `(1,)`; the empty tuple is `()` |
 | An enum member | The enum's name and the member's: `Phase.GAS` |
-| A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
+| An error | Its message, as Python's `str(error)`; one inside a list or a tuple as its `repr`, `ValueError('no such mass')` ([What an error prints](errors.md#what-an-error-prints)) |
+| A struct | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
 | A list | `[1, 2, 3]`; the empty list is `[]` |
 | A dict | `{'a': 1, 'b': 2}`, its entries in insertion order; the empty dict is `{}` |
 | A set | `{1, 2}`, its elements in the order they were added; the empty set is `set()` |

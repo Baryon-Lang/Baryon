@@ -153,7 +153,7 @@ def main() -> Raises[None, ValueError]:
     );
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "error: ValueError(message='mass must be positive')\n"
+        "error: ValueError: mass must be positive\n"
     );
 }
 
@@ -196,6 +196,6 @@ def main() -> Raises[None, ValueError]:
     );
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "error: ValueError(message=\"int() result out of range: '99999999999999999999'\")\n"
+        "error: ValueError: int() result out of range: '99999999999999999999'\n"
     );
 }

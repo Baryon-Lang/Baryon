@@ -366,7 +366,7 @@ def main():
     prints(
         "local-functions",
         program,
-        "4.0 5.0 2.0\n9.0\n1.0 2.0\nValueError(message='negative')\nValueError(message='negative')\n",
+        "4.0 5.0 2.0\n9.0\n1.0 2.0\nnegative\nnegative\n",
     )
     .unwrap();
 }
