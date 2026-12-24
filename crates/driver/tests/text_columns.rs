@@ -82,6 +82,7 @@ error: a column is an array of rank 1, a list or one value for every row, found 
    |
 23 |     o = DataFrame({"tag": (1, 2)})
    |                           ^^^^^^ not a column
+   = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: `+` is not built for an array of `str` yet
   --> main.byn:24:9

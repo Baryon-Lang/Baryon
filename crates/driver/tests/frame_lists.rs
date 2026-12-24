@@ -80,11 +80,13 @@ error: a column is an array of rank 1, a list or one value for every row, found 
   |
 7 |     b = DataFrame({"a": [1, "b"], "c": None, "d": {"x": 1}})
   |                                        ^^^^ not a column
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: a column is an array of rank 1, a list or one value for every row, found `dict[str, i64]`
  --> main.byn:7:51
   |
 7 |     b = DataFrame({"a": [1, "b"], "c": None, "d": {"x": 1}})
-  |                                                   ^^^^^^^^ not a column"#
+  |                                                   ^^^^^^^^ not a column
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row"#
     );
 }

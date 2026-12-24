@@ -91,10 +91,20 @@ impl Builder<'_> {
             let (Some(name), Some(value)) = (name, value) else {
                 continue;
             };
+            let name = self.text_of(name);
+            if self.is_list(value)
+                && let Some(column) = kept.iter().find(|column| column.name == name)
+            {
+                let Some(new) = self.listed_column(value, column, value) else {
+                    return;
+                };
+                given.push((name, value, new));
+                continue;
+            }
             let array = self.ty(value);
             let new = self.temporary(array, value);
             self.write(Place::from(new), array, value);
-            given.push((self.text_of(name), value, new));
+            given.push((name, value, new));
         }
         let held = self.temporary(self.ty(frame), frame);
         let moved = self.operand(frame);
@@ -115,7 +125,7 @@ impl Builder<'_> {
                 *new = filled;
                 continue;
             }
-            let length = self.column_length(Place::from(*new), Some(self.ty(*value)), *value);
+            let length = self.column_length(Place::from(*new), Some(self.local_type(*new)), *value);
             let expected = Operand::Copy(Place::from(rows));
             self.same_length(0, expected, length, *value);
         }

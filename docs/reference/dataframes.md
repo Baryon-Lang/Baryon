@@ -401,7 +401,7 @@ print(value)
 - **Column names are string literals**, checked when compiling: a name the frame does not
   have is a compile error in all four, also in `rename`, where pandas ignores it. Naming one
   column twice, leaving no columns, and giving two columns one name are compile errors too.
-- **A new column is an array of rank 1** with the frame's number of rows, or `assign` panics.
+- **A new column is an array of rank 1 or a list** with the frame's number of rows, or `assign` panics.
   The array moves in, so a column of the same or another frame is copied first:
   `df.assign(backup=df.price.copy())`.
 - **One value fills every row**, as in pandas: `df.assign(fee=0.25, venue="NYSE")`. The value

@@ -11,10 +11,10 @@
 //! `rename` take the frame: its columns move into the result, at no cost, and the frame's
 //! old name is gone, as with any moved value.
 
+use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
-use super::{Body, relations};
-use crate::frames::{COLUMN_TYPES, column_element, is_column};
+use crate::frames::is_column;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Mode, Type, TypeDb, TypeKind};
 
@@ -85,7 +85,7 @@ impl<'db> Body<'db> {
     /// The columns `df.assign(name=values, ...)` gives: those of the frame, `columns`, with a
     /// column of an existing name replaced where it stands and each new one added at the
     /// end, in the order written, as in pandas. Each value is an array of rank 1, which
-    /// moves in, or one number, `bool`, `str` or quantity, which every row of the column then
+    /// moves in, a list, which is read, or one number, `bool`, `str` or quantity, which every row of the column then
     /// holds (roadmap 3.13.18). `None` after an error.
     fn frame_assign(
         &mut self,
@@ -114,45 +114,24 @@ impl<'db> Body<'db> {
                 .iter()
                 .find(|column| column.name == name)
                 .filter(|column| matches!(column.element.kind(self.db), TypeKind::Optional(_)))
-                .map(|column| self.column_type(column));
+                .map(|column| match self.tree.kind(value) {
+                    SyntaxKind::List => Type::new(self.db, TypeKind::List(column.element)),
+                    _ => self.column_type(column),
+                });
             let found = self.expression(value, optional);
+            // A list is read into the column, and anything else moves in.
+            let mode = match found.kind(self.db) {
+                TypeKind::List(_) => Mode::Borrow,
+                _ => Mode::Owned,
+            };
             values.push(Passed {
                 node: value,
-                mode: Mode::Owned,
+                mode,
                 ty: found,
             });
-            let element = match column_element(self.db, found) {
-                Some(element) if is_column(self.db, element) => element,
-                _ if relations::is_open(self.db, found) => {
-                    complete = false;
-                    continue;
-                }
-                // One value for every row, as in pandas: the column holds its type.
-                None if is_value(self.db, found) => found,
-                Some(element) => {
-                    let message = format!(
-                        "a column of a `DataFrame` cannot hold `{}` yet",
-                        self.show(element)
-                    );
-                    self.lowerer
-                        .error(value, &message, "not a column yet", Some(COLUMN_TYPES));
-                    complete = false;
-                    continue;
-                }
-                _ => {
-                    let message = format!(
-                        "a column is an array of rank 1 or one value for every row, found `{}`",
-                        self.show(found)
-                    );
-                    self.lowerer.error(
-                        value,
-                        &message,
-                        "not a column",
-                        Some("one value is a number, a `bool` or a `str`: `df.assign(fee=0.5)`"),
-                    );
-                    complete = false;
-                    continue;
-                }
+            let Some(element) = self.given_column(value, found) else {
+                complete = false;
+                continue;
             };
             match result.iter_mut().find(|column| column.name == name) {
                 Some(column) => column.element = element,
