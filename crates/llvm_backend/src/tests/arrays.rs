@@ -448,3 +448,30 @@ bb0:
 "
     );
 }
+
+/// A `ZeroedArray` has the header of any new array and memory the runtime zeroed: the compiled
+/// code writes no element, and `get` reads 0 from one that nothing wrote.
+#[test]
+fn a_zeroed_array_is_zeros_that_nothing_writes() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let mut functions = functions(&types);
+    let StatementKind::Assign(_, value) = &mut functions[0].1.blocks[0].statements[0].kind else {
+        panic!("`make` assigns its new array");
+    };
+    let Rvalue::NewArray(ty, lengths) = value.clone() else {
+        panic!("`make` makes a new array");
+    };
+    *value = Rvalue::ZeroedArray(ty, lengths);
+    let text = super::module(&database, &functions);
+    assert!(
+        text.contains("call ptr @baryon_rt_allocate_zeroed_array(i64"),
+        "{text}"
+    );
+    let main = MAIN.replace("set(&grid, 2, 3, 7.5);", "");
+    let executable = build("zeroed", &text, &main);
+    assert_eq!(
+        run(&executable, &["3", "4"]).as_deref(),
+        Ok("3 x 4, strides 4 1\n0 0\nfreed 96 bytes aligned to 8\n")
+    );
+}
