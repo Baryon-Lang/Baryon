@@ -1,0 +1,67 @@
+import itertools
+
+
+def main():
+    print(list(itertools.combinations([1, 2, 3], 2)))
+    for a, b in itertools.combinations("ABC", 2):
+        print(a, b)
+    print(len(list(itertools.permutations(range(3)))), list(itertools.permutations("abc", 2)))
+    print(list(itertools.combinations_with_replacement([1, 2], 3)))
+    print(list(itertools.product([0, 1], repeat=3)))
+    print(
+        list(itertools.product("ab", range(2))), len(list(itertools.product("ab", [1, 2], [1.5])))
+    )
+    for i in itertools.count(10, 5):
+        if i > 20:
+            break
+        print(i)
+    k = 0
+    for c in itertools.cycle("xyz"):
+        k += 1
+        if k > 5:
+            break
+        print(c)
+    print(list(itertools.repeat("a", 3)))
+    print(list(itertools.chain([1, 2], [3])), list(itertools.chain("ab", ["c"], ["d"])))
+    print(
+        list(itertools.accumulate([1, 2, 3])),
+        list(itertools.accumulate([1.5, 2.0], lambda a, b: a * b))
+    )
+    print(
+        list(itertools.accumulate([1, 2], initial=10)),
+        list(itertools.accumulate([3, 1, 4], lambda a, b: a if a > b else b, initial=2))
+    )
+    print(list(itertools.pairwise([1, 2, 3])))
+    print(
+        list(itertools.islice(range(10), 3)), list(itertools.islice("abcdef", 1, None, 2)),
+        list(itertools.islice([1, 2], 5))
+    )
+    print(
+        list(itertools.takewhile(lambda x: x < 3, [1, 2, 3, 1])),
+        list(itertools.dropwhile(lambda x: x < 3, [1, 2, 3, 1]))
+    )
+    print(
+        list(itertools.filterfalse(lambda x: x % 2 == 0, range(6))),
+        list(itertools.compress("abc", [True, False, True]))
+    )
+    print(list(itertools.starmap(lambda a, b: a**b, [(2, 3), (3, 2)])))
+    print(
+        list(itertools.zip_longest([1, 2], ["a"])),
+        list(itertools.zip_longest([1, 2], [3], fillvalue=0))
+    )
+    for key, group in itertools.groupby([1, 1, 2, 1]):
+        print(key, list(group))
+    words = ["apple", "avocado", "bean", "beet", "carrot"]
+    for letter, some in itertools.groupby(words, key=lambda w: w[0].copy()):
+        print(letter, list(some))
+    print(max(itertools.pairwise([5, 3, 9])))
+    print(next(itertools.combinations(words, 2), None))
+    print(list(itertools.chain([1], [2], [3], [4])))
+    d = {"a": 1, "b": 2, "c": 3}
+    print(list(itertools.islice(d.items(), 2)), list(itertools.combinations(d.items(), 2)))
+    print([list(b) for b in itertools.batched("abcde", 2)], list(itertools.chain(d, ["z"])))
+    pairs = [("x", 1), ("x", 2), ("y", 3)]
+    for k2, g in itertools.groupby(pairs, key=lambda p: p[0].copy()):
+        print(k2, list(g))
+    print(sum(itertools.islice([1, 2, 3], 2)), sorted(itertools.product("ba", [2, 1])))
+    print([a + b for a, b in itertools.product([1, 2], [10, 20])], words)
