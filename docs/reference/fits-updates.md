@@ -59,9 +59,9 @@ hdul[0].data = image  # without this line the file keeps its old pixel
 A save picks one of two ways. Neither can lose the file.
 
 - **In place**, when only headers changed, none of them needs another block of 2,880 bytes, or one
-  fewer, and no card has to move: values changed, cards added at the end, or blank cards used up.
-  Cards are written one page of the file, 4,096 bytes, at a time, and each page is on the disk
-  before the next is written. If the program is killed, the power fails or a write fails halfway,
+  fewer, and no card has to move: values changed, cards added at the end, or blank cards used up, or
+  taken out where `END` stays in its page. Cards are written one page of the file, 4,096 bytes, at a
+  time, and each page is on the disk before the next is written. If the program is killed, the power fails or a write fails halfway,
   every header is whole, each of its cards the old one or the new one, and no pixel was touched. A
   checksum may then not fit. This relies on the system and the disk writing one page in one go, as
   common ones do.
@@ -76,8 +76,11 @@ AstroPy writes new pixels of the same size straight over the old ones, so a cras
 half of each.
 
 - **A new file needs room** for a second copy on the same disk, and the right to make files in the
-  folder. It keeps the old one's permissions. A symbolic link is followed. A file with a second hard
-  link is parted from it when a new file is written, and not when it is changed in place.
+  folder. In a shared folder such as `/tmp`, where only its owner may replace a file, saving another
+  user's file this way raises `OSError`. The new file keeps the old one's permissions and belongs to
+  the user who runs the program, so root who adds a card can become the owner. A symbolic link is
+  followed. A file with a second hard link is parted from it when a new file is written, and not when
+  it is changed in place.
 - **A file that others changed.** When the HDUs of the file are no longer where they were at
   `fits.open`, as after another program wrote it, a save raises `OSError` and leaves it alone.
 - **Errors.** `flush` raises `OSError`, and `fits.VerifyError` where `hdul.writeto` does, as for a
