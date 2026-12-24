@@ -10,7 +10,7 @@ cannot, so a program's own `axes_marks.byn` is never hidden by it.
 
 from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
 from artist import (
-    Artist, Kind, Text, check_alpha, dashes, drawn_size, histogram_bars, uneven,
+    Artist, Kind, Text, check_alpha, count_of, dashes, drawn_size, histogram_bars, uneven,
 )
 from axes_base import AxesBase, axes_base
 from axes_extras import Steps, StyledTicks
@@ -375,7 +375,7 @@ class AxesMarks(Struct):
             outline.kind = Kind.STEPS
             outline.alpha = alpha
             outline.linewidth = drawn_size(linewidth)
-            self._extras.append(Steps(len(self.artists)))
+            self._extras.append(Steps(count_of(self.artists, Kind.STEPS)))
             self.artists.append(outline)
         return (heights, edges.copy())
 

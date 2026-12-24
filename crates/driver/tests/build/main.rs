@@ -388,6 +388,7 @@ mod plotting_images;
 mod plotting_layout;
 mod plotting_lists;
 mod plotting_log;
+mod plotting_norms;
 mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;

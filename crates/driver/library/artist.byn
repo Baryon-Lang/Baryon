@@ -31,6 +31,7 @@ class Kind(Enum):
     UNSEEN = 10  # nothing: points the range shown holds, such as the tails of `quiver`'s arrows
     COLUMN = 11  # a filled band from `axvspan`, whose y are fractions of the axes' height
     ROW = 12  # a filled band from `axhspan`, whose x are fractions of the axes' width
+    POINTS = 14  # the markers of a `scatter` with sizes or edges of their own, from `points`
     STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
 
 
@@ -58,7 +59,7 @@ class Artist(Struct):
     alpha: f64  # the opacity it is drawn with, from 0 to 1
     mapped: int = -1  # the place in the axes' images of the `Image` that colors each marker, or -1
     turn: int = 0  # when a legend names it: 1, after all the others, for `bar` and `errorbar`
-    edge: str = "none"  # the color of a bar's edge, `linewidth` wide, or `"none"`
+    edge: str = "none"  # the color of a bar's or a point's edge, `linewidth` wide, or `"none"`
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -88,10 +89,13 @@ class Image(Struct):
     extent: tuple[f64, f64, f64, f64]  # left, right, bottom and top, in data coordinates; NaN
     # for a scatter's values, which only color its markers
     upper: bool  # row 0 at the top edge, matplotlib's default `origin="upper"`; else the bottom
+    log: bool  # whether `data`, `vmin` and `vmax` are base-10 logarithms of the values
     alpha: f64  # the opacity each color's own is multiplied by, from 0 to 1
     levels: Array[f64, 1] = Array.zeros(0)  # `contourf`'s levels, whose bands it colors; else none
     across: Array[f64, 1] = Array.zeros(0)  # `pcolormesh`'s column edges in x; else none
     up: Array[f64, 1] = Array.zeros(0)  # its row edges in y, one more than `data` has rows
+    curve: Array[f64, 1] = Array.zeros(0)  # for `data` that a stretch made: the values that its
+    # evenly spaced numbers from `vmin` to `vmax` stand for, rising; else none
 
 
 class Colorbar(Struct):
@@ -192,7 +196,7 @@ def takes_label(kind: Kind) -> bool:
     """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
     return (
         is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or kind == Kind.STEPS
-        or is_area(kind)
+        or kind == Kind.POINTS or is_area(kind)
     )
 
 
@@ -207,6 +211,33 @@ def pixel_or(marker: str, size: f64, edge: f64) -> tuple[str, f64, f64]:
     if marker == ",":
         return ("s", 0.72, 0.0)
     return (marker.copy(), size, edge)
+
+
+def count_of(artists: list[Artist], kind: Kind) -> int:
+    """How many of `artists` are a `kind`: which of them the next one is."""
+    found = 0
+    for artist in artists:
+        if artist.kind == kind:
+            found += 1
+    return found
+
+
+def place_of(artists: list[Artist], kind: Kind, which: int) -> int:
+    """Where in `artists` the one is that has `which` of its `kind` before it. An `Extra` keeps
+    that number and not the place, which moves when `WCSAxes` puts its grid under the others."""
+    left = which
+    for k in range(len(artists)):
+        if artists[k].kind == kind:
+            if left == 0:
+                return k
+            left -= 1
+    return -1
+
+
+def scatter_edge(marker: str) -> f64:
+    """How wide the edges of `scatter`'s `marker` are, in points, unless `linewidths` says:
+    matplotlib's 1, or 1.5 for a marker that is lines alone."""
+    return 1.5 if marker in ["+", "x", "_", "|"] else 1.0
 
 
 def check_alpha(alpha: f64) -> None:

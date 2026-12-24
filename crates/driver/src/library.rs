@@ -700,6 +700,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "png_write",
     "pnm_read",
     "pnm_write",
+    "points",
     "qoi_read",
     "qoi_write",
     "quiver",

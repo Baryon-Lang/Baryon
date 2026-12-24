@@ -13,7 +13,9 @@ make these two, so a program that calls neither does not pay for them.
 """
 
 from annotation import Annotation, draw_annotation
-from artist import Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or
+from artist import (
+    Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or, place_of, scatter_edge,
+)
 from axes_base import GridLines
 from axes_extras import Steps, StyledTicks
 from axes_role import First, Second
@@ -26,6 +28,7 @@ from image import draw_image, point_colors
 from legend import draw_legend
 from math import isfinite, log10
 from mesh import draw_mesh
+from points import Points, draw_points
 from quiver import Arrows, draw_arrows
 from steps import draw_steps
 from text_box import draw_lines, text_box
@@ -260,7 +263,9 @@ def _draw_one[R: RendererBase](
                     artist.linewidth, True,
                 )
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
-            marker, size, edge = pixel_or(artist.marker, artist.markersize, 1.5)
+            marker, size, edge = pixel_or(
+                artist.marker, artist.markersize, scatter_edge(artist.marker)
+            )
             colors: list[str] = []
             if artist.mapped >= 0:
                 colors = point_colors(ax.images[artist.mapped])
@@ -276,7 +281,11 @@ def _draw_one[R: RendererBase](
             case Arrows() as arrows:
                 draw_arrows(arrows, ax.images, view, renderer)
             case Steps() as steps:
-                draw_steps(ax.artists[steps.place], view, renderer)
+                place = place_of(ax.artists, Kind.STEPS, steps.which)
+                draw_steps(ax.artists[place], view, renderer)
+            case Points() as points:
+                place = place_of(ax.artists, Kind.POINTS, points.which)
+                draw_points(points, ax.artists[place], ax.images, view, renderer)
             case _:
                 pass
     xaxis = XAxis(

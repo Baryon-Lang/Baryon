@@ -11,7 +11,7 @@ turns its values into pixels and hands them to the renderer, which embeds them a
 from artist import Image, View
 from backend_bases import RendererBase
 from cm import Colormap, get_cmap
-from math import inf, isfinite, isnan, nan
+from math import inf, isfinite, isnan, log10, nan
 
 
 def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) -> None:
@@ -66,12 +66,16 @@ def make_image(
     origin: str,
     extent: tuple[f64, f64, f64, f64] | None,
     alpha: f64,
+    norm: str = "linear",
 ) -> Image:
     """The `Image` `byplot`'s `imshow` records: a copy of `X` colored by `cmap` from `vmin` to
     `vmax`, which default to its smallest and largest finite values, or 0 and 1 when it has
     none, over `extent`, which defaults to cells centred on whole numbers, row 0 at the top when
     `origin` is `"upper"`, at opacity `alpha`. Panics on another `origin` than `"upper"` or
-    `"lower"` and on an `alpha` outside 0 to 1. Costs one pass over `X`."""
+    `"lower"`, on an `alpha` outside 0 to 1 and on another `norm` than `"linear"` or `"log"`,
+    which colors by the logarithm. Costs one pass over `X`, or two for the logarithms."""
+    if norm != "linear":
+        return _log_image(X, cmap, vmin, vmax, origin, extent, alpha, norm)
     assert origin == "upper" or origin == "lower", "imshow's origin is 'upper' or 'lower'"
     assert alpha >= 0.0 and alpha <= 1.0, "alpha must be between 0 and 1, inclusive"
     upper = origin == "upper"
@@ -92,18 +96,46 @@ def make_image(
     edges = (-0.5, right, down, -0.5) if upper else (-0.5, right, -0.5, down)
     if extent is not None:
         edges = extent
-    return Image(X.copy(), cmap, bottom, top, edges, upper, alpha)
+    return Image(X.copy(), cmap, bottom, top, edges, upper, False, alpha)
+
+
+def _log_image(
+    X: Array[f64, 2],
+    cmap: Owned[Colormap],
+    vmin: f64 | None,
+    vmax: f64 | None,
+    origin: str,
+    extent: tuple[f64, f64, f64, f64] | None,
+    alpha: f64,
+    norm: str,
+) -> Image:
+    """`make_image` with the colors spread over the logarithms of the values, as matplotlib's
+    `LogNorm(vmin, vmax)` spreads them: a value at or below 0 has none and is left clear, and the
+    limits default to the smallest and largest above 0."""
+    assert norm == "log", f"{norm!r} is not a norm: use 'linear' or 'log'"
+    low = 1.0 if vmin is None else vmin
+    high = max(low, 1.0) if vmax is None else vmax
+    assert low > 0.0 and high > 0.0, "Invalid vmin or vmax: norm='log' needs limits above 0"
+    logs = X.copy()
+    for i in range(X.shape[0]):
+        for j in range(X.shape[1]):
+            logs[i, j] = log10(X[i, j]) if X[i, j] > 0.0 else nan
+    first: f64 | None = None if vmin is None else log10(low)
+    last: f64 | None = None if vmax is None else log10(high)
+    image = make_image(logs, cmap, first, last, origin, extent, alpha)
+    image.log = True
+    return image
 
 
 def make_point_values(
     x: InOut[Array[f64, 1]], y: Array[f64, 1], c: Array[f64, 1], cmap: str, vmin: f64 | None,
-    vmax: f64 | None, alpha: f64,
+    vmax: f64 | None, alpha: f64, norm: str = "linear",
 ) -> Image:
     """The `Image` that colors the points `(x[i], y[i])` of `byplot`'s `scatter` by the values
     `c`: one row of them, with no place on the axes, so `draw_image` leaves it out and a colorbar
-    can show it. As matplotlib masks them, a point whose `c` is NaN or infinite is not drawn, so
-    its `x` becomes NaN, and the `c` of a point with no place does not count for the limits.
-    Panics when `c` is not one value per point."""
+    can show it. As matplotlib masks them, a point whose `c` is NaN, infinite or, under
+    `norm="log"`, not above 0 is not drawn, so its `x` becomes NaN, and the `c` of a point with no
+    place does not count for the limits. Panics when `c` is not one value per point."""
     assert len(c) == len(x), (
         f"'c' argument has {len(c)} elements, which is inconsistent with 'x' and 'y' with size "
         + f"{len(x)}."
@@ -111,9 +143,12 @@ def make_point_values(
     values = Array.zeros((1, len(c)))
     for i in range(len(c)):
         values[0, i] = c[i] if isfinite(x[i]) and isfinite(y[i]) else nan
-        if not isfinite(c[i]):
+        if not isfinite(c[i]) or (norm == "log" and c[i] <= 0.0):
             x[i] = nan
-    return make_image(values, get_cmap(cmap), vmin, vmax, "lower", (nan, nan, nan, nan), alpha)
+    return make_image(
+        values, get_cmap(cmap), vmin, vmax, "lower", (nan, nan, nan, nan), alpha,
+        norm,
+    )
 
 
 def point_colors(image: Image) -> list[str]:

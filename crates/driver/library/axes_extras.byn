@@ -9,6 +9,7 @@ and all it calls. """
 
 from annotation import Annotation
 from artist import Text
+from points import Points
 from quiver import Arrows
 from tick_marks import TickStyle
 
@@ -27,7 +28,7 @@ class StyledTicks(Struct):
 class Steps(Struct):
     """The outline of the bars of `hist(histtype="step")`."""
 
-    place: int  # which of the axes' artists they are
+    which: int  # how many `Kind.STEPS` come before it in the axes' artists
 
 
-Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps
+Extra = Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points

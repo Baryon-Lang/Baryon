@@ -223,6 +223,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
   `"*"`, and contour `levels` in a list
   ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
+- **Logarithmic colors, and markers with their own sizes and edges**: `norm="log"` in `imshow`,
+  `pcolormesh`, `hist2d` and `scatter`, with the values on the colorbar;
+  `ax.scatter(x, y, s=areas, edgecolors="k", facecolors="none")`. `WCSAxes.scatter_coord` takes the
+  edges too, for a ring on a finder chart. The colorbar of an image drawn with `imshow_norm` shows
+  the image's values, where it showed 0 to 1. A plain `scatter` marker's edge is 1 point wide, as
+  matplotlib's is, where it was 1.5
+  ([Logarithmic colors](docs/reference/plot-fields.md#logarithmic-colors),
+  [Sizes and edges](docs/reference/plotting.md#sizes-and-edges), roadmap 3.15.19).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
