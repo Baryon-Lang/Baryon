@@ -194,6 +194,9 @@ impl<'db> Builder<'db> {
             (None, [list]) if name == "Array" && self.optional_array_element(node).is_some() => {
                 self.optional_array_from_list(&place, *list, node);
             }
+            (None, [list]) if name == "Array" && self.displays_arrays(*list) => {
+                self.array_joined(place, "stack", arguments, node);
+            }
             (None, [list]) if name == "Array" => self.array_from_list(&place, *list, node),
             (None, [table])
                 if name == "DataFrame" && self.tree.kind(*table) == SyntaxKind::Dictionary =>
