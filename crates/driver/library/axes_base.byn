@@ -1,14 +1,15 @@
-"""The `axes_base` library file: what every axes holds and how its titles, ranges, scales and
-ticks are set, as matplotlib's `_AxesBase` in `axes/_base.py` (decision 0046).
+"""The `axes_base` library file: what every axes holds, how its titles, ranges, scales and
+ticks are set, and the lines `plot` draws, as matplotlib's `_AxesBase` in `axes/_base.py`
+(decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `axes_base.byn` is never hidden by it.
 
 `byplot`'s `Axes` embeds an `AxesBase`, so `ax.set_xlabel("time")` and `ax.xlabel` reach it, and
-adds the methods that draw data.
+adds the methods that draw other data.
 """
 
-from artist import Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size
+from artist import Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size, plot_format
 from axis import make_ticks
 from colors import to_hex
 from figure import is_log
@@ -37,6 +38,98 @@ class AxesBase(Struct):
     ylog: bool  # whether the y axis is logarithmic
     xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
     yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
+
+    def plot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws the points `(x[i], y[i])` joined by straight lines, as matplotlib's `plot`.
+
+        `fmt` is matplotlib's short form of a color, a marker and a line style, any of them, in
+        any order: `"r--"` is a red dashed line, `"bo"` blue circles with no line, and `"o-"`
+        circles on a line. An argument given by name wins over it.
+        `color` is a name `colors.to_hex` knows, such as `"red"`, `"r"`, `"C0"`, `"tab:orange"`,
+        `"#1f77b4"` or `"0.75"`, a gray; left out, or `""`, each line takes the next color of the
+        cycle. `linestyle` is `"-"`, `"--"`, `":"` or `"-."`, or their names `"solid"`,
+        `"dashed"`, `"dotted"` and `"dashdot"`, with dashes that grow with `linewidth` as
+        matplotlib's do, or `""` or `"None"` for no line; left out, it is `fmt`'s, or `"-"`.
+        `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
+        `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the opacity, from 0 to 1.
+        A point with a NaN or infinite coordinate breaks the line there, and a size or width that
+        is negative, NaN or infinite draws nothing. Copies `x` and `y`, so they can change
+        afterwards.
+
+        Panics when `x` and `y` differ in length, `alpha` is outside 0 to 1, or `fmt`, `color` or
+        `linestyle` is not one of those, and `savefig` panics on a `marker` that is not, where
+        matplotlib raises `ValueError`: a mistake in the program, not its data.
+        """
+        assert len(x) == len(y), "plot needs x and y of the same length"
+        check_alpha(alpha)
+        style, mark, hue = plot_format(fmt)
+        if linestyle is not None:
+            style = linestyle.copy()
+        width = 0.0 if style == "" or style == "None" else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(style, width)
+        self.artists.append(
+            Artist(
+                Kind.LINE, x.copy(), y.copy(), Array.zeros(0),
+                self._color(color if color != "" else hue, True), width, pattern,
+                marker.copy() if marker != "" else mark, drawn_size(markersize), label.copy(),
+                alpha,
+            )
+        )
+
+    def plot(
+        self: InOut[Self], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` of `y` against 0, 1, 2 and so on, as matplotlib's `plot(y)`."""
+        x = Array.zeros(len(y))
+        for i in range(len(y)):
+            x[i] = f64(i)
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def plot(
+        self: InOut[Self], x: list[str], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` over named categories, as `bar` places them."""
+        at = self._places(x)
+        self.plot(at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def loglog(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` with both axes logarithmic, as matplotlib's `loglog`: `set_xscale("log")` and
+        `set_yscale("log")`, then `plot`."""
+        self.xlog = True
+        self.ylog = True
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def semilogx(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` with a logarithmic x axis, as matplotlib's `semilogx`."""
+        self.xlog = True
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
+
+    def semilogy(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
+        markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """`plot` with a logarithmic y axis, as matplotlib's `semilogy`."""
+        self.ylog = True
+        self.plot(x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha)
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
