@@ -2,7 +2,7 @@
 //! where its place had another, or used a value it never defined (Neon's issues #1318, #1338,
 //! #1346, #1498, #1499 and #1238). Each now builds, runs clean under Valgrind where there is
 //! one, and prints what Python would.
-use super::{BARYON, baryon_build, build_runtime, package, stderr};
+use super::{BARYON, baryon_build, build_runtime, error_report, package, stderr, without_calls};
 use std::io;
 use std::process::{Command, Output};
 
@@ -77,7 +77,7 @@ fn a_test_raising_an_error_that_holds_an_array_is_reported() {
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
+        without_calls(&String::from_utf8_lossy(&output.stdout)),
         "running 1 test\ntest main.check ... FAILED\n\nfailures:\n\n---- main.check ----\n\
          error: MyErr(buf=[1. 1. 1. 1.])\n\ntest result: FAILED. 0 passed; 1 failed\n"
     );
@@ -114,7 +114,7 @@ fn memchecked(name: &str, program: &str) -> io::Result<(Option<i32>, String, Str
     Ok((
         ran.status.code(),
         String::from_utf8_lossy(&ran.stdout).into_owned(),
-        stderr(&ran),
+        error_report(&ran),
     ))
 }
 

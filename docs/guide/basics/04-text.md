@@ -191,8 +191,12 @@ Type `quite old` when the program asks:
 ```text
 $ baryon run dogyears
 How old is your dog? quite old
+backtrace, most recent call last:
+  ...
 error: ValueError: could not convert string to float: 'quite old'
 ```
+
+The dots stand for the lines of the program that the failure came through, with their numbers.
 
 > **In Python**
 >

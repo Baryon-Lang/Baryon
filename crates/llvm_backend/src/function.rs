@@ -11,6 +11,7 @@ use crate::large_fixed::LargeLoad;
 use crate::late_checks::LateChecks;
 use crate::literal::wrap;
 use crate::tested_sums;
+use crate::trail::Trail;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
 use source::Span;
@@ -92,6 +93,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     independent: Independent,
     /// The last load of a large value.
     pub(crate) large_load: Option<LargeLoad>,
+    /// What to note of the errors that pass through.
+    pub(crate) trail: Trail,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -103,6 +106,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         body: &'f Body<'db>,
         errors: &'f [Type<'db>],
     ) -> Self {
+        let trail = Trail::new(constants.traces, body);
         Self {
             types,
             symbol,
@@ -131,6 +135,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             late: LateChecks::default(),
             independent: Independent::new(types.db, body),
             large_load: None,
+            trail,
         }
     }
 
@@ -218,6 +223,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             let _ = writeln!(self.code, "{label}:");
             let marker = self.ssa.start_block(index, &label);
             self.code.push_str(&marker);
+            self.note_edge(id);
             for statement in &block.statements {
                 self.span = statement.span;
                 self.statement(statement)?;
@@ -237,6 +243,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         // The failure blocks pass values to the panic they report, so they are rewritten too.
         self.code.push_str(&self.failures);
         let code = self.ssa.finish(&self.code);
+        self.slots.push_str(&self.trail.prologue());
         let mut text = format!("{signature} {{\nstart:\n{}{entry}{code}}}\n", self.slots);
         for helper in &self.helpers {
             text.push('\n');
@@ -258,6 +265,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 Ok(())
             }
             StatementKind::Assign(place, rvalue) => {
+                self.note_move(place, rvalue);
                 let (address, ty) = self.place(place)?;
                 // A union is written in parts: its tag, then its member in the payload.
                 if let (mir::Rvalue::Aggregate(_, operands), TypeKind::Union(_)) =
@@ -349,7 +357,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 destination,
                 target,
                 error,
-            } => self.call(callee, arguments, destination, *target, error.as_ref())?,
+            } => {
+                self.note_result(destination);
+                self.call(callee, arguments, destination, *target, error.as_ref())?;
+            }
             TerminatorKind::Assert {
                 condition,
                 check,
