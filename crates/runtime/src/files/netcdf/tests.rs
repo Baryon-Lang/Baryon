@@ -385,8 +385,8 @@ fn deflated_chunks_are_listed_for_the_library_to_inflate() {
     // `temp` is stored a record at a time, each chunk a zlib stream; the rest are plain.
     let listed = chunks("temp");
     assert_eq!(listed.len(), 2);
-    for (address, _) in &listed {
-        assert_eq!(DEFLATED[usize::try_from(*address).unwrap()], 0x78);
+    for chunk in &listed {
+        assert_eq!(DEFLATED[usize::try_from(chunk.address).unwrap()], 0x78);
     }
     assert!(chunks("count").is_empty());
     // A classic file's variables are never compressed.
