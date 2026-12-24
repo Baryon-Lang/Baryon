@@ -600,6 +600,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "ndimage_splines",
     "ndimage_transform",
     "netCDF4",
+    "npz_files",
     "optimize",
     "optimize_annealing",
     "optimize_assignment",
