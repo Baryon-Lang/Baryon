@@ -27,6 +27,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_axes_locator",
     "astrobaryon_axes_ticks",
     "astrobaryon_axes_wcsaxes",
+    "astrobaryon_bls_boxes",
     "astrobaryon_bls_class",
     "astrobaryon_bls_search",
     "astrobaryon_bls_stats",
