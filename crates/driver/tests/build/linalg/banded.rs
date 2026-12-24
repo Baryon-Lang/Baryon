@@ -26,7 +26,7 @@ fn the_reference_program_prints_scipys_numbers() -> io::Result<()> {
 /// digits. A singular matrix raises, whether it has three diagonals or more, and none needs entries.
 #[test]
 fn banded_systems_are_solved_as_full_ones() -> io::Result<()> {
-    let program = r#"
+    let program = r"
 from linalg import LinAlgError, solve, solve_banded
 from random import Philox
 
@@ -75,7 +75,7 @@ def main() -> Raises[None, LinAlgError]:
             print(solve_banded((l, 1), Array.zeros((l + 2, 4)), Array.zeros(4)))
         except LinAlgError as error:
             print(error.message)
-"#;
+";
     prints(
         "banded_systems",
         program,
