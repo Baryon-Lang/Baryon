@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Fixed
+
+- **A build in a `TMPDIR` that is open to every user of a computer is safe.** Where the folder
+  `TMPDIR` names lets others write and has no sticky bit, another user could rename the folder of a
+  build while it ran and put a program of their own in its place. On Linux the build now holds on
+  to its own folder; on a Mac it stops and says what to set. `/tmp` was never affected. Found by
+  Claude in a search for security faults
+  ([#3167](https://github.com/Baryon-Lang/Baryon/issues/3167)).
+
 ## 1.0.0: programs that keep building
 
 Baryon reads like Python and runs like Rust, C and Fortran. From this release on, a program that
