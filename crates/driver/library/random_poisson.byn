@@ -14,40 +14,52 @@ LARGEST_MEAN: Final = 9.223372006484771e18  # the largest mean NumPy takes
 _PAST: Final = 9.223372036854775808e18  # 2^63, the first number past an `int`
 
 
-def poisson(stream: InOut[Stream], lam: f64) -> int:
-    """One Poisson number of mean `lam`, from 0 to `LARGEST_MEAN`."""
-    if lam >= 10.0:
-        return _rejected(stream, lam)
-    if lam == 0.0:
-        return 0
-    limit = exp(-lam)
-    count = 0
-    product = stream.uniform()
-    while product > limit:
-        count += 1
-        product *= stream.uniform()
-    return count
+class Poisson(Struct):
+    """The Poisson numbers of one mean, and what each draw of them needs worked out once."""
 
+    lam: f64  # the mean, from 0 to `LARGEST_MEAN`
+    limit: f64  # below a mean of 10: `exp(-lam)`, where the product stops
+    a: f64  # from 10 up: the constants of PTRS
+    b: f64
+    inverse_alpha: f64
+    squeeze: f64
 
-def _rejected(stream: InOut[Stream], lam: f64) -> int:
-    """One Poisson number of mean `lam`, 10 or more, by Hörmann's method."""
-    log_lam = log(lam)
-    b = 0.931 + 2.53 * sqrt(lam)
-    a = -0.059 + 0.02483 * b
-    inverse_alpha = 1.1239 + 1.1328 / (b - 3.4)
-    squeeze = 0.9277 - 3.6224 / (b - 2.0)
-    while True:
-        u = stream.uniform() - 0.5
-        v = stream.uniform()
-        us = 0.5 - abs(u)
-        place = _floor_or_less((2.0 * a / us + b) * u + lam + 0.43)
-        if us >= 0.07 and v <= squeeze:
-            return place
-        if place < 0 or (us < 0.013 and v > us):
-            continue
-        height = log(v) + log(inverse_alpha) - log(a / (us * us) + b)
-        if height <= -lam + f64(place) * log_lam - _log_gamma(f64(place) + 1.0):
-            return place
+    def __init__(self, lam: f64):
+        """The numbers of mean `lam`."""
+        self.lam = lam
+        self.limit = exp(-lam) if lam < 10.0 else 0.0
+        self.b = 0.931 + 2.53 * sqrt(lam)
+        self.a = -0.059 + 0.02483 * self.b
+        self.inverse_alpha = 1.1239 + 1.1328 / (self.b - 3.4) if lam >= 10.0 else 0.0
+        self.squeeze = 0.9277 - 3.6224 / (self.b - 2.0) if lam >= 10.0 else 0.0
+
+    def draw(self, stream: InOut[Stream]) -> int:
+        """The next number."""
+        if self.lam >= 10.0:
+            return self._rejected(stream)
+        if self.lam == 0.0:
+            return 0
+        count = 0
+        product = stream.uniform()
+        while product > self.limit:
+            count += 1
+            product *= stream.uniform()
+        return count
+
+    def _rejected(self, stream: InOut[Stream]) -> int:
+        """The next number of a mean of 10 or more, by Hörmann's method."""
+        while True:
+            u = stream.uniform() - 0.5
+            v = stream.uniform()
+            us = 0.5 - abs(u)
+            place = _floor_or_less((2.0 * self.a / us + self.b) * u + self.lam + 0.43)
+            if us >= 0.07 and v <= self.squeeze:
+                return place
+            if place < 0 or (us < 0.013 and v > us):
+                continue
+            height = log(v) + log(self.inverse_alpha) - log(self.a / (us * us) + self.b)
+            if height <= -self.lam + f64(place) * log(self.lam) - _log_gamma(f64(place) + 1.0):
+                return place
 
 
 def _floor_or_less(value: f64) -> int:

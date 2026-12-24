@@ -75,6 +75,8 @@ calls: 60 million draws of `random`, `standard_normal` and `standard_exponential
 One normal draw in 3,800 and one exponential draw in 2,200 lies in the tail, where NumPy calls the
 system's `log1p`, and so does Baryon. The last digit of such a number can differ from one system
 to another, in Baryon as in NumPy: about one draw in a million does.
+A Poisson number of a mean near 10^18 can differ from NumPy's: there the last digit of a logarithm
+alone decides whether a draw is taken.
 
 What differs from NumPy:
 
@@ -97,7 +99,7 @@ Cost of one number of an array of 20 million, on one core (release build, Linux,
 | `standard_exponential` | 5.9 ns | 6.3 ns |
 | `integers(0, 6)` | 4.1 ns | 2.7 ns |
 | `integers(0, 10**12)` | 3.8 ns | 3.0 ns |
-| `poisson(lam)`, `lam` from 0.5 to 1,000 | 22 to 49 ns | 23 to 60 ns |
+| `poisson(lam)`, `lam` from 0.5 to 1,000 | 22 to 49 ns | 13 to 53 ns |
 
 Making a generator fills 12 KiB of tables, so make one and pass it on, not one for each draw.
 
