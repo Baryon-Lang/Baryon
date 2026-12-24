@@ -6,7 +6,7 @@ use crate::kept::{Inputs, PROGRAM, Programs};
 use crate::{BuildOptions, compile_files, package, parts, scratch};
 use std::fs;
 use std::path::Path;
-use std::process::{Command, ExitCode, ExitStatus};
+use std::process::{Child, Command, ExitCode};
 use std::time::Instant;
 
 /// Runs `baryon run` on the package rooted at `root`: builds it as `options` say into a scratch
@@ -15,7 +15,8 @@ use std::time::Instant;
 /// has no status, gives 1.
 ///
 /// The build is skipped when a kept program was made from exactly the same files, options, compiler
-/// and tools. `--timings` always builds, since the times are what it is asked for.
+/// and tools. A program just built is kept while it runs. `--timings` always builds, since the
+/// times are what it is asked for.
 ///
 /// # Errors
 ///
@@ -28,11 +29,8 @@ pub(crate) fn run(
 ) -> Result<ExitCode, String> {
     let started = Instant::now();
     let files = package::read_all(root)?;
-    let start = |program: &Path| {
-        with_warnings(Command::new(program).args(arguments), warnings)
-            .status()
-            .map(exit_code)
-    };
+    let start =
+        |program: &Path| with_warnings(Command::new(program).args(arguments), warnings).spawn();
     let programs = Programs::open();
     let directory =
         fs::canonicalize(root).map_err(|error| format!("{}: {error}", root.display()))?;
@@ -42,9 +40,9 @@ pub(crate) fn run(
         && !options.timings
         && let Some(kept) = programs.find(inputs)
         // A disk that lets nothing on it run is found out only here; the build below still works.
-        && let Ok(code) = start(&kept.program)
+        && let Ok(running) = start(&kept.program)
     {
-        return Ok(code);
+        return finish(running, &kept.program);
     }
     let scratch = scratch::create("run")?;
     let program = scratch.join(PROGRAM);
@@ -56,12 +54,16 @@ pub(crate) fn run(
     });
     let ran = built.and_then(|built| match built {
         Ok(_) => {
+            // The program starts first: a copy on the disk takes 10 ms, more on a slow one, and
+            // nobody should wait that long for the first line of output.
+            let running =
+                start(&program).map_err(|error| format!("{}: {error}", program.display()))?;
             if let Some((programs, inputs)) = keeping
                 && inputs.still_hold(&directory, options)
             {
                 programs.keep(inputs, &program);
             }
-            start(&program).map_err(|error| format!("{}: {error}", program.display()))
+            finish(running, &program)
         }
         Err(code) => Ok(code),
     });
@@ -69,8 +71,15 @@ pub(crate) fn run(
     ran
 }
 
-/// The exit status `baryon run` ends with for a program that ended with `status`.
-fn exit_code(status: ExitStatus) -> ExitCode {
+/// Waits for `program`, started as `running`, and gives the exit status `baryon run` ends with.
+///
+/// # Errors
+///
+/// Fails with a message when the system cannot say how the program ended.
+fn finish(mut running: Child, program: &Path) -> Result<ExitCode, String> {
+    let status = running
+        .wait()
+        .map_err(|error| format!("{}: {error}", program.display()))?;
     let code = status.code().unwrap_or(1);
-    ExitCode::from(u8::try_from(code).unwrap_or(1))
+    Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)))
 }

@@ -294,7 +294,8 @@ hello, world
 
 A second `baryon run` of a package that has not changed does not build it again. It starts the
 program that the last run built, about 4 ms after you press Enter where a build takes from 0.15 to
-1.2 s. The output, the warnings, the exit status and the line numbers of a panic are the same.
+1.2 s. The output, the warnings, the exit status and the line numbers of a panic are the same. A
+new program starts as soon as it is built and is kept while it runs, so keeping it holds nothing up.
 
 `baryon run` builds again when anything that could change the program differs:
 
