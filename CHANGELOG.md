@@ -846,6 +846,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   names, sort only its distinct texts: for 300,000 rows with 200 names a `mean` by name takes 6 ms,
   from 53, and a sort by name 28 ms, from 76
   ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.37).
+- Set elements of an array of text: `names[names == "?"] = "unknown"`, `names[1:3] = "x"` or
+  `names[mask] = other[mask]`, and `None` where the array may hold it. One element alone stays an
+  error ([Arrays of text](docs/reference/text-arrays.md#setting-elements), roadmap 3.24.3).
 
 ### Changed
 

@@ -151,13 +151,27 @@ impl<'db> Builder<'db> {
         ty: Type<'db>,
         node: NodeId,
     ) {
-        let item = |indices: &[Local]| {
-            let item = source.clone().project(Projection::Index(indices.to_vec()));
+        self.text_array_by(place, length, ty, node, &mut |_, index| {
+            let item = source.clone().project(Projection::Index(vec![index]));
             match field {
                 Some(field) => item.project(Projection::Field(field)),
                 None => item,
             }
-        };
+        });
+    }
+
+    /// A new text array of type `ty` into `place`, holding a copy of the bytes of `length`
+    /// texts, where `item` writes what finds the one at an index and gives the place that holds
+    /// it, a `str` that is only read. It is called for each of the two passes, so it must have
+    /// no effect. The passes and the cost are those of [`Builder::text_array_from_list`].
+    pub(crate) fn text_array_by(
+        &mut self,
+        place: &Place,
+        length: Operand<'db>,
+        ty: Type<'db>,
+        node: NodeId,
+        item: &mut dyn FnMut(&mut Self, Local) -> Place,
+    ) {
         let int = self.int_type();
         let integer =
             |integer| Type::new(self.db, TypeKind::Primitive(Primitive::Integer(integer)));
@@ -188,7 +202,7 @@ impl<'db> Builder<'db> {
         self.assign(at(first), Rvalue::Use(zero.clone()), node);
         let lengths = [length];
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let text = item(indices);
+            let text = item(builder, indices[0]);
             let size = builder.temporary(int, node);
             let text = vec![Argument::Borrow(text)];
             builder.text_call(
@@ -225,7 +239,7 @@ impl<'db> Builder<'db> {
         let cursor = self.temporary(int, node);
         self.assign(Place::from(cursor), Rvalue::Use(zero), node);
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let text = item(indices);
+            let text = item(builder, indices[0]);
             let arguments = vec![
                 Argument::Borrow(text),
                 Argument::InOut(Place::from(bytes)),
