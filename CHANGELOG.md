@@ -492,6 +492,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
   ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
   roadmap 1.7.89).
+- **Type errors show the line that works**, with the program's own names: a list where an array is
+  needed (`Array(x)`), a row of a grid (`a[0, :]`), a shape (`Array.zeros((20, 30))`), a new column
+  (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names
+  one `Raises` that covers them all, and a call that none of many overloads takes says which
+  argument is wrong instead of listing 8,000 characters of signatures (roadmap 1.7.90).
 
 ### Changed
 
