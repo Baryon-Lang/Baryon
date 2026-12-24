@@ -54,6 +54,18 @@ fn headers_write_as_astropy_writes_them() -> io::Result<()> {
     Ok(())
 }
 
+/// The date of an observation, given as `DATE-OBS` in 24 spellings, as `MJD-OBS` or as both, is
+/// filled in and written by `to_header` as `AstroPy` does, and `calc_footprint` gives its corners
+/// of four images, with and without SIP and to the pixels' centres and edges (roadmap 4.2.18.25).
+#[test]
+fn dates_and_footprints_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/dates.byn");
+    let files = ["cd.fits", "crota.fits", "pc.fits", "sip.fits"];
+    let printed = fixture_output("astrobaryon-wcs-dates", program, &files)?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/dates.txt"));
+    Ok(())
+}
+
 /// Four FITS headers, with `CD`, `PC` and `CDELT`, `CROTA2` and `PV` cards, give `AstroPy`'s
 /// world coordinates and pixels to nine decimals, and the header's image shape and frame.
 #[test]
@@ -77,6 +89,21 @@ fn older_and_unusual_cards_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/wcs/cards.byn");
     let printed = fixture_output("astrobaryon-wcs-cards", program, &["cards.fits"])?;
     assert_eq!(printed, include_str!("../fixtures/wcs/cards.txt"));
+    Ok(())
+}
+
+/// 22 headers with axes in arcseconds, arcminutes, milliarcseconds, radians or turns, with `CDELT`,
+/// `CD` and `CROTA2` cards, are read in degrees as `AstroPy` reads them: reference value, unit,
+/// pixel scales and world coordinates. Linear axes keep their unit, and a celestial axis in a
+/// unit that is not an angle raises `ValueError` (roadmap 4.2.19.25).
+#[test]
+fn angles_are_read_in_degrees() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/units.byn");
+    let printed = fixture_output("astrobaryon-wcs-units", program, &["units.fits"])?;
+    let expected = include_str!("../fixtures/wcs/units.txt");
+    let refused = ["m", "Arcsec", "hour"]
+        .map(|unit| format!("CUNIT2: a celestial axis needs an angle, not '{unit}'\n"));
+    assert_eq!(printed, format!("{expected}{}", refused.concat()));
     Ok(())
 }
 

@@ -131,8 +131,8 @@ def settings(error: OSError) -> str:
 Both classes are written in Baryon, in source files the compiler carries
 ([decision 0038](../decisions/0038-standard-library-in-baryon.md)), so they behave exactly like a
 program's own classes: `OSError(...)` builds one, `raise` and `except` work as for any exception,
-and one that leaves `main` is printed in Python's form, such as
-`error: OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='heat.toml')`.
+and one that leaves `main` is printed in Python's form,
+`error: OSError: [Errno 2] No such file or directory: 'heat.toml'`.
 
 ## Text files
 

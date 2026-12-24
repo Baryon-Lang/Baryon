@@ -23,6 +23,11 @@ def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], Value
     return decoded
 
 
+def decode_aperture_flags(flags: list[int]) -> Raises[list[list[str]], ValueError]:
+    """The same for a list."""
+    return decode_aperture_flags(Array(flags))
+
+
 def flag_names(flags: int) -> list[str]:
     """The names of the bits set in `flags`, which is not negative."""
     every = _flag_names()

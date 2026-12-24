@@ -1,5 +1,5 @@
 """Blurs and edges for the `images.analysis` module (roadmap 4.8.42): scikit-image 0.26.0's
-`gaussian`, `sobel`, `scharr`, `prewitt`, `roberts` and `canny`.
+`gaussian`, `difference_of_gaussians`, `sobel`, `scharr`, `prewitt`, `roberts` and `canny`.
 
 Each works on brightness from 0 to 1, so a picture of bytes is divided by 255 first and gives the
 same edges as its floats do.
@@ -43,6 +43,30 @@ def gaussian(
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """A picture of bytes blurred, as floats from 0 to 1."""
     return gaussian(img_as_float(image), sigma, mode, cval, truncate)
+
+
+def difference_of_gaussians(
+    image: Array[f64, 2], low_sigma: f64, high_sigma: f64 | None = None, mode: str = "nearest",
+    cval: f64 = 0.0, truncate: f64 = 4.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """What a blur of `low_sigma` pixels keeps of `image` and one of `high_sigma` does not, by
+    default 1.6 times `low_sigma`: details between the two sizes, without noise and without slow
+    changes of light. Raises `ValueError` for a `high_sigma` below `low_sigma`."""
+    wide = 1.6 * low_sigma if high_sigma is None else high_sigma
+    if wide < low_sigma:
+        raise ValueError("high_sigma must be equal to or larger than low_sigma for all axes")
+    narrow = gaussian(image, low_sigma, mode, cval, truncate)
+    return narrow - gaussian(image, wide, mode, cval, truncate)
+
+
+def difference_of_gaussians(
+    image: Array[u8, 2], low_sigma: f64, high_sigma: f64 | None = None, mode: str = "nearest",
+    cval: f64 = 0.0, truncate: f64 = 4.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return difference_of_gaussians(
+        img_as_float(image), low_sigma, high_sigma, mode, cval, truncate,
+    )
 
 
 def _steepness(

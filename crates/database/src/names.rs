@@ -142,7 +142,8 @@ pub const BUILTINS: [&str; 78] = [
 /// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
-/// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// `astropy.units` and `astropy.constants` are; `astrobaryon.units.imperial` is its imperial units,
+/// `astropy.units.imperial` (roadmap 3.35.3). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
@@ -197,7 +198,9 @@ pub const BUILTINS: [&str; 78] = [
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
-pub const STANDARD_MODULES: [&str; 96] = [
+/// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
+/// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
+pub const STANDARD_MODULES: [&str; 100] = [
     "math",
     "random",
     "sys",
@@ -235,6 +238,8 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "signal",
+    "signal.windows",
     "optimize",
     "fits",
     "netCDF4",
@@ -259,6 +264,7 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
+    "astrobaryon.units.imperial",
     "astrobaryon.constants",
     "astrobaryon.stats",
     "astrobaryon.table",
@@ -284,6 +290,7 @@ pub const STANDARD_MODULES: [&str; 96] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "ccdproc",
     "regions",
     "argparse",
     "enum",

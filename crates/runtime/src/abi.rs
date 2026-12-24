@@ -18,6 +18,7 @@ mod formats;
 mod gpu;
 mod hdf5;
 mod lanes;
+mod matrix;
 mod memory;
 mod netcdf;
 mod npy;
@@ -84,9 +85,10 @@ pub use hdf5::{
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
 };
 pub use lanes::{
-    baryon_rt_cos_f64x8, baryon_rt_exp_f64x8, baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8,
-    baryon_rt_sin_f64x8,
+    baryon_rt_atan_f64x8, baryon_rt_atan2_f64x8, baryon_rt_cos_f64x8, baryon_rt_exp_f64x8,
+    baryon_rt_hypot_f64x8, baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
 };
+pub use matrix::{baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64};
 pub use memory::{
     baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_allocate_zeroed_array,
     baryon_rt_deallocate,

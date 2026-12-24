@@ -1,0 +1,90 @@
+"""Corners for the `images.analysis` module (roadmap 4.8.46): scikit-image 0.26.0's
+`structure_tensor`, `corner_harris` and `corner_peaks`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_edges import gaussian
+from images_analysis_levels import img_as_float
+from images_analysis_peaks import peak_local_max
+from ndimage_derivatives import sobel as slope
+
+
+def structure_tensor(
+    image: Array[f64, 2], sigma: f64 = 1.0, mode: str = "constant", cval: f64 = 0.0,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2]], RuntimeError | ValueError]:
+    """How the brightness changes about each pixel: the slope down the rows squared, the product of
+    the two slopes, and the slope along the columns squared, each blurred by a bell curve of
+    `sigma` pixels. Past the edges the picture is `cval`, or continues as `mode` says."""
+    down = slope(image, axis=0, mode=mode, cval=cval)
+    along = slope(image, axis=1, mode=mode, cval=cval)
+    return (
+        gaussian(down * down, sigma, mode, cval),
+        gaussian(down * along, sigma, mode, cval),
+        gaussian(along * along, sigma, mode, cval),
+    )
+
+
+def structure_tensor(
+    image: Array[u8, 2], sigma: f64 = 1.0, mode: str = "constant", cval: f64 = 0.0,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2]], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return structure_tensor(img_as_float(image), sigma, mode, cval)
+
+
+def corner_harris(
+    image: Array[f64, 2], method: str = "k", k: f64 = 0.05, eps: f64 = 1.0e-6, sigma: f64 = 1.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How much each pixel looks like a corner (Harris and Stephens, 1988): large where the
+    brightness changes in every direction, below 0 along an edge and near 0 on even ground. It is
+    the determinant of the `structure_tensor` less `k` times its trace squared; for any `method`
+    but `"k"`, twice the determinant over the trace plus `eps`, after Noble. `corner_peaks` picks
+    the corners from it."""
+    down, mixed, along = structure_tensor(image, sigma)
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        for j in range(down.shape[1]):
+            determinant = down[i, j] * along[i, j] - mixed[i, j] * mixed[i, j]
+            trace = down[i, j] + along[i, j]
+            if method == "k":
+                result[i, j] = determinant - k * (trace * trace)
+            else:
+                result[i, j] = 2.0 * determinant / (trace + eps)
+    return result
+
+
+def corner_harris(
+    image: Array[u8, 2], method: str = "k", k: f64 = 0.05, eps: f64 = 1.0e-6, sigma: f64 = 1.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return corner_harris(img_as_float(image), method, k, eps, sigma)
+
+
+def corner_peaks(
+    image: Array[f64, 2], min_distance: int = 1, threshold_abs: f64 | None = None,
+    threshold_rel: f64 | None = None, exclude_border: bool = True, num_peaks: int | None = None,
+) -> Raises[Array[int, 2], RuntimeError | ValueError]:
+    """The row and column of each corner in what `corner_harris` gives, the clearest first: the
+    peaks of `peak_local_max`, with the same arguments, less each one within `min_distance` rows
+    and columns of a clearer one, so that of two equal peaks side by side one is left."""
+    peaks = peak_local_max(image, min_distance, threshold_abs, threshold_rel, exclude_border)
+    taken: Array[bool, 2] = Array.zeros((image.shape[0], image.shape[1])) != 0.0
+    kept: list[tuple[int, int]] = []
+    for k in range(peaks.shape[0]):
+        row, column = peaks[k, 0], peaks[k, 1]
+        if taken[row, column] or (num_peaks is not None and len(kept) >= num_peaks):
+            continue
+        kept.append((row, column))
+        for i in range(max(row - min_distance, 0), min(row + min_distance + 1, image.shape[0])):
+            for j in range(
+                max(column - min_distance, 0), min(column + min_distance + 1, image.shape[1]),
+            ):
+                taken[i, j] = True
+    result: Array[int, 2] = Array.zeros((len(kept), 2), dtype=int)
+    for k in range(len(kept)):
+        row, column = kept[k]
+        result[k, 0] = row
+        result[k, 1] = column
+    return result

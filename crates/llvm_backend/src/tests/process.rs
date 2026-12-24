@@ -74,9 +74,9 @@ bb1:
   store { ptr, i64 } %t1, ptr %_0
   br label %bb2
 bb2:
-  %t2 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, 0
-  %t3 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, 1
-  %t4 = and i64 %t3, 9223372036854775807
+  %t2 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 0
+  %t3 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 1
+  %t4 = and i64 %t3, 4611686018427387903
   %t5 = call { ptr, i64 } @baryon_rt_environment_get(ptr %t2, i64 %t4, ptr %_2)
   store { ptr, i64 } %t5, ptr %_3
   br label %bb3

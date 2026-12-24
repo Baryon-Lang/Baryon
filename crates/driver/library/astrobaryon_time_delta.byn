@@ -245,6 +245,10 @@ class TimeDelta[V](Struct, Copy):
         """`-dt`: the interval the other way, both parts negated."""
         return delta(-self.jd1, -self.jd2, self.scale_code, self.format_code)
 
+    def __abs__(self: TimeDelta[f64]) -> TimeDelta:
+        """`abs(dt)`: the interval's length, both parts negated when it is before 0."""
+        return -self if self.jd1 + self.jd2 < 0.0 else self
+
     def __mul__(self: TimeDelta[f64], other: f64) -> TimeDelta:
         """`dt * x`: the interval `x` times over, split as AstroPy's `day_frac` with a factor
         splits it."""
@@ -438,6 +442,11 @@ class TimeDelta[V](Struct, Copy):
     def __neg__(self: TimeDelta[Array[f64, 1]]) -> TimeDelta[Array[f64, 1]]:
         """`-dts`: each interval the other way."""
         return self._kept(-self.jd1, -self.jd2)
+
+    def __abs__(self: TimeDelta[Array[f64, 1]]) -> TimeDelta[Array[f64, 1]]:
+        """`abs(dts)`: each interval's length."""
+        sign = Array([-1.0 if day < 0.0 else 1.0 for day in self.jd1 + self.jd2])
+        return self._kept(self.jd1 * sign, self.jd2 * sign)
 
     def __mul__(self: TimeDelta[Array[f64, 1]], other: f64) -> TimeDelta[Array[f64, 1]]:
         """`dts * x`: each interval `x` times over, each with the bits of `dts[i] * x`."""

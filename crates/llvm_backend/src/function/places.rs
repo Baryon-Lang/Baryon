@@ -122,7 +122,9 @@ impl<'db> Function<'_, '_, 'db> {
         match destination {
             Destination::Local(local) => self.ssa.assign(*local, value.to_owned()),
             Destination::Address(address) => {
-                self.line(&format!("store {llvm} {value}, ptr {address}"));
+                if !self.store_large(address, ty, value)? {
+                    self.line(&format!("store {llvm} {value}, ptr {address}"));
+                }
                 self.zero_padding(address, ty)?;
             }
         }
@@ -249,6 +251,9 @@ impl<'db> Function<'_, '_, 'db> {
         let Repr::Value(llvm) = self.types.repr(ty)? else {
             return Ok(None);
         };
+        if self.types.large(ty) {
+            return Ok(Some(self.load_large(&llvm, address)));
+        }
         let value = self.fresh();
         self.line(&format!("{value} = load {llvm}, ptr {address}{mark}"));
         Ok(Some(value))

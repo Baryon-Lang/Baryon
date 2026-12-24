@@ -1,10 +1,12 @@
 //! `str` values (decision 0022): a pointer to UTF-8 bytes and a length word, `{ ptr, i64 }`.
 //!
-//! The low 63 bits of the length word are the byte count. The top bit is set when the value does
+//! The low 62 bits of the length word are the byte count. The top bit is set when the value does
 //! not own its bytes, as for a literal, whose bytes are a constant in the program: a literal
-//! costs nothing at run time, and a drop frees only a string whose bit is clear. Every read of a
-//! length goes through [`length`](Function::text_length), which masks the bit off, so no other
-//! code needs to know about it.
+//! costs nothing at run time, and a drop frees only a string whose bit is clear. The bit below it
+//! is set when the text is known to be ASCII alone, which lets [`plain_text`](crate::plain_text)
+//! find a character with no search. Every read of a length goes through
+//! [`text_length`](Function::text_length), which masks both bits off, so no other code needs to
+//! know about them.
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
@@ -24,17 +26,23 @@ pub(crate) const FORMAT_SPEC: &str = "{ i32, i8, i8, i8, i8, i8, i8, i64, i64 }"
 /// The top bit of the length word, set when the bytes are not owned.
 pub(crate) const STATIC: u64 = 1 << 63;
 
+/// The bit of the length word below the top one, set when every character is known to be ASCII,
+/// one byte each. Clear means not known.
+pub(crate) const PLAIN: u64 = 1 << 62;
+
 impl Function<'_, '_, '_> {
     /// The `str` value of the literal `text`, as an LLVM constant of type [`TEXT`]: its bytes,
-    /// which are never copied, and its length with the "not owned" bit set.
+    /// which are never copied, and its length with the "not owned" bit set, and the "plain" bit
+    /// when it is ASCII alone.
     pub(crate) fn text_constant(&mut self, text: &str) -> String {
         let bytes = self.constants.bytes(text.as_bytes());
+        let plain = if text.is_ascii() { PLAIN } else { 0 };
         // The length word's bits as LLVM writes an `i64`: signed, since the top bit is set.
-        let word = (text.len() as u64 | STATIC).cast_signed();
+        let word = (text.len() as u64 | STATIC | plain).cast_signed();
         format!("{{ ptr {bytes}, i64 {word} }}")
     }
 
-    /// The pointer to the bytes of the `str` value `value`, and their number with the flag
+    /// The pointer to the bytes of the `str` value `value`, and their number with the flags
     /// masked off.
     pub(crate) fn text_parts(&mut self, value: &str) -> (String, String) {
         let bytes = self.emit(&format!("extractvalue {TEXT} {value}, 0"));
@@ -42,9 +50,9 @@ impl Function<'_, '_, '_> {
         (bytes, self.text_length(&word))
     }
 
-    /// The byte count of the length word `word`: its low 63 bits.
+    /// The byte count of the length word `word`: its low 62 bits.
     pub(crate) fn text_length(&mut self, word: &str) -> String {
-        self.emit(&format!("and i64 {word}, {}", STATIC - 1))
+        self.emit(&format!("and i64 {word}, {}", PLAIN - 1))
     }
 
     /// Frees the bytes of the `str` at `address` when it owns them, that is when the top bit of
@@ -60,12 +68,13 @@ impl Function<'_, '_, '_> {
         self.line(&format!("br i1 {owned}, label %{free}, label %{done}"));
         self.line_label(&free);
         let bytes = self.emit(&format!("load ptr, ptr {address}"));
+        let length = self.text_length(&word);
         self.declare(
             "baryon_rt_deallocate",
             "declare void @baryon_rt_deallocate(ptr, i64, i64) nounwind",
         );
         self.line(&format!(
-            "call void @baryon_rt_deallocate(ptr {bytes}, i64 {word}, i64 1)"
+            "call void @baryon_rt_deallocate(ptr {bytes}, i64 {length}, i64 1)"
         ));
         self.line(&format!("br label %{done}"));
         self.line_label(&done);
@@ -102,11 +111,14 @@ impl<'db> Function<'_, '_, 'db> {
     pub(crate) fn format(&mut self, pieces: &[Piece]) -> Result<String, Unsupported> {
         if let [Piece::Value(place, spec)] = pieces
             && *spec == FormatSpec::default()
+            // A step `place_type` does not follow, such as a `dict` entry's, may still end at a `str`.
             && place_type(self.types, self.body, place)
-                .is_some_and(|ty| matches!(ty.kind(self.types.db), TypeKind::Str))
+                .is_none_or(|ty| matches!(ty.kind(self.types.db), TypeKind::Str))
         {
             let (address, ty) = self.place(place)?;
-            if let Some(value) = self.load(&address, ty)? {
+            if matches!(ty.kind(self.types.db), TypeKind::Str)
+                && let Some(value) = self.load(&address, ty)?
+            {
                 return Ok(self.copy_text(&value));
             }
         }
@@ -222,10 +234,16 @@ impl<'db> Function<'_, '_, 'db> {
         ))
     }
 
-    /// A new, owned `str` holding the bytes of the `str` value `value`, as `copy()` makes one,
-    /// so the copy owns a buffer of its own even when `value` points at a constant.
+    /// A new `str` holding the bytes of the `str` value `value`, as `copy()` makes one. It lasts
+    /// however long `value`'s bytes do: it owns a buffer of its own, or is one ASCII character,
+    /// which the runtime keeps as a constant.
     pub(crate) fn copy_text(&mut self, value: &str) -> String {
         let (bytes, length) = self.text_parts(value);
+        self.copied_text(&bytes, &length)
+    }
+
+    /// A new `str` holding a copy of the `length` bytes of UTF-8 at `bytes`.
+    pub(crate) fn copied_text(&mut self, bytes: &str, length: &str) -> String {
         self.declare(
             "baryon_rt_text_copy",
             &format!("declare {TEXT} @baryon_rt_text_copy(ptr, i64) nounwind"),

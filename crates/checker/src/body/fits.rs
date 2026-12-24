@@ -49,7 +49,7 @@ impl<'db> Body<'db> {
             "PrimaryHDU" | "ImageHDU" => self.fits_image_hdu(node, member, arguments),
             "append" => self.fits_append(node, arguments),
             "update" => self.fits_update(node, arguments),
-            "BinTableHDU" => self.fits_table_hdu(node, arguments),
+            "BinTableHDU" | "table_to_hdu" => self.fits_table_hdu(node, member, arguments),
             _ => {
                 self.untyped(arguments);
                 let message = format!("the `fits` module has no function `{member}` yet");
@@ -98,27 +98,45 @@ impl<'db> Body<'db> {
             }
             return self.fits_table(node, &given[..2], frame);
         }
-        let array = match expected.map(|ty| (ty, ty.kind(self.db))) {
-            Some((ty, TypeKind::Array { element, .. })) if self.is_fits_element(*element) => ty,
+        let array = match self.fits_image(node, "fits.getdata", expected) {
+            Ok(array) => array,
+            Err(unknown) => return unknown,
+        };
+        self.record_fits(node, "fits.getdata", given.to_vec());
+        self.raises_library_error(node, array, "OSError")
+    }
+
+    /// The array type that `name`, the call or the subscript `node`, reads an image into: the
+    /// type `expected` the context needs, or an `Array[f64, 2]` where it needs no array.
+    ///
+    /// # Errors
+    ///
+    /// The type to go on with, once an array of something no image holds is reported.
+    pub(super) fn fits_image(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        expected: Option<Type<'db>>,
+    ) -> Result<Type<'db>, Type<'db>> {
+        match expected.map(|ty| (ty, ty.kind(self.db))) {
+            Some((ty, TypeKind::Array { element, .. })) if self.is_fits_element(*element) => Ok(ty),
             Some((ty, TypeKind::Array { .. })) => {
                 let message = format!(
-                    "`fits.getdata` cannot read a FITS image into an `{}`",
+                    "`{name}` cannot read a FITS image into an `{}`",
                     self.show(ty)
                 );
-                return self.lowerer.error(
+                Err(self.lowerer.error(
                     node,
                     &message,
                     "not a type a FITS image holds",
                     Some("a FITS image holds integers or floats, such as `Array[f32, 2]`"),
-                );
+                ))
             }
             _ => {
                 let element = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
-                Type::new(self.db, TypeKind::Array { element, rank: 2 })
+                Ok(Type::new(self.db, TypeKind::Array { element, rank: 2 }))
             }
-        };
-        self.record_fits(node, "fits.getdata", given.to_vec());
-        self.raises_library_error(node, array, "OSError")
+        }
     }
 
     /// `fits.getheader(filename, ext=0)`.
@@ -298,8 +316,10 @@ impl<'db> Body<'db> {
     ) -> Option<Vec<Option<NodeId>>> {
         let mut slots: Vec<Option<NodeId>> = vec![None; names.len()];
         // `checksum` or `ver`, last where it is taken, is given by keyword only, as `AstroPy`
-        // takes it, or, for `ver`, as the arguments before it that are not built yet require.
-        let keyword_only = usize::from(matches!(names.last(), Some(&("checksum" | "ver"))));
+        // takes it, or, for `ver` and for the `name` of `table_to_hdu`, as the arguments before it
+        // that are not built yet require.
+        let last = matches!(names.last(), Some(&("checksum" | "ver")));
+        let keyword_only = usize::from(last || callee == "fits.table_to_hdu");
         let mut wrong = arguments.positional.len() > names.len() - keyword_only;
         for (slot, &argument) in slots.iter_mut().zip(&arguments.positional) {
             *slot = Some(argument);

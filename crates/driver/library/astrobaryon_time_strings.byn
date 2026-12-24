@@ -1,0 +1,442 @@
+"""A time written and read by a pattern of directives, `%Y-%m-%d`, AstroPy's `Time.strftime` and
+`Time.strptime` (roadmap 4.2.18.26).
+
+AstroPy hands the date to C's `strftime` in Python's locale and reads text with Python's
+`_strptime`; the names here are the C locale's, English. `strftime` writes the directives of
+glibc with its flags `-`, `_`, `0` and `^`. `strptime` matches as Python's pattern does: the longest
+reading of a number first, then shorter ones when the rest does not fit.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_time_texts import Clock, clock
+from erfa_calendar import cal2jd_status, jd2cal_status
+
+_BUILT_FROM: Final = "aAbBcdefHIjmMprRSTxXyYZ%"  # the directives `strptime` reads
+
+
+def _day_names() -> list[str]:
+    """The days of the week, Monday first."""
+    return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def _month_names() -> list[str]:
+    """The months, January first."""
+    return [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September",
+        "October", "November", "December",
+    ]
+
+
+def _short(names: list[str]) -> list[str]:
+    """The first three letters of each name."""
+    return [name[:3] for name in names]
+
+
+def _made_of(directive: str) -> str:
+    """The pattern a directive stands for in the C locale, or empty for one that stands alone."""
+    if directive == "c":
+        return "%a %b %e %H:%M:%S %Y"
+    if directive == "x" or directive == "D":
+        return "%m/%d/%y"
+    if directive == "X" or directive == "T":
+        return "%H:%M:%S"
+    if directive == "r":
+        return "%I:%M:%S %p"
+    if directive == "R":
+        return "%H:%M"
+    if directive == "F":
+        return "%Y-%m-%d"
+    return ""
+
+
+class _Day(Struct, Copy):
+    """The time to write and where its day stands in the week and the year."""
+
+    time: Clock  # the date and time of day
+    weekday: int  # 0 for Monday to 6 for Sunday
+    day_of_year: int  # 1 for January 1
+
+
+def _day_number(year: int, month: int, day: int) -> int:
+    """The modified Julian date of a day, a whole number."""
+    return round(cal2jd_status(year, month, day)[2])
+
+
+def _iso_week(day: _Day) -> tuple[int, int]:
+    """The ISO 8601 year and week of `day`: weeks start on Monday, and week 1 holds the year's
+    first Thursday."""
+    monday = _day_number(day.time.year, 1, 1) + day.day_of_year - 1 - day.weekday
+    status, year, month, date, part = jd2cal_status(2400000.5, float(monday + 3))
+    return (year, (monday + 3 - _day_number(year, 1, 1)) // 7 + 1)
+
+
+def _field(value: int, width: int, fill: str, flag: str) -> str:
+    """`value` filled to `width` with `fill`, or as the flag `-`, `_` or `0` asks."""
+    text = f"{value}"
+    if flag == "-":
+        return text
+    filler = fill.copy()
+    if flag == "_" or flag == "0":
+        filler = " " if flag == "_" else "0"
+    while len(text) < width:
+        text = filler + text
+    return text
+
+
+def _name(directive: str, day: _Day) -> str:
+    """The name a directive writes, or empty for a directive that writes none."""
+    if directive == "a":
+        return _day_names()[day.weekday][:3]
+    if directive == "A":
+        return _day_names()[day.weekday].copy()
+    if directive == "b" or directive == "h":
+        return _month_names()[day.time.month - 1][:3]
+    if directive == "B":
+        return _month_names()[day.time.month - 1].copy()
+    if directive == "p":
+        return "AM" if day.time.hour < 12 else "PM"
+    if directive == "P":
+        return "am" if day.time.hour < 12 else "pm"
+    if directive == "n":
+        return "\n"
+    if directive == "t":
+        return "\t"
+    return "%" if directive == "%" else ""
+
+
+def _clock_number(directive: str, at: Clock, flag: str) -> str:
+    """The number of the date or the time of day a directive writes, or empty for none."""
+    twelve = (at.hour + 11) % 12 + 1
+    if directive == "Y":
+        return _field(at.year, 1, "0", flag)
+    if directive == "C":
+        return _field(at.year // 100, 2, "0", flag)
+    if directive == "y":
+        return _field(at.year % 100, 2, "0", flag)
+    if directive == "m":
+        return _field(at.month, 2, "0", flag)
+    if directive == "d":
+        return _field(at.day, 2, "0", flag)
+    if directive == "e":
+        return _field(at.day, 2, " ", flag)
+    if directive == "H":
+        return _field(at.hour, 2, "0", flag)
+    if directive == "k":
+        return _field(at.hour, 2, " ", flag)
+    if directive == "I":
+        return _field(twelve, 2, "0", flag)
+    if directive == "l":
+        return _field(twelve, 2, " ", flag)
+    if directive == "M":
+        return _field(at.minute, 2, "0", flag)
+    if directive == "S":
+        return _field(at.second, 2, "0", flag)
+    return ""
+
+
+def _week_number(directive: str, day: _Day, flag: str) -> str:
+    """The number a directive counts days or weeks by, or empty for none."""
+    if directive == "j":
+        return _field(day.day_of_year, 3, "0", flag)
+    if directive == "u":
+        return f"{day.weekday + 1}"
+    if directive == "w":
+        return f"{(day.weekday + 1) % 7}"
+    if directive == "U":
+        return _field((day.day_of_year + 6 - (day.weekday + 1) % 7) // 7, 2, "0", flag)
+    if directive == "W":
+        return _field((day.day_of_year + 6 - day.weekday) // 7, 2, "0", flag)
+    if directive == "V":
+        return _field(_iso_week(day)[1], 2, "0", flag)
+    if directive == "G":
+        return _field(_iso_week(day)[0], 1, "0", flag)
+    if directive == "g":
+        return _field(_iso_week(day)[0] % 100, 2, "0", flag)
+    return ""
+
+
+def _written(pattern: str, day: _Day, precision: int) -> str:
+    """`day` written as `pattern` says. A directive that is not known stays as it stands, as
+    glibc leaves it."""
+    marks = list(pattern)
+    out = ""
+    i = 0
+    while i < len(marks):
+        if marks[i] != "%" or i + 1 == len(marks):
+            out += marks[i]
+            i += 1
+            continue
+        start = i
+        i += 1
+        flag = ""
+        while i + 1 < len(marks) and marks[i] in "-_0^":
+            flag = marks[i].copy()
+            i += 1
+        directive = marks[i].copy()
+        i += 1
+        if directive == "Z" or directive == "z":  # a `Time` has a scale and no time zone
+            continue
+        whole = _made_of(directive)
+        if directive == "f":
+            text = _field(day.time.fraction, precision, "0", "")
+        elif whole != "":
+            text = _written(whole, day, precision)
+        else:
+            text = _name(directive, day)
+            if text == "":
+                text = _clock_number(directive, day.time, flag)
+            if text == "":
+                text = _week_number(directive, day, flag)
+        if text == "":
+            text = "".join(marks[start:i])
+        out += text.upper() if flag == "^" and directive != "P" else text
+    return out
+
+
+def written_as(jd1: f64, jd2: f64, scale: str, precision: int, pattern: str) -> str:
+    """The two-part date in `scale` written as `pattern` says, with `precision` digits for
+    `%f`; `?` for a date ERFA cannot write, as `iso` gives."""
+    at = clock(jd1, jd2, scale, precision)
+    if not at.ok:
+        return "?"
+    number = _day_number(at.year, at.month, at.day)
+    # Modified Julian date 0 was a Wednesday.
+    day = _Day(at, (number + 2) % 7, number - _day_number(at.year, 1, 1) + 1)
+    return _written(pattern, day, precision)
+
+
+class _Read(Struct, Copy):
+    """What the directives matched so far say, and how far into the text they reach."""
+
+    end: int  # the characters read
+    year: int  # the year, 1900 when none was given
+    month: int  # the month, 1 to 12
+    day: int  # the day of the month
+    day_of_year: int  # from `%j`, 0 for none
+    hour: int  # the hour as written
+    twelve: bool  # whether the hour came from `%I`
+    afternoon: bool  # whether `%p` read PM
+    minute: int  # the minute
+    second: int  # the second, up to 61
+    fraction: int  # millionths of a second
+
+
+class _Range(Struct, Copy):
+    """The numbers a directive reads."""
+
+    widest: int  # the most digits
+    narrowest: int  # the fewest
+    low: int  # the least value
+    high: int  # the greatest
+    spaced: bool  # whether a space may stand for the first of two digits
+
+
+def _range_of(directive: str) -> _Range | None:
+    """The numbers `directive` reads, or `None` for one that reads none."""
+    if directive == "Y":
+        return _Range(4, 4, 0, 9999, False)
+    if directive == "y":
+        return _Range(2, 2, 0, 99, False)
+    if directive == "m":
+        return _Range(2, 1, 1, 12, False)
+    if directive == "d" or directive == "e":
+        return _Range(2, 1, 1, 31, True)
+    if directive == "j":
+        return _Range(3, 1, 1, 366, False)
+    if directive == "H":
+        return _Range(2, 1, 0, 23, True)
+    if directive == "I":
+        return _Range(2, 1, 1, 12, True)
+    if directive == "M":
+        return _Range(2, 1, 0, 59, False)
+    if directive == "S":
+        return _Range(2, 1, 0, 61, False)
+    if directive == "f":
+        return _Range(6, 1, 0, 999999, False)
+    return None
+
+
+def _number_at(text: list[str], start: int, width: int, spaced: bool) -> int:
+    """The whole number of `width` digits at `start`, or −1 when they are not all digits."""
+    if start + width > len(text):
+        return -1
+    value = 0
+    for i in range(start, start + width):
+        if spaced and width == 2 and i == start and text[i] == " ":
+            continue
+        place = "0123456789".find(text[i])
+        if place < 0:
+            return -1
+        value = value * 10 + place
+    return value
+
+
+def _with_number(got: _Read, directive: str, value: int, width: int) -> _Read:
+    """`got` with the number a directive read, over `width` characters."""
+    out = got
+    out.end = got.end + width
+    if directive == "Y":
+        out.year = value
+    elif directive == "y":
+        out.year = value + (2000 if value <= 68 else 1900)
+    elif directive == "m":
+        out.month = value
+    elif directive == "d" or directive == "e":
+        out.day = value
+    elif directive == "j":
+        out.day_of_year = value
+    elif directive == "H":
+        out.hour = value
+    elif directive == "I":
+        out.hour = value
+        out.twelve = True
+    elif directive == "M":
+        out.minute = value
+    elif directive == "S":
+        out.second = value
+    else:
+        out.fraction = value
+        for _ in range(width, 6):
+            out.fraction *= 10
+    return out
+
+
+def _names_of(directive: str) -> list[str]:
+    """The names `directive` reads, one that is part of another after it."""
+    if directive == "a":
+        return _short(_day_names())
+    if directive == "A":
+        return _day_names()
+    if directive == "b":
+        return _short(_month_names())
+    if directive == "B":
+        return _month_names()
+    if directive == "p":
+        return ["AM", "PM"]
+    return ["UTC", "GMT"]
+
+
+def _is_at(text: list[str], start: int, name: str) -> bool:
+    """Whether `name` stands at `start` of `text`, in letters of either case."""
+    letters = list(name)
+    if start + len(letters) > len(text):
+        return False
+    for i in range(len(letters)):
+        if text[start + i].lower() != letters[i].lower():
+            return False
+    return True
+
+
+def _match(pattern: list[str], at: int, text: list[str], got: _Read) -> _Read | None:
+    """`text` from `got.end` on read by `pattern` from `at` on, or `None` when it does not fit."""
+    if at == len(pattern):
+        return got
+    mark = pattern[at].copy()
+    out = got
+    if mark.isspace():
+        reach = got.end
+        while reach < len(text) and text[reach].isspace():
+            reach += 1
+        after = at + 1
+        while after < len(pattern) and pattern[after].isspace():
+            after += 1
+        while reach > got.end:
+            out.end = reach
+            found = _match(pattern, after, text, out)
+            if found is not None:
+                return found
+            reach -= 1
+        return None
+    if mark != "%":
+        if not _is_at(text, got.end, mark):
+            return None
+        out.end += 1
+        return _match(pattern, at + 1, text, out)
+    directive = pattern[at + 1].copy()
+    numbers = _range_of(directive)
+    if numbers is not None:
+        for width in range(numbers.widest, numbers.narrowest - 1, -1):
+            value = _number_at(text, got.end, width, numbers.spaced)
+            if value < numbers.low or value > numbers.high:
+                continue
+            found = _match(pattern, at + 2, text, _with_number(got, directive, value, width))
+            if found is not None:
+                return found
+        return None
+    if directive == "%":
+        if not _is_at(text, got.end, "%"):
+            return None
+        out.end += 1
+        return _match(pattern, at + 2, text, out)
+    names = _names_of(directive)
+    for i in range(len(names)):
+        if _is_at(text, got.end, names[i]):
+            out.end = got.end + len(names[i])
+            if directive == "b" or directive == "B":
+                out.month = i + 1
+            elif directive == "p":
+                out.afternoon = i == 1
+            return _match(pattern, at + 2, text, out)
+    return None
+
+
+def _checked(pattern: str) -> Raises[str, ValueError]:
+    """`pattern` with `%c`, `%x`, `%X` and the like written out. Raises `ValueError` with Python's
+    message for a lone `%` and a directive that does not exist, and says which one is not read
+    here."""
+    out = ""
+    marks = list(pattern)
+    i = 0
+    while i < len(marks):
+        if marks[i] != "%":
+            out += marks[i]
+            i += 1
+            continue
+        if i + 1 == len(marks) or marks[i + 1].isspace():
+            raise ValueError(f"stray % in format '{pattern}'")
+        directive = marks[i + 1].copy()
+        if directive in "UWVGuwz":
+            raise ValueError(f"'%{directive}' is not read yet, in format '{pattern}'")
+        if directive not in _BUILT_FROM:
+            raise ValueError(f"'{directive}' is a bad directive in format '{pattern}'")
+        whole = _made_of(directive)
+        out += whole if whole != "" else "%" + directive
+        i += 2
+    return out
+
+
+def _two(value: int) -> str:
+    """`value` in at least two digits."""
+    return _field(value, 2, "0", "")
+
+
+def read_as(text: str, pattern: str) -> Raises[str, ValueError]:
+    """`text` read by `pattern` and written as ISOT, `2012-06-30T23:59:60.000000`, as AstroPy
+    hands it on. Raises `ValueError` with Python's messages for text that does not fit."""
+    marks = list(text)
+    found = _match(
+        list(_checked(pattern)), 0, marks, _Read(0, 1900, 1, 1, 0, 0, False, False, 0, 0, 0))
+    if found is None:
+        raise ValueError(f"time data '{text}' does not match format '{pattern}'")
+    if found.end < len(marks):
+        rest = "".join(marks[found.end:])
+        raise ValueError(f"unconverted data remains: {rest}")
+    hour = found.hour
+    if found.twelve:
+        hour = hour % 12 + (12 if found.afternoon else 0)
+    year = found.year
+    month = found.month
+    day = found.day
+    if year == 0:
+        raise ValueError("year 0 is out of range")
+    if found.day_of_year == 0 and cal2jd_status(year, month, day)[0] != 0:
+        raise ValueError("day is out of range for month")
+    if found.day_of_year > 0:
+        first = _day_number(year, 1, 1)
+        status, year, month, day, part = jd2cal_status(
+            2400000.5, float(first + found.day_of_year - 1))
+    date = f"{_field(year, 4, "0", "")}-{_two(month)}-{_two(day)}"
+    fraction = _field(found.fraction, 6, "0", "")
+    return f"{date}T{_two(hour)}:{_two(found.minute)}:{_two(found.second)}.{fraction}"

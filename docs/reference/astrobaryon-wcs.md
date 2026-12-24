@@ -63,7 +63,12 @@ are read as AstroPy reads them:
 - A `CD` matrix that leaves out an axis scales it by 1.
 - `LONPOLE` 999 is the default pole. `PVi_3` and `PVi_4` of the longitude axis are `LONPOLE` and
   `LATPOLE`, and come before them.
-- `CUNITi` may spell out `degree` or `degrees`, in any case.
+- `CUNITi` of celestial axes may be `deg`, `arcmin`, `arcsec`, `mas`, `rad`, `mrad`, `urad` or
+  `turn`, and `degrees`, `arcsecs`, `ARCSEC` and their like. `CRVALi`, `CDELTi` and `CDi_j` are
+  turned into degrees when the header is read, as AstroPy turns them, so `w.wcs.cunit` is then
+  `["deg", "deg"]` and every scale is in degrees per pixel. Any other unit raises `ValueError`.
+  Linear axes keep their unit and their numbers. A unit the program sets,
+  `w.wcs.cunit = ["arcsec", "arcsec"]`, is not turned: mapping then raises `ValueError`.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped,
 rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
@@ -109,6 +114,7 @@ of these projections of paper II:
 | `all_pix2world`, `all_world2pix` | The same through the SIP distortion |
 | `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | Pixels to the focal plane and back (see [Distortion](#distortion)) |
 | `pixel_scale_matrix` | Degrees per pixel: `cd`, or `pc` with each row scaled by `cdelt` |
+| `calc_footprint()` | The world coordinates of the image's four corners, 4 rows of 2, clockwise from the bottom left: of `pixel_shape`, of `axes=(columns, rows)` or of a header given first; `center=False` takes the outer corners of the corner pixels, and `undistort=False` leaves out SIP |
 | `has_celestial`, `has_distortion`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
 
 Each takes two arrays of the same length and gives two, or two numbers and gives two. A point
@@ -297,9 +303,15 @@ def main() -> Raises[None, KeyError | ValueError]:
 ```
 
 - **The cards:** `WCSAXES`, `CRPIXi`, each `PCi_j` that differs from the identity's, `CDELTi`,
-  `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
-  `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. `MJDREF` is
-  always 0: a `WCS` does not hold the reference time of the header it was read from.
+  `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes, `LATPOLE`,
+  `MJDREF`, `DATE-OBS` and `MJD-OBS` when the date of the observation is known, then `RADESYS` and
+  `EQUINOX` for equatorial and ecliptic axes. `MJDREF` is always 0: a `WCS` does not hold the
+  reference time of the header it was read from.
+- **The date of the observation** is `w.wcs.dateobs`, text, and `w.wcs.mjdobs`, a Modified Julian
+  Date, from the header's `DATE-OBS` and `MJD-OBS`. When the header has one of them, the other is
+  made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`. Set
+  either on a system of your own to have it written. The dates of the start, middle and end of an
+  exposure, `DATE-BEG`, `DATE-AVG` and `DATE-END`, and `TIMESYS` are not kept.
 - **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
   axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
@@ -324,7 +336,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.wcs.cd` before it is set | NaN entries | AstroPy raises `AttributeError`; `has_cd()` is the same |
 | `w.pixel_to_world_values(x, y)` and the rest | The same | Within a few rounding errors of wcslib's, not to the bit |
 | `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |
-| `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set |
+| `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set. After reading a header, or `set()`, AstroPy's hold the values it uses, such as 180 and `CRVAL2` for `TAN`; `w.to_header()` gives these |
 | `proj_plane_pixel_scales`, `proj_plane_pixel_area` | The same | Bit for bit |
 | `is_proj_plane_distorted`, `non_celestial_pixel_scales` | The same | |
 | `local_partial_pixel_derivatives(w, x, y, normalize_by_world=True)` | The same | |
@@ -341,6 +353,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
+| `w.calc_footprint()`, `w.calc_footprint(header)`, `axes=`, `undistort=`, `center=` | The same | Without a size a `ValueError`, where AstroPy warns and gives `None` |
+| `w.wcs.dateobs`, `w.wcs.mjdobs` | The same | |
 
 ## Validation
 
@@ -388,7 +402,7 @@ images in five frames, seen in each of the others, agree within 2e-10 pixels.
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
-`WCS`: `to_header`'s `key` for alternate systems, `calc_footprint`, `sub` and `celestial`, more
+`WCS`: `to_header`'s `key` for alternate systems, `sub` and `celestial`, more
 than two axes, spectral axes such as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and
 `WAVE-GRI`, the other projections (TPV, ZPN, the conic and polyconic ones), SCAMP's distortion of
 `TAN` (`PVi_5` to `PVi_39`, idea I.93), a projection's reference point moved by `PVi_1` and

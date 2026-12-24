@@ -41,6 +41,8 @@ class Wcsprm(Struct):
     latpole: f64  # `LATPOLE`, which picks the native pole where two fit; 90 by default
     radesys: str  # `RADESYS`, the reference frame, such as `"ICRS"`; empty when not given
     equinox: f64  # `EQUINOX`, years; NaN when not given
+    dateobs: str  # `DATE-OBS`, the date of the observation; empty when not given
+    mjdobs: f64  # `MJD-OBS`, the same date as a Modified Julian Date; NaN when not given
     pv: list[tuple[int, int, f64]]  # the `PVi_m` projection parameters, `(i, m, value)`
 
     def __init__(self, naxis: int = 2):
@@ -63,6 +65,8 @@ class Wcsprm(Struct):
         self.latpole = 90.0
         self.radesys = ""
         self.equinox = nan
+        self.dateobs = ""
+        self.mjdobs = nan
         self.pv = []
 
     def has_cd(self) -> bool:
@@ -96,6 +100,8 @@ def copied(prm: Wcsprm) -> Wcsprm:
     made.latpole = prm.latpole
     made.radesys = prm.radesys.copy()
     made.equinox = prm.equinox
+    made.dateobs = prm.dateobs.copy()
+    made.mjdobs = prm.mjdobs
     made.pv = prm.pv.copy()
     return made
 

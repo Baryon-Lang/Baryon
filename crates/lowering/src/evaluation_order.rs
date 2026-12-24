@@ -29,7 +29,7 @@
 use crate::builder::Builder;
 use mir::{Local, Place};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Type};
+use types::{Callee, Type, TypeKind};
 
 /// A part of an expression computed before the lowering that reads it.
 #[derive(Clone, Debug)]
@@ -206,8 +206,9 @@ impl<'db> Builder<'db> {
             _ if !self.runs_code(node) => self.panic_parts(node, parts),
             _ if self.is_hidden_call(node) => parts.push(node),
             // A field of a library's subscript, `f["x"].attrs`, is read where it is used, as
-            // a library's handle has no value of its own: only the subscript runs early.
-            SyntaxKind::Attribute if self.reads_hidden_call(node) => {
+            // a library's handle has no value of its own: only the subscript runs early. So is
+            // a unit, `q.to(u.m).unit`, which is known from its type.
+            SyntaxKind::Attribute if self.reads_hidden_call(node) || self.is_unit(node) => {
                 for child in self.tree.children(node) {
                     self.code_parts(child, parts);
                 }
@@ -332,6 +333,13 @@ impl<'db> Builder<'db> {
                     .children(node)
                     .next()
                     .is_some_and(|left| self.holds_equality(self.ty(left)))
+    }
+
+    /// Whether `node` is a unit, such as `u.km` or `speed.unit`.
+    fn is_unit(&self, node: NodeId) -> bool {
+        self.typed
+            .expression(node)
+            .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Unit(_)))
     }
 
     /// Whether the field read `node` reads a field of a [hidden call](Self::is_hidden_call)'s

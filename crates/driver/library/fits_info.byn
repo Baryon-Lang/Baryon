@@ -128,8 +128,8 @@ def _real(cards: list[str], keyword: str, default: float, path: str) -> Raises[f
 
 def _image_cards(cards: list[str], axes: list[int], path: str) -> Raises[int, OSError]:
     """How many cards AstroPy gives the header of the image a compressed table holds."""
-    left_out = _table_keywords()
-    numbered = _numbered_keywords()
+    left_out = table_keywords()
+    numbered = numbered_keywords()
     count = 3 + len(axes)
     if value(cards, "ZSIMPLE") == "":
         count += 2
@@ -152,7 +152,7 @@ def _image_cards(cards: list[str], axes: list[int], path: str) -> Raises[int, OS
     return count
 
 
-def _table_keywords() -> list[str]:
+def table_keywords() -> list[str]:
     """The keywords a compressed image's header does not take from its table: those of the
     table, of the compression, and those the image writes for itself."""
     return [
@@ -163,7 +163,7 @@ def _table_keywords() -> list[str]:
     ]
 
 
-def _numbered_keywords() -> list[str]:
+def numbered_keywords() -> list[str]:
     """The keywords of the table and the compression that go on with a number: an axis, a
     column or a setting."""
     return [

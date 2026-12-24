@@ -1,0 +1,69 @@
+"""Internal file of `astrobaryon.nddata` (roadmap 4.2.15.8): the parts of a `CCDData` that a slice
+such as `ccd[:, 2055:]` names. A program cannot import this file.
+"""
+
+from astrobaryon_nddata_cutout import moved_wcs
+from astrobaryon_nddata_data import Uncertainty
+from astrobaryon_wcs_wcs import WCS
+
+
+def sliced_uncertainty(
+    uncertainty: Uncertainty | None, index: tuple[slice, slice]
+) -> Uncertainty | None:
+    """A copy of the rows and columns `index` of `uncertainty`, or None without one."""
+    if uncertainty is None:
+        return None
+    kind = uncertainty.uncertainty_type.copy()
+    part = uncertainty.array[index[0], index[1]].copy()
+    return Uncertainty(part, _text_copy(uncertainty.unit), kind)
+
+
+def _text_copy(text: str | None) -> str | None:
+    """A copy of `text`, or None."""
+    return None if text is None else text.copy()
+
+
+def sliced_mask(
+    mask: Array[bool, 2] | None, index: tuple[slice, slice]
+) -> Array[bool, 2] | None:
+    """A copy of the rows and columns `index` of `mask`, or None without one."""
+    if mask is None:
+        return None
+    return mask[index[0], index[1]].copy()
+
+
+def sliced_wcs(
+    wcs: WCS | None, index: tuple[slice, slice], shape: tuple[int, int]
+) -> Raises[WCS | None, ValueError]:
+    """A copy of the `wcs` of an image of `shape`, moved to match the rows and columns `index`, or
+    None without one. Its `pixel_shape`, when it has one, becomes that of the part. Raises
+    `ValueError` for a slice with a step other than 1."""
+    if wcs is None:
+        return None
+    for part in [index[0], index[1]]:
+        step = part.step
+        if step is not None and step != 1:
+            raise ValueError(
+                "a frame with a WCS cannot be sliced with a step: set its wcs to None first"
+            )
+    first_column, columns = _span(index[1], shape[1])
+    first_row, rows = _span(index[0], shape[0])
+    out = moved_wcs(wcs, float(first_column), float(first_row))
+    if wcs.pixel_shape is not None:
+        out.pixel_shape = (columns, rows)
+    return out
+
+
+def _span(part: slice, length: int) -> tuple[int, int]:
+    """The first of `length` places that `part`, which has no step, names, and how many it does."""
+    start = part.start
+    stop = part.stop
+    first = 0 if start is None else _place(start, length)
+    end = length if stop is None else _place(stop, length)
+    return (first, max(end - first, 0))
+
+
+def _place(index: int, length: int) -> int:
+    """The place among `length` that a slice's bound `index` stands for, counted from the end when
+    negative. One past the ends panics where the pixels are cut, as an array's slice does."""
+    return index + length if index < 0 else index

@@ -103,7 +103,7 @@ impl<'db> Function<'_, '_, 'db> {
     fn copy_bytes(&mut self, from: &str, to: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         if let Some(value) = self.load(from, ty)? {
             let llvm = self.types.value(ty)?;
-            self.line(&format!("store {llvm} {value}, ptr {to}"));
+            self.store_from(to, (ty, &llvm), &value, None)?;
             self.zero_padding(to, ty)?;
         }
         Ok(())
@@ -220,6 +220,15 @@ impl<'db> Function<'_, '_, 'db> {
             self.line(&format!("call void {callee}()"));
             return Ok(());
         };
+        if self.types.large(ty) {
+            // The method returns through its first parameter, and reads the value it copies.
+            let copy = self.slot(&llvm);
+            self.declare(symbol, &format!("declare void {callee}(ptr, ptr)"));
+            self.line(&format!("call void {callee}(ptr {copy}, ptr {address})"));
+            let copied = self.large_copy(address, &copy, ty)?;
+            self.line(&copied);
+            return self.zero_padding(address, ty);
+        }
         self.declare(symbol, &format!("declare {llvm} {callee}(ptr)"));
         let copy = self.emit(&format!("call {llvm} {callee}(ptr {address})"));
         self.line(&format!("store {llvm} {copy}, ptr {address}"));

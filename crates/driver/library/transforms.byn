@@ -9,7 +9,7 @@ others from the data with `autoscale` when a figure is drawn.
 """
 
 from artist import Artist, Image, Kind
-from math import ceil, floor, inf, isfinite, log10
+from math import ceil, floor, inf, isfinite, isnan, log10
 
 LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
 SMALLEST: Final = 5e-324  # the least f64 above 0, below which a logarithmic margin may reach
@@ -90,8 +90,12 @@ def autoscale(
                     low = min(low, first)
                 if not log or last > 0.0:
                     high = max(high, last)
+    backwards = False
     for image in images:
         left_edge, right_edge, bottom_edge, top_edge = image.extent
+        if isnan(left_edge):
+            continue  # the values that color a scatter, which have no place
+        backwards = left_edge > right_edge if along_x else bottom_edge > top_edge
         first = left_edge if along_x else bottom_edge
         last = right_edge if along_x else top_edge
         low = min(low, min(first, last))
@@ -121,8 +125,6 @@ def autoscale(
             top = edge
     if not log:
         bottom, top = nonsingular(bottom, top, 0.001, 1e-15)
-    if len(images) > 0:
-        left_edge, right_edge, bottom_edge, top_edge = images[len(images) - 1].extent
-        if (along_x and left_edge > right_edge) or (not along_x and bottom_edge > top_edge):
-            return (top, bottom)
+    if backwards:
+        return (top, bottom)
     return (bottom, top)

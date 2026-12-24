@@ -6,7 +6,7 @@ its rows. The operations here read every row of a frame and build a new frame:
 `sum()` reduces the rows that share a key to one row, `merge` pairs the rows of two frames,
 `drop_duplicates` leaves out the rows that repeat, `value_counts` counts them, `describe`
 sums up each column of numbers, `df.mean()` and the like reduce every column to one value,
-and `concat` stacks frames. Each keeps
+`concat` stacks frames, and `melt` turns columns into rows. Each keeps
 pandas's name and arguments ([decision 0045](../decisions/0045-dataframe.md)), and the
 compiler works out the columns of each result.
 
@@ -58,8 +58,10 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   apart. It is `"first"` or `"last"`, written out.
 - **A column of `str` is sorted by code point**, the order of Python's `<` on `str`, as in
   pandas: `"Zed"` comes before `"apple"`, and the empty text comes first. The text is
-  turned into whole numbers in that order first, which costs one more sort of that column
-  and an array of `n` integers.
+  turned into whole numbers in that order first. In a table of 256 rows or more where at most one
+  row in 32 brings a new text, as in a column of names, that costs one pass over the column, which
+  finds the distinct texts, and a sort of those alone; otherwise it costs a sort of the whole
+  column, comparing text. Either way it makes one array of `n` integers or two.
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
@@ -135,7 +137,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   an `i64`, and `first`, `last`, `min` and `max`, which give a `str`, the smallest and
   largest by `<`. The
   others are compile errors. pandas's `sum` of text, which joins the texts of a group, is
-  not built. `min` and `max` cost one sort of the column, comparing text.
+  not built. `min` and `max` put the column's texts in order first, at the cost given under
+  [Sorting](#sorting).
 - **NaN is left out, as in pandas.** A row whose key is NaN belongs to no group. A NaN
   value is skipped by every reduction but `size`, so `count` counts the values that are
   numbers and `nunique` the different numbers. A
@@ -242,6 +245,19 @@ does.
   key, and a frame has one column of each name. For the same reason `size()` of a frame
   with a key named `size` is a compile error.
 
+### The first rows of each group
+
+`head(n)` of a grouping keeps the first `n` rows of each group, and `tail(n)` the last ones: whole
+rows, in the order the frame has them, not one row for each group. Sort first to choose which:
+
+```python
+largest = trades.sort_values("price", ascending=False).groupby("symbol").head(2)
+```
+
+`largest` has the two highest-priced rows of each symbol. `n` is 5 when left out, and a negative
+`n` leaves out that many rows of each group: `head(-1)` is every row but the group's last. A row
+whose key is missing is in no group. Cost: the grouping's sort, then one pass over the rows.
+
 ## Reducing every column
 
 A reduction called on the frame itself reduces each column over all the rows: `df.sum()`,
@@ -330,7 +346,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **`None` joins `None`** in a key that
   [may hold `None`](missing-values.md#in-a-dataframe), and no number.
 - **A key of `str` joins texts that are exactly equal**: `"IBM"` and `"ibm"` are no
-  partners. It costs one copy of the key's text from both frames and a sort of it.
+  partners. It costs one copy of the key's text from both frames, put in order as for a
+  [sort](#sorting).
 - **Both frames are read, not taken**, and the result is a new frame, with no struct for
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
@@ -383,8 +400,9 @@ With trades of the symbols 7, 3 and 5 and the listings above, this prints:
   order.
 - **A column that already may hold `None`** keeps its type, and a `None` it held looks the
   same as one the join put there.
-- **A column with a [unit](astrobaryon-table.md#columns-with-units)** cannot hold `None`, so a join
-  that would leave gaps in one is a compile error.
+- **A column with a [unit](astrobaryon-table.md#columns-with-units)** has NaN in the rows without a
+  partner and keeps its type, as a missing quantity read from a file is NaN. A column of times or of
+  positions has no value for "missing", so a join that would leave gaps in one is a compile error.
 - **Cost:** as the inner join, and one validity bitmap for each column that may hold `None`.
 
 ## Rows that repeat
@@ -415,8 +433,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **The rows kept stay in the frame's order**, and the result has the frame's type.
 - **Two NaN are the same value here**, as in pandas, though the two are not equal. `0.0`
   and `-0.0` are the same value too.
-- **Text is compared exactly**: `"IBM"` and `"ibm"` are two values. A column of `str` costs
-  one more sort of that column, comparing text.
+- **Text is compared exactly**: `"IBM"` and `"ibm"` are two values. A column of `str` is
+  put in order first, at the cost given under [Sorting](#sorting).
 - **The frame is read, not taken.**
 - **A complex column cannot be compared yet**: leave it out with `subset`.
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
@@ -538,12 +556,129 @@ This prints `True`.
 
 - **The frames have one schema**: the same columns, in the same order, of the same types.
   Another schema is a compile error, where pandas would fill the columns a frame lacks
-  with missing values. Bring the frames into one form first, with `df[["a", "b"]]`,
-  `rename` or `assign`.
+  with missing values, so that a misspelled column is found. Bring the frames into one form
+  first, with `df[["a", "b"]]`, `rename` or `assign`, or ask for the
+  [columns to be matched](#stacking-frames-with-other-columns).
 - **The result has the type of the first frame**, so its rows are that frame's struct.
 - **Every frame is read, not taken**, and can be used afterwards.
 - **The rows are numbered anew**, as pandas's `ignore_index=True` does: a frame has no
-  row index to keep.
-- **pandas's other arguments are not built**: `axis=`, `join=`, `keys=` and the rest.
+  row index to keep. `ignore_index=` and `axis=0` may be written, and change nothing.
+- **pandas's `keys=` is not built.** To say which frame a row came from, give each frame a column
+  that says so first, with `assign`.
 - **Cost:** each frame after the first copies the rows stacked so far, so stack many
   frames with care. One frame alone is copied once.
+
+### Stacking frames with other columns
+
+`join="outer"` keeps every column that any of the frames has, and `join="inner"` the columns that all
+of them have. A column is found by its name, wherever it stands in its frame.
+
+```python
+class Optical(Struct):
+    name: str
+    b: f64
+    v: f64
+
+
+class Xray(Struct):
+    name: str
+    lx: f64
+
+
+def main():
+    optical = DataFrame([Optical("M31", 17.0, 16.0), Optical("M82", 16.2, 15.2)])
+    xray = DataFrame([Xray("NGC3516", 42.1), Xray("M82", 45.0)])
+    print(concat([optical, xray], join="outer"))
+    print(concat([optical, xray], join="inner"))
+```
+
+```text
+      name     b     v    lx
+0      M31  17.0  16.0  <NA>
+1      M82  16.2  15.2  <NA>
+2  NGC3516  <NA>  <NA>  42.1
+3      M82  <NA>  <NA>  45.0
+      name
+0      M31
+1      M82
+2  NGC3516
+3      M82
+```
+
+- **What a frame lacks is `None`** in its rows, so such a column may hold `None`, `f64 | None`, and
+  whole numbers stay whole, where pandas turns them into floats. A column with a
+  [unit](astrobaryon-table.md#columns-with-units) has NaN there. A column of times or positions
+  that a frame lacks is a compile error.
+- **The columns stand in the order they first appear**, the first frame's first, as in pandas.
+- **A column that two frames have must hold one type in both.** One of the two may hold `None` where
+  the other does not.
+- **The word is a string literal**, since the result's columns depend on it.
+- **Cost:** as above, and one column made for each that a frame lacks.
+
+### Frames side by side
+
+`concat([first, second], axis=1)` gives a new frame with the columns of `first`, then those of
+`second`: row `i` of the result is row `i` of each.
+
+```python
+print(concat([names, fluxes], axis=1))
+```
+
+The frames must have one number of rows, and the program panics when they do not. No two may share
+a column's name, which is a compile error: `rename` one, or leave it out with `drop`. Rows are put
+together by position alone. To match them by a key, use [`merge`](#joining). Cost: one copy of each
+column.
+
+## Turning columns into rows
+
+A wide table has a column for each thing measured. `df.melt(...)` makes it long: a row for each
+value, with a column that says which column the value came from.
+
+```python
+def main():
+    air = DataFrame({"city": ["Paris", "London"], "no2": [20, 11], "o3": [0.5, 1.5]})
+    long = air.melt(id_vars="city", value_vars=["no2", "o3"], var_name="gas", value_name="level")
+    print(long)
+```
+
+```text
+     city  gas  level
+0   Paris  no2   20.0
+1  London  no2   11.0
+2   Paris   o3    0.5
+3  London   o3    1.5
+```
+
+- **`id_vars`** names the columns to keep beside the values, one name or a list. With none, the
+  result has only the two new columns.
+- **`value_vars`** names the columns to turn into rows. Left out, it is every column that
+  `id_vars` does not name.
+- **`var_name` and `value_name`** name the two new columns, `variable` and `value` when left out.
+- **The four are pandas's**, in its order, and each name is a string literal, since the result's
+  columns are part of its type. `ignore_index=` and `col_level=` are compile errors: a frame has no
+  index and one level of names.
+- **The values share one type.** Columns of one type keep it. Numbers of different types become
+  `f64` when one is a float and `i64` when all are whole, and the result may hold `None` when one of
+  the columns may. Text beside numbers, or a `u64` beside another type, is a compile error that
+  lists the columns, where pandas gives a column of objects.
+- **Cost:** the new frame, whose value column is copied as `concat` copies it.
+
+### Pivots
+
+`pivot` and `pivot_table` go the other way: they make a column for each value found in a column. A
+frame's columns are part of its type and known when compiling, and those values are not, so both are
+compile errors. Group by both columns instead. The numbers are the same, with a row for each pair
+rather than a cell:
+
+```python
+# air.pivot_table(values="value", index="location", columns="parameter", aggfunc="mean")
+table = air.groupby(["location", "parameter"])["value"].mean()
+```
+
+The error writes this line from the arguments of the call. For `pivot(columns="location",
+values="value")`, whose use is to draw a line for each location, loop over the groups:
+
+```python
+for location, group in air.groupby("location"):
+    ax.plot(group["value"], label=location)
+```

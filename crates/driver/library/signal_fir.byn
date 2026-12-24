@@ -1,0 +1,303 @@
+"""Filters without feedback: `firwin`, `firwin2` and Kaiser's rules for their length (roadmap
+3.36.2). An internal file: a program imports from `signal`.
+
+The steps follow SciPy 1.18's `_fir_filter_design.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from fft import irfft
+from math import ceil, cos, log2, pi, sin
+from signal_windows import get_window, kaiser
+
+
+def kaiser_beta(a: f64) -> f64:
+    """The `beta` of Kaiser's window for an attenuation of `a` decibels, as
+    `scipy.signal.kaiser_beta`."""
+    if a > 50.0:
+        return 0.1102 * (a - 8.7)
+    if a > 21.0:
+        return 0.5842 * (a - 21.0) ** 0.4 + 0.07886 * (a - 21.0)
+    return 0.0
+
+
+def kaiser_atten(numtaps: int, width: f64) -> f64:
+    """The attenuation, in decibels, of a filter of `numtaps` coefficients whose transition is
+    `width` wide, in half-cycles a sample, as `scipy.signal.kaiser_atten`."""
+    return 2.285 * f64(numtaps - 1) * pi * width + 7.95
+
+
+def kaiserord(ripple: f64, width: f64) -> tuple[int, f64]:
+    """How many coefficients a filter needs for a `ripple` of so many decibels and a transition
+    `width` wide, in half-cycles a sample, and the `beta` of Kaiser's window for it, as
+    `scipy.signal.kaiserord`."""
+    fall = abs(ripple)
+    assert fall >= 8.0, "Requested maximum ripple attenuation is too small for the Kaiser formula."
+    return ceil((fall - 7.95) / 2.285 / (pi * width) + 1.0), kaiser_beta(fall)
+
+
+def _passes_zero(cutoffs: int, pass_zero: str) -> bool:
+    """Whether a filter called `pass_zero`, with so many `cutoffs`, passes a steady signal."""
+    if pass_zero == "lowpass" or pass_zero == "highpass":
+        assert cutoffs == 1, 'cutoff must have one element if pass_zero is "lowpass" or "highpass"'
+        return pass_zero == "lowpass"
+    assert pass_zero == "bandstop" or pass_zero == "bandpass", _PASS_ZERO
+    assert cutoffs > 1, 'cutoff must have two elements if pass_zero is "bandstop" or "bandpass"'
+    return pass_zero == "bandstop"
+
+
+_PASS_ZERO: Final = "pass_zero must be a bool, 'bandpass', 'lowpass', 'highpass' or 'bandstop'"
+"""The message for another `pass_zero`."""
+
+
+def _windowed(
+    numtaps: int,
+    cutoff: list[f64],
+    window: Array[f64, 1],
+    pass_zero: bool,
+    scale: bool,
+    fs: f64 | None,
+) -> Array[f64, 1]:
+    """The ideal filter for the bands between `cutoff`, cut to `numtaps` coefficients by
+    `window`."""
+    assert len(cutoff) > 0, "At least one cutoff frequency must be given."
+    nyquist = 1.0
+    if fs is not None:
+        nyquist = 0.5 * fs
+    edges: list[f64] = [0.0] if pass_zero else []
+    for edge in cutoff:
+        assert edge > 0.0 and edge < nyquist, _CUTOFF
+        assert len(edges) == 0 or edge / nyquist > edges[len(edges) - 1], _INCREASING
+        edges.append(edge / nyquist)
+    if len(edges) % 2 == 1:
+        assert numtaps % 2 == 1, _EVEN
+        edges.append(1.0)
+    middle = 0.5 * f64(numtaps - 1)
+    taps = Array.zeros(numtaps)
+    for n in range(numtaps):
+        along = f64(n) - middle
+        for band in range(0, len(edges), 2):
+            taps[n] += _ideal(edges[band + 1], along) - _ideal(edges[band], along)
+        taps[n] *= window[n]
+    if scale:
+        # The middle of the first band is passed as it is.
+        center = 0.5 * (edges[0] + edges[1])
+        if edges[0] == 0.0:
+            center = 0.0
+        elif edges[1] == 1.0:
+            center = 1.0
+        total = 0.0
+        for n in range(numtaps):
+            total += taps[n] * cos(pi * (f64(n) - middle) * center)
+        taps /= total
+    return taps
+
+
+def _ideal(edge: f64, along: f64) -> f64:
+    """The coefficient at `along` of the filter that passes all below `edge`."""
+    x = edge * along
+    return edge if x == 0.0 else edge * sin(pi * x) / (pi * x)
+
+
+_CUTOFF: Final = "frequencies must be greater than 0 and less than fs/2"
+"""SciPy's message for a cutoff out of range."""
+_INCREASING: Final = "the frequencies must be strictly increasing"
+"""SciPy's message for cutoffs out of order."""
+_EVEN: Final = "an even number of coefficients must have zero response at the Nyquist frequency"
+"""SciPy's message for a high-pass or band-stop filter of even length."""
+
+
+def _shape(numtaps: int, window: str, width: f64 | None, fs: f64 | None) -> Array[f64, 1]:
+    """The window called `window`, or Kaiser's for a transition of `width`."""
+    if width is None:
+        return get_window(window, numtaps, fftbins=False)
+    nyquist = 1.0
+    if fs is not None:
+        nyquist = 0.5 * fs
+    return kaiser(numtaps, kaiser_beta(kaiser_atten(numtaps, width / nyquist)))
+
+
+def firwin(
+    numtaps: int,
+    cutoff: f64,
+    *,
+    width: f64 | None = None,
+    window: str = "hamming",
+    pass_zero: bool = True,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """The `numtaps` coefficients of a filter with the edge `cutoff`, as `scipy.signal.firwin`: the
+    ideal filter cut short by `window`. `cutoff` is in half-cycles a sample, or in the units of
+    `fs`, and a list for several bands. The first band is passed unless `pass_zero` is False; or
+    call it "lowpass", "highpass", "bandpass" or "bandstop". `width` gives Kaiser's window for a
+    transition so wide. `lfilter(taps, 1.0, x)` runs the filter.
+    """
+    shape = _shape(numtaps, window, width, fs)
+    return _windowed(numtaps, [cutoff], shape, pass_zero, scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: f64,
+    *,
+    window: tuple[str, f64],
+    pass_zero: bool = True,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for one edge, and a window with a parameter."""
+    shape = get_window(window, numtaps, fftbins=False)
+    return _windowed(numtaps, [cutoff], shape, pass_zero, scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: f64,
+    *,
+    width: f64 | None = None,
+    window: str = "hamming",
+    pass_zero: str,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for one edge, with the band by name."""
+    shape = _shape(numtaps, window, width, fs)
+    return _windowed(numtaps, [cutoff], shape, _passes_zero(1, pass_zero), scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: f64,
+    *,
+    window: tuple[str, f64],
+    pass_zero: str,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for one edge, with the band by name, and a window with a parameter."""
+    shape = get_window(window, numtaps, fftbins=False)
+    return _windowed(numtaps, [cutoff], shape, _passes_zero(1, pass_zero), scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: list[f64],
+    *,
+    width: f64 | None = None,
+    window: str = "hamming",
+    pass_zero: bool = True,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for several edges."""
+    shape = _shape(numtaps, window, width, fs)
+    return _windowed(numtaps, cutoff, shape, pass_zero, scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: list[f64],
+    *,
+    window: tuple[str, f64],
+    pass_zero: bool = True,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for several edges, and a window with a parameter."""
+    shape = get_window(window, numtaps, fftbins=False)
+    return _windowed(numtaps, cutoff, shape, pass_zero, scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: list[f64],
+    *,
+    width: f64 | None = None,
+    window: str = "hamming",
+    pass_zero: str,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for several edges, with the band by name."""
+    shape = _shape(numtaps, window, width, fs)
+    return _windowed(numtaps, cutoff, shape, _passes_zero(len(cutoff), pass_zero), scale, fs)
+
+
+def firwin(
+    numtaps: int,
+    cutoff: list[f64],
+    *,
+    window: tuple[str, f64],
+    pass_zero: str,
+    scale: bool = True,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """`firwin` for several edges, with the band by name, and a window with a parameter."""
+    shape = get_window(window, numtaps, fftbins=False)
+    return _windowed(numtaps, cutoff, shape, _passes_zero(len(cutoff), pass_zero), scale, fs)
+
+
+def _on_line(x: f64, freq: Array[f64, 1], gain: Array[f64, 1]) -> f64:
+    """`gain` at `x`, on the lines between the points of `freq`."""
+    k = 0
+    while k < len(freq) - 2 and freq[k + 1] <= x:
+        k += 1
+    if x >= freq[len(freq) - 1]:
+        return gain[len(gain) - 1]
+    return gain[k] + (gain[k + 1] - gain[k]) / (freq[k + 1] - freq[k]) * (x - freq[k])
+
+
+def firwin2(
+    numtaps: int,
+    freq: Array[f64, 1],
+    gain: Array[f64, 1],
+    *,
+    nfreqs: int | None = None,
+    window: str | None = "hamming",
+    antisymmetric: bool = False,
+    fs: f64 | None = None,
+) -> Array[f64, 1]:
+    """The `numtaps` coefficients of a filter whose gain follows the lines between the points
+    `freq` and `gain`, as `scipy.signal.firwin2`. `freq` goes from 0 to half of `fs`, or to 1; the
+    same frequency twice is a jump. `antisymmetric` gives a filter that turns every frequency by a
+    quarter, as a differentiator does."""
+    nyquist = 1.0
+    if fs is not None:
+        nyquist = 0.5 * fs
+    n = len(freq)
+    assert n == len(gain) and n > 1, "freq and gain must be of same length."
+    assert freq[0] == 0.0 and freq[n - 1] == nyquist, "freq must start with 0 and end with fs/2."
+    even = numtaps % 2 == 0
+    assert antisymmetric or not even or gain[n - 1] == 0.0, _TYPE_2
+    assert not antisymmetric or gain[0] == 0.0, "zero gain at zero frequency is needed here"
+    assert not antisymmetric or even or gain[n - 1] == 0.0, _TYPE_3
+    marks = freq.copy()
+    for k in range(n - 1):
+        assert freq[k + 1] >= freq[k], "The values in freq must be nondecreasing."
+        if freq[k + 1] == freq[k]:
+            assert freq[k] > 0.0 and freq[k] < nyquist, "0 and fs/2 must not be repeated in freq"
+            assert k == 0 or marks[k] == freq[k], "A value in freq must not occur more than twice."
+            marks[k] = freq[k] - 2.0**-52 * nyquist
+            marks[k + 1] = freq[k + 1] + 2.0**-52 * nyquist
+    count = 1 + 2 ** ceil(log2(f64(numtaps)))
+    if nfreqs is not None:
+        assert numtaps < nfreqs, "ntaps must be less than nfreqs"
+        count = nfreqs
+    spectrum: list[complex128] = []
+    for k in range(count):
+        x = nyquist if k == count - 1 else f64(k) * (nyquist / f64(count - 1))
+        height = _on_line(x, marks, gain)
+        angle = -f64(numtaps - 1) / 2.0 * pi * x / nyquist
+        value = complex(height * cos(angle), height * sin(angle))
+        spectrum.append(complex(-value.imag, value.real) if antisymmetric else value)
+    taps = irfft(Array(spectrum))[0:numtaps].copy()
+    if window is not None:
+        taps *= get_window(window, numtaps, fftbins=False)
+    if antisymmetric and not even:
+        taps[numtaps // 2] = 0.0
+    return taps
+
+
+_TYPE_2: Final = "A Type II filter must have zero gain at the Nyquist frequency."
+"""SciPy's message for a symmetric filter of even length."""
+_TYPE_3: Final = "A Type III filter must have zero gain at zero and Nyquist frequencies."
+"""SciPy's message for an antisymmetric filter of odd length."""

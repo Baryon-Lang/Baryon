@@ -39,6 +39,9 @@ impl<'db> Body<'db> {
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
             SyntaxKind::Lambda => self.lambda(node, expected),
+            SyntaxKind::Tuple if self.listed_tuples.contains(&node) => {
+                self.list(node, self.inside_optional(expected))
+            }
             SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
@@ -250,6 +253,9 @@ impl<'db> Body<'db> {
                         returns: signature.returns,
                     },
                 );
+                if let Some(error) = self.named_parameter_in_value(node, item) {
+                    return error;
+                }
                 Type::new(
                     self.db,
                     TypeKind::Function {
@@ -313,8 +319,8 @@ impl<'db> Body<'db> {
             if self.maybe_none(value, base) {
                 return self.lowerer.unknown();
             }
-            if self.is_header(base) {
-                return self.header_item(node, value, base, expected);
+            if let Some(ty) = self.fits_item(node, (value, base), expected) {
+                return ty;
             }
             if let Some(ty) = self.class_item(node, value, base) {
                 return ty;

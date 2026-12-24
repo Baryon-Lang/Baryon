@@ -1,0 +1,388 @@
+"""Windows: weights that fade a stretch of signal in and out (roadmap 3.36.2). An internal file: a
+program imports from `signal.windows`, and `get_window` from `signal` too.
+
+The formulas follow SciPy 1.18's `signal/windows/_windows.py`, whose license is in
+THIRD-PARTY-NOTICES.md. Every window takes its number of points `M`, and `sym`: True for one that is
+the same from both ends, which a filter wants, and False for one period of a repeating window, which
+a spectrum wants. The periodic window of `M` points is the symmetric one of `M + 1` without its
+last, so each function below computes the first `M` of `points` values. All are 1 for `M` of 1.
+"""
+
+from fft import fft
+from math import acos, acosh, cos, cosh, exp, floor, pi, sin, sqrt
+from special import i0
+
+
+def _points(M: int, sym: bool) -> int:
+    """How many points the whole symmetric window has."""
+    assert M >= 0, "Window length M must be a non-negative integer"
+    return M if sym else M + 1
+
+
+def _sinc(x: f64) -> f64:
+    """`sin(pi x) / (pi x)`, 1 at 0."""
+    return 1.0 if x == 0.0 else sin(pi * x) / (pi * x)
+
+
+def general_cosine(M: int, a: Array[f64, 1], sym: bool = True) -> Array[f64, 1]:
+    """The sum of cosines with the weights `a`, as `scipy.signal.windows.general_cosine`."""
+    points = _points(M, sym)
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    step = 2.0 * pi / f64(points - 1)
+    for n in range(M):
+        angle = pi if n == points - 1 else -pi + f64(n) * step
+        for k in range(len(a)):
+            window[n] += a[k] * cos(f64(k) * angle)
+    return window
+
+
+def general_hamming(M: int, alpha: f64, sym: bool = True) -> Array[f64, 1]:
+    """A raised cosine with `alpha` at the level it swings about, as
+    `scipy.signal.windows.general_hamming`."""
+    return general_cosine(M, Array([alpha, 1.0 - alpha]), sym)
+
+
+def hann(M: int, sym: bool = True) -> Array[f64, 1]:
+    """One arch of a raised cosine, 0 at both ends, as `scipy.signal.windows.hann`: the window for
+    a spectrum when nothing speaks for another."""
+    return general_hamming(M, 0.5, sym)
+
+
+def hamming(M: int, sym: bool = True) -> Array[f64, 1]:
+    """A raised cosine that ends at 0.08, which makes its nearest side lobes small, as
+    `scipy.signal.windows.hamming`."""
+    return general_hamming(M, 0.54, sym)
+
+
+def blackman(M: int, sym: bool = True) -> Array[f64, 1]:
+    """Blackman's window of three cosines, as `scipy.signal.windows.blackman`."""
+    return general_cosine(M, Array([0.42, 0.5, 0.08]), sym)
+
+
+def nuttall(M: int, sym: bool = True) -> Array[f64, 1]:
+    """Nuttall's window of four cosines, as `scipy.signal.windows.nuttall`."""
+    return general_cosine(M, Array([0.3635819, 0.4891775, 0.1365995, 0.0106411]), sym)
+
+
+def blackmanharris(M: int, sym: bool = True) -> Array[f64, 1]:
+    """The Blackman-Harris window of four cosines, whose side lobes are 92 decibels down, as
+    `scipy.signal.windows.blackmanharris`."""
+    return general_cosine(M, Array([0.35875, 0.48829, 0.14128, 0.01168]), sym)
+
+
+def flattop(M: int, sym: bool = True) -> Array[f64, 1]:
+    """The window whose main lobe is flat, for reading the height of a line, as
+    `scipy.signal.windows.flattop`."""
+    weights = Array([0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368])
+    return general_cosine(M, weights, sym)
+
+
+def boxcar(M: int, sym: bool = True) -> Array[f64, 1]:
+    """All ones, as `scipy.signal.windows.boxcar`: no window at all."""
+    return Array.ones(min(M, _points(M, sym)))
+
+
+def triang(M: int, sym: bool = True) -> Array[f64, 1]:
+    """A triangle that does not reach 0, as `scipy.signal.windows.triang`."""
+    points = _points(M, sym)
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(M):
+        rank = f64(min(n, points - 1 - n) + 1)
+        if points % 2 == 0:
+            window[n] = (2.0 * rank - 1.0) / f64(points)
+        else:
+            window[n] = 2.0 * rank / (f64(points) + 1.0)
+    return window
+
+
+def bartlett(M: int, sym: bool = True) -> Array[f64, 1]:
+    """A triangle that is 0 at both ends, as `scipy.signal.windows.bartlett`."""
+    last = f64(_points(M, sym) - 1)
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(M):
+        rise = 2.0 * f64(n) / last
+        window[n] = rise if f64(n) <= last / 2.0 else 2.0 - rise
+    return window
+
+
+def parzen(M: int, sym: bool = True) -> Array[f64, 1]:
+    """Parzen's window, a piecewise cubic, as `scipy.signal.windows.parzen`."""
+    points = f64(_points(M, sym))
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(M):
+        away = abs(f64(n) - (points - 1.0) / 2.0)
+        part = away / (points / 2.0)
+        if away <= (points - 1.0) / 4.0:
+            window[n] = 1.0 - 6.0 * part * part + 6.0 * part * part * part
+        else:
+            window[n] = 2.0 * (1.0 - part) ** 3.0
+    return window
+
+
+def bohman(M: int, sym: bool = True) -> Array[f64, 1]:
+    """Bohman's window, as `scipy.signal.windows.bohman`."""
+    points = _points(M, sym)
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(1, min(M, points - 1)):
+        away = abs(-1.0 + f64(n) * (2.0 / f64(points - 1)))
+        window[n] = (1.0 - away) * cos(pi * away) + sin(pi * away) / pi
+    return window
+
+
+def barthann(M: int, sym: bool = True) -> Array[f64, 1]:
+    """The Bartlett-Hann window, as `scipy.signal.windows.barthann`."""
+    last = f64(_points(M, sym) - 1)
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(M):
+        away = abs(f64(n) / last - 0.5)
+        window[n] = 0.62 - 0.48 * away + 0.38 * cos(2.0 * pi * away)
+    return window
+
+
+def tukey(M: int, alpha: f64 = 0.5, sym: bool = True) -> Array[f64, 1]:
+    """Flat in the middle, with a cosine on the fraction `alpha` of the points at the two ends, as
+    `scipy.signal.windows.tukey`."""
+    points = _points(M, sym)
+    if M <= 1 or alpha <= 0.0:
+        return Array.ones(M)
+    if alpha >= 1.0:
+        return hann(M, sym)
+    last = f64(points - 1)
+    width = floor(alpha * last / 2.0)
+    window = Array.ones(M)
+    for n in range(M):
+        along = 2.0 * f64(n) / alpha / last
+        if n <= width:
+            window[n] = 0.5 * (1.0 + cos(pi * (-1.0 + along)))
+        elif n >= points - width - 1:
+            window[n] = 0.5 * (1.0 + cos(pi * (-2.0 / alpha + 1.0 + along)))
+    return window
+
+
+def cosine(M: int, sym: bool = True) -> Array[f64, 1]:
+    """Half a sine wave, as `scipy.signal.windows.cosine`."""
+    points = f64(_points(M, sym))
+    if M <= 1:
+        return Array.ones(M)
+    return Array([sin(pi / points * (f64(n) + 0.5)) for n in range(M)])
+
+
+def lanczos(M: int, *, sym: bool = True) -> Array[f64, 1]:
+    """The middle lobe of `sin(x) / x`, as `scipy.signal.windows.lanczos`."""
+    points = _points(M, sym)
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(M):
+        far = max(n, points - 1 - n)
+        window[n] = 0.0 if far == points - 1 else _sinc(2.0 * f64(far) / f64(points - 1) - 1.0)
+    return window
+
+
+def gaussian(M: int, std: f64, sym: bool = True) -> Array[f64, 1]:
+    """A Gaussian with a standard deviation of `std` points, as `scipy.signal.windows.gaussian`."""
+    middle = (f64(_points(M, sym)) - 1.0) / 2.0
+    if M <= 1:
+        return Array.ones(M)
+    twice = 2.0 * std * std
+    return Array([exp(-(f64(n) - middle) * (f64(n) - middle) / twice) for n in range(M)])
+
+
+def general_gaussian(M: int, p: f64, sig: f64, sym: bool = True) -> Array[f64, 1]:
+    """`exp(-0.5 |n / sig|**(2 p))` about the middle, as `scipy.signal.windows.general_gaussian`: a
+    Gaussian for `p` of 1."""
+    middle = (f64(_points(M, sym)) - 1.0) / 2.0
+    if M <= 1:
+        return Array.ones(M)
+    return Array([exp(-0.5 * abs((f64(n) - middle) / sig) ** (2.0 * p)) for n in range(M)])
+
+
+def exponential(
+    M: int, center: f64 | None = None, tau: f64 = 1.0, sym: bool = True
+) -> Array[f64, 1]:
+    """Falls by a factor of e every `tau` points either side of `center`, the middle unless a
+    window with `sym=False` gives another, as `scipy.signal.windows.exponential`."""
+    assert not sym or center is None, "If sym==True, center must be None."
+    middle = (f64(_points(M, sym)) - 1.0) / 2.0
+    if center is not None:
+        middle = center
+    if M <= 1:
+        return Array.ones(M)
+    return Array([exp(-abs(f64(n) - middle) / tau) for n in range(M)])
+
+
+def kaiser(M: int, beta: f64, sym: bool = True) -> Array[f64, 1]:
+    """Kaiser's window, whose `beta` trades a narrow main lobe, 0, for low side lobes, 14, as
+    `scipy.signal.windows.kaiser`. `kaiser_beta` gives the one for an attenuation."""
+    half = (f64(_points(M, sym)) - 1.0) / 2.0
+    if M <= 1:
+        return Array.ones(M)
+    window = Array.zeros(M)
+    for n in range(M):
+        away = (f64(n) - half) / half
+        window[n] = i0(beta * sqrt(1.0 - away * away)) / i0(beta)
+    return window
+
+
+def chebwin(M: int, at: f64, sym: bool = True) -> Array[f64, 1]:
+    """The Dolph-Chebyshev window: the narrowest main lobe for side lobes `at` decibels down, all
+    of one height, as `scipy.signal.windows.chebwin`. For a spectrum take 45 or more."""
+    points = _points(M, sym)
+    if M <= 1:
+        return Array.ones(M)
+    order = f64(points) - 1.0
+    beta = cosh(1.0 / order * acosh(10.0 ** (abs(at) / 20.0)))
+    turned = Array.fill(points, complex(0.0, 0.0))
+    for k in range(points):
+        x = beta * cos(pi * f64(k) / f64(points))
+        value = 0.0
+        if x > 1.0:
+            value = cosh(order * acosh(x))
+        elif x < -1.0:
+            value = f64(2 * (points % 2) - 1) * cosh(order * acosh(-x))
+        else:
+            value = cos(order * acos(x))
+        angle = 0.0 if points % 2 == 1 else pi / f64(points) * f64(k)
+        turned[k] = complex(value * cos(angle), value * sin(angle))
+    waves = fft(turned)
+    window = Array.zeros(points)
+    # Entry 0, or 1 for an even count, is the middle, and the ones after it lead to either end.
+    first = 1 - points % 2
+    for k in range(first, points // 2 + 1):
+        window[points // 2 + k - first] = waves[k].real
+        window[(points - 1) // 2 - k + first] = waves[k].real
+    return (window / window.max())[0:M].copy()
+
+
+def taylor(
+    M: int, nbar: int = 4, sll: f64 = 30.0, norm: bool = True, sym: bool = True
+) -> Array[f64, 1]:
+    """Taylor's window, whose first `nbar` side lobes are `sll` decibels down, as
+    `scipy.signal.windows.taylor`. `norm` makes its middle 1."""
+    points = f64(_points(M, sym))
+    if M <= 1:
+        return Array.ones(M)
+    a = acosh(10.0 ** (sll / 20.0)) / pi
+    lobes = f64(nbar)
+    s2 = lobes * lobes / (a * a + (lobes - 0.5) * (lobes - 0.5))
+    weights = Array.zeros(max(nbar - 1, 0))
+    for i in range(len(weights)):
+        m2 = f64((i + 1) * (i + 1))
+        top = 1.0 if i % 2 == 0 else -1.0
+        bottom = 2.0
+        for j in range(len(weights)):
+            other = f64(j + 1)
+            top *= 1.0 - m2 / s2 / (a * a + (other - 0.5) * (other - 0.5))
+            if j != i:
+                bottom *= 1.0 - m2 / (other * other)
+        weights[i] = top / bottom
+    scale = 1.0 / _taylor_at((points - 1.0) / 2.0, points, weights) if norm else 1.0
+    return Array([_taylor_at(f64(n), points, weights) * scale for n in range(M)])
+
+
+def _taylor_at(n: f64, points: f64, weights: Array[f64, 1]) -> f64:
+    """Taylor's window of `points` points at `n`, not scaled."""
+    total = 0.0
+    for m in range(len(weights)):
+        total += weights[m] * cos(2.0 * pi * f64(m + 1) * (n - points / 2.0 + 0.5) / points)
+    return 1.0 + 2.0 * total
+
+
+def _named(name: str, sym: bool) -> tuple[str, bool]:
+    """The window a name means without its ending "_symmetric" or "_periodic", and whether it is
+    symmetric, which `sym` says for a name without one."""
+    if name.endswith("_symmetric"):
+        return name[: len(name) - 10].copy(), True
+    if name.endswith("_periodic"):
+        return name[: len(name) - 9].copy(), False
+    return name.copy(), sym
+
+
+def get_window(window: str, Nx: int, fftbins: bool = True) -> Array[f64, 1]:
+    """The window of `Nx` points called `window`, such as "hann" or "blackman", as
+    `scipy.signal.get_window`: a periodic one for a spectrum, or a symmetric one with
+    `fftbins=False` or where the name ends in "_symmetric". Panics for an unknown name and for a
+    window that needs a parameter, which goes with the name: `("kaiser", 8.0)`."""
+    assert Nx > 0, "Nx must be a positive integer"
+    name, sym = _named(window, not fftbins)
+    if name in ["hann", "han"]:
+        return hann(Nx, sym)
+    if name in ["hamming", "hamm", "ham"]:
+        return hamming(Nx, sym)
+    if name in ["boxcar", "box", "ones", "rect", "rectangular"]:
+        return boxcar(Nx, sym)
+    if name in ["blackman", "black", "blk"]:
+        return blackman(Nx, sym)
+    if name in ["blackmanharris", "blackharr", "bkh"]:
+        return blackmanharris(Nx, sym)
+    if name in ["nuttall", "nutl", "nut"]:
+        return nuttall(Nx, sym)
+    if name in ["flattop", "flat", "flt"]:
+        return flattop(Nx, sym)
+    if name in ["bartlett", "bart", "brt"]:
+        return bartlett(Nx, sym)
+    if name in ["triangle", "triang", "tri"]:
+        return triang(Nx, sym)
+    if name in ["parzen", "parz", "par"]:
+        return parzen(Nx, sym)
+    if name in ["bohman", "bman", "bmn"]:
+        return bohman(Nx, sym)
+    if name in ["barthann", "brthan", "bth"]:
+        return barthann(Nx, sym)
+    if name in ["cosine", "halfcosine"]:
+        return cosine(Nx, sym)
+    if name in ["tukey", "tuk"]:
+        return tukey(Nx, 0.5, sym)
+    if name in ["taylor", "taylorwin"]:
+        return taylor(Nx, sym=sym)
+    if name in ["exponential", "poisson"]:
+        return exponential(Nx, sym=sym)
+    assert name in ["lanczos", "sinc"], "not a window, or one that needs a parameter"
+    return lanczos(Nx, sym=sym)
+
+
+def get_window(window: tuple[str, f64], Nx: int, fftbins: bool = True) -> Array[f64, 1]:
+    """The window with one parameter: `("kaiser", beta)`, `("gaussian", std)`, `("tukey", alpha)`,
+    `("chebwin", at)` or `("general_hamming", alpha)`."""
+    assert Nx > 0, "Nx must be a positive integer"
+    name, sym = _named(window[0], not fftbins)
+    if name in ["kaiser", "ksr"]:
+        return kaiser(Nx, window[1], sym)
+    if name in ["gaussian", "gauss", "gss"]:
+        return gaussian(Nx, window[1], sym)
+    if name in ["tukey", "tuk"]:
+        return tukey(Nx, window[1], sym)
+    if name in ["chebwin", "cheb"]:
+        return chebwin(Nx, window[1], sym)
+    assert name == "general_hamming", "not a window with one parameter"
+    return general_hamming(Nx, window[1], sym)
+
+
+def get_window(window: tuple[str, f64, f64], Nx: int, fftbins: bool = True) -> Array[f64, 1]:
+    """The window with two parameters, `("general_gaussian", p, sig)`."""
+    assert Nx > 0, "Nx must be a positive integer"
+    name, sym = _named(window[0], not fftbins)
+    assert name in ["general_gaussian", "general gaussian", "general gauss", "ggs"], _TWO
+    return general_gaussian(Nx, window[1], window[2], sym)
+
+
+_TWO: Final = "not a window with two parameters"
+"""The message for another name with two parameters."""
+
+
+def get_window(window: f64, Nx: int, fftbins: bool = True) -> Array[f64, 1]:
+    """Kaiser's window with `window` as its `beta`."""
+    assert Nx > 0, "Nx must be a positive integer"
+    return kaiser(Nx, window, not fftbins)

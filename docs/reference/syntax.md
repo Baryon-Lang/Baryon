@@ -288,7 +288,7 @@ Rules:
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
 | `in`, `not in` | yes | On lists, strings, tuples, dicts and sets; [on a tuple](collection-types.md#comparing-tuples-and-lists), an item of any type |
 | Conditional `a if c else b` | yes | |
-| Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
+| Calls with positional and keyword arguments | yes | Each keyword at most once, and [`/` and `*` in a definition](function-types.md#parameters-passed-only-by-position-or-only-by-name) as in Python; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md); on a class, [Indexing on classes](class-indexing.md) |
 | Tuples and lists `(a, b)`, `[a, b]` | yes | |
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
@@ -312,7 +312,7 @@ in scope, with no import.
 | `Copy` | Base that makes a struct copy instead of move | [Values and references](values-and-references.md#copy-types) |
 | `Array`, `Fixed` | The two array types | [Arrays](arrays.md) |
 | `DataFrame` | A table of named columns, each an array | [DataFrames](dataframes.md) |
-| `concat` | Stacks frames of one schema, `concat([a, b])` | [DataFrames](dataframe-operations.md#stacking-frames) |
+| `concat` | Stacks frames, `concat([a, b])`, or puts them side by side with `axis=1` | [DataFrames](dataframe-operations.md#stacking-frames) |
 | `InOut`, `Owned` | Parameter modes | [Values and references](values-and-references.md#parameters) |
 | `Self` | The type of the struct a method belongs to | [Values and references](values-and-references.md#methods) |
 | `Raises` | Return type of a function that can fail | [Errors](errors.md) |
@@ -365,7 +365,8 @@ def main():
 | A [union](structs.md#unions-of-structs) | The member it holds, as that member prints: `Dirichlet(value=300.0)` |
 | A tuple | `(1, 2.5)`; one item keeps its comma, `(1,)`; the empty tuple is `()` |
 | An enum member | The enum's name and the member's: `Phase.GAS` |
-| A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
+| An error | Its message, as Python's `str(error)`; one inside a list or a tuple as its `repr`, `ValueError('no such mass')` ([What an error prints](errors.md#what-an-error-prints)) |
+| A struct | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
 | A list | `[1, 2, 3]`; the empty list is `[]` |
 | A dict | `{'a': 1, 'b': 2}`, its entries in insertion order; the empty dict is `{}` |
 | A set | `{1, 2}`, its elements in the order they were added; the empty set is `set()` |

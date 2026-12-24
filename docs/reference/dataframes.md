@@ -239,6 +239,7 @@ rows:
 | `df[i:j]`, `df[i:j:k]` | The rows a slice chooses, as Python's slice of a list does |
 | `df.head(n)` | The first `n` rows; all but the last `-n` when `n` is negative |
 | `df.tail(n)` | The last `n` rows; all but the first `-n` when `n` is negative |
+| `df.take(rows)` | The rows at the positions `rows`, a `list[int]` or an `Array[int, 1]`, in that order |
 
 `n` is 5 when left out, and can be given by name, `df.head(n=3)`.
 
@@ -277,6 +278,10 @@ print(trades[::-1].head(2))
 - **Rows are numbered again from 0**, since a frame has no row index
   ([decision 0045](../decisions/0045-dataframe.md)). pandas would print `busy` with the number
   1, the row's number in `trades`.
+- **`take` gives rows in any order**, once or many times: `df.take([2, 0, 0])`, or
+  `df.take(df.price.argsort())` for the rows by price. A position below 0 counts from the end, and
+  one the frame does not have panics. It is pandas's `df.take` and `df.iloc[rows]`, and AstroPy's
+  `t[rows]`.
 - **A slice never panics for its bounds.** Bounds past either end stop at the end, as for a
   Python list, so `df[:100]` of a frame of 3 rows is all 3. A step of 0 panics.
 - **Rows chosen cannot be assigned.** `df[mask] = ...` is a compile error; assign by column,
@@ -440,11 +445,75 @@ have their own page:
 `shape` and `columns` are the frame's own attributes. A column with one of those names is still
 reached as `df["shape"]`, as in pandas.
 
+## `info`
+
+`df.info()` prints what a frame holds, as pandas does: how many rows, and for each column its name,
+how many values are there and its type. Look at it first after reading a file:
+
+```python
+class Passenger(Struct):
+    name: str
+    age: f64 | None
+    cabin: str | None
+    fare: f64
+
+def main():
+    passengers: DataFrame[Passenger] = DataFrame({
+        "name": ["Braund", "Cumings", "Heikkinen"],
+        "age": [22.0, 38.0, None],
+        "cabin": [None, "C85", None],
+        "fare": [7.25, 71.2833, 7.925],
+    })
+    passengers.info()
+```
+
+```text
+DataFrame: 3 rows
+Data columns (total 4 columns):
+ #   Column  Non-Null Count  Dtype
+---  ------  --------------  -----
+ 0   name    3 non-null      str
+ 1   age     2 non-null      f64 | None
+ 2   cabin   1 non-null      str | None
+ 3   fare    3 non-null      f64
+dtypes: f64(1), f64 | None(1), str(1), str | None(1)
+```
+
+- **The types are Baryon's**, as the struct writes them, where pandas has `float64` and `object`.
+- **`None` and NaN are both missing**, as in pandas, so a column's count leaves out both.
+- **It takes no arguments** and returns nothing. pandas's lines for the index and for the memory
+  are left out: a frame has no index, and a column of numbers takes the size of its type for each
+  row.
+- **Cost:** one pass over each column that may hold `None` or NaN.
+
 ## `copy`
 
 `df.copy()` is a new frame with a copy of every column. It costs one pass over the frame's
 memory. Assigning a frame, `other = trades`, moves it instead and copies nothing; `trades` is
 then no longer usable.
+
+## `round` and `equals`
+
+```python
+stars = DataFrame({"flux": Array([1.234, 5.678]), "count": Array([3, 4])})
+print(stars.round(1))
+print(stars.equals(stars.copy()), stars.equals(stars.round(1)))
+```
+
+```text
+   flux  count
+0   1.2      3
+1   5.7      4
+True False
+```
+
+- **`df.round(decimals)`** gives a new frame with each number rounded as
+  [`round` of an array](array-methods.md) rounds it, to whole numbers when `decimals` is left out. A
+  column with a unit keeps it, a `None` stays, and text, `bool`s, times and positions are copied.
+- **`df.equals(other)`** is `True` when the two frames have as many rows and the same values in
+  them. A `None` equals a `None`, and a NaN a NaN. The two must have the same columns, which the
+  compiler checks. A frame with a column of times or positions is not compared yet. Cost: one pass
+  over each column.
 
 ## Printing
 
@@ -478,6 +547,10 @@ options:
   `...` in their place.
 - **The size.** A frame cut either way ends with its size, such as `[100 rows x 2 columns]`.
 - **No rows.** A frame with no rows prints `Empty DataFrame`, then its column names.
+- **Everything.** `df.to_string()` is the text with every row, every column and every character,
+  however long or wide that makes it: `print(df.to_string())`. For some of the rows, choose them
+  first, `df.head(100).to_string()`. It takes no arguments. Cost: one text for each cell, all held at
+  once.
 
 ```text
         a   b

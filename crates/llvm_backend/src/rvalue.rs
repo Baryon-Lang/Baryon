@@ -4,6 +4,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
+use crate::large_fixed::REGISTERS;
 use crate::ty::Number;
 use mir::{BinaryOperator, Operand, Rvalue, UnaryOperator};
 use std::fmt::Write as _;
@@ -28,6 +29,7 @@ impl<'db> Function<'_, '_, 'db> {
             Rvalue::Aggregate(_, operands) => self.aggregate(ty, operands)?,
             Rvalue::NewArray(ty, lengths) => self.new_array(*ty, lengths, false)?,
             Rvalue::ZeroedArray(ty, lengths) => self.new_array(*ty, lengths, true)?,
+            Rvalue::Reshaped(ty, operands) => self.reshaped(*ty, operands)?,
             Rvalue::Length(place, dimension) => self.length(place, *dimension)?,
             Rvalue::Stride(place, dimension) => self.stride(place, *dimension)?,
             Rvalue::Elementwise(_) => return Err(Unsupported::new("whole-array operations")),
@@ -360,6 +362,12 @@ impl<'db> Function<'_, '_, 'db> {
             _ if llvm.starts_with('{') => Vec::new(),
             _ => return Err(self.types.unsupported(ty)),
         };
+        if !lengths.is_empty() && operands.len() > REGISTERS {
+            return self.large_fixed(&llvm, operands);
+        }
+        if lengths.is_empty() && self.types.large(ty) {
+            return self.large_structure(ty, &llvm, operands);
+        }
         let mut built = "poison".to_owned();
         for (position, operand) in operands.iter().enumerate() {
             // A function held in a tuple has no value to insert (decision 0095); its type
@@ -398,12 +406,13 @@ impl<'db> Function<'_, '_, 'db> {
             .map_err(|_| self.types.unsupported(*inner))?;
         let (value, held) = self.value(operand)?;
         let llvm = self.types.value(held)?;
+        let from = self.large_address(&value, held)?;
         let address = if matches!(operand, Operand::Copy(_)) {
             self.slot(&llvm)
         } else {
             self.allocate_elements("1", layout)
         };
-        self.line(&format!("store {llvm} {value}, ptr {address}"));
+        self.store_from(&address, (held, &llvm), &value, from.as_deref())?;
         self.zero_padding(&address, held)?;
         Ok(address)
     }

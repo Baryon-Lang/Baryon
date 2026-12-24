@@ -187,6 +187,7 @@ mod method_overloads;
 mod outline;
 mod packs;
 mod padding;
+mod passing;
 mod pillow_names;
 mod properties;
 mod quantity_constants;
@@ -201,7 +202,7 @@ pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
-pub use shown::shown_by;
+pub use shown::{message_of, shown_by};
 
 use database::{File, Package};
 use diagnostics::Diagnostic;

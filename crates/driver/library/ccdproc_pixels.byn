@@ -1,0 +1,243 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): what is done with the values that many frames have
+at one pixel, and the loops over the pixels. A program cannot import this file.
+
+Ported from `ccdproc` 2.5.1's `combiner.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`. There
+each step makes arrays as large as all the frames together. Here every step is done for one pixel
+before the next, so that a core needs memory for a few pixels only.
+"""
+
+from math import inf, isfinite, isnan, nan, sqrt
+
+from astrobaryon_stats_bounds import MAD_TO_STD, Clipping, buffer_bounds
+from stats_select import median_of
+
+
+class Method(Enum):
+    """What the frames are combined to at each pixel."""
+
+    AVERAGE = 0
+    MEDIAN = 1
+    SUM = 2
+
+
+class Rejection(Struct):
+    """Which values are thrown out before the rest are combined, checked. `nothing_rejected` makes
+    one that throws out none."""
+
+    nlow: int  # how many of the lowest
+    nhigh: int  # how many of the highest
+    least: f64  # those below this
+    most: f64  # those above this
+    sigma: bool  # whether those outside the bounds of `clipping` too
+    clipping: Clipping  # read only when `sigma` is true
+
+    def any(self) -> bool:
+        """Whether there is something to do."""
+        return self.nlow > 0 or self.nhigh > 0 or self.least > -inf or self.most < inf or self.sigma
+
+
+def nothing_rejected() -> Rejection:
+    """The `Rejection` that throws out nothing, to set the fields of."""
+    return Rejection(0, 0, -inf, inf, False, Clipping(3.0, 3.0, 1, False, False, False, 0.0))
+
+
+class Recipe(Struct):
+    """How the values that are left are combined, checked."""
+
+    scales: Array[f64, 1]  # what each frame's values are multiplied by, after the rejection
+    weights: Array[f64, 1]  # of each frame, read only when `weighted` is true
+    method: Method
+    weighted: bool
+
+
+# The columns gathered at once. Reading some of a frame before the next one's takes the memory in
+# order, which is twice as fast with 100 frames as going through all of them for each pixel.
+BLOCK: Final = 64
+
+
+def reject(
+    values: Array[f64, 1], out: InOut[Array[bool, 1]], buffer: InOut[Array[f64, 1]],
+    rejection: Rejection,
+) -> None:
+    """Marks in `out` those of `values`, the frames' values at one pixel, that `rejection` throws
+    out. `out` says on entry which are masked already. Overwrites `buffer`, which is as long.
+
+    As in ccdproc the lowest and the highest are told among all the values, masked ones included.
+    The centre and the spread of a sigma clip are those of the values not thrown out so far, as
+    ccdproc's documentation says; its code takes the masked ones too.
+    """
+    count = len(values)
+    if rejection.nlow > 0 or rejection.nhigh > 0:
+        _reject_extremes(values, out, buffer, rejection)
+    for k in range(count):
+        if values[k] < rejection.least or values[k] > rejection.most:
+            out[k] = True
+    if not rejection.sigma:
+        return
+    there = 0
+    for k in range(count):
+        if not out[k] and isfinite(values[k]):
+            buffer[there] = values[k]
+            there += 1
+    if there == 0:
+        return
+    lower, upper = buffer_bounds(buffer, there, rejection.clipping)
+    for k in range(count):
+        if not (values[k] >= lower and values[k] <= upper):
+            out[k] = True
+
+
+def _reject_extremes(
+    values: Array[f64, 1], out: InOut[Array[bool, 1]], taken: InOut[Array[f64, 1]],
+    rejection: Rejection,
+) -> None:
+    """Marks the `nlow` lowest and the `nhigh` highest of `values` in `out`; a NaN counts as the
+    highest, as NumPy sorts it. Of equal values the first is the lowest and the last the highest.
+    `taken` is room to say which were found already."""
+    count = len(values)
+    for low in [True, False]:
+        for k in range(count):
+            taken[k] = 0.0
+        for _ in range(min(rejection.nlow if low else rejection.nhigh, count)):
+            best = -1
+            for step in range(count):
+                k = step if low else count - 1 - step
+                if taken[k] == 0.0 and (best < 0 or _further(values[k], values[best], low)):
+                    best = k
+            taken[best] = 1.0
+            out[best] = True
+
+
+def _further(value: f64, than: f64, low: bool) -> bool:
+    """Whether `value` comes before `than` from the low end of a sorted list, or from the high end,
+    where NaN is above all numbers."""
+    if low:
+        return value < than or (isnan(than) and not isnan(value))
+    return value > than or (isnan(value) and not isnan(than))
+
+
+def combined(
+    values: Array[f64, 1], out: Array[bool, 1], buffer: InOut[Array[f64, 1]], recipe: Recipe
+) -> tuple[f64, f64, int]:
+    """The combined value of one pixel, its standard deviation, and how many of `values` it was
+    made from: those that `out` does not mark and are not NaN. Overwrites `buffer`."""
+    there = 0
+    total = 0.0
+    weighted = 0.0
+    weight = 0.0
+    for k in range(len(values)):
+        if not out[k] and not isnan(values[k]):
+            value = values[k] * recipe.scales[k]
+            buffer[there] = value
+            there += 1
+            total += value
+            if recipe.weighted:
+                weighted += value * recipe.weights[k]
+                weight += recipe.weights[k]
+    if there == 0:
+        return (0.0 if recipe.method == Method.SUM else nan), nan, 0
+    used = f64(there)
+    if recipe.method == Method.MEDIAN:
+        middle = median_of(buffer, there)
+        for i in range(there):
+            buffer[i] = abs(buffer[i] - middle)
+        return middle, median_of(buffer, there) * MAD_TO_STD / sqrt(used), there
+    mean = total / used
+    spread = 0.0
+    for i in range(there):
+        spread += (buffer[i] - mean) * (buffer[i] - mean)
+    error = sqrt(spread / used) / sqrt(used)
+    if recipe.method == Method.SUM:
+        return (weighted if recipe.weighted else total), error * used, there
+    if recipe.weighted:
+        return (weighted / weight if weight != 0.0 else nan), error, there
+    return mean, error, there
+
+
+def combine_strips(
+    strips: list[Array[f64, 2]], masks: list[Array[bool, 2]], top: int, rows: int,
+    rejection: Rejection, recipe: Recipe, data: InOut[Array[f64, 2]],
+    mask: InOut[Array[bool, 2]], uncertainty: InOut[Array[f64, 2]],
+) -> None:
+    """Combines the first `rows` rows of `strips`, one of each frame, into those of `data` from
+    `top` on, with the standard deviation of each value in `uncertainty`, told from the scatter of
+    what it was made from. `mask` is true where every value was thrown out, and `data` is NaN there,
+    or 0 in a sum. A mask of `masks` with no rows masks nothing. Every core takes rows."""
+    count = len(strips)
+    width = strips[0].shape[1]
+    rejects = rejection.any()
+    for row in prange(top, top + rows):
+        block: Array[f64, 2] = Array.zeros((BLOCK, count))
+        flags: Array[bool, 2] = Array.fill((BLOCK, count), False)
+        values: Array[f64, 1] = Array.zeros(count)
+        out: Array[bool, 1] = Array.fill(count, False)
+        buffer: Array[f64, 1] = Array.zeros(count)
+        for left in range(0, width, BLOCK):
+            columns = min(BLOCK, width - left)
+            for k in range(count):
+                for c in range(columns):
+                    block[c, k] = strips[k][row - top, left + c]
+                if masks[k].shape[0] > 0:
+                    for c in range(columns):
+                        flags[c, k] = masks[k][row - top, left + c]
+            for c in range(columns):
+                for k in range(count):
+                    values[k] = block[c, k]
+                    out[k] = flags[c, k]
+                if rejects:
+                    reject(values, out, buffer, rejection)
+                value, error, used = combined(values, out, buffer, recipe)
+                data[row, left + c] = value
+                uncertainty[row, left + c] = error
+                mask[row, left + c] = used == 0
+
+
+def reject_cube(
+    data: Array[f64, 3], mask: InOut[Array[bool, 3]], rejection: Rejection
+) -> None:
+    """Marks in `mask` what `rejection` throws out of `data`, whose first axis counts the frames.
+    Every core takes frames' rows."""
+    count, rows, columns = data.shape
+    wide = rows * columns
+    marks: Array[bool, 2] = Array.fill((rows, columns * count), False)
+    for row in prange(rows):
+        values: Array[f64, 1] = Array.zeros(count)
+        out: Array[bool, 1] = Array.fill(count, False)
+        buffer: Array[f64, 1] = Array.zeros(count)
+        for column in range(columns):
+            for k in range(count):
+                values[k] = data[k, row, column]
+                out[k] = mask[k, row, column]
+            reject(values, out, buffer, rejection)
+            for k in range(count):
+                marks[row, column * count + k] = out[k]
+    if wide > 0:
+        for k in prange(count):
+            for row in range(rows):
+                for column in range(columns):
+                    mask[k, row, column] = marks[row, column * count + k]
+
+
+def combine_cube(
+    data: Array[f64, 3], mask: Array[bool, 3], recipe: Recipe
+) -> tuple[Array[f64, 2], Array[bool, 2], Array[f64, 2]]:
+    """Combines `data`, whose first axis counts the frames, without what `mask` marks, into the
+    data, the mask and the uncertainty that `combine_strips` describes."""
+    count, rows, columns = data.shape
+    made: Array[f64, 2] = Array.zeros((rows, columns))
+    masked: Array[bool, 2] = Array.fill((rows, columns), False)
+    uncertainty: Array[f64, 2] = Array.zeros((rows, columns))
+    for row in prange(rows):
+        values: Array[f64, 1] = Array.zeros(count)
+        out: Array[bool, 1] = Array.fill(count, False)
+        buffer: Array[f64, 1] = Array.zeros(count)
+        for column in range(columns):
+            for k in range(count):
+                values[k] = data[k, row, column]
+                out[k] = mask[k, row, column]
+            value, error, used = combined(values, out, buffer, recipe)
+            made[row, column] = value
+            uncertainty[row, column] = error
+            masked[row, column] = used == 0
+    return made, masked, uncertainty

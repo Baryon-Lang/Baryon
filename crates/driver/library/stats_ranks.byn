@@ -1,0 +1,203 @@
+"""Tests of two samples by the ranks of their values: `mannwhitneyu` and `wilcoxon` of the `stats`
+module, as `scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from
+`stats`.
+"""
+
+from math import ceil, floor, isnan, nan, sqrt
+
+from stats_correlation import rankdata
+from stats_kendall import tie_sums
+from stats_results import SignificanceResult, normal_pvalue, side
+
+_METHOD: Final = "method must be 'auto', 'exact' or 'asymptotic'"
+
+
+def _cubes(a: Array[f64, 1]) -> f64:
+    """The sum of `t**3 - t` over the runs of `t` equal values in `a`."""
+    sums = tie_sums(a)
+    return sums[1] + 6.0 * sums[0]
+
+
+def _corrected(z: f64, step: f64, alternative: int) -> f64:
+    """`z` moved by `step`, the continuity correction, towards 0, or against the alternative."""
+    if alternative == 0:
+        return z - step if z > 0.0 else (z + step if z < 0.0 else z)
+    return z - f64(alternative) * step
+
+
+def mannwhitneyu(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    use_continuity: bool = True,
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> SignificanceResult:
+    """Whether values of `x` tend to be larger or smaller than values of `y`, as
+    `scipy.stats.mannwhitneyu`. The statistic is in how many of the `len(x) * len(y)` pairs `x` is
+    larger, an equal pair counting a half.
+
+    The p-value is exact by `method` "exact", which takes no notice of equal values, or from a
+    normal distribution by "asymptotic"; "auto" is exact where a sample has at most 8 values and no
+    two are equal. NaN where a sample is empty or holds a NaN."""
+    way = side(alternative)
+    n1 = len(x)
+    n2 = len(y)
+    both = Array.zeros(n1 + n2)
+    both[0:n1] = x
+    both[n1 : n1 + n2] = y
+    ranks = rankdata(both)
+    if n1 == 0 or n2 == 0 or isnan(ranks[0]):
+        return SignificanceResult(nan, nan)
+    pairs = f64(n1) * f64(n2)
+    larger = ranks[0:n1].sum() - f64(n1) * f64(n1 + 1) / 2.0
+    ties = _cubes(both)
+    if method == "exact" or method == "auto" and min(n1, n2) <= 8 and ties == 0.0:
+        above = larger if way > 0 else (pairs - larger if way < 0 else max(larger, pairs - larger))
+        chance = _larger_or_equal(int(above), n1, n2)
+        return SignificanceResult(larger, min(2.0 * chance if way == 0 else chance, 1.0))
+    assert method == "auto" or method == "asymptotic", _METHOD
+    n = f64(n1 + n2)
+    spread = sqrt(pairs / 12.0 * (n + 1.0 - ties / (n * (n - 1.0))))
+    apart = larger - pairs / 2.0
+    if use_continuity:
+        apart = _corrected(apart, 0.5, way)
+    return SignificanceResult(larger, min(normal_pvalue(apart / spread, way), 1.0))
+
+
+def _larger_or_equal(statistic: int, n1: int, n2: int) -> f64:
+    """The probability of a Mann-Whitney statistic of at least `statistic` where the two samples
+    come from one distribution: by symmetry that of at most `n1 * n2 - statistic`. The number of
+    orders with each statistic comes from the product of `(1 - q**(n2 + i)) / (1 - q**i)`, kept as
+    fractions of all orders."""
+    size = n1 * n2
+    top = size - statistic
+    turned = top > size // 2
+    if turned:
+        top = statistic - 1
+    if top < 0:
+        return 1.0 if turned else 0.0
+    ways = Array.zeros(top + 1)
+    ways[0] = 1.0
+    for i in range(1, n1 + 1):
+        for k in range(top, n2 + i - 1, -1):
+            ways[k] -= ways[k - n2 - i]
+        for k in range(i, top + 1):
+            ways[k] += ways[k - i]
+        ways *= f64(i) / f64(n2 + i)
+    return 1.0 - ways.sum() if turned else ways.sum()
+
+
+def wilcoxon(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    zero_method: str = "wilcox",
+    correction: bool = False,
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> SignificanceResult:
+    """Wilcoxon's signed-rank test of pairs, as `scipy.stats.wilcoxon`: `wilcoxon(x - y)`. Panics
+    where the lengths differ."""
+    assert len(x) == len(y), "`x` and `y` must have the same length along `axis`."
+    return wilcoxon(x - y, zero_method, correction, alternative, method)
+
+
+def wilcoxon(
+    x: Array[f64, 1],
+    zero_method: str = "wilcox",
+    correction: bool = False,
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> SignificanceResult:
+    """Wilcoxon's signed-rank test of whether the values of `x`, often the differences of pairs,
+    are spread evenly about 0, as `scipy.stats.wilcoxon`. The statistic is the sum of the ranks of
+    the positive values by size, or for "two-sided" the smaller of that and the negative ones'.
+
+    `zero_method` says what a 0 does: "wilcox" leaves it out, "pratt" ranks it and then leaves it
+    out, and "zsplit" gives half its rank to each side. `correction` moves the normal distribution's
+    statistic by half a rank towards the middle. By `method` "auto" the p-value is exact for
+    up to 50 values, or up to 13 where some are 0 or equal, and from a normal distribution beyond.
+    NaN where a value is NaN. Panics for another `zero_method` or `method`."""
+    way = side(alternative)
+    kept = x[x != 0.0] if zero_method == "wilcox" else x.copy()
+    n = len(kept)
+    if n == 0 or isnan(x.sum()):
+        return SignificanceResult(nan, nan)
+    sizes = abs(kept)
+    ranks = rankdata(sizes)
+    plus = 0.0
+    minus = 0.0
+    zeros = 0
+    for i in range(n):
+        if kept[i] > 0.0:
+            plus += ranks[i]
+        elif kept[i] < 0.0:
+            minus += ranks[i]
+        else:
+            zeros += 1
+            if zero_method == "zsplit":
+                plus += ranks[i] / 2.0
+                minus += ranks[i] / 2.0
+            else:
+                assert zero_method == "pratt", "zero_method must be 'wilcox', 'pratt' or 'zsplit'"
+            ranks[i] = 0.0
+    statistic = min(plus, minus) if way == 0 else plus
+    plain = n == len(x) and zeros == 0 and _cubes(sizes) == 0.0
+    if method == "exact" or method == "auto" and len(x) <= 50 and plain:
+        return SignificanceResult(statistic, _whole_ranks(plus, n, way))
+    if method == "auto" and len(x) <= 13:
+        return SignificanceResult(statistic, _every_sign(plus, ranks, minus, way))
+    assert method == "auto" or method == "asymptotic", _METHOD
+    count = f64(n)
+    middle = count * (count + 1.0) / 4.0
+    square = count * (count + 1.0) * (2.0 * count + 1.0)
+    ties = _cubes(sizes)
+    if zero_method == "pratt":
+        gone = f64(zeros)
+        middle -= gone * (gone + 1.0) / 4.0
+        square -= gone * (gone + 1.0) * (2.0 * gone + 1.0)
+        ties -= gone * gone * gone - gone
+    spread = sqrt((square - ties / 2.0) / 24.0)
+    z = (plus - middle) / spread
+    if correction:
+        z = _corrected(z, 0.5 / spread, way)
+    return SignificanceResult(statistic, normal_pvalue(z, way))
+
+
+def _whole_ranks(plus: f64, n: int, alternative: int) -> f64:
+    """The exact p-value of the sum of the positive ranks among the ranks 1 to `n`: how many sets
+    of them have each sum, as fractions of all sets."""
+    total = n * (n + 1) // 2
+    ways = Array.zeros(total + 1)
+    ways[0] = 1.0
+    for rank in range(1, n + 1):
+        for k in range(total, rank - 1, -1):
+            ways[k] += ways[k - rank]
+        ways *= 0.5
+    below = ways[0 : ceil(plus) + 1].sum()
+    above = ways[floor(plus) :].sum()
+    if alternative == 0:
+        return min(2.0 * min(below, above), 1.0)
+    return min(below if alternative < 0 else above, 1.0)
+
+
+def _every_sign(plus: f64, ranks: Array[f64, 1], minus: f64, alternative: int) -> f64:
+    """The exact p-value of the sum of the positive ranks `plus`, from every way to give the ranks
+    signs: at most 2**13. Sums closer than rounding count as equal."""
+    n = len(ranks)
+    half = plus + minus - ranks.sum()  # what "zsplit" gave both sides
+    below = 0
+    above = 0
+    slack = 1.0e-10 * (1.0 + plus)
+    for signs in range(1 << n):
+        total = half / 2.0
+        for i in range(n):
+            if (signs >> i) & 1 == 1:
+                total += ranks[i]
+        if total <= plus + slack:
+            below += 1
+        if total >= plus - slack:
+            above += 1
+    every = f64(1 << n)
+    if alternative == 0:
+        return min(2.0 * f64(min(below, above)) / every, 1.0)
+    return f64(below if alternative < 0 else above) / every

@@ -255,6 +255,12 @@ impl<'db> Builder<'db> {
         if self.is_list_slice(target) {
             return self.list_slice_store(target, value);
         }
+        if self.is_text_selection(target) {
+            return self.text_selection_store(target, value);
+        }
+        if self.is_text_element(target) {
+            return self.text_element_store(target, value);
+        }
         if self.is_optional_selection(target) {
             return self.optional_selection_store(target, value);
         }

@@ -1,0 +1,326 @@
+"""Shapes laid through points for the `images.analysis` module (roadmap 4.8.54): scikit-image
+0.26.0's `ransac`, `LineModelND` and `CircleModel`.
+
+A shape is an object with two methods, `estimate` and `residuals`, which `ransac` calls. A program
+can give it a shape of its own that names `RansacModelProtocol` among its bases.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, cos, inf, log, sin, sqrt
+
+from linalg import LinAlgError, svd
+from random import default_rng
+
+# The smallest and largest numbers `ransac` takes the logarithm of: 2**-52, and 1 less that.
+_EPSILON: Final = 2.220446049250313e-16
+
+
+class RansacModelProtocol(Protocol):
+    """A shape that `ransac` can lay through points."""
+
+    def estimate(self: InOut[Self], data: Array[f64, 2]) -> bool:
+        """Lays the shape through the points in the rows of `data` and gives True, or gives False
+        when they do not settle one."""
+        ...
+
+    def residuals(self, data: Array[f64, 2]) -> Array[f64, 1]:
+        """How far each point in the rows of `data` is from the shape."""
+        ...
+
+
+def _middle(data: Array[f64, 2]) -> Array[f64, 1]:
+    """The mean of the points in the rows of `data`."""
+    middle = Array.zeros(data.shape[1])
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            middle[j] += data[i, j]
+    return middle / f64(data.shape[0])
+
+
+class LineModelND(Struct, RansacModelProtocol):
+    """A straight line through points with two or more coordinates: every
+    `origin + t * direction`. `LineModelND.from_estimate(points)` lays one through points, by the
+    least sum of squared distances straight to the line."""
+
+    origin: Array[f64, 1]  # a point on the line
+    direction: Array[f64, 1]  # which way it goes, 1 long when it was estimated
+
+    def __init__(self, origin: Array[f64, 1], direction: Array[f64, 1]) -> Raises[None, ValueError]:
+        """The line through `origin` along `direction`. Raises `ValueError` when one has more
+        coordinates than the other."""
+        if len(origin) != len(direction):
+            raise ValueError("Direction vector should be same length as origin point.")
+        self.origin = origin.copy()
+        self.direction = direction.copy()
+
+    def __init__(self):
+        """A line still to be laid by `estimate`, for `ransac`."""
+        self.origin = Array.zeros(0)
+        self.direction = Array.zeros(0)
+
+    def from_estimate(data: Array[f64, 2]) -> Raises[LineModelND, ValueError]:
+        """The line nearest to the points in the rows of `data`. Raises `ValueError` when they are
+        fewer than two, have one coordinate only or hold NaN or infinity."""
+        line = LineModelND()
+        if not line.estimate(data):
+            raise ValueError("LineModelND: the points do not settle a line")
+        return line
+
+    def estimate(self: InOut[Self], data: Array[f64, 2]) -> bool:
+        """Lays the line through the points in the rows of `data`; False, and the line as it was,
+        when they are fewer than two, have one coordinate only or hold NaN or infinity."""
+        count, size = data.shape
+        if count < 2 or size < 2:
+            return False
+        middle = _middle(data)
+        way = Array.zeros(size)
+        if count == 2:
+            for j in range(size):
+                way[j] = data[1, j] - middle[j] - (data[0, j] - middle[j])
+            length = sqrt((way * way).sum())
+            if length != 0.0:
+                way = way / length
+        else:
+            apart = Array.zeros((count, size))
+            for i in range(count):
+                for j in range(size):
+                    apart[i, j] = data[i, j] - middle[j]
+            try:
+                left, sizes, ways = svd(apart, False)
+                way = ways[0, :].copy()
+            except LinAlgError:
+                return False
+        self.origin = middle
+        self.direction = way
+        return True
+
+    def residuals(self, data: Array[f64, 2]) -> Array[f64, 1]:
+        """How far each point in the rows of `data` is from the line. The points must have as many
+        coordinates as the line."""
+        assert data.shape[1] == len(self.origin), "the points and the line differ in coordinates"
+        count, size = data.shape
+        result = Array.zeros(count)
+        for i in range(count):
+            along = 0.0
+            for j in range(size):
+                along += (data[i, j] - self.origin[j]) * self.direction[j]
+            total = 0.0
+            for j in range(size):
+                off = data[i, j] - self.origin[j] - along * self.direction[j]
+                total += off * off
+            result[i] = sqrt(total)
+        return result
+
+    def predict(self, x: Array[f64, 1], axis: int = 0) -> Raises[Array[f64, 2], ValueError]:
+        """The points of the line, a row for each, whose coordinate `axis` is a number of `x`.
+        Raises `ValueError` for a line that stays at one number there, for an `axis` the line does
+        not have, and for one still to be laid."""
+        size = len(self.origin)
+        if size == 0:
+            raise ValueError("the line is still to be laid: call estimate first")
+        if not 0 <= axis < size:
+            raise ValueError(f"axis must be from 0 to {size - 1}, not {axis}")
+        if self.direction[axis] == 0.0:
+            raise ValueError(f"Line parallel to axis {axis}")
+        result = Array.zeros((len(x), size))
+        for i in range(len(x)):
+            step = (x[i] - self.origin[axis]) / self.direction[axis]
+            for j in range(size):
+                result[i, j] = self.origin[j] + step * self.direction[j]
+        return result
+
+    def predict_x(self, y: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The first coordinate where the second is each of `y`; raises as `predict` does."""
+        return self.predict(y, 1)[:, 0].copy()
+
+    def predict_y(self, x: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The second coordinate where the first is each of `x`; raises as `predict` does."""
+        return self.predict(x, 0)[:, 1].copy()
+
+
+class CircleModel(Struct, RansacModelProtocol):
+    """A circle through points with two coordinates. `CircleModel.from_estimate(points)` lays one
+    through points, by least squares."""
+
+    center: tuple[f64, f64]  # the first coordinate of the middle, then the second
+    radius: f64
+
+    def __init__(self, center: tuple[f64, f64] = (0.0, 0.0), radius: f64 = 0.0):
+        """The circle of `radius` about `center`. Without them it is still to be laid by
+        `estimate`, for `ransac`."""
+        self.center = center
+        self.radius = radius
+
+    def from_estimate(data: Array[f64, 2]) -> Raises[CircleModel, ValueError]:
+        """The circle nearest to the points in the rows of `data`. Raises `ValueError` when they do
+        not have two coordinates, are fewer than three or lie on one line."""
+        circle = CircleModel()
+        if not circle.estimate(data):
+            raise ValueError("CircleModel: the points do not settle a circle")
+        return circle
+
+    def estimate(self: InOut[Self], data: Array[f64, 2]) -> bool:
+        """Lays the circle through the points in the rows of `data`; False, and the circle as it
+        was, when they do not have two coordinates, are fewer than three, lie on one line or hold
+        NaN or infinity. The squares of the distances are made alike, which needs one linear least
+        squares problem and no first guess."""
+        count = data.shape[0]
+        if data.shape[1] != 2 or count < 3:
+            return False
+        middle = _middle(data)
+        spread = 0.0
+        for i in range(count):
+            spread += (data[i, 0] - middle[0]) ** 2 + (data[i, 1] - middle[1]) ** 2
+        scale = sqrt(spread / f64(2 * count))
+        if not 2.2250738585072014e-308 <= scale < inf:
+            return False
+        table = Array.ones((count, 3))
+        squares = Array.zeros(count)
+        for i in range(count):
+            x, y = (data[i, 0] - middle[0]) / scale, (data[i, 1] - middle[1]) / scale
+            table[i, 0] = 2.0 * x
+            table[i, 1] = 2.0 * y
+            squares[i] = x * x + y * y
+        x, y = 0.0, 0.0
+        try:
+            left, sizes, right = svd(table, False)
+            if not sizes[2] > _EPSILON * f64(count) * sizes[0]:
+                return False
+            for k in range(3):
+                share = 0.0
+                for i in range(count):
+                    share += left[i, k] * squares[i]
+                x += share / sizes[k] * right[k, 0]
+                y += share / sizes[k] * right[k, 1]
+        except LinAlgError:
+            return False
+        total = 0.0
+        for i in range(count):
+            total += (0.5 * table[i, 0] - x) ** 2 + (0.5 * table[i, 1] - y) ** 2
+        self.center = (x * scale + middle[0], y * scale + middle[1])
+        self.radius = sqrt(total / f64(count)) * scale
+        return True
+
+    def residuals(self, data: Array[f64, 2]) -> Array[f64, 1]:
+        """How far each point in the rows of `data` is from the circle, below 0 for one outside it.
+        The points must have two coordinates."""
+        assert data.shape[1] == 2, "a circle takes points with two coordinates"
+        result = Array.zeros(data.shape[0])
+        for i in range(data.shape[0]):
+            x, y = data[i, 0] - self.center[0], data[i, 1] - self.center[1]
+            result[i] = self.radius - sqrt(x * x + y * y)
+        return result
+
+    def predict_xy(self, t: Array[f64, 1]) -> Array[f64, 2]:
+        """The point of the circle at each angle of `t`, in radians: a row for each."""
+        result = Array.zeros((len(t), 2))
+        for i in range(len(t)):
+            result[i, 0] = self.center[0] + self.radius * cos(t[i])
+            result[i, 1] = self.center[1] + self.radius * sin(t[i])
+        return result
+
+
+def _trials_needed(inliers: int, count: int, min_samples: int, probability: f64) -> f64:
+    """How many random samples it takes for one to hold good points only, with this `probability`,
+    when `inliers` of `count` points are good."""
+    if probability == 0.0:
+        return 0.0
+    if inliers == 0:
+        return inf
+    share = f64(inliers) / f64(count)
+    missed = min(max(1.0 - probability, _EPSILON), 1.0 - _EPSILON)
+    bad = min(max(1.0 - share ** f64(min_samples), _EPSILON), 1.0 - _EPSILON)
+    return f64(ceil(log(missed) / log(bad)))
+
+
+def _rows_of(data: Array[f64, 2], places: Array[int, 1]) -> Array[f64, 2]:
+    """The rows of `data` at `places`, in their order."""
+    result = Array.zeros((len(places), data.shape[1]))
+    for i in range(len(places)):
+        for j in range(data.shape[1]):
+            result[i, j] = data[places[i], j]
+    return result
+
+
+def _rows_where(data: Array[f64, 2], wanted: Array[bool, 1]) -> Array[f64, 2]:
+    """The rows of `data` where `wanted` is True."""
+    return _rows_of(data, Array([k for k in range(len(wanted)) if wanted[k]]))
+
+
+def ransac[M: RansacModelProtocol](
+    data: Array[f64, 2], model_class: Owned[M], min_samples: int, residual_threshold: f64,
+    max_trials: int = 100, stop_sample_num: int | None = None, stop_residuals_sum: f64 = 0.0,
+    stop_probability: f64 = 1.0, rng: int = 0, initial_inliers: Array[bool, 1] | None = None,
+) -> Raises[tuple[M, Array[bool, 1]], ValueError]:
+    """Lays a shape through the points in the rows of `data` when some of them are wrong, and says
+    which are good: the shape, and True for each point nearer to it than `residual_threshold`.
+
+    It lays the shape through `min_samples` points taken at random, up to `max_trials` times, keeps
+    the try with the most points near it, and lays the shape through all of those. `model_class` is
+    a shape still to be laid, `LineModelND()` or `CircleModel()`, or an object of the program's own
+    that names `RansacModelProtocol` among its bases and has `estimate` and `residuals`.
+
+    It stops early once `stop_sample_num` points are good, once the squares of the distances add up
+    to `stop_residuals_sum` or less, or once good points alone were drawn with `stop_probability`,
+    such as 0.99. `initial_inliers` says which points to try first. `rng` is the seed of the draws,
+    so a program gives the same on every run, and what scikit-image gives with that number.
+
+    Raises `ValueError` for a `min_samples` outside 1 to the number of points, a threshold, a
+    `max_trials` or a seed below 0, a probability outside 0 to 1, `initial_inliers` of another
+    length, and when no point is near any try."""
+    count = data.shape[0]
+    if not 0 < min_samples <= count:
+        raise ValueError(f"`min_samples` must be in range (0, {count}]")
+    if not residual_threshold >= 0.0:
+        raise ValueError("`residual_threshold` must not be below zero")
+    if max_trials < 0:
+        raise ValueError("`max_trials` must not be below zero")
+    if not 0.0 <= stop_probability <= 1.0:
+        raise ValueError("`stop_probability` must be in range [0, 1]")
+    generator = default_rng(rng)
+    sample: Array[f64, 2] = Array.zeros((0, 0))
+    match initial_inliers:
+        case None:
+            sample = _rows_of(data, generator.choice(count, min_samples, replace=False))
+        case wanted:
+            if len(wanted) != count:
+                raise ValueError(
+                    f"initial_inliers has {len(wanted)} values for {count} points; give one each"
+                )
+            sample = _rows_where(data, wanted)
+    model = model_class
+    good: Array[bool, 1] = Array.zeros(count) != 0.0
+    most, least = 0, inf
+    any_settled = False
+    trials, needed = 0, f64(max_trials)
+    while f64(trials) < needed:
+        trials += 1
+        settled = model.estimate(sample)
+        sample = _rows_of(data, generator.choice(count, min_samples, replace=False))
+        if not settled:
+            continue
+        any_settled = True
+        away = model.residuals(data)
+        near: Array[bool, 1] = Array.zeros(count) != 0.0
+        found, total = 0, 0.0
+        for k in range(count):
+            near[k] = abs(away[k]) < residual_threshold
+            found += 1 if near[k] else 0
+            total += away[k] * away[k]
+        if found > most or (found == most and total < least):
+            most, least = found, total
+            good = near
+            needed = min(needed, _trials_needed(most, count, min_samples, stop_probability))
+            enough = stop_sample_num is not None and most >= stop_sample_num
+            if enough or least <= stop_residuals_sum:
+                break
+    if not any_settled:
+        raise ValueError("no sample of the points settles a shape")
+    if most == 0:
+        raise ValueError("no point is near enough to any shape tried; raise residual_threshold")
+    if not model.estimate(_rows_where(data, good)):
+        raise ValueError("the points near the best shape do not settle one")
+    return (model, good)

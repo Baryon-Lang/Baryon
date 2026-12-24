@@ -211,7 +211,7 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `df.agg(lambda x: np.mean(x) * 5.6)` | `df["A"].mean() * 5.6` | One column at a time |
 | `df.transform(lambda x: x * 101.2)` | `df["A"] * 101.2` | One column at a time |
 | `s.value_counts()` | `counted.value_counts("n")` | A method of the frame, given the column's name |
-| `s.str.lower()` | `Array([word.lower() for word in words])` | |
+| `s.str.lower()` | `words.str.lower()` | |
 
 ### Joining and grouping
 
@@ -221,7 +221,8 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `pd.merge(left, right, on="key")` | `left.merge(right, on="key")` | |
 | `df.groupby("A")[["C", "D"]].sum()` | `df.groupby("E")[["A", "B"]].sum()` | The keys stay columns, as with `as_index=False` |
 | `df.groupby(["A", "B"]).sum()` | `df.groupby(["E", "A"]).sum()` | |
-| `df.stack()`, `pd.pivot_table(...)` | | Not built yet |
+| `df.stack()` | `df.melt(id_vars="E", value_vars=["A", "B"])` | A row for each value, with the column's name in a column |
+| `pd.pivot_table(...)` | `df.groupby(["E", "A"])["B"].mean()` | The same numbers, a row for each pair |
 | `ts.resample("5Min").sum()`, `ts.tz_localize("UTC")` | | Not built yet. For light curves, [`aggregate_downsample`](../reference/astrobaryon-timeseries.md) gathers samples into bins of time |
 | `df["grade"].astype("category")` | | Not built yet. A column of `str` groups and sorts as it is |
 

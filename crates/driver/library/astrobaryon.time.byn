@@ -16,7 +16,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import s as _second
+from astrobaryon.units import d as _day, deg as _deg, s as _second
 from astrobaryon.utils.iers import (
     IERS_A, IERSRangeError, earth_orientation_table as _default_table,
 )
@@ -51,6 +51,10 @@ from astrobaryon_time_rules import (
     checked_precision as _checked_precision, rescaled as _rescaled,
 )
 from astrobaryon_time_shown import time_text as _time_text, times_text as _times_text
+from astrobaryon_time_sidereal import Place as _Place, degrees_of as _degrees_of
+from astrobaryon_time_sidereal import rotation_turn, sidereal_turn, turned, turned_many
+from astrobaryon_time_strings import read_as, written_as
+from coordinates_angle import Longitude
 from coordinates_earth import EarthLocation
 from coordinates_light_time import seconds_at_times, seconds_through, seconds_toward
 from coordinates_light_time import seconds_toward_many
@@ -62,6 +66,7 @@ from astrobaryon_time_texts import (
 )
 
 
+_NEAR: Final = 4.440892098500626e-16  # days: twice the spacing of `f64`s at 1
 _TDB: Final = 3  # the scale light travel times are in, as `_scale_name` numbers it
 
 
@@ -406,6 +411,73 @@ class Time[V](Struct, Copy):
         position's; the place is found once."""
         return _deltas_from_seconds(seconds_toward_many(self, skycoord, kind, location))
 
+    def strftime(self: Time[f64], format_spec: str) -> str:
+        """The time written as `format_spec` says, `t.strftime("%Y-%m-%d %H:%M")`, with the
+        directives of C's `strftime`; `%f` writes the fraction of the second in `precision`
+        digits."""
+        name = _scale_name(self.scale_code)
+        return written_as(self.jd1, self.jd2, name, self.precision, format_spec)
+
+    def strptime(
+        time_string: str, format_string: str, scale: str | None = None, precision: int = 3,
+    ) -> Raises[Time[f64], ValueError]:
+        """The time a text written another way gives, `Time.strptime("30/06/2012", "%d/%m/%Y")`,
+        in the format `isot`, as AstroPy's. Raises `ValueError` with Python's messages for text
+        that does not fit `format_string`, and as `Time(text)` does for a date that does not
+        exist."""
+        return Time(read_as(time_string, format_string), "isot", scale, precision)
+
+    def sidereal_time(
+        self: Time[f64], kind: str, longitude: _Place, model: str | None = None,
+    ) -> Raises[Longitude[f64], OSError | ValueError | IERSRangeError]:
+        """The sidereal time at `longitude`, the right ascension on its meridian, a `Longitude`
+        in hours: `t.sidereal_time("apparent", longitude=site)`. `kind` is `"mean"`, which counts
+        precession alone, or `"apparent"`, which counts nutation too. `longitude` is an
+        `EarthLocation`, an angle, a quantity or text; `model` is one of AstroPy's, IAU 2006
+        unless named. UT1 and the pole's motion come from the default
+        Earth orientation table, read at each call. Raises `ValueError` with AstroPy's messages
+        for an unknown kind or model and no longitude, and `IERSRangeError` past the table."""
+        return turned(sidereal_turn(kind, _degrees_of(longitude), model), self, _default_table())
+
+    def sidereal_time(
+        self: Time[f64], kind: str, longitude: Quantity[_deg], model: str | None = None,
+    ) -> Raises[Longitude[f64], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as a quantity, `-70.7 * u.deg`."""
+        return turned(sidereal_turn(kind, _degrees_of(longitude), model), self, _default_table())
+
+    def sidereal_time(
+        self: Time[f64], kind: str, longitude: str | None = None, model: str | None = None,
+    ) -> Raises[Longitude[f64], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as text, `"-70.7d"`, or `"greenwich"`."""
+        return turned(sidereal_turn(kind, longitude, model), self, _default_table())
+
+    def earth_rotation_angle(
+        self: Time[f64], longitude: _Place,
+    ) -> Raises[Longitude[f64], OSError | ValueError | IERSRangeError]:
+        """The Earth rotation angle at `longitude`, given as for `sidereal_time`: the
+        CIRS right ascension on the meridian. Raises
+        as `sidereal_time` does."""
+        return turned(rotation_turn(_degrees_of(longitude)), self, _default_table())
+
+    def earth_rotation_angle(
+        self: Time[f64], longitude: Quantity[_deg],
+    ) -> Raises[Longitude[f64], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as a quantity, `-70.7 * u.deg`."""
+        return turned(rotation_turn(_degrees_of(longitude)), self, _default_table())
+
+    def earth_rotation_angle(
+        self: Time[f64], longitude: str | None = None,
+    ) -> Raises[Longitude[f64], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as text, or `"tio"`, the origin itself."""
+        return turned(rotation_turn(longitude), self, _default_table())
+
+    def isclose(
+        self: Time[f64], other: Time[f64], atol: Quantity[_day] | None = None,
+    ) -> bool:
+        """Whether this time and `other` are within `atol`, a length of time, or, without one,
+        within 2 bits of a day, about 40 picoseconds."""
+        return abs(self - other) <= (_NEAR * _day if atol is None else atol)
+
     def __add__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
         return self._shifted(_seconds_delta(other.value), 1.0)
@@ -512,6 +584,20 @@ class Time[V](Struct, Copy):
         `Time(log.date_obs)`. The same as for a list of them, which it is copied to first."""
         digits = _checked_precision(precision)
         jd1, jd2, code, kind = _texts_in([text.copy() for text in val], format, scale)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    def __init__(
+        self: Time[Array[f64, 1]], val: list[f64], format: str | None = None,
+        scale: str | None = None, precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """Times from a list of numbers in the format named, `Time([60310.5, 60311.5],
+        format="mjd")`, as from an array of them."""
+        digits = _checked_precision(precision)
+        jd1, jd2, code, kind = _numbers_in(Array(val), None, format, scale)
         self.jd1 = jd1
         self.jd2 = jd2
         self.scale_code = code
@@ -965,6 +1051,68 @@ class Time[V](Struct, Copy):
         """The light travel time at each time toward one position, each as one time's: a light
         curve's `times.tdb + times.light_travel_time(star, location=site)` is its BJD_TDB."""
         return _deltas_from_seconds(seconds_through(self, skycoord, kind, location))
+
+    def strftime(self: Time[Array[f64, 1]], format_spec: str) -> Array[str, 1]:
+        """Each time written as `format_spec` says, as one time's `strftime`."""
+        name = _scale_name(self.scale_code)
+        return Array([
+            written_as(self.jd1[i], self.jd2[i], name, self.precision, format_spec)
+            for i in range(len(self))
+        ])
+
+    def sidereal_time(
+        self: Time[Array[f64, 1]], kind: str, longitude: _Place,
+        model: str | None = None,
+    ) -> Raises[Longitude[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The sidereal time at `longitude` at each time, on every core, as one time's
+        `sidereal_time`; the table is read once."""
+        turn = sidereal_turn(kind, _degrees_of(longitude), model)
+        return turned_many(turn, self, _default_table())
+
+    def sidereal_time(
+        self: Time[Array[f64, 1]], kind: str, longitude: Quantity[_deg],
+        model: str | None = None,
+    ) -> Raises[Longitude[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as a quantity, `-70.7 * u.deg`."""
+        turn = sidereal_turn(kind, _degrees_of(longitude), model)
+        return turned_many(turn, self, _default_table())
+
+    def sidereal_time(
+        self: Time[Array[f64, 1]], kind: str, longitude: str | None = None,
+        model: str | None = None,
+    ) -> Raises[Longitude[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as text, `"-70.7d"`, or `"greenwich"`."""
+        return turned_many(sidereal_turn(kind, longitude, model), self, _default_table())
+
+    def earth_rotation_angle(
+        self: Time[Array[f64, 1]], longitude: _Place,
+    ) -> Raises[Longitude[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The Earth rotation angle at `longitude` at each time."""
+        return turned_many(rotation_turn(_degrees_of(longitude)), self, _default_table())
+
+    def earth_rotation_angle(
+        self: Time[Array[f64, 1]], longitude: Quantity[_deg],
+    ) -> Raises[Longitude[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as a quantity, `-70.7 * u.deg`."""
+        return turned_many(rotation_turn(_degrees_of(longitude)), self, _default_table())
+
+    def earth_rotation_angle(
+        self: Time[Array[f64, 1]], longitude: str | None = None,
+    ) -> Raises[Longitude[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The same for a longitude given as text, or `"tio"`, the origin itself."""
+        return turned_many(rotation_turn(longitude), self, _default_table())
+
+    def isclose(
+        self: Time[Array[f64, 1]], other: Time[f64], atol: Quantity[_day] | None = None,
+    ) -> Array[bool, 1]:
+        """Whether each time is within `atol` of `other`, as one time's `isclose`."""
+        return abs(self - other) <= (_NEAR * _day if atol is None else atol)
+
+    def isclose(
+        self: Time[Array[f64, 1]], other: Time[Array[f64, 1]], atol: Quantity[_day] | None = None,
+    ) -> Array[bool, 1]:
+        """Whether each time is within `atol` of the one of its row in `other`."""
+        return abs(self - other) <= (_NEAR * _day if atol is None else atol)
 
     def to_scale(
         self: Time[Array[f64, 1]], scale: str, table: IERS_A,

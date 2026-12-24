@@ -26,6 +26,10 @@ impl Screen {
     /// Starts one that keeps its pixels in `directory`, or gives `None` on a machine without the
     /// two programs.
     pub(super) fn start(directory: &Path) -> io::Result<Option<Self>> {
+        // On a Mac the windows open on the Mac's own screen, not on one of these.
+        if cfg!(target_os = "macos") {
+            return Ok(None);
+        }
         if Command::new("xdotool").arg("--version").output().is_err() {
             return Ok(missing("xdotool"));
         }
@@ -99,16 +103,20 @@ fn missing(program: &str) -> Option<Screen> {
 }
 
 /// Builds `main` as the package `name` and checks that without a screen it raises
-/// `WindowError`. Gives the package and the program.
+/// `WindowError`, except on a Mac. Gives the package and the program.
 pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     let directory = package(name, &[("main.byn", main)])?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
+    // A Mac always has a screen, on which the program would wait for a person.
+    if cfg!(target_os = "macos") {
+        return Ok((directory, program));
+    }
     let output = Command::new(&program).env_remove("DISPLAY").output()?;
     // A machine without Xlib says so instead.
     let error = stderr(&output);
     assert!(
-        error.starts_with("error: WindowError(message='no window: th"),
+        error.starts_with("error: WindowError: no window: th"),
         "{error}"
     );
     Ok((directory, program))
@@ -257,5 +265,40 @@ fn a_window_with_a_made_up_number_does_nothing() -> io::Result<()> {
     let output = Command::new(&program).output()?;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(output.stdout, b"0\n0\n");
+    Ok(())
+}
+
+/// Three turns of a program with controls, which waits for no one.
+const TURNS: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Turns", 300, 200)
+    size = 5.0
+    for _ in range(3):
+        if not ui.frame(wait=0.3):
+            break
+        ui.text("Größe")
+        size = ui.slider("Size", size, 0.0, 10.0)
+        ui.button("Save")
+    print(size, len(ui.controls), ui.view.width, ui.view.height, ui.view.scale >= 1.0)
+"#;
+
+/// On a Mac that no one is working at, a compiled program opens a window and draws controls in it.
+/// What a Mac shows and hears is tested in `crates/runtime/tests/mac_window.rs`.
+#[test]
+fn a_mac_shows_a_program_with_controls() -> io::Result<()> {
+    let alone = ["CI", "BARYON_REQUIRE_SCREEN"];
+    if !cfg!(target_os = "macos") || !alone.iter().any(|name| std::env::var_os(name).is_some()) {
+        return Ok(());
+    }
+    let (_directory, program) = build("window-turns", TURNS)?;
+    let output = Command::new(&program).output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "5.0 3 300 200 True\n"
+    );
     Ok(())
 }

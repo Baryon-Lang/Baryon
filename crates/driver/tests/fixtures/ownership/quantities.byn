@@ -59,3 +59,37 @@ def quantity_arithmetic():
     numbers = a.value
     held = [a.value, b.value]
     print(numbers, held[1], a.value.sum(), a[0:1], b.copy())
+
+
+# site: quantity_from_list once
+# A list beside a unit makes a new array: the list is dropped when nothing holds it, kept when a
+# variable does, and what was built is dropped when a later item raises (decision 0112).
+def list_of(n: int) -> list[f64]:
+    return [f64(i) for i in range(n)]
+
+
+def list_item(n: int) -> Raises[f64, ValueError]:
+    if n > 1:
+        raise ValueError(f"no item {n}")
+    return 0.5
+
+
+def list_raising(n: int) -> Raises[Quantity[Array[f64, 1], sweep_m], ValueError]:
+    return [1, 2] * sweep_m + [list_item(0), list_item(n)] * sweep_km
+
+
+def quantity_from_list():
+    held = list_of(3)
+    a = held * sweep_m
+    b = list_of(3) * sweep_km + a
+    print(a, b, held, track_total([1, 2] * sweep_km), track_total(held * sweep_km))
+    track_show(Track([5, 6] * sweep_m))
+    track_show(Track(sweep_km * list_of(2)))
+    for n in range(1, 3):
+        try:
+            print(list_raising(n))
+        except ValueError as error:
+            print(error)
+    rows = [[1, 2], [3, 4]] * sweep_m
+    rows = [list_of(2), list_of(2)] * sweep_m
+    print(rows, [a, [7, 8, 9] * sweep_m][1])

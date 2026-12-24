@@ -1,0 +1,408 @@
+"""`fits.Column` and `fits.ColDefs` (roadmap 4.2.19.7), from AstroPy 8.0.3's
+`astropy/io/fits/column.py`: the columns `fits.BinTableHDU.from_columns` makes a table of, and
+those `hdu.columns` tells of a table. `fits` re-exports both; a program cannot import this file.
+
+A column of any type is one struct, `Column`, so a list holds columns of numbers beside columns of
+text. It keeps its cells as a FITS file stores them, which `<std>/fits_column_cells.byn` makes of
+the array it is given, and so has no `array` to read back: `hdu.data` gives a table's columns.
+A column of `hdu.columns` knows where its cells are and reads none; `from_columns` reads them.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_card_class import VerifyError
+from fits_card_format import card_printable, py_repr
+from fits_column_cells import Shape, cells_of_bools, cells_of_numbers, cells_of_text
+from fits_column_cells import number_kind, shape_of, stored_width
+
+
+class Cells(Struct):
+    """A column's cells as a table stores them, and the cards that say how. The struct is the
+    library's own: a program cannot name it."""
+
+    format: str  # `TFORMn`
+    scale: str  # `TSCALn` as a card writes it, or `""`
+    zero: str  # `TZEROn` as a card writes it, or `""`
+    rows: int  # how many cells there are
+    width: int  # the bytes of one
+    held: Array[u8, 1]  # the cells, one after the other, unless `path` says where they are
+    path: str  # the file the cells are in, `""` for cells that are held
+    start: int  # where the table's rows start in the file
+    stride: int  # the bytes of one of its rows
+    offset: int  # where the cell starts in a row
+
+
+class Column(Struct):
+    """One column of a FITS binary table, as AstroPy's `fits.Column`: its name, its `TFORM`
+    format, such as `"D"` for `f64`, `"3E"` for three `f32` in each row or `"20A"` for text of up to
+    20 characters, a unit, and an array of its cells, given by keyword.
+
+    ```
+    import fits
+
+    name = fits.Column(name="target", format="8A", array=["M31", "M33"])
+    flux = fits.Column(name="flux", format="E", unit="Jy", array=[1.5, 0.25])
+    print(fits.BinTableHDU.from_columns([name, flux]).columns.names)
+    ```
+
+    The array may be a list of numbers, `bool`s or text, an array of them, or one of numbers with a
+    row of cells for each row of the table. The numbers are converted to the format's type.
+    `null` is the stored whole number that stands for a missing one, `disp` how to show a value, and
+    `bzero=32768` or `bzero=2147483648` stores unsigned numbers in an `"I"` or a `"J"` column.
+
+    Raises `VerifyError`, with AstroPy's message, for a format or a `disp` that is not one, or a
+    `null` in a column that is not of whole numbers, and `ValueError` for a name a card cannot hold
+    and for cells the format cannot hold: a number too large, which AstroPy wraps around, NaN in a
+    column of whole numbers, text that is not ASCII, or a row of another length. Longer text is cut
+    to the format, as AstroPy cuts it. Cost: a copy of the cells."""
+
+    name: str  # its name, the card `TTYPEn`
+    unit: str  # its unit, `TUNITn`, or `""`
+    null: int | None  # the stored number that stands for a missing one, `TNULLn`
+    disp: str  # how to show a value, `TDISPn`, or `""`
+    dim: str  # the shape of a cell, `TDIMn`, such as `"(3,2)"`, or `""`
+    _cells: Cells
+
+    def __init__(self):
+        """A column without a name, which the library gives what a table's cards say."""
+        none: Array[u8, 1] = Array.zeros(0, u8)
+        self.name = ""
+        self.unit = ""
+        self.null = None
+        self.disp = ""
+        self.dim = ""
+        self._cells = Cells("", "", "", 0, 0, none, "", 0, 0, 0)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0,
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column without cells, for a table without rows."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = Array.zeros(0, u8)
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[f64],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of a list of floats."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_numbers(name, shape, Array(array).tobytes(), "f64", 1)
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[int],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of a list of whole numbers."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_numbers(name, shape, Array(array).tobytes(), "i64", 1)
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[bool],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of a list of `bool`s."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_bools(name, shape, Array(array))
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: list[str],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of a list of text."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_text(name, shape, array)
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[bool, 1],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of an array of `bool`s."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_bools(name, shape, array)
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__(
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[str, 1],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of an array of text, as a frame's column is."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_text(name, shape, [text.copy() for text in array])
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__[T: Number](
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[T, 1],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column of an array of numbers."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_numbers(name, shape, array.tobytes(), number_kind(array), 1)
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __init__[T: Number](
+        self, name: str, format: str, unit: str = "", *, null: int | None = None,
+        disp: str = "", dim: str = "", bzero: f64 = 0.0, array: Array[T, 2],
+    ) -> Raises[None, ValueError | VerifyError]:
+        """A column with a row of `array`'s numbers in each cell."""
+        shape = shape_of(name, format, null, disp, dim, bzero)
+        cells = cells_of_numbers(
+            name, shape, array.tobytes(), number_kind(array[:0, 0]), array.shape[1]
+        )
+        self.name = named(name)
+        self.unit = unit.copy()
+        self.null = null
+        self.disp = disp.strip()
+        self.dim = dim.copy()
+        self._cells = _held(shape, cells)
+
+    def __repr__(self) -> str:
+        """What `print` shows, AstroPy's text: the name, the format and what else is set."""
+        parts = [f"name = {py_repr(self.name)}", f"format = {py_repr(self._cells.format)}"]
+        if self.unit != "":
+            parts.append(f"unit = {py_repr(self.unit)}")
+        if self.null is not None:
+            parts.append(f"null = {self.null}")
+        if self._cells.scale != "":
+            parts.append(f"bscale = {_shown(self._cells.scale)}")
+        if self._cells.zero != "":
+            parts.append(f"bzero = {_shown(self._cells.zero)}")
+        if self.disp != "":
+            parts.append(f"disp = {py_repr(self.disp)}")
+        if self.dim != "":
+            parts.append(f"dim = {py_repr(self.dim)}")
+        return "; ".join(parts)
+
+    @property
+    def format(self) -> str:
+        """Its format, the card `TFORMn`. It cannot be set, as the cells are stored under it."""
+        return self._cells.format.copy()
+
+    @property
+    def bzero(self) -> f64 | None:
+        """What is added to a stored number, `TZEROn`; None without the card."""
+        return _number(self._cells.zero)
+
+    @property
+    def bscale(self) -> f64 | None:
+        """What a stored number is multiplied by, `TSCALn`; None without the card."""
+        return _number(self._cells.scale)
+
+
+def named(name: str) -> Raises[str, ValueError]:
+    """`name`, which a card must be able to hold."""
+    if not card_printable(name):
+        raise ValueError(
+            "FITS header values must contain standard printable ASCII characters; "
+            + f"{py_repr(name)} contains characters not representable in ASCII or non-printable "
+            + "characters."
+        )
+    if len(name.replace("'", "''")) > 68:
+        raise ValueError("a column's name has at most 68 characters, what one card holds")
+    return name.copy()
+
+
+def _held(shape: Shape, cells: Owned[Array[u8, 1]]) -> Cells:
+    """The cells `cells` of a column of the shape `shape`."""
+    width = shape.count * stored_width(shape.code)
+    rows = len(cells) // width if width > 0 else 0
+    return Cells(shape.format.copy(), "", shape.zero.copy(), rows, width, cells, "", 0, 0, 0)
+
+
+def _number(written: str) -> f64 | None:
+    """The number a card writes, or None for no card."""
+    try:
+        return float(written) if written != "" else None
+    except ValueError:
+        return None
+
+
+def _whole(value: int | None) -> str:
+    """A whole number as Python prints it, `''` for None."""
+    return f"{value}" if value is not None else "''"
+
+
+def _shown(written: str) -> str:
+    """A card's number as Python prints it, `''` for no card."""
+    if written == "":
+        return "''"
+    if written.lstrip("+-0123456789") == "":
+        return written.copy()
+    value = _number(written)
+    return f"{value}" if value is not None else written.copy()
+
+
+class ColDefs(Struct):
+    """The columns of a table, in order, as AstroPy's `fits.ColDefs`: what `hdu.columns` gives,
+    and what `fits.BinTableHDU.from_columns` takes, as it takes a list of columns.
+
+    ```
+    import fits
+
+    columns = fits.ColDefs([
+        fits.Column(name="target", format="8A", array=["M31", "M33"]),
+        fits.Column(name="flux", format="E", unit="Jy", array=[1.5, 0.25]),
+    ])
+    print(columns.names, columns.units, columns["FLUX"].format, len(columns))
+    columns.info()
+    ```
+
+    `columns["flux"]` finds a name as it is written, else in any case, and raises AstroPy's
+    `KeyError` when there is none; `columns[0]` is a column by its place. `+` joins two."""
+
+    _columns: list[Column]
+
+    def __init__(self, columns: Owned[list[Column]]):
+        """The columns `columns`, in order."""
+        self._columns = columns
+
+    @property
+    def names(self) -> list[str]:
+        """Each column's name."""
+        return [column.name.copy() for column in self._columns]
+
+    @property
+    def formats(self) -> list[str]:
+        """Each column's `TFORM`."""
+        return [column.format for column in self._columns]
+
+    @property
+    def units(self) -> list[str]:
+        """Each column's unit, `""` for one without."""
+        return [column.unit.copy() for column in self._columns]
+
+    def __repr__(self) -> str:
+        """What `print` shows, AstroPy's text: a line for each column."""
+        if len(self._columns) == 0:
+            return "ColDefs()"
+        lines = [f"    {column!r}" for column in self._columns]
+        return "ColDefs(\n" + "\n".join(lines) + "\n)"
+
+    def __len__(self) -> int:
+        """How many columns there are."""
+        return len(self._columns)
+
+    def __getitem__(self, index: int) -> Borrow[Column]:
+        """The column at a place, counted from the end below 0."""
+        return self._columns[index if index >= 0 else len(self._columns) + index]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[Column], KeyError]:
+        """The column of a name."""
+        return self._columns[self._find(name)]
+
+    def __add__(self, other: ColDefs) -> ColDefs:
+        """The columns of both."""
+        joined = [column.copy() for column in self._columns]
+        for column in other._columns:
+            joined.append(column.copy())
+        return ColDefs(joined)
+
+    def add_col(self: InOut[Self], column: Owned[Column]):
+        """Adds a column at the end."""
+        self._columns.append(column)
+
+    def del_col(self: InOut[Self], name: str) -> Raises[None, KeyError]:
+        """Takes the column of a name out."""
+        at = self._find(name)
+        kept: list[Column] = []
+        for place in range(len(self._columns)):
+            if place != at:
+                kept.append(self._columns[place].copy())
+        self._columns = kept
+
+    def change_name(
+        self: InOut[Self], name: str, new_name: str
+    ) -> Raises[None, KeyError | ValueError]:
+        """Gives the column `name` the name `new_name`, which no other column may have."""
+        if new_name != name and new_name in self.names:
+            raise ValueError(f"New name {new_name} already exists.")
+        self._columns[self._find(name)].name = named(new_name)
+
+    def change_unit(self: InOut[Self], name: str, new_unit: str) -> Raises[None, KeyError]:
+        """Gives the column `name` the unit `new_unit`; its numbers stay as they are."""
+        self._columns[self._find(name)].unit = new_unit.copy()
+
+    def info(self):
+        """Prints what the columns' cards say, as AstroPy's `columns.info()`: for each of its
+        attributes, a list with one value for each column, `''` for one without."""
+        told: list[tuple[str, list[str]]] = [
+            ("name", [py_repr(column.name) for column in self._columns]),
+            ("format", [py_repr(column._cells.format) for column in self._columns]),
+            ("unit", [py_repr(column.unit) for column in self._columns]),
+            ("null", [_whole(column.null) for column in self._columns]),
+            ("bscale", [_shown(column._cells.scale) for column in self._columns]),
+            ("bzero", [_shown(column._cells.zero) for column in self._columns]),
+            ("disp", [py_repr(column.disp) for column in self._columns]),
+            ("start", ["''" for column in self._columns]),
+            ("dim", [py_repr(column.dim) for column in self._columns]),
+        ]
+        # What a column says of the sky and of time, which `Column` does not have.
+        for name in [
+            "coord_type", "coord_unit", "coord_ref_point", "coord_ref_value", "coord_inc",
+            "time_ref_pos",
+        ]:
+            told.append((name.copy(), ["''" for column in self._columns]))
+        for name, values in told:
+            print(f"{name}:\n    [{', '.join(values)}]")
+
+    def _find(self, name: str) -> Raises[int, KeyError]:
+        """The place of the column `name`."""
+        for at in range(len(self._columns)):
+            if self._columns[at].name == name:
+                return at
+        wanted = name.strip().lower()
+        found: list[int] = []
+        for at in range(len(self._columns)):
+            if self._columns[at].name.strip().lower() == wanted:
+                found.append(at)
+        if len(found) == 0:
+            raise KeyError(f"Key {py_repr(name)} does not exist.")
+        if len(found) > 1:
+            raise KeyError(f"Ambiguous key name {py_repr(name)}.")
+        return found[0]

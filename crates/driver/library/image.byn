@@ -10,8 +10,8 @@ turns its values into pixels and hands them to the renderer, which embeds them a
 
 from artist import Image, View
 from backend_bases import RendererBase
-from cm import Colormap
-from math import inf, isfinite
+from cm import Colormap, get_cmap
+from math import inf, isfinite, isnan, nan
 
 
 def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) -> None:
@@ -23,13 +23,14 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     matplotlib's `"nearest"` interpolation does; a smaller one lets the viewer smooth it, as
     matplotlib's antialiasing does. Costs a few operations a cell and, in an SVG file, from
     about 0.5 bytes a cell for a smooth field to about 2.3 for noise, as its PNG compresses.
-    Draws nothing for an image with no rows or no columns, as matplotlib does.
+    Draws nothing for an image with no rows or no columns, as matplotlib does, or for the values
+    of a scatter, which have no extent.
     """
     rows = image.data.shape[0]
     columns = image.data.shape[1]
-    if rows == 0 or columns == 0:
-        return
     left_edge, right_edge, bottom_edge, top_edge = image.extent
+    if rows == 0 or columns == 0 or isnan(left_edge):
+        return
     first = top_edge if image.upper else bottom_edge
     last = bottom_edge if image.upper else top_edge
     across = view.to_x(Array([left_edge, right_edge]))
@@ -92,6 +93,46 @@ def make_image(
     if extent is not None:
         edges = extent
     return Image(X.copy(), cmap, bottom, top, edges, upper, alpha)
+
+
+def make_point_values(
+    x: InOut[Array[f64, 1]], y: Array[f64, 1], c: Array[f64, 1], cmap: str, vmin: f64 | None,
+    vmax: f64 | None, alpha: f64,
+) -> Image:
+    """The `Image` that colors the points `(x[i], y[i])` of `byplot`'s `scatter` by the values
+    `c`: one row of them, with no place on the axes, so `draw_image` leaves it out and a colorbar
+    can show it. As matplotlib masks them, a point whose `c` is NaN or infinite is not drawn, so
+    its `x` becomes NaN, and the `c` of a point with no place does not count for the limits.
+    Panics when `c` is not one value per point."""
+    assert len(c) == len(x), (
+        f"'c' argument has {len(c)} elements, which is inconsistent with 'x' and 'y' with size "
+        + f"{len(x)}."
+    )
+    values = Array.zeros((1, len(c)))
+    for i in range(len(c)):
+        values[0, i] = c[i] if isfinite(x[i]) and isfinite(y[i]) else nan
+        if not isfinite(c[i]):
+            x[i] = nan
+    return make_image(values, get_cmap(cmap), vmin, vmax, "lower", (nan, nan, nan, nan), alpha)
+
+
+def point_colors(image: Image) -> list[str]:
+    """The color of each point `make_point_values` made `image` of, as `#rrggbb`. Costs a few
+    operations and a short text a point."""
+    colors: list[str] = []
+    for i in range(image.data.shape[1]):
+        colors.append(image.cmap.to_hex(normalize(image.data[0, i], image.vmin, image.vmax)))
+    return colors
+
+
+def first_color(image: Image) -> str:
+    """The color of the first point `make_point_values` made `image` of that is drawn, which a
+    legend shows for them all, as matplotlib shows the first point's; black with none."""
+    for i in range(image.data.shape[1]):
+        value = image.data[0, i]
+        if isfinite(value):
+            return image.cmap.to_hex(normalize(value, image.vmin, image.vmax))
+    return "#000000"
 
 
 def equal_aspect(aspect: str) -> bool:

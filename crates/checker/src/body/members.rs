@@ -76,7 +76,8 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.fits_attribute(node, (value, base), name, expected) {
             return ty;
         }
-        if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
+        let own = self.quantity_attribute(node, (value, base), name);
+        if let Some(ty) = own.or_else(|| self.unit_attribute(node, (value, base), name)) {
             return ty;
         }
         // `shape`, `size` and `T` of a quantity's array; `T` keeps the unit (0078).
@@ -153,14 +154,18 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports the attribute `name` of `base`, an array of text or of optional elements, whose
-    /// attributes are not built yet, and returns the unknown type; `None` for any other type.
+    /// Reports the attribute `name` of `base`, an array of text or of optional elements, which
+    /// have `shape`, `size` and `ndim` alone, and returns the unknown type; `None` for one of
+    /// those three and for any other type.
     fn unbuilt_array_attribute(
         &mut self,
         node: NodeId,
         base: Type<'db>,
         name: &str,
     ) -> Option<Type<'db>> {
+        if matches!(name, "shape" | "size" | "ndim") {
+            return None;
+        }
         let what = format!("`{name}`");
         if self.is_text_array(base) {
             return Some(self.text_array_unbuilt(node, &what));
@@ -459,6 +464,23 @@ impl<'db> Body<'db> {
                 None
             }
         }
+    }
+
+    /// What to write for `wanted`, a parameter that Pillow's method `callee` has and the one of
+    /// `images`, the call's `target`, has not ([`crate::pillow_names`]).
+    pub(super) fn pillow_parameter_note(
+        &self,
+        target: &Callee<'db>,
+        callee: &str,
+        wanted: &str,
+    ) -> Option<&'static str> {
+        let Callee::Method(method) = target else {
+            return None;
+        };
+        let source = method.file(self.db).source(self.db);
+        (library_module(source.name()) == Some("images"))
+            .then(|| crate::pillow_names::parameter_note(callee, wanted))
+            .flatten()
     }
 
     /// What `images` has in place of `wanted`, a member of Pillow's class of the same name as

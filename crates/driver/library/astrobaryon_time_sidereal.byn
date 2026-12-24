@@ -1,0 +1,178 @@
+"""Sidereal time and the Earth rotation angle at a place, AstroPy's `Time.sidereal_time` and
+`Time.earth_rotation_angle` (roadmap 4.2.18.26).
+
+Sidereal time is the right ascension on the meridian. AstroPy's models are ERFA's routines: the
+mean time of 2006, 2000 and 1982, which counts precession alone, and the apparent time of 2006,
+2000 and 1994, which counts nutation too. For the models since 2000 the angle at a longitude is
+taken from the product of four turns, by the longitude, by the pole's motion in y and x, and by the
+angle of Greenwich with the TIO locator s′; the earlier ones add the longitude to Greenwich's.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon.units import deg as _deg
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_frames import matmul, rotation_matrix_radians
+from astrobaryon_frames_dated import ARCSEC_TO_RAD
+from coordinates_angle import Angle, Longitude
+from coordinates_angles import angle_to
+from coordinates_earth import EarthLocation
+from erfa import era00, gmst00, gmst06, gmst82, gst00a, gst00b, gst06a, gst94, sp00
+from math import atan2
+
+Place = EarthLocation | Longitude[f64] | Angle[f64]
+"""What may name a longitude besides text and a quantity."""
+
+
+class Turn(Struct):
+    """What a sidereal time is asked at: a longitude, a model, and whether the pole's motion and
+    the TIO locator count."""
+
+    longitude: f64  # east longitude, degrees
+    model: str  # "ERA", or AstroPy's name of a model in capitals
+    with_pole: bool  # whether the angle goes through the four turns
+
+
+def _choices(kind: str) -> Raises[list[str], ValueError]:
+    """The models of `kind` in AstroPy's order, the one used unless another is named last."""
+    if kind.lower() == "mean":
+        return ["IAU1982", "IAU2000", "IAU2006"]
+    if kind.lower() == "apparent":
+        return ["IAU1994", "IAU2000A", "IAU2000B", "IAU2006A"]
+    raise ValueError("The kind of sidereal time has to be apparent or mean")
+
+
+def degrees_of(place: Place) -> f64:
+    """The east longitude of `place` in degrees, wrapped as AstroPy's `Longitude` wraps it."""
+    match place:
+        case EarthLocation() as site:
+            return site.lon.degree
+        case Longitude() as longitude:
+            return Longitude(longitude.degree * _deg).value
+        case Angle() as angle:
+            return Longitude(angle.degree * _deg).value
+
+
+def degrees_of(longitude: Quantity[_deg]) -> f64:
+    """The same for a quantity, `-70.7 * u.deg`."""
+    return Longitude(longitude).value
+
+
+def _text_degrees(text: str | None) -> Raises[f64, ValueError]:
+    """The east longitude `text` writes, degrees unless it names a unit. Raises `ValueError` with
+    AstroPy's message for no text."""
+    if text is None:
+        raise ValueError("No longitude is given but the location for the Time object is not set.")
+    return Longitude(Longitude(text, "deg").degree * _deg).value
+
+
+def _model_of(kind: str, model: str | None) -> Raises[str, ValueError]:
+    """The model `model` names for `kind`, the last of its models for `None`. Raises
+    `ValueError` with AstroPy's messages for an unknown kind or model."""
+    choices = _choices(kind)
+    if model is None:
+        return choices[-1].copy()
+    chosen = model.upper()
+    if chosen not in choices:
+        names = "', '".join(choices)
+        raise ValueError(
+            f"Model {model} not implemented for {kind} sidereal time; "
+            + f"available models are ['{names}']")
+    return chosen
+
+
+def sidereal_turn(kind: str, longitude: f64, model: str | None) -> Raises[Turn, ValueError]:
+    """What `Time.sidereal_time(kind, longitude, model)` asks for at `longitude` degrees, with
+    its `ValueError`s."""
+    chosen = _model_of(kind, model)
+    with_pole = chosen != "IAU1982" and chosen != "IAU1994"
+    return Turn(longitude, chosen, with_pole)
+
+
+def sidereal_turn(kind: str, longitude: str | None, model: str | None) -> Raises[Turn, ValueError]:
+    """The same for a longitude given as text, `"greenwich"` and `"tio"` among them, or not
+    given."""
+    chosen = _model_of(kind, model)
+    if longitude is not None and (longitude == "tio" or longitude == "greenwich"):
+        return Turn(0.0, chosen, False)
+    return sidereal_turn(kind, _text_degrees(longitude), model)
+
+
+def rotation_turn(longitude: f64) -> Turn:
+    """What `Time.earth_rotation_angle(longitude)` asks for at `longitude` degrees."""
+    return Turn(longitude, "ERA", True)
+
+
+def rotation_turn(longitude: str | None) -> Raises[Turn, ValueError]:
+    """The same for a longitude given as text, `"tio"` among them, or not given."""
+    if longitude is not None and longitude == "tio":
+        return Turn(0.0, "ERA", False)
+    return rotation_turn(_text_degrees(longitude))
+
+
+def _at_greenwich(model: str, ut1: Time[f64], tt: Time[f64]) -> f64:
+    """The sidereal time of `model` at Greenwich, or the Earth rotation angle, radians."""
+    if model == "IAU2006A":
+        return gst06a(ut1.jd1, ut1.jd2, tt.jd1, tt.jd2)
+    if model == "IAU2006":
+        return gmst06(ut1.jd1, ut1.jd2, tt.jd1, tt.jd2)
+    if model == "IAU2000":
+        return gmst00(ut1.jd1, ut1.jd2, tt.jd1, tt.jd2)
+    if model == "IAU2000A":
+        return gst00a(ut1.jd1, ut1.jd2, tt.jd1, tt.jd2)
+    if model == "IAU2000B":
+        return gst00b(ut1.jd1, ut1.jd2)
+    if model == "IAU1982":
+        return gmst82(ut1.jd1, ut1.jd2)
+    if model == "IAU1994":
+        return gst94(ut1.jd1, ut1.jd2)
+    return era00(ut1.jd1, ut1.jd2)
+
+
+def turned_hours(
+    turn: Turn, when: Time[f64], table: IERS_A,
+) -> Raises[f64, IERSRangeError | ValueError]:
+    """The angle `turn` asks for at `when`, in hours, not yet wrapped, with UT1 − UTC and the
+    pole's motion from `table`. Raises `IERSRangeError` for a time outside it."""
+    ut1 = when.to_scale("ut1", table)
+    tt = when.to_scale("tt", table)
+    theta = _at_greenwich(turn.model, ut1, tt)
+    if not turn.with_pole:
+        return angle_to(turn.longitude + angle_to(theta, "rad", "deg"), "deg", "hourangle")
+    utc = when.to_scale("utc", table)
+    xp, yp = table.pm_xy(utc.jd1, utc.jd2)
+    r = matmul(
+        rotation_matrix_radians(angle_to(turn.longitude, "deg", "rad"), 2),
+        rotation_matrix_radians(-yp * ARCSEC_TO_RAD, 0))
+    r = matmul(r, rotation_matrix_radians(-xp * ARCSEC_TO_RAD, 1))
+    r = matmul(r, rotation_matrix_radians(theta + sp00(tt.jd1, tt.jd2), 2))
+    return angle_to(atan2(r[0, 1], r[0, 0]), "rad", "hourangle")
+
+
+def turned(
+    turn: Turn, when: Time[f64], table: IERS_A,
+) -> Raises[Longitude[f64], IERSRangeError | ValueError]:
+    """The angle `turn` asks for at one time, a `Longitude` in hours."""
+    return Longitude(turned_hours(turn, when, table), "hourangle")
+
+
+def turned_many(
+    turn: Turn, when: Time[Array[f64, 1]], table: IERS_A,
+) -> Raises[Longitude[Array[f64, 1]], IERSRangeError | ValueError]:
+    """The angle `turn` asks for at each time, on every core. Raises for the first time that
+    raises."""
+    n = len(when)
+    hours = Array.zeros(n)
+    first = n
+    for i in prange(n):
+        try:
+            hours[i] = turned_hours(turn, when.at(i), table)
+        except IERSRangeError:
+            first = min(first, i)
+        except ValueError:
+            first = min(first, i)
+    if first < n:
+        turned_hours(turn, when.at(first), table)
+    return Longitude(hours, "hourangle")

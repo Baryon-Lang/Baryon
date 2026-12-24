@@ -173,7 +173,7 @@ error: `==` cannot compare `Quantity[f64, km]` and `f64`
    |
 11 |     print(d == 2.0)
    |            ^^^^^^^ not two quantities
-   = note: two quantities of one kind compare; a unit's own value does not
+   = note: two quantities of one kind compare, and two units with `==` or `!=`
 
 error: `x` has type `f64`, found `Quantity[f64, km]`
   --> main.byn:12:17
@@ -361,7 +361,7 @@ def main():
     d = 2.0 * u.km
     d.value = 3.0
     d.unit = u.m
-    print(d.shape, d.decompose(), u.km.name)
+    print(d.shape, d.magnitude(), u.km.name)
     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
 ";
     assert_eq!(
@@ -383,21 +383,21 @@ error: a quantity's `value` and `unit` cannot be assigned
 error: `Quantity[f64, km]` has no attribute `shape`
  --> main.byn:8:11
   |
-8 |     print(d.shape, d.decompose(), u.km.name)
+8 |     print(d.shape, d.magnitude(), u.km.name)
   |           ^^^^^^^ not defined on this type
   = note: a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's other members are reached through `.value`
 
-error: `Quantity[f64, km]` has no method `decompose`
+error: `Quantity[f64, km]` has no method `magnitude`
  --> main.byn:8:20
   |
-8 |     print(d.shape, d.decompose(), u.km.name)
+8 |     print(d.shape, d.magnitude(), u.km.name)
   |                    ^^^^^^^^^^^ not defined on this type
   = note: a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's other members are reached through `.value`
 
 error: `Unit[km]` has no attribute `name`
  --> main.byn:8:35
   |
-8 |     print(d.shape, d.decompose(), u.km.name)
+8 |     print(d.shape, d.magnitude(), u.km.name)
   |                                   ^^^^^^^^^ not defined on this type
   = note: a unit multiplies, divides and takes a power; it has no members
 
@@ -408,12 +408,11 @@ error: `to` takes the unit to convert to
   |           ^^^^^^ not one unit
   = note: for example `distance.to(u.m)`
 
-error: `to_value` takes the unit to convert to
- --> main.byn:9:19
+error: `equivalencies=` takes the `Equivalencies` that `u.spectral()` and its kin give, not `f64`
+ --> main.byn:9:35
   |
 9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
-  |                   ^^^^^^^^^^^^^^^^^^^^ not one unit
-  = note: for example `distance.to_value(u.m)`
+  |                                   ^^^ not equivalencies
 
 error: `to` takes the unit to convert to
  --> main.byn:9:41

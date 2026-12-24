@@ -13,7 +13,12 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 [Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
 download or from source, a first program to prove the install, and troubleshooting.
 
-How to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
+[Baryon Basics](guide/basics/README.md) is a book for people who have never programmed: 21 chapters
+from the first program to a simulation of the planets, each with recipes.
+Boxes compare every chapter with Python, and with Rust where a program's memory is the subject. CI
+runs its programs as it runs the guide's.
+
+For readers who already program, how to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
 each as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
@@ -71,6 +76,10 @@ each as written, so every program in them builds and prints what the page shows.
     Baryon programs, and lists what is written another way.
 21. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
     measuring things in pictures.
+22. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
+    AstroPy's guide to data tables does.
+23. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
+    window, to use and to change.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

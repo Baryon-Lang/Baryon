@@ -91,9 +91,9 @@ bb3:
   call void @baryon_rt_flush()
   br label %bb4
 bb4:
-  %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775805 }, 0
-  %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -9223372036854775805 }, 1
-  %t6 = and i64 %t5, 9223372036854775807
+  %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387901 }, 0
+  %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.1, i64 -4611686018427387901 }, 1
+  %t6 = and i64 %t5, 4611686018427387903
   %t7 = call zeroext i1 @baryon_rt_input(ptr %t4, i64 %t6, ptr %_2, ptr %_3)
   br i1 %t7, label %bb5, label %bb5
 bb5:

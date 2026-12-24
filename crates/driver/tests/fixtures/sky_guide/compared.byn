@@ -1,0 +1,118 @@
+from math import nan
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import FK4, GCRS, AltAz, EarthLocation, SkyCoord
+from astrobaryon.time import Time, TimeDelta
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def apart() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    """Distances in space between positions of every pair of frames, one and many."""
+    a = SkyCoord(ra=10.0 * u.deg, dec=-9.0 * u.deg, distance=10.0 * u.pc)
+    b = SkyCoord(ra=11.0 * u.deg, dec=40.0 * u.deg, distance=11.5 * u.pc)
+    many = SkyCoord(
+        Array([1.0, 200.0, 300.0]) * u.deg, Array([-80.0, 4.0, 45.0]) * u.deg,
+        distance=Array([5.0, 600.0, 0.25]) * u.pc,
+    )
+    for c in [a, a.fk5, a.fk4, a.galactic, a.supergalactic, a.fk5.galactic, a.galactic.fk5]:
+        for d in [b, b.fk5, b.fk4, b.galactic, b.fk4.icrs, b.galactic.fk5]:
+            print(c.separation_3d(d).pc, d.separation_3d(c).pc)
+        for i in range(3):
+            print(c.separation_3d(many).pc[i], many.galactic.separation_3d(c).pc[i])
+    print(many.separation_3d(many.galactic) < 1.0e-9 * u.pc, many.separation_3d(a))
+    print(a.separation_3d(b), a.separation_3d(b).to(u.lyr))
+    t = Time("2020-01-01")
+    site = EarthLocation.from_geodetic(lon=20.0 * u.deg, lat=30.0 * u.deg, height=100.0 * u.m)
+    g = b.transform_to(GCRS(obstime=t))
+    z = a.transform_to(AltAz(obstime=t, location=site))
+    print(a.separation_3d(g).pc, z.separation_3d(b).pc, b.separation_3d(z).pc)
+    print(z == z, g != g, z.icrs == z.icrs)
+    direction = SkyCoord(1.0 * u.deg, 2.0 * u.deg)
+    for c, d in [(direction, a), (a, direction)]:
+        try:
+            print(c.separation_3d(d))
+        except ValueError as e:
+            text = f"{e}"
+            print(text.startswith("This object does not have a distance"))
+
+
+def refused(a: SkyCoord, b: SkyCoord) -> None:
+    """The error that comparing two positions raises."""
+    try:
+        print(a == b)
+    except ValueError as e:
+        print(e)
+
+
+def same() -> Raises[None, ValueError]:
+    """Whether positions are the same to the bit, and what cannot be compared."""
+    fk4 = SkyCoord(1.0 * u.deg, 2.0 * u.deg, frame="fk4")
+    print(fk4.icrs.fk4 == fk4, fk4 == fk4, fk4 != fk4)
+    dec = Array([3.0, 4.0]) * u.deg
+    a = SkyCoord(Array([1.0, 2.0]) * u.deg, dec)
+    b = SkyCoord(Array([1.0, 20.0]) * u.deg, dec)
+    print(a == b, b == b[1], b[1] == b, b[0] == b[1], a != b, a != a[0], a[0] != a)
+    near = SkyCoord(ra=10.0 * u.deg, dec=-9.0 * u.deg, distance=10.0 * u.pc)
+    refused(a[0], a[0].galactic)
+    refused(a[0], SkyCoord(1.0 * u.deg, 3.0 * u.deg, obstime=Time("2020-01-01")))
+    refused(near.fk4, near.transform_to(FK4(equinox="B1950", obstime=Time("J1980"))))
+    refused(near, SkyCoord(ra=10.0 * u.deg, dec=-9.0 * u.deg))
+    refused(near, near.galactic.icrs)
+    refused(SkyCoord(1.0 * u.deg, 2.0 * u.deg, radial_velocity=3.0 * u.km / u.s), fk4.icrs)
+    some = SkyCoord(Array([1.0, 2.0]) * u.deg, dec, distance=Array([5.0, nan]) * u.pc)
+    print(some == some)
+    tai = Time(Array([1.0, 2.0]), format="mjd", scale="tai")
+    print(SkyCoord(a.ra.degree * u.deg, dec, obstime=tai)
+          == SkyCoord(b.ra.degree * u.deg, dec, obstime=tai.tt))
+
+
+def moved() -> Raises[None, ValueError]:
+    """A star after a span of time, with a time of its own and without, one and many."""
+    star = SkyCoord(
+        ra=10.0 * u.deg, dec=45.0 * u.deg, distance=100.0 * u.pc, pm_ra_cosdec=34.0 * u.mas / u.yr,
+        pm_dec=-117.0 * u.mas / u.yr, obstime=Time("1988-12-18 05:11:23.5"),
+    )
+    for c in [star.apply_space_motion(dt=10.0 * u.year), star.apply_space_motion(dt=-10.0 * u.year),
+              star.apply_space_motion(dt=TimeDelta(100.0 * u.day))]:
+        print(c.ra.degree, c.dec.degree, c.distance.to(u.pc).value, c.obstime)
+    loose = SkyCoord(
+        ra=10.0 * u.deg, dec=45.0 * u.deg, pm_ra_cosdec=34.0 * u.mas / u.yr,
+        pm_dec=-117.0 * u.mas / u.yr,
+    )
+    later = loose.apply_space_motion(dt=10.0 * u.yr)
+    print(later.ra.degree, later.dec.degree, later.obstime is None, later == later)
+    try:
+        print(loose.apply_space_motion(Time("2020-01-01")))
+    except ValueError as e:
+        print(e)
+    rates = Array([34.0, -5.0]) * u.mas / u.yr
+    times = Time(Array([50000.0, 51000.0]), format="mjd")
+    ra = Array([10.0, 20.0]) * u.deg
+    dec = Array([45.0, 5.0]) * u.deg
+    many = SkyCoord(ra, dec, pm_ra_cosdec=rates, pm_dec=rates, obstime=times)
+    after = many.apply_space_motion(dt=3.0 * u.yr)
+    print(after.ra.degree[0], after.ra.degree[1], after.dec.degree[1])
+    when = after.obstime
+    if when is not None:
+        print(when.mjd)
+    unknown = SkyCoord(ra, dec, pm_ra_cosdec=rates, pm_dec=rates)
+    after = unknown.apply_space_motion(dt=TimeDelta(3.0 * u.yr))
+    print(after.ra.degree[0], after.ra.degree[1], after.dec.degree[1], after.obstime is None)
+
+
+def between() -> Raises[None, ValueError]:
+    """The point halfway between two, by the angles their methods give."""
+    a = SkyCoord(1.0 * u.deg, 1.0 * u.deg)
+    b = SkyCoord(2.0 * u.deg, 2.0 * u.deg)
+    way = a.position_angle(b)
+    far = a.separation(b)
+    print(a.directional_offset_by(way, far / 2))
+    print(a.directional_offset_by(way, 1.0 * u.deg))
+    print(a.directional_offset_by(45.0 * u.deg, far))
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    apart()
+    same()
+    moved()
+    between()

@@ -30,8 +30,8 @@ impl<'db> Body<'db> {
     }
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
-    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, or
-    /// a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
+    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, `set`
+    /// and `pop`, or a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -45,8 +45,11 @@ impl<'db> Body<'db> {
         {
             return Some(result);
         }
-        if self.is_header(base) && callee == "get" {
-            return Some(self.header_get(node, value, base, arguments));
+        if self.is_header(base)
+            && let Some(result) =
+                self.header_method(node, (value, base), callee, arguments, expected)
+        {
+            return Some(result);
         }
         self.device_method(node, (value, base), callee, arguments)
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
@@ -84,20 +87,24 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let converted = self.standing_quantity(function, (value, base), &callee);
-        if let Some(result) = self.quantity_to(node, converted, &callee, arguments) {
+        if let Some(result) = self
+            .quantity_to(node, converted, &callee, arguments)
+            .or_else(|| self.unit_method(node, (value, base), &callee, arguments))
+            .or_else(|| self.quantity_dot(node, base, &callee, arguments))
+        {
             return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
         let written = base;
         let Some((base, unit)) = self.unit_method_view(node, base, &callee) else {
-            self.untyped(arguments);
-            return self.lowerer.unknown();
+            return self.untyped(arguments);
         };
         if base != written {
-            let result = match self.container_method(node, base, &callee, arguments) {
-                Some(result) => result,
-                None => self.untyped(arguments),
-            };
+            let checked = self.method_units(node, written, &callee, arguments);
+            let result = self
+                .container_method(node, base, &callee, arguments)
+                .unwrap_or_else(|| self.untyped(arguments));
+            self.forget_early(&checked);
             return self.with_unit(result, unit);
         }
         if let Some(result) =

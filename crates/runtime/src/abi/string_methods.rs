@@ -8,7 +8,7 @@
 //! owns and frees: a copy, never a view into an argument, so it outlives the text it came from.
 
 use super::strings::bytes;
-use super::text::{OwnedText, handed_over, owned};
+use super::text::{OwnedText, character, handed_over, owned};
 use crate::strings::{self, Side, is_python_whitespace};
 
 /// The `length` bytes of UTF-8 at `pointer` as a `str`; empty when `length` is 0.
@@ -27,7 +27,8 @@ pub(super) unsafe fn text<'a>(pointer: *const u8, length: usize) -> &'a str {
 
 /// The characters of the text at `text` at positions `start`, `start + step` and so on, `count`
 /// of them, as a new `str`: `text[i]` with a `count` of 1, and the slice `text[i:j:k]`.
-/// Positions count characters, as Python's do. Compiled code checks the range first.
+/// Positions count characters, as Python's do. Compiled code checks the range first. One ASCII
+/// character is a constant of the runtime's, flagged as not owned.
 ///
 /// # Panics
 ///
@@ -61,6 +62,13 @@ pub unsafe extern "C" fn baryon_rt_str_take(
 ) -> OwnedText {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8.
     let text = unsafe { self::text(text, length) };
+    if count == 1
+        && text.is_ascii()
+        && let Ok(at) = usize::try_from(start)
+        && let Some(taken) = text.as_bytes().get(at..=at).and_then(character)
+    {
+        return taken;
+    }
     handed_over(strings::take(text, start, count, step))
 }
 
@@ -274,11 +282,12 @@ mod tests {
         baryon_rt_str_starts_with, baryon_rt_str_strip_characters, baryon_rt_str_upper,
     };
     use crate::baryon_rt_deallocate;
+    use crate::length_word::byte_count;
 
     /// The text of an [`OwnedText`] the runtime made, which is then freed.
     #[allow(unsafe_code, reason = "reads and frees text the runtime made")]
     fn read(text: &OwnedText) -> String {
-        let length = usize::try_from(text.length).unwrap_or(0);
+        let length = byte_count(text.length);
         // SAFETY: the runtime made `length` bytes of UTF-8 at `bytes`.
         let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) };
         let read = String::from_utf8_lossy(bytes).into_owned();

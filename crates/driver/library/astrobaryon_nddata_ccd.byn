@@ -22,6 +22,7 @@ from astrobaryon_nddata_ccd_parts import drop
 from astrobaryon_nddata_ccd_parts import place_mask
 from astrobaryon_nddata_ccd_parts import place_uncertainty
 from astrobaryon_nddata_ccd_parts import primary_cards
+from astrobaryon_nddata_ccd_slice import sliced_mask, sliced_uncertainty, sliced_wcs
 from astrobaryon_nddata_cutout import moved_wcs
 from astrobaryon_nddata_data import NDData
 from astrobaryon_nddata_data import Uncertainty
@@ -77,6 +78,20 @@ class CCDData(Struct):
     def shape(self) -> tuple[int, int]:
         """The image's shape, `(rows, columns)`."""
         return self.data.shape
+
+    def __getitem__(self, index: tuple[slice, slice]) -> Raises[CCDData, ValueError]:
+        """The part of the image that `ccd[10:50, 20:]` names, as AstroPy's slice of a `CCDData`:
+        the pixels, the mask and the uncertainty there, all the cards of `meta`, and the world
+        coordinate system moved to match. It is a copy, where AstroPy's shares the pixels, so
+        writing to the part never changes the image. Raises `ValueError` for a step other than 1
+        when the image has a world coordinate system."""
+        wcs = sliced_wcs(self.wcs, index, self.data.shape)
+        out = CCDData(Array.zeros((1, 1)), None, None, wcs, fits.Header(self.meta.cards), unit="")
+        out.unit = self.unit.copy()
+        out.uncertainty = sliced_uncertainty(self.uncertainty, index)
+        out.mask = sliced_mask(self.mask, index)
+        out.data = self.data[index[0], index[1]].copy()
+        return out
 
     def add(
         self, operand: CCDData, *, propagate_uncertainties: bool | None = True,

@@ -104,7 +104,7 @@ Box(x=0.5, y=0.5, n=3) 0.0 0.0
 (1, 2.5) (1, 2.5)
 True True
 5 5
-ValueError(message='zero')
+zero
 12
 [ 0.  2.  4.  6.  8. 10. 12. 14.]
 2 3

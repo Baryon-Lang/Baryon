@@ -268,7 +268,7 @@ fn an_error_from_del_panics() {
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran),
-        "error: ValueError(message='cannot finish')\n\
+        "error: ValueError: cannot finish\n\
          panic: `Bad.__del__` raised the error above when its value was dropped\n\
          \x20 --> main.byn:10:1\n"
     );

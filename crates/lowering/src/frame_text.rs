@@ -25,8 +25,15 @@ impl<'db> Builder<'db> {
     /// a `Quantity[unit] | None` with its unit ([`Builder::optional_quantity_text`]),
     /// a text array's elements as `NumPy` shows them, which the library's `text_shown` writes,
     /// each into a new `str` dropped with the statement's temporaries, a `Path`'s text
-    /// ([`Builder::text_place`]), and any other value as it is.
-    pub(crate) fn shown_place(&mut self, node: NodeId, place: Place, ty: Type<'db>) -> Place {
+    /// ([`Builder::text_place`]), and any other value as it is. `inside` says that the text is
+    /// that of the value inside another one, as `f"{x!r}"` writes it.
+    pub(crate) fn shown_place(
+        &mut self,
+        node: NodeId,
+        place: Place,
+        ty: Type<'db>,
+        inside: bool,
+    ) -> Place {
         if let Some(element) = self.optional_array_element(node) {
             if let Some(shown) = self.optional_array_text(&place, element, node) {
                 self.drop_later(shown);
@@ -41,7 +48,7 @@ impl<'db> Builder<'db> {
         if let Some(shown) = self
             .typed
             .expression(node)
-            .and_then(|written| self.holder_text(&place, written, node))
+            .and_then(|written| self.holder_text(&place, written, (inside, node)))
         {
             return shown;
         }
@@ -86,11 +93,12 @@ impl<'db> Builder<'db> {
     /// `optional_single_cells` for `f32` and `optional_cells` for integers and `bool`, each
     /// of which writes `<NA>` for a missing value. The cells of text are those of its
     /// values, from `text_cells`, with `<NA>` put in by `gap_cells`; that list is added to
-    /// `made`, for the caller to drop. `None` after a report.
+    /// `made`, for the caller to drop. `whole` holds whether every row is written. `None` after a
+    /// report.
     fn optional_cells(
         &mut self,
         column: &Place,
-        element: Type<'db>,
+        (element, whole): (Type<'db>, &Place),
         made: &mut Vec<Local>,
         node: NodeId,
     ) -> Option<Local> {
@@ -98,13 +106,19 @@ impl<'db> Builder<'db> {
         let list = Type::new(self.db, TypeKind::List(text));
         if matches!(element.kind(self.db), TypeKind::Str) {
             let values = column.clone().project(Projection::Field(VALUES));
-            let plain = self.frame_call("text_cells", Vec::new(), vec![values], list, node)?;
+            let plain = self.frame_call(
+                "text_cells",
+                Vec::new(),
+                vec![values, whole.clone()],
+                list,
+                node,
+            )?;
             made.push(plain);
             let int = self.int_type();
             let count = self.optional_array_length(column, element, node);
             let count = Place::from(self.held(int, count, node));
             let bits = column.clone().project(Projection::Field(VALIDITY));
-            let arguments = vec![Place::from(plain), bits, count];
+            let arguments = vec![Place::from(plain), bits, count, whole.clone()];
             return self.frame_call("gap_cells", Vec::new(), arguments, list, node);
         }
         let (function, type_arguments) = match element.kind(self.db) {
@@ -119,8 +133,35 @@ impl<'db> Builder<'db> {
         let arguments = vec![
             column.clone().project(Projection::Field(VALUES)),
             column.clone().project(Projection::Field(VALIDITY)),
+            whole.clone(),
         ];
         self.frame_call(function, type_arguments, arguments, list, node)
+    }
+
+    /// The cells, a new `list[str]`, of the column of `element`s stored at `column`, every row's
+    /// when `whole` holds true; see [`Builder::optional_cells`] for `made`. `None` after a report.
+    fn column_cells(
+        &mut self,
+        column: Place,
+        (element, whole): (Type<'db>, &Place),
+        made: &mut Vec<Local>,
+        node: NodeId,
+    ) -> Option<Local> {
+        let list = Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)));
+        let (function, types) = match *element.kind(self.db) {
+            TypeKind::Optional(inner) => {
+                return self.optional_cells(&column, (inner, whole), made, node);
+            }
+            TypeKind::Struct(_) => {
+                let arguments = vec![column, whole.clone()];
+                return self.object_call(("cells", element), arguments, list, node);
+            }
+            TypeKind::Primitive(Primitive::Float(Float::F64)) => ("float_cells", Vec::new()),
+            TypeKind::Primitive(Primitive::Float(Float::F32)) => ("single_cells", Vec::new()),
+            TypeKind::Str => ("text_cells", Vec::new()),
+            _ => ("cells", vec![element]),
+        };
+        self.frame_call(function, types, vec![column, whole.clone()], list, node)
     }
 
     /// Whether a column whose elements are of type `element` holds text: `str`, or `str` that
@@ -141,7 +182,7 @@ impl<'db> Builder<'db> {
     /// costs the same for a frame of any length.
     fn frame_text(&mut self, node: NodeId, frame: &Place) -> Option<Place> {
         let columns = self.checked_columns(node)?;
-        let (result, made) = self.table_text(columns, self.ty(node), frame, node)?;
+        let (result, made) = self.table_text(columns, self.ty(node), (frame, false), node)?;
         for local in made {
             self.drop_later(local);
         }
@@ -154,14 +195,16 @@ impl<'db> Builder<'db> {
     /// new `str` the caller owns, with the lists made on the way, which the caller drops
     /// once the text is made. A frame printed alone leaves them to the statement's end; one
     /// inside a list is written in a loop, so each turn drops its own (the `shown_holders`
-    /// module). `None` after a report.
+    /// module). The flag beside `frame` asks for every row and column, as `to_string` does.
+    /// `None` after a report.
     pub(crate) fn table_text(
         &mut self,
         columns: &[Column<'db>],
         storage: Type<'db>,
-        frame: &Place,
+        (frame, whole): (&Place, bool),
         node: NodeId,
     ) -> Option<(Local, Vec<Local>)> {
+        let whole = Place::from(self.held_flag(whole, node));
         let mut made = Vec::new();
         let text = Type::new(self.db, TypeKind::Str);
         let list = Type::new(self.db, TypeKind::List(text));
@@ -192,24 +235,7 @@ impl<'db> Builder<'db> {
             } else {
                 unit
             });
-            let formatted = match column.element.kind(self.db) {
-                TypeKind::Optional(element) => {
-                    self.optional_cells(&stored, *element, &mut made, node)?
-                }
-                TypeKind::Primitive(Primitive::Float(Float::F64)) => {
-                    self.frame_call("float_cells", Vec::new(), vec![stored], list, node)?
-                }
-                TypeKind::Primitive(Primitive::Float(Float::F32)) => {
-                    self.frame_call("single_cells", Vec::new(), vec![stored], list, node)?
-                }
-                TypeKind::Str => {
-                    self.frame_call("text_cells", Vec::new(), vec![stored], list, node)?
-                }
-                TypeKind::Struct(_) => {
-                    self.object_call(("cells", column.element), vec![stored], list, node)?
-                }
-                _ => self.frame_call("cells", vec![column.element], vec![stored], list, node)?,
-            };
+            let formatted = self.column_cells(stored, (column.element, &whole), &mut made, node)?;
             cells.push(Operand::Move(Place::from(formatted)));
             names.push(Operand::Constant(Constant {
                 ty: text,
@@ -249,6 +275,7 @@ impl<'db> Builder<'db> {
             Place::from(table),
             Place::from(text_columns),
             Place::from(count),
+            whole,
         ];
         let result = self.frame_call("frame_text", Vec::new(), arguments, text, node)?;
         Some((result, made))
@@ -299,6 +326,8 @@ impl<'db> Builder<'db> {
     /// The sort `ordered` of a column of integers or of floats is called as `ordered_integers`
     /// or `ordered_floats`, which sort `i64` and `f64` in about `n` steps (roadmap 3.13.12), with
     /// the column converted first when it is of a shorter type ([`Builder::sorted_as`]).
+    /// `text_taken`, `text_masked`, `text_present` and `text_filled` name no function: compiled
+    /// code copies the bytes ([`Builder::text_choice`]).
     /// The functions called this way take every parameter borrowed and raise nothing. `None`
     /// after reporting that the library's file or the function is missing, which happens only
     /// when the library's files were left out of the package.
@@ -310,6 +339,12 @@ impl<'db> Builder<'db> {
         returns: Type<'db>,
         node: NodeId,
     ) -> Option<Local> {
+        if matches!(
+            name,
+            "text_taken" | "text_masked" | "text_present" | "text_filled"
+        ) {
+            return self.text_choice(name, &arguments, returns, node);
+        }
         let mut call = (name, type_arguments, arguments);
         if let ("ordered", [element]) = (name, call.1.as_slice()) {
             let (element, wide) = (*element, self.sorted_as(*element));
@@ -402,12 +437,13 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_lookup.byn`,
     /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
     /// `<std>/frame_order.byn`, `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`,
-    /// `<std>/frame_groups.byn`, `<std>/frame_members.byn`, `<std>/frame_middles.byn`,
-    /// `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of the Parquet reader and
-    /// writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
+    /// `<std>/frame_groups.byn`, `<std>/frame_info.byn`, `<std>/frame_members.byn`,
+    /// `<std>/frame_middles.byn`, `<std>/frame_reshape.byn`, `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of
+    /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
-    /// `<std>/sort_keys.byn`, `<std>/text_repeats.byn` and, last,
+    /// `<std>/sort_keys.byn`, `<std>/text_columns.byn`,
+    /// `<std>/text_repeats.byn` and, last,
     /// `<std>/arrays.byn`. In that last file `argmax`, `argmin`, `cumsum`, `cumprod` and
     /// `nonzero` are the array methods of those names, and `put_where` and `put_at` write an
     /// array to chosen elements. `None` when no file defines `name`. Costs one pass over the
@@ -424,9 +460,11 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
             "frame_choice",
+            "frame_everyday",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",
+            "frame_info",
             "frame_joins",
             "frame_lookup",
             "frame_missing",
@@ -449,10 +487,12 @@ impl<'db> Builder<'db> {
             "frame_parquet_whole",
             "frame_parquet_write",
             "sort_keys",
+            "text_columns",
             "text_repeats",
             "frame_groups",
             "frame_members",
             "frame_middles",
+            "frame_reshape",
             "frame_sums",
             "frame_whole",
             "arrays",

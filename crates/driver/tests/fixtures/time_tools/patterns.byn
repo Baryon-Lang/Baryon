@@ -1,0 +1,54 @@
+"""Times written and read by a pattern, printed as `AstroPy` prints them (roadmap 4.2.18.26)."""
+
+from astrobaryon.time import Time
+
+
+def written() -> Raises[None, ValueError]:
+    """Dates about the ends of years and months, in each directive."""
+    pattern = "%Y %C %y %m %b %B %d %e %j|%a %A %u %w|%U %W %V %G %g|%H %I %k %l %M %S %f %p"
+    years = [1000, 1582, 1899, 1970, 1999, 2000, 2004, 2009, 2015, 2016, 2020, 2024, 2025, 9999]
+    for year in years:
+        for day in ["001", "002", "003", "004", "005", "059", "060", "061", "363", "364", "365"]:
+            t = Time(f"{year}:{day}:12:34:56.789", scale="tai", precision=len(day) + year % 5)
+            print(t.strftime(pattern))
+    t = Time("2016-12-31 23:59:60.25", precision=0)
+    print(t.strftime("%c|%x|%X|%D|%F|%T|%R|%r|%h|%f|%n|%t|%%|100%"))
+    print(t.strftime("%-m/%-d/%-y %_m %_d %0e %^b %^B %^a %-H %-j %Q %E"))
+    print(t.strftime("%H:%M %Z|%z|%^Z|%p %P %^P %^p"))
+    print(Time("2025-01-15 08:09:05", scale="tai").strftime("%Z|%z|%Y"))
+    print(Time([2455000.75, 2460320.25], format="jd").strftime("%d %b %Y at %H:%M"))
+
+
+def read(text: str, pattern: str) -> None:
+    """The time `text` gives by `pattern`, or why it gives none."""
+    try:
+        print(Time.strptime(text, pattern, scale="utc", precision=6))
+    except ValueError as error:
+        print(error.message.split("\n")[0])
+
+
+def main() -> Raises[None, ValueError]:
+    """The dates written and the texts read."""
+    written()
+    read("2012-Jun-30 23:59:60", "%Y-%b-%d %H:%M:%S")
+    read("20250115T080905", "%Y%m%dT%H%M%S")
+    read("15/1/25", "%d/%m/%y")
+    read("15/1/69", "%d/%m/%y")
+    read("  January 5, 1999 at 12:30 AM", " %B %d, %Y at %I:%M %p")
+    read("5 may 1999  12:30 pm", "%d %B %Y %I:%M %p")
+    read("1999 5", "%Y %I")
+    read("2024 366", "%Y %j")
+    read("2023 366", "%Y %j")
+    read("2023 60 .5", "%Y %j .%f")
+    read("12 2020", "%m%d %Y")
+    read("1112020", "%m%d%Y")
+    read("112020", "%m%d%Y")
+    read("Wed Jan 15 08:09:05 2025", "%c")
+    read("2025-13-01", "%Y-%m-%d")
+    read("2025-01-01 10", "%Y-%m-%d")
+    read("25", "%Y")
+    read("0000", "%Y")
+    read("0000-02-29", "%Y-%m-%d")
+    read("2025", "%Y%")
+    read("2025", "%Y %q")
+    read("2025-02-30 25", "%Y-%m-%d %y")

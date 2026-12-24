@@ -7,8 +7,10 @@ an `Array[u8, 3]`, such as one the program computed. The
 [`gui` module](gui.md) puts buttons and sliders in a window.
 
 It works on Linux, where it needs the X11 library `libX11.so.6` that desktops install; a Wayland
-desktop shows the windows through its XWayland. On a Mac, opening a window raises `WindowError` for
-now. A program that never opens a window needs no such library to build or to start.
+desktop shows the windows through its XWayland. It works on a Mac through AppKit, tested by programs
+on a screen where a unit is one pixel; no person has yet tried it on a Retina screen or with a touch
+pad, so expect faults there. A program that never opens a window needs no such library to build or
+to start.
 
 ```python
 import window
@@ -104,6 +106,8 @@ forgets them all then.
 
 ## Limits
 
+- A Mac opens windows on the program's first thread only, so `window.open` inside `prange` raises
+  `WindowError` there.
 - `events` on one window does not wake for another. A program with several windows calls it on each
   with a short `wait`.
 - Pressure and tilt of a tablet's pen, the clipboard, files dropped on a window and mouse cursors of

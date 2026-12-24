@@ -1,13 +1,13 @@
-"""`fits.open`, the HDUs of a FITS file (roadmap 4.2.19.2), the HDUs a program makes and the
-files `writeto` writes (4.2.19.4), and `fits.info`, from AstroPy 8.0.3's
-`astropy/io/fits/hdu/hdulist.py`. `fits` re-exports `open`, `fitsopen`, `info`, `HDU` and
-`HDUList`; a program cannot import this file.
+"""The HDUs of a FITS file (roadmap 4.2.19.2), the HDUs a program makes and the files `writeto`
+writes (4.2.19.4), from AstroPy 8.0.3's `astropy/io/fits/hdu/hdulist.py`. `fits` re-exports `HDU`
+and `HDUList`; a program cannot import this file. `<std>/fits_opening.byn` has `fits.open`, and
+`<std>/fits_save.byn` writes the changes of a list opened with `mode="update"` (4.2.19.16).
 
 `open` reads every header and no data. AstroPy has a class for each kind of HDU; here one struct,
 `HDU`, serves them all, so `hdul[1].header` needs no `match`. Its `data` is not here: the compiler
 turns `hdu.data` into `fits.getdata` of the HDU's file and place, which takes its type from the
 line it is on (the checker's `fits_open` module). It relies on `_place` being the struct's first
-field, and `path` and `ext` the place's first two. A program cannot name `_Place`, so an `HDU`
+field, and `path` and `ext` the place's first two. A program cannot name `Place`, so an `HDU`
 comes from `open` or from `fits.PrimaryHDU`, `ImageHDU` and `BinTableHDU`, which the compiler turns
 into `made_image` and `made_table`: an HDU so made holds its data as a file stores it.
 
@@ -15,20 +15,24 @@ AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-import os
 from os import ErrorKind
 from pathlib import Path
 
 from fits import Header
 from fits_card_class import VerifyError
+from fits_columns import ColDefs
+from fits_columns_table import columns_told
 from fits_info import described
 from fits_made import made_empty
-from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out, layout_of
-from fits_make import scaling_set
-from fits_tiles_header import damaged, data_bytes, header_at, plain, text, value
+from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out
+from fits_make import layout_of, scaling_set
+from fits_plan import joined, whole
+from fits_save import flush_refused, saved
+from fits_section import Section
+from fits_tiles_header import damaged, plain, text, value
 
 
-class _Place(Struct):
+class Place(Struct):
     """Where an HDU's data is."""
 
     path: str  # the file, as the program named it; `""` for an HDU the program made
@@ -50,7 +54,7 @@ class HDU(Struct):
     `image: Array[f32, 2] = hdu.data` or `stars: DataFrame[Star] = hdu.data`, and an
     `Array[f64, 2]` where nothing says. Name it before a loop."""
 
-    _place: _Place  # where its data is read from
+    _place: Place  # where its data is read from
     header: Header  # its cards
 
     @property
@@ -78,6 +82,21 @@ class HDU(Struct):
         AstroPy, though it may be empty."""
         kind = text(value(self.header._cards, "XTENSION"))
         return self._place.primary or kind == "IMAGE" or self._compressed()
+
+    @property
+    def columns(self) -> Raises[ColDefs, ValueError]:
+        """The table's columns, `fits.ColDefs`: their names, formats and units. No cell is read
+        before `fits.BinTableHDU.from_columns` makes a table of them. Raises `ValueError` for an
+        image."""
+        cards = [card.copy() for card in self._place.layout]
+        for card in self.header._cards:
+            cards.append(card.copy())
+        return columns_told(cards, self._place.path, self._place.start, self._place.held)
+
+    @property
+    def section(self) -> Section:
+        """The image to read a part of: `hdu.section[1000:1100, ::4]` reads those pixels alone."""
+        return Section(self.copy())
 
     def _compressed(self) -> bool:
         """Whether the HDU is a table that holds a compressed image."""
@@ -143,31 +162,44 @@ class HDU(Struct):
         return turned
 
 
+class Reading(Struct):
+    """How a list the program made, or a file opened to be read, ends: with nothing to write."""
+
+
+class Updating(Struct):
+    """How a file opened with `mode="update"` ends: with its changes saved. Only that `open` makes
+    one, so a program that never does leaves out all that saves (roadmap 4.2.19.3)."""
+
+
 class HDUList(Struct):
     """The HDUs of a FITS file, in order, as `fits.open` gives them, or of one to write:
     `fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(image)])`.
 
     `hdul[1]` is an HDU by its number, and `hdul[-1]` the last; `hdul["SCI"]` the first of a name,
     in any case, and `hdul["SCI", 2]` the one of a name and a version. `len`, a `for` loop, `in`
-    and `with` work as in AstroPy. Nothing stays open, so `close` and the end of a `with` block
-    do nothing, and the list can still be read after."""
+    and `with` work as in AstroPy. Nothing stays open, so the list can still be read after `close`
+    or its `with` block, which save the changes of a file opened with `mode="update"`."""
 
     _path: str  # the file, as `open` was given it, or `""`
     _hdus: list[HDU]  # its HDUs
+    _ends: Reading | Updating  # what `close` does
 
     def __init__(self):
         """A list without HDUs, for `append`."""
         self._path = ""
+        self._ends = Reading()
         self._hdus = []
 
     def __init__(self, hdus: Owned[list[HDU]]):
         """A list of the HDUs `hdus`, the first a primary HDU and the rest extensions."""
         self._path = ""
+        self._ends = Reading()
         self._hdus = _extended(hdus)
 
     def __init__(self, hdus: Owned[HDU]):
         """A list of one HDU."""
         self._path = ""
+        self._ends = Reading()
         self._hdus = [hdus]
 
     def __len__(self) -> int:
@@ -217,8 +249,9 @@ class HDUList(Struct):
         """The list itself, for `with fits.open(path) as hdul:`."""
         return self
 
-    def __exit__(self):
-        """Nothing is open, so there is nothing to close."""
+    def __exit__(self: InOut[Self]) -> Raises[None, OSError]:
+        """`close`, also when an error ends the block, as in AstroPy."""
+        self.close()
 
     def index_of(self, name: str) -> Raises[int, KeyError]:
         """The place of the first HDU of a name, in any case; `"PRIMARY"` is also the first HDU
@@ -321,8 +354,46 @@ class HDUList(Struct):
             parts.append(self._hdus[place]._bytes(name, checksum, several))
         written(parts, name, overwrite)
 
-    def close(self):
-        """Does nothing: no file stays open. It is here so that AstroPy's scripts read the same."""
+    def flush(self: InOut[Self]) -> Raises[None, OSError | VerifyError]:
+        """Saves the changes of a file opened with `mode="update"` to it, as AstroPy's
+        `hdul.flush`; any other list warns, as there.
+
+        ```
+        import fits
+
+        fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
+        with fits.open("star.fits", mode="update") as hdul:
+            hdul[0].header["OBJECT"] = "Vega"
+            hdul.flush()
+            object: str = fits.getheader("star.fits")["OBJECT"]
+            print(object)
+        ```
+
+        No failure loses the file: a header that keeps its length is changed in place, card by card,
+        and anything else is a new file that takes the old one's place once it is whole. Raises
+        `OSError` when it cannot be written, or another program changed its HDUs since `open`, and
+        `VerifyError` as `writeto` does; the changes then stay in the list. Cost: in place, the
+        headers, and an HDU's data when it has a checksum; otherwise a copy of the file."""
+        match self._ends:
+            case Reading():
+                flush_refused()
+            case Updating():
+                saved(self)
+
+    def close(self: InOut[Self]) -> Raises[None, OSError]:
+        """Saves the changes of a file opened with `mode="update"`, as `flush` does, once: what is
+        changed after it stays in the list. For any other list it does nothing, as no file stays
+        open. Raises `OSError` as `flush` does, and with the kind `INVALID_DATA` and the report where
+        `flush` raises `VerifyError`."""
+        match self._ends:
+            case Reading():
+                pass
+            case Updating():
+                self._ends = Reading()
+                try:
+                    saved(self)
+                except VerifyError as error:
+                    raise damaged(self._path, error.message)
 
     def _checked(self) -> Raises[None, VerifyError]:
         """Raises `VerifyError`, with AstroPy's report, unless the first HDU, and no other, is a
@@ -360,7 +431,7 @@ def hdu_made(
     """The HDU with the header `cards` and the data `held`."""
     layout = layout_of(cards)
     ext = 0 if primary else 1
-    place = _Place("", ext, 0, len(held), primary, layout, zero.copy(), held)
+    place = Place("", ext, 0, len(held), primary, layout, zero.copy(), held)
     return HDU(place, Header(cards))
 
 
@@ -410,87 +481,4 @@ def written(
         message = f"File {name} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    joined(parts).tofile(name)
-
-
-def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
-    """The bytes `parts`, one after the other."""
-    size = 0
-    for part in parts:
-        size += len(part)
-    out: Array[u8, 1] = Array.zeros(size, u8)
-    at = 0
-    for part in parts:
-        out[at : at + len(part)] = part
-        at += len(part)
-    return out
-
-
-def open(name: str) -> Raises[HDUList, OSError]:
-    """The HDUs of the FITS file `name`, for reading, as AstroPy's `fits.open`.
-
-    ```
-    import fits
-
-    fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
-    with fits.open("star.fits") as hdul:
-        print(len(hdul), hdul[0].name, hdul[0].data.shape)
-    ```
-
-    Raises `OSError` when the file cannot be read or is not FITS. Cost: every header is read, and
-    no data; each use of an HDU's `data` then reads it."""
-    size = os.path.getsize(name)
-    hdus: list[HDU] = []
-    at = 0
-    while at + 2880 <= size:
-        cards, taken = header_at(name, at, size)
-        number = len(hdus)
-        first = "SIMPLE  =" if number == 0 else "XTENSION="
-        if len(cards) == 0 or not cards[0].startswith(first):
-            if number == 0:
-                break
-            raise damaged(name, f"HDU {number} does not start with XTENSION")
-        at += taken
-        data = data_bytes(cards, name)
-        none: Array[u8, 1] = Array.zeros(0, u8)
-        layout = layout_of(cards)
-        place = _Place(name.copy(), number, at, data, number == 0, layout, "", none)
-        hdus.append(HDU(place, Header(cards)))
-        at += (data + 2879) // 2880 * 2880
-    if len(hdus) == 0:
-        raise damaged(name, "the file is not a FITS file: it does not start with SIMPLE")
-    # Its HDUs come after, as the header of a file is given as it is there.
-    hdul = HDUList()
-    hdul._path = name.copy()
-    hdul._hdus = hdus
-    return hdul
-
-
-def fitsopen(name: str) -> Raises[HDUList, OSError]:
-    """`fits.open` under AstroPy's other name for it, which does not hide Python's own `open`
-    after `from fits import fitsopen`.
-
-    ```
-    from fits import fitsopen, writeto
-
-    writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
-    print(len(fitsopen("star.fits")))
-    ```
-    """
-    return open(name)
-
-
-def info(filename: str) -> Raises[None, OSError]:
-    """Prints a line for each HDU of the FITS file `filename`, as AstroPy's `fits.info`: its
-    number, name, version, type, how many cards its header has, its size and what it holds.
-
-    ```
-    import fits
-
-    fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
-    fits.info("star.fits")
-    ```
-
-    Raises `OSError` when the file cannot be read or is not FITS. Cost: each header is read,
-    and no data."""
-    open(filename).info()
+    whole(joined(parts), name)
