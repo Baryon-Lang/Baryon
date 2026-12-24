@@ -7,7 +7,8 @@
 //! little. One with small pages, which `scattered` tells, has 32,768 in 128 MiB.
 //!
 //! Milliseconds on four cores, for a `prange` loop that adds four times to each place of a new
-//! array of 4096 by 4096 `f64`, one that writes each place once, and `Background2D` of such an image:
+//! array of 4096 by 4096 `f64`, one that writes each place once, and `Background2D` of an image
+//! of that size:
 //!
 //! | First use of the pages | Adding | Writing | `Background2D` |
 //! | --- | --- | --- | --- |
