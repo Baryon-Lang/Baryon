@@ -332,7 +332,7 @@ fn hoists_the_check_of_an_element_a_call_fills() {
 }
 
 /// Checks the loop cannot make before it starts are left where they are, and a loop with only
-/// those is not copied: an index scaled by 2, an array the loop replaces, a counter the body
+/// those is not copied: the counter's square, an array the loop replaces, a counter the body
 /// also writes, and a negative constant index, which always fails.
 #[test]
 fn leaves_checks_it_cannot_hoist() {
@@ -345,11 +345,7 @@ fn leaves_checks_it_cannot_hoist() {
                 0,
                 assign(
                     index,
-                    Rvalue::Binary(
-                        BinaryOperator::Multiply,
-                        copy(counter()),
-                        builder.integer(2),
-                    ),
+                    Rvalue::Binary(BinaryOperator::Multiply, copy(counter()), copy(counter())),
                 ),
             );
             vec![(statements, check)]

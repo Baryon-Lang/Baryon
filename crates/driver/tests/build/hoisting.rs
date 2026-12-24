@@ -309,6 +309,62 @@ def main() -> Raises[None, ValueError]:
     }
 }
 
+/// An index that moves by a fixed step (roadmap 2.17), up, down or by a row of a flat grid, reads
+/// what it reads with its checks, and one out of range panics at the same pass.
+#[test]
+fn a_strided_index_computes_and_panics_as_written() {
+    let program = "\
+from sys import argv
+
+
+def strided(row: Array[f64, 1], start: int, stop: int, step: int, first: int) -> f64:
+    total = 0.0
+    for c in range(start, stop):
+        total += row[first + c * step]
+        if first > 0:
+            print(total)
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    print(strided(row, 0, 3, 2, 0), strided(row, 5, 5, 99, 0))
+    total = 0.0
+    n = len(row)
+    for c in range(n):
+        total += row[n - 1 - c] * float(c)
+    for i in range(2):
+        for j in range(3):
+            total += 100.0 * row[i * 3 + j]
+    print(total)
+    print(strided(row, int(argv[1]), int(argv[2]), int(argv[3]), int(argv[4])))
+";
+    let directory = package("hoisting-strided", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let before = "9.0 0.0\n2135.0\n";
+    let cases = [
+        (["0", "3", "-2", "5"], "6.0\n10.0\n12.0\n12.0\n", ""),
+        // Past the end on the third pass, and before the start on the second.
+        (["0", "4", "2", "2"], "3.0\n8.0\n", "index 6 is"),
+        (["0", "4", "-3", "2"], "3.0\n", "index -1 is"),
+        // The product wraps round to 0 unless it is checked.
+        (
+            ["4294967296", "4294967297", "4294967296", "1"],
+            "",
+            "integer overflow in `*`",
+        ),
+    ];
+    for (arguments, printed, problem) in cases {
+        let run = Command::new(&executable).args(arguments).output().unwrap();
+        let stdout = String::from_utf8_lossy(&run.stdout).into_owned();
+        assert_eq!(stdout, format!("{before}{printed}"), "{arguments:?}");
+        let report = panic_report(&run);
+        assert_eq!(report.is_empty(), problem.is_empty(), "{report}");
+        assert!(report.contains(problem), "{report}");
+    }
+}
+
 /// A shift near the ends of `i64`: the sums made before the loop would wrap round and seem to
 /// pass, so such a loop runs as written, and stops at the step that overflows.
 #[test]
