@@ -321,6 +321,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_order",
     "frame_outer",
     "frame_parquet",
+    "frame_parquet_ahead",
     "frame_parquet_backing",
     "frame_parquet_delta",
     "frame_parquet_dictionary",
