@@ -166,6 +166,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   shape that no aperture can hold gives a warning and is listed in `regions.skipped`
   ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
   outlines of the detected sources, to look at in DS9.
+- `count`, `sum`, `mean`, `var` and `std` of a column that may hold `None` are faster, with the
+  same results: a million rows on four cores count in 0.08 ms, from 0.60, and add up in 1.0 ms,
+  from 1.7; a column with no gap adds up four times as fast or more, and one of 16 rows with a
+  gap more than twice as fast ([Missing values](docs/reference/missing-values.md#reductions-skip-none),
+  roadmap 3.13.41).
 - `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
   16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
   on one core instead of 0.50 for 2,000 sources

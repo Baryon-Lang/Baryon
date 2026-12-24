@@ -14,7 +14,10 @@ use crate::builder::Builder;
 use crate::frame_distinct::Key;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use mir::{
+    BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+    TerminatorKind,
+};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Primitive, Type, TypeKind};
 
@@ -208,7 +211,7 @@ impl<'db> Builder<'db> {
         let bits = base.clone().project(Projection::Field(VALIDITY));
         let length = self.optional_array_length(&base, element, node);
         let length = Place::from(self.held(int, length, node));
-        let arguments = vec![bits.clone(), length];
+        let arguments = vec![bits.clone(), length.clone()];
         let Some(count) = self.frame_call("present_count", Vec::new(), arguments, int, node) else {
             return;
         };
@@ -238,20 +241,44 @@ impl<'db> Builder<'db> {
             }
             return;
         }
-        let gathered = self.array_of(element);
+        // With no gap, the values are the elements that are there: nothing is gathered.
+        let complete = Rvalue::Binary(BinaryOperator::Equal, count, Operand::Copy(length));
+        let is_complete = self.temporary(self.boolean_type(), node);
+        self.assign(Place::from(is_complete), complete, node);
+        let (then, otherwise, after) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(
+            Operand::Copy(Place::from(is_complete)),
+            (then, otherwise),
+            node,
+        );
+        self.start(then);
+        self.elements_reduced(place.clone(), method, (&values, element, result), node);
+        self.terminate(TerminatorKind::Goto(after), node);
+        self.start(otherwise);
         let Some(there) = self.present_values(element, (values, bits), node) else {
             return;
         };
+        self.elements_reduced(place, method, (&Place::from(there), element, result), node);
+        self.terminate(TerminatorKind::Goto(after), node);
+        self.start(after);
+    }
+
+    /// `sum()`, `any()`, `all()`, `mean()`, `var()` or `std()`, the method `method`, of the
+    /// array of `element`s at `there`, none of them missing, into `place`, whose type is
+    /// `result`.
+    fn elements_reduced(
+        &mut self,
+        place: Place,
+        method: &str,
+        (there, element, result): (&Place, Type<'db>, Type<'db>),
+        node: NodeId,
+    ) {
+        let gathered = self.array_of(element);
         if method == "sum" {
-            return self.sum_of(place, (&Place::from(there), gathered, result), node);
+            return self.sum_of(place, (there, gathered, result), node);
         }
         if matches!(method, "any" | "all") {
-            return self.truth_of(
-                place,
-                method == "all",
-                (&Place::from(there), gathered),
-                node,
-            );
+            return self.truth_of(place, method == "all", (there, gathered), node);
         }
         // The mean and the spread are those of the elements gathered, NaN when there are
         // none, as they are of an empty array.
@@ -260,7 +287,7 @@ impl<'db> Builder<'db> {
             .iter()
             .find(|(keyword, _)| *keyword == "ddof")
             .map(|&(_, value)| value);
-        self.statistic_of(place, method, (&Place::from(there), gathered), ddof, node);
+        self.statistic_of(place, method, (there, gathered), ddof, node);
     }
 
     /// The elements of the column `column`, stored at `from`, that the library function
