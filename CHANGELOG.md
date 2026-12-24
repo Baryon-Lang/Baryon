@@ -1626,6 +1626,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `match star.name:` with `case None:` and `case value:`, where they suggested a copy or a name
   that was refused in turn. `[1.0] if c else None` says to write the type of what it is assigned
   to ([#2784](https://github.com/Baryon-Lang/Baryon/issues/2784), found by Claude, roadmap 1.9.2191).
+- A tab or a line end inside a text no longer breaks a printed frame: it prints as `\t`, `\n` or
+  `\r`, as in pandas, and so does one in a column's name
+  ([#2840](https://github.com/Baryon-Lang/Baryon/issues/2840), found by Claude, roadmap 1.9.2194).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
