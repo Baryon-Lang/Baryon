@@ -117,6 +117,54 @@ fn colour_adjustments_hand_their_settings_on() -> io::Result<()> {
     Ok(())
 }
 
+/// Levels and curves change the one channel that is named and leave the others to the bit, at every
+/// depth, and an error names the channels a picture has. Boxes of whole numbers select what those
+/// of floats do, and a selection knows its bounds.
+#[test]
+fn one_channel_is_changed_and_a_selection_has_bounds() -> io::Result<()> {
+    let found = printed(
+        "images-photo-jobs",
+        include_str!("../fixtures/images/photo_jobs.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PHOTO_JOBS);
+    Ok(())
+}
+
+/// What `photo_jobs.byn` prints.
+const PHOTO_JOBS: &str = "\
+L True 2 of 2
+LA True 8 of 8
+RGB True 18 of 18
+RGBA True 32 of 32
+I;16 True 2 of 2
+RGB;16 True 18 of 18
+LA;F True 8 of 8
+RGBA;F True 32 of 32
+P RGB
+a picture in mode L has no channel \"B\", only \"L\"
+a picture in mode L has no channel \"A\", only \"L\"
+a picture in mode L has no channel \"r\", only \"L\"
+a picture in mode LA;16 has no channel \"B\", only \"L\", \"A\"
+LA;16 A changed
+a picture in mode LA;16 has no channel \"r\", only \"L\", \"A\"
+RGB B changed
+a picture in mode RGB has no channel \"A\", only \"R\", \"G\", \"B\"
+a picture in mode RGB has no channel \"r\", only \"R\", \"G\", \"B\"
+a picture in mode RGBA has no channel \"L\", only \"R\", \"G\", \"B\", \"A\"
+True
+True
+True
+(5, 6, 31, 27) (3, 4, 35, 28)
+(4, 2, 8, 9)
+(0, 0, 40, 30)
+(39, 29, 40, 30)
+True True 40 30
+(26, 21)
+a selection of nothing has no bounds
+a box is left, top, right, bottom
+";
+
 /// What `adjust.byn` prints.
 const ADJUST: &str = "\
 curves RGB [104 201 241] L [190]
