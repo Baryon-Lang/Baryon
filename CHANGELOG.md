@@ -1517,12 +1517,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
   4.2.19.6).
 - Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB
-  or more asks for 2 MiB memory pages, as NumPy's do, unless a large power of two divides its size
-  ([Layout](docs/reference/arrays.md#layout), roadmap 2.27), and large arrays start at different
-  distances from a page's edge. Adding up the columns of a 4000 by 4000 array takes 38 ms instead
-  of 139. On a 2048 by 2048 image `SqrtStretch` takes 27 ms instead of 34 and `centroid_com` 36
-  instead of 47. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
-  4.2.14.10).
+  or more asks for 2 MiB memory pages, as NumPy's do, unless it has more than 32 MiB and a large
+  power of two divides its size ([Layout](docs/reference/arrays.md#layout), roadmap 2.27 and 2.46),
+  and large arrays start at different distances from a page's edge. Adding up the columns of a
+  4000 by 4000 array takes 38 ms instead of 139. On a 2048 by 2048 image `SqrtStretch` takes 27 ms
+  instead of 34 and `centroid_com` 36 instead of 47. Setting 1,000 keywords of a FITS header takes
+  0.22 s instead of 1.06 s (roadmap 4.2.14.10).
 - Faster and more accurate: `fft` and `ifft` of a power of two up to 2¹⁷ work in blocks that fit the
   processor's cache, 8 microseconds for 1,024 points where they took 12, and 1.1 ms for 65,536 on
   one core where they took 1.8. The twiddle factors at the quarters of the
