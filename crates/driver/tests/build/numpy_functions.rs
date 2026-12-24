@@ -75,6 +75,11 @@ fn arguments_that_cannot_be_panic_as_numpy_raises() -> io::Result<()> {
             "'list' argument must have no negative elements",
         ),
         (
+            "tile-negative",
+            "Array.tile(a, -1)",
+            "negative dimensions are not allowed",
+        ),
+        (
             "roll-axis",
             "Array.roll(Array.eye(2), 1, 2)",
             "axis 2 is out of bounds for array of dimension 2",
