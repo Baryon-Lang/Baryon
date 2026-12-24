@@ -1,11 +1,9 @@
 """The reductions of a whole frame, `df.mean()` and the like, written in Baryon (roadmap 3.13.35).
 
 The compiler calls these functions; a program cannot import this file. A whole frame is one group of
-every row, so a column of text is reduced by the functions of `<std>/frame_groups.byn`, which read
-the group `every_row` gives. A column of numbers that may hold `None` is reduced by those of
-`<std>/frame_sums.byn` and `<std>/frame_gaps.byn`, which read the rows in the order they lie, on
-every core, with the one key of `one_key`. A column of numbers takes the shorter ways here, which
-add as NumPy adds, so that `df.sum()` has the bits of pandas's.
+every row, so a column of text or one that may hold `None` is reduced by the functions of
+`<std>/frame_groups.byn`, which read the group `every_row` gives. A column of numbers takes the
+shorter ways here, which add as NumPy adds, so that `df.sum()` has the bits of pandas's.
 """
 
 from math import inf, isnan, nan, sqrt
@@ -18,23 +16,6 @@ def every_row(count: int, how: int) -> Array[i64, 1]:
     `max` (2) of one stop the program."""
     assert count > 0 or (how != 1 and how != 2), "`min` and `max` of a frame with no rows"
     return Array([0, count])
-
-
-def one_key(count: int) -> Array[i64, 1]:
-    """The key column of a frame of `count` rows that are all one group: a 0 for each."""
-    return Array.zeros(count, dtype=i64)
-
-
-def one_first(count: int) -> Array[i64, 1]:
-    """What `group_firsts` of `<std>/frame_sums.byn` gives for `one_key`, the first row of the one
-    group, or no row when the frame has none."""
-    return Array.zeros(min(count, 1), dtype=i64)
-
-
-def one_start(count: int) -> Array[i64, 1]:
-    """Where the one group starts and ends in `one_first`. A frame of no rows has the group too,
-    with nothing in it."""
-    return Array([0, min(count, 1)])
 
 
 def whole_floats(column: Array[f64, 1], how: int) -> Array[f64, 1]:

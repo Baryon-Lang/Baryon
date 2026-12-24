@@ -303,8 +303,7 @@ print(df.mean()["b"][0], df["b"].mean())
 - **To reduce each row**, pandas's `df.mean(axis=1)`, make a matrix of the columns:
   `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
 - **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
-  `nunique`. A column that may hold `None` is copied once or twice and read on every core: the sum
-  of 8 million `f64 | None` takes 19 ms on four cores and 57 on one, where pandas takes 28.
+  `nunique`.
 
 ## Joining
 
