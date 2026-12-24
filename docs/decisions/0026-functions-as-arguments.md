@@ -216,7 +216,10 @@ cannot read `a`, so each such call needed a longer way round.
 ### Not added
 
 - A lambda inside a `prange` or `simd` loop, in the default of a parameter or a field, one that
-  reads a variable holding a function, one that reads the struct an `__init__` is building, and one
-  whose own parameter is a function. Each is an error that says it is not built yet.
+  reads the struct an `__init__` is building or a tuple of functions, and one whose own parameter is
+  a function. Each is an error that says it is not built yet. One that reads a variable holding a
+  function was on this list until 2026-12-24 (roadmap 1.7.136). The type of the function held is one
+  more type argument of the lambda, so there is one copy of its body for each, as there is of a
+  function that takes a `Callable`.
 - Nested `def`s, closures that change what they read, and stored function values, which need a
   function value at run time.
