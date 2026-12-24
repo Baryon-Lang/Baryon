@@ -346,6 +346,26 @@ class Angle[V](Struct):
         """The angles at `places`, in their order, such as a match's indices."""
         return Angle(self, places)
 
+    # The largest and smallest of many (roadmap 4.2.19.33).
+
+    def argmax(self: Angle[Array[f64, 1]]) -> int:
+        """The place of the largest angle, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmax()
+
+    def argmin(self: Angle[Array[f64, 1]]) -> int:
+        """The place of the smallest angle, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmin()
+
+    def max(self: Angle[Array[f64, 1]]) -> Angle[f64]:
+        """The largest angle, NaN when one is. Panics when there are none."""
+        return Angle(self, self.value.argmax())
+
+    def min(self: Angle[Array[f64, 1]]) -> Angle[f64]:
+        """The smallest angle, NaN when one is. Panics when there are none."""
+        return Angle(self, self.value.argmin())
+
     @property
     def arcmin(self: Angle[f64]) -> f64:
         """The angle in minutes of arc."""
@@ -1209,6 +1229,26 @@ class Longitude[V](Struct):
     ) -> Longitude[Array[f64, 1]]:
         """The longitudes at `places`, in their order, such as a match's indices."""
         return Longitude(self, places)
+
+    # The largest and smallest of many (roadmap 4.2.19.33).
+
+    def argmax(self: Longitude[Array[f64, 1]]) -> int:
+        """The place of the largest longitude, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmax()
+
+    def argmin(self: Longitude[Array[f64, 1]]) -> int:
+        """The place of the smallest longitude, the first of equal ones or the first NaN. Panics
+        when there are none."""
+        return self.value.argmin()
+
+    def max(self: Longitude[Array[f64, 1]]) -> Longitude[f64]:
+        """The largest longitude, NaN when one is. Panics when there are none."""
+        return Longitude(self, self.value.argmax())
+
+    def min(self: Longitude[Array[f64, 1]]) -> Longitude[f64]:
+        """The smallest longitude, NaN when one is. Panics when there are none."""
+        return Longitude(self, self.value.argmin())
 
     @property
     def arcmin(self: Longitude[f64]) -> f64:
