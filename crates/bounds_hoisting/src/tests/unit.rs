@@ -2,7 +2,7 @@
 //! what the block before it tests.
 
 use super::{Builder, Database, a, assign, copy, counter};
-use crate::hoist;
+use crate::{hoist, hoist_checks};
 use mir::{BlockId, Body, Operand, Place, Projection, Rvalue, TerminatorKind};
 use types::Declared;
 
@@ -56,4 +56,17 @@ fn a_replaced_array_gets_no_copy() {
     assert!(body.validate(&database).is_empty());
     assert!(body.unit_strides.is_empty());
     assert!(!body.display(&database).to_string().contains("stride("));
+}
+
+/// Without the copies for strides, the loop still gets its copy without checks.
+#[test]
+fn checks_are_hoisted_without_stride_copies() {
+    let database = Database::default();
+    let mut body = reading(&database, false);
+    let before = body.blocks.len();
+    hoist_checks(&database, &mut body);
+
+    assert!(body.validate(&database).is_empty());
+    assert!(body.unit_strides.is_empty());
+    assert!(body.blocks.len() > before);
 }

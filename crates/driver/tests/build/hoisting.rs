@@ -3,6 +3,7 @@
 //! element, with the same message and line, as without hoisting.
 
 use super::{baryon_build, package, panic_report, stderr};
+use driver::{Profile, Session};
 use std::io;
 use std::process::Command;
 
@@ -457,4 +458,44 @@ def main():
         report,
         "panic: index -12 is out of range for dimension 0 of length 36\n  --> main.byn:11:21\n"
     );
+}
+
+/// How many branches the function `name` has in the LLVM IR `module`.
+fn branches(module: &str, name: &str) -> usize {
+    let start = format!("@{name}(");
+    module
+        .lines()
+        .skip_while(|line| !(line.starts_with("define ") && line.contains(&start)))
+        .take_while(|line| *line != "}")
+        .filter(|line| line.starts_with("  br "))
+        .count()
+}
+
+/// A debug build copies the loops of a program's own function for strides of 1, and not those of
+/// a library function with the same body, so that it compiles faster. A release build writes both
+/// alike.
+#[test]
+fn library_loops_have_no_stride_copies_in_a_debug_build() {
+    let program = "\
+def chosen(column: Array[f64, 1], mask: Array[bool, 1]) -> Array[f64, 1]:
+    return column[mask]
+
+
+def main():
+    x = Array([1.0, 2.0, 3.0])
+    frame = DataFrame({\"x\": x.copy()})
+    print(chosen(x, x > 1.5))
+    print(frame[frame[\"x\"] > 1.5])
+";
+    let mut session = Session::new();
+    session.add_file("main.byn", program.to_owned()).unwrap();
+    let count = |profile| {
+        let module = session.compile(None, profile).unwrap();
+        let library = branches(&module, "\"<std>.frames.masked[f64]\"");
+        (branches(&module, "main.chosen"), library)
+    };
+    let (own, library) = count(Profile::Debug);
+    assert!(library > 0 && own > library, "{own} {library}");
+    let (own, library) = count(Profile::Release);
+    assert!(library > 0 && own == library, "{own} {library}");
 }

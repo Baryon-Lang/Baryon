@@ -1550,6 +1550,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
   profiles of such an image 2.9 s instead of 4.6
   ([Layout](docs/reference/arrays.md#layout), roadmap 2.33).
+- A debug build of a program that uses tables compiles up to a sixth faster: the library's loops are
+  written once less, for a speed that only a release build can use. A program's own functions run as
+  fast as they did (roadmap 2.52).
 
 ### Fixed
 

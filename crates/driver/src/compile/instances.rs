@@ -321,9 +321,12 @@ fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
 /// A method of a generic class, such as `Pair[T]`'s `total`, is generic in its class's type
 /// parameters: they come first, before the method's own and its `Callable` ones, as lowering
 /// passes them at each call (roadmap 1.9.18).
+///
+/// `optimized` says that the program is a release build. In a debug build a library function has
+/// no copies of its loops for strides of 1, so that it compiles faster (roadmap 2.52).
 pub(crate) fn ready<'db>(
     db: &'db dyn TypeDb,
-    instance: &Instance<'db>,
+    (instance, optimized): (&Instance<'db>, bool),
     declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
@@ -378,7 +381,12 @@ pub(crate) fn ready<'db>(
     array_fusion::fuse(db, &mut body);
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
-    bounds_hoisting::hoist(db, &mut body, declared);
+    let file = instance.item.file(db).source(db);
+    if optimized || database::library_module(file.name()).is_none() {
+        bounds_hoisting::hoist(db, &mut body, declared);
+    } else {
+        bounds_hoisting::hoist_checks(db, &mut body);
+    }
     drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
     Ok(body)

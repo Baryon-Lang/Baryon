@@ -88,7 +88,7 @@ pub(super) fn ready_body<'db>(
     let destructor = |nominal: &Nominal<'db>| checker::destructor(db, package, nominal).is_some();
     match instances::ready(
         db,
-        &instance,
+        (&instance, *settings.wraps(db)),
         &declared,
         &destructor,
         &implementation,
