@@ -328,9 +328,12 @@ fn the_systems_page_s_example_runs() -> io::Result<()> {
 #[test]
 fn the_exponential_in_the_reference_runs() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/linear-algebra.md");
-    let example = page.split("one gram of the first kind at the start:");
+    let example = page
+        .split("one gram of the first kind at the start:")
+        .last();
+    let example = example.and_then(|rest| rest.split("\n## ").next());
     page_example_runs(
         "exponential-reference",
-        example.last().unwrap_or("the page has no example"),
+        example.unwrap_or("```text\nthe page has no example"),
     )
 }
