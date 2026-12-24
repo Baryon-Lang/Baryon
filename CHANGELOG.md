@@ -344,6 +344,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `names[i], names[j] = names[j], names[i]` swaps two elements of any type, and two fields the
   same way, without a copy
   ([Tuple assignment](docs/reference/values-and-references.md#tuple-assignment), roadmap 1.7.84).
+- A rank-1 array unpacks into names, `x, y = centroid_com(data)` or `x, y = positions[0, :]`, and
+  `reshape` takes a shape held in a tuple, `noise.reshape(data.shape)`
+  ([Arrays](docs/reference/arrays.md#transpose-and-reshape), roadmap 1.7.100).
 - A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.82 s on one
   core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
   fast, `light_travel_time` a quarter faster and `AltAz` a fifth (roadmap 4.2.17.1).

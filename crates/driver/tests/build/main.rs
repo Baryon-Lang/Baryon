@@ -21,6 +21,7 @@ mod array_joining;
 mod array_math;
 mod array_methods;
 mod array_ranges;
+mod array_unpacking;
 mod array_walks;
 mod assertions;
 mod astrobaryon_blackbody;
