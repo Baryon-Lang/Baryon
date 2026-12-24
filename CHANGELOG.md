@@ -1460,6 +1460,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
   1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
   1.13.42).
+- **Fields of the sky and time classes that no page named are private**: the two-part equinoxes and
+  `has_equinox` of the frames and of `SkyCoord`, its `frame_code` and `radial_velocity_km_s`, and the
+  `scale_code` and `format_code` of `Time` and `TimeDelta` now start with `_`. Read `c.equinox`,
+  `c.frame_name`, `c.radial_velocity`, `t.scale` and `t.format` (roadmap 4.2.18.36).
 
 ### Fixed
 

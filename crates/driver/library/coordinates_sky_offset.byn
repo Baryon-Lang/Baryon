@@ -58,7 +58,7 @@ class SkyOffsetFrame(Struct, Copy):
         """The frame centred on `origin`, turned by `rotation` when given. The origin may have a
         distance, which is not used. Stops the program for an origin that is itself in an offset
         frame: transform it out first."""
-        assert origin.frame_code != OFFSET_FRAME, "the origin of an offset frame is in one itself"
+        assert origin._frame_code != OFFSET_FRAME, "the origin of an offset frame is in one itself"
         self.origin = origin
         self.rotation = 0.0 * u.deg if rotation is None else rotation
         self.turn = offset_turn(origin._lon_degrees(), origin._lat_degrees(), self.rotation.value)
@@ -66,19 +66,19 @@ class SkyOffsetFrame(Struct, Copy):
     @property
     def name(self) -> str:
         """The frame's name, `"skyoffseticrs"` for an origin in ICRS."""
-        return "skyoffset" + frame_name(self.origin.frame_code)
+        return "skyoffset" + frame_name(self.origin._frame_code)
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself: the attributes of the frame
         its origin is in at their defaults, as AstroPy makes one, the turn and the origin."""
-        code = self.origin.frame_code
+        code = self.origin._frame_code
         turned = [f"rotation={self.rotation}", f"origin={place_shown(self.origin)}"]
         return frame_alone("SkyOffset" + class_name(code), default_texts(code) + turned)
 
     @property
     def offset(self) -> Offset:
         """What a coordinate in this frame holds of it, for `coordinates_sky_steps`."""
-        return Offset(self.origin.frame_code, self.turn)
+        return Offset(self.origin._frame_code, self.turn)
 
 
 def coord_frame_name(code: int, offset: Offset | None) -> str:
@@ -145,7 +145,7 @@ def offsets_made(
     position = many_held(lon, lat, distance)
     position.lon = angles_wrap(position.lon, "deg", 180.0)
     out = many_placed(frame.origin, position)
-    out.frame_code = OFFSET_FRAME
+    out._frame_code = OFFSET_FRAME
     out.attributes.offset = frame.offset
     out.attributes.given = out.attributes.given | ORIGIN
     return out
@@ -154,7 +154,7 @@ def offsets_made(
 def in_offset(c: SkyCoord[f64], frame: SkyOffsetFrame) -> SkyCoord[f64]:
     """`c` with its angles read in the offset `frame` rather than in the frame of its origin."""
     out = c
-    out.frame_code = OFFSET_FRAME
+    out._frame_code = OFFSET_FRAME
     out.attributes.offset = frame.offset
     out.attributes.given = out.attributes.given | ORIGIN
     return out
@@ -166,14 +166,14 @@ def turned_by(c: SkyCoord[f64], turn: Mat3, offset: Offset | None) -> SkyCoord[f
     step. AstroPy wraps the longitude of a direction there and then, in radians, and that of a
     position with a distance when it is read, in degrees; the last digits tell them apart."""
     has_motion = has_rates(c.pm_lon_coslat, c.pm_lat)
-    has_speed = not isnan(c.radial_velocity_km_s)
+    has_speed = not isnan(c._radial_velocity_km_s)
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
     out = c
     out.position = turned(c.position, [offset_step(turn)], part)
     out = with_motion(out, [offset_step(turn)], c.position)
     out.attributes.offset = offset
     if offset is not None:
-        out.frame_code = OFFSET_FRAME
+        out._frame_code = OFFSET_FRAME
         out.attributes.given = c.attributes.given | ORIGIN
         if isnan(c.position.distance):
             half = angle_to(180.0, "deg", "rad")
@@ -198,7 +198,7 @@ def out_of_offset(c: SkyCoord[f64]) -> SkyCoord[f64]:
     if offset is None:
         return c
     out = turned_by(c, tr(offset.turn), None)
-    out.frame_code = offset.base
+    out._frame_code = offset.base
     return out
 
 
@@ -215,7 +215,7 @@ def many_turned_by(
 ) -> SkyCoord[Array[f64, 1]]:
     """`turned_by` for many positions."""
     has_motion = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
-    has_speed = any_given(c.radial_velocity_km_s)
+    has_speed = any_given(c._radial_velocity_km_s)
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
     moved = turned_alike(c.position, offset_step(turn), part)
     if offset is not None and not any_given(moved.distance):
@@ -224,7 +224,7 @@ def many_turned_by(
     carry_motions(out, path_for_all([offset_step(turn)]), c.position)
     out.attributes.offset = offset
     if offset is not None:
-        out.frame_code = OFFSET_FRAME
+        out._frame_code = OFFSET_FRAME
         out.attributes.given = c.attributes.given | ORIGIN
     return out
 
@@ -232,7 +232,7 @@ def many_turned_by(
 def many_out_of_offset(c: SkyCoord[Array[f64, 1]], offset: Offset) -> SkyCoord[Array[f64, 1]]:
     """The positions `c`, in the frame that `offset` turns, in the frame its origin is in."""
     out = many_turned_by(c, tr(offset.turn), None)
-    out.frame_code = offset.base
+    out._frame_code = offset.base
     return out
 
 
@@ -241,12 +241,12 @@ def placed(like: SkyCoord[f64], position: Held[f64]) -> SkyCoord[f64]:
     none of `like`'s distance, motion or other attributes, as AstroPy's `SkyCoord` of a frame
     is."""
     offset = like.attributes.offset
-    code = like.frame_code if offset is None else offset.base
+    code = like._frame_code if offset is None else offset.base
     out = like
     out.position = position
     out.pm_lon_coslat = nan
     out.pm_lat = nan
-    out.radial_velocity_km_s = nan
+    out._radial_velocity_km_s = nan
     out.moved = False
     out.attributes.whole_velocity = False
     kept = frame_attributes(code) if offset is None else frame_attributes(code) | ORIGIN
@@ -255,8 +255,8 @@ def placed(like: SkyCoord[f64], position: Held[f64]) -> SkyCoord[f64]:
         out.obstime = None
     if not frame_has_equinox(code) and like.attributes.dated is None:
         equinox = default_equinox(code)
-        out.equinox1 = equinox[0]
-        out.equinox2 = equinox[1]
+        out._equinox1 = equinox[0]
+        out._equinox2 = equinox[1]
     return out
 
 
@@ -273,9 +273,9 @@ def many_placed(
     assert made is not None
     frame = placed(like, like.position)
     out = SkyCoord(made, position)
-    out.frame_code = frame.frame_code
-    out.equinox1 = frame.equinox1
-    out.equinox2 = frame.equinox2
+    out._frame_code = frame._frame_code
+    out._equinox1 = frame._equinox1
+    out._equinox2 = frame._equinox2
     out.attributes = frame.attributes
     seen = frame.obstime
     if seen is not None:
@@ -292,12 +292,12 @@ def like_many(c: SkyCoord[Array[f64, 1]]) -> SkyCoord[f64]:
         assert False, error.message
     assert made is not None
     out = made
-    out.frame_code = c.frame_code
-    out.equinox1 = c.equinox1
-    out.equinox2 = c.equinox2
+    out._frame_code = c._frame_code
+    out._equinox1 = c._equinox1
+    out._equinox2 = c._equinox2
     out.attributes = c.attributes
     offset = c.attributes.offset
-    code = c.frame_code if offset is None else offset.base
+    code = c._frame_code if offset is None else offset.base
     if frame_attributes(code) & OBSTIME != 0:
         out.obstime = one_time(times_copy(c.obstime))
     return out
@@ -311,15 +311,15 @@ def not_matching() -> ValueError:
 def same_frames(a: SkyCoord[f64], b: SkyCoord[f64]) -> bool:
     """Whether two coordinates are in one frame, AstroPy's `is_equivalent_frame`: the same kind,
     equinox where it has one, time and place, and offset."""
-    if a.frame_code != b.frame_code or not same_offset(a.attributes.offset, b.attributes.offset):
+    if a._frame_code != b._frame_code or not same_offset(a.attributes.offset, b.attributes.offset):
         return False
     here = a.attributes.dated
     there = b.attributes.dated
     if here is not None and there is not None:
         return same_frame(here, there)
     offset = a.attributes.offset
-    code = a.frame_code if offset is None else offset.base
-    equal = a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
+    code = a._frame_code if offset is None else offset.base
+    equal = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
     return equal or not frame_has_equinox(code)
 
 
@@ -368,7 +368,7 @@ def directed(c: SkyCoord[f64], toward: f64, far: f64) -> SkyCoord[f64]:
     `c`'s frame, as AstroPy's `directional_offset_by` finds it."""
     held = unit_name(c.position.unit_code)
     lon, lat = offset_degrees(c.position.lon, c.position.lat, toward, far, "deg", held)
-    around = angle_wrap(lon, "deg", 180.0) if c.frame_code == OFFSET_FRAME else lon
+    around = angle_wrap(lon, "deg", 180.0) if c._frame_code == OFFSET_FRAME else lon
     return placed(c, _in_degrees(around, lat))
 
 
@@ -381,7 +381,7 @@ def many_directed(
     lat = Array.fill(n, c.position.lat)
     held = unit_name(c.position.unit_code)
     lons, lats = offsets_degrees(lon, lat, toward, far, "deg", held)
-    return many_placed(c, _many_in_degrees(lons, lats, c.frame_code))
+    return many_placed(c, _many_in_degrees(lons, lats, c._frame_code))
 
 
 def each_directed(
@@ -391,10 +391,10 @@ def each_directed(
     held = unit_name(c.position.unit_code)
     lons, lats = offsets_degrees(c.position.lon, c.position.lat, toward, far, "deg", held)
     n = lons.shape[0]
-    out = SkyCoord(c, _many_in_degrees(lons, lats, c.frame_code))
+    out = SkyCoord(c, _many_in_degrees(lons, lats, c._frame_code))
     out.pm_lon_coslat = Array.fill(n, nan)
     out.pm_lat = Array.fill(n, nan)
-    out.radial_velocity_km_s = Array.fill(n, nan)
+    out._radial_velocity_km_s = Array.fill(n, nan)
     out.moved = False
     out.attributes.whole_velocity = False
     return out

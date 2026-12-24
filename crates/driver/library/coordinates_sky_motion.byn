@@ -126,11 +126,11 @@ def with_motion(c: SkyCoord[f64], path: list[FrameStep], before: Held[f64]) -> S
     brought along too."""
     out = c
     if not c.moved:
-        motion = SkyMotion(c.pm_lon_coslat, c.pm_lat, c.radial_velocity_km_s)
+        motion = SkyMotion(c.pm_lon_coslat, c.pm_lat, c._radial_velocity_km_s)
         motion = carried_motion(path, before, c.position, motion)
         out.pm_lon_coslat = motion.across
         out.pm_lat = motion.up
-        out.radial_velocity_km_s = motion.away
+        out._radial_velocity_km_s = motion.away
     return out
 
 
@@ -140,7 +140,7 @@ def with_shift(
     """`with_motion` for `c`, which `path` brought into or out of `Galactocentric` and which still
     holds the velocity it had, unless `dropped` before. A part of a velocity has no place there,
     and `c` stays marked as one whose velocity the transform dropped."""
-    whole = has_rates(c.pm_lon_coslat, c.pm_lat) and not isnan(c.radial_velocity_km_s)
+    whole = has_rates(c.pm_lon_coslat, c.pm_lat) and not isnan(c._radial_velocity_km_s)
     if dropped or not whole:
         return c
     out = c
@@ -152,12 +152,12 @@ def carry_motions(
     c: InOut[SkyCoord[Array[f64, 1]]], paths: ManyPaths, before: HeldMany,
 ) -> None:
     """`with_motion` for the positions `c`, which `paths` brought from `before`."""
-    moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat) or any_given(c.radial_velocity_km_s)
+    moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat) or any_given(c._radial_velocity_km_s)
     if moves and not c.moved:
         across, up, away = _carried_motions(paths, before, c)
         c.pm_lon_coslat = across
         c.pm_lat = up
-        c.radial_velocity_km_s = away
+        c._radial_velocity_km_s = away
 
 
 def carry_shifts(
@@ -165,7 +165,7 @@ def carry_shifts(
 ) -> None:
     """`with_shift` for the positions `c`, which `path` brought from `before`."""
     moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
-    if not dropped and moves and any_given(c.radial_velocity_km_s):
+    if not dropped and moves and any_given(c._radial_velocity_km_s):
         c.moved = False
         carry_motions(c, path_for_all(path), before)
 
@@ -191,16 +191,16 @@ def _carried_motions(
     boosted = changes_velocity(paths.first)
     if boosted:
         moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
-        whole = moves and any_given(c.radial_velocity_km_s)
+        whole = moves and any_given(c._radial_velocity_km_s)
         assert whole, "a local standard of rest needs a proper motion and a radial velocity"
     for i in prange(n):
         moves = has_rates(c.pm_lon_coslat[i], c.pm_lat[i])
-        if boosted and not (moves and not isnan(c.radial_velocity_km_s[i])):
+        if boosted and not (moves and not isnan(c._radial_velocity_km_s[i])):
             across[i] = nan
             up[i] = nan
             away[i] = nan
         else:
-            one = SkyMotion(c.pm_lon_coslat[i], c.pm_lat[i], c.radial_velocity_km_s[i])
+            one = SkyMotion(c.pm_lon_coslat[i], c.pm_lat[i], c._radial_velocity_km_s[i])
             path = paths.at(i) if paths.each else paths.first.copy()
             one = carried_motion(path, held_at(before, i), held_at(c.position, i), one)
             across[i] = one.across
@@ -227,6 +227,6 @@ def velocity_along(c: SkyCoord[Array[f64, 1]], index: int) -> Array[f64, 1]:
     n = c.position.lon.shape[0]
     out = Array.zeros(n)
     for i in prange(n):
-        one = SkyMotion(c.pm_lon_coslat[i], c.pm_lat[i], c.radial_velocity_km_s[i])
+        one = SkyMotion(c.pm_lon_coslat[i], c.pm_lat[i], c._radial_velocity_km_s[i])
         out[i] = velocity_vector(held_at(c.position, i), one)[index]
     return out
