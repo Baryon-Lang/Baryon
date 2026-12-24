@@ -111,6 +111,18 @@ fn every_such_built_in_follows_the_bound() {
             "`max` needs an order, which `T` does not promise",
         ),
         (
+            "def f[T: Copy](xs: list[T]) -> T | None:\n    return min(xs, default=None)\n",
+            "`min` needs an order, which `T` does not promise",
+        ),
+        (
+            "def f[T: Copy](a: T) -> int:\n    return max([(a, 1), (a, 2)])[1]\n",
+            "`max` needs an order, which `T` does not promise",
+        ),
+        (
+            "def f[T](xs: InOut[list[T]]):\n    xs.sort()\n",
+            "`list.sort` needs an order, which `T` does not promise",
+        ),
+        (
             "def f[T](x: T) -> list[int]:\n    return list(x)\n",
             "`list` needs a sequence, which `T` does not promise",
         ),
@@ -265,6 +277,7 @@ fn what_complex_numbers_lack_is_an_error_at_the_call() {
             "Array([x]).max()",
             "`max` is not defined on complex numbers",
         ),
+        ("divmod(x, x)[0]", "`//` is not defined on complex numbers"),
         ("abs(x)", "`abs` of a `complex128` value is an `f64`"),
     ] {
         let program = format!(

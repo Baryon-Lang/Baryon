@@ -10,7 +10,28 @@
 
     print(Phase.LIQUID.name)
 
-`Enum` is built in, so a program may leave the import out; the module exists so that a class
-copied from a Python program compiles with the import line it came with. It gives nothing else:
-`auto`, `IntEnum`, `Flag` and the rest of Python's module are not built.
+`Enum` and `auto` are built in, so a program may leave out the import of `Enum`; the module exists
+so that a class copied from a Python program compiles with the import line it came with. It gives
+nothing else: `IntEnum`, `Flag` and the rest of Python's module are not built.
 """
+
+
+def _no_integer(value: int, name: str) -> Raises[None, ValueError]:
+    """Raises the error of `Phase(value)` for a value no member of the enum `name` has."""
+    raise ValueError(f"{value} is not a valid {name}")
+
+
+def _no_float(value: f64, name: str) -> Raises[None, ValueError]:
+    """`_no_integer` for an enum whose values are floats."""
+    raise ValueError(f"{value} is not a valid {name}")
+
+
+def _no_bool(value: bool, name: str) -> Raises[None, ValueError]:
+    """`_no_integer` for an enum whose values are `bool`s."""
+    raise ValueError(f"{value} is not a valid {name}")
+
+
+def _no_text(value: str, name: str) -> Raises[None, ValueError]:
+    """`_no_integer` for an enum whose values are `str`s, shown in quotes as a list shows them."""
+    shown = f"{[value.copy()]}"
+    raise ValueError(f"{shown[1:-1]} is not a valid {name}")

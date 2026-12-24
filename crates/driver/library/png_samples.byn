@@ -129,22 +129,30 @@ def _keyed8(image: PngImage, samples: Array[u8, 3]) -> Array[u8, 3]:
     return keyed
 
 
-def _colored(image: PngImage, indices: Array[u8, 3]) -> Raises[Array[u8, 3], OSError]:
-    """The palette's colours for `indices`, with an alpha channel when `image` gives some entries
-    one; an entry past the end of the `tRNS` chunk is opaque. Raises `OSError` for an index past
-    the palette's end."""
+def palette_of(image: PngImage) -> Array[u8, 2]:
+    """The colours of an indexed image, each red, green and blue, and alpha when `image` gives some
+    entries one; an entry past the end of the `tRNS` chunk is opaque."""
     entries = len(image.palette) // 3
     listed = len(image.transparency)
-    channels = 3 if listed == 0 else 4
+    palette: Array[u8, 2] = Array.fill((entries, 3 if listed == 0 else 4), u8(255))
+    for index in range(entries):
+        for channel in range(3):
+            palette[index, channel] = image.palette[3 * index + channel]
+        if index < listed:
+            palette[index, 3] = image.transparency[index]
+    return palette
+
+
+def _colored(image: PngImage, indices: Array[u8, 3]) -> Raises[Array[u8, 3], OSError]:
+    """The palette's colours for `indices`. Raises `OSError` for one past the palette's end."""
+    palette = palette_of(image)
+    entries, channels = palette.shape
     colors: Array[u8, 3] = Array.zeros((image.height, image.width, channels), u8)
     for row in range(image.height):
         for column in range(image.width):
             index = int(indices[row, column, 0])
             if index >= entries:
                 raise bad_png("a pixel names a colour past the end of its palette")
-            for channel in range(3):
-                colors[row, column, channel] = image.palette[3 * index + channel]
-            if listed > 0:
-                alpha = image.transparency[index] if index < listed else u8(255)
-                colors[row, column, 3] = alpha
+            for channel in range(channels):
+                colors[row, column, channel] = palette[index, channel]
     return colors

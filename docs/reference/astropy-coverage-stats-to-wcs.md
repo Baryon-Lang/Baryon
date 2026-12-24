@@ -74,12 +74,12 @@ first part says what each status means and how the list is checked.
 | `TIME_SCALES` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
 | `Time` | Mapped | [`Time`](astrobaryon-time.md) |
 | `TimeBase` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeBesselianEpoch` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeBesselianEpochString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeCxcSec` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeDatetime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeBesselianEpoch` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeBesselianEpochString` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeCxcSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeDatetime` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDatetime64` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeDecimalYear` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDecimalYear` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeDelta` | Mapped | [`TimeDelta`](astrobaryon-time.md) |
 | `TimeDeltaDatetime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
@@ -90,27 +90,27 @@ first part says what each status means and how the list is checked.
 | `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeEpochDate` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeEpochDateString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeFITS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeFITS` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeFromEpoch` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeGPS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeGPS` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeGalexSec` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeISO` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeISOT` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of times are roadmap 4.2.6 |
 | `TimeInfoBase` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of times are roadmap 4.2.6 |
 | `TimeJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeJulianEpoch` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeJulianEpochString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeJulianEpoch` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeJulianEpochString` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeMJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimePlotDate` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeUnique` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
-| `TimeUnix` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeUnixTai` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeUnix` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeUnixTai` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeYMDHMS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
-| `TimeYearDayTime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeYearDayTime` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimezoneInfo` | Not yet built | Roadmap 4.2.2, with the `datetime` format |
 | `update_leap_seconds` | Not provided | A download: AstroBaryon reads its tables offline, from the bundled files or files the settings name ([Settings](astrobaryon-settings.md)) |
 
@@ -151,7 +151,7 @@ first part says what each status means and how the list is checked.
 | `DecibelUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
 | `Dex` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
 | `DexUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `Equivalency` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `Equivalency` | Not provided | The class of what `u.spectral()` and its kin give: here `u.Equivalencies`, which `+` joins as AstroPy's lists join ([Equivalencies](astrobaryon-units.md#equivalencies)) |
 | `FITS` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `FunctionQuantity` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `FunctionUnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
@@ -194,8 +194,8 @@ first part says what each status means and how the list is checked.
 | `add_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `add_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
-| `allclose` | Not yet built | Roadmap 4.2.3 |
-| `beam_angular_area` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `allclose` | Mapped | [`allclose`](astrobaryon-units.md#comparing-within-a-tolerance) |
+| `beam_angular_area` | Mapped | [`u.beam_angular_area`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `brightness_temperature` | Mapped | [`brightness_temperature`](astrobaryon-units.md#equivalencies) |
 | `can_have_arbitrary_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `check_output` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
@@ -205,20 +205,20 @@ first part says what each status means and how the list is checked.
 | `dimensionless_unscaled` | Mapped | [`dimensionless_unscaled`](astrobaryon-units.md) |
 | `doppler_optical` | Mapped | [`doppler_optical`](astrobaryon-units.md#equivalencies) |
 | `doppler_radio` | Mapped | [`doppler_radio`](astrobaryon-units.md#equivalencies) |
-| `doppler_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_redshift` | Mapped | [`u.doppler_redshift`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `doppler_relativistic` | Mapped | [`doppler_relativistic`](astrobaryon-units.md#equivalencies) |
 | `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_format` | Not yet built | Roadmap 4.2.3: unit text formats |
-| `isclose` | Not yet built | Roadmap 4.2.3 |
-| `logarithmic` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `magnetic_flux_field` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `isclose` | Mapped | [`isclose`](astrobaryon-units.md#comparing-within-a-tolerance) |
+| `logarithmic` | Mapped | [`u.logarithmic`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
+| `magnetic_flux_field` | Mapped | [`u.magnetic_flux_field`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `mass_energy` | Mapped | [`mass_energy`](astrobaryon-units.md#equivalencies) |
-| `molar_mass_amu` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `molar_mass_amu` | Mapped | [`u.molar_mass_amu`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `one` | Mapped | [`one`](astrobaryon-units.md) |
 | `parallax` | Mapped | [`parallax`](astrobaryon-units.md#equivalencies) |
-| `pixel_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `plate_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `pixel_scale` | Mapped | [`u.pixel_scale`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
+| `plate_scale` | Mapped | [`u.plate_scale`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `quantity_input` | Not provided | A decorator that checks units at run time: a parameter's type, `Quantity[u.m]`, checks them when the program is compiled |
 | `set_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `set_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
@@ -227,17 +227,17 @@ first part says what each status means and how the list is checked.
 | `spectral_density` | Mapped | [`spectral_density`](astrobaryon-units.md#equivalencies) |
 | `temperature` | Mapped | [`temperature`](astrobaryon-units.md#equivalencies) |
 | `temperature_energy` | Mapped | [`temperature_energy`](astrobaryon-units.md#equivalencies) |
-| `thermodynamic_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `zero_point_flux` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `thermodynamic_temperature` | Mapped | [`u.thermodynamic_temperature`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
+| `zero_point_flux` | Mapped | [`u.zero_point_flux`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 
 ## `astropy.utils.iers`
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `Conf` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
-| `FROM_IERS_A` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
-| `FROM_IERS_A_PREDICTION` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
-| `FROM_IERS_B` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `FROM_IERS_A` | Mapped | [`FROM_IERS_A`](earth-orientation.md#how-a-value-is-found) |
+| `FROM_IERS_A_PREDICTION` | Mapped | [`FROM_IERS_A_PREDICTION`](earth-orientation.md#how-a-value-is-found) |
+| `FROM_IERS_B` | Mapped | [`FROM_IERS_B`](earth-orientation.md#how-a-value-is-found) |
 | `IERS` | Not provided | A base class: Baryon has no class inheritance, so each table is its own struct; `IERS_A` reads the table |
 | `IERSDegradedAccuracyWarning` | Mapped | [`IERSDegradedAccuracyWarning`](earth-orientation.md) |
 | `IERSRangeError` | Mapped | [`IERSRangeError`](time.md) |
@@ -257,8 +257,8 @@ first part says what each status means and how the list is checked.
 | `IERS_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `IETF_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `LeapSeconds` | Not yet built | Roadmap 4.2.2 |
-| `TIME_BEFORE_IERS_RANGE` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
-| `TIME_BEYOND_IERS_RANGE` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `TIME_BEFORE_IERS_RANGE` | Mapped | [`TIME_BEFORE_IERS_RANGE`](earth-orientation.md#how-a-value-is-found) |
+| `TIME_BEYOND_IERS_RANGE` | Mapped | [`TIME_BEYOND_IERS_RANGE`](earth-orientation.md#how-a-value-is-found) |
 | `conf` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
 | `earth_orientation_table` | Mapped | [`earth_orientation_table`](time.md) |
 
@@ -433,19 +433,19 @@ first part says what each status means and how the list is checked.
 | `Wcsprm` | Mapped | [`Wcsprm`](astrobaryon-wcs.md) |
 | `Wtbarr` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
 | `add_stokes_axis_to_wcs` | Not yet built | Roadmap 3.32 |
-| `celestial_frame_to_wcs` | Not yet built | Roadmap 3.32 |
+| `celestial_frame_to_wcs` | Mapped | [`celestial_frame_to_wcs`](astrobaryon-wcs.md#one-image-over-another) |
 | `custom_ctype_to_ucd_mapping` | Not yet built | Roadmap 3.32 |
 | `custom_frame_to_wcs_mappings` | Not yet built | Roadmap 3.32 |
 | `custom_wcs_to_frame_mappings` | Not yet built | Roadmap 3.32 |
 | `deserialize_class` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `find_all_wcs` | Not yet built | Roadmap 3.32 |
-| `fit_wcs_from_points` | Not yet built | Roadmap 3.32 |
+| `fit_wcs_from_points` | Mapped | [`fit_wcs_from_points`](astrobaryon-wcs.md#fitting-a-system-to-stars) |
 | `high_level_objects_to_values` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `is_proj_plane_distorted` | Not yet built | Roadmap 3.32 |
-| `local_partial_pixel_derivatives` | Not yet built | Roadmap 3.32 |
-| `non_celestial_pixel_scales` | Not yet built | Roadmap 3.32 |
+| `is_proj_plane_distorted` | Mapped | [`is_proj_plane_distorted`](astrobaryon-wcs.md#positions-on-the-sky) |
+| `local_partial_pixel_derivatives` | Mapped | [`local_partial_pixel_derivatives`](astrobaryon-wcs.md#positions-on-the-sky) |
+| `non_celestial_pixel_scales` | Mapped | [`non_celestial_pixel_scales`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `obsgeo_to_frame` | Not yet built | Roadmap 3.32 |
-| `pixel_to_pixel` | Not yet built | Roadmap 3.32 |
+| `pixel_to_pixel` | Mapped | [`pixel_to_pixel`](astrobaryon-wcs.md#one-image-over-another) |
 | `pixel_to_skycoord` | Mapped | [`pixel_to_skycoord`](astrobaryon-wcs.md) |
 | `proj_plane_pixel_area` | Mapped | [`proj_plane_pixel_area`](astrobaryon-wcs.md) |
 | `proj_plane_pixel_scales` | Mapped | [`proj_plane_pixel_scales`](astrobaryon-wcs.md) |
@@ -455,4 +455,4 @@ first part says what each status means and how the list is checked.
 | `validate_physical_types` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `values_to_high_level_objects` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `wcs_info_str` | Not yet built | Roadmap 3.32 |
-| `wcs_to_celestial_frame` | Not yet built | Roadmap 3.32 |
+| `wcs_to_celestial_frame` | Not yet built | Roadmap 3.32: the class of the frame would depend on the header; `w.pixel_to_world` gives positions in it |

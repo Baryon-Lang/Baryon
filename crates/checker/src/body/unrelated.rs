@@ -132,8 +132,19 @@ impl<'db> Body<'db> {
             );
             return true;
         }
+        if operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right {
+            let hint = "copy one and add the other to it: `both = a.copy()`, then \
+                        `both.update(b)`";
+            self.lowerer.error(
+                node,
+                "`|` of two dicts is not built yet",
+                "not built yet",
+                Some(hint),
+            );
+            return true;
+        }
         let refused = if self.no_arithmetic(left) || self.no_arithmetic(right) {
-            !(operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right)
+            true
         } else if sequence(left_kind) || sequence(right_kind) {
             let repeats = operator == Operator::Multiply
                 && ((sequence(left_kind) && self.is_count(right))
@@ -151,8 +162,9 @@ impl<'db> Body<'db> {
                 self.show(left),
                 self.show(right)
             );
+            let hint = self.combining_note(operator, left, right);
             self.lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", hint);
         }
         refused
     }

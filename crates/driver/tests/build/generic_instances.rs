@@ -128,6 +128,61 @@ def main():
     .unwrap();
 }
 
+/// The forms with more to them follow the type of each call too: `default=`, tuples that hold a
+/// `T`, `divmod`, `sum` of a generator, and a key whose type is a parameter.
+#[test]
+fn defaults_tuples_and_keys_follow_the_type() {
+    prints(
+        "generic-instances-keys",
+        "\
+def smallest[T: Number](xs: list[T]) -> T | None:
+    return min(xs, default=None)
+
+
+def last[T: Number](x: T, y: T) -> int:
+    return max([(x, 1), (y, 2)])[1]
+
+
+def split[T: Number](a: T, b: T) -> tuple[T, T]:
+    return divmod(a, b)
+
+
+def squares[T: Number](xs: list[T]) -> T:
+    return sum(x * x for x in xs)
+
+
+def ordered[T: Number](xs: list[T]) -> list[tuple[T, int]]:
+    return sorted([(x, i) for i, x in enumerate(xs)], reverse=True)
+
+
+def arranged[T, K: Number](xs: list[T], key: Callable[[T], K]) -> list[T]:
+    return sorted(xs, key=key)
+
+
+def from_three(x: int) -> float:
+    return abs(x - 3.25)
+
+
+def length(x: str) -> int:
+    return len(x)
+
+
+def main():
+    print(smallest([3, 1, 2]), smallest([2.5, 0.5]), last(1, 2), last(2.5, 0.5))
+    print(split(-7, 2), split(7.5, 2.0), squares([1, 2, 3]), squares([0.5, 1.5]))
+    print(ordered([2, 3, 2]), ordered([0.5, 1.5]))
+    print(arranged([1, 2, 3, 4], from_three), arranged([\"ccc\", \"a\", \"bb\"], length))
+",
+        "\
+1 0.5 2 1
+(-4, 1) (3.0, 1.5) 14 2.5
+[(3, 1), (2, 2), (2, 0)] [(1.5, 1), (0.5, 0)]
+[3, 4, 2, 1] ['a', 'bb', 'ccc']
+",
+    )
+    .unwrap();
+}
+
 /// The methods of a generic struct, a generic function that calls another, and one that takes a
 /// function compile each instance the same way.
 #[test]

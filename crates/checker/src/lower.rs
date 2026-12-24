@@ -289,9 +289,11 @@ impl<'db> Lowerer<'db> {
                 "Number" | "Float" | "VectorSpace" | "Copy" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
-                "Struct" | "Enum" | "Exception" | "Warning" | "Protocol" => {
-                    "it is a base of a class, not a type"
+                "Exception" => {
+                    "it is a base of a class, not a type; after `except`, name each error the \
+                     block can raise: `except (OSError, ValueError):`"
                 }
+                "Struct" | "Enum" | "Warning" | "Protocol" => "it is a base of a class, not a type",
                 "Embed" => {
                     "`Embed` marks a struct field whose fields and methods the struct reaches \
                      directly: `particle: Embed[Particle]`"

@@ -328,6 +328,7 @@ impl<'db> Body<'db> {
                     found,
                     "`update` takes a dict of the same type,",
                 );
+                self.refuse_no_copy(*other, base);
                 // `d.update(d)` would read the dict it changes, so it is an overlap.
                 let mode = |node, mode| Passed {
                     node,
@@ -354,12 +355,16 @@ impl<'db> Body<'db> {
                 base
             }
             ("keys" | "values" | "items", []) => {
-                let message = format!("`{name}()` of a dict is only for a `for` loop");
+                let message =
+                    format!("`{name}()` of a dict is only for a `for` loop, `list` or `sorted`");
                 self.lowerer.error(
                     node,
                     &message,
                     "not in a loop",
-                    Some("loop over it, `for k, v in d.items():`; `len(d)` counts the keys"),
+                    Some(
+                        "loop over it, `for k, v in d.items():`, or make a list, `list(d.keys())`; \
+                         `len(d)` counts the keys",
+                    ),
                 )
             }
             _ => {

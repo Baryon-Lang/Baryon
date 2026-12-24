@@ -17,6 +17,7 @@ from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held, negative_distance
+from coordinates_frame_paths import FrameStep, PathEnds
 from coordinates_frames import ICRS_FRAME
 from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import equinox_time, has_rates, held_length, held_parsecs, moved_place
@@ -64,6 +65,13 @@ def turned_many(
     return Held(
         out_lon, out_lat, 2, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
     )
+
+
+def turned_alike(h: HeldMany, step: FrameStep, part_velocity: bool) -> HeldMany:
+    """Every position of `h` turned by the one `step`, as `turned_many` turns them."""
+    ends = PathEnds(ICRS_FRAME, 0.0, 0.0, ICRS_FRAME, 0.0, 0.0)
+    return turned_many(h, ManyPaths(ends, 0, None, None, None, None, False, [step]),
+                       part_velocity)
 
 
 def fk4_times(
@@ -337,15 +345,21 @@ def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
                 rows.yp.copy())
 
 
+def times_paired(rows: Rows[Array[f64, 1]], n: int) -> Raises[None, ValueError]:
+    """Raise `ValueError` when a frame of `rows`' times does not have one for each of `n`
+    positions, where AstroPy cannot broadcast the two."""
+    count = rows.utc1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+
+
 def row_frames_for(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], n: int,
 ) -> Raises[RowFrames, ValueError]:
     """`frame` remade at each of `obstime`'s times for `n` positions, one time each. Raises
-    `ValueError` when there are not `n` times, where AstroPy cannot broadcast the two, and the
-    error of a time ERFA refuses."""
-    count = rows.utc1.shape[0]
-    if count != n:
-        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+    `ValueError` when there are not `n` times (`times_paired`), and the error of a time ERFA
+    refuses."""
+    times_paired(rows, n)
     return row_frames(frame, obstime, rows)
 
 

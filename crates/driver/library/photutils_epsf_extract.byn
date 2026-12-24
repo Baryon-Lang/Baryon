@@ -11,7 +11,9 @@ import warnings
 from math import isfinite, nan, sqrt
 
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import CCDData, NDData, overlap_slices
+from astrobaryon.nddata import (
+    CCDData, NDData, NoOverlapError, PartialOverlapError, overlap_slices,
+)
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_nddata_cutout import moved_wcs
@@ -302,7 +304,7 @@ def _box_about(
     try:
         large, _ = overlap_slices(shape, size, place, "strict")
         return _Box(large.row_start, large.row_stop, large.column_start, large.column_stop)
-    except ValueError:
+    except (ValueError, NoOverlapError, PartialOverlapError):
         return None
 
 

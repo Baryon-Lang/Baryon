@@ -1,0 +1,368 @@
+"""Internal file of the image library (roadmap 4.8.19.6): reads a DDS file, the format that games
+keep their textures in, from Microsoft's "Programming Guide for DDS". A program cannot import this
+file.
+
+A header names the layout of the pixels, in one of two ways: bits for each colour or four letters,
+as Direct3D 9 had it, or a number of Direct3D 10, in a second header. The largest picture comes
+first. Smaller copies of it, the other sides of a cube and further pictures may follow, and are not
+read.
+"""
+
+from os import ErrorKind
+
+from dds_blocks import BC1, BC5, BC6, BC7, block_bytes, block_floats, block_size
+from half_floats import from_half
+from images_limit import MOST_PIXELS, past_limit
+
+_MASKS: Final = 0  # kinds beside BC1 to BC7: pixels of up to 32 bits, with bits for each channel
+_WHOLE: Final = 8  # samples of 16 or 32 bits each
+
+_NO_ALPHA: Final = 0
+_ALPHA: Final = 1
+_MULTIPLIED: Final = 2  # colours are multiplied by it
+
+
+class DdsImage(Struct):
+    """What a file holds, before its samples are taken out."""
+
+    kind: int  # BC1 to BC7, `_MASKS` or `_WHOLE`
+    width: int
+    height: int
+    colours: int  # 1 for greys, 3 for red, green and blue
+    alpha: int  # `_NO_ALPHA`, `_ALPHA` or `_MULTIPLIED`
+    bits: int  # those of a pixel for `_MASKS`, of a sample for `_WHOLE`
+    stored: int  # the samples of a pixel in the file, for `_WHOLE`
+    masks: Array[int, 1]  # the bits of red, green, blue and alpha in a pixel, for `_MASKS`
+    start: int  # where the pixels begin
+    depth: int  # the bits of a sample that is given: 8, 16 or, for floats, 32
+    is_signed: bool
+
+
+def bad_dds(problem: str) -> OSError:
+    """The error for a file that breaks the format's description, or uses what is not supported, as
+    `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "DDS file: " + problem, "")
+
+
+def is_dds(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a DDS file does, with `DDS `."""
+    return len(data) >= 4 and (data[:4] == "DDS ".encode()).all()
+
+
+def read_dds(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[DdsImage, OSError]:
+    """What the headers of `data`, the bytes of a whole file, say of its first and largest picture.
+    Then `dds_bytes`, `dds_words` or `dds_floats` gives the samples, for a `depth` of 8, 16 or 32.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not a DDS file, whose header is
+    damaged, that ends before its last pixel, whose layout is not supported, or that has more than
+    `most_pixels` pixels.
+    """
+    if not is_dds(data):
+        raise bad_dds("the first bytes are not a DDS file's")
+    if len(data) < 128:
+        raise bad_dds("it ends inside the header")
+    if _number(data, 4) != 124 or _number(data, 76) != 32:
+        raise bad_dds("its header is damaged")
+    image = _layout(data)
+    image.height, image.width = _number(data, 12), _number(data, 16)
+    if image.width == 0 or image.height == 0:
+        raise bad_dds("its width or height is 0")
+    problem = past_limit(image.width, image.height, most_pixels)
+    if problem != "":
+        raise bad_dds(problem)
+    if image.kind == _MASKS or image.kind == _WHOLE:
+        size = _row_size(image) * image.height
+    else:
+        size = (image.width + 3) // 4 * ((image.height + 3) // 4) * block_size(image.kind)
+    if size > len(data) - image.start:
+        raise bad_dds("its image data is cut short")
+    return image
+
+
+def _number(data: Array[u8, 1], at: int) -> int:
+    """The number in the four bytes from `at`, the lowest first."""
+    low = int(data[at]) | int(data[at + 1]) << 8
+    return low | int(data[at + 2]) << 16 | int(data[at + 3]) << 24
+
+
+def _row_size(image: DdsImage) -> int:
+    """The bytes of a row of pixels that are not in blocks. Rows follow each other without a gap."""
+    return (image.width * image.bits * (image.stored if image.kind == _WHOLE else 1) + 7) // 8
+
+
+def _blocks(kind: int, start: int, is_signed: bool = False) -> DdsImage:
+    """A picture in blocks of a `kind`, without its size. The two channels of BC5 are red and green,
+    and there is no blue, as Direct3D has it."""
+    alpha = _NO_ALPHA if 4 <= kind <= 6 else _ALPHA
+    depth = 32 if is_signed or kind == BC6 else 8
+    colours = 1 if kind == 4 else 3
+    return DdsImage(
+        kind, 0, 0, colours, alpha, 0, 0, Array.zeros(4, int), start, depth, is_signed
+    )
+
+
+def _whole(samples: int, bits: int, is_float: bool, start: int) -> DdsImage:
+    """A picture with so many `samples` in a pixel, of 16 or 32 `bits` each, without its size."""
+    alpha = _ALPHA if samples == 4 else _NO_ALPHA
+    depth = 32 if is_float else 16
+    colours = 1 if samples == 1 else 3
+    return DdsImage(
+        _WHOLE, 0, 0, colours, alpha, bits, samples, Array.zeros(4, int), start, depth, False
+    )
+
+
+def _masked(
+    bits: int, red: int, green: int, blue: int, alpha: int, start: int
+) -> Raises[DdsImage, OSError]:
+    """A picture of pixels of so many `bits`, without its size. A mask of 0 is of a channel that is
+    not there; with that of red alone, or with none but that of `alpha`, the picture is grey."""
+    masks = Array([red, green, blue, alpha])
+    if bits == 0 or bits > 32 or bits % 8 != 0:
+        raise bad_dds(f"pixels of {bits} bits are not supported")
+    taken, most = 0, 0
+    for mask in masks:
+        low = mask & -mask
+        if mask >> bits != 0 or mask & taken != 0 or (mask + low) & mask != 0:
+            raise bad_dds("its colour masks are damaged")
+        taken |= mask
+        most = max(most, _shifted(mask)[1])
+    if taken == 0:
+        raise bad_dds("its colour masks are damaged")
+    if most > 65535:
+        raise bad_dds("whole numbers of more than 16 bits are not supported")
+    return DdsImage(
+        _MASKS,
+        0,
+        0,
+        1 if green | blue == 0 else 3,
+        _NO_ALPHA if alpha == 0 else _ALPHA,
+        bits,
+        0,
+        masks,
+        start,
+        8 if most < 256 else 16,
+        False,
+    )
+
+
+def _shifted(mask: int) -> tuple[int, int]:
+    """The lowest bit of `mask`, and the largest number it holds."""
+    low = 0
+    while mask != 0 and (mask >> low) & 1 == 0:
+        low += 1
+    return (low, mask >> low)
+
+
+def _layout(data: Array[u8, 1]) -> Raises[DdsImage, OSError]:
+    """How the pixels are stored, from the older of the two headers when it says so."""
+    flags, code = _number(data, 80), _number(data, 84)
+    bits, red, green = _number(data, 88), _number(data, 92), _number(data, 96)
+    blue, alpha = _number(data, 100), _number(data, 104)
+    if flags & 4 != 0:
+        return _named(data, code)
+    has_alpha = flags & 3 != 0
+    if flags & 64 != 0:
+        return _masked(bits, red, green, blue, alpha if has_alpha else 0, 128)
+    if flags & 131072 != 0:
+        return _masked(bits, red, 0, 0, alpha if has_alpha else 0, 128)
+    if flags & 2 != 0:
+        return _masked(bits, 0, 0, 0, alpha, 128)
+    raise bad_dds("the layout of its pixels is not supported")
+
+
+def _named(data: Array[u8, 1], code: int) -> Raises[DdsImage, OSError]:
+    """The layout that a four-letter `code` stands for. Some programs put a number of Direct3D 9
+    there."""
+    if 111 <= code <= 116:
+        return _whole(1 << ((code - 111) % 3), 16 if code < 114 else 32, True, 128)
+    if code == 36:
+        return _whole(4, 16, False, 128)
+    letters = data[84:88].copy()
+    name = ""
+    for letter in letters:
+        if not 32 < letter < 127:
+            raise bad_dds(f"pixels of the kind {code} are not supported")
+    try:
+        name = letters.decode()
+    except ValueError as error:
+        raise bad_dds("its header is damaged")
+    if name == "DX10":
+        return _numbered(data)
+    if name == "DXT1" or name == "BC1U":
+        return _blocks(BC1, 128)
+    if name == "DXT2" or name == "DXT4":
+        image = _blocks(2 if name == "DXT2" else 3, 128)
+        image.alpha = _MULTIPLIED
+        return image
+    if name == "DXT3" or name == "BC2U":
+        return _blocks(2, 128)
+    if name == "DXT5" or name == "BC3U":
+        return _blocks(3, 128)
+    if name == "ATI1" or name == "BC4U" or name == "BC4S":
+        return _blocks(4, 128, name == "BC4S")
+    if name == "ATI2" or name == "BC5U" or name == "BC5S":
+        return _blocks(BC5, 128, name == "BC5S")
+    raise bad_dds(f"pixels of the kind '{name}' are not supported")
+
+
+def _numbered(data: Array[u8, 1]) -> Raises[DdsImage, OSError]:
+    """The layout that the second header gives, as a number of the list `DXGI_FORMAT`."""
+    if len(data) < 148:
+        raise bad_dds("it ends inside the header")
+    code = _number(data, 128)
+    image = _direct(code)
+    # Whether colours are multiplied by alpha, or it is said to be 1 everywhere.
+    meaning = _number(data, 144) & 7
+    if image.alpha == _ALPHA and meaning == 2:
+        image.alpha = _MULTIPLIED
+    elif image.alpha == _ALPHA and meaning == 3:
+        image.alpha = _NO_ALPHA
+    return image
+
+
+def _direct(code: int) -> Raises[DdsImage, OSError]:
+    """The layout that the number `code` of `DXGI_FORMAT` stands for. A layout that differs only in
+    how its numbers become light, `SRGB`, or that leaves this open, `TYPELESS`, is the same here."""
+    at = 148
+    if 70 <= code <= 84:
+        kind = (code - 67) // 3
+        return _blocks(kind, at, kind > 3 and code % 3 == 0)
+    if 94 <= code <= 96:
+        return _blocks(BC6, at, code == 96)
+    if 97 <= code <= 99:
+        return _blocks(BC7, at)
+    if code == 2 or code == 6 or code == 16 or code == 41:
+        return _whole(4 if code == 2 else 3 if code == 6 else 2 if code == 16 else 1, 32, True, at)
+    if code == 10 or code == 34 or code == 54:
+        return _whole(4 if code == 10 else 2 if code == 34 else 1, 16, True, at)
+    if code == 11 or code == 35 or code == 56:
+        return _whole(4 if code == 11 else 2 if code == 35 else 1, 16, False, at)
+    if code == 24:
+        return _masked(32, 0x3FF, 0xFFC00, 0x3FF00000, 0xC0000000, at)
+    if 27 <= code <= 29:
+        return _masked(32, 0xFF, 0xFF00, 0xFF0000, 0xFF000000, at)
+    if code == 87 or code == 90 or code == 91:
+        return _masked(32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000, at)
+    if code == 88 or code == 92 or code == 93:
+        return _masked(32, 0xFF0000, 0xFF00, 0xFF, 0, at)
+    if code == 49:
+        return _masked(16, 0xFF, 0xFF00, 0, 0, at)
+    if code == 61:
+        return _masked(8, 0xFF, 0, 0, 0, at)
+    if code == 65:
+        return _masked(8, 0, 0, 0, 0xFF, at)
+    if code == 85:
+        return _masked(16, 0xF800, 0x7E0, 0x1F, 0, at)
+    if code == 86:
+        return _masked(16, 0x7C00, 0x3E0, 0x1F, 0x8000, at)
+    if code == 115:
+        return _masked(16, 0xF00, 0xF0, 0xF, 0xF000, at)
+    raise bad_dds(f"pixels of the kind DXGI {code} are not supported")
+
+
+def dds_bytes(image: DdsImage, data: Array[u8, 1]) -> Array[u8, 3]:
+    """The samples of an `image` with a `depth` of 8 bits, from the same `data`: greys, or red,
+    green and blue, and alpha last. One of fewer bits goes to the nearest of 0 to 255."""
+    channels = image.colours + int(image.alpha != _NO_ALPHA)
+    if image.kind != _MASKS:
+        out = block_bytes(data, image.start, image.kind, image.width, image.height, channels)
+    else:
+        out = Array.zeros((image.height, image.width, channels), u8)
+        shifts, mosts = _channels(image)
+        for row in prange(image.height):
+            for column in range(image.width):
+                pixel = _pixel(image, data, row, column)
+                for channel in range(channels):
+                    most = mosts[channel]
+                    value = (pixel >> shifts[channel]) & most
+                    out[row, column, channel] = u8((value * 255 + most // 2) // max(most, 1))
+    if image.alpha == _MULTIPLIED:
+        for row in prange(image.height):
+            for column in range(image.width):
+                alpha = int(out[row, column, channels - 1])
+                for channel in range(channels - 1):
+                    if alpha > 0:
+                        value = (int(out[row, column, channel]) * 255 + alpha // 2) // alpha
+                        out[row, column, channel] = u8(min(value, 255))
+    return out
+
+
+def dds_words(image: DdsImage, data: Array[u8, 1]) -> Array[u16, 3]:
+    """The same for a `depth` of 16 bits."""
+    channels = image.colours + int(image.alpha != _NO_ALPHA)
+    out: Array[u16, 3] = Array.zeros((image.height, image.width, channels), u16)
+    shifts, mosts = _channels(image)
+    for row in prange(image.height):
+        for column in range(image.width):
+            if image.kind == _WHOLE:
+                for channel in range(min(channels, image.stored)):
+                    out[row, column, channel] = u16(_half(image, data, row, column, channel))
+            else:
+                pixel = _pixel(image, data, row, column)
+                for channel in range(channels):
+                    most = mosts[channel]
+                    value = (pixel >> shifts[channel]) & most
+                    out[row, column, channel] = u16((value * 65535 + most // 2) // max(most, 1))
+            if image.alpha == _MULTIPLIED:
+                alpha = int(out[row, column, channels - 1])
+                for channel in range(channels - 1):
+                    if alpha > 0:
+                        value = (int(out[row, column, channel]) * 65535 + alpha // 2) // alpha
+                        out[row, column, channel] = u16(min(value, 65535))
+    return out
+
+
+def dds_floats(image: DdsImage, data: Array[u8, 1]) -> Array[f32, 3]:
+    """The same for a `depth` of 32 bits: floats, and the numbers from -1 to 1 of BC4 and BC5."""
+    channels = image.colours + int(image.alpha != _NO_ALPHA)
+    if image.kind != _WHOLE:
+        width, height = image.width, image.height
+        return block_floats(
+            data, image.start, image.kind, image.is_signed, width, height, channels
+        )
+    out: Array[f32, 3] = Array.zeros((image.height, image.width, channels), f32)
+    size = _row_size(image)
+    for row in prange(image.height):
+        line: Array[f32, 1] = Array.zeros(0, f32)
+        if image.bits == 32:
+            at = image.start + row * size
+            line = Array.frombuffer(data[at : at + size].copy(), f32)
+        for column in range(image.width):
+            for channel in range(min(channels, image.stored)):
+                if image.bits == 32:
+                    out[row, column, channel] = line[column * image.stored + channel]
+                else:
+                    out[row, column, channel] = from_half(_half(image, data, row, column, channel))
+            if image.alpha == _MULTIPLIED and out[row, column, channels - 1] != 0:
+                for channel in range(channels - 1):
+                    out[row, column, channel] /= out[row, column, channels - 1]
+    return out
+
+
+def _channels(image: DdsImage) -> tuple[Array[int, 1], Array[int, 1]]:
+    """The lowest bit and the largest number of each channel that is given, for `_MASKS`."""
+    shifts: Array[int, 1] = Array.zeros(4, int)
+    mosts: Array[int, 1] = Array.zeros(4, int)
+    for channel in range(4):
+        # A grey is where red is, and its alpha comes second.
+        place = channel if image.colours == 3 or channel == 3 else 3 * min(channel, 1)
+        shifts[channel], mosts[channel] = _shifted(image.masks[place])
+    return (shifts, mosts)
+
+
+def _pixel(image: DdsImage, data: Array[u8, 1], row: int, column: int) -> int:
+    """The bits of a pixel, for `_MASKS`."""
+    size = image.bits // 8
+    at = image.start + (row * image.width + column) * size
+    pixel = 0
+    for i in range(size):
+        pixel |= int(data[at + i]) << (8 * i)
+    return pixel
+
+
+def _half(image: DdsImage, data: Array[u8, 1], row: int, column: int, sample: int) -> int:
+    """The bits of a `sample` of 16, for `_WHOLE`."""
+    at = image.start + 2 * ((row * image.width + column) * image.stored + sample)
+    return int(data[at]) | int(data[at + 1]) << 8

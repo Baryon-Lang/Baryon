@@ -372,6 +372,7 @@ fn judged<'db>(
                         Some(
                             "abs"
                                 | "count"
+                                | "divmod"
                                 | "index"
                                 | "max"
                                 | "min"

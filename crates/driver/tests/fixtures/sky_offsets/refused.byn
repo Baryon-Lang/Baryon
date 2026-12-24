@@ -1,0 +1,85 @@
+"""What offsets from a position refuse, with AstroPy's messages where AstroPy refuses the same;
+and the one departure: a position is taken into the frame its origin is in, with that frame's
+equinox, time and place, which AstroPy forgets. Then tables of such positions."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, FK5, SkyCoord, SkyOffsetFrame
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+class Star(Struct):
+    """A row of a table of stars."""
+
+    place: SkyCoord  # where it is
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    here = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg)
+    stars = SkyCoord(ra=Array([10.0, 11.0]) * u.deg, dec=Array([20.0, 21.0]) * u.deg)
+    frame = here.skyoffset_frame()
+    try:
+        lon, lat = here.spherical_offsets_to(here.galactic)
+        print(lon, lat)
+    except ValueError as error:
+        print(error.message)
+    try:
+        lons, lats = here.galactic.spherical_offsets_to(stars)
+        print(lons, lats)
+    except ValueError as error:
+        print(error.message)
+    try:
+        lon2, lat2 = here.fk5.spherical_offsets_to(here.transform_to(FK5(equinox="J2025")))
+        print(lon2, lat2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(here.spherical_offsets_by(0.0 * u.deg, 91.0 * u.deg).ra.degree)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(SkyCoord(0.0 * u.deg, -91.0 * u.deg, frame=frame).lat.degree)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(SkyCoord(Array([0.0]) * u.deg, Array([95.0]) * u.deg, frame=frame).lat.degree)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(SkyCoord(0.0 * u.deg, 0.0 * u.deg, frame=frame, distance=-1.0 * u.pc).lat.degree)
+    except ValueError as error:
+        print(error.message)
+
+    # Offsets are right for an origin whose frame has an equinox, a time or a place.
+    when = Time("2025-03-01 03:00:00")
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    now = FK5(equinox="J2025")
+    late = here.transform_to(now)
+    star = SkyCoord(ra=10.5 * u.deg, dec=20.5 * u.deg)
+    seen = star.transform_to(SkyOffsetFrame(origin=late))
+    same = star.transform_to(now).transform_to(SkyOffsetFrame(origin=late))
+    print(seen.frame_name, abs(seen.lon.degree - same.lon.degree) < 1e-12)
+    print(abs(seen.lat.degree - same.lat.degree) < 1e-12)
+    print(abs(seen.separation(late).degree - star.separation(here).degree) < 1e-12)
+    print(abs(seen.icrs.ra.degree - 10.5) < 1e-12, abs(seen.icrs.dec.degree - 20.5) < 1e-12)
+    pointing = here.transform_to(AltAz(obstime=when, location=site))
+    up = star.transform_to(AltAz(obstime=when, location=site))
+    offset = star.transform_to(pointing.skyoffset_frame())
+    x, y = pointing.spherical_offsets_to(up)
+    print(offset.frame_name, abs(offset.lon.degree - x.degree) < 1e-12)
+    print(abs(offset.lat.degree - y.degree) < 1e-12)
+    many = stars.transform_to(pointing.skyoffset_frame())
+    print(many.frame_name, abs(many.lon.degree[0]) < 1e-12, abs(many.lat.degree[0]) < 1e-12)
+    print(abs(many.icrs.ra.degree[1] - 11.0) < 1e-9)
+
+    # A column of positions in one offset frame, and positions that have left one, in a file.
+    column = DataFrame([Star(seen), Star(seen)])
+    print(column.place[1].frame_name, column.place[1].lon.degree == seen.lon.degree)
+    try:
+        Table.write(column, "offsets.ecsv")
+    except ValueError as error:
+        print(error.message)
+    Table.write(DataFrame([Star(seen.icrs), Star(seen.icrs)]), "stars.ecsv")
+    back: DataFrame[Star] = Table.read("stars.ecsv")
+    print(back.place[1].ra.degree == seen.icrs.ra.degree)

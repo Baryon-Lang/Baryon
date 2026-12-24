@@ -137,13 +137,12 @@ def main():
     session.add_file("main.byn", program).unwrap();
     assert!(session.check().is_empty());
     let module = session.compile(None, driver::Profile::Debug).unwrap();
-    // `zeros` and the two `fill`s, and one in each update that reads another array: kept as it
-    // was for when broadcasting would make the result larger than the target, which never
-    // happens here, so neither runs.
-    assert_eq!(
-        module.matches("call ptr @baryon_rt_allocate_array").count(),
-        5
-    );
+    // `zeros`, whose memory the runtime zeroes; the two `fill`s, and one in each update that
+    // reads another array: kept as it was for when broadcasting would make the result larger than
+    // the target, which never happens here, so neither runs.
+    let calls = |name: &str| module.matches(&format!("call ptr @{name}(")).count();
+    assert_eq!(calls("baryon_rt_allocate_zeroed_array"), 1);
+    assert_eq!(calls("baryon_rt_allocate_array"), 4);
 }
 
 /// An update in place checks the lengths as the update as written does: `x = d + x` with `x`

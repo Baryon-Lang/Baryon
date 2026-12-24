@@ -82,6 +82,36 @@ fn math_builtins_are_called_by_their_math_names() {
     );
 }
 
+/// `f"{energy:{width}}{energy!r}"`: a specification the program made is read beside the value it
+/// formats, and a value written as `repr` writes it says so.
+#[test]
+fn format_reads_a_specification_the_program_made() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let str = Type::new(&database, TypeKind::Str);
+    let mut body = Body::new(str, span());
+    let parameter = |name: &str| LocalKind::Parameter {
+        name: name.into(),
+        mode: Mode::Borrow,
+    };
+    let energy = body.push_local(f64, parameter("energy"), span());
+    let spec = body.push_local(str, parameter("spec"), span());
+    let pieces = vec![
+        crate::Piece::Formatted(energy.into(), spec.into()),
+        crate::Piece::Repr(energy.into()),
+    ];
+    body.push_block(end(TerminatorKind::Return));
+    body.blocks[0].statements = vec![assign(Local::RETURN, Rvalue::Format(pieces))];
+    assert_eq!(body.validate(&database), Vec::new());
+    assert!(
+        body.display(&database)
+            .to_string()
+            .contains("_0 = format({_1:{_2}}, {_1!r});"),
+        "{}",
+        body.display(&database)
+    );
+}
+
 /// An f-string's pieces are written in order, each value with its specification.
 #[test]
 fn format_writes_its_pieces() {

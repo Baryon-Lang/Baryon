@@ -58,6 +58,19 @@ impl<'db> Body<'db> {
         if !containment && self.unrelated(node, operator, left, right) {
             return;
         }
+        let dict = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Dict { .. });
+        if !containment && dict(left) && dict(right) {
+            self.never_compared(node, (symbol, operator), (left, right));
+            return;
+        }
+        let optional = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Optional(_));
+        if !containment
+            && !ordering
+            && (optional(left) || optional(right))
+            && self.never_compared(node, (symbol, operator), (left, right))
+        {
+            return;
+        }
         match (left.kind(self.db), right.kind(self.db)) {
             (TypeKind::Primitive(a), TypeKind::Primitive(b)) => {
                 let complex =

@@ -71,7 +71,7 @@ def _gcrs_coordinate(
     out.frame_code = GCRS_FRAME
     out.position = held(lon, lat, 2, distance, length_unit, False, Vec3.zeros())
     out.obstime = frame.obstime
-    out.attributes = Attributes(frame, None, given, observer, False)
+    out.attributes = Attributes(frame, None, given, observer, False, None)
     return out
 
 

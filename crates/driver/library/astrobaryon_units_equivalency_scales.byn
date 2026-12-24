@@ -1,0 +1,216 @@
+"""AstroPy's equivalencies set by a measured scale or a physical constant, for
+`astrobaryon.units` (roadmap 4.2.18.4): `beam_angular_area(beam_area)`, `pixel_scale(pixscale)`,
+`plate_scale(platescale)`, `zero_point_flux(flux0)`, `thermodynamic_temperature(frequency,
+T_cmb)`, `magnetic_flux_field(mu_r)`, `doppler_redshift()`, `logarithmic()` and
+`molar_mass_amu()`, each giving AstroPy's pairs in AstroPy's order.
+
+    scale = u.pixel_scale(0.396 * u.arcsec / u.pix)
+    print((240.0 * u.pix).to(u.arcmin, equivalencies=scale))
+
+A pair such as pixels and `0.396 arcsec` joins two units and has no formula: the second unit is a
+number times a unit, and its scale holds that number, as AstroPy's `Unit(0.396 * u.arcsec)` does.
+
+A function that takes a quantity of one of several kinds, such as `pixel_scale`, has one form for
+each kind. A quantity in another unit of a kind is converted at the call, which can change the last
+bit of a result; one in the unit a form names gives AstroPy's bits.
+
+The compiler reads this file for `<std>/astrobaryon.units.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, expm1
+from astrobaryon import units as u
+from astrobaryon_units_equivalencies import (
+    ARCSEC, C, H, JANSKY, K_B, Equivalencies, Pair, UnitConversionError, converted,
+)
+from astrobaryon_units_equivalency_kinds import spectral
+
+# The permeability of the vacuum in N / A², AstroPy's CODATA 2022 value.
+MU_0: Final = 1.25663706127e-06
+# The atomic mass unit in kg, and the scale of a gram per mole in kg / mol.
+ATOMIC_MASS: Final = 1.66053906892e-27
+GRAM_PER_MOLE: Final = 0.001
+# The scales of a micrometre, a kilometre per second, an erg, one over an ångström and one over a
+# square centimetre in their irreducible units.
+MICROMETRE: Final = 1e-06
+KM_PER_S: Final = 1000.0
+ERG: Final = 1.0000000000000001e-07
+PER_ANGSTROM: Final = 9999999999.999998
+PER_SQUARE_CM: Final = 10000.0
+# The scale of a square arcsecond in steradians, and one over it.
+SQUARE_ARCSEC: Final = 2.3504430539097885e-11
+PER_SQUARE_ARCSEC: Final = 42545170296.1522
+# What turns AstroPy's product of the thermodynamic temperature's factors, whose frequency is in
+# GHz, into janskys, and one over it into kelvins.
+GHZ4_TO_JY: Final = 1e62
+JY_TO_GHZ4: Final = 1e-62
+# The temperature of the cosmic microwave background now in K, of AstroPy's default cosmology,
+# Planck18.
+T_CMB: Final = 2.7255
+
+
+def _joined(
+    from_scale: f64, from_units: str, to_scale: f64, to_units: str, name: str,
+) -> Equivalencies:
+    """An equivalency called `name` of one pair that has no formula: a number in one unit is the
+    same number in the other."""
+    pair = Pair(from_scale, from_units.copy(), to_scale, to_units.copy(), 0, 0, 0.0, 0.0, 0.0)
+    return Equivalencies([pair], [name.copy()])
+
+
+def _beam(area: f64, per_area: f64, jy_per_area: f64) -> Equivalencies:
+    """`beam_angular_area` of a beam of `area` steradians: `per_area` is one over it, and
+    `jy_per_area` a jansky over it in kg / (s² sr), each multiplied out as AstroPy does it."""
+    return Equivalencies(
+        [
+            Pair(1.0, "beam:1", area, "rad:2", 0, 0, 0.0, 0.0, 0.0),
+            Pair(1.0, "beam:-1", per_area, "rad:-2", 0, 0, 0.0, 0.0, 0.0),
+            Pair(
+                JANSKY, "beam:-1 kg:1 s:-2", jy_per_area, "kg:1 rad:-2 s:-2", 0, 0, 0.0, 0.0,
+                0.0,
+            ),
+        ],
+        ["beam_angular_area"],
+    )
+
+
+def beam_angular_area(beam_area: Quantity[u.sr]) -> Equivalencies:
+    """AstroPy's `u.beam_angular_area(beam_area)`: a telescope's beam as a solid angle, `beam_area`,
+    so that Jy / beam and Jy / sr convert into each other, and beams and areas on the sky."""
+    per_area = 1.0 / beam_area.value
+    return _beam(beam_area.value, per_area, JANSKY * per_area)
+
+
+def beam_angular_area(beam_area: Quantity[u.arcsec**2]) -> Equivalencies:
+    """`beam_angular_area` from an area in square arcseconds."""
+    each = 1.0 / beam_area.value
+    return _beam(
+        beam_area.value * SQUARE_ARCSEC, each * PER_SQUARE_ARCSEC,
+        JANSKY * each * PER_SQUARE_ARCSEC,
+    )
+
+
+def pixel_scale(pixscale: Quantity[u.arcsec / u.pix]) -> Equivalencies:
+    """AstroPy's `u.pixel_scale(pixscale)`: pixels and what they span, here an angle on the sky,
+    from its size per pixel. The other forms take a length or a speed per pixel, or pixels per
+    angle or per length."""
+    return _joined(1.0, "pix:1", pixscale.value * ARCSEC, "rad:1", "pixel_scale")
+
+
+def pixel_scale(pixscale: Quantity[u.um / u.pix]) -> Equivalencies:
+    """`pixel_scale` from a length per pixel, such as a detector's pixel or a spectrum's step."""
+    return _joined(1.0, "pix:1", pixscale.value * MICROMETRE, "m:1", "pixel_scale")
+
+
+def pixel_scale(pixscale: Quantity[u.km / u.s / u.pix]) -> Equivalencies:
+    """`pixel_scale` from a speed per pixel, such as a spectrum's step."""
+    return _joined(1.0, "pix:1", pixscale.value * KM_PER_S, "m:1 s:-1", "pixel_scale")
+
+
+def pixel_scale(pixscale: Quantity[u.pix / u.arcsec]) -> Equivalencies:
+    """`pixel_scale` from pixels per angle."""
+    return _joined(1.0, "pix:1", 1.0 / pixscale.value * ARCSEC, "rad:1", "pixel_scale")
+
+
+def pixel_scale(pixscale: Quantity[u.pix / u.um]) -> Equivalencies:
+    """`pixel_scale` from pixels per length."""
+    return _joined(1.0, "pix:1", 1.0 / pixscale.value * MICROMETRE, "m:1", "pixel_scale")
+
+
+def _plate(rad_per_m: f64) -> Equivalencies:
+    """`plate_scale` at `rad_per_m` radians a metre."""
+    pair = Pair(1.0, "m:1", 1.0, "rad:1", 86, 87, rad_per_m, 0.0, 0.0)
+    return Equivalencies([pair], ["plate_scale"])
+
+
+def plate_scale(platescale: Quantity[u.arcsec / u.mm]) -> Equivalencies:
+    """AstroPy's `u.plate_scale(platescale)`: lengths in a telescope's focal plane and angles on
+    the sky, from the angle a length spans or, in the other form, the length of an angle."""
+    return _plate(platescale.to_value(u.rad / u.m))
+
+
+def plate_scale(platescale: Quantity[u.mm / u.arcsec]) -> Equivalencies:
+    """`plate_scale` from the length of an angle."""
+    return _plate((1.0 / platescale).to_value(u.rad / u.m))
+
+
+def zero_point_flux(flux0: Quantity[u.Jy]) -> Equivalencies:
+    """AstroPy's `u.zero_point_flux(flux0)`: maggies, the flux of a source as a fraction of a
+    magnitude 0 one, and fluxes, from the flux `flux0` of magnitude 0, here per unit frequency."""
+    return _joined(1.0, "mgy:1", flux0.value * JANSKY, "kg:1 s:-2", "zero_point_flux")
+
+
+def zero_point_flux(flux0: Quantity[u.erg / u.s / u.cm**2 / u.AA]) -> Equivalencies:
+    """`zero_point_flux` from a flux per unit wavelength."""
+    scale = flux0.value * ERG * PER_ANGSTROM * PER_SQUARE_CM
+    return _joined(1.0, "mgy:1", scale, "kg:1 m:-1 s:-3", "zero_point_flux")
+
+
+def _thermodynamic(nu: f64, t_cmb: f64) -> Equivalencies:
+    """`thermodynamic_temperature` at `nu` GHz for a background at `t_cmb` kelvins. AstroPy keeps
+    `x = h ν / k T` in GHz s, and makes it a plain number only for the exponentials."""
+    x = H * nu / K_B / t_cmb
+    bare = x * 1e9
+    drop = expm1(bare)
+    f = x * x * exp(bare) / (drop * drop)
+    q = f * 2.0 * K_B * (nu * nu) / (C * C)
+    pair = Pair(
+        JANSKY, "kg:1 rad:-2 s:-2", 1.0, "K:1", 70, 71, 0.0, q * GHZ4_TO_JY,
+        1.0 / q * JY_TO_GHZ4,
+    )
+    return Equivalencies([pair], ["thermodynamic_temperature"])
+
+
+def thermodynamic_temperature(
+    frequency: Quantity[u.GHz], T_cmb: Quantity[u.K] | None = None,
+) -> Equivalencies:
+    """AstroPy's `u.thermodynamic_temperature(frequency, T_cmb)`: the brightness in Jy / sr of a
+    small difference of temperature of the cosmic microwave background, in K, at `frequency`. The
+    background is at `T_cmb`, 2.7255 K unless given, as in AstroPy's default cosmology."""
+    return _thermodynamic(frequency.value, T_CMB if T_cmb is None else T_cmb.value)
+
+
+def thermodynamic_temperature(
+    frequency: Quantity[u.mm], T_cmb: Quantity[u.K] | None = None,
+) -> Equivalencies:
+    """`thermodynamic_temperature` at a wavelength, `frequency`, as AstroPy names it still."""
+    nu = 0.0
+    try:
+        nu = converted(
+            frequency.value, 0.001, "m:1", "mm", 1000000000.0, "s:-1", "GHz", spectral(),
+        )
+    except UnitConversionError as error:
+        assert False, error.message
+    return _thermodynamic(nu, T_CMB if T_cmb is None else T_cmb.value)
+
+
+def magnetic_flux_field(mu_r: f64 = 1.0) -> Equivalencies:
+    """AstroPy's `u.magnetic_flux_field(mu_r)`: the magnetic flux density B, in T or G, and the
+    field strength H, in A / m, joined by `B = μr μ0 H` in a medium of relative permeability
+    `mu_r`, the vacuum's 1 unless given."""
+    pair = Pair(1.0, "A:-1 kg:1 s:-2", 1.0, "A:1 m:-1", 82, 83, mu_r * MU_0, mu_r, MU_0)
+    return Equivalencies([pair], ["magnetic_flux_field"])
+
+
+def doppler_redshift() -> Equivalencies:
+    """AstroPy's `u.doppler_redshift()`: a redshift caused by motion, a plain number as a quantity,
+    `0.1 * u.dimensionless_unscaled`, and the radial velocity by the relativistic formula. It is
+    not for the redshift of the expansion of the universe."""
+    pair = Pair(1.0, "", KM_PER_S, "m:1 s:-1", 80, 81, 0.0, 0.0, 0.0)
+    return Equivalencies([pair], ["doppler_redshift"])
+
+
+def logarithmic() -> Equivalencies:
+    """AstroPy's `u.logarithmic()`: a ratio, a plain number as a quantity, and its logarithm in
+    dex, dB or magnitudes."""
+    return Equivalencies(
+        [Pair(1.0, "", 1.0, "dex:1", 84, 85, 0.0, 0.0, 0.0)], ["logarithmic"],
+    )
+
+
+def molar_mass_amu() -> Equivalencies:
+    """AstroPy's `u.molar_mass_amu()`: the mass of a mole in g / mol and that of one particle in
+    atomic mass units, the same number."""
+    return _joined(GRAM_PER_MOLE, "kg:1 mol:-1", ATOMIC_MASS, "kg:1", "molar_mass_amu")

@@ -1,23 +1,28 @@
-//! Enum members that repeat a value (issue #2314, roadmap 1.9.2153).
+//! The values of an enum's members, and members that repeat one (issue #2314, roadmap
+//! 1.9.2153).
 //!
 //! In Python a member whose value an earlier one has is a second name of that one: with `RED = 1`
-//! and `CRIMSON = 1`, `Color.RED == Color.CRIMSON` is `True`. Baryon keeps a member's position and
-//! not its value, so the two would compare unequal without a word. Until what `value` is has been
-//! chosen, two members with one value are an error.
+//! and `CRIMSON = 1`, `Color.RED == Color.CRIMSON` is `True`. A Baryon member is its position in
+//! the class, so the two would compare unequal without a word: two members with one value are an
+//! error.
 //!
 //! Values compare as in Python: `1`, `1.0` and `True` are one value, and a text is its characters.
 //! A number may be a [constant expression](crate::constant), or one of the bit operators on whole
 //! numbers, which such an expression does not have: enums of flags are written `WRITE = 1 << 1` and
-//! `BOTH = READ | WRITE`. A text with a prefix, a quote or an escape inside, `"\n"`, is equal only
+//! `BOTH = READ | WRITE`. A text with a prefix, a backslash or three quotes, `"\n"`, is equal only
 //! to one written the same way. A tuple compares item by item. The name of an earlier member is
-//! that member's value. Any other value, such as a call or a tuple holding one, is not looked into,
-//! and passes.
+//! that member's value, and `auto()` counts on from the members before it. Any other value, such
+//! as a call or a tuple holding one, is not looked into, and passes.
+//!
+//! A member's `value` is a number, a `bool` or a text of one part read here; for a tuple, `None` or
+//! any other text only the comparison is made, and reading `value` is an error.
 
 use crate::constant::{combine, negate};
 use crate::lower::Lowerer;
+use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::Value;
+use types::{MemberValue, Value};
 
 /// The value an enum member is given, in one form for all values that Python finds equal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,7 +33,7 @@ enum Given {
     Float(u64),
     /// A text's characters.
     Text(String),
-    /// A text literal as written, for one with a prefix, a quote or an escape inside.
+    /// A text literal as written, for one with a prefix, an escape or several parts.
     Written(String),
     /// A tuple's items.
     Tuple(Vec<Given>),
@@ -67,14 +72,17 @@ struct Member<'t> {
     given: Option<Given>,
     /// That value as a number to compute with, or `None` for any other.
     number: Option<Value>,
+    /// That value as the program reads it with `value`, or `None` when it cannot.
+    value: Option<MemberValue>,
 }
 
 impl Lowerer<'_> {
-    /// Reports each member of the enum `class` whose value an earlier member has. A name defined
-    /// twice is reported by the `classes` module and not here.
+    /// The members of the enum `class`, in order: each one's name and its value, or `None` for a
+    /// value the check does not read. Reports each member whose value an earlier one has. A name
+    /// defined twice is reported by the `classes` module and not here.
     ///
     /// Cost: one comparison per pair of members.
-    pub(crate) fn repeated_values(&mut self, class: NodeId) {
+    pub(crate) fn members(&mut self, class: NodeId) -> Vec<(String, Option<MemberValue>)> {
         let (tree, text) = (self.tree, self.text);
         let mut members: Vec<Member<'_>> = Vec::new();
         for statement in tree.children_with(class, Role::Body) {
@@ -84,20 +92,28 @@ impl Lowerer<'_> {
             let Some(value) = tree.child(statement, Role::Value) else {
                 continue;
             };
-            let names = tree
-                .children_with(statement, Role::Target)
-                .filter(|&target| tree.kind(target) == SyntaxKind::Name);
-            for node in names {
+            for node in tree.children_with(statement, Role::Target) {
                 let name = tree.text(node, text);
                 // `CRIMSON = RED` is a second name whatever `RED` is given.
                 let original = members.iter().find(|member| {
                     tree.kind(value) == SyntaxKind::Name && member.name == tree.text(value, text)
                 });
-                let number = self.number(value, &members);
-                let given = match original {
-                    Some(member) => member.given.clone(),
-                    None => self.given(value, &members),
-                };
+                let number;
+                let given;
+                let declared;
+                if let Some(member) = original {
+                    number = member.number;
+                    given = member.given.clone();
+                    declared = member.value.clone();
+                } else if self.is_auto(value) {
+                    number = self.next_value(value, &members);
+                    given = number.map(Given::number);
+                    declared = number.map(MemberValue::Number);
+                } else {
+                    number = self.number(value, &members);
+                    given = self.given(value, &members);
+                    declared = self.member_value(value, number, &members);
+                }
                 let earlier = original.or_else(|| {
                     members
                         .iter()
@@ -126,8 +142,108 @@ impl Lowerer<'_> {
                     node,
                     given,
                     number,
+                    value: declared,
                 });
             }
+        }
+        let named = |member: Member<'_>| (member.name.to_owned(), member.value);
+        members.into_iter().map(named).collect()
+    }
+
+    /// Whether `node` is the call `auto()` of Python's `enum.auto`.
+    fn is_auto(&self, node: NodeId) -> bool {
+        let named = |function: NodeId| match self.tree.kind(function) {
+            SyntaxKind::Attribute => self.tree.child(function, Role::Attribute),
+            _ => Some(function),
+        };
+        self.tree.kind(node) == SyntaxKind::Call
+            && matches!(
+                self.tree
+                    .child(node, Role::Function)
+                    .and_then(named)
+                    .and_then(|name| self.definition(name)),
+                Some(Definition::Standard { module: "enum", member: Some(member) })
+                    if member == "auto"
+            )
+            && self
+                .tree
+                .child(node, Role::Arguments)
+                .is_none_or(|arguments| self.tree.children(arguments).next().is_none())
+    }
+
+    /// The value `auto()`, written at `node`, gives after `members`: one more than the highest
+    /// so far, or 1 for the first, as in Python 3.13. Reports members it cannot count on from.
+    fn next_value(&mut self, node: NodeId, members: &[Member<'_>]) -> Option<Value> {
+        let mut highest = 0;
+        for (position, member) in members.iter().enumerate() {
+            let Some(Value::Integer(whole)) = member.number else {
+                let message = format!(
+                    "`auto()` cannot count on from `{}`, whose value is not a whole number",
+                    member.name
+                );
+                self.error(node, &message, "no next value", Some("write the value out"));
+                return None;
+            };
+            highest = if position == 0 {
+                whole
+            } else {
+                highest.max(whole)
+            };
+        }
+        let Some(next) = highest.checked_add(1) else {
+            self.error(
+                node,
+                "`auto()` is past the largest `int`",
+                "does not fit in `i64`",
+                None,
+            );
+            return None;
+        };
+        Some(Value::Integer(next))
+    }
+
+    /// The value written at `node` after `members` as the program reads it, where `number` is
+    /// that value as a number. `None` when it cannot be read: a tuple, `None`, a text with an
+    /// escape, a prefix or several parts, or a bit operator on two `bool`s, which is a `bool`.
+    fn member_value(
+        &self,
+        node: NodeId,
+        number: Option<Value>,
+        members: &[Member<'_>],
+    ) -> Option<MemberValue> {
+        match self.tree.kind(node) {
+            SyntaxKind::True => Some(MemberValue::Bool(true)),
+            SyntaxKind::False => Some(MemberValue::Bool(false)),
+            SyntaxKind::StringLiteral => {
+                plain_text(self.tree.text(node, self.text)).map(MemberValue::Text)
+            }
+            _ if self.is_truth(node, members) => None,
+            _ => number.map(MemberValue::Number),
+        }
+    }
+
+    /// Whether the value at `node` after `members` is a `bool`: `True`, `False`, a member with
+    /// such a value, or `&`, `|` or `^` of two of them.
+    fn is_truth(&self, node: NodeId, members: &[Member<'_>]) -> bool {
+        let tree = self.tree;
+        let side = |role: Role| {
+            tree.child(node, role)
+                .is_some_and(|side| self.is_truth(side, members))
+        };
+        match tree.kind(node) {
+            SyntaxKind::True | SyntaxKind::False => true,
+            SyntaxKind::Name => members.iter().any(|member| {
+                member.name == tree.text(node, self.text)
+                    && matches!(member.value, Some(MemberValue::Bool(_)))
+            }),
+            SyntaxKind::BinaryOperation => {
+                matches!(
+                    tree.node(node).operator(),
+                    Operator::BitAnd | Operator::BitOr | Operator::BitXor
+                ) && side(Role::Left)
+                    && side(Role::Right)
+            }
+            _ => false,
         }
     }
 
@@ -138,12 +254,10 @@ impl Lowerer<'_> {
         match tree.kind(node) {
             SyntaxKind::None => Some(Given::Nothing),
             // Only lowering reads escapes. Two literals written alike are one text without that.
-            SyntaxKind::StringLiteral => Some(
-                crate::body::string_literal(tree, self.text, node).map_or_else(
-                    || Given::Written(tree.text(node, self.text).to_owned()),
-                    Given::Text,
-                ),
-            ),
+            SyntaxKind::StringLiteral => Some(plain_text(tree.text(node, self.text)).map_or_else(
+                || Given::Written(tree.text(node, self.text).to_owned()),
+                Given::Text,
+            )),
             SyntaxKind::Tuple => tree
                 .children_with(node, Role::Item)
                 .map(|item| self.given(item, members))
@@ -222,11 +336,34 @@ fn bits(operator: Operator, left: i64, right: i64) -> Option<i64> {
     }
 }
 
+/// The text of the string literal `written`, when it is one pair of quotes around characters that
+/// stand for themselves: `it's` for `"it's"`. `None` for a literal with a prefix, a backslash,
+/// three quotes or several parts.
+fn plain_text(written: &str) -> Option<String> {
+    ['"', '\'']
+        .into_iter()
+        .find_map(|quote| {
+            let inside = written.strip_prefix(quote)?.strip_suffix(quote)?;
+            (!inside.contains([quote, '\\'])).then_some(inside)
+        })
+        .map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Given, bits};
+    use super::{Given, bits, plain_text};
     use syntax::Operator;
     use types::Value;
+
+    /// A text is read as written when nothing in it needs reading.
+    #[test]
+    fn a_plain_text_is_its_characters() {
+        assert_eq!(plain_text("\"it's\"").as_deref(), Some("it's"));
+        assert_eq!(plain_text("''").as_deref(), Some(""));
+        for unread in ["\"a\" \"b\"", "\"\"\"a\"\"\"", "'\\t'", "r'a'", "'"] {
+            assert_eq!(plain_text(unread), None, "{unread}");
+        }
+    }
 
     /// Two numbers of different types are equal when their exact values are.
     #[test]

@@ -15,10 +15,12 @@ from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
 from astrobaryon_frames_dated import Instant, celestial_pole, instant_in, scales_in
+from coordinates_altaz_blocks import altaz_in_blocks, in_blocks
+from coordinates_apparent import path_middle
 from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
 from coordinates_dated_more import between_any, to_icrs_toward
-from coordinates_dated_paths import Held, itrs_middle, position_vector
+from coordinates_dated_paths import Held, position_vector
 from coordinates_dated_times import step, time_groups
 from coordinates_frames import GCRS_FRAME
 from erfa import PV, ErfaError, Vec3
@@ -63,8 +65,8 @@ def table_rows(
     obstime: Time[Array[f64, 1]], table: IERS_A,
 ) -> Raises[Rows[Array[f64, 1]], IERSRangeError | ValueError]:
     """Each of `obstime`'s times in UTC with UT1 − UTC and polar motion from `table`, as
-    `instant_of` reads them for one time. Raises the `IERSRangeError` of the first time outside
-    `table`."""
+    `instant_of` reads them for one time, once for a run of equal times. Raises the
+    `IERSRangeError` of the first time outside `table`."""
     utc = obstime.to_scale("utc", table)
     n = utc.jd1.shape[0]
     dut1 = Array.zeros(n)
@@ -72,6 +74,8 @@ def table_rows(
     yp = Array.zeros(n)
     first = n
     for i in prange(n):
+        if i > 0 and utc.jd1[i] == utc.jd1[i - 1] and utc.jd2[i] == utc.jd2[i - 1]:
+            continue
         try:
             dut1[i] = table.ut1_utc(utc.jd1[i], utc.jd2[i])
             x, y = table.pm_xy(utc.jd1[i], utc.jd2[i])
@@ -82,6 +86,11 @@ def table_rows(
     if first < n:
         table.ut1_utc(utc.jd1[first], utc.jd2[first])
         table.pm_xy(utc.jd1[first], utc.jd2[first])
+    for i in range(1, n):
+        if utc.jd1[i] == utc.jd1[i - 1] and utc.jd2[i] == utc.jd2[i - 1]:
+            dut1[i] = dut1[i - 1]
+            xp[i] = xp[i - 1]
+            yp[i] = yp[i - 1]
     return Rows(utc.jd1.copy(), utc.jd2.copy(), dut1, xp, yp)
 
 
@@ -185,7 +194,7 @@ def _row_step(
     middle: DatedFrame | None,
 ) -> Held[f64]:
     """Position `i` of `h` moved by `kind` with its own frames, as one position moves; `middle`
-    is their `itrs_middle` when every position has the same two."""
+    is their `path_middle` when every position has the same two."""
     if kind == BETWEEN:
         return between_any(held_at(h, i), source, target, middle)
     if kind == TOWARD:
@@ -218,7 +227,10 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
     """Every position of `h` moved by `kind`, `FROM_ICRS` into its `target` frame, `TO_ICRS`
     out of its `source` frame, `BETWEEN` the two, or `TOWARD` FK4, out of its `source` frame
     through the GCRS `target`, in parallel. Where some end held as vectors and others as angles,
-    as when only some are in the target's frame already, all are held as vectors."""
+    as when only some are in the target's frame already, all are held as vectors. Directions into
+    `AltAz` go in blocks when positions of one frame lie together, as in a time series."""
+    if kind == FROM_ICRS and in_blocks(h, target.group, target.frames):
+        return altaz_in_blocks(h, target.group, target.frames)
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
@@ -229,7 +241,7 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
     as_vector = Array.zeros(n, dtype=bool)
     middle: DatedFrame | None = None
     if len(source.frames) == 1 and len(target.frames) == 1:
-        middle = itrs_middle(source.frames[0], target.frames[0])
+        middle = path_middle(source.frames[0], target.frames[0])
     for i in prange(n):
         moved = _row_step(h, i, kind, source.frames[int(source.group[i])],
                           target.frames[int(target.group[i])], middle)

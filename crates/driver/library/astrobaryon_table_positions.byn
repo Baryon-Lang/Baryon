@@ -16,8 +16,9 @@ from coordinates_angles import angle_to
 from coordinates_dated import Carried, DatedFrame, same_frame
 from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
-from coordinates_frames import GALACTOCENTRIC_FRAME, ITRS_FRAME
+from coordinates_frames import is_cartesian
 from coordinates_lengths import LENGTH_PC
+from coordinates_offset import ORIGIN, same_offset
 from coordinates_sky_many import degrees_many, many_lengths, many_parsecs
 from coordinates_sky_parts import held_parsecs, unit_name
 from frames import shown
@@ -74,13 +75,14 @@ def _carried_differ(first: Carried | None, second: Carried | None) -> bool:
 
 def _attributes_differ(first: SkyCoord[f64], second: SkyCoord[f64]) -> bool:
     """Whether two positions were given different attributes, or carry different ones from the
-    frames they came through."""
+    frames they came through. That one has been in an offset frame and the other has not says
+    nothing of where they are."""
     for row in range(2):
         for part in range(3):
             if first.attributes.observer[row, part] != second.attributes.observer[row, part]:
                 return True
     return (
-        first.attributes.given != second.attributes.given
+        first.attributes.given & ~ORIGIN != second.attributes.given & ~ORIGIN
         or _carried_differ(first.attributes.carried, second.attributes.carried)
     )
 
@@ -103,6 +105,8 @@ def _one_frame(first: SkyCoord[f64], second: SkyCoord[f64]):
     assert same, "a column of positions has times of observation for all of them or for none"
     apart = _dated_differ(first.attributes.dated, second.attributes.dated)
     assert not apart, "a column of positions has one frame, and these differ in time or place"
+    same = same_offset(first.attributes.offset, second.attributes.offset)
+    assert same, "a column of positions has one frame, and these are offsets from two origins"
     apart = _attributes_differ(first, second)
     assert not apart, "a column of positions has one frame, and these have different attributes"
 
@@ -254,7 +258,7 @@ def _has_distances(positions: SkyCoord[Array[f64, 1]]) -> bool:
 
 def _is_vector(positions: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the frame of `positions` has x, y and z where others have angles."""
-    return positions.frame_code == ITRS_FRAME or positions.frame_code == GALACTOCENTRIC_FRAME
+    return is_cartesian(positions.frame_code)
 
 
 def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:

@@ -13,13 +13,13 @@
 //!
 //! # What it rejects
 //!
-//! - Statements: star targets `a, *rest = e`, `else` on `for` and `while`, functions nested in
-//!   functions, `del` of anything but one subscript, `global`, `nonlocal`, `async`, the `type`
-//!   statement, `from m import *`, bare `except:`, `except*`, `try` with `else` or `finally`,
-//!   `raise ... from`, and `with` other than `with unsafe:`.
+//! - Statements: star targets `a, *rest = e`, functions nested in functions, `del` of anything
+//!   but one subscript, `global`, `nonlocal`, `async`, the `type` statement, `from m import *`,
+//!   bare `except:`, `except*`, `try` with `else` or `finally`, `raise ... from`, and `with`
+//!   other than `with unsafe:`.
 //! - Expressions: `lambda`, `await`, `yield`, set literals and comprehensions,
-//!   generator expressions, `:=`, `*` and `**` unpacking, `is` with anything but `None`, and a
-//!   keyword given twice in one call.
+//!   generator expressions but as the first argument of `sum`, `any` or `all`, `:=`, `*` and
+//!   `**` unpacking, `is` with anything but `None`, and a keyword given twice in one call.
 //! - Definitions: `*args` and `**kwargs` parameters, function decorators other than `@test`
 //!   and `@bench`, class decorators other than `@layout("C")` on a struct and
 //!   `@default_types(...)` on a generic class, class bases that combine `Struct`, `Copy`,
@@ -86,6 +86,7 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
         tree,
         source,
         diagnostics: Vec::new(),
+        taken_generator: None,
     };
     let context = Context {
         scope: Scope::Module,
@@ -94,7 +95,7 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
     };
     checker.children(tree.root(), context);
     // The walk is in preorder, so diagnostics are almost sorted already; a few, such as an
-    // `else` reported on its keyword after the loop's body, come out of order.
+    // `finally` reported on its keyword after the `try`'s body, come out of order.
     checker
         .diagnostics
         .sort_by_key(|diagnostic| diagnostic.primary().map(|label| label.span().start()));
@@ -133,6 +134,9 @@ struct Checker<'a> {
     source: &'a str,
     /// What has been found so far, in the order it was found.
     diagnostics: Vec<Diagnostic>,
+    /// The generator expression that the last call visited may take, `x * x for x in xs` in
+    /// `sum(x * x for x in xs)`.
+    taken_generator: Option<NodeId>,
 }
 
 impl<'a> Checker<'a> {
@@ -237,7 +241,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The span of the keyword that opens the clause starting at `clause`, the first child of
-    /// the clause in `parent`, such as the `else` before a loop's first `else` statement.
+    /// the clause in `parent`, such as the `else` before the first statement of a `try`'s `else`.
     fn clause_keyword(&self, keyword: &str, parent: NodeId, clause: NodeId) -> Span {
         let before = self
             .tree
@@ -343,6 +347,7 @@ mod tests {
             tree: &tree,
             source: text,
             diagnostics: Vec::new(),
+            taken_generator: None,
         };
         let fallback = Span::new(file, 0, 1);
         let found = checker.keyword("else", 0, 22, fallback);

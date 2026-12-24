@@ -43,24 +43,31 @@ impl<'db> Body<'db> {
     }
 
     /// Reports the built-in `name` at `node`, which orders values of type `ty`, when that is a
-    /// type parameter whose bound gives no order.
+    /// type parameter whose bound gives no order, or a tuple that holds one.
     pub(super) fn without_order(
         &mut self,
         name: &str,
         node: NodeId,
         ty: Type<'db>,
     ) -> Option<Type<'db>> {
-        if !matches!(ty.kind(self.db), TypeKind::Parameter { .. }) || self.is_ordered_parameter(ty)
-        {
-            return None;
-        }
-        let shown = self.show(ty);
+        let shown = self.show(self.unordered_parameter(ty)?);
         let message = format!("`{name}` needs an order, which `{shown}` does not promise");
         let hint = format!("bound the type parameter by `Number` or `Float`: `[{shown}: Number]`");
         Some(
             self.lowerer
                 .error(node, &message, "not allowed by the bound", Some(&hint)),
         )
+    }
+
+    /// The type parameter without an order that `ty` is, or that a tuple `ty` holds.
+    fn unordered_parameter(&self, ty: Type<'db>) -> Option<Type<'db>> {
+        match ty.kind(self.db) {
+            TypeKind::Parameter { .. } => (!self.is_ordered_parameter(ty)).then_some(ty),
+            TypeKind::Tuple(items) => items
+                .iter()
+                .find_map(|&item| self.unordered_parameter(item)),
+            _ => None,
+        }
     }
 
     /// Reports `what`, such as "a `for` loop", at `node`, over a value whose type is the type

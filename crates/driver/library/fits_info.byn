@@ -1,0 +1,180 @@
+"""The line `fits.info` prints for one HDU of a FITS file (roadmap 4.2.5.8), as the `_summary`
+of each of AstroPy 8.0.3's HDU classes gives it, read from the header alone. A program cannot
+import this file.
+
+A tile-compressed image is stored as a binary table and shown as the image it holds: its size,
+its type and the number of cards that image's header would have, which AstroPy counts without
+the cards that describe the table and the compression.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits_header_edit import edit_keywords
+from fits_tiles_header import damaged, data_bytes, plain, text, value, whole
+
+def described(cards: list[str], path: str, made: bool = False) -> Raises[str, OSError]:
+    """The line of the HDU with the header `cards`, after its number: name, version, type,
+    cards, size and what it holds. `path` names the file in an error. AstroPy shows an HDU that
+    a program `made` by the array it holds: an image without `rescales to`, and a table's
+    columns in quotes."""
+    kind = _kind(cards)
+    name = text(value(cards, "EXTNAME"))
+    if name == "" and kind == "PrimaryHDU" or name == "" and kind == "GroupsHDU":
+        name = "PRIMARY"
+    count = len(edit_keywords(cards))
+    size = "()"
+    held = ""
+    groups = ""
+    if kind == "BinTableHDU" or kind == "TableHDU":
+        columns = whole(cards, "TFIELDS", 0, path)
+        size = f"{whole(cards, 'NAXIS2', 0, path)}R x {columns}C"
+        forms = [text(value(cards, f"TFORM{column}")) for column in range(1, columns + 1)]
+        held = "[" + ", ".join([f"'{form}'" if made else form.copy() for form in forms]) + "]"
+    elif kind == "NonstandardExtHDU":
+        size = f"({data_bytes(cards, path)},)"
+    elif kind == "CompImageHDU":
+        axes = _axes(cards, "ZNAXIS", path)
+        size = _shown(axes)
+        held = _type(cards, whole(cards, "ZBITPIX", 0, path), axes, path)
+        if name == "":
+            name = "COMPRESSED_IMAGE"
+        count = _image_cards(cards, axes, path)
+    else:
+        axes = _axes(cards, "NAXIS", path)
+        if kind == "GroupsHDU" and len(axes) > 0:
+            axes = axes[1:].copy()
+            groups = f"{whole(cards, 'GCOUNT', 1, path)} Groups  "
+            groups = groups + f"{whole(cards, 'PCOUNT', 0, path)} Parameters"
+        size = _shown(axes)
+        if made and len(axes) > 0:
+            # An image without pixels has a type too.
+            held = _type(cards, whole(cards, "BITPIX", 8, path), [1], path)
+            shift = held.find("to ")
+            held = held[shift + 3 : len(held) - 1].copy() if shift >= 0 else held
+        else:
+            held = _type(cards, whole(cards, "BITPIX", 8, path), axes, path)
+    version = whole(cards, "EXTVER", 1, path)
+    return f"{name:10}  {version:3} {kind:11}  {count:5d}   {size}   {held}   {groups}"
+
+
+def _kind(cards: list[str]) -> str:
+    """The AstroPy class of the HDU: by `GROUPS` for the first of a file, else by the type of
+    the extension."""
+    extension = text(value(cards, "XTENSION")).rstrip()
+    if extension == "":
+        return "GroupsHDU" if plain(value(cards, "GROUPS")) == "T" else "PrimaryHDU"
+    if extension == "IMAGE":
+        return "ImageHDU"
+    if extension == "TABLE":
+        return "TableHDU"
+    if extension == "BINTABLE" or extension == "A3DTABLE":
+        return "CompImageHDU" if plain(value(cards, "ZIMAGE")) == "T" else "BinTableHDU"
+    return "NonstandardExtHDU"
+
+
+def _axes(cards: list[str], keyword: str, path: str) -> Raises[list[int], OSError]:
+    """The lengths of the axes `keyword` counts, the fastest first, as a header lists them."""
+    count = whole(cards, keyword, 0, path)
+    if count < 0 or count > 999:
+        raise damaged(path, f"the FITS header has {keyword} = {count}")
+    axes: list[int] = []
+    for axis in range(1, count + 1):
+        axes.append(whole(cards, f"{keyword}{axis}", 0, path))
+    return axes
+
+
+def _shown(axes: list[int]) -> str:
+    """The lengths `axes` as Python writes a tuple."""
+    if len(axes) == 1:
+        return f"({axes[0]},)"
+    return "(" + ", ".join([f"{length}" for length in axes]) + ")"
+
+
+def _type(
+    cards: list[str], bitpix: int, axes: list[int], path: str
+) -> Raises[str, OSError]:
+    """The NumPy name of the type `bitpix` stores, and the type the pixels read as when
+    `BSCALE` or `BZERO` change them; nothing for an image without pixels."""
+    if len(axes) == 0 or min(axes) == 0:
+        return ""
+    names = {8: "uint8", 16: "int16", 32: "int32", 64: "int64", -32: "float32", -64: "float64"}
+    if bitpix not in names:
+        raise damaged(path, f"the FITS header has BITPIX = {bitpix}")
+    scale = _real(cards, "BSCALE", 1.0, path)
+    zero = _real(cards, "BZERO", 0.0, path)
+    name = names[bitpix].copy()
+    if bitpix < 0 or scale == 1.0 and zero == 0.0:
+        return name
+    read = "float64" if bitpix > 16 else "float32"
+    if scale == 1.0:
+        if bitpix == 8 and zero == -128.0:
+            read = "int8"
+        elif bitpix > 8 and zero == 2.0 ** float(bitpix - 1):
+            read = f"uint{bitpix}"
+    return f"{name} (rescales to {read})"
+
+
+def _real(cards: list[str], keyword: str, default: float, path: str) -> Raises[float, OSError]:
+    """The number of the card `keyword`, or `default` without one."""
+    field = plain(value(cards, keyword))
+    if field == "":
+        return default
+    try:
+        return float(field.replace("D", "E").replace("d", "E"))
+    except ValueError:
+        raise damaged(path, f"the FITS keyword {keyword} is not a number: {field}")
+
+
+def _image_cards(cards: list[str], axes: list[int], path: str) -> Raises[int, OSError]:
+    """How many cards AstroPy gives the header of the image a compressed table holds."""
+    left_out = _table_keywords()
+    numbered = _numbered_keywords()
+    count = 3 + len(axes)
+    if value(cards, "ZSIMPLE") == "":
+        count += 2
+    for keyword in edit_keywords(cards):
+        letters = keyword.rstrip("0123456789")
+        if keyword in left_out or keyword != letters and letters in numbered:
+            continue
+        if keyword == "EXTNAME" and text(value(cards, "EXTNAME")) == "COMPRESSED_IMAGE":
+            continue
+        count += 1
+    for keyword in ["ZEXTEND", "ZBLOCKED", "ZHECKSUM", "ZDATASUM"]:
+        if value(cards, keyword) != "":
+            count += 1
+    for keyword in ["BSCALE", "BZERO"]:
+        if _real(cards, keyword, 0.0, path) != 0.0:
+            count += 1
+    if whole(cards, "ZBITPIX", 0, path) > 0 and value(cards, "BLANK") == "":
+        if value(cards, "ZBLANK") != "" or _holds_blanks(cards, path):
+            count += 1
+    return count
+
+
+def _table_keywords() -> list[str]:
+    """The keywords a compressed image's header does not take from its table: those of the
+    table, of the compression, and those the image writes for itself."""
+    return [
+        "SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "GROUPS", "BSCALE",
+        "BZERO", "TFIELDS", "THEAP", "CHECKSUM", "DATASUM", "ZSIMPLE", "ZTENSION", "ZBITPIX",
+        "ZNAXIS", "ZEXTEND", "ZBLOCKED", "ZPCOUNT", "ZGCOUNT", "ZHECKSUM", "ZDATASUM", "ZIMAGE",
+        "ZCMPTYPE", "ZMASKCMP", "ZQUANTIZ", "ZDITHER0", "ZBLANK", "ZSCALE", "ZZERO",
+    ]
+
+
+def _numbered_keywords() -> list[str]:
+    """The keywords of the table and the compression that go on with a number: an axis, a
+    column or a setting."""
+    return [
+        "NAXIS", "TTYPE", "TFORM", "TUNIT", "TNULL", "TSCAL", "TZERO", "TDISP", "TBCOL", "TDIM",
+        "TCTYP", "TCUNI", "TCRPX", "TCRVL", "TCDLT", "TRPOS", "ZNAXIS", "ZTILE", "ZNAME", "ZVAL",
+    ]
+
+
+def _holds_blanks(cards: list[str], path: str) -> Raises[bool, OSError]:
+    """Whether the table has a column `ZBLANK`, the missing pixel of each tile."""
+    for column in range(1, whole(cards, "TFIELDS", 0, path) + 1):
+        if text(value(cards, f"TTYPE{column}")) == "ZBLANK":
+            return True
+    return False

@@ -198,8 +198,9 @@ integer type, so `x * 0.5` needs `[T: Float]`. An integer literal of type `T` is
 not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scales a vector.
 
 Under `Float`, a value works as an `f32` or `f64` does: `/`, `//`, `%`, `**` and their in-place
-forms, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the `math` functions,
-and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`, an `Array[T, 1]`.
+forms, `divmod(x, y)`, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the
+`math` functions, and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`,
+an `Array[T, 1]`.
 Each gives the bits the same code gives when it is written for `f32` or `f64`.
 A start given to `sum` is a `T` too, `sum(xs, T(0))`.
 
@@ -222,7 +223,7 @@ called or not:
 | --- | --- | --- | --- |
 | `==`, `!=`, `in`, `not in`, `xs.index(x)`, `xs.count(x)` | yes, judged at the call | yes | yes |
 | `+`, `-`, `*`, `**`, `-x`, `sum(xs)` | no | yes | yes |
-| `<`, `<=`, `>`, `>=`, `min`, `max`, `sorted`, `//`, `%`, `abs` | no | yes, but not for complex numbers | yes |
+| `<`, `<=`, `>`, `>=`, `min`, `max`, `sorted`, `list.sort`, `//`, `%`, `divmod`, `abs` | no | yes, but not for complex numbers | yes |
 | `/`, `round`, the `math` functions | no | no | yes |
 
 A "no" is an error in the function, which names the bound to write. `/` needs `Float` because the

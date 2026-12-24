@@ -41,6 +41,29 @@ def main() -> Raises[None, OSError | KeyError]:
     assert_eq!(check_one(program), "");
 }
 
+/// `fits.getval` is typed by where its value goes, as `header[key]` is, and takes no other
+/// arguments than its three.
+#[test]
+fn a_file_s_value_needs_a_type() {
+    let program = r#"
+import fits
+
+def main() -> Raises[None, OSError | KeyError]:
+    exposure: float = fits.getval("in.fits", "EXPTIME", ext=1)
+    print(fits.getval("in.fits", "EXPTIME"))
+    print(exposure)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: the type of a header value comes from where it goes
+ --> main.byn:5:11
+  |
+5 |     print(fits.getval("in.fits", "EXPTIME"))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header["EXPTIME"]`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)"#
+    );
+}
+
 /// An image type FITS cannot hold, an untyped header value, a value of a type no card holds,
 /// `AstroPy`'s keywords that are not built, a function that is not built, and an unhandled
 /// `KeyError`.
@@ -56,7 +79,7 @@ def main() -> Raises[None, OSError]:
     print(header["OBJECT"])
     header["AXES"] = [1, 2]
     fits.writeto("out.fits", [1.0, 2.0])
-    fits.open("in.fits")
+    fits.tabledump("in.fits")
 
 def careless(header: fits.Header) -> None:
     name: str = header["OBJECT"]
@@ -97,12 +120,12 @@ error: `fits.writeto` writes an `Array` of integers or floats, found `list[f64]`
   |                              ^^^^^^^^^^ cannot be written as a FITS image
   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
 
-error: the `fits` module has no function `open` yet
+error: the `fits` module has no function `tabledump` yet
   --> main.byn:10:5
    |
-10 |     fits.open("in.fits")
-   |     ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; `fits.open` is roadmap 4.2.5's
+10 |     fits.tabledump("in.fits")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: `fits.open`, `getdata`, `getheader`, `getval`, `setval`, `writeto`, `append` and `update` read and write files; the rest is roadmap 4.2.5's
 
 error: reading a header value can fail with `KeyError`, which is not handled here
   --> main.byn:13:17
@@ -144,21 +167,21 @@ error: reading a header value can fail with `KeyError`, which is not handled her
   |
 7 |     exposure: float = card.value
   |                       ^^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
 
 error: reading a header value can fail with `IndexError`, which is not handled here
  --> main.byn:9:18
   |
 9 |     first: int = header[0]
   |                  ^^^^^^^^^ can fail with `IndexError`
-  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, IndexError]`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
 
 error: reading a header value can fail with `KeyError`, which is not handled here
  --> main.byn:9:18
   |
 9 |     first: int = header[0]
   |                  ^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`"
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`"
     );
 }
 

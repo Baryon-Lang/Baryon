@@ -27,6 +27,7 @@
 //! only as reductions, and never ends early (the `parallel`, `shared` and `accumulate` modules).
 
 mod accumulate;
+mod advice;
 mod array_bytes;
 mod array_files;
 mod arrays;
@@ -58,16 +59,22 @@ mod dicts;
 mod display_overloads;
 mod early_moves;
 mod elementwise;
+mod enum_members;
 mod errors;
+mod everyday_builtins;
 mod exact_sums;
 mod exclusive;
 mod exhaustive;
 mod expressions;
+mod extremes;
 pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
+mod fits_make;
+mod fits_open;
 mod fits_table;
+mod fits_update;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
@@ -90,6 +97,7 @@ mod frame_stack;
 mod frames;
 mod function_instances;
 mod function_notes;
+mod generators;
 mod generics;
 mod h5by;
 mod h5by_membership;
@@ -101,24 +109,32 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
+mod item_equality;
+mod iterable_lists;
 mod joining;
 mod keyword_overloads;
 mod lent;
 mod library;
+mod list_copies;
 mod list_methods;
 mod literal_overloads;
+mod loop_exits;
 mod loop_moves;
 mod loops;
 mod managers;
 mod math;
+mod math_values;
 mod members;
 mod methods;
 mod module_calls;
 mod moved_fields;
 mod moves;
+mod nearness;
 mod netcdf;
 mod netcdf_writing;
 mod npy;
+mod number_builtins;
+mod number_conversions;
 mod numbers;
 mod open_values;
 mod operator_methods;
@@ -126,6 +142,7 @@ mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
 mod overload_headers;
+mod overload_notes;
 mod overloaded_methods;
 mod overloads;
 mod parallel;
@@ -159,11 +176,13 @@ mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
+mod swaps;
 mod table_files;
 mod text;
 mod text_arrays;
 mod text_tables;
 mod unbuilt_builtins;
+mod unhandled;
 mod union_methods;
 mod units;
 mod unrelated;
@@ -226,6 +245,7 @@ pub(crate) fn check<'db>(
     body.lent_conditionals();
     body.stored_functions();
     body.captures_outside_cases();
+    body.advise_unhandled();
     if entry.class.is_none() && parameters.is_empty() {
         body.overlapping_overloads(entry.name);
     }
@@ -316,6 +336,9 @@ struct Body<'db> {
     /// recorded as moved at its target when the loop ends, and a read of it before it is
     /// assigned again is reported as a read after the loop (the `loops` module).
     loop_ends: BTreeSet<NodeId>,
+    /// The `hdu.data` reads not yet found to repeat in a loop, in the order they were checked (the
+    /// `fits_open` module).
+    hdu_reads: Vec<NodeId>,
     /// The variables enclosing `with` blocks hold for `__exit__`, innermost last (the
     /// `managers` module).
     held: Vec<managers::Held>,
@@ -344,6 +367,9 @@ struct Body<'db> {
     /// While a `while` loop's condition is checked, the errors it can fail with: the
     /// condition runs again after each pass (the `flow` module).
     raising: Option<Vec<Type<'db>>>,
+    /// The errors reported as neither handled nor declared, whose notes are written at the end
+    /// of the body (the `unhandled` module).
+    unhandled: Vec<unhandled::Unhandled<'db>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,
@@ -363,6 +389,9 @@ struct Body<'db> {
     /// began. A change of any other place, by a built-in method such as `append` that skips
     /// that check, gets it from the `statement_exclusive` module instead (roadmap 1.9.418).
     passed_arguments: Vec<NodeId>,
+    /// While the value of a swap, `xs[i], xs[j] = xs[j], xs[i]`, is checked, its two places:
+    /// they trade values, so reading them there moves nothing out (the `swaps` module).
+    swapped: Option<[NodeId; 2]>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
     conditionals: BTreeSet<NodeId>,

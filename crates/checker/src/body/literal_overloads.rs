@@ -12,6 +12,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::overloads::Given;
 use crate::literals::{Value, listed};
 use database::File;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -240,6 +241,41 @@ impl<'db> Body<'db> {
             listed.is_some() && !mine.iter().any(|(name, _)| name == parameter)
         });
         separated || lists_alone
+    }
+}
+
+/// The candidate of `fitting` whose every argument's rank is no higher than another's, each with
+/// its ranks, or `None` when no one candidate is: point 4 of decision 0067.
+pub(super) fn nearest<T: Copy>(fitting: &[(T, Vec<u8>)]) -> Option<T> {
+    let best: Vec<T> = fitting
+        .iter()
+        .filter(|(_, ranks)| {
+            fitting
+                .iter()
+                .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
+        })
+        .map(|&(candidate, _)| candidate)
+        .collect();
+    match best[..] {
+        [chosen] => Some(chosen),
+        _ => None,
+    }
+}
+
+impl Given<'_> {
+    /// The arguments `given`, each number literal of them taken as the number an optional holds
+    /// too, as a call of a function with one definition takes it: `-1` for an `f64 | None`
+    /// (roadmap 1.9.2163). Overloads are matched with these only when none fits without, so a
+    /// call never moves from the overload it ran before.
+    pub(super) fn climbing(given: &[(Option<String>, Self)]) -> Vec<(Option<String>, Self)> {
+        given
+            .iter()
+            .map(|(keyword, argument)| {
+                let mut argument = argument.clone();
+                argument.climbs = true;
+                (keyword.clone(), argument)
+            })
+            .collect()
     }
 }
 

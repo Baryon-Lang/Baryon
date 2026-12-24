@@ -1,0 +1,261 @@
+"""Internal file of `images.transforms` (roadmap 4.8.9.3): the transform that best takes one list of
+places to another. A program cannot import this file.
+
+"Best" is the least sum of squared distances in the new picture. Shifts, turns and scales have
+closed forms (Umeyama, "Least-Squares Estimation of Transformation Parameters Between Two Point
+Patterns", 1991, here in two dimensions). The others are solved from the normal equations, and for
+a perspective steps of Gauss and Newton follow the linear solution of Hartley, "In Defense of the
+Eight-Point Algorithm" (1997). As Hartley advises, both lists are first moved and scaled to lie
+about 1 from (0, 0).
+"""
+
+from math import isfinite, sqrt
+
+from images_warp import Matrix, multiplied
+
+
+class Motion(Enum):
+    """What kind of transform `Transform.from_points` looks for, each with more freedom than the
+    last, and how many pairs of places it needs.
+
+    `SHIFT` needs 1. `RIGID`, a shift and a turn, needs 2: frames of one camera. `SIMILAR` adds one
+    scale and needs 2: frames of two telescopes. `AFFINE` adds shear and a scale for each direction
+    and needs 3. `PERSPECTIVE` needs 4: a photograph of something flat, taken from the side.
+
+    None of them mirrors but `AFFINE` and `PERSPECTIVE`."""
+
+    SHIFT = 0
+    RIGID = 1
+    SIMILAR = 2
+    AFFINE = 3
+    PERSPECTIVE = 4
+
+
+class _Frame(Struct):
+    """How a list of places is brought near (0, 0): its middle, and its mean distance from it."""
+
+    x: f64
+    y: f64
+    size: f64
+
+
+def fitted(old: Array[f64, 2], new: Array[f64, 2], motion: Motion) -> Raises[Matrix, ValueError]:
+    """The matrix that takes each row of `old`, an x and a y, nearest to the same row of `new`.
+
+    # Errors
+
+    `ValueError` when the lists are not both of two columns and as long as each other, are too short
+    for `motion`, hold a number that is not finite, or do not settle the transform, as places on
+    one line do not settle a shear.
+    """
+    count = old.shape[0]
+    if old.shape[1] != 2 or new.shape[1] != 2 or new.shape[0] != count:
+        raise ValueError("old and new must both be n by 2")
+    needed = _needed(motion)
+    if count < needed:
+        raise ValueError(f"this motion needs at least {needed} pairs of places, not {count}")
+    for i in range(count):
+        for j in range(2):
+            if not (isfinite(old[i, j]) and isfinite(new[i, j])):
+                raise ValueError("every place must be finite")
+    before = _frame(old)
+    after = _frame(new)
+    if motion == Motion.SHIFT:
+        return _placed(1.0, 0.0, before, after)
+    if before.size == 0.0:
+        raise ValueError("the old places are all the same")
+    if motion == Motion.RIGID or motion == Motion.SIMILAR:
+        return _turned(old, new, before, after, motion == Motion.SIMILAR)
+    if after.size == 0.0:
+        raise ValueError("the new places are all the same")
+    sources = _near(old, before)
+    targets = _near(new, after)
+    core = _solved(sources, targets, 6 if motion == Motion.AFFINE else 8)
+    back = _scaled(after.size, after.x, after.y)
+    size = 1.0 / before.size
+    return multiplied(back, multiplied(core, _scaled(size, -before.x * size, -before.y * size)))
+
+
+def _needed(motion: Motion) -> int:
+    """How many pairs of places settle `motion`."""
+    if motion == Motion.SHIFT:
+        return 1
+    if motion == Motion.AFFINE:
+        return 3
+    return 4 if motion == Motion.PERSPECTIVE else 2
+
+
+def _frame(places: Array[f64, 2]) -> _Frame:
+    """The middle of `places` and their mean distance from it."""
+    count = f64(places.shape[0])
+    x = places[:, 0].sum() / count
+    y = places[:, 1].sum() / count
+    total = 0.0
+    for i in range(places.shape[0]):
+        total += sqrt((places[i, 0] - x) ** 2 + (places[i, 1] - y) ** 2)
+    return _Frame(x, y, total / count)
+
+
+def _near(places: Array[f64, 2], frame: _Frame) -> Array[f64, 2]:
+    """`places` moved and scaled by `frame`."""
+    out: Array[f64, 2] = Array.zeros((places.shape[0], 2))
+    for i in range(places.shape[0]):
+        out[i, 0] = (places[i, 0] - frame.x) / frame.size
+        out[i, 1] = (places[i, 1] - frame.y) / frame.size
+    return out
+
+
+def _scaled(size: f64, x: f64, y: f64) -> Matrix:
+    """The matrix that scales by `size` and then moves by (`x`, `y`)."""
+    out: Matrix = Fixed[f64, (3, 3)].zeros()
+    out[0, 0] = size
+    out[0, 2] = x
+    out[1, 1] = size
+    out[1, 2] = y
+    out[2, 2] = 1.0
+    return out
+
+
+def _placed(along: f64, across: f64, before: _Frame, after: _Frame) -> Matrix:
+    """The matrix that takes the middle of one list to that of the other, and a step (x, y) to
+    (`along` x - `across` y, `across` x + `along` y)."""
+    out: Matrix = Fixed[f64, (3, 3)].zeros()
+    out[0, 0] = along
+    out[0, 1] = -across
+    out[0, 2] = after.x - along * before.x + across * before.y
+    out[1, 0] = across
+    out[1, 1] = along
+    out[1, 2] = after.y - across * before.x - along * before.y
+    out[2, 2] = 1.0
+    return out
+
+
+def _turned(
+    old: Array[f64, 2], new: Array[f64, 2], before: _Frame, after: _Frame, scaled: bool
+) -> Raises[Matrix, ValueError]:
+    """The best turn and shift, and scale when `scaled`."""
+    along = 0.0
+    across = 0.0
+    spread = 0.0
+    for i in range(old.shape[0]):
+        x = old[i, 0] - before.x
+        y = old[i, 1] - before.y
+        u = new[i, 0] - after.x
+        v = new[i, 1] - after.y
+        along += x * u + y * v
+        across += x * v - y * u
+        spread += x * x + y * y
+    length = sqrt(along * along + across * across)
+    if length == 0.0:
+        raise ValueError("the places do not settle a turn")
+    share = 1.0 / spread if scaled else 1.0 / length
+    return _placed(along * share, across * share, before, after)
+
+
+def _solved(
+    old: Array[f64, 2], new: Array[f64, 2], count: int
+) -> Raises[Matrix, ValueError]:
+    """The best matrix with `count` free numbers, 6 for a last row of 0, 0, 1 or 8 for any
+    perspective. The places are about 1 from (0, 0)."""
+    held: Array[f64, 1] = Array.zeros(8)
+    step = _step(old, new, held, count, True)
+    for i in range(count):
+        held[i] = step[i]
+    best = _misfit(old, new, held)
+    # An affine fit is done after one step, and a second takes out the rounding of the first.
+    for _ in range(50):
+        step = _step(old, new, held, count, False)
+        tried = held.copy()
+        for i in range(count):
+            tried[i] += step[i]
+        misfit = _misfit(old, new, tried)
+        if not misfit < best:
+            break
+        done = misfit > best * (1.0 - 1e-14)
+        best = misfit
+        held = tried
+        if done:
+            break
+    out: Matrix = Fixed[f64, (3, 3)].zeros()
+    for i in range(8):
+        out[i // 3, i % 3] = held[i]
+    out[2, 2] = 1.0
+    for i in range(old.shape[0]):
+        if held[6] * old[i, 0] + held[7] * old[i, 1] + 1.0 <= 0.0:
+            raise ValueError("no perspective shows all these places: are two of them swapped?")
+    return out
+
+
+def _misfit(old: Array[f64, 2], new: Array[f64, 2], held: Array[f64, 1]) -> f64:
+    """The sum of the squared distances the matrix `held` leaves."""
+    total = 0.0
+    for i in range(old.shape[0]):
+        x = old[i, 0]
+        y = old[i, 1]
+        depth = held[6] * x + held[7] * y + 1.0
+        total += ((held[0] * x + held[1] * y + held[2]) / depth - new[i, 0]) ** 2
+        total += ((held[3] * x + held[4] * y + held[5]) / depth - new[i, 1]) ** 2
+    return total
+
+
+def _step(
+    old: Array[f64, 2], new: Array[f64, 2], held: Array[f64, 1], count: int, first: bool
+) -> Raises[Array[f64, 1], ValueError]:
+    """What to add to the first `count` numbers of `held` to come nearer to the best matrix. The
+    `first` step, from zeros, solves for the matrix as if every place were equally deep."""
+    normal: Array[f64, 2] = Array.zeros((count, count))
+    wanted: Array[f64, 1] = Array.zeros(count)
+    row: Array[f64, 1] = Array.zeros(8)
+    for i in range(old.shape[0]):
+        x = old[i, 0]
+        y = old[i, 1]
+        depth = 1.0 if first else held[6] * x + held[7] * y + 1.0
+        for side in range(2):
+            at = 3 * side
+            found = (held[at] * x + held[at + 1] * y + held[at + 2]) / depth
+            slope = new[i, side] if first else found
+            row.fill(0.0)
+            row[at] = x / depth
+            row[at + 1] = y / depth
+            row[at + 2] = 1.0 / depth
+            row[6] = -x * slope / depth
+            row[7] = -y * slope / depth
+            for j in range(count):
+                wanted[j] += row[j] * (new[i, side] - found)
+                for k in range(j + 1):
+                    normal[j, k] += row[j] * row[k]
+    return _symmetric_solution(normal, wanted)
+
+
+def _symmetric_solution(
+    matrix: Array[f64, 2], wanted: Array[f64, 1]
+) -> Raises[Array[f64, 1], ValueError]:
+    """The solution of `matrix` times it = `wanted`, by Cholesky's method. Only the lower half of
+    `matrix`, which is symmetric, is read.
+
+    # Errors
+
+    `ValueError` when a pivot is lost in rounding: the places do not settle the transform.
+    """
+    count = len(wanted)
+    lower: Array[f64, 2] = Array.zeros((count, count))
+    out = wanted.copy()
+    for i in range(count):
+        for j in range(i + 1):
+            left = matrix[i, j]
+            for k in range(j):
+                left -= lower[i, k] * lower[j, k]
+            if i > j:
+                lower[i, j] = left / lower[j, j]
+            elif left > 1e-13 * matrix[i, i]:
+                lower[i, i] = sqrt(left)
+            else:
+                raise ValueError("the places do not settle the transform: are they on one line?")
+        for k in range(i):
+            out[i] -= lower[i, k] * out[k]
+        out[i] /= lower[i, i]
+    for i in range(count - 1, -1, -1):
+        for k in range(i + 1, count):
+            out[i] -= lower[k, i] * out[k]
+        out[i] /= lower[i, i]
+    return out
