@@ -35,16 +35,25 @@ use types::{FormatSpec, Item, Nominal, Type, TypeKind};
 impl<'db> Builder<'db> {
     /// Whether `ty` is an array with missing values, a frame or a quantity, or a tuple, a list,
     /// a dict, a struct or a `T | None` that holds one at any depth: the values whose text this
-    /// module makes. A quantity whose unit is the plain number one is not among them.
-    fn shown_apart(&self, ty: Type<'db>) -> bool {
+    /// module makes. A quantity whose unit is the plain number one is not among them, nor is a
+    /// struct whose class says how it is written (decision 0108), which the backend asks:
+    /// `inside` another value by its `__repr__`, and otherwise by its `__str__` too.
+    fn shown_apart(&self, ty: Type<'db>, inside: bool) -> bool {
         match ty.kind(self.db) {
             TypeKind::OptionalArray(_) | TypeKind::DataFrame { .. } => true,
             TypeKind::Quantity { unit, .. } => !unit.to_string().is_empty(),
-            TypeKind::Struct(_) if self.reaches(ty, ty, &mut Vec::new()) => false,
+            &TypeKind::Optional(value) => self.shown_apart(value, inside),
+            TypeKind::Struct(nominal)
+                if self.declared_method(nominal, "__repr__").is_some()
+                    || !inside && self.declared_method(nominal, "__str__").is_some()
+                    || self.reaches(ty, ty, &mut Vec::new()) =>
+            {
+                false
+            }
             _ => self
                 .held_types(ty)
                 .into_iter()
-                .any(|held| self.shown_apart(held)),
+                .any(|held| self.shown_apart(held, true)),
         }
     }
 
@@ -85,12 +94,13 @@ impl<'db> Builder<'db> {
 
     /// The text of the tuple, list, dict, struct or `T | None` of type `ty` borrowed at `place`,
     /// when it holds an array with missing values, a frame or a quantity: a new `str`, dropped
-    /// with the statement's temporaries. `None` for any other value, and after a report.
+    /// with the statement's temporaries. `inside` says to write it as it stands inside another
+    /// value, as `f"{x!r}"` does. `None` for any other value, and after a report.
     pub(crate) fn holder_text(
         &mut self,
         place: &Place,
         ty: Type<'db>,
-        node: NodeId,
+        (inside, node): (bool, NodeId),
     ) -> Option<Place> {
         let holder = matches!(
             ty.kind(self.db),
@@ -100,7 +110,7 @@ impl<'db> Builder<'db> {
                 | TypeKind::Struct(_)
                 | TypeKind::Optional(_)
         );
-        if !holder || !self.shown_apart(ty) {
+        if !holder || !self.shown_apart(ty, inside) {
             return None;
         }
         let text = self.held_text(place, ty, node)?;
@@ -333,7 +343,7 @@ impl<'db> Builder<'db> {
         made: &mut Vec<Local>,
         node: NodeId,
     ) -> Option<Piece> {
-        if !self.shown_apart(ty) {
+        if !self.shown_apart(ty, true) {
             return Some(Piece::Repr(place));
         }
         let text = self.held_text(&place, ty, node)?;

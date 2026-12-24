@@ -187,7 +187,7 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(value);
         let place = self.borrow(value);
-        let shown = self.shown_place(value, place.clone(), ty);
+        let shown = self.shown_place(value, place.clone(), ty, matches!(form, Form::Repr));
         match form {
             // `print` writes a path inside a list as Python does too.
             Form::Repr if self.is_path(ty) => pieces.extend([
@@ -209,8 +209,8 @@ impl<'db> Builder<'db> {
         Some(())
     }
 
-    /// The piece that writes the value of type `ty` at `place` in `form`, building the text of a specification
-    /// that holds values, after the value as Python does. `None` after a report.
+    /// The piece that writes the value of type `ty` at `place` in `form`, building the text of a
+    /// specification that holds values, after the value as Python does. `None` after a report.
     fn piece(&mut self, place: Place, ty: Type<'db>, form: &Form, raw: bool) -> Option<Piece> {
         Some(match form {
             Form::Shown(spec) => Piece::Value(place, spec.clone()),

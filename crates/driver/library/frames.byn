@@ -389,10 +389,10 @@ def frame_text(
     `text` says which columns hold `str`.
 
     The table is laid out whole first. When it is wider than 79 characters, columns are taken
-    out of the middle, the row numbers counting as a column, until the rest fit beside `...`. If any column went, the
-    table is laid out again with the same number of columns from each end of the frame, at
-    least one from each, and `...` between them. When `whole`, as `to_string` asks, every column
-    is written however wide the table is.
+    out of the middle, the row numbers counting as a column, until the rest fit beside `...`. If
+    any column went, the table is laid out again with the same number of columns from each end
+    of the frame, at least one from each, and `...` between them. When `whole`, as
+    `to_string` asks, every column is written however wide the table is.
     """
     if count == 0:
         return "Empty DataFrame\nColumns: [" + ", ".join(names) + "]\nIndex: []"

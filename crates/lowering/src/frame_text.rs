@@ -25,8 +25,15 @@ impl<'db> Builder<'db> {
     /// a `Quantity[unit] | None` with its unit ([`Builder::optional_quantity_text`]),
     /// a text array's elements as `NumPy` shows them, which the library's `text_shown` writes,
     /// each into a new `str` dropped with the statement's temporaries, a `Path`'s text
-    /// ([`Builder::text_place`]), and any other value as it is.
-    pub(crate) fn shown_place(&mut self, node: NodeId, place: Place, ty: Type<'db>) -> Place {
+    /// ([`Builder::text_place`]), and any other value as it is. `inside` says that the text is
+    /// that of the value inside another one, as `f"{x!r}"` writes it.
+    pub(crate) fn shown_place(
+        &mut self,
+        node: NodeId,
+        place: Place,
+        ty: Type<'db>,
+        inside: bool,
+    ) -> Place {
         if let Some(element) = self.optional_array_element(node) {
             if let Some(shown) = self.optional_array_text(&place, element, node) {
                 self.drop_later(shown);
@@ -41,7 +48,7 @@ impl<'db> Builder<'db> {
         if let Some(shown) = self
             .typed
             .expression(node)
-            .and_then(|written| self.holder_text(&place, written, node))
+            .and_then(|written| self.holder_text(&place, written, (inside, node)))
         {
             return shown;
         }

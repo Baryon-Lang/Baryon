@@ -216,7 +216,8 @@ impl<'db> Body<'db> {
 
     /// What to write for a `merge` of a frame of type `base` whose `arguments`, already checked,
     /// are the other frame alone: the `on=` that pandas would work out, of the columns with one
-    /// name and one type in both frames. `None` for other arguments, and for frames with no such column.
+    /// name and one type in both frames. `None` for other arguments, and for frames with no such
+    /// column.
     fn key_hint(&self, base: Type<'db>, arguments: &Arguments) -> Option<String> {
         let (&[other], []) = (
             arguments.positional.as_slice(),
