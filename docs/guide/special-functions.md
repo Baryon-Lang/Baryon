@@ -213,9 +213,9 @@ means SciPy was faster.
 | `erf(x)` | −5 to 5 | 0.23 | 0.14 | 1.7 |
 | `erfc(x)` | −5 to 25 | 0.23 | 0.13 | 1.8 |
 | `ndtri(p)` | 0 to 1 | 0.12 | 0.15 | 0.8 |
-| `j0(x)` | 0 to 100 | 0.36 | 0.29 | 1.2 |
+| `j0(x)` | 0 to 100 | 0.27 | 0.29 | 0.9 |
 | `jv(2.5, x)` | 0 to 100 | 2.00 | 3.24 | 0.6 |
-| `kv(1.3, x)` | 0.01 to 50 | 3.45 | 2.69 | 1.3 |
+| `kv(1.3, x)` | 0.01 to 50 | 1.21 | 2.69 | 0.5 |
 | `airy(x)` | −20 to 20 | 6.85 | 9.00 | 0.8 |
 | `gammainc(3.7, x)` | 0 to 20 | 1.56 | 0.93 | 1.7 |
 | `betainc(2.5, 3.5, x)` | 0 to 1 | 3.46 | 2.70 | 1.3 |
@@ -247,6 +247,7 @@ calls; the first six rows were measured on another machine.
 | `zeta` | 2.13 | 0.12 | Four fitted polynomials in place of a sum of powers |
 | `ndtri` | 0.59 | 0.12 | Fitted formulas that need no refining step |
 | `gamma`, `gammaln`, `digamma` | 0.21, 0.21, 0.20 | 0.15, 0.11, 0.09 | Fitted formulas in place of series and logarithms |
+| `kv`, `j0` | 3.45, 0.36 | 1.21, 0.27 | `kv` no longer finds I on the way; `j0` is a fitted polynomial below 5 |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 

@@ -84,6 +84,22 @@ def hankel_ik(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     return alternating / root, half * plain, alternating_slope / root, -half * plain_slope
 
 
+def hankel_k(nu: f64, x: f64) -> f64:
+    """K_ν eˣ alone by the sum of `hankel_ik`, for the same x."""
+    mu = 4.0 * nu * nu
+    total = 1.0
+    term = 1.0
+    for k in range(1, 80):
+        odd = 2.0 * k - 1.0
+        term *= (mu - odd * odd) / (8.0 * k * x)
+        total += term
+        if fabs(term) <= 1.0e-18:
+            break
+    if x > 1.0e300:
+        return sqrt(0.5 * pi) / sqrt(x) * total  # as in `hankel_ik`
+    return sqrt(pi / (2.0 * x)) * total
+
+
 def first_term(v: f64, x: f64) -> f64:
     """(x/2)ᵛ/Γ(v + 1), the first term of the series of Jᵥ(x) and Iᵥ(x), for an order from 0
     up (roadmap 1.9.239). Where (x/2)ᵛ overflows, or 1/Γ(v + 1) is subnormal, it is Stirling's form

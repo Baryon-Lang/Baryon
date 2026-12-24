@@ -565,6 +565,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_bessel_hankel",
     "special_bessel_ik",
     "special_bessel_jy",
+    "special_bessel_k",
     "special_bessel_real",
     "special_bessel_reflected",
     "special_bessel_spherical",
