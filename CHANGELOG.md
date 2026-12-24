@@ -1122,6 +1122,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
   ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
+- **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
+  and `sha256` uses the processor's own instructions where it has them, several times as fast
+  ([reference](docs/reference/hashlib.md), roadmap 1.7.138).
 
 ### Changed
 
