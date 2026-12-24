@@ -22,6 +22,8 @@
 <text x="312.686" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">0.8</text>
 <path d="M363.703 307.584L363.703 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
 <text x="363.703" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">1.0</text>
+<path d="M414.720 307.584L414.720 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="414.720" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">1.2</text>
 <path d="M57.600 295.488L54.100 295.488" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
 <text x="50.600" y="299.287" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0.0</text>
 <path d="M57.600 245.088L54.100 245.088" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
@@ -35,11 +37,11 @@
 <path d="M57.600 43.488L54.100 43.488" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
 <text x="50.600" y="47.287" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">1.0</text>
 <rect x="343.720" y="254.584" width="66.000" height="48.000" fill="#ffffff" fill-opacity="0.8" stroke="#cccccc" stroke-width="1.0" stroke-linejoin="miter"/>
-<defs><path id="marker34" d="M-8.660 0A8.660 8.660 0 1 0 8.660 0A8.660 8.660 0 1 0 -8.660 0Z" fill="#dc143c" stroke="#dc143c" stroke-width="1.5" opacity="0.3"/></defs>
-<g><use href="#marker34" x="357.720" y="263.584"/></g>
+<defs><path id="marker36" d="M-8.660 0A8.660 8.660 0 1 0 8.660 0A8.660 8.660 0 1 0 -8.660 0Z" fill="#dc143c" stroke="#dc143c" stroke-width="1.5" opacity="0.3"/></defs>
+<g><use href="#marker36" x="357.720" y="263.584"/></g>
 <text x="375.720" y="266.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">wide</text>
-<defs><path id="marker37" d="M-2.236 0A2.236 2.236 0 1 0 2.236 0A2.236 2.236 0 1 0 -2.236 0Z" fill="#4682b4" stroke="#4682b4" stroke-width="1.5"/></defs>
-<g><use href="#marker37" x="357.720" y="278.584"/></g>
+<defs><path id="marker39" d="M-2.236 0A2.236 2.236 0 1 0 2.236 0A2.236 2.236 0 1 0 -2.236 0Z" fill="#4682b4" stroke="#4682b4" stroke-width="1.5"/></defs>
+<g><use href="#marker39" x="357.720" y="278.584"/></g>
 <text x="375.720" y="281.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">small</text>
 <path d="M347.720 293.584L367.720 293.584" fill="none" stroke="#000000" stroke-width="6.0" stroke-linecap="square" stroke-linejoin="round" stroke-opacity="0.25"/>
 <text x="375.720" y="296.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">faint</text>
