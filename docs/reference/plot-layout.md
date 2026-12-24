@@ -42,7 +42,8 @@ With `sharex=True` all the axes show one x range, and `sharey=True` does the sam
 the data of them all, or is the one that `set_xlim` fixed on any of them; when several fixed one,
 the last of the grid counts. A logarithmic scale and ticks set on one hold for all. Only the bottom
 row has numbers along x, and only the left column along y. matplotlib's `"row"` and `"col"`, which
-share within one row or column, are not offered yet.
+share within one row or column, are not offered yet. Linked axes of different lengths each choose
+their own ticks in the range they share, where matplotlib gives all of them the first one's choice.
 
 `height_ratios=[3, 1]` makes the first row three times as tall as the second, and `width_ratios`
 does the same for columns. The gaps between them stay as they were. `fig.tight_layout()` works with
@@ -73,6 +74,13 @@ def main() -> Raises[None, OSError | ValueError]:
 
 `set_aspect` also takes a number, how many times as long as a unit of x a unit of y is, and
 `adjustable="datalim"`, which widens a range as `axis("equal")` does. `"auto"` undoes either.
+
+Among linked axes `axis("equal")` widens the range that is not shared, and panics when both are, as
+matplotlib raises `RuntimeError`.
+
+A range that `set_xlim` or `set_ylim` fixed stays fixed after `axis("equal")`, `"scaled"`,
+`"image"`, `"auto"` and `"tight"`, where matplotlib goes back to the data's. Fix the range after
+`axis` and both draw one picture.
 
 ## Steps, bands and lines
 

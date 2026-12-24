@@ -211,6 +211,57 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
+/// `axis("equal")` on linked axes widens the range that is not shared, so the link holds, with the
+/// ticks matplotlib 3.11.2 shows; when both are shared it panics, where matplotlib raises
+/// `RuntimeError`.
+#[test]
+fn units_of_one_length_keep_linked_axes_together() {
+    let program = "\
+import byplot as plt
+
+
+def grid(sharex: bool, sharey: bool, equal: int, path: str) -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(1, 2, sharex=sharex, sharey=sharey)
+    fig.axes[0].plot(Array([0.0, 10.0]), Array([0.0, 5.0]))
+    fig.axes[1].plot(Array([0.0, 4.0, 10.0]), Array([0.0, 50.0, 150.0]))
+    fig.axes[equal].axis(\"equal\")
+    fig.savefig(path)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    grid(True, False, 1, \"x-right.svg\")
+    grid(False, True, 1, \"y-right.svg\")
+    grid(True, False, 0, \"x-left.svg\")
+    grid(False, True, 0, \"y-left.svg\")
+    grid(True, True, 0, \"both.svg\")
+";
+    let (ran, directory) = run("plotting-linked-equal", program).unwrap();
+    assert_eq!(ran.status.code(), Some(101));
+    let reason = "axis('equal') and adjustable='datalim' are not allowed when both axes are shared";
+    assert!(stderr(&ran).contains(reason), "{}", stderr(&ran));
+    let (x, wide) = ("0.0 2.5 5.0 7.5 10.0", "−25 0 25 50");
+    let (small, y) = ("0 1 2 3 4 5", "0 20 40 60 80 100 120 140");
+    let cases = [
+        (
+            "x-right",
+            [x, small],
+            [x, "67.5 70.0 72.5 75.0 77.5 80.0 82.5"],
+        ),
+        ("y-right", [x, y], [wide, ""]),
+        ("x-left", [x, "−5.0 −2.5 0.0 2.5 5.0 7.5 10.0"], [x, y]),
+        ("y-left", [wide, y], [x, ""]),
+    ];
+    for (name, left, right) in cases {
+        let svg = fs::read_to_string(directory.join(format!("{name}.svg"))).unwrap();
+        let shown: Vec<String> = frames(&svg)
+            .into_iter()
+            .map(|(_, texts)| texts.trim().to_owned())
+            .collect();
+        let expected = [left, right].map(|both| both.join(" ").trim().to_owned());
+        assert_eq!(shown, expected, "{name}");
+    }
+}
+
 /// A grid whose ratios, a step whose place, an aspect, an option of `axis` or a number of columns
 /// make no sense panics with what is wrong, where matplotlib raises `ValueError`.
 #[test]

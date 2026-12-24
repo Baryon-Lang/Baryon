@@ -84,6 +84,10 @@ def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
         if layout.sharex if along_x else layout.sharey:
             _share(out, along_x)
             for k in range(len(out)):
+                if along_x:
+                    out[k]._linked_x = len(out) > 1
+                else:
+                    out[k]._linked_y = len(out) > 1
                 if along_x and k < len(out) - ncols:
                     out[k]._bare_x = True
                 if not along_x and k % ncols > 0:

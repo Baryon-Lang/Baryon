@@ -55,6 +55,8 @@ class AxesBase(Struct):
     _hidden: bool  # whether `axis("off")` hides the box, the ticks and the labels
     _bare_x: bool  # whether the x axis's ticks have no numbers
     _bare_y: bool  # whether the y axis's ticks have no numbers
+    _linked_x: bool  # whether the x range is shared with the figure's other axes
+    _linked_y: bool  # whether the y range is
 
     def plot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
@@ -372,7 +374,7 @@ def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0, False, False,
-        False, False, True, False, False, False,
+        False, False, True, False, False, False, False, False,
     )
 
 

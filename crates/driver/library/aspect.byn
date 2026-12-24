@@ -16,8 +16,13 @@ def widened(
 ) -> tuple[f64, f64, f64, f64]:
     """The range `shown` of `ax`, its two ends in x and its two in y, with one of the two widened,
     or where the data leave room narrowed, about its middle, so that its height is `ratio` times its
-    width: matplotlib's choice of which. On a logarithmic axis lengths are those of the logarithm. A
-    range within half a percent of the ratio stays as it was."""
+    width: matplotlib's choice of which. A range that `ax` shares with other axes stays as it is, and
+    the other one gives way. On a logarithmic axis lengths are those of the logarithm. A range within
+    half a percent of the ratio stays as it was. Panics when `ax` shares both, where matplotlib
+    raises `RuntimeError`."""
+    assert not (ax._linked_x and ax._linked_y), (
+        "axis('equal') and adjustable='datalim' are not allowed when both axes are shared"
+    )
     x0 = log10(shown[0]) if ax.xlog else shown[0]
     x1 = log10(shown[1]) if ax.xlog else shown[1]
     y0 = log10(shown[2]) if ax.ylog else shown[2]
@@ -35,7 +40,7 @@ def widened(
         )
     else:
         taller = growth > 0.0
-    if taller:
+    if (taller or ax._linked_x) and not ax._linked_y:
         half = 0.5 * ratio * wide * (1.0 if y1 >= y0 else -1.0)
         middle = 0.5 * (y0 + y1)
         low = middle - half
