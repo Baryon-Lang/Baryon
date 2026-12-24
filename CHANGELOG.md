@@ -2650,6 +2650,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A package whose folders link to each other so often that they are reached over 10,000 times again is
   an error that names the folder; `baryon check` and the editor hung
   ([#3133](https://github.com/Baryon-Lang/Baryon/issues/3133), found by Claude, roadmap 1.9.2229).
+- `read_parquet` of a damaged file whose page is shorter than its levels raises `ValueError`; it
+  ended the program ([#3138](https://github.com/Baryon-Lang/Baryon/issues/3138), found by Claude,
+  roadmap 1.9.2230).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
