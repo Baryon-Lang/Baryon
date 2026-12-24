@@ -53,6 +53,7 @@ mod comparable;
 mod complex;
 mod conditionals;
 mod default_calls;
+mod deletes;
 mod device;
 mod device_loops;
 mod dicts;

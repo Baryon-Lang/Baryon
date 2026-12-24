@@ -59,7 +59,7 @@
 //!
 //! let diagnostics = syntax_check::check(&tree, text);
 //! assert_eq!(diagnostics.len(), 1);
-//! assert_eq!(diagnostics[0].message(), "`del` is supported only on a dict entry");
+//! assert_eq!(diagnostics[0].message(), "`del` removes only an entry of a dict or elements of a list");
 //! # Ok::<(), source::SourceError>(())
 //! ```
 

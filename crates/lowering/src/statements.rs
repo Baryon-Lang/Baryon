@@ -101,6 +101,7 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Delete => match child(Role::Target) {
                 Some(target) if self.is_class_item(target) => self.library_store(target),
+                Some(target) if self.is_list_item(target) => self.list_delete(target),
                 _ => self.dict_delete(statement),
             },
             SyntaxKind::Raise => self.raise(statement),

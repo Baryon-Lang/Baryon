@@ -26,11 +26,11 @@ error: `A` defines no `__setitem__`
    |     ^^^^ assigned here
    = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)
 
-error: `del` removes a dict entry, not an element of `A`
+error: `del` cannot remove an element of `A`
   --> main.byn:13:9
    |
 13 |     del a[0]
-   |         ^^^^ not a dict
+   |         ^^^^ not a dict or a list
    = note: a class answers `del x[i]` once it defines `def __delitem__(self: InOut[Self], index: ...)` (decision 0101)
 
 error: a value of type `A` cannot be looped over
