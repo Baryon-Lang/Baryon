@@ -10,6 +10,7 @@ major axis's angle from north toward east, as `sky_orientation_from_covariance`.
 
 from math import atan2, isfinite, nan
 
+from astrobaryon.units import deg as _deg
 from coordinates_frames import ICRS
 from coordinates_sky import SkyCoord
 
@@ -51,11 +52,11 @@ def sky_centroid_icrs(sky: SkyStats | None) -> SkyCoord[Array[f64, 1]] | None:
     return gathered(sky.centroid).transform_to(ICRS())
 
 
-def sky_orientation(sky: SkyStats | None) -> Array[f64, 1] | None:
+def sky_orientation(sky: SkyStats | None) -> Quantity[Array[f64, 1], _deg] | None:
     """The sky orientations, or `None` without a system."""
     if sky is None:
         return None
-    return sky.orientation.copy()
+    return sky.orientation.copy() * _deg
 
 
 def sky_covariance(
