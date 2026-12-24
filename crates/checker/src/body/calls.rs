@@ -418,9 +418,10 @@ impl<'db> Body<'db> {
         self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
             let each = self.is_elementwise(&target);
+            let file = self.callee_file(&target);
             let found: Vec<Type<'db>> = pairs
                 .iter()
-                .map(|&(argument, index)| self.argument(argument, &parameters[index], each))
+                .map(|&(argument, index)| self.argument(argument, &parameters[index], each, file))
                 .collect();
             let returns = self.applied(node, callee, signature.returns, &found, each);
             (returns, found, Vec::new())
@@ -464,14 +465,19 @@ impl<'db> Body<'db> {
     }
 
     /// Checks one argument against its parameter, and returns the argument's type. For an
-    /// `@elementwise` function, `each`, an array's element is checked instead.
+    /// `@elementwise` function, `each`, an array's element is checked instead. `file` is the
+    /// callee's, when it is a function or a method: a library's may take a unit's name.
     pub(super) fn argument(
         &mut self,
         argument: NodeId,
         parameter: &Parameter<'db>,
         each: bool,
+        file: Option<File>,
     ) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
+        if file.is_some_and(|file| self.takes_unit_name(file, parameter, found)) {
+            return found;
+        }
         let element = if each { self.element_of(found) } else { found };
         let converted = !each && self.unit_expected(argument, parameter.ty, found);
         if !converted

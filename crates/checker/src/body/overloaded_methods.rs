@@ -134,6 +134,10 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
+            if self.takes_unit_name(item.file(self.db), &parameters[index], argument.ty) {
+                ranks.push(0);
+                continue;
+            }
             ranks.extend(self.parameter_ranks(
                 item,
                 skip + index,

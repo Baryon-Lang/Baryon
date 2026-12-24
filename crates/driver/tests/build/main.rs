@@ -361,6 +361,7 @@ mod sky_ephemeris;
 mod sky_first_lines;
 mod sky_frames;
 mod sky_functions;
+mod sky_guide;
 mod sky_hadec;
 mod sky_interpolated;
 mod sky_itrs;

@@ -1,0 +1,18 @@
+//! What the pages on coordinates and time of `AstroPy`'s guide write, against the text `AstroPy`
+//! 8.0.3 printed for the same programs. `tests/fixtures/sky_guide/generate.py` runs them as
+//! Python and records it.
+
+use super::sky_shown::{assert_as_astropy, printed};
+use std::io;
+
+/// A unit given by itself to an angle, a distance, a position and an image, two in a tuple, one
+/// held in a variable, and one that is no angle's (roadmap 4.2.18.28).
+#[test]
+fn a_unit_given_by_itself_is_taken_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-units",
+        include_str!("../fixtures/sky_guide/units.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/units.txt"));
+    Ok(())
+}

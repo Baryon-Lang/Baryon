@@ -249,6 +249,7 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.Quantity[u.km]` in an annotation | `Quantity[u.km]`: the compiler provides `Quantity` while the library cannot re-export it |
 | `u.def_unit("furlong", 201.168 * u.m)` | `def_unit("furlong", 201.168 * u.m)`, at module level, as `Quantity` |
 | `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
+| `Angle(1.0, u.deg)`, `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | A unit is given to the `unit` of these classes; a function of your own takes a quantity |
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |

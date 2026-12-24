@@ -138,7 +138,7 @@ impl<'db> Body<'db> {
                     arguments.positional.len() <= taken
                 })
                 .filter_map(|((overload, signature), listed)| {
-                    self.ranks(signature, listed, given, arguments)
+                    self.ranks((file, signature), listed, given, arguments)
                         .map(|ranks| (*overload, ranks))
                 })
                 .collect()
@@ -409,12 +409,12 @@ impl<'db> Body<'db> {
     }
 
     /// The rank at which each argument, or each item of a display with a number literal in it
-    /// (the `display_overloads` module), fits its parameter of `signature`, in the order given, or
+    /// (the `display_overloads` module), fits its parameter of `signature`, a function of `file`, in the order given, or
     /// `None` when one does not fit, a keyword names no parameter, or a parameter without a
     /// default is left out.
     fn ranks(
         &self,
-        signature: &Signature<'db>,
+        (file, signature): (File, &Signature<'db>),
         listed: &[Option<Vec<Value>>],
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
@@ -439,7 +439,9 @@ impl<'db> Body<'db> {
             // A generic overload's other parameters are checked once it is chosen: literals alone
             // choose among generic overloads, which no other argument can tell apart.
             let generic = !signature.type_parameters.is_empty() && listed[index].is_none();
-            if generic {
+            if self.takes_unit_name(file, &parameters[index], argument.ty) {
+                ranks.push(0);
+            } else if generic {
                 ranks.resize(ranks.len() + argument.leaves(), 0);
             } else if let Some(listed) = &listed[index] {
                 let rank = self.rank(parameters[index].ty, Some(listed), argument)?;
