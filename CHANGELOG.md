@@ -1104,6 +1104,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `a[i, j]` with arrays of positions, `c[1, ...]`, `Array(1, 2, 3)`, `Array.fromfunction`,
   `Array.ix_`, `newaxis`, `a.resize`, `a.view`, `id` and `exp` of complex numbers
   ([Not built yet](docs/guide/numpy.md#5-not-built-yet), roadmap 1.14.36).
+- A guide page sets each line of NumPy's quickstart beside what you write in Baryon
+  ([NumPy's quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
 
 ### Changed
 
