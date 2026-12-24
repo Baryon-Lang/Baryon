@@ -131,7 +131,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a number, which `bool` is not.
-    fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
         matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if *primitive != Primitive::Bool)
     }
 
@@ -143,6 +143,26 @@ impl<'db> Body<'db> {
             return "value".to_owned();
         }
         text.to_owned()
+    }
+
+    /// The program's text for `node` as the value before a `.` or a `[`, in parentheses where the
+    /// text alone would read as another calculation: `(a + b)` of `(a + b)[0]`.
+    pub(super) fn quoted_value(&self, node: NodeId) -> String {
+        let text = self.quoted(node);
+        let binds = matches!(
+            self.tree.kind(node),
+            SyntaxKind::BinaryOperation
+                | SyntaxKind::UnaryOperation
+                | SyntaxKind::BooleanOperation
+                | SyntaxKind::Compare
+                | SyntaxKind::Conditional
+                | SyntaxKind::NamedExpression
+                | SyntaxKind::Await
+        );
+        if binds && text != "value" {
+            return format!("({text})");
+        }
+        text
     }
 
     /// How to index an array of `rank` dimensions that `node` indexes with too few or too many
@@ -160,14 +180,20 @@ impl<'db> Body<'db> {
                 .to_owned();
         }
         let array = self.tree.child(node, Role::Value);
+        let mut written: Vec<String> = indices.iter().map(|&index| self.quoted(index)).collect();
+        // Two `...` say nothing about where the missing dimensions go; NumPy refuses them too.
+        let dots = written.iter().filter(|index| *index == "...").count();
         match array {
-            Some(array) if indices.len() < rank => {
-                let mut written: Vec<String> =
-                    indices.iter().map(|&index| self.quoted(index)).collect();
+            Some(array) if indices.len() < rank && dots < 2 => {
+                // NumPy's `c[1, ...]` stands for as many `:` as the array has dimensions left.
+                if let Some(at) = written.iter().position(|index| index == "...") {
+                    let filled = vec![":".to_owned(); rank + 1 - written.len()];
+                    written.splice(at..=at, filled);
+                }
                 written.resize(rank, ":".to_owned());
                 format!(
                     "take a row or column with a slice: `{}[{}]`",
-                    self.quoted(array),
+                    self.quoted_value(array),
                     written.join(", ")
                 )
             }

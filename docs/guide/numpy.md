@@ -268,6 +268,10 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
+| `a[:, j]`, `a[i, :]`, with arrays `i` and `j` | `a.T[j].T`, `a[i]` |
+| `a[i, j]`, one element for each pair | `Array([a[r, c] for r, c in zip(i, j)])` |
+| `palette[image]`, with `image` of 2 rows and 4 columns and `palette` of 3 | `palette[image.flatten()].copy().reshape(2, 4, 3)` |
+| `c[1, ...]` | `c[1, :, :]` |
 | `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |
 
 When you type a NumPy name that is written another way here, the error says what to write.
