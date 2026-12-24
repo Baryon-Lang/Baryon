@@ -1170,8 +1170,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: `Array.sort` and `argsort` of `f64`s and `i64`s go by the bits of the numbers, with the same
   results. Four million random `f64`s sort in 0.10 seconds on one core and 0.04 on four, where they
   took 0.23 and 0.09, and `argsort` takes 0.16 on one, where it took 0.21. Numbers of very different
-  sizes no longer take longer: 0.15 seconds where they took 0.58
-  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.45).
+  sizes no longer take longer: 0.15 seconds where they took 0.58. A thousand
+  numbers that rise or fall already take a third of the time of a thousand in no order
+  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.45 and 1.14.51).
 - Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
   seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
   counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by
