@@ -259,7 +259,7 @@ error: `os.chdir` is not in Baryon yet
    |
 21 |     os.chdir("x")
    |     ^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path` and `ErrorKind` (decision 0036)"#
     );
 }
 
@@ -281,7 +281,7 @@ def bad():
     os.path.getsize()
     os.path.getsize("a", follow=True)
     text: str = os.path.getsize("a")
-    os.path.exists("a")
+    os.path.realpath("a")
 "#;
     assert_eq!(
         check_one(program),
@@ -325,11 +325,11 @@ error: expected `str`, found `i64`
 13 |     text: str = os.path.getsize("a")
    |                 ^^^^^^^^^^^^^^^^^^^^ the annotation says `str`
 
-error: `os.path.exists` is not in Baryon yet
+error: `os.path.realpath` is not in Baryon yet
   --> main.byn:14:5
    |
-14 |     os.path.exists("a")
-   |     ^^^^^^^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)"#
+14 |     os.path.realpath("a")
+   |     ^^^^^^^^^^^^^^^^^^^^^ not built
+   = note: `os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` (decision 0036)"#
     );
 }
