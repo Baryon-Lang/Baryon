@@ -127,6 +127,8 @@ def _counted[T: Number](
     whole numbers. Beside the count of each value are those of groups of values."""
     rows, columns, channels = samples.shape
     out = samples.copy()
+    if rows == 0 or columns == 0:
+        return out
     reach = size // 2
     group = 1 << half
     for row in prange(rows):
@@ -170,6 +172,8 @@ def _sorted_out(samples: Array[f32, 3], size: int, rank: int) -> Array[f32, 3]:
     """The samples at `rank`, each found by Hoare's selection."""
     rows, columns, channels = samples.shape
     out = samples.copy()
+    if rows == 0 or columns == 0:
+        return out
     reach = size // 2
     for row in prange(rows):
         held: Array[f32, 1] = Array.zeros(size * size, f32)

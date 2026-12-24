@@ -16,6 +16,8 @@ width and the smaller height. Every channel is worked on, alpha too. `with_layer
 mixes light and weighs by alpha, in any depth.
 """
 
+from math import isfinite
+
 from images import Image
 
 
@@ -23,16 +25,16 @@ def add(
     image1: Image, image2: Image, scale: f64 = 1.0, offset: f64 = 0.0
 ) -> Raises[Image, ValueError]:
     """The sum of the two, divided by `scale`, with `offset` added, clipped to 0 to 255.
-    `ValueError` for pictures of two modes or of 16 bits or floats, as in every function here, or a
-    `scale` of 0."""
-    return _combined(image1, image2, _Settings(_checked(scale), f32(offset)), _added)
+    `ValueError` for pictures of two modes or of 16 bits or floats, as in every function here, a
+    `scale` of 0, or a `scale` or `offset` that is not finite as `f32`."""
+    return _combined(image1, image2, _settings(scale, offset), _added)
 
 
 def subtract(
     image1: Image, image2: Image, scale: f64 = 1.0, offset: f64 = 0.0
 ) -> Raises[Image, ValueError]:
     """`image1` less `image2`, divided by `scale`, with `offset` added, clipped to 0 to 255."""
-    return _combined(image1, image2, _Settings(_checked(scale), f32(offset)), _subtracted)
+    return _combined(image1, image2, _settings(scale, offset), _subtracted)
 
 
 def multiply(image1: Image, image2: Image) -> Raises[Image, ValueError]:
@@ -85,11 +87,14 @@ def _plain() -> _Settings:
     return _Settings(f32(1), f32(0))
 
 
-def _checked(scale: f64) -> Raises[f32, ValueError]:
-    """`scale` as `f32`, unless it is 0 or not a number."""
-    if scale == 0.0 or scale != scale:
-        raise ValueError("scale must be a number other than 0")
-    return f32(scale)
+def _settings(scale: f64, offset: f64) -> Raises[_Settings, ValueError]:
+    """The two as `f32`, unless one is not finite there or `scale` is 0."""
+    divisor, added = f32(scale), f32(offset)
+    if divisor == 0 or not isfinite(f64(divisor)):
+        raise ValueError("scale must be a finite number other than 0")
+    if not isfinite(f64(added)):
+        raise ValueError("offset must be finite")
+    return _Settings(divisor, added)
 
 
 def _combined(
