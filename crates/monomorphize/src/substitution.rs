@@ -184,7 +184,8 @@ impl<'db> Substitution<'_, 'db> {
             }
             Rvalue::Aggregate(ty, operands)
             | Rvalue::NewArray(ty, operands)
-            | Rvalue::ZeroedArray(ty, operands) => {
+            | Rvalue::ZeroedArray(ty, operands)
+            | Rvalue::Reshaped(ty, operands) => {
                 *ty = self.ty(*ty);
                 for operand in operands {
                     self.operand(operand);
