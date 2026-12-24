@@ -16,9 +16,8 @@
 //! Integer sums use the second form for every axis, since integer addition is exact in any order;
 //! each `+` is checked for overflow as the operator is (decision 0030). A product uses the second
 //! form for every axis too, starting each place at 1: `NumPy` multiplies one element at a time
-//! from the first along every axis, floats included, so the bits are its. `min` and `max` start
-//! each place at the line's first element and scan the rest in row-major order with the rule of
-//! `a.min()`: a NaN anywhere in a line gives NaN. A `min` or `max` along an axis of length 0
+//! from the first along every axis, floats included, so the bits are its. `min` and `max` are in
+//! [`axis_extremes`](crate::axis_extremes). A `min` or `max` along an axis of length 0
 //! panics, as `NumPy`'s does, even when the result would be empty. An array of rank 1 reduces to
 //! one number, as `a.sum()` does.
 //!
@@ -27,7 +26,7 @@
 //! axis with no kept axis between them span one run of memory, which the pairwise tree sums in
 //! one call. When other axes are reduced too, each result starts at 0 and those sums are added
 //! into it one at a time, in row-major order. When the last axis is kept, the elements are
-//! added that way, as for one axis. `min` and `max` scan every element in row-major order.
+//! added that way, as for one axis.
 //!
 //! A sum along an axis of a whole-array expression, `((u - v) * (u - v)).sum(axis=0)`, is a call
 //! of [`Builtin::SumAlong`] instead, which array expansion turns into these loops over the
@@ -181,7 +180,7 @@ impl<'db> Builder<'db> {
                 if self.may_be_empty(ty) {
                     self.not_empty(&along, false, node);
                 }
-                self.extreme_along(&reduced, (element, method == "min"), node);
+                self.extreme_along(&reduced, (ty, element), method == "min", node);
             }
         }
         let moved = self.take(Place::from(result), result_type);
@@ -342,54 +341,6 @@ impl<'db> Builder<'db> {
             TypeKind::Fixed { shape, .. } => shape.lengths().contains(&0),
             _ => false,
         }
-    }
-
-    /// Sets each place of the result to the first element of its line, then keeps the
-    /// `smallest` or largest of every element in row-major order.
-    fn extreme_along(
-        &mut self,
-        reduced: &Reduced<'_, 'db>,
-        (element, smallest): (types::Type<'db>, bool),
-        node: NodeId,
-    ) {
-        let first = self.zero_index(node);
-        self.loop_nest(
-            reduced.kept,
-            &mut Vec::new(),
-            node,
-            &mut |builder, outer| {
-                let mut indices = outer.to_vec();
-                for &axis in reduced.axes {
-                    indices.insert(axis as usize, first);
-                }
-                let value = reduced.source.clone().project(Projection::Index(indices));
-                builder.assign(reduced.at(outer), Rvalue::Use(Operand::Copy(value)), node);
-            },
-        );
-        let test = if smallest {
-            BinaryOperator::Less
-        } else {
-            BinaryOperator::Greater
-        };
-        let float = self.is_float(element);
-        let scratch = (
-            self.temporary(element, node),
-            self.temporary(self.boolean_type(), node),
-            self.temporary(self.boolean_type(), node),
-        );
-        self.loop_nest(
-            reduced.lengths,
-            &mut Vec::new(),
-            node,
-            &mut |builder, indices| {
-                let best = reduced.at(&reduced.without_axes(indices));
-                let value = reduced
-                    .source
-                    .clone()
-                    .project(Projection::Index(indices.to_vec()));
-                builder.keep_extreme(best, value, (test, float), scratch, node);
-            },
-        );
     }
 
     /// `a.sum()` or, when `method` is `"prod"`, `a.prod()` of `array`, into `place`.
