@@ -2,8 +2,9 @@
 
 use super::examples::prints;
 use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
-use std::io;
+use std::os::unix::fs::symlink;
 use std::process::Command;
+use std::{fs, io};
 
 /// The named sets of characters of `string`, and `capwords` (roadmap 1.7.114).
 #[test]
@@ -69,13 +70,21 @@ def main():
 }
 
 /// `shutil` in a scratch folder: files and trees copied, moved and removed, by `str` and by `Path`,
-/// and each call that fails (roadmap 1.7.117). Python prints the same lines for the same program.
+/// links copied as links or followed (roadmap 1.7.129), and each call that fails (roadmap
+/// 1.7.117). Python prints the same lines for the same program.
 #[test]
 fn shutil_copies_moves_and_removes() -> io::Result<()> {
     let program = include_str!("../fixtures/everyday_modules/shutil.byn");
     let directory = package("module-shutil", &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
+    let linked = directory.join("lk");
+    fs::create_dir_all(linked.join("folder"))?;
+    fs::write(linked.join("folder/inner.txt"), "inside\n")?;
+    fs::write(linked.join("one.txt"), "one\n")?;
+    symlink("one.txt", linked.join("to-file"))?;
+    symlink(linked.join("folder"), linked.join("to-folder"))?;
+    symlink("nowhere", linked.join("to-nothing"))?;
     let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(

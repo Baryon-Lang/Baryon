@@ -137,22 +137,24 @@ def _product_triples[A, B, C](
 class _Count[T: Number](Struct):
     """The iterator `count` gives, which never ends."""
 
-    # The first number, and the distance to the next.
-    _start: T
+    # The number last given, the first one before that, and the distance to the next.
+    _value: T
     _step: T
-    # How many have been given.
-    _given: int
+    # Whether a number has been given.
+    _begun: bool
 
     def __next__(self: InOut[Self]) -> Raises[T, StopIteration]:
-        """The next number."""
-        value = self._start + T(self._given) * self._step
-        self._given += 1
-        return value
+        """The next number: the last one and the step, added as Python adds them, so the eighth
+        of `count(0.1, 0.1)` is 0.7999999999999999."""
+        if self._begun:
+            self._value += self._step
+        self._begun = True
+        return self._value
 
 
 def count[T: Number](start: T = 0, step: T = 1) -> _Count[T]:
     """`start`, `start + step` and so on without end, so the loop needs a `break`."""
-    return _Count(start, step, 0)
+    return _Count(start, step, False)
 
 
 class _Cycle[T](Struct):

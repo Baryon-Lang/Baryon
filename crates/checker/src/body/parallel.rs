@@ -388,7 +388,9 @@ impl Body<'_> {
     }
 
     /// Collects the uses inside the indices of the place `node`, and inside whatever it
-    /// starts at when that is not a variable, such as the call in `f(x).y`.
+    /// starts at when that is not a variable, such as the call in `f(x).y`. When `node` is only
+    /// read, a place on the way that is written counts too: reading `d[k]` on a `defaultdict` adds
+    /// a missing key, so it changes the table of `d`, the same one for every `k` (roadmap 1.7.129).
     fn collect_indices(&self, node: NodeId, parallel: &Parallel, out: &mut Vec<Access>) {
         let mut current = node;
         loop {
@@ -408,6 +410,9 @@ impl Body<'_> {
             match self.tree.child(current, Role::Value) {
                 Some(value) => current = value,
                 None => return,
+            }
+            if parallel.writes.contains(&current) && !parallel.writes.contains(&node) {
+                self.record(current, Usage::Write, parallel, out);
             }
         }
     }
