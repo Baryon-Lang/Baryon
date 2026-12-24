@@ -26,6 +26,7 @@ from images_blend import (
     usual_composite,
 )
 from images_light import image_of, light_of
+from images_shapes import check_place
 
 
 class Layer(Struct):
@@ -118,7 +119,8 @@ def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[I
     # Errors
 
     `ValueError` when an opacity is outside 0 to 1, a mask is not as large as its layer, an older
-    mode does not exist, the size is not positive or there is no such mode of images."""
+    mode does not exist, the size is not positive, a layer lies further than 2147483647 pixels
+    away or there is no such mode of images."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -139,6 +141,7 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
             raise ValueError(f"opacity is 0 to 1, not {layer.opacity}")
         if layer.is_older and not has_older(layer.mode):
             raise ValueError(f"{layer.mode} is not one of the older modes")
+        check_place(layer.at[0], layer.at[1], 0)
         rows, columns = 0, 0
         match layer.mask:
             case Selection() as mask:
