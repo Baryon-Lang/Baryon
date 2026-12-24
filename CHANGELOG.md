@@ -586,6 +586,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`fig.tight_layout()`** moves and resizes the axes of a figure so that every label and title fits,
   as Matplotlib's does ([Grids of plots](docs/reference/plotting.md#grids-of-plots),
   roadmap 3.15.12).
+- A `colorbar` of an image whose values are all the same, such as a blank frame, has ticks and
+  keeps its label beside it: the range is a tenth wider on each side, as Matplotlib's is
+  ([Images](docs/reference/plotting.md#images), roadmap 1.9.2166).
 
 ### Changed
 
