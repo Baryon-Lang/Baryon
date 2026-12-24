@@ -1,0 +1,153 @@
+"""AstroPy's `HADec` frame, hour angle and declination seen from a place on the Earth, for one time
+or many (roadmap 4.2.18.7): what an equatorial mount points by.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import EarthLocation, HADec, SkyCoord
+    from astrobaryon.time import Time
+
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    frame = HADec(obstime=Time("2025-03-01 03:00:00"), location=site)
+    sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg).transform_to(frame)
+    print(sirius.ha.hour, sirius.dec.degree)   # hours past the meridian, and declination of date
+
+It is made and holds what `AltAz` does (`coordinates_dated_frames`), and `coordinates_observed`
+has the steps the two do not share. `astrobaryon.coordinates` re-exports it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_frames_dated import Site
+from coordinates_dated import DatedFrame, altaz_frame
+from coordinates_dated_rows import Rows, first_time, table_rows
+from coordinates_earth import EarthLocation
+from coordinates_frames import HADEC_FRAME
+
+
+@default_types(f64)
+class HADec[V](Struct, Copy):
+    """AstroPy's `HADec` frame: the hour angle, negative east of the meridian and positive west of
+    it, and the declination on the Earth's pole of date, seen from `location` at `obstime`. With
+    a `pressure` above zero the direction includes refraction for the air's `temperature`,
+    `relative_humidity` and the light's wavelength `obswl`; a pressure of zero, the default,
+    leaves it out. The air a program leaves out takes the air of the `AltAz` or `HADec` frame a
+    coordinate came through, as AstroPy's `transform_to` merges them."""
+
+    obstime: Time[V]  # the time of observation, or one per position
+    rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    location: Site  # the observer's place, geocentric and geodetic
+    frame: DatedFrame  # what a transform needs, made once, the air included; the first time's
+
+    def __init__(
+        self: HADec[f64],
+        obstime: Time[f64],
+        location: EarthLocation,
+        pressure: Quantity[u.hPa] | None = None,
+        temperature: Quantity[u.deg_C] | None = None,
+        relative_humidity: f64 | None = None,
+        obswl: Quantity[u.micron] | None = None,
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame seen from `location` at `obstime`, with AstroPy's defaults for the air,
+        0 hPa, 0 °C, no humidity and 1 µm: `HADec(obstime=Time("2025-03-01 03:00:00"),
+        location=site)`. A pressure in any unit of pressure is converted to hPa and a
+        wavelength to micrometres.
+
+        Reads the default Earth orientation table, `earth_orientation_table()`, each time,
+        which takes most of a frame's cost; the form with a `table` reads none.
+
+        Raises `IERSRangeError` for a time outside the Earth orientation table, `OSError` and
+        `ValueError` when the table named in the settings file cannot be read, and
+        `ValueError` for a place ERFA cannot read back.
+        """
+        self.frame = altaz_frame(obstime, location, earth_orientation_table(), pressure,
+                                 temperature, relative_humidity, obswl, HADEC_FRAME)
+        self.obstime = obstime
+        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self.location = self.frame.place
+
+    def __init__(
+        self: HADec[f64],
+        obstime: Time[f64],
+        location: EarthLocation,
+        table: IERS_A,
+        pressure: Quantity[u.hPa] | None = None,
+        temperature: Quantity[u.deg_C] | None = None,
+        relative_humidity: f64 | None = None,
+        obswl: Quantity[u.micron] | None = None,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame with UT1 − UTC and polar motion from `table`, an Earth orientation table
+        the program read once, `IERS_A.open()` or `IERS_A.read(path)`, for many frames:
+        `HADec(obstime=t, location=site, table=table)`, as `Time.to_scale` takes one (card
+        168). Raises `IERSRangeError` for a time outside `table` and `ValueError` for a place
+        ERFA cannot read back."""
+        self.frame = altaz_frame(obstime, location, table, pressure, temperature,
+                                 relative_humidity, obswl, HADEC_FRAME)
+        self.obstime = obstime
+        self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self.location = self.frame.place
+
+    def __init__(
+        self: HADec[Array[f64, 1]],
+        obstime: Time[Array[f64, 1]],
+        location: EarthLocation,
+        table: IERS_A,
+        pressure: Quantity[u.hPa] | None = None,
+        temperature: Quantity[u.deg_C] | None = None,
+        relative_humidity: f64 | None = None,
+        obswl: Quantity[u.micron] | None = None,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame seen from `location` at each of `obstime`'s times, one per position of a
+        `SkyCoord` holding as many: `HADec(obstime=times, location=site, table=table)`, with
+        UT1 − UTC and polar motion from `table`, read once here for every time. Raises as one
+        time's does, and `ValueError` for no times."""
+        self.frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
+                                 relative_humidity, obswl, HADEC_FRAME)
+        self.rows = table_rows(obstime, table)
+        self.obstime = obstime.copy()
+        self.location = self.frame.place
+
+    def __init__(
+        self: HADec[Array[f64, 1]],
+        obstime: Time[Array[f64, 1]],
+        location: EarthLocation,
+        pressure: Quantity[u.hPa] | None = None,
+        temperature: Quantity[u.deg_C] | None = None,
+        relative_humidity: f64 | None = None,
+        obswl: Quantity[u.micron] | None = None,
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at each of `obstime`'s times, reading the default Earth orientation table
+        once."""
+        table = earth_orientation_table()
+        self.frame = altaz_frame(first_time(obstime), location, table, pressure, temperature,
+                                 relative_humidity, obswl, HADEC_FRAME)
+        self.rows = table_rows(obstime, table)
+        self.obstime = obstime.copy()
+        self.location = self.frame.place
+
+    @property
+    def pressure(self) -> Quantity[u.hPa]:
+        """The air's pressure, AstroPy's `pressure`."""
+        return self.frame.air.pressure * u.hPa
+
+    @property
+    def temperature(self) -> Quantity[u.deg_C]:
+        """The air's temperature, AstroPy's `temperature`."""
+        return self.frame.air.temperature * u.deg_C
+
+    @property
+    def relative_humidity(self) -> f64:
+        """The air's relative humidity, from 0 to 1."""
+        return self.frame.air.humidity
+
+    @property
+    def obswl(self) -> Quantity[u.micron]:
+        """The wavelength of the light, AstroPy's `obswl`."""
+        return self.frame.air.wavelength * u.micron
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"hadec"`."""
+        return "hadec"
