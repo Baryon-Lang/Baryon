@@ -2051,6 +2051,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it
   uses, so a small plot takes 5 KB where it took 46
   ([PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.16).
+- **`data, header = fits.getdata(path, header=True)`**, the image and the header of its HDU in one
+  line, as in AstroPy. `getheader` read the header apart
+  ([page](docs/reference/data-files.md#fits-files), roadmap 4.2.5.10).
 
 ### Fixed
 

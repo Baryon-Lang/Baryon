@@ -1,0 +1,11 @@
+[[0. 1. 2.]
+ [3. 4. 5.]] 90.0 6
+10.0 SCI 8
+[[ 0.  2.  4.]
+ [ 6.  8. 10.]] 8
+15.0 15.0 15.0
+[Errno 2] No such file or directory: 'none.fits'
+there is no HDU 2; the file has 2: 'two.fits'
+HDU 0 of the FITS file holds no image: 'two.fits'
+1.0
+2000.0 50

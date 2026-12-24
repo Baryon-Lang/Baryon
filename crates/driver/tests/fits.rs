@@ -153,7 +153,7 @@ error: `fits.getheader` does not take `memmap` yet
   |
 5 |     mapped = fits.getheader("in.fits", memmap=True)
   |                                        ^^^^^^ not built yet
-  = note: decision 0044 builds images and headers; `(data, header)` pairs, memory maps, scaling options and `getheader`'s checksums come later
+  = note: decision 0044 builds images and headers; memory maps, scaling options and `getheader`'s checksums come later
 
 error: the type of a header value comes from where it goes
  --> main.byn:7:11
@@ -423,5 +423,37 @@ error: reading a section can fail with `IndexError`, which is not handled here
 8 |     part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `IndexError`
   = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | IndexError]`"#
+    );
+}
+
+/// `header` of `fits.getdata` decides the type of its result, so it is written out, and a table with
+/// its header is read in two calls (roadmap 4.2.5.10).
+#[test]
+fn a_header_beside_the_image_is_asked_for_with_true() {
+    let program = r#"
+import fits
+
+class Star(Struct):
+    flux: f64
+
+def main(wanted: bool) -> Raises[None, OSError]:
+    pair = fits.getdata("in.fits", header=wanted)
+    both: tuple[DataFrame[Star], fits.Header] = fits.getdata("in.fits", 1, header=True)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `header` of `fits.getdata` must be written `True` or `False`
+ --> main.byn:7:43
+  |
+7 |     pair = fits.getdata("in.fits", header=wanted)
+  |                                           ^^^^^^ not `True` or `False`
+  = note: it decides the type of the result, which the compiler must know
+
+error: `fits.getdata` with `header=True` does not read a table yet
+ --> main.byn:8:49
+  |
+8 |     both: tuple[DataFrame[Star], fits.Header] = fits.getdata("in.fits", 1, header=True)
+  |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: read the two apart: `fits.getdata(path, 1)`, then `fits.getheader(path, 1)`"#
     );
 }
