@@ -56,8 +56,48 @@ fn parse_error(file: FileId, error: &ParseError) -> Diagnostic {
                 .with_primary(span, "a new statement starts here")
                 .with_note("put each statement on its own line")
         }
+        ParseErrorType::Lexical(LexicalErrorType::UnrecognizedToken { tok })
+            if let Some((name, plain)) = typeset(*tok) =>
+        {
+            Diagnostic::error(format!("`{tok}` is {name}, which a program cannot use"))
+                .with_primary(span, format!("write `{plain}`"))
+                .with_note(
+                    "word processors, web pages and chat programs put these in place of the \
+                     characters on the keyboard; write programs in a code editor",
+                )
+        }
         other => Diagnostic::error(lower_first(&other.to_string())).with_primary(span, ""),
     }
+}
+
+/// What `character` is and what a program has in its place, for one that comes from typeset text:
+/// the quotes and dashes that a word processor puts in as one types.
+fn typeset(character: char) -> Option<(&'static str, char)> {
+    Some(match character {
+        '\u{201c}'..='\u{201f}' | '\u{ab}' | '\u{bb}' => ("a typeset quote", '"'),
+        '\u{2018}'..='\u{201b}' => ("a typeset quote", '\''),
+        '\u{2010}'..='\u{2015}' => ("a typeset dash", '-'),
+        '\u{2212}' => ("a typeset minus sign", '-'),
+        '\u{d7}' => ("a typeset multiplication sign", '*'),
+        '\u{f7}' => ("a typeset division sign", '/'),
+        _ => return None,
+    })
+}
+
+/// The one error for a file that holds rich text, `None` for any other. A Mac's own editor saves
+/// that unless told otherwise, whatever the file is called, and its codes would otherwise give an
+/// error each.
+pub(crate) fn rich_text(file: FileId, text: &str) -> Option<Diagnostic> {
+    /// What every rich text file starts with.
+    const START: &str = "{\\rtf";
+    text.starts_with(START).then(|| {
+        Diagnostic::error("this file is rich text, with fonts and margins, not a program")
+            .with_primary(Span::new(file, 0, 5), "rich text starts like this")
+            .with_note(
+                "save it as plain text: in TextEdit, choose Format > Make Plain Text; in a word \
+                 processor, save it as a text file, or use a code editor",
+            )
+    })
 }
 
 /// Syntax that is valid in a newer Python than 3.12 as a diagnostic.
@@ -83,6 +123,14 @@ fn lower_first(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typeset_characters_are_named_with_the_plain_one() {
+        assert_eq!(typeset('\u{201d}'), Some(("a typeset quote", '"')));
+        assert_eq!(typeset('\u{2019}'), Some(("a typeset quote", '\'')));
+        assert_eq!(typeset('\u{2013}'), Some(("a typeset dash", '-')));
+        assert_eq!(typeset('?'), None);
+    }
 
     #[test]
     fn lower_first_lowers_only_the_first_letter() {

@@ -29,12 +29,13 @@ panic: index -1 is out of range for dimension 0 of length 3
   --> main.byn:5:13
 backtrace, most recent call last:
   ...
+note: the indices go from 0 to 2; only a negative number written out, as in `a[-1]`, counts from the end, not one the program works out
 ```
 
 The literal `a[-1]` reads the last element, as in Python, but a negative index computed while the
 program runs is a panic, since in a stencil `u[i - 1]` at `i = 0` is a bug, not a wrap-around.
 The backtrace, shown here as `...`, lists each call that led to the panic with its file, line and
-column, most recent last, as Python's traceback does.
+column, most recent last, as Python's traceback does. The last line says what to do about it.
 
 ## Integers
 
@@ -58,6 +59,7 @@ panic: integer overflow in `+`
   --> main.byn:2:12
 backtrace, most recent call last:
   ...
+note: the result does not fit in the integer's type; an `int` goes up to 9223372036854775807, and a `float` goes further, with about 16 digits
 ```
 
 A release build, `baryon build --release`, wraps around as C does instead, to keep the check out

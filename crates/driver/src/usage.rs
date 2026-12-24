@@ -82,6 +82,16 @@ pub(crate) fn help() -> String {
     )
 }
 
+/// The usage of the command called `name` when `flag` asks for it, as in `baryon run --help`: its
+/// form and what it does. `None` for another argument or no such command.
+pub(crate) fn help_of(name: &str, flag: &str) -> Option<String> {
+    if flag != "--help" && flag != "-h" {
+        return None;
+    }
+    let command = COMMANDS.iter().find(|command| command.name == name)?;
+    Some(format!("usage: {}\n\n{}", form(command), command.purpose))
+}
+
 /// What a call with `arguments` that fit no command prints: the form of the command it names,
 /// or that there is no such command, with how to run the program when it names one, or the whole
 /// of [`help`] when it names nothing.
@@ -141,6 +151,19 @@ mod tests {
     fn a_command_called_wrongly_shows_its_own_form() {
         let arguments = ["doc".to_owned()];
         assert_eq!(wrong(&arguments), "usage: baryon doc <directory> <output>");
+    }
+
+    #[test]
+    fn a_command_asked_for_help_says_what_it_does() {
+        assert_eq!(
+            help_of("doc", "--help").as_deref(),
+            Some(
+                "usage: baryon doc <directory> <output>\n\nwrite a program's documentation as \
+                 Markdown"
+            )
+        );
+        assert_eq!(help_of("doc", "heat"), None);
+        assert_eq!(help_of("heat", "--help"), None);
     }
 
     #[test]

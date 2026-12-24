@@ -63,6 +63,7 @@ panic: key 'helium' is not in the dict
   --> main.byn:3:11
 backtrace, most recent call last:
   ...
+note: this cannot be caught with `try`; ask first with `if key in d:`, or use `d.get(key)`, which gives `None` for a key that is not there
 ```
 
 If you are not sure, ask first with `in`, or say with `get` what you want instead:

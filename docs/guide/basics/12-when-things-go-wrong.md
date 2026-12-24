@@ -234,7 +234,8 @@ backtrace, most recent call last:
 
 The lines under `backtrace` tell the story of how the program got there, which function called
 which. In this book they are shortened to three dots. On your screen you see the names and line
-numbers, with the place of the panic last.
+numbers, with the place of the panic last. After them, a line that starts with `note:` may say what
+to do.
 
 Which of the two should you use? Ask who is to blame. If the world may be at fault, `raise` an
 error. If only the programmer can be, `assert`.

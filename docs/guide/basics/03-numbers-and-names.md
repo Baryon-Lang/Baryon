@@ -359,6 +359,7 @@ panic: integer overflow in `+`
   --> main.byn:4:5
 backtrace, most recent call last:
   ...
+note: the result does not fit in the integer's type; an `int` goes up to 9223372036854775807, and a `float` goes further, with about 16 digits
 ```
 
 A program that stops this way has *panicked*. A panic means "there is a mistake in this program, and

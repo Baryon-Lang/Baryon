@@ -426,6 +426,7 @@ def main():
         let (_, backtrace) = report
             .split_once(BACKTRACE)
             .expect("the panic has a backtrace");
+        let (backtrace, _) = backtrace.split_once("note: ").expect("the note comes last");
         let frames: Vec<&str> = backtrace.lines().map(str::trim).collect();
         assert!(frames[0].starts_with("main.main at "), "{report}");
         let last = frames.last().unwrap();
@@ -467,6 +468,7 @@ def main():
         let (_, backtrace) = report
             .split_once(BACKTRACE)
             .expect("the panic has a backtrace");
+        let (backtrace, _) = backtrace.split_once("note: ").expect("the note comes last");
         let last = backtrace.lines().last().unwrap().trim();
         assert!(last.starts_with("main.many.body0 at "), "{report}");
         assert!(last.ends_with("main.byn:7:27"), "{report}");
@@ -507,7 +509,8 @@ def main():
              {BACKTRACE}  \
              main.main at {file}:11:11\n  \
              main.total at {file}:7:12\n  \
-             main.pick at {file}:2:19\n"
+             main.pick at {file}:2:19\n\
+             note: the indices go from 0 to 3\n"
         )
     );
 }

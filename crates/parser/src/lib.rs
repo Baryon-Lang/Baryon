@@ -98,8 +98,10 @@ impl Parsed {
 pub fn parse(file: FileId, text: &str) -> Parsed {
     let options = ParseOptions::from(Mode::Module).with_target_version(GRAMMAR);
     let parsed = ruff_python_parser::parse_unchecked(text, options);
-    let mut diagnostics =
-        errors::diagnostics(file, parsed.errors(), parsed.unsupported_syntax_errors());
+    let mut diagnostics = match errors::rich_text(file, text) {
+        Some(rich_text) => vec![rich_text],
+        None => errors::diagnostics(file, parsed.errors(), parsed.unsupported_syntax_errors()),
+    };
     diagnostics.sort_by_key(|diagnostic| diagnostic.primary().map(|label| label.span().start()));
     // Ruff always returns a module in module mode. Were a future version not to, the file gets
     // an empty tree instead of a crash.
@@ -143,6 +145,21 @@ mod tests {
         let value = tree.child(assign, Role::Value).unwrap();
         assert_eq!(tree.kind(value), SyntaxKind::Missing);
         assert_eq!(parsed.diagnostics().len(), 1);
+    }
+
+    /// One error for the whole file, where each of its codes would have one of its own.
+    #[test]
+    fn a_rich_text_file_has_one_error() {
+        let parsed = parse_text("{\\rtf1\\ansi\n\\f0 def main():\\\n}\n");
+        let messages: Vec<&str> = parsed
+            .diagnostics()
+            .iter()
+            .map(Diagnostic::message)
+            .collect();
+        assert_eq!(
+            messages,
+            ["this file is rich text, with fonts and margins, not a program"]
+        );
     }
 
     #[test]
