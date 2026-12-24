@@ -55,6 +55,9 @@ impl<'db> Builder<'db> {
         else {
             return self.unsupported(node, "this `merge`");
         };
+        let Some(result) = self.frame_columns(node) else {
+            return self.unsupported(node, "this `merge`");
+        };
         let left_source = self.borrow(left);
         let right_source = self.borrow(right);
         // The columns of each key in the two frames, the left frame's first.
@@ -85,6 +88,7 @@ impl<'db> Builder<'db> {
         let mut made = Vec::new();
         for (position, column) in (0_u32..).zip(left_columns) {
             let from = left_source.clone().project(Projection::Field(position));
+            let given = result.get(made.len()).map(|column| column.element);
             let other = right_columns
                 .iter()
                 .position(|other| other.name == column.name)
@@ -96,13 +100,15 @@ impl<'db> Builder<'db> {
                     let other = right_source.clone().project(Projection::Field(other));
                     match kind {
                         Join::Inner | Join::Left => {
-                            self.joined_column(from, column, (&rows, 0), kind, node)
+                            self.joined_column(from, column, (&rows, 0), (kind, given), node)
                         }
-                        Join::Right => self.joined_column(other, column, (&rows, 1), kind, node),
+                        Join::Right => {
+                            self.joined_column(other, column, (&rows, 1), (kind, given), node)
+                        }
                         Join::Outer => self.either_key([from, other], column, &rows, node),
                     }
                 }
-                None => self.joined_column(from, column, (&rows, 0), kind, node),
+                None => self.joined_column(from, column, (&rows, 0), (kind, given), node),
             };
             let Some(taken) = taken else {
                 return;
@@ -115,7 +121,9 @@ impl<'db> Builder<'db> {
                 continue;
             }
             let from = right_source.clone().project(Projection::Field(position));
-            let Some(taken) = self.joined_column(from, column, (&rows, 1), kind, node) else {
+            let given = result.get(made.len()).map(|column| column.element);
+            let Some(taken) = self.joined_column(from, column, (&rows, 1), (kind, given), node)
+            else {
                 return;
             };
             made.push(taken);
@@ -125,7 +133,8 @@ impl<'db> Builder<'db> {
 
     /// The column `column` of one of the two frames, stored at `from`, in a join of kind `kind`:
     /// its elements at the rows of that frame in the pairs, `rows.0` with the left frame's
-    /// first, where `rows.1` is the frame's side. The caller owns it. `None` after a report.
+    /// first, where `rows.1` is the frame's side, and `given` the type the result's elements have.
+    /// The caller owns it. `None` after a report.
     ///
     /// The library gives no rows for the frame it reads in order when each of its rows is in
     /// one pair, as when every key is found once in the other frame, and the column is then
@@ -135,11 +144,11 @@ impl<'db> Builder<'db> {
         from: Place,
         column: &Column<'db>,
         (rows, side): (&[Place; 2], usize),
-        kind: Join,
+        (kind, given): (Join, Option<Type<'db>>),
         node: NodeId,
     ) -> Option<Operand<'db>> {
         if kind.leaves_gaps(side as i128) {
-            return self.gap_column(from, column, &rows[side], node);
+            return self.gap_column(from, (column.element, given?), &rows[side], node);
         }
         let in_order = usize::from(kind == Join::Right);
         if side != in_order {
