@@ -230,7 +230,8 @@ impl<'db> Body<'db> {
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
 /// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
-/// on the current axes, `csv`'s writers, Pillow's other modules and `AstroPy`'s tables. `None` for any other member.
+/// on the current axes, `csv`'s writers, Pillow's other modules, `AstroPy`'s tables and `SciPy`'s
+/// functions. `None` for any other member.
 pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
@@ -265,6 +266,8 @@ pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
                 .to_owned(),
         ),
         ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
-        _ => crate::astropy_names::module_note(module, member).map(str::to_owned),
+        _ => crate::astropy_names::module_note(module, member)
+            .or_else(|| crate::scipy_names::module_note(module, member))
+            .map(str::to_owned),
     }
 }

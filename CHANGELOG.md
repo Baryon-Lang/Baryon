@@ -1974,6 +1974,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `npixels`, `nlabels`, `brightest`, `localbkg_width` and the like says `x_centroid` and `n_pixels`,
   on a class, in a table and in a call. `progress_bar=` and `do_photometry` have a note too
   ([page](docs/reference/photutils-coverage.md), roadmap 4.7.70).
+- Some 130 names of SciPy that are not in Baryon say what to write instead: `fmin` is
+  `minimize(f, x0, method="Nelder-Mead").x`, `Bounds` a tuple of two arrays, `ShortTimeFFT` is `stft`,
+  and `options={...}` arguments of their own (roadmap 3.20.16).
 
 ### Fixed
 
