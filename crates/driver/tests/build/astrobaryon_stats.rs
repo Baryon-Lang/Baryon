@@ -228,8 +228,8 @@ nan 145.26280906869124
 }
 
 /// A `mask_value` that is an infinity masks that infinity alone, and a histogram counts the
-/// values beside NaN edges, given or found by a rule, as NumPy does (issues #3050 and #3051,
-/// roadmap 4.2.9.10). `astropy` 8.0.3 with NumPy 2.5.5 prints the same numbers.
+/// values beside NaN edges, given or found by a rule, as `NumPy` does (issues #3050 and #3051,
+/// roadmap 4.2.9.10). `astropy` 8.0.3 with `NumPy` 2.5.5 prints the same numbers.
 #[test]
 fn infinite_mask_values_and_nan_edges_are_read_as_astropy_reads_them() {
     let program = "\
