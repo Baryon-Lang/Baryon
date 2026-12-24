@@ -6,7 +6,7 @@ roundings, so that both choose the same pole between two that are equally near. 
 `astrobaryon.wcs`.
 """
 
-from math import acos, asin, atan, atan2, cos, fmod, pi, sin, tan
+from math import acos, asin, atan, atan2, copysign, cos, fmod, pi, sin, tan
 
 R2D: Final = 57.29577951308232  # radians to degrees, 180 / pi rounded once
 
@@ -81,11 +81,12 @@ def atand(value: f64) -> f64:
 
 
 def atan2d(y: f64, x: f64) -> f64:
-    """The angle of the point `(x, y)` from the x axis in degrees, -180 to 180."""
+    """The angle of the point `(x, y)` from the x axis in degrees, -180 to 180; the sign of a zero
+    `y` picks between those two, as in `atan2`."""
     if y == 0.0:
         if x >= 0.0:
             return 0.0
-        return 180.0
+        return copysign(180.0, y)
     if x == 0.0:
         if y > 0.0:
             return 90.0

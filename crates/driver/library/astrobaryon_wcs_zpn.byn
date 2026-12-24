@@ -1,0 +1,89 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.50): the polynomial of the ZPN projection
+of FITS WCS paper II (Calabretta and Greisen 2002, section 5.1.7), which wide-field cameras such as
+VISTA's and UKIRT's use: a place's distance on the plane from the reference point is a polynomial of
+its distance on the sky. Internal to `astrobaryon.wcs`.
+"""
+
+from math import nan, pi
+
+
+class Polynomial(Struct):
+    """A ZPN polynomial, of radians on the sky to radians on the plane."""
+
+    values: list[f64]  # the coefficients `PV2_m`, the highest not 0; empty for no polynomial
+    reach: f64  # how far from the reference point it rises, radians; farther out it folds back
+    edge: f64  # its value there, the size of the map
+
+
+def polynomial_of(coefficients: list[f64]) -> Polynomial:
+    """The polynomial of `coefficients`, `PV2_0` first, up to the place where it stops rising: found
+    to the last bit between two of 1800 steps from the reference point to the opposite one."""
+    count = len(coefficients)
+    while count > 0 and coefficients[count - 1] == 0.0:
+        count -= 1
+    made = Polynomial(values=[], reach=pi, edge=0.0)
+    if count < 2:
+        return made
+    made.values = coefficients[:count].copy()
+    for step in range(1801):
+        angle = pi * float(step) / 1800.0
+        if _slope(made.values, angle) <= 0.0:
+            low = pi * float(max(step - 1, 0)) / 1800.0
+            high = angle
+            for _ in range(200):
+                middle = 0.5 * (low + high)
+                if middle == low or middle == high:
+                    break
+                if _slope(made.values, middle) > 0.0:
+                    low = middle
+                else:
+                    high = middle
+            made.reach = low
+            break
+    made.edge = polynomial_distance(made, made.reach)
+    return made
+
+
+def polynomial_distance(polynomial: Polynomial, angle: f64) -> f64:
+    """The distance on the plane, in radians, of a place `angle` radians from the reference
+    point."""
+    total = 0.0
+    for k in range(len(polynomial.values) - 1, -1, -1):
+        total = total * angle + polynomial.values[k]
+    return total
+
+
+def _slope(values: list[f64], angle: f64) -> f64:
+    """The slope of the polynomial at `angle`."""
+    total = 0.0
+    for k in range(len(values) - 1, 0, -1):
+        total = total * angle + float(k) * values[k]
+    return total
+
+
+def zenith_distance(polynomial: Polynomial, distance: f64) -> f64:
+    """The place on the sky, in radians from the reference point, at `distance` radians on the
+    plane: NaN past the edge of the map, and inside the hole about the reference point that a
+    `PV2_0` above 0 leaves. Newton's steps, or the middle of the interval where one would leave
+    it."""
+    if not (distance >= polynomial.values[0] and distance <= polynomial.edge):
+        return nan
+    low = 0.0
+    high = polynomial.reach
+    angle = min(distance, high)
+    for _ in range(200):
+        excess = polynomial_distance(polynomial, angle) - distance
+        if excess == 0.0:
+            break
+        if excess < 0.0:
+            low = angle
+        else:
+            high = angle
+        slope = _slope(polynomial.values, angle)
+        following = angle - excess / slope if slope > 0.0 else low
+        if not (following > low and following < high):
+            following = 0.5 * (low + high)
+        if following == angle:
+            break
+        angle = following
+    return angle

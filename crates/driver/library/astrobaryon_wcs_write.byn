@@ -4,11 +4,12 @@ header cards, for `WCS.to_header`. Internal to `astrobaryon.wcs`.
 The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written here reads back in
 AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's, `CDELTi`,
 `CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
-`LATPOLE`, `MJDREF`, `DATE-OBS` and `MJD-OBS` when known, then `RADESYS` and `EQUINOX` for
-equatorial and ecliptic axes. As AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1,
-celestial axes are in degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and
-`RADESYS` and `EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4
-before 1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
+`LATPOLE`, `RESTFRQ` and `RESTWAV` when given, `MJDREF`, `DATE-OBS` and `MJD-OBS` when known, then
+`RADESYS` and `EQUINOX` for equatorial and ecliptic axes, `SPECSYS` when given, and the `PVi_m` of
+a TPV distortion that are not 0. As AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi`
+1, celestial axes are in degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and
+`RADESYS` and `EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox,
+FK4 before 1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
 
 The values are written whole, each float as Python's shortest text for it, where AstroPy
 rounds to 14 significant digits, and the comments are Baryon's own words (the chief designer,
@@ -18,10 +19,11 @@ card 203).
 import fits
 from math import isnan
 
-from astrobaryon_wcs_prm import (
-    Wcsprm, linear_matrix, projection_of, reference_frame, setup, takes_frame,
-)
+from astrobaryon_wcs_axes import axes_of
+from astrobaryon_wcs_prm import Wcsprm, celestial_axes, linear_matrix, normalized
+from astrobaryon_wcs_prm import reference_frame, setup, takes_frame
 from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_types import projection_of
 
 
 def _axis_name(ctype: str) -> str:
@@ -64,12 +66,14 @@ def _write_sip(header: InOut[fits.Header], name: str, coefficients: Array[f64, 2
                 header[f"{name}_{p}_{q}"] = (coefficients[p, q], f"SIP coefficient of {name}")
 
 
-def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
-    """The header cards of the system `prm` with the distortion `sip`, as AstroPy's
+def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
+    """The header cards of the system `given` with the distortion `sip`, as AstroPy's
     `WCS.to_header(relax)` writes them: with `relax`, the SIP cards too, and `-SIP` after
     each celestial `CTYPEi`; without it, neither. Raises `ValueError` for a system that cannot
     be set up, as `WCS` does."""
-    ready = setup(prm)
+    ready = setup(given) if given.naxis == 2 else axes_of(given).sky
+    prm = normalized(given)
+    lng, lat = celestial_axes(prm)
     header = fits.Header()
     header["WCSAXES"] = (prm.naxis, "Number of world coordinate axes")
     for i in range(prm.naxis):
@@ -84,7 +88,7 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
     units: list[str] = []
     for i in range(prm.naxis):
         unit = prm.cunit[i].copy()
-        if ready.celestial:
+        if i == lng or i == lat:
             unit = "deg"
         units.append(unit)
     for i in range(prm.naxis):
@@ -98,20 +102,23 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         if kind.endswith("-SIP"):
             kind = kind[: len(kind) - 4].copy()
         note = "Axis type"
-        if ready.celestial:
+        if i == lng or i == lat:
             note = f"{_axis_name(kind)}, {projection_of(kind)} projection"
+            if ready.has_tpv:
+                kind = kind[:5] + "TPV"
+                note = note + ", TPV"
             if relax and sip is not None:
                 kind = kind + "-SIP"
-                note = note + " with SIP distortion"
+                note = note + ", SIP"
         if kind != "":
             header[f"CTYPE{i + 1}"] = (kind.copy(), note)
     for i in range(prm.naxis):
-        note = _unit_note(units[i], "World coordinate at the reference pixel")
+        note = _unit_note(units[i], "Coordinate at the reference pixel")
         header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
     for axis, number, value in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
         written = value
-        if ready.celestial and axis == ready.lng + 1:
+        if axis == lng + 1:
             if number == 3:  # the pole the transformation uses, as `LONPOLE` and `LATPOLE`
                 written = ready.rotation.phi
             elif number == 4:
@@ -122,6 +129,10 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header["LONPOLE"] = (ready.rotation.phi, "[deg] Native longitude of the celestial pole")
         latpole = ready.rotation.delta
     header["LATPOLE"] = (latpole, "[deg] Celestial latitude of the native pole")
+    if prm.restfrq != 0.0:
+        header["RESTFRQ"] = (prm.restfrq, "[Hz] Rest frequency of the line")
+    if prm.restwav != 0.0:
+        header["RESTWAV"] = (prm.restwav, "[m] Rest wavelength of the line")
     header["MJDREF"] = (0.0, "[d] Reference time, MJD")
     if prm.dateobs != "":
         header["DATE-OBS"] = (prm.dateobs.copy(), "Date of the observation")
@@ -132,6 +143,11 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
         if equinox == equinox:
             header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")
+    if prm.specsys != "":
+        header["SPECSYS"] = (prm.specsys.copy(), "Observer's frame of the spectral axis")
+    for axis, number, value in prm._tpv:
+        if value != 0.0:
+            header[f"PV{axis}_{number}"] = (value, f"Term {number} of the TPV distortion")
     if relax:
         _write_sips(header, sip)
     return header

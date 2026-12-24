@@ -1,0 +1,180 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.49): the points of a system of any number
+of axes, a spectrum's one or a cube's three or four. Internal to `astrobaryon.wcs`.
+
+The matrix joins all the axes. After it the two on the sky go through their projection, and each of
+the others is its own: the reference value plus the intermediate coordinate. An axis whose point is
+NaN leaves the others alone, unless the matrix joins them.
+"""
+
+from math import isfinite, nan
+
+from astrobaryon_wcs_prm import Wcsprm, celestial_axes, copied, linear_matrix, normalized, setup
+from astrobaryon_wcs_steps import Setup, plane_of, world_of
+from astrobaryon_wcs_sub import sub_keywords
+from astrobaryon_wcs_types import axis_kind, check_linear
+
+
+class Axes(Struct):
+    """A `Wcsprm` of any number of axes made ready for transforming points."""
+
+    lng: int  # the longitude axis, -1 without axes on the sky
+    lat: int  # the latitude axis, -1 without
+    sky: Setup  # the projection and the pole of those two, of no meaning without them
+    matrix: Array[f64, 2]  # pixel offsets to intermediate world coordinates
+    inverse: Array[f64, 2]  # its inverse
+    crpix: Array[f64, 1]  # the reference pixel, 1-based
+    crval: Array[f64, 1]  # the reference value
+
+
+def axes_of(given: Wcsprm) -> Raises[Axes, ValueError]:
+    """`given` made ready for transforming points, whatever its number of axes. Raises `ValueError`
+    for a singular matrix, an axis type that is not built, a TPV distortion beside other axes, and
+    as `setup` for the axes on the sky."""
+    prm = normalized(given)
+    lng, lat = celestial_axes(prm)
+    sky = Wcsprm(2)
+    if lng >= 0:
+        # The two alone, whose own matrix is the identity: `matrix` has done its part before.
+        alone = copied(prm)
+        alone.cdelt = Array.zeros(prm.naxis) + 1.0
+        alone.pc = Array.zeros((prm.naxis, prm.naxis))
+        alone.cd = Array.zeros((prm.naxis, prm.naxis)) + nan
+        sky = sub_keywords(alone, [min(lng, lat) + 1, max(lng, lat) + 1])
+        for k in range(2):
+            sky.pc[k, k] = 1.0
+        if sky._has_tpv:
+            message = "a TPV distortion of a cube is not built: "
+            raise ValueError(message + "`celestial` gives the two axes it bends")
+    for i in range(prm.naxis):
+        if i != lng and i != lat:
+            if axis_kind(prm.ctype[i]) != 0:
+                raise ValueError("Unmatched celestial axes.")
+            check_linear(prm.ctype[i], prm.cunit[i], i + 1)
+    matrix = linear_matrix(prm)
+    return Axes(
+        lng=lng, lat=lat, sky=setup(sky), matrix=matrix, inverse=_inverted(matrix),
+        crpix=prm.crpix.copy(), crval=prm.crval.copy(),
+    )
+
+
+def _inverted(matrix: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """The inverse of `matrix`, by elimination with the largest pivot of each column. Raises
+    `ValueError` for a singular one, with wcslib's message."""
+    size = matrix.shape[0]
+    left = matrix.copy()
+    right: Array[f64, 2] = Array.zeros((size, size))
+    for k in range(size):
+        right[k, k] = 1.0
+    for k in range(size):
+        best = k
+        for i in range(k, size):
+            if abs(left[i, k]) > abs(left[best, k]):
+                best = i
+        pivot = left[best, k]
+        if pivot == 0.0 or not isfinite(pivot):
+            raise ValueError("PCi_ja matrix is singular.")
+        for j in range(size):
+            left[k, j], left[best, j] = left[best, j], left[k, j]
+            right[k, j], right[best, j] = right[best, j], right[k, j]
+        for j in range(size):
+            left[k, j] /= pivot
+            right[k, j] /= pivot
+        for i in range(size):
+            share = left[i, k]
+            if i != k and share != 0.0:
+                for j in range(size):
+                    left[i, j] -= share * left[k, j]
+                    right[i, j] -= share * right[k, j]
+    return right
+
+
+def _times(matrix: Array[f64, 2], values: Array[f64, 1], out: InOut[Array[f64, 1]]):
+    """Puts `matrix` times `values` in `out`. An element of 0 joins nothing, so a NaN stays with the
+    axes it belongs to."""
+    for i in range(values.shape[0]):
+        total = 0.0
+        for j in range(values.shape[0]):
+            if matrix[i, j] != 0.0:
+                total += matrix[i, j] * values[j]
+        out[i] = total
+
+
+def _check_shape(points: Array[f64, 2], count: int) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for `points` that do not have `count` columns."""
+    if points.shape[1] != count:
+        message = "When providing two arguments, the array must be of shape "
+        raise ValueError(f"{message}(N, {count})")
+
+
+def points_to_world(
+    ready: Axes, points: Array[f64, 2], origin: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The world coordinates of each row of `points`, a pixel counted from `origin`. Cost: one pass
+    over the points, and the square of the number of axes for each."""
+    count = ready.crpix.shape[0]
+    _check_shape(points, count)
+    out: Array[f64, 2] = Array.zeros((points.shape[0], count))
+    offsets: Array[f64, 1] = Array.zeros(count)
+    middle: Array[f64, 1] = Array.zeros(count)
+    shift = 1.0 - float(origin)
+    for k in range(points.shape[0]):
+        for i in range(count):
+            offsets[i] = points[k, i] + shift - ready.crpix[i]
+        _times(ready.matrix, offsets, middle)
+        for i in range(count):
+            out[k, i] = ready.crval[i] + middle[i]
+        if ready.lng >= 0:
+            first, second = min(ready.lng, ready.lat), max(ready.lng, ready.lat)
+            out[k, first], out[k, second] = world_of(ready.sky, middle[first], middle[second])
+    return out
+
+
+def world_to_points(
+    ready: Axes, world: Array[f64, 2], origin: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The pixels, counted from `origin`, of each row of world coordinates `world`."""
+    count = ready.crpix.shape[0]
+    _check_shape(world, count)
+    out: Array[f64, 2] = Array.zeros((world.shape[0], count))
+    offsets: Array[f64, 1] = Array.zeros(count)
+    middle: Array[f64, 1] = Array.zeros(count)
+    shift = 1.0 - float(origin)
+    for k in range(world.shape[0]):
+        for i in range(count):
+            middle[i] = world[k, i] - ready.crval[i]
+        if ready.lng >= 0:
+            first, second = min(ready.lng, ready.lat), max(ready.lng, ready.lat)
+            middle[first], middle[second] = plane_of(ready.sky, world[k, first], world[k, second])
+        _times(ready.inverse, middle, offsets)
+        for i in range(count):
+            out[k, i] = offsets[i] + ready.crpix[i] - shift
+    return out
+
+
+def columns(first: Array[f64, 1]) -> Array[f64, 2]:
+    """The values of one axis as rows of one."""
+    out: Array[f64, 2] = Array.zeros((first.shape[0], 1))
+    out[:, 0] = first
+    return out
+
+
+def columns(first: Array[f64, 1], second: Array[f64, 1]) -> Array[f64, 2]:
+    """The values of two axes, as many of each, as rows of two."""
+    out: Array[f64, 2] = Array.zeros((first.shape[0], 2))
+    out[:, 0] = first
+    out[:, 1] = second
+    return out
+
+
+def columns(
+    first: Array[f64, 1], second: Array[f64, 1], third: Array[f64, 1],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The values of three axes as rows of three. Raises `ValueError` for different lengths."""
+    size = first.shape[0]
+    if second.shape[0] != size or third.shape[0] != size:
+        raise ValueError("Coordinate arrays are not broadcastable to each other")
+    out: Array[f64, 2] = Array.zeros((size, 3))
+    out[:, 0] = first
+    out[:, 1] = second
+    out[:, 2] = third
+    return out
