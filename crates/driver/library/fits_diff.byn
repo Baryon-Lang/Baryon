@@ -8,9 +8,8 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 
-from fits import Header
 from fits_diff_header import HeaderDiff, report_put
-from fits_diff_image import image_cards, image_report, raw_report
+from fits_diff_image import image_report, raw_report
 from fits_diff_table import table_report
 from fits_diff_text import indented, matches, wild
 from fits_diff_values import Limits
@@ -62,7 +61,7 @@ class HDUDiff(Struct):
             second: str | None = types[1].copy() if types[1] != "None" else None
             self.diff_extension_types = (first, second)
         self.diff_headers = HeaderDiff(
-            _header(a), _header(b), ignore_keywords, ignore_comments, rtol, atol, ignore_blanks,
+            a.header, b.header, ignore_keywords, ignore_comments, rtol, atol, ignore_blanks,
             ignore_blank_cards,
         )
         out: list[str] = []
@@ -199,11 +198,6 @@ def _level(hdu: HDU) -> int:
         return int(plain(value(hdu.header._cards, "EXTLEVEL")))
     except ValueError:
         return 1
-
-
-def _header(hdu: HDU) -> Header:
-    """The header that is compared, for a compressed image that of the image."""
-    return Header(image_cards(hdu)) if hdu._compressed() else hdu.header.copy()
 
 
 def _extension(hdu: HDU) -> str:
