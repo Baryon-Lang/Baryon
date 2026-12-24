@@ -163,6 +163,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   find the place. `baryon run` and `baryon test` do this; a program built with `--release` runs the
   same code as before and prints the error alone
   ([Errors](docs/reference/errors.md#main); roadmap 0.8.37, [#3022](https://github.com/Baryon-Lang/Baryon/pull/3022)).
+- Faster: `df.sum()`, `df.mean()` and the other reductions of a whole `DataFrame`, for its columns of
+  numbers that may hold `None`. The sum of 8 million `f64 | None` takes 30 ms on four cores, where it
+  took 160 and pandas takes 28, and a table of 100 rows adds up in less than half the time. The bits
+  are the same, but for the median of an odd number of values whose middle one is above 9 × 10³⁰⁷,
+  which was infinite and is that value now
+  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column), roadmap
+  3.13.53).
 
 ### What may need a change in your program
 
