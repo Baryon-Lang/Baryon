@@ -122,6 +122,9 @@ impl<'db> Body<'db> {
     pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
         let mut place = node;
         while !self.is_property_read(place) {
+            if let Some(quantity) = self.numbers_of(place) {
+                return self.quantity_value_changed(node, place, quantity);
+            }
             let steps = matches!(
                 self.tree.kind(place),
                 SyntaxKind::Attribute | SyntaxKind::Subscript
@@ -136,6 +139,47 @@ impl<'db> Body<'db> {
         let hint = match self.copied_field(place) {
             Some(field) => format!("change `{field}`, which it copies"),
             None => format!("name the value first, `value = {read}`, then change `value`"),
+        };
+        self.lowerer
+            .error(node, &message, "a new value on every read", Some(&hint));
+        true
+    }
+
+    /// The quantity `q` when `node` is its `q.value` or `q.to_value(unit)`. An `Angle`, or another
+    /// class of the library that stands for a quantity, counts for `to_value` alone: its `value` is
+    /// its own field, so a change to that is kept.
+    fn numbers_of(&self, node: NodeId) -> Option<NodeId> {
+        let (attribute, wanted) = match self.tree.kind(node) {
+            SyntaxKind::Call => (self.tree.child(node, Role::Function)?, "to_value"),
+            _ => (node, "value"),
+        };
+        let (ty, name) = self.attribute_read(attribute)?;
+        // `angle.to_value(unit)` reads the quantity a library's class stands for at
+        // `angle.to_value` (the `standing` module).
+        let stands = self.typed.expression(attribute);
+        let ty = stands.filter(|_| wanted == "to_value").unwrap_or(ty);
+        let quantity = matches!(ty.kind(self.db), TypeKind::Quantity { .. });
+        (quantity && name == wanted).then(|| self.tree.child(attribute, Role::Value))?
+    }
+
+    /// Reports the place `node`, changed though it is `place`, the number or the numbers of
+    /// `quantity`, or part of them, as in `q.value[0] = 9.0`, and returns `true`. They are a copy
+    /// without the unit, so the change would be lost, where the array `AstroPy` gives shares its
+    /// numbers with the quantity.
+    fn quantity_value_changed(&mut self, node: NodeId, place: NodeId, quantity: NodeId) -> bool {
+        let read = self.tree.text(place, self.text);
+        let message = format!("`{read}` is a copy, so a change to it would be lost");
+        let named = format!("name the copy first, `value = {read}`");
+        let array =
+            (self.typed.expression(quantity)).is_some_and(|ty| self.unit_view(ty).1.is_some());
+        let hint = if array {
+            let quantity = self.tree.text(quantity, self.text);
+            format!(
+                "change `{quantity}` itself, with a value that has a unit, as in \
+                 `{quantity}[0] = 9.0 * u.m`, or {named}"
+            )
+        } else {
+            named
         };
         self.lowerer
             .error(node, &message, "a new value on every read", Some(&hint));
