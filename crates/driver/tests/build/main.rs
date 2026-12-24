@@ -95,6 +95,7 @@ mod complex_arrays;
 mod compressed_edges;
 mod converted_arguments;
 mod cosmology;
+mod counter;
 mod csv;
 mod curve_fit;
 mod default_calls;
