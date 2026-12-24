@@ -3368,6 +3368,10 @@ exactly as the library holds them: `_centre`, `_near_tail` and `_far_tail` in
 tests in `error_functions.txt`, `elliptic_functions.txt` and `bessel_functions.txt` check the
 result.
 
+From roadmap 3.18.37 on, the fits are of a small correction to a term that is exact, and come from
+two functions the script defines on the way, `polynomial` and `ratio`; `_zeta_right` in
+`special_zeta.byn` is the first of them.
+
 ```python
 
 import mpmath as mp
@@ -3466,4 +3470,83 @@ def scaled_erfc_rest(z):
 
 mp.mp.dps = 60
 print("_erfcx_far", fit(scaled_erfc_rest, chebyshev(0, mp.mpf(1) / 9, 300), lambda z: z, 6, 6, 8))
+
+
+def value(coefficients, x):
+    """The polynomial with `coefficients`, lowest power first, at `x`."""
+    return mp.polyval(coefficients[::-1], x)
+
+
+def polynomial(function, low, high, degree, about=None):
+    """The polynomial through `function` at the `degree` + 1 Chebyshev points of [low, high],
+    which is within a small factor of the best one, in powers of x − `about`, the middle of the
+    range unless given."""
+    n = degree + 1
+    middle, half = (mp.mpf(low) + high) / 2, (mp.mpf(high) - low) / 2
+    angles = [mp.pi * (2 * j + 1) / (2 * n) for j in range(n)]
+    values = [function(middle + half * mp.cos(angle)) for angle in angles]
+    total, before, current = [mp.mpf(0)] * n, [], [mp.mpf(1)]
+    for k in range(n):
+        weight = mp.fsum(v * mp.cos(k * angle) for v, angle in zip(values, angles)) * 2 / n
+        for power, c in enumerate(current):
+            total[power] += c * (weight if k else weight / 2) / half**power
+        # Chebyshev's recurrence, T₁ = t and Tₖ₊₁ = 2t Tₖ − Tₖ₋₁.
+        following = [mp.mpf(0)] + [c * (2 if k else 1) for c in current]
+        for power, c in enumerate(before):
+            following[power] -= c
+        before, current = current, following
+    if about is None:
+        return total
+    moved = [mp.mpf(0)] * n
+    for power, c in enumerate(total):
+        for k in range(power + 1):
+            moved[k] += c * mp.binomial(power, k) * (about - middle) ** (power - k)
+    return moved
+
+
+def ratio(function, weight, low, high, above, under=None):
+    """P of degree `above` and Q of degree `under`, or of the same, with Q(0) = 1, for which
+    weight · (function − P/Q) is about as small everywhere on [low, high] as it can be: linear
+    least squares on P − fQ, eight times, each time over Q of the time before, with the points
+    where the error was large counting for more (Lawson's method)."""
+    under = above if under is None else under
+    points = chebyshev(mp.mpf(low), mp.mpf(high), 4 * (above + under + 2))
+    values, weights = [function(x) for x in points], [weight(x) for x in points]
+    below, counts = [mp.mpf(1)] * len(points), [mp.mpf(1)] * len(points)
+    best = None
+    for _ in range(8):
+        rows, right = [], []
+        for x, v, w, q, count in zip(points, values, weights, below, counts):
+            scale = w * mp.sqrt(count) / q
+            rows.append([scale * x**k for k in range(above + 1)]
+                        + [-scale * v * x**k for k in range(1, under + 1)])
+            right.append(scale * v)
+        solution, _ = mp.qr_solve(mp.matrix(rows), mp.matrix(right))
+        top = [solution[k] for k in range(above + 1)]
+        bottom = [mp.mpf(1)] + [solution[above + k] for k in range(1, under + 1)]
+        below = [value(bottom, x) for x in points]
+        errors = [abs(w * (value(top, x) / q - v))
+                  for x, v, w, q in zip(points, values, weights, below)]
+        if best is None or max(errors) < best[0]:
+            best = max(errors), top, bottom
+        counts = [count * error for count, error in zip(counts, errors)]
+        mean = mp.fsum(counts) / len(counts)
+        counts = [max(count / mean, mp.mpf(10) ** -8) for count in counts]
+    return best[1], best[2]
+
+
+def show(name, *lists):
+    """Prints each list of coefficients, lowest power first, as the `f64`s the library holds."""
+    print(name, *[[float(c) for c in coefficients] for coefficients in lists])
+
+
+mp.mp.dps = 60
+def without_pole(x):
+    """ζ(x) − 1/(x − 1), which is Euler's constant at 1."""
+    return mp.euler if x == 1 else mp.zeta(x) - 1 / (x - 1)
+def fourth_root(x):
+    """(ζ(x) − 1)^¼."""
+    return mp.root(mp.zeta(x) - 1, 4)
+show("_zeta_right", polynomial(without_pole, 0, 5, 17), polynomial(without_pole, 5, 12, 17),
+     polynomial(fourth_root, 12, 24, 17), polynomial(fourth_root, 24, 54, 14))
 ```

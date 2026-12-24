@@ -159,7 +159,7 @@ for those working on the library. A panic inside a function names the file it is
 | --- | --- |
 | `special_common` | The whole-number tests `is_integer` and `is_odd`, `floor_count`, which rounds a count down, `sinpi` and `cospi`, an odd Hermite polynomial's first term at a tiny x, `scaled_pair`, which carries a recurrence's two neighbouring values under a power of 2, and the constants more than one family uses |
 | `special_gamma` | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `psi`, `digamma`, `polygamma` and `factorial`, which `polygamma` uses |
-| `special_hurwitz` | The Hurwitz zeta function, which `polygamma` and `zeta` sum |
+| `special_hurwitz` | The Hurwitz zeta function, which `polygamma`, `zetac` and `zeta(x, q)` sum |
 | `special_beta` | `beta`, `betaln` and `poch` |
 | `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
 | `special_beta_tiny` | the inverse of the incomplete beta function with both shapes at most 3e-6 |
