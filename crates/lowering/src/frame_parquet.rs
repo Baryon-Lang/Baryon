@@ -27,6 +27,7 @@
 use crate::builder::Builder;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
+use crate::text_arrays::{BYTES, OFFSETS};
 use mir::{Argument, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Float, Integer, Primitive, Type, TypeDb, TypeKind};
@@ -116,13 +117,20 @@ impl Builder<'_> {
                 return self.unsupported(node, "`to_parquet` of a column of this type");
             };
             let kind = if optional { kind + 100 } else { kind };
-            let mut given = if optional {
-                [VALUES, VALIDITY]
-                    .map(|part| at.clone().project(Projection::Field(part)))
-                    .to_vec()
+            let part = |of: &Place, part| of.clone().project(Projection::Field(part));
+            let values = if optional {
+                part(&at, VALUES)
             } else {
-                vec![at]
+                at.clone()
             };
+            let mut given = if matches!(element.kind(self.db), TypeKind::Str) {
+                vec![part(&values, BYTES), part(&values, OFFSETS)]
+            } else {
+                vec![values]
+            };
+            if optional {
+                given.push(part(&at, VALIDITY));
+            }
             let kind = Operand::Constant(Constant::integer(int, kind));
             given.push(Place::from(self.held(int, kind.clone(), node)));
             let function = if optional {

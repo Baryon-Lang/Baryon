@@ -2241,6 +2241,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   matplotlib's is, where it was 1.5
   ([Logarithmic colors](docs/reference/plot-fields.md#logarithmic-colors),
   [Sizes and edges](docs/reference/plotting.md#sizes-and-edges), roadmap 3.15.19).
+- Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
+  columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap
+  3.14.9).
 
 ### Fixed
 
