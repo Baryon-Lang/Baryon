@@ -720,6 +720,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   pandas does, beside arrays, and so does `df.assign(c=[3, 4])`
   ([Building a frame](docs/reference/dataframes.md#building-a-frame),
   roadmap 3.13.36).
+- Faster: a loop that takes `exp`, `sin` or `cos` of `f64`s and calls only mathematical functions
+  runs eight iterations at once in a release build, with the same bits and with sums still added in
+  order. On x86-64 with fused multiply-add a loop that does little but `exp` takes 0.4 times as
+  long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
+  takes 0.76 times as long on one core and 0.79 times on four
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- Faster: the body of a `prange` loop gets what a `range` loop does, index checks made once and
+  several iterations at once, since it runs a chunk of iterations instead of one. On one core of a
+  2.3 GHz Xeon a loop of `exp` takes 1.6 nanoseconds a number instead of 5.6, and `2.0 * x[i] + 1.0`
+  0.3 instead of 0.9 ([parallel loops](docs/reference/parallel-loops.md), roadmap 2.20).
+- Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
+  checks once before it starts, as other loops do (roadmap 1.13.26).
 
 ### Changed
 
