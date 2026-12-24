@@ -76,11 +76,15 @@ def _spans(image: Array[bool, 2]) -> Array[int, 2]:
     points = _edge_middles(image)
     if len(points) == 0:
         return spans
+    first, _ = points[0]
+    final, _ = points[len(points) - 1]
     corners = _half(points)
     points.reverse()
     for corner in _half(points):
         corners.append(corner)
     for i in range(image.shape[0]):
+        if 2 * i < first or 2 * i > final:
+            continue  # a flat side at the top or bottom bounds no column of the rows past it
         low = 0
         high = image.shape[1] - 1
         for k in range(1, len(corners)):

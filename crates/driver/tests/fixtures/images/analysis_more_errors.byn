@@ -117,6 +117,14 @@ def main() -> Raises[None, LinAlgError | OSError | RuntimeError | ValueError]:
     print(convex_hull_image(speck).sum())
     speck[2, 3] = True
     print(convex_hull_image(speck).sum(), skeletonize(speck).sum())
+    # A flat top away from the edge, and a shape that only the second half of a round thins.
+    flat = image > 9.0
+    flat[2:4, 1:6] = True
+    print(convex_hull_image(flat).sum())
+    tall: Array[bool, 2] = Array.zeros((11, 3)) == 0.0
+    tall[0:2, :] = False
+    tall[1, 2] = True
+    print(skeletonize(tall).sum(axis=1))
     print(peak_signal_noise_ratio(image, image), structural_similarity(image, image, 3, 1.0))
     damaged = image.copy()
     damaged[2, 3] = nan

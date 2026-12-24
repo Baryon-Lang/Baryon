@@ -41,7 +41,8 @@ def skeletonize(image: Array[bool, 2]) -> Array[bool, 2]:
     following = now.copy()
     goes = _rounds()
     # A row can only lose a pixel when it or one beside it did in one of the last two halves.
-    changed: Array[int, 1] = Array.zeros(rows + 2, dtype=int)
+    # Both halves of the first round look at every row.
+    changed: Array[int, 1] = Array.ones(rows + 2, dtype=int)
     half = 2
     last = 2
     while half - last <= 2:
