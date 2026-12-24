@@ -1125,6 +1125,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- Comparing, sorting and looking up empty strings is up to 20 times as fast on processors with
+  AVX-512: `name == ""` takes 3.5 ns where it took 67, and sorting 200,000 short strings, half of
+  them empty, 4.3 ms where it took 35 (roadmap 2.41).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is
