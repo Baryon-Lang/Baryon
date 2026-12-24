@@ -60,6 +60,16 @@ const EMPTY_RUN: &str = "\
 3c290619260030000000167a16302608167a002820706172717565742d6370702d6172726f772076657273696f6e\
 2032372e302e30191c1c0000008400000050415231";
 
+/// A file of 20 `i64` rows of 42 and one of none, in one Zstandard page of version 2 by pyarrow
+/// 27, whose header is altered to say that it holds 0 bytes, fewer than its own levels take.
+const NEGATIVE_PAGE: &str = "\
+5041523115061580001586015c152a1502152a150015081500111c0000002801020028b52ffd20a0b50100e4022a\
+002a002a002a002a002a002a002a002a002a002a002a002a002a002a002a002a002a002a002a0000000000000013\
+54020003011504192c35001806736368656d611502001504250218017800162a191c191c26001c15041925060019\
+180178150c162a16fc0216ba012608491c150015001502003c29061926022800000016fc02162a260816ba010028\
+20706172717565742d6370702d6172726f772076657273696f6e2032372e302e30191c1c0000007e000000504152\
+31";
+
 /// What a program prints for a file whose metadata cannot be true.
 const METADATA: &str = "damaged.parquet: the metadata of the file is damaged\n";
 
@@ -136,6 +146,13 @@ fn a_dictionary_whose_byte_count_overflows_is_damage() {
 #[test]
 fn a_run_of_no_positions_is_damage() {
     reads_as_damaged("frame_parquet_empty_run", EMPTY_RUN, ("i64", PAGES)).unwrap();
+}
+
+/// A page of version 2 that holds fewer bytes than its levels take is damage (issue #3138): the
+/// bytes left for its values were fewer than none, and the program ended with a panic.
+#[test]
+fn a_page_shorter_than_its_levels_is_damage() {
+    reads_as_damaged("frame_parquet_negative_page", NEGATIVE_PAGE, ("i64", PAGES)).unwrap();
 }
 
 /// Builds a program that reads the Parquet file `hexadecimal` stands for as a frame of one
