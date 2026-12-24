@@ -1,0 +1,263 @@
+"""Design of recursive filters: the analog prototypes, their move to a band and to samples (roadmap
+3.36.1). An internal file: a program imports from `signal`.
+
+The steps follow `iirfilter` and its helpers in SciPy 1.18's `_filter_design.py`, whose license is
+in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import asin, asinh, cos, cosh, expm1, log, pi, sin, sinh, sqrt, tan
+from signal_transfer import Zpk, root_of
+from special import ellipj, ellipk, ellipkm1
+
+_EPSILON: Final = 2.0e-16
+"""What `ellipap` takes for zero, as SciPy does."""
+
+
+def _angles(n: int) -> list[f64]:
+    """The `n` angles, in radians either side of 0, at which a prototype of order `n` has poles."""
+    return [pi * f64(m) / f64(2 * n) for m in range(1 - n, n, 2)]
+
+
+def _product(roots: list[complex128], base: f64) -> complex128:
+    """The product of `base - root` over `roots`."""
+    total = complex(1.0, 0.0)
+    for root in roots:
+        total = total * (base - root)
+    return total
+
+
+def _butterworth(n: int) -> Zpk:
+    """The Butterworth prototype of order `n`: no zeros, and poles on half the unit circle."""
+    return Zpk([], [complex(-cos(angle), -sin(angle)) for angle in _angles(n)], 1.0)
+
+
+def _hyperbolic(mu: f64, angle: f64) -> complex128:
+    """`sinh(mu + i angle)`."""
+    return complex(sinh(mu) * cos(angle), cosh(mu) * sin(angle))
+
+
+def _chebyshev_1(n: int, rp: f64) -> Zpk:
+    """The Chebyshev prototype of order `n` with a ripple of `rp` decibels in its passband."""
+    if n == 0:
+        return Zpk([], [], 10.0 ** (-rp / 20.0))
+    ripple = sqrt(10.0 ** (0.1 * rp) - 1.0)
+    mu = 1.0 / f64(n) * asinh(1.0 / ripple)
+    poles = [-_hyperbolic(mu, angle) for angle in _angles(n)]
+    gain = _product(poles, 0.0).real
+    if n % 2 == 0:
+        gain /= sqrt(1.0 + ripple * ripple)
+    return Zpk([], poles, gain)
+
+
+def _chebyshev_2(n: int, rs: f64) -> Zpk:
+    """The inverse Chebyshev prototype of order `n`, at least `rs` decibels down in its
+    stopband."""
+    if n == 0:
+        return Zpk([], [], 1.0)
+    ripple = 1.0 / sqrt(10.0 ** (0.1 * rs) - 1.0)
+    mu = asinh(1.0 / ripple) / f64(n)
+    zeros = [complex(0.0, 1.0 / sin(angle)) for angle in _angles(n) if angle != 0.0]
+    poles = [-1.0 / _hyperbolic(mu, angle) for angle in _angles(n)]
+    return Zpk(zeros, poles, (_product(poles, 0.0) / _product(zeros, 0.0)).real)
+
+
+def _decibels(value: f64) -> f64:
+    """`10**(value / 10) - 1`, without loss for a small `value`."""
+    return expm1(log(10.0) * 0.1 * value)
+
+
+def _degree(n: int, m1: f64) -> f64:
+    """The parameter `m` for which the ratio of elliptic integrals is `n` times that of `m1`, by
+    the series of the nome (Orfanidis, "Lecture notes on elliptic filter design", equation 49)."""
+    nome = -pi * ellipkm1(m1) / ellipk(m1) / f64(n)
+    top = 0.0
+    bottom = 0.0
+    for k in range(8):
+        top += _power(nome, k * (k + 1))
+        bottom += _power(nome, (k + 1) * (k + 1))
+    ratio = top / (1.0 + 2.0 * bottom)
+    return 16.0 * _power(nome, 1) * ratio**4.0
+
+
+def _power(logarithm: f64, n: int) -> f64:
+    """The number with this `logarithm`, to the power `n`."""
+    return expm1(logarithm * f64(n)) + 1.0
+
+
+def _arc_sc(w: f64, m: f64) -> f64:
+    """The real `u` for which `sc(u, 1 - m)` is `w`, by descending Landen steps on `i w`."""
+    k = sqrt(m)
+    whole = pi / 2.0
+    # The argument stays on the imaginary axis, so its size alone is followed.
+    size = w
+    while k != 0.0:
+        kept = sqrt((1.0 - k) * (1.0 + k))
+        smaller = (1.0 - kept) / (1.0 + kept)
+        size = 2.0 * size / ((1.0 + smaller) * (1.0 + sqrt(1.0 + (k * size) * (k * size))))
+        whole *= 1.0 + smaller
+        k = smaller
+    return whole * 2.0 / pi * asinh(size)
+
+
+def _elliptic(n: int, rp: f64, rs: f64) -> Zpk:
+    """The elliptic (Cauer) prototype of order `n`: a ripple of `rp` decibels in the passband and
+    at least `rs` down in the stopband."""
+    if n == 0:
+        return Zpk([], [], 10.0 ** (-rp / 20.0))
+    if n == 1:
+        pole = -sqrt(1.0 / _decibels(rp))
+        return Zpk([], [complex(pole, 0.0)], -pole)
+    square = _decibels(rp)
+    ratio = square / _decibels(rs)
+    assert ratio != 0.0, "Cannot design a filter with given rp and rs specifications."
+    m = _degree(n, ratio)
+    quarter = ellipk(m)
+    shift = quarter * _arc_sc(1.0 / sqrt(square), ratio) / (f64(n) * ellipk(ratio))
+    sv, cv, dv, _ = ellipj(shift, 1.0 - m)
+    zeros: list[complex128] = []
+    poles: list[complex128] = []
+    for j in range(1 - n % 2, n, 2):
+        s, c, d, _ = ellipj(f64(j) * quarter / f64(n), m)
+        if abs(s) > _EPSILON:
+            zeros.append(complex(0.0, 1.0 / (sqrt(m) * s)))
+        scale = -1.0 / (1.0 - (d * sv) * (d * sv))
+        poles.append(complex(c * d * sv * cv * scale, s * dv * scale))
+    for k in range(len(zeros)):
+        zeros.append(zeros[k].conjugate())
+    for k in range(len(poles)):
+        if n % 2 == 0 or abs(poles[k].imag) > 0.0:
+            poles.append(poles[k].conjugate())
+    gain = (_product(poles, 0.0) / _product(zeros, 0.0)).real
+    if n % 2 == 0:
+        gain /= sqrt(1.0 + square)
+    return Zpk(zeros, poles, gain)
+
+
+def _low(filter: Zpk, edge: f64) -> Zpk:
+    """A prototype as a low-pass filter whose edge is at `edge`."""
+    degree = len(filter.poles) - len(filter.zeros)
+    zeros = [edge * zero for zero in filter.zeros]
+    return Zpk(zeros, [edge * pole for pole in filter.poles], filter.gain * edge ** f64(degree))
+
+
+def _high(filter: Zpk, edge: f64) -> Zpk:
+    """A prototype as a high-pass filter whose edge is at `edge`."""
+    zeros = [edge / zero for zero in filter.zeros]
+    for _ in range(len(filter.poles) - len(filter.zeros)):
+        zeros.append(complex(0.0, 0.0))
+    gain = filter.gain * (_product(filter.zeros, 0.0) / _product(filter.poles, 0.0)).real
+    return Zpk(zeros, [edge / pole for pole in filter.poles], gain)
+
+
+def _split(halves: list[complex128], center: f64) -> list[complex128]:
+    """The two roots of `x**2 - 2 half x + center**2` for each of `halves`, all the first ones,
+    then all the second."""
+    turns = [root_of(half * half - center * center) for half in halves]
+    found = [halves[k] + turns[k] for k in range(len(halves))]
+    for k in range(len(halves)):
+        found.append(halves[k] - turns[k])
+    return found
+
+
+def _band(filter: Zpk, center: f64, width: f64) -> Zpk:
+    """A prototype as a band-pass filter of `width` about `center`."""
+    degree = len(filter.poles) - len(filter.zeros)
+    zeros = _split([zero * width / 2.0 for zero in filter.zeros], center)
+    for _ in range(degree):
+        zeros.append(complex(0.0, 0.0))
+    poles = _split([pole * width / 2.0 for pole in filter.poles], center)
+    return Zpk(zeros, poles, filter.gain * width ** f64(degree))
+
+
+def _stop(filter: Zpk, center: f64, width: f64) -> Zpk:
+    """A prototype as a band-stop filter of `width` about `center`."""
+    zeros = _split([width / 2.0 / zero for zero in filter.zeros], center)
+    for side in [1.0, -1.0]:
+        for _ in range(len(filter.poles) - len(filter.zeros)):
+            zeros.append(complex(0.0, side * center))
+    poles = _split([width / 2.0 / pole for pole in filter.poles], center)
+    gain = filter.gain * (_product(filter.zeros, 0.0) / _product(filter.poles, 0.0)).real
+    return Zpk(zeros, poles, gain)
+
+
+def _sampled(filter: Zpk) -> Zpk:
+    """An analog filter for signals sampled twice a unit of time, by the bilinear transform."""
+    zeros = [(4.0 + zero) / (4.0 - zero) for zero in filter.zeros]
+    for _ in range(len(filter.poles) - len(filter.zeros)):
+        zeros.append(complex(-1.0, 0.0))
+    gain = filter.gain * (_product(filter.zeros, 4.0) / _product(filter.poles, 4.0)).real
+    return Zpk(zeros, [(4.0 + pole) / (4.0 - pole) for pole in filter.poles], gain)
+
+
+def _kind(btype: str) -> str:
+    """The band a filter passes, from any of SciPy's spellings of it."""
+    if btype in ["band", "bandpass", "pass", "bp"]:
+        return "bandpass"
+    if btype in ["bs", "bandstop", "bands", "stop"]:
+        return "bandstop"
+    if btype in ["l", "low", "lowpass", "lp"]:
+        return "lowpass"
+    assert btype in ["high", "highpass", "h", "hp"], "an invalid bandtype for filter"
+    return "highpass"
+
+
+_ONE: Final = "Must specify a single critical frequency Wn for lowpass or highpass filter"
+"""SciPy's message for two edges where one is meant."""
+_TWO: Final = "Wn must specify start and stop frequencies for bandpass or bandstop filter"
+"""SciPy's message for one edge where two are meant."""
+
+
+def designed(
+    family: str,
+    n: int,
+    edges: list[f64],
+    rp: f64 | None,
+    rs: f64 | None,
+    btype: str,
+    analog: bool,
+    fs: f64 | None,
+) -> Zpk:
+    """The filter `iirfilter` designs: of order `n` from `family`, with its one or two `edges` in
+    half-cycles a sample, or in the units of the sampling rate `fs`, or for an `analog` filter in
+    radians a unit of time."""
+    assert n >= 0, "Filter order must be a nonnegative integer"
+    scaled = edges.copy()
+    if fs is not None:
+        assert not analog, "fs cannot be specified for an analog filter"
+        scaled = [edge / (fs / 2.0) for edge in edges]
+    for edge in scaled:
+        assert edge > 0.0, "filter critical frequencies must be greater than 0"
+        assert analog or edge < 1.0, "Digital filter critical frequencies must be 0 < Wn < 1"
+    if not analog:
+        scaled = [4.0 * tan(pi * edge / 2.0) for edge in scaled]
+    ripple = 0.0 if rp is None else rp
+    fall = 0.0 if rs is None else rs
+    assert ripple >= 0.0, "passband ripple (rp) must be positive"
+    assert fall >= 0.0, "stopband attenuation (rs) must be positive"
+    made = _prototype(family, n, rp is not None, ripple, rs is not None, fall)
+    kind = _kind(btype)
+    if kind == "lowpass" or kind == "highpass":
+        assert len(scaled) == 1, _ONE
+        made = _low(made, scaled[0]) if kind == "lowpass" else _high(made, scaled[0])
+    else:
+        assert len(scaled) == 2, _TWO
+        assert scaled[0] < scaled[1], "Wn[0] must be less than Wn[1]"
+        center = sqrt(scaled[0] * scaled[1])
+        width = scaled[1] - scaled[0]
+        made = _band(made, center, width) if kind == "bandpass" else _stop(made, center, width)
+    return made if analog else _sampled(made)
+
+
+def _prototype(family: str, n: int, has_rp: bool, rp: f64, has_rs: bool, rs: f64) -> Zpk:
+    """The analog low-pass filter of `family` whose edge is at 1."""
+    if family in ["butter", "butterworth"]:
+        return _butterworth(n)
+    if family in ["cheby1", "chebyshev1", "chebyshevi"]:
+        assert has_rp, "passband ripple (rp) must be provided to design a Chebyshev I filter."
+        return _chebyshev_1(n, rp)
+    if family in ["cheby2", "chebyshev2", "chebyshevii"]:
+        assert has_rs, "stopband attenuation (rs) must be provided to design a Chebyshev II filter."
+        return _chebyshev_2(n, rs)
+    assert family in ["ellip", "elliptic", "cauer"], "not a valid basic IIR filter"
+    assert has_rp and has_rs, "Both rp and rs must be provided to design an elliptic filter."
+    return _elliptic(n, rp, rs)

@@ -1,0 +1,245 @@
+"""Running a filter along a signal: `lfilter`, `filtfilt`, `sosfilt` and what they start from
+(roadmap 3.36.2). An internal file: a program imports from `signal`.
+
+The recurrence is SciPy's, the transposed direct form II, and the padding of `filtfilt` follows
+SciPy 1.18's `_signaltools.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+
+def _run(
+    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], state: InOut[Array[f64, 1]]
+) -> Array[f64, 1]:
+    """The output of the filter `(b, a)` for `x`, from `state`, which is left as the filter ends."""
+    assert len(b) > 0 and len(a) > 0, "a filter needs at least one coefficient in `b` and in `a`"
+    assert a[0] != 0.0, "The first filter coefficient in a must be non-zero"
+    order = max(len(a), len(b)) - 1
+    assert len(state) == order, "`zi` must have max(len(a), len(b)) - 1 values"
+    top = Array.zeros(order + 1)
+    bottom = Array.zeros(order + 1)
+    top[0 : len(b)] = b / a[0]
+    bottom[0 : len(a)] = a / a[0]
+    y = Array.zeros(len(x))
+    if order == 0:
+        y[:] = top[0] * x
+        return y
+    for n in range(len(x)):
+        value = x[n]
+        out = state[0] + top[0] * value
+        for k in range(order - 1):
+            state[k] = state[k + 1] + top[k + 1] * value - bottom[k + 1] * out
+        state[order - 1] = top[order] * value - bottom[order] * out
+        y[n] = out
+    return y
+
+
+def lfilter(b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]:
+    """`x` through the filter `(b, a)`, as `scipy.signal.lfilter`: each value of the result is
+    `b[0] x[n] + b[1] x[n-1] + ... - a[1] y[n-1] - a[2] y[n-2] - ...`, over `a[0]`. The filter
+    starts at rest. Costs a multiply and an add for each coefficient and value."""
+    state = Array.zeros(max(len(a), len(b)) - 1)
+    return _run(b, a, x, state)
+
+
+def lfilter(
+    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], *, zi: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`lfilter` started from the state `zi`, with the state it ends in: give that to the next call
+    to filter a long signal piece by piece."""
+    state = zi.copy()
+    y = _run(b, a, x, state)
+    return y, state
+
+
+def lfilter(b: Array[f64, 1], a: f64, x: Array[f64, 1]) -> Array[f64, 1]:
+    """`lfilter` for a filter without feedback, such as `firwin` gives: `lfilter(taps, 1.0, x)`."""
+    return lfilter(b, Array([a]), x)
+
+
+def lfilter(
+    b: Array[f64, 1], a: f64, x: Array[f64, 1], *, zi: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`lfilter` for a filter without feedback, from the state `zi`."""
+    return lfilter(b, Array([a]), x, zi=zi)
+
+
+def lfiltic(
+    b: Array[f64, 1], a: Array[f64, 1], y: Array[f64, 1], x: Array[f64, 1] | None = None
+) -> Array[f64, 1]:
+    """The state of a filter whose last results were `y[0]`, `y[1]`, the newest first, and whose
+    last inputs were `x`, 0 unless given, as `scipy.signal.lfiltic`."""
+    past = Array.zeros(0)
+    if x is not None:
+        past = x.copy()
+    state = Array.zeros(max(len(a), len(b)) - 1)
+    for m in range(len(state)):
+        for k in range(m + 1, len(b)):
+            if k - m - 1 < len(past):
+                state[m] += b[k] * past[k - m - 1]
+        for k in range(m + 1, len(a)):
+            if k - m - 1 < len(y):
+                state[m] -= a[k] * y[k - m - 1]
+    assert a[0] != 0.0, "First `a` filter coefficient must be non-zero."
+    return state / a[0]
+
+
+def lfilter_zi(b: Array[f64, 1], a: Array[f64, 1]) -> Array[f64, 1]:
+    """The state in which the filter answers a steady 1 with its steady value from the first
+    sample, as `scipy.signal.lfilter_zi`. Times the first value of a signal, it is where `lfilter`
+    starts without a jump."""
+    assert a[0] != 0.0, "First coefficient of parameter `a` must be non-zero!"
+    order = max(len(a), len(b))
+    top = Array.zeros(order)
+    bottom = Array.zeros(order)
+    top[0 : len(b)] = b / a[0]
+    bottom[0 : len(a)] = a / a[0]
+    below = bottom.sum()
+    assert below != 0.0, "Filter not stable due to sum(a) == 0, i.e., having a pole at z = 1!"
+    steady = top.sum() / below
+    state = Array.zeros(order - 1)
+    total = 0.0
+    for k in range(order - 1, 0, -1):
+        total += top[k] - steady * bottom[k]
+        state[k - 1] = total
+    return state
+
+
+def _padded(x: Array[f64, 1], padtype: str, edge: int) -> Array[f64, 1]:
+    """`x` with `edge` values more at each end: turned about its last value for "odd", mirrored for
+    "even", and that value again for "constant"."""
+    n = len(x)
+    assert n > edge, "The length of the input vector x must be greater than padlen"
+    if edge == 0:
+        return x.copy()
+    longer = Array.zeros(n + 2 * edge)
+    longer[edge : edge + n] = x
+    for k in range(1, edge + 1):
+        before = x[0]
+        after = x[n - 1]
+        if padtype == "odd":
+            before = 2.0 * x[0] - x[k]
+            after = 2.0 * x[n - 1] - x[n - 1 - k]
+        elif padtype == "even":
+            before = x[k]
+            after = x[n - 1 - k]
+        else:
+            assert padtype == "constant", "padtype must be 'even', 'odd' or 'constant'"
+        longer[edge - k] = before
+        longer[edge + n - 1 + k] = after
+    return longer
+
+
+def _middle(turned: Array[f64, 1], edge: int) -> Array[f64, 1]:
+    """`turned` from its last value to its first, without `edge` values at each end."""
+    n = len(turned) - 2 * edge
+    return Array([turned[len(turned) - 1 - edge - k] for k in range(n)])
+
+
+def filtfilt(
+    b: Array[f64, 1],
+    a: Array[f64, 1],
+    x: Array[f64, 1],
+    padtype: str = "odd",
+    padlen: int | None = None,
+) -> Array[f64, 1]:
+    """`x` through the filter `(b, a)` forwards and then backwards, as `scipy.signal.filtfilt`: the
+    result is not delayed, and has twice the filter's order. The signal is made longer by `padlen`
+    values at each end first, three times the filter's length unless given, turned about its last
+    value for `padtype` "odd", mirrored for "even", or that value again for "constant". Panics for
+    a signal no longer than that."""
+    edge = 3 * max(len(a), len(b))
+    if padlen is not None:
+        edge = padlen
+    longer = _padded(x, padtype, edge)
+    steady = lfilter_zi(b, a)
+    state = steady * longer[0]
+    forward = _run(b, a, longer, state)
+    state = steady * forward[len(forward) - 1]
+    backward = _run(b, a, forward[::-1].copy(), state)
+    return _middle(backward, edge)
+
+
+def filtfilt(
+    b: Array[f64, 1],
+    a: f64,
+    x: Array[f64, 1],
+    padtype: str = "odd",
+    padlen: int | None = None,
+) -> Array[f64, 1]:
+    """`filtfilt` for a filter without feedback, such as `firwin` gives."""
+    return filtfilt(b, Array([a]), x, padtype, padlen)
+
+
+def _run_sections(
+    sos: Array[f64, 2], x: Array[f64, 1], state: InOut[Array[f64, 2]]
+) -> Array[f64, 1]:
+    """The output of second-order sections for `x`, from `state`, which is left as they end."""
+    assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
+    assert state.shape == (sos.shape[0], 2), "Invalid zi shape: it must be (n_sections, 2)"
+    y = x.copy()
+    for section in range(sos.shape[0]):
+        assert sos[section, 3] == 1.0, "sos[:, 3] should be all ones"
+        b0 = sos[section, 0]
+        b1 = sos[section, 1]
+        b2 = sos[section, 2]
+        a1 = sos[section, 4]
+        a2 = sos[section, 5]
+        first = state[section, 0]
+        second = state[section, 1]
+        for n in range(len(y)):
+            value = y[n]
+            out = b0 * value + first
+            first = b1 * value - a1 * out + second
+            second = b2 * value - a2 * out
+            y[n] = out
+        state[section, 0] = first
+        state[section, 1] = second
+    return y
+
+
+def sosfilt(sos: Array[f64, 2], x: Array[f64, 1]) -> Array[f64, 1]:
+    """`x` through a filter of second-order sections, as `scipy.signal.sosfilt`. It keeps its digits
+    where `lfilter` with the same filter as `(b, a)` loses them, from an order of about 8."""
+    state = Array.zeros((sos.shape[0], 2))
+    return _run_sections(sos, x, state)
+
+
+def sosfilt(
+    sos: Array[f64, 2], x: Array[f64, 1], *, zi: Array[f64, 2]
+) -> tuple[Array[f64, 1], Array[f64, 2]]:
+    """`sosfilt` started from the state `zi`, a row of two for each section, with the state it ends
+    in."""
+    state = zi.copy()
+    y = _run_sections(sos, x, state)
+    return y, state
+
+
+def sosfilt_zi(sos: Array[f64, 2]) -> Array[f64, 2]:
+    """The state in which the sections answer a steady 1 with their steady value from the first
+    sample, as `scipy.signal.sosfilt_zi`."""
+    state = Array.zeros((sos.shape[0], 2))
+    scale = 1.0
+    for section in range(sos.shape[0]):
+        b = sos[section, 0:3].copy()
+        a = sos[section, 3:6].copy()
+        state[section, :] = scale * lfilter_zi(b, a)
+        scale *= b.sum() / a.sum()
+    return state
+
+
+def sosfiltfilt(
+    sos: Array[f64, 2], x: Array[f64, 1], padtype: str = "odd", padlen: int | None = None
+) -> Array[f64, 1]:
+    """`x` through second-order sections forwards and then backwards, as
+    `scipy.signal.sosfiltfilt`: `filtfilt` for a filter that `output="sos"` designed."""
+    # A section of first order adds one value to the filter's length and not two.
+    short = min((sos[:, 2] == 0.0).sum(), (sos[:, 5] == 0.0).sum())
+    edge = 3 * (2 * sos.shape[0] + 1 - short)
+    if padlen is not None:
+        edge = padlen
+    longer = _padded(x, padtype, edge)
+    steady = sosfilt_zi(sos)
+    state = steady * longer[0]
+    forward = _run_sections(sos, longer, state)
+    state = steady * forward[len(forward) - 1]
+    backward = _run_sections(sos, forward[::-1].copy(), state)
+    return _middle(backward, edge)
