@@ -1,0 +1,35 @@
+L True True
+RGBA True True
+RGB;16 [65535 32896     0]
+RGBA;F [1. 1. 1. 1.]
+[(0, 65535)] [(5, [0]), (2, [1000]), (1, [65535])]
+[8441.875] [0]
+P [(18, [0, 0, 128]), (6, [255, 0, 0])] [(0, 255), (0, 0), (0, 128)]
+[170, 0, 43] [1530, 0, 2304]
+[0, 255, 0]
+RGB [1, 2, 3] [4, 5, 6]
+reduce -> scale must be > 0
+factors -> scale must be > 0
+over mode -> image has wrong mode: RGB, not RGBA or LA
+over deep -> image has wrong mode: LA;16, not RGBA or LA
+over modes -> images do not match
+sizes -> images do not match
+mask -> bad transparency mask
+colors -> image has wrong mode: convert the floats to 8 or 16 bits first
+extrema -> image has wrong mode
+no extrema -> the picture has no pixels
+no stat -> there is no pixel to measure
+matrix mode -> a matrix of 4 numbers makes the mode L
+matrix of -> a matrix takes a picture in mode RGB, not L
+matrix inf -> the numbers of the matrix must be finite, and not too large
+matrix grey -> a matrix of 12 numbers makes the mode RGB
+fillcolor -> unknown color specifier: 'rad'
+mode RGB has 3 samples a pixel
+a sample is 0 to 255, not 256
+a sample is 0 to 255, not -2
+mode RGB has 3 samples a pixel
+images do not match
+images do not match
+x1 must be greater than or equal to x0
+a float picture's pixels come from image.to_array(f32)
+unchanged True

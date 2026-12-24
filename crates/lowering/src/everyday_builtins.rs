@@ -3,10 +3,10 @@
 //! the `number_builtins` module's. `_carrying_product`, which only the library can name, is the
 //! `random` module's. `chr(code)` and `ord(character)` are [`TextMethod::FromCode`] and
 //! [`TextMethod::CodeOf`] calls, which panic for a number that is no character and for text that is
-//! not one character.
+//! not one character. `len` of a tuple is a constant (roadmap 1.7.121.4).
 
 use crate::builder::Builder;
-use mir::{Argument, Builtin, Place, TextMethod};
+use mir::{Argument, Builtin, Constant, Operand, Place, Rvalue, TextMethod};
 use syntax::NodeId;
 
 impl Builder<'_> {
@@ -52,5 +52,20 @@ impl Builder<'_> {
         };
         self.text_call(place.clone(), Builtin::Text(method), vec![argument], node);
         true
+    }
+
+    /// `len(t)` of a tuple into `place`: `count`, which its type gives. The tuple `argument` is
+    /// still evaluated, as in Python, since it may be a call that prints.
+    pub(crate) fn tuple_length(
+        &mut self,
+        place: Place,
+        count: usize,
+        argument: NodeId,
+        node: NodeId,
+    ) {
+        self.borrow(argument);
+        let count = i128::try_from(count).unwrap_or_default();
+        let length = Operand::Constant(Constant::integer(self.int_type(), count));
+        self.assign(place, Rvalue::Use(length), node);
     }
 }

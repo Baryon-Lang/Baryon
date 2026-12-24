@@ -199,6 +199,9 @@ pub(crate) fn read_hdu<'a>(source: impl Into<Source<'a>>, ext: i64) -> Result<Hd
     Err(invalid(format!("there is no HDU {ext}")))
 }
 
+/// The message for a gzipped file where only a plain one is read, as to check its checksums.
+const ZIPPED: &str = "the file is gzipped; unpack it first, with gunzip";
+
 /// Why reading a header failed: the operating system, or the bytes.
 enum Failure {
     /// A read failed.
@@ -227,6 +230,8 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             return Err(Failure::Invalid(
                 if index > 0 && blocks == 0 && filled == 0 {
                     format!("there is no HDU {index}; the file has {index}")
+                } else if index == 0 && blocks == 0 && block.starts_with(&[0x1f, 0x8b]) {
+                    ZIPPED.to_owned()
                 } else if index == 0 && blocks == 0 && !block[..filled].starts_with(b"SIMPLE  =") {
                     "the file is not a FITS file: it does not start with SIMPLE".to_owned()
                 } else {
@@ -250,7 +255,10 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             if cards.is_empty() && blocks == 1 {
                 let first = if index == 0 { "SIMPLE  =" } else { "XTENSION=" };
                 if !card.starts_with(first) {
-                    return Err(Failure::Invalid(if index == 0 {
+                    let zipped = index == 0 && block.starts_with(&[0x1f, 0x8b]);
+                    return Err(Failure::Invalid(if zipped {
+                        ZIPPED.to_owned()
+                    } else if index == 0 {
                         "the file is not a FITS file: it does not start with SIMPLE".to_owned()
                     } else {
                         format!("HDU {index} does not start with XTENSION")
@@ -400,7 +408,7 @@ use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
 pub(crate) use numbers::store;
 pub(crate) use saving::{save, write_whole};
-pub(crate) use source::{Runs, Source};
+pub(crate) use source::{Runs, Source, cards, gzipped};
 pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]

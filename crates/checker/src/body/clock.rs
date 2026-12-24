@@ -36,6 +36,16 @@ impl<'db> Body<'db> {
         }
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
+
+    /// `time._local_offset(seconds)`, which only the standard library may call: how many seconds
+    /// the computer's own clock is ahead of UTC that long after 1970 began, an `int`.
+    pub(super) fn local_offset_call(&mut self, arguments: &Arguments) -> Type<'db> {
+        for &seconds in &arguments.positional {
+            self.expression(seconds, Some(self.int_type()));
+        }
+        self.int_type()
+    }
+
     /// `time.sleep(seconds)`: one `f64`, and no value.
     pub(super) fn sleep_call(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let (&[seconds], true) = (&arguments.positional[..], arguments.keywords.is_empty()) else {

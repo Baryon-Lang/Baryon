@@ -339,6 +339,7 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
     return second + _laplace(nu, x)
 
 
+@elementwise
 def struve(v: f64, x: f64) -> f64:
     """The Struve function Hᵥ(x) of real order, as `scipy.special.struve` for a real `x`: the
     solution of Bessel's equation with the right-hand side (x/2)^{v−1}/(√π Γ(v + ½)) that is
@@ -356,6 +357,7 @@ def struve(v: f64, x: f64) -> f64:
     return _struve(v, x, False)
 
 
+@elementwise
 def modstruve(v: f64, x: f64) -> f64:
     """The modified Struve function Lᵥ(x) of real order, as `scipy.special.modstruve` for a
     real `x`: −i e^{−iνπ/2} Hᵥ(ix). It grows like I₋ᵥ(x) and overflows with it, from about

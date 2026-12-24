@@ -40,7 +40,7 @@ against the expert AstroPy code, AstroPy's import left out:
   pipeline C bit for bit when AstroPy's `Time` carries no site (below).
 
 The work that closes the gap, in the order it adds on 4 cores, is under
-[The work](#the-work-in-order-of-what-it-adds-on-several-cores).
+[The work](#the-work-that-is-left-in-order-of-what-it-adds-on-4-cores).
 
 ## The pipelines
 

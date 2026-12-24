@@ -1,0 +1,40 @@
+from random import Random
+
+
+def main():
+    for seed in [0, 1, 42, -42, 123456789012345, 4294967295, 4294967296, 9223372036854775807]:
+        rng = Random(seed)
+        print(
+            rng.random(), rng.randint(1, 6), rng.getrandbits(40), rng.getrandbits(32),
+            rng.getrandbits(0), rng.getrandbits(63)
+        )
+    rng = Random(7)
+    names = ["Vega", "Altair", "Deneb", "Sirius", "Rigel"]
+    for i in range(40):
+        print(
+            rng.randrange(i + 1), rng.randrange(-5, 50, 3), rng.randrange(50, -5, -7),
+            rng.randint(-10**12, 10**12)
+        )
+        print(
+            rng.choice(names), rng.sample(names, i % 6), rng.sample(list(range(200)), i % 30),
+            rng.choices(names, k=3)
+        )
+        print(
+            rng.choices(names, [1.0, 2.0, 0.5, 0.0, 7.0], k=4), rng.uniform(-3.0, 8.0),
+            rng.triangular(), rng.triangular(1.0, 5.0, 2.0)
+        )
+        print(
+            rng.gauss(), rng.gauss(5.0, 2.0), rng.gauss(0.0, 0.1), rng.normalvariate(1.0, 2.0),
+            rng.lognormvariate(0.0, 0.5), rng.expovariate(0.2)
+        )
+        print(
+            rng.gammavariate(0.3 + i * 0.1, 2.0), rng.betavariate(2.0, 0.5), rng.paretovariate(3.0),
+            rng.weibullvariate(2.0, 1.5)
+        )
+        cards = list(range(i % 60))
+        rng.shuffle(cards)
+        print(cards)
+    rng.shuffle(names)
+    print(names)
+    rng.seed(3)
+    print(rng.random())

@@ -4,6 +4,8 @@
 //! A `str` reaches each as the address of its UTF-8 bytes and their count, with the static flag
 //! of decision 0022 already masked off. Every function only reads.
 
+use crate::length_word::no_bytes;
+
 /// Compares the text `a` with the text `b` as Python compares two `str`s: character by
 /// character by code point, and a string that is a prefix of the other first. UTF-8 keeps code
 /// point order in byte order, so comparing the bytes gives the same answer. Returns -1 when `a`
@@ -120,7 +122,7 @@ pub unsafe extern "C" fn baryon_rt_str_length(text: *const u8, length: usize) ->
 #[allow(unsafe_code, reason = "reads text compiled code points to")]
 pub(super) unsafe fn bytes<'a>(pointer: *const u8, length: usize) -> &'a [u8] {
     if length == 0 {
-        return &[];
+        return no_bytes();
     }
     // SAFETY: the caller guarantees `length` readable bytes.
     unsafe { std::slice::from_raw_parts(pointer, length) }

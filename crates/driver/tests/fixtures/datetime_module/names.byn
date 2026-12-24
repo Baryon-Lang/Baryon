@@ -1,0 +1,61 @@
+import datetime as dt
+from datetime import date, datetime, time, timedelta, timezone
+
+
+def main() -> Raises[None, ValueError]:
+    d = date(2026, 12, 24)
+    print(d, f"{d!r}", f"{d:%d %B %Y} {d!r} {d}", d.weekday(), d.isocalendar()[1], d.toordinal())
+    print(date(2026, 12, 25) - d, d + timedelta(days=10), d - timedelta(weeks=1))
+    t = datetime(2026, 12, 24, 18, 5, 6, 789)
+    print(
+        t, f"{t!r}", t.date(), t.time(), f"{t.time()!r}", t.isoformat(), t.isoformat(" ", "minutes")
+    )
+    print([t, t], (d, 1), [timedelta(1)], {"a": d})
+    u = datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc)
+    print(u, f"{u!r}", u.astimezone(timezone(timedelta(hours=-5, minutes=-30))), u.timestamp())
+    e = timezone(timedelta(hours=2))
+    print(
+        e, f"{e!r}", timezone.utc, f"{timezone.utc!r}", u.replace(tzinfo=e), u.replace(tzinfo=None)
+    )
+    print(
+        u == u.astimezone(e), u < u + timedelta(1), u.replace(year=2000, day=29), u.tzname(),
+        t.tzname()
+    )
+    print(t.utcoffset(), u.utcoffset(), t == u, t != u)
+    print(date.min, date.max, datetime.min, datetime.max, dt.date(2020, 2, 29), dt.datetime.max)
+    print(datetime.strptime("24/12/26 18:30", "%d/%m/%y %H:%M"), date.fromisoformat("2026-W52-4"))
+    print(
+        datetime.combine(d, time(1, 2)), datetime.fromordinal(5), datetime.fromtimestamp(1e9),
+        datetime.fromtimestamp(1.5, timezone.utc)
+    )
+    print(
+        time(1, 2, 3).isoformat(), time(1, 2, 3) < time(2), t.ctime(), d.ctime(),
+        time.fromisoformat("T04:05")
+    )
+    print(
+        t.strftime("%A %a %b %-d %I:%M %p %j %U %W %V %G %f %% %y %Z|%z|%:z"),
+        u.strftime("%Z|%z|%:z %c %x %X")
+    )
+    now = datetime.now()
+    print(
+        datetime.now() >= now, date.today() == now.date(), now - now,
+        abs(datetime.now(timezone.utc) - now.astimezone(timezone.utc)) < timedelta(seconds=1)
+    )
+    x = timedelta(days=1, hours=2, seconds=0.5)
+    print(
+        x, f"{x!r}", x * 2, 2 * x, x * 1.5, 0.1 * x, x / 3, x / 0.7, x / timedelta(hours=1),
+        x // timedelta(hours=1), x // 7, x % timedelta(hours=1), -x, abs(-x), x.total_seconds()
+    )
+    print(
+        timedelta(), f"{timedelta()!r}", timedelta(0) == timedelta(), x > timedelta(1),
+        timedelta(hours=1.5, minutes=1)
+    )
+    for text in ["2026-13-01", "2026-02-30", "x", "2026-01-01T25:00"]:
+        try:
+            print(datetime.fromisoformat(text))
+        except ValueError as error:
+            print(error.message)
+    try:
+        print(datetime.strptime("2026", "%d"))
+    except ValueError as error:
+        print(error.message)

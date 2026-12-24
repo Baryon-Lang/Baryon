@@ -466,7 +466,8 @@ class Header(Struct):
 
 def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The compiler's call before `fits.getdata(path, ext)` reads an image: the decoded pixels
-    when the HDU is a tile-compressed image, else no bytes (`<std>/fits_tiles.byn`)."""
+    when the HDU is a tile-compressed image, a FITS file of it when the file is gzipped, else no
+    bytes (`<std>/fits_tiles.byn`)."""
     return _decoded(path, ext)
 
 

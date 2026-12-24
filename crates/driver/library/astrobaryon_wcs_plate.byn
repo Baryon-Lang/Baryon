@@ -1,0 +1,175 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): the plate solution of the Digitized
+Sky Survey, whose images are cut from scans of photographic plates. Internal to
+`astrobaryon.wcs`.
+
+The survey's headers say where the plate's centre points (`PLTRAH` to `PLTDECS`) and give two
+polynomials, `AMDXi` and `AMDYi`, from a place on the plate in millimetres to the sky's plane that
+touches the centre, in arcseconds. Most also hold a `CTYPEi` system without the polynomial, which
+is only near to it: up to 0.6 arcseconds away in a cutout of 3 arcminutes. AstroPy takes the
+polynomial whenever it is there, and so does this.
+
+The survey's user guide defines the plate solution. With `(x, y)` the image's 1-based pixel,
+
+    X = (PPO3 - XPIXELSZ * (CNPIX1 + x - 0.5)) / 1000
+    Y = (YPIXELSZ * (CNPIX2 + y - 0.5) - PPO6) / 1000
+
+and `xi` and `eta` are polynomials in `X` and `Y`. A SIP distortion is a polynomial as well, so the
+solution is written as one, exactly: a TAN system with the polynomials' linear part, whose
+reference pixel is where that part is 0, as in AstroPy, and a `Sip` with the rest.
+"""
+
+import fits
+
+from astrobaryon_wcs_prm import Wcsprm
+from astrobaryon_wcs_sip import Sip
+
+ORDER: Final = 5  # the highest power in a plate's polynomials
+
+
+class _Plate(Struct):
+    """The cards of a plate solution, its polynomials moved to the reference pixel."""
+
+    crpix: Array[f64, 1]  # the pixel, 1-based, where the linear part of both polynomials is 0
+    xi: Array[f64, 2]  # `[p, q]` is the factor of `X**p * Y**q`, from `crpix`, in arcseconds
+    eta: Array[f64, 2]  # the same for `eta`
+    linear: Array[f64, 1]  # `AMDX1`, `AMDX2`, `AMDY1` and `AMDY2`, arcseconds per millimetre
+    size: tuple[f64, f64]  # a pixel's width and height in millimetres
+
+
+def has_plate(header: fits.Header) -> bool:
+    """Whether `header` holds a whole plate solution. The terms after the first of each
+    polynomial may be missing, which is 0."""
+    for name in ["PLTRAH", "PLTDECD", "XPIXELSZ", "YPIXELSZ", "PPO3", "PPO6", "AMDX1", "AMDY1"]:
+        if name not in header:
+            return False
+    return "CNPIX1" in header and "CNPIX2" in header
+
+
+def plate_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
+    """The system of the plate solution without its bend, with AstroPy's keywords: TAN about the
+    plate's centre. Its frame is left to be filled in. Raises `KeyError` for a card of the wrong
+    type and `ValueError` for polynomials that no pixel can be found from."""
+    plate = _read(header)
+    prm = Wcsprm(2)
+    prm.ctype = ["RA---TAN", "DEC--TAN"]
+    prm.cunit = ["deg", "deg"]
+    prm.crpix = plate.crpix.copy()
+    hours = _sixties(header, "PLTRAH", "PLTRAM", "PLTRAS")
+    degrees = _sixties(header, "PLTDECD", "PLTDECM", "PLTDECS")
+    sign: str = header.get("PLTDECSN", "+")
+    prm.crval[0] = 15.0 * hours
+    prm.crval[1] = -degrees if sign.strip() == "-" else degrees
+    wide, tall = plate.size
+    prm.cdelt[0] = -plate.linear[0] / 3600.0
+    prm.cdelt[1] = plate.linear[2] / 3600.0
+    prm.pc[0, 0] = wide
+    prm.pc[0, 1] = -plate.linear[1] / plate.linear[0] * tall
+    prm.pc[1, 0] = -plate.linear[3] / plate.linear[2] * wide
+    prm.pc[1, 1] = tall
+    return prm
+
+
+def plate_sip(header: fits.Header) -> Raises[Sip, KeyError | ValueError]:
+    """The bend of the plate solution, all of it but the linear part, in pixels. Raises as
+    `plate_wcsprm`."""
+    plate = _read(header)
+    wide, tall = plate.size
+    # The linear part in arcseconds per pixel, whose inverse turns arcseconds into pixels.
+    m11 = -plate.linear[0] * wide
+    m12 = plate.linear[1] * tall
+    m21 = -plate.linear[3] * wide
+    m22 = plate.linear[2] * tall
+    determinant = m11 * m22 - m12 * m21
+    a: Array[f64, 2] = Array.zeros((ORDER + 1, ORDER + 1))
+    b: Array[f64, 2] = Array.zeros((ORDER + 1, ORDER + 1))
+    for p in range(ORDER + 1):
+        for q in range(ORDER + 1 - p):
+            pixels = (-wide) ** p * tall**q
+            xi = plate.xi[p, q] * pixels
+            eta = plate.eta[p, q] * pixels
+            a[p, q] = (m22 * xi - m12 * eta) / determinant
+            b[p, q] = (m11 * eta - m21 * xi) / determinant
+    return Sip(a, b, None, None, plate.crpix)
+
+
+def _read(header: fits.Header) -> Raises[_Plate, KeyError | ValueError]:
+    """The plate solution of `header`."""
+    x = _terms(header, "AMDX")
+    y = _terms(header, "AMDY")
+    # Both linear parts are 0 at the place (across, up) on the plate, in millimetres.
+    determinant = x[0] * y[0] - x[1] * y[1]
+    wide: f64 = header["XPIXELSZ"]
+    tall: f64 = header["YPIXELSZ"]
+    if determinant == 0.0 or x[0] == 0.0 or y[0] == 0.0 or wide == 0.0 or tall == 0.0:
+        raise ValueError("the plate solution has no inverse")
+    across = (x[1] * y[2] - x[2] * y[0]) / determinant
+    up = (x[2] * y[1] - x[0] * y[2]) / determinant
+    left: f64 = header["PPO3"]
+    bottom: f64 = header["PPO6"]
+    first: f64 = header["CNPIX1"]
+    second: f64 = header["CNPIX2"]
+    crpix = Array([
+        (left - 1000.0 * across) / wide - first + 0.5,
+        (1000.0 * up + bottom) / tall - second + 0.5,
+    ])
+    xi = _moved(_polynomial(x), across, up)
+    # `AMDYi` are the factors of `AMDXi` with X and Y changed about.
+    eta = _moved(_polynomial(y).T.copy(), across, up)
+    linear = Array([x[0], x[1], y[0], y[1]])
+    return _Plate(crpix, xi, eta, linear, (wide / 1000.0, tall / 1000.0))
+
+
+def _terms(header: fits.Header, name: str) -> Raises[Array[f64, 1], KeyError]:
+    """The cards `name` 1 to 13, 0 for one that is missing. The later ones are for the star's
+    magnitude and colour, which a place in the image does not have."""
+    terms: Array[f64, 1] = Array.zeros(13)
+    for k in range(13):
+        terms[k] = header.get(f"{name}{k + 1}", 0.0)
+    return terms
+
+
+def _polynomial(terms: Array[f64, 1]) -> Array[f64, 2]:
+    """The polynomial of the user guide's 13 `terms`, without the linear part, `terms[0]` to
+    `terms[2]`: `[p, q]` is the factor of `X**p * Y**q`."""
+    powers: Array[f64, 2] = Array.zeros((ORDER + 1, ORDER + 1))
+    round_term = terms[6]  # of X**2 + Y**2
+    cubic = terms[11]  # of X * (X**2 + Y**2)
+    fifth = terms[12]  # of X * (X**2 + Y**2)**2
+    powers[2, 0] = terms[3] + round_term
+    powers[1, 1] = terms[4]
+    powers[0, 2] = terms[5] + round_term
+    powers[3, 0] = terms[7] + cubic
+    powers[2, 1] = terms[8]
+    powers[1, 2] = terms[9] + cubic
+    powers[0, 3] = terms[10]
+    powers[5, 0] = fifth
+    powers[3, 2] = 2.0 * fifth
+    powers[1, 4] = fifth
+    return powers
+
+
+def _moved(powers: Array[f64, 2], x: f64, y: f64) -> Array[f64, 2]:
+    """The polynomial `powers` about `(x, y)`: its value at `(x + s, y + t)` as a polynomial in
+    `s` and `t`, by the binomial theorem."""
+    moved: Array[f64, 2] = Array.zeros((ORDER + 1, ORDER + 1))
+    for p in range(ORDER + 1):
+        for q in range(ORDER + 1 - p):
+            ways_x = 1.0  # how many ways there are to choose i of p
+            for i in range(p + 1):
+                ways_y = 1.0
+                for j in range(q + 1):
+                    shift = x ** (p - i) * y ** (q - j)
+                    moved[i, j] += powers[p, q] * ways_x * ways_y * shift
+                    ways_y = ways_y * float(q - j) / float(j + 1)
+                ways_x = ways_x * float(p - i) / float(i + 1)
+    return moved
+
+
+def _sixties(
+    header: fits.Header, whole: str, minutes: str, seconds: str
+) -> Raises[f64, KeyError]:
+    """The number in the cards `whole`, `minutes` and `seconds`, 0 for a missing one."""
+    ones: f64 = header.get(whole, 0.0)
+    sixtieths: f64 = header.get(minutes, 0.0)
+    rest: f64 = header.get(seconds, 0.0)
+    return ones + sixtieths / 60.0 + rest / 3600.0

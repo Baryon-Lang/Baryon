@@ -26,7 +26,7 @@ from astrobaryon_time_rules import (
     bad_format, format_code, known_formats, scale_code, scale_name, with_table,
 )
 from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
-from astrobaryon_time_texts import fits_fields, to_datetime, to_fits, to_yday
+from astrobaryon_time_texts import datetime_text, fits_fields, to_fits, to_yday
 from astrobaryon_time_ut1 import dut1_for
 
 
@@ -190,10 +190,10 @@ def texts_written(
     return Array(texts)
 
 
-def datetimes(
-    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int, leap_second_strict: str,
-) -> Raises[Array[str, 1], ValueError]:
-    """`datetime` text of each date, as `to_datetime` writes one. Raises its `ValueError` for
+def datetime_texts(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int,
+) -> Raises[list[str], ValueError]:
+    """`datetime` text of each date, as `datetime_text` writes one. Raises its `ValueError` for
     the first date that raises."""
     name = scale_name(scale)
     n = jd1.shape[0]
@@ -201,12 +201,12 @@ def datetimes(
     refused = n
     for i in prange(n):
         try:
-            texts[i] = to_datetime(jd1[i], jd2[i], name, leap_second_strict)
+            texts[i] = datetime_text(jd1[i], jd2[i], name)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
-        to_datetime(jd1[refused], jd2[refused], name, leap_second_strict)
-    return Array(texts)
+        datetime_text(jd1[refused], jd2[refused], name)
+    return texts
 
 
 def moved_many(

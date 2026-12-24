@@ -228,10 +228,14 @@ impl<'db> Body<'db> {
             .map(|column| format!("`{}`", column.name))
             .collect();
         let message = format!("`{}` has no column `{name}`", self.show(base));
-        let hint = pandas_names::attribute_note(name).map_or_else(
-            || format!("its columns are {}", names.join(", ")),
-            str::to_owned,
-        );
+        let hint = pandas_names::attribute_note(name)
+            .or_else(|| crate::astropy_names::table_attribute_note(name))
+            .map(str::to_owned)
+            .or_else(|| {
+                let has = |name: &str| columns.iter().any(|column| column.name == name);
+                crate::photutils_names::renamed_note(name, has)
+            })
+            .unwrap_or_else(|| format!("its columns are {}", names.join(", ")));
         self.lowerer
             .error(node, &message, "not a column", Some(&hint))
     }
@@ -309,7 +313,7 @@ impl<'db> Body<'db> {
                     function,
                     &message,
                     "not defined yet",
-                    Some(pandas_names::method_note(callee).unwrap_or(
+                    Some(pandas_names::method_note(callee).or_else(|| crate::astropy_names::table_method_note(callee)).unwrap_or(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
                          `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, \
                          `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` \

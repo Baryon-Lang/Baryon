@@ -87,8 +87,7 @@ const METHODS: &Notes = &[
     ),
     (
         &["isna", "isnull", "notna"],
-        "ask one column: `isnan(df[\"a\"])`, after `from math import isnan`, for floats, or \
-         `df[\"a\"].isna()` for a column that may hold `None`",
+        "ask one column, `df[\"a\"].isna()`: one of floats, or one that may hold `None`",
     ),
     (
         &["memory_usage"],

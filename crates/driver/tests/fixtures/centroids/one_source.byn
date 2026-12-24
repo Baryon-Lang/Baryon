@@ -1,0 +1,29 @@
+"""`centroid_sources` with single numbers for its position, in each of its forms, checked by
+`one_source_takes_single_numbers`; `one_source.py` prints the same lines with Photutils."""
+
+from math import exp, nan
+
+from photutils.centroids import CentroidQuadratic, centroid_2dg, centroid_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((40, 40))
+    for i in range(40):
+        for j in range(40):
+            dx = f64(j) - 20.3
+            dy = f64(i) - 17.8
+            image[i, j] = 10.0 * exp(-(dx * dx + dy * dy) / 8.0)
+    x, y = centroid_sources(image, 20.0, 18.0)
+    print(f"{len(x)} {x[0]:.9f} {y[0]:.9f}")
+    x, y = centroid_sources(image, 20, 18, box_size=7, mask=image > 9.5)
+    print(f"{len(x)} {x[0]:.9f} {y[0]:.9f}")
+    noise: Array[f64, 2] = Array.zeros((40, 40)) + 0.5
+    x, y = centroid_sources(image, 21.0, 17.0, error=noise, centroid_func=centroid_2dg)
+    print(f"{len(x)} {x[0]:.9f} {y[0]:.9f}")
+    x, y = centroid_sources(image, 21.0, 17.0, centroid_func=CentroidQuadratic(fit_boxsize=3))
+    print(f"{len(x)} {x[0]:.9f} {y[0]:.9f}")
+    for place in [nan, 50.0]:
+        try:
+            centroid_sources(image, place, 18.0)
+        except ValueError as error:
+            print(error.message)

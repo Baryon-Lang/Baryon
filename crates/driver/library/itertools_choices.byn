@@ -22,8 +22,9 @@ class Positions(Struct):
     left: list[int]
     # How many items a choice has.
     length: int
-    # Whether the first choice is still to come.
+    # Whether the first choice is still to come, and whether the last one has been given.
     first: bool
+    over: bool
 
     def __init__(self, kind: int, n: int, length: int):
         """The choices of `length` items out of `n`."""
@@ -32,6 +33,7 @@ class Positions(Struct):
         self.n = n
         self.length = length
         self.first = True
+        self.over = False
         self.left = []
         if kind == PERMUTATIONS:
             self.chosen = list(range(n))
@@ -42,16 +44,23 @@ class Positions(Struct):
             self.chosen = [0] * length
 
     def step(self: InOut[Self]) -> Raises[None, StopIteration]:
-        """Moves to the next choice. Raises `StopIteration` after the last."""
+        """Moves to the next choice. Raises `StopIteration` after the last, however often it is
+        asked again."""
+        if not self.over:
+            moved = self._moved()
+            self.over = not moved
+        if self.over:
+            raise StopIteration()
+
+    def _moved(self: InOut[Self]) -> bool:
+        """Moves to the next choice; `False` when there is none, which leaves the positions as no
+        choice has them."""
         if self.first:
             self.first = False
             short = self.kind == COMBINATIONS or self.kind == PERMUTATIONS
-            if short and self.length > self.n or self.n == 0 and self.length > 0:
-                raise StopIteration()
-            return
+            return not (short and self.length > self.n or self.n == 0 and self.length > 0)
         if self.kind == PERMUTATIONS:
-            self._permute()
-            return
+            return self._permute()
         # The last position that can still move does, and those after it start again.
         for i in range(self.length - 1, -1, -1):
             end = self.n - 1
@@ -66,24 +75,24 @@ class Positions(Struct):
                         self.chosen[j] = self.chosen[i]
                     else:
                         self.chosen[j] = 0
-                return
-        raise StopIteration()
+                return True
+        return False
 
-    def _permute(self: InOut[Self]) -> Raises[None, StopIteration]:
-        """`step` for permutations: the last position with items left to try takes the next one,
+    def _permute(self: InOut[Self]) -> bool:
+        """`_moved` for permutations: the last position with items left to try takes the next one,
         and each position after it has gone back to its first."""
         for i in range(self.length - 1, -1, -1):
             self.left[i] -= 1
             if self.left[i] > 0:
                 other = self.n - self.left[i]
                 self.chosen[i], self.chosen[other] = self.chosen[other], self.chosen[i]
-                return
+                return True
             moved = self.chosen[i]
             for j in range(i, self.n - 1):
                 self.chosen[j] = self.chosen[j + 1]
             self.chosen[self.n - 1] = moved
             self.left[i] = self.n - i
-        raise StopIteration()
+        return False
 
 
 class Choices[T](Struct):

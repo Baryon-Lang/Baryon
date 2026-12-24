@@ -96,15 +96,15 @@ def _shape(aperture: AnyAperture, precision: int) -> Raises[_Shape, ValueError]:
             return _in_pixels("annulus", ring.positions, [ring.r_in, ring.r_out], None, precision)
         case EllipticalAperture() as ellipse:
             sizes = [ellipse.a, ellipse.b]
-            return _in_pixels("ellipse", ellipse.positions, sizes, ellipse.theta, precision)
+            return _in_pixels("ellipse", ellipse.positions, sizes, ellipse.theta.value, precision)
         case EllipticalAnnulus() as oval:
             sizes = [oval.a_in, oval.b_in, oval.a_out, oval.b_out]
-            return _in_pixels("ellipse", oval.positions, sizes, oval.theta, precision)
+            return _in_pixels("ellipse", oval.positions, sizes, oval.theta.value, precision)
         case RectangularAperture() as box:
-            return _in_pixels("box", box.positions, [box.w, box.h], box.theta, precision)
+            return _in_pixels("box", box.positions, [box.w, box.h], box.theta.value, precision)
         case RectangularAnnulus() as frame:
             sizes = [frame.w_in, frame.h_in, frame.w_out, frame.h_out]
-            return _in_pixels("box", frame.positions, sizes, frame.theta, precision)
+            return _in_pixels("box", frame.positions, sizes, frame.theta.value, precision)
         case PolygonAperture() as polygon:
             corners = polygon.vertices
             shape = _Shape("polygon", [], [], "")

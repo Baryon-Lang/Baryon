@@ -65,7 +65,7 @@ fn fields_are_split_by_the_separator() {
         String::from_utf8_lossy(&ran.stdout),
         format!(
             "{table}{table}['x;y' 'plain, text']\n\
-             semi.csv: the header has no column 'symbol'\n"
+             semi.csv: the header has no column 'symbol'; it has symbol;price;volume;note\n"
         )
     );
     let written = |name: &str| std::fs::read_to_string(directory.join("package").join(name));
@@ -267,11 +267,11 @@ fn a_part_of_a_file_is_read() {
          3 0 [] []\n\
          3 3 in.csv: expected 2 fields in row 3, saw 4\n\
          3 100 in.csv: expected 2 fields in row 3, saw 4\n\
-         2 2 in.csv: the header has no column 'a'\n\
-         -1 2 in.csv: the header has no column 'a'\n\
+         2 2 in.csv: the header has no column 'a'; it has units, m\n\
+         -1 2 in.csv: the header has no column 'a'; it has # made by x\n\
          3 -1 in.csv: nrows is -1, and it cannot be less than 0\n\
          100 1 in.csv: no columns to read after skipping 100 lines\n\
-         7 1 in.csv: the header has no column 'a'\n   \
+         7 1 in.csv: the header has no column 'a'; it has 5, 6, 7, 8\n   \
          a  b\n\
          0  1  2\n\
          1\n"
@@ -423,6 +423,6 @@ fn a_field_reads_a_column_of_another_name() {
     let expected = "        city        date  value\n\
 0  Antwerpen  2019-06-18   18.5\n\
 1      Paris  2019-06-17   <NA>\n\
-air.csv: the header has no column 'Value (g)'\n";
+air.csv: the header has no column 'Value (g)'; it has date.utc, city, Value (kg), value\n";
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
 }

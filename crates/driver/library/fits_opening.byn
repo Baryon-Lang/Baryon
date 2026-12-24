@@ -9,6 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 import os
 
 from fits import Header
+from fits_gzip import gzip_hdus, gzipped, unchangeable
 from fits_image_header import compressed, image_cards
 from fits_make import layout_of
 from fits_open import HDU, HDUList, Place, Updating
@@ -34,6 +35,9 @@ def open(
     the file and reading it whole, is taken so that its programs compile, and changes nothing here
     (roadmap 4.2.19.21).
 
+    A gzipped file, `.fits.gz` or any other name, is read too, and its data is kept in memory,
+    unzipped once (roadmap 4.2.19.29).
+
     A tile-compressed image is an image, whose header is the one it had before it was compressed.
     `disable_image_compression=True` gives the binary table that stores it instead, as in AstroPy,
     for a program that reads how it is stored, such as its `ZCMPTYPE` (roadmap 4.2.19.26)."""
@@ -54,9 +58,11 @@ def open(
         packed = compressed(cards) and not disable_image_compression
         # The whole header of a compressed image's table: the program's is that of the image.
         layout = [card.copy() for card in cards] if packed else layout_of(cards)
-        place = Place(name.copy(), number, at, data, number == 0, layout, "", none)
+        place = Place(name.copy(), number, at, data, number == 0, layout, "", none, [])
         hdus.append(HDU(place, Header(image_cards(cards) if packed else cards)))
         at += (data + 2879) // 2880 * 2880
+    if len(hdus) == 0 and gzipped(name):
+        hdus = gzip_hdus(name, disable_image_compression)
     if len(hdus) == 0:
         raise damaged(name, "the file is not a FITS file: it does not start with SIMPLE")
     # Its HDUs come after, as the header of a file is given as it is there.
@@ -87,6 +93,8 @@ def open(
     saved. Another mode panics. `memmap` changes nothing, as in `open(name)`. Raises `OSError` as
     `open(name)` does, and when the file may not be written."""
     assert mode in ["readonly", "copyonwrite", "denywrite", "update"], "mode not recognized"
+    if mode == "update" and gzipped(name):
+        raise unchangeable(name)
     hdul = open(name)
     if mode == "update":
         writable(name)

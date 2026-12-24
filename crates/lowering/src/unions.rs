@@ -13,7 +13,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use crate::patterns::Capture;
+use crate::patterns::{Capture, Part};
 use database::Definition;
 use mir::{
     Argument, BinaryOperator, BlockId, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
@@ -218,7 +218,7 @@ impl<'db> Builder<'db> {
         }
         if let Some(name) = self.tree.child(pattern, Role::Name) {
             let bound = place.clone().project(Projection::Member(index));
-            captures.push((name, bound, member));
+            captures.push((name, Part::Whole(bound), member));
         }
         Some(true)
     }

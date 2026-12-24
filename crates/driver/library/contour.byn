@@ -4,29 +4,28 @@ marching squares, as matplotlib's `contour` and `contourf` draw them (decision 0
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `contour.byn` is never hidden by it.
 
-The grid is `z[i, j]` at `(x[j], y[i])`. Each cell between four neighbouring points is looked at
-alone: a level crosses an edge of the cell where the values at its ends lie on either side of
-the level, at the point a straight line between them reaches it, and the crossings are joined
-across the cell. A cell whose corners alternate above and below a level, a saddle, is resolved
-by the mean of its four corners, as matplotlib's default `mpl2014` algorithm resolves it. A cell
-with a NaN or infinite corner is left out. Lines are joined from cell to cell into one path per
-level. A filled band is found piece by piece, cell by cell, and the pieces are merged into the
-band's outlines, so the band is one path with no seams inside it, as matplotlib's is. The cost
-is a few operations a cell for each level.
-"""
+The grid is `z[i, j]` at `(x[i, j], y[i, j])`. Each cell between four neighbouring points is looked
+at alone: a level crosses an edge of the cell where the values at its ends lie on either side of the
+level, at the point a straight line between them reaches it, and the crossings are joined across the
+cell. A cell whose corners alternate above and below a level, a saddle, is resolved by the mean of
+its four corners, as matplotlib's default `mpl2014` algorithm resolves it. A cell with a NaN or
+infinite corner is left out. Lines are joined from cell to cell into one path per level. A filled
+band is found piece by piece, cell by cell, and the pieces are merged into the band's outlines, so
+the band is one path with no seams inside it, as matplotlib's is. The cost is a few operations a
+cell for each level. """
 
-from artist import Artist, Kind, dashes, drawn_size
-from cm import get_cmap
+from artist import Artist, Image, Kind, dashes, drawn_size
+from cm import Colormap, get_cmap
 from image import normalize
 from math import inf, isfinite, nan
 from ticker import MaxNLocator
 
 
 def contour_set(
-    x: Array[f64, 1],
-    y: Array[f64, 1],
+    x: Array[f64, 2],
+    y: Array[f64, 2],
     z: Array[f64, 2],
-    levels: Array[f64, 1],
+    chosen: Array[f64, 1],
     filled: bool,
     colors: str,
     cmap: str,
@@ -37,26 +36,17 @@ def contour_set(
     """Adds to `artists` those of `byplot`'s `contour`, when `filled` is not set, or `contourf`:
     one `CONTOUR` artist a level, or one `FILLED` artist a band between two neighbouring levels.
 
-    `levels` empty picks matplotlib's levels with `contour_levels`. Lines are colored by `cmap`
+    Lines are colored by `cmap`
     from the first level to the last, or all in `colors` when it is not `""`, and then a line at
     a negative level is dashed, as matplotlib dashes it; a band is colored by `cmap` at its
     middle value. Each artist's `widths` holds the grid's box, smallest x, largest x, smallest
     y and largest y, which the range shown fits exactly, as matplotlib fits it.
 
-    Panics when `x` or `y` does not match `z`'s columns or rows, when the levels do not rise,
-    or when `contourf` has fewer than 2 levels, where matplotlib raises `TypeError` or
-    `ValueError`.
+    Panics when `x` or `y` does not have the shape of `z`, when the levels do not rise, or when
+    `contourf` has fewer than 2 levels, where matplotlib raises `TypeError` or `ValueError`.
     """
-    rows = z.shape[0]
-    columns = z.shape[1]
-    assert len(x) == columns, "contour needs len(x) == z.shape[1]"
-    assert len(y) == rows, "contour needs len(y) == z.shape[0]"
-    chosen: list[f64] = []
-    if len(levels) > 0:
-        for level in levels:
-            chosen.append(level)
-    else:
-        chosen = contour_levels(z)
+    matched = x.shape == z.shape and y.shape == z.shape
+    assert matched, f"contour needs x {x.shape} and y {y.shape} of the shape of z, {z.shape}"
     for k in range(1, len(chosen)):
         assert chosen[k] > chosen[k - 1], "Contour levels must be increasing"
     assert not filled or len(chosen) >= 2, "Filled contours require at least 2 levels."
@@ -88,10 +78,37 @@ def contour_set(
         )
 
 
-def contour_levels(z: Array[f64, 2]) -> list[f64]:
-    """matplotlib's contour levels for `z`: the ticks `MaxNLocator(8)` puts over the range of its
-    finite values, with matplotlib's default steps, keeping only the last tick below the
-    smallest value and the first above the largest, as `ContourSet._autolev` trims them. Values
+def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
+    """The `Image` of `contourf`'s bands between `levels`, which has no place on the axes, so only a
+    colorbar shows it: one color a band, the one `contour_set` fills it with. Levels evenly
+    apart run from the first to the last; others get bands of one height, as matplotlib's colorbar
+    gives them, so the image runs over the bands' numbers."""
+    bands = len(levels) - 1
+    first = levels[0]
+    last = levels[bands]
+    colormap = get_cmap(cmap)
+    colors: Array[u8, 2] = Array.zeros((bands, 4))
+    even = True
+    for k in range(bands):
+        middle = normalize(0.5 * (levels[k] + levels[k + 1]), first, last)
+        red, green, blue, opacity = colormap.to_rgba_bytes(middle)
+        colors[k, 0] = red
+        colors[k, 1] = green
+        colors[k, 2] = blue
+        colors[k, 3] = opacity
+        level = first + f64(k) * (last - first) / f64(bands)
+        even = even and abs(levels[k] - level) <= 1e-9 * (last - first)
+    low = first if even else 0.0
+    high = last if even else f64(bands)
+    place = (nan, nan, nan, nan)
+    bar = Colormap("", colors, colors.copy())
+    return Image(Array.zeros((1, 0)), bar, low, high, place, False, alpha, levels.copy())
+
+
+def contour_levels(z: Array[f64, 2], intervals: int = 7) -> list[f64]:
+    """matplotlib's contour levels for `z`: the ticks `MaxNLocator(intervals + 1)` puts over the
+    range of its finite values, with matplotlib's default steps, keeping only the last tick below
+    the smallest value and the first above the largest, as `ContourSet._autolev` trims them. Values
     from 0 to 1 when none is finite."""
     low = inf
     high = -inf
@@ -104,7 +121,7 @@ def contour_levels(z: Array[f64, 2]) -> list[f64]:
         low = 0.0
         high = 1.0
     steps = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]
-    ticks = MaxNLocator(8, steps).tick_values(low, high)
+    ticks = MaxNLocator(intervals + 1, steps).tick_values(low, high)
     start = 0
     stop = len(ticks)
     for k in range(len(ticks)):
@@ -119,8 +136,30 @@ def contour_levels(z: Array[f64, 2]) -> list[f64]:
     return ticks[start:stop]
 
 
+def plane(
+    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 2]
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The x and the y of each element of `z`, whose columns are at `x` and whose rows are at `y`.
+    Panics when they do not match, where matplotlib raises `TypeError`."""
+    assert len(x) == z.shape[1], "contour needs len(x) == z.shape[1]"
+    assert len(y) == z.shape[0], "contour needs len(y) == z.shape[0]"
+    across: Array[f64, 2] = Array.zeros(z.shape)
+    up: Array[f64, 2] = Array.zeros(z.shape)
+    for i in range(z.shape[0]):
+        for j in range(z.shape[1]):
+            across[i, j] = x[j]
+            up[i, j] = y[i]
+    return (across, up)
+
+
+def counted(z: Array[f64, 2]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The numbers of the columns and of the rows of `z`, where `contour(Z)` places them."""
+    columns = Array([f64(j) for j in range(z.shape[1])])
+    return (columns, Array([f64(i) for i in range(z.shape[0])]))
+
+
 def contour_lines(
-    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 2], level: f64
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], level: f64
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The lines where `z` crosses `level`, as the x and y of their points, a NaN after each
     line; a closed line ends at its first point. Each cell's crossings are joined into
@@ -183,7 +222,7 @@ def contour_lines(
 
 
 def contour_bands(
-    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 2], lower: f64, upper: f64, lowest: bool
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], lower: f64, upper: f64, lowest: bool
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The outlines of the region where `lower < z <= upper`, or `lower <= z <= upper` for the
     `lowest` band, as matplotlib's `contourf` fills it, as the x and y of their corners, a NaN
@@ -240,14 +279,16 @@ def contour_bands(
 
 
 def _node(
-    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 2], node: int, limits: list[f64]
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], node: int, limits: list[f64]
 ) -> tuple[f64, f64]:
     """Where the outline point `node` lies: the grid point `node` when it is below
     `rows * columns`, counted row by row, else the crossing of `limits[level]` on grid edge
     `edge`, numbered `rows * columns + 2 * edge + level`."""
     count = z.shape[0] * z.shape[1]
     if node < count:
-        return (x[node % z.shape[1]], y[node // z.shape[1]])
+        i = node // z.shape[1]
+        j = node % z.shape[1]
+        return (x[i, j], y[i, j])
     crossing = node - count
     return _crossing(x, y, z, crossing // 2, limits[crossing % 2])
 
@@ -398,7 +439,7 @@ def _other(touching: list[int], edge: int, segment: int) -> int:
 
 
 def _crossing(
-    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 2], edge: int, level: f64
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], edge: int, level: f64
 ) -> tuple[f64, f64]:
     """Where `level` crosses the grid edge `edge`, interpolated linearly from the edge's first
     point, the one at the smaller row and column, so both cells beside the edge get the same
@@ -410,24 +451,28 @@ def _crossing(
         i = edge // (columns - 1)
         j = edge % (columns - 1)
         t = (level - z[i, j]) / (z[i, j + 1] - z[i, j])
-        return (x[j] + t * (x[j + 1] - x[j]), y[i])
+        across = x[i, j] + t * (x[i, j + 1] - x[i, j])
+        return (across, y[i, j] + t * (y[i, j + 1] - y[i, j]))
     i = (edge - along) // columns
     j = (edge - along) % columns
     t = (level - z[i, j]) / (z[i + 1, j] - z[i, j])
-    return (x[j], y[i] + t * (y[i + 1] - y[i]))
+    across = x[i, j] + t * (x[i + 1, j] - x[i, j])
+    return (across, y[i, j] + t * (y[i + 1, j] - y[i, j]))
 
 
-def _least(values: Array[f64, 1]) -> f64:
+def _least(values: Array[f64, 2]) -> f64:
     """The smallest of `values`."""
     least = inf
-    for value in values:
-        least = min(least, value)
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            least = min(least, values[i, j])
     return least
 
 
-def _most(values: Array[f64, 1]) -> f64:
+def _most(values: Array[f64, 2]) -> f64:
     """The largest of `values`."""
     most = -inf
-    for value in values:
-        most = max(most, value)
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            most = max(most, values[i, j])
     return most

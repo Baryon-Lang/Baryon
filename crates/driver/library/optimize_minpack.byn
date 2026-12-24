@@ -3,9 +3,10 @@
 (`scipy/optimize/src/minpack.c`, itself from the Fortran of Moré, Garbow and Hillstrom, 1980), so
 a fit has SciPy's bits. MINPACK's notice is in THIRD-PARTY-NOTICES.md.
 
-Matrices are `Array[f64, 2]` indexed `[row, column]`, where the C indexes a column-major
-buffer as `a[row + lda*column]`. Indices count from 0, as in SciPy's C. C's `fmax` and `fmin`
-are kept as `_larger` and `_smaller`, which pass over a NaN as C's do, and `pow(t, 2.0)` is
+Matrices are `Array[f64, 2]` indexed `[column, row]`, where the C indexes a column-major buffer as
+`a[row + lda*column]`, so each column lies in one piece in memory, as it does there: nearly every
+loop walks down a column (roadmap 3.20.19). Indices count from 0, as in SciPy's C. C's `fmax` and
+`fmin` are kept as `larger` and `smaller`, which pass over a NaN as C's do, and `pow(t, 2.0)` is
 written `t * t`, the same correctly rounded square.
 
 The compiler reads this file for `optimize_lmdif`; a program cannot import it.
@@ -80,12 +81,8 @@ def enorm(x: Array[f64, 1], start: int, stop: int) -> f64:
 
 
 def column_norm(a: Array[f64, 2], column: int, start: int) -> f64:
-    """`enorm` of column `column` of `a`, from row `start` to the last."""
-    rows = a.shape[0]
-    part: Array[f64, 1] = Array.zeros(rows)
-    for i in range(start, rows):
-        part[i] = a[i, column]
-    return enorm(part, start, rows)
+    """`enorm` of column `column` of the matrix `a`, from row `start` to the last."""
+    return enorm(a[column, :], start, a.shape[1])
 
 
 def qrfac(
@@ -100,8 +97,7 @@ def qrfac(
     but for its diagonal, which is in `rdiag`, the lower part holds the Householder vectors,
     `ipvt[j]` is the column of the original `a` that became column `j`, and `acnorm` holds the
     original columns' norms."""
-    m = a.shape[0]
-    n = a.shape[1]
+    n, m = a.shape
     wa: Array[f64, 1] = Array.zeros(n)
     for j in range(n):
         acnorm[j] = column_norm(a, j, 0)
@@ -115,9 +111,9 @@ def qrfac(
                 kmax = k
         if kmax != j:
             for i in range(m):
-                temp = a[i, j]
-                a[i, j] = a[i, kmax]
-                a[i, kmax] = temp
+                temp = a[j, i]
+                a[j, i] = a[kmax, i]
+                a[kmax, i] = temp
             rdiag[kmax] = rdiag[j]
             wa[kmax] = wa[j]
             swapped = ipvt[j]
@@ -130,7 +126,7 @@ def qrfac(
         if a[j, j] < 0.0:
             ajnorm = -ajnorm
         for i in range(j, m):
-            a[i, j] /= ajnorm
+            a[j, i] /= ajnorm
         a[j, j] += 1.0
         if j == n - 1:
             rdiag[j] = -ajnorm
@@ -138,12 +134,12 @@ def qrfac(
         for k in range(j + 1, n):
             total = 0.0
             for i in range(j, m):
-                total += a[i, j] * a[i, k]
+                total += a[j, i] * a[k, i]
             temp = total / a[j, j]
             for i in range(j, m):
-                a[i, k] -= temp * a[i, j]
+                a[k, i] -= temp * a[j, i]
             if pivot and rdiag[k] != 0.0:
-                temp = a[j, k] / rdiag[k]
+                temp = a[k, j] / rdiag[k]
                 rdiag[k] *= math.sqrt(larger(0.0, 1.0 - temp * temp))
                 ratio = rdiag[k] / wa[k]
                 if 0.05 * (ratio * ratio) <= EPSILON:
@@ -164,11 +160,11 @@ def qrsolv(
     solve A x = b, D x = 0 in the least-squares sense for the diagonal D of `diag`, by Givens
     rotations that fold D into R. `qtb` is Qᵀ b. The strict lower triangle of `r` and `sdiag`
     receive the factor S with Sᵀ S = Pᵀ (Aᵀ A + D D) P."""
-    n = r.shape[1]
+    n = r.shape[0]
     wa: Array[f64, 1] = Array.zeros(n)
     for j in range(n):
         for i in range(j, n):
-            r[i, j] = r[j, i]
+            r[j, i] = r[i, j]
         x[j] = r[j, j]
         wa[j] = qtb[j]
     for j in range(n):
@@ -196,9 +192,9 @@ def qrsolv(
                     qtbpj = -ssin * wa[k] + ccos * qtbpj
                     wa[k] = temp
                     for i in range(k + 1, n):
-                        temp = ccos * r[i, k] + ssin * sdiag[i]
-                        sdiag[i] = -ssin * r[i, k] + ccos * sdiag[i]
-                        r[i, k] = temp
+                        temp = ccos * r[k, i] + ssin * sdiag[i]
+                        sdiag[i] = -ssin * r[k, i] + ccos * sdiag[i]
+                        r[k, i] = temp
         sdiag[j] = r[j, j]
         r[j, j] = x[j]
     nsing = n
@@ -211,7 +207,7 @@ def qrsolv(
         j = nsing - k
         total = 0.0
         for i in range(j + 1, nsing):
-            total += r[i, j] * wa[i]
+            total += r[j, i] * wa[i]
         wa[j] = (wa[j] - total) / sdiag[j]
     for j in range(n):
         x[ipvt[j]] = wa[j]
@@ -230,7 +226,7 @@ def lmpar(
     ‖D x‖ within 10% of the trust radius `delta`, starting from `par`, by at most ten Newton
     steps on the secular equation, each solving with `qrsolv`. Returns the parameter and
     leaves the step in `x`."""
-    n = r.shape[1]
+    n = r.shape[0]
     wa1: Array[f64, 1] = Array.zeros(n)
     wa2: Array[f64, 1] = Array.zeros(n)
     sdiag: Array[f64, 1] = Array.zeros(n)
@@ -246,7 +242,7 @@ def lmpar(
         wa1[j] /= r[j, j]
         temp = wa1[j]
         for i in range(j):
-            wa1[i] -= r[i, j] * temp
+            wa1[i] -= r[j, i] * temp
     for j in range(n):
         x[ipvt[j]] = wa1[j]
     for j in range(n):
@@ -263,14 +259,14 @@ def lmpar(
         for j in range(n):
             total = 0.0
             for i in range(j):
-                total += r[i, j] * wa1[i]
+                total += r[j, i] * wa1[i]
             wa1[j] = (wa1[j] - total) / r[j, j]
         temp = enorm(wa1, 0, n)
         parl = ((fp / delta) / temp) / temp
     for j in range(n):
         total = 0.0
         for i in range(j + 1):
-            total += r[i, j] * qtb[i]
+            total += r[j, i] * qtb[i]
         wa1[j] = total / diag[ipvt[j]]
     gnorm = enorm(wa1, 0, n)
     paru = gnorm / delta
@@ -304,7 +300,7 @@ def lmpar(
             wa1[j] /= sdiag[j]
             temp = wa1[j]
             for i in range(j + 1, n):
-                wa1[i] -= r[i, j] * temp
+                wa1[i] -= r[j, i] * temp
         temp = enorm(wa1, 0, n)
         parc = ((fp / delta) / temp) / temp
         if fp > 0.0:

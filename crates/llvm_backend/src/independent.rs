@@ -154,7 +154,7 @@ fn element(place: &Place) -> Option<Element<'_>> {
     let (path, steps) = place.projections.split_at(position);
     let (view, steps) = match steps {
         [
-            view @ (Projection::Slice(_) | Projection::Transpose),
+            view @ (Projection::Slice(_) | Projection::Transpose(_)),
             steps @ ..,
         ] => (Some(view), steps),
         _ => (None, steps),

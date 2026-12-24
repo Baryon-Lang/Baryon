@@ -1,0 +1,58 @@
+"""`spatial.distance`: every measure of two points, of the rows of two arrays and of every pair of
+rows (roadmap 3.22.9). `record.py` records SciPy's lines."""
+
+from math import inf
+from random import default_rng
+from spatial.distance import braycurtis, canberra, cdist, chebyshev, cityblock, correlation
+from spatial.distance import cosine, directed_hausdorff, euclidean, hamming, jensenshannon
+from spatial.distance import mahalanobis, minkowski, pdist, seuclidean, sqeuclidean, squareform
+
+
+def show(name: str, values: Array[f64, 1]):
+    """The name of a measure and what it gives."""
+    print(name, " ".join([str(value) for value in values]))
+
+
+def steepest(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """A measure of the program's own."""
+    return abs(u[0] - v[0]) + 10.0 * abs(u[1] - v[1])
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    a = rng.random((4, 3))
+    b = rng.random((3, 3))
+    u = a[0, :].copy()
+    v = b[0, :].copy()
+    leaning = Array([[2.0, 0.3, 0.1], [0.3, 1.5, 0.2], [0.1, 0.2, 3.0]])
+    show("two", Array([euclidean(u, v), sqeuclidean(u, v), cityblock(u, v), chebyshev(u, v)]))
+    show("two", Array([minkowski(u, v), minkowski(u, v, 3.0), minkowski(u, v, 0.5)]))
+    show("two", Array([minkowski(u, v, inf), cosine(u, v), correlation(u, v), canberra(u, v)]))
+    show("two", Array([braycurtis(u, v), hamming(u, v), jensenshannon(u, v)]))
+    show("two", Array([jensenshannon(u, v, 2.0), mahalanobis(u, v, leaning)]))
+    show("two", Array([seuclidean(u, v, Array([0.1, 0.2, 0.3]))]))
+    for name in [
+        "euclidean", "sqeuclidean", "cityblock", "chebyshev", "cosine", "correlation", "canberra",
+        "braycurtis", "hamming", "jensenshannon", "seuclidean",
+    ]:
+        show(name, cdist(a, b, name).reshape(12))
+        show(name, pdist(a, name))
+    show("power", cdist(a, b, "minkowski", p=4.0).reshape(12))
+    show("power", pdist(a, "minkowski", p=1.5))
+    show("mahalanobis", cdist(a, b, "mahalanobis", VI=leaning).reshape(12))
+    show("seuclidean", cdist(a, b, "seuclidean", V=Array([0.1, 0.2, 0.3])).reshape(12))
+    show("own", cdist(a, b, steepest).reshape(12))
+    show("own", pdist(a, steepest))
+    table = squareform(pdist(a))
+    show("table", table.reshape(16))
+    show("list", squareform(table))
+    whole = rng.integers(0, 3, size=(20, 4)) * 1.0
+    show("equal", pdist(whole, "hamming"))
+    show("zeros", pdist(whole, "canberra"))
+    many = rng.random((200, 3))
+    show("many", cdist(many, many[0:100, :]).sum(axis=0))
+    x = rng.random((30, 2))
+    y = rng.random((25, 2)) + 0.5
+    there = directed_hausdorff(x, y)
+    back = directed_hausdorff(y, x)
+    print(there[0], there[1], there[2], back[0], back[1], back[2])
