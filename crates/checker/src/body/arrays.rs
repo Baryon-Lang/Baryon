@@ -295,6 +295,16 @@ impl<'db> Body<'db> {
         }
         matched
     }
+
+    /// The error for `min` or `max`, `name`, at `node` on an array of complex numbers.
+    fn complex_order(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
+        let message = format!("`{name}` is not defined on complex numbers");
+        let hint = "complex numbers have no order; compare the moduli, `abs(z)` of each element";
+        self.untyped(arguments);
+        self.lowerer
+            .error(node, &message, "a complex array", Some(hint))
+    }
+
     /// A method call on an array or a list, `a.dot(b)` or `values.append(x)`, or `None` when
     /// `base` is neither.
     pub(super) fn container_method(
@@ -304,6 +314,9 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        if let Some(mask) = self.array_isin(node, base, name, arguments) {
+            return Some(mask);
+        }
         let nothing = Type::new(self.db, TypeKind::None);
         let (element, rank_one) = match base.kind(self.db) {
             TypeKind::Array { element, rank } => (*element, *rank == 1),
@@ -341,14 +354,7 @@ impl<'db> Body<'db> {
             return Some(refused);
         }
         if matches!(name, "min" | "max") && self.complex(element).is_some() {
-            let message = format!("`{name}` is not defined on complex numbers");
-            let hint =
-                "complex numbers have no order; compare the moduli, `abs(z)` of each element";
-            self.untyped(arguments);
-            return Some(
-                self.lowerer
-                    .error(node, &message, "a complex array", Some(hint)),
-            );
+            return Some(self.complex_order(node, name, arguments));
         }
         let reduced = if matches!(name, "sum" | "prod") {
             self.summed(element)

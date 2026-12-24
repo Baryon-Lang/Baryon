@@ -1,0 +1,89 @@
+"""`df["A"].isin([...])`, written in Baryon: which elements of an array equal one of a list of
+values, as pandas's `Series.isin` tells (roadmap 3.13.35).
+
+The compiler calls these functions; a program cannot import this file. The values come as a list
+or as an array, so each kind of element has a function for either.
+"""
+
+# With at most this many values to look for, comparing with each costs less than a search.
+FEW: Final = 8
+
+
+def isin_values[T: Number](values: list[T]) -> Array[T, 1]:
+    """The numbers of a list as an array, which the functions below read."""
+    return Array(values)
+
+
+def isin_array[T: Number](column: Array[T, 1], values: Array[T, 1]) -> Array[bool, 1]:
+    """Whether each element of `column` equals one of `values`. NaN equals NaN here, as in pandas.
+    Cost: for `n` elements and `m` values, `n * m` comparisons for at most `FEW` values, and
+    otherwise a sort of the values and a binary search of them for each element."""
+    result = Array.zeros((len(column),), bool)
+    if len(values) <= FEW:
+        for wanted_one in values:
+            for at in range(len(column)):
+                value = column[at]
+                same = value == wanted_one or (value != value and wanted_one != wanted_one)
+                result[at] = result[at] or same
+        return result
+    # The values in rising order, with every NaN at the end, where no search ends.
+    wanted = values[values.argsort()]
+    count = len(wanted)
+    while count > 0 and wanted[count - 1] != wanted[count - 1]:
+        count -= 1
+    has_nan = count < len(wanted)
+    for at in prange(len(column)):
+        value = column[at]
+        if value != value:
+            result[at] = has_nan
+        else:
+            low, high = 0, count
+            while low < high:
+                middle = (low + high) // 2
+                if wanted[middle] < value:
+                    low = middle + 1
+                else:
+                    high = middle
+            result[at] = low < count and wanted[low] == value
+    return result
+
+
+def isin_whole(column: Array[i64, 1], values: Array[i64, 1]) -> Array[bool, 1]:
+    """`isin_array` for whole numbers. More than `FEW` values that lie close together, as the ids
+    of a table do, are marked in one array of flags from the smallest to the largest, so each
+    element takes one look; values spread further apart are searched as `isin_array` does."""
+    if len(values) <= FEW:
+        return isin_array(column, values)
+    low, high = values.min(), values.max()
+    # Halves cannot overflow where the difference of the two ends could.
+    if high // 2 - low // 2 > 4 * (len(column) + len(values)):
+        return isin_array(column, values)
+    wanted = Array.zeros((high - low + 1,), bool)
+    for value in values:
+        wanted[value - low] = True
+    result = Array.zeros((len(column),), bool)
+    for at in range(len(column)):
+        value = column[at]
+        result[at] = low <= value <= high and wanted[value - low]
+    return result
+
+
+def isin_text_list(column: Array[str, 1], values: list[str]) -> Array[bool, 1]:
+    """Whether each text of `column` is one of `values`. Cost: a comparison with each value for at
+    most `FEW` of them, and otherwise a dict of the values and one look into it for each text."""
+    result = Array.zeros((len(column),), bool)
+    if len(values) <= FEW:
+        for value in values:
+            result = result | (column == value)
+        return result
+    wanted: dict[str, bool] = {}
+    for value in values:
+        wanted[value] = True
+    for at in range(len(column)):
+        result[at] = column[at] in wanted
+    return result
+
+
+def isin_text_array(column: Array[str, 1], values: Array[str, 1]) -> Array[bool, 1]:
+    """`isin_text_list` with the values in an array."""
+    return isin_text_list(column, [value.copy() for value in values])
