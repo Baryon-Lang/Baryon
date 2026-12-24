@@ -28,4 +28,21 @@ impl<'db> Body<'db> {
             _ => None,
         }
     }
+
+    /// What to write in place of unpacking a value of type `ty`, when there is more to say than
+    /// that it does not unpack.
+    pub(super) fn unpacking_hint(&self, ty: Type<'db>) -> Option<&'static str> {
+        match ty.kind(self.db) {
+            // NumPy gives each name a row; a name cannot hold a view here.
+            TypeKind::Array { rank, .. } if *rank > 1 => Some(
+                "NumPy gives each name a row; take each row by its number: \
+                 `first = grid[0, :].copy()`",
+            ),
+            _ if self.show(ty) == "Figure" => Some(
+                "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid \
+                 `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+            ),
+            _ => None,
+        }
+    }
 }

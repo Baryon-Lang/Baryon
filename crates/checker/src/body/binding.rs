@@ -497,25 +497,13 @@ impl<'db> Body<'db> {
                     _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
                         vec![self.lowerer.unknown(); targets.len()]
                     }
-                    kind => {
+                    _ => {
                         let message = format!(
                             "a value of type `{}` cannot be unpacked into {} names",
                             self.show(ty),
                             targets.len()
                         );
-                        let hint = match kind {
-                            // NumPy gives each name a row; a name cannot hold a view here.
-                            TypeKind::Array { rank, .. } if *rank > 1 => Some(
-                                "NumPy gives each name a row; take each row by its number: \
-                                 `first = grid[0, :].copy()`",
-                            ),
-                            _ if self.show(ty) == "Figure" => Some(
-                                "a figure owns its axes: for one set write `ax = plt.axes()`, and \
-                                 for a grid `fig = plt.subplots(2, 2)`, then \
-                                 `fig.axes[0].plot(x, y)`",
-                            ),
-                            _ => None,
-                        };
+                        let hint = self.unpacking_hint(ty);
                         self.lowerer
                             .error(target, &message, "does not match the value", hint);
                         vec![self.lowerer.unknown(); targets.len()]
