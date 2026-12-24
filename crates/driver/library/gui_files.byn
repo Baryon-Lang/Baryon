@@ -35,11 +35,10 @@ def _choose(
 ) -> Raises[str | None, ValueError]:
     """The dialog both are: a folder's files, a name to edit, and buttons for `action` and Cancel."""
     ui.skip_turn()
-    here = Path(folder if folder != "" else _start())
-    said = ""  # what went wrong last, or a question
+    here = _whole(folder)
     asked = ""  # the path the person was asked about replacing
     typed = name.copy()
-    rows, folders = _entries(here, endings)
+    rows, folders, said = _entries(here, endings)  # `said` is what went wrong last, or a question
     chosen = -1
     result: str | None = None
     ui.focus_field("Name")
@@ -89,12 +88,24 @@ def _choose(
             break
         if entered is not None:
             here = entered.copy()
-            rows, folders = _entries(here, endings)
+            rows, folders, said = _entries(here, endings)
             chosen = -1
-            said = ""
             ui.again()
     ui.skip_turn()
     return result
+
+
+def _whole(folder: str) -> Path:
+    """`folder` from the file system's root, without `.` and `..`, so that Up has somewhere to go
+    from `photos`."""
+    parts: list[str] = []
+    for part in (folder if folder.startswith("/") else f"{_start()}/{folder}").split("/"):
+        if part == "..":
+            if len(parts) > 0:
+                parts.pop()
+        elif part != "" and part != ".":
+            parts.append(part.copy())
+    return Path("/" + "/".join(parts))
 
 
 def _start() -> str:
@@ -105,10 +116,10 @@ def _start() -> str:
         return "/"
 
 
-def _entries(folder: Path, endings: list[str]) -> tuple[list[str], int]:
+def _entries(folder: Path, endings: list[str]) -> tuple[list[str], int, str]:
     """What `folder` holds, its folders first, each with a slash, then the files with one of
-    `endings`, both in order of name; and how many are folders. Hidden ones are left out, and a
-    folder that cannot be read is empty."""
+    `endings`, both in order of name; how many are folders; and why there are none, when the folder
+    cannot be read, or holds a name that is not UTF-8. Hidden ones are left out."""
     folders: list[str] = []
     files: list[str] = []
     try:
@@ -119,13 +130,13 @@ def _entries(folder: Path, endings: list[str]) -> tuple[list[str], int]:
                 folders.append(f"{name}/")
             elif _ends(name, endings):
                 files.append(name.copy())
-    except OSError:
-        return [], 0
+    except OSError as error:
+        return [], 0, f"This folder cannot be shown: {error.strerror}"
     count = len(folders)
     rows = sorted(folders)
     for name in sorted(files):
         rows.append(name.copy())
-    return rows, count
+    return rows, count, ""
 
 
 def _ends(name: str, endings: list[str]) -> bool:

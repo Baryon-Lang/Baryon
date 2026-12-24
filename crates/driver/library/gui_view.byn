@@ -52,9 +52,11 @@ class View(Struct):
         """Enlarges by `factor`, and what is at the point `(x, y)` of the window stays there."""
         column = self.column(x)
         row = self.row(y)
-        self.zoom = min(max(self.zoom * factor, 0.01), 64.0)
-        # A step that passes life size stops there, where a pixel is a pixel.
-        if abs(self.zoom - 1.0) < 0.05:
+        before = self.zoom
+        self.zoom = min(max(before * factor, 0.01), 64.0)
+        # A step that passes life size stops there, where a pixel is a pixel. One that starts there
+        # leaves it, however small: a touch pad gives parts of a step.
+        if (before - 1.0) * (self.zoom - 1.0) < 0.0 or abs(self.zoom - 1.0) < 1e-9:
             self.zoom = 1.0
         self.x = column - (x - self.place.x) / self.zoom
         self.y = row - (y - self.place.y) / self.zoom
@@ -71,17 +73,24 @@ class View(Struct):
                 self.y += 60.0 * event.down / self.zoom
         elif event.kind == EventKind.PRESS and event.button == 2:
             self._dragged = self.holds(event)
+            self._mouse_x = event.x
+            self._mouse_y = event.y
         elif event.kind == EventKind.RELEASE and event.button == 2:
+            self._dragged = False
+        elif event.kind == EventKind.BLUR:
+            # Whether the button comes up while another window has the mouse is never told.
             self._dragged = False
         elif event.kind == EventKind.MOVE and self._dragged:
             self.x -= (event.x - self._mouse_x) / self.zoom
             self.y -= (event.y - self._mouse_y) / self.zoom
-        self._mouse_x = event.x
-        self._mouse_y = event.y
+            self._mouse_x = event.x
+            self._mouse_y = event.y
 
     def forget(self: InOut[Self]) -> None:
-        """Draws all that shows the next time, for `ui.canvas` in a turn that is not shown."""
+        """Draws all that shows the next time and lets go of the picture, for `ui.canvas` in a turn
+        that is not shown."""
         self._last[0] = -1.0
+        self._dragged = False
 
     def _settle(self: InOut[Self], columns: f64, rows: f64) -> None:
         """Keeps a picture of `columns` by `rows` in sight: in the middle where it is smaller than
@@ -101,9 +110,10 @@ class View(Struct):
         self.place = place
         rows, columns, _ = picture.shape
         self._settle(float(columns), float(rows))
+        # Settled after each, so that quick steps end where slow ones do.
         for event in events:
             self._take(event)
-        self._settle(float(columns), float(rows))
+            self._settle(float(columns), float(rows))
         width = math.floor(place.width)
         height = math.floor(place.height)
         now = [float(columns), float(rows), self.zoom, self.x, self.y]
