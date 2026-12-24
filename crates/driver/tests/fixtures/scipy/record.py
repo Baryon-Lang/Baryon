@@ -160,6 +160,27 @@ def seed_the_samplers():
     stats.monte_carlo_test = seeded
 
 
+def take_all_of_optimize():
+    """All that the programs of `optimize` need."""
+    take_options_as_keywords()
+    take_bounds_as_a_pair()
+    take_searches_as_keywords()
+
+
+def name_the_error_of_quad():
+    """`quad` raises `IntegrationError` in Baryon where SciPy warns."""
+    from scipy import integrate
+
+    integrate.IntegrationError = integrate.IntegrationWarning
+
+
+def take_the_lower_triangle():
+    """Baryon's `cholesky` gives the lower triangle, as NumPy's does."""
+    from scipy import linalg
+
+    linalg.cholesky = np.linalg.cholesky
+
+
 def take_the_model_with_an_array():
     """Lets `curve_fit` call its model with the parameters as one array (decision 0071), and take
     bounds of one element."""
@@ -215,6 +236,10 @@ PREPARE = {
     "resampling": seed_the_samplers,
     "linear_systems": take_arrays_in_math,
     "roots": take_options_as_keywords,
+    "guide_integrate": name_the_error_of_quad,
+    "guide_linalg": take_the_lower_triangle,
+    "guide_optimize": take_all_of_optimize,
+    "guide_stats": seed_the_samplers,
     "bounded_fits": take_the_model_with_an_array,
 }
 """What to change in SciPy before a program runs, by the program's name."""

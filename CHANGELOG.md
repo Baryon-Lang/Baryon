@@ -2149,6 +2149,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - How a linear system answers, in `signal`: `TransferFunction` with `step`, `impulse`, `lsim`,
   `bode` and `freqresp`, as in `scipy.signal`; and `linalg.expm`, the exponential of a matrix
   ([reference](docs/reference/linear-systems.md), roadmap 3.36.7).
+- A guide page sets [SciPy's user guide](docs/guide/scipy-guide.md) beside Baryon, line by line:
+  integration, optimization, interpolation, Fourier transforms, filters, spatial data, statistics,
+  images and linear algebra, with what differs (roadmap 0.8.34).
+- **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
+  and `sha256` uses the processor's own instructions where it has them, several times as fast
+  ([reference](docs/reference/hashlib.md), roadmap 1.7.138).
+- **`defaultdict[str, list[int]](list)`** with its types written in the call, and
+  `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The
+  errors for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
+  `datetime.fromisoformat` takes half the time (roadmap 1.7.141).
 
 ### Fixed
 
