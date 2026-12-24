@@ -1,0 +1,72 @@
+"""What `slic`, `rgb2lab` and `lab2rgb` of `images.analysis` (roadmap 4.8.50) do with pictures
+without a pixel, NaN, infinity and settings that make no sense, one line each."""
+
+from math import inf, nan
+
+from images.analysis import lab2rgb, rgb2lab, slic
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 5))
+    pair: Array[f64, 3] = Array.ones((4, 5, 2))
+    bare: Array[f64, 3] = Array.zeros((4, 5, 0))
+    match case:
+        case 0:
+            slic(empty)
+        case 1:
+            slic(bare)
+        case 2:
+            slic(image * nan)
+        case 3:
+            slic(image / 0.0)
+        case 4:
+            slic(image, 0)
+        case 5:
+            slic(image, compactness=0.0)
+        case 6:
+            slic(image, compactness=nan)
+        case 7:
+            slic(image, max_num_iter=0)
+        case 8:
+            slic(image, sigma=-1.0)
+        case 9:
+            slic(image, sigma=inf)
+        case 10:
+            slic(image, min_size_factor=nan)
+        case 11:
+            slic(image, max_size_factor=-1.0)
+        case 12:
+            slic(image, start_label=2)
+        case 13:
+            slic(pair, convert2lab=True)
+        case 14:
+            rgb2lab(pair)
+        case _:
+            lab2rgb(pair)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((6, 7))
+    for i in range(6):
+        for j in range(7):
+            image[i, j] = f64(i // 3 * 2 + j // 4)
+    for case in range(16):
+        try:
+            refused(case, image)
+            print(case, "gave a result")
+        except ValueError as error:
+            print(case, error.message)
+        except RuntimeError as error:
+            print(case, error.message)
+
+    # What has a result all the same.
+    print(slic(image, 4, 0.1))
+    print(slic(image * 0.0, 4).max(), slic(image * 1.0e300, 4, 0.1).max())
+    print(slic(image, 4, 0.1, min_size_factor=inf).max())
+    print(slic(image, 4, 0.1, max_size_factor=0.0).max())
+    print(slic(image, 9223372036854775807, 0.1).max(), slic(image, 1).max())
+    print(slic(image, 4, 1.0e-100).shape, slic(image, 4, 1.0e100).shape)
+    pair: Array[f64, 3] = Array.ones((4, 5, 2))
+    print(slic(pair, 2).max())
+    print(lab2rgb(rgb2lab(Array.ones((1, 1, 3)) * nan))[0, 0, 0])
