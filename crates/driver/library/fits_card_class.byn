@@ -64,6 +64,10 @@ class Card(Struct):
         """A card holding the logical value `value`, written `T` or `F`."""
         self._image = new_image(keyword, entry_bool(value), comment)[0].copy()
 
+    def __str__(self) -> str:
+        """What `print` shows, AstroPy's text: the card's `image`."""
+        return self.image
+
     @property
     def keyword(self) -> str:
         """The card's keyword, upper case unless it is a HIERARCH card's, as AstroPy reads it."""
