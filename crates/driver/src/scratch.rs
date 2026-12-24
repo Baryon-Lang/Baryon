@@ -5,14 +5,15 @@
 //! that folder must be this user's alone: whoever could write to it could have any program of
 //! their own started in this user's name.
 
-use std::fs::DirBuilder;
+use std::fs::{self, DirBuilder};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use std::{env, process};
 
 /// Creates a new, empty folder for `work`, `run`, `test` or `build`, in the system's folder for
-/// temporary files. The caller removes it.
+/// temporary files, which is made when `TMPDIR` names one that is not there. The caller removes the
+/// new folder.
 ///
 /// # Errors
 ///
@@ -23,7 +24,17 @@ pub(crate) fn create(work: &str) -> Result<PathBuf, String> {
     // The time keeps a folder left by a killed build, or put there by somebody who counted the
     // process numbers ahead, from being in the way.
     let name = format!("baryon-{work}-{}-{moment}", process::id());
-    let folder = env::temp_dir().join(name);
+    create_in(&env::temp_dir(), &name)
+}
+
+/// Creates the folder `name` in `outer` ([`create_private`]), and `outer` first when it is missing.
+///
+/// # Errors
+///
+/// Fails with a message when either cannot be created, or something is at the place of the new one.
+fn create_in(outer: &Path, name: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(outer).map_err(|error| format!("{}: {error}", outer.display()))?;
+    let folder = outer.join(name);
     create_private(&folder)?;
     Ok(folder)
 }
@@ -43,7 +54,7 @@ fn create_private(folder: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{create, create_private};
+    use super::{create, create_in, create_private};
     use std::fs;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
 
@@ -56,6 +67,14 @@ mod tests {
             assert_eq!(mode & 0o777, 0o700);
             fs::remove_dir(&folder).unwrap();
         }
+    }
+
+    #[test]
+    fn a_missing_folder_for_temporary_files_is_made() {
+        let outer = create("test-missing").unwrap();
+        let folder = create_in(&outer.join("not/there"), "new").unwrap();
+        assert!(folder.is_dir());
+        fs::remove_dir_all(&outer).unwrap();
     }
 
     #[test]
