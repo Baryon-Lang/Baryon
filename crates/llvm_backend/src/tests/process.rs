@@ -4,7 +4,7 @@
 use super::{Database, end, module, primitive, span};
 use mir::{Argument, BlockId, Body, Builtin, Callee, Constant, ConstantValue, Operand};
 use mir::{Local, LocalKind, TerminatorKind};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The calls of a body that builds each built-in's call in turn, one block each, then returns.
 fn calls<'db>(body: &mut Body<'db>, calls: Vec<(Builtin, Vec<Argument<'db>>, Local)>) {
@@ -125,6 +125,28 @@ bb1:
 declare void @baryon_rt_exit(i64, ptr) noreturn nounwind
 "
     );
+}
+
+/// `time.sleep(0.5)` passes the seconds and where the call is, which a panic reports.
+#[test]
+fn sleep_passes_its_seconds() {
+    let database = Database::default();
+    let none = Type::new(&database, TypeKind::None);
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let mut body = Body::new(none, span());
+    let seconds = Operand::Constant(Constant::float(f64, 0.5));
+    let call = (
+        Builtin::Sleep,
+        vec![Argument::Owned(seconds)],
+        Local::RETURN,
+    );
+    calls(&mut body, vec![call]);
+    let text = module(&database, &[("wait", body)]);
+    assert!(
+        text.contains("  call void @baryon_rt_sleep(double 0x3FE0000000000000, ptr @baryon.loc.1)"),
+        "{text}"
+    );
+    assert!(text.contains("declare void @baryon_rt_sleep(double, ptr) nounwind"));
 }
 
 /// `os.environ.copy()` starts from the list of names and values the runtime writes to the

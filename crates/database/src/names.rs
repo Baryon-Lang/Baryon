@@ -24,7 +24,9 @@ use syntax::{NodeId, SyntaxTree};
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
 /// `__getitem__` that hands out the element itself (decision 0101). `builtin` is the decorator
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
-pub const BUILTINS: [&str; 76] = [
+/// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
+/// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
+pub const BUILTINS: [&str; 78] = [
     "f64",
     "f32",
     "i64",
@@ -76,6 +78,7 @@ pub const BUILTINS: [&str; 76] = [
     "zip",
     "sorted",
     "reversed",
+    "next",
     "int",
     "float",
     "complex",
@@ -94,6 +97,7 @@ pub const BUILTINS: [&str; 76] = [
     "Number",
     "Float",
     "VectorSpace",
+    "Hashable",
     "Protocol",
     "Embed",
     "Dyn",
@@ -188,11 +192,14 @@ pub const BUILTINS: [&str; 76] = [
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
-pub const STANDARD_MODULES: [&str; 88] = [
+/// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
+/// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
+pub const STANDARD_MODULES: [&str; 91] = [
     "math",
     "random",
     "sys",
     "os",
+    "os.path",
     "subprocess",
     "pathlib",
     "linalg",
@@ -272,6 +279,8 @@ pub const STANDARD_MODULES: [&str; 88] = [
     "regions",
     "argparse",
     "enum",
+    "collections",
+    "csv",
     "warnings",
     "bytest",
     "gpu",
