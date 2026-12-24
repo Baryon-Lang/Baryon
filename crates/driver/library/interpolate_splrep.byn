@@ -11,9 +11,10 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports `splr
 (decision 0062); a program cannot import it.
 """
 
-from math import nan, sqrt
-from interpolate_bspline import de_boor
+from math import isnan, nan, sqrt
+from interpolate_bspline import de_boor, nearby_interval
 from interpolate_curfit import curfit
+from interpolate_runs import Runs, evaluate_runs
 
 
 def splrep(
@@ -111,57 +112,119 @@ def splev(
     for `der == k`, where FITPACK's search for the knot interval lands on the last one and
     returns that piece's constant.
 
-    Current limits: `x` is one `f64`, not an array (decision 0069 point 1), `tck` is a tuple,
-    not a `BSpline`, and `ext` is the number, not SciPy's names such as "extrapolate".
+    Current limits: `tck` is a tuple, not a `BSpline`, and `ext` is the number, not SciPy's names
+    such as "extrapolate".
 
     Panics with SciPy's message for `der` outside `0..k`, an `ext` outside 0 to 3, fewer
-    coefficients than `n`, or, with `ext=2`, an `x` outside the spline. Costs a walk along the
+    coefficients than `n`, or, with `ext=2`, an `x` outside the spline. Costs a bisection of the
     knots and about `k * k` operations, and with a derivative `der * len(t)` more.
     """
     return evaluate_tck(tck[0], tck[1], tck[2], x, der, ext)
 
 
+def splev(
+    x: Array[f64, 1],
+    tck: tuple[Array[f64, 1], Array[f64, 1], int],
+    der: int = 0,
+    ext: int = 0,
+) -> Array[f64, 1]:
+    """`splev` at each point of `x`, as the call on one point gives it, in a new array. The
+    derivative's coefficients are found once, points in order cost no bisection, and a long `x`
+    is evaluated on every core. With `ext=2`, any point outside the spline panics."""
+    return evaluate_tck_many(tck[0], tck[1], tck[2], x, der, ext)
+
+
 def evaluate_tck(t: Array[f64, 1], c: Array[f64, 1], k: int, x: f64, der: int, ext: int) -> f64:
     """`splev` on the parts of `tck`, FITPACK's `splev` for `der = 0` and `splder` otherwise,
     after the checks of SciPy's wrappers."""
+    _check_call(t, c, k, der, ext)
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    if der == 0:
+        return _value(t, c, k, 0, ext, x, k, work)[0]
+    differences = c.copy()
+    _differentiate(t, len(t) - k - 1, k, der, differences)
+    return _value(t, differences, k, der, ext, x, k, work)[0]
+
+
+def evaluate_tck_many(
+    t: Array[f64, 1], c: Array[f64, 1], k: int, x: Array[f64, 1], der: int, ext: int
+) -> Array[f64, 1]:
+    """`evaluate_tck` at each point of `x`."""
+    _check_call(t, c, k, der, ext)
+    if ext == 2:
+        low = t[k]
+        high = t[len(t) - k - 1]
+        for i in range(len(x)):
+            assert not (x[i] < low or x[i] > high), "Found x value not in the domain"
+    differences = c.copy()
+    if der != 0:
+        _differentiate(t, len(t) - k - 1, k, der, differences)
+    return evaluate_runs(_Fitted(t.copy(), differences, k, ext), x, der, True)
+
+
+class _Fitted(Struct, Runs):
+    """A FITPACK spline with the coefficients of the derivative asked for, ready to be evaluated
+    at many points."""
+
+    # The knots.
+    t: Array[f64, 1]
+    # The coefficients, differentiated as often as the calls that follow ask for.
+    c: Array[f64, 1]
+    # The degree before differentiating.
+    k: int
+    # What a point outside the knots gives, `splev`'s `ext`.
+    ext: int
+
+    def _evaluate_run(self, x: Array[f64, 1], nu: int, extrapolate: bool) -> Array[f64, 1]:
+        """`_value` at each point of `x`, each search starting from the interval before."""
+        values: Array[f64, 1] = Array.zeros(len(x))
+        work: Array[f64, 1] = Array.zeros(2 * self.k + 2)
+        interval = self.k
+        for i in range(len(x)):
+            value, found = _value(self.t, self.c, self.k, nu, self.ext, x[i], interval, work)
+            values[i] = value
+            interval = found
+        return values
+
+
+def _check_call(t: Array[f64, 1], c: Array[f64, 1], k: int, der: int, ext: int):
+    """The checks of SciPy's wrappers of `splev` and `splder`."""
     assert 0 <= der and der <= k, f"0<=der={der}<=k={k} must hold"
     assert 0 <= ext and ext <= 3, f"ext = {ext} not in (0, 1, 2, 3) "
-    n = len(t)
-    assert len(c) >= n - k - 1, "c array is too small"
-    k1 = k + 1
-    nk1 = n - k1
-    arg = x
-    if arg < t[k] or arg > t[nk1]:
+    assert len(c) >= len(t) - k - 1, "c array is too small"
+
+
+def _value(
+    t: Array[f64, 1],
+    c: Array[f64, 1],
+    k: int,
+    der: int,
+    ext: int,
+    x: f64,
+    previous: int,
+    work: InOut[Array[f64, 1]],
+) -> tuple[f64, int]:
+    """The spline of degree `k - der` with coefficients `c`, already differentiated `der` times,
+    at `x`, and the knot interval it was found in. `previous` is the interval to try first, and
+    `work` is `de_boor`'s scratch memory. NaN counts as in the last interval, where FITPACK's
+    search ends, since no comparison holds for it."""
+    n = len(t) - k - 1
+    point = x
+    if point < t[k] or point > t[n]:
         if ext == 1:
-            return 0.0
+            return 0.0, previous
         assert ext != 2, "Found x value not in the domain"
         if ext == 3 and der == 0:
-            arg = t[k] if arg < t[k] else t[nk1]
-    l = _knot_interval(t, k1, nk1, arg)
-    work: Array[f64, 1] = c.copy()
-    degree = k
-    if der != 0:
-        _differentiate(t, nk1, k, der, work)
-        degree = k - der
-        if degree == 0:
-            return work[l - der - 1]
-    h: Array[f64, 1] = Array.zeros(2 * k + 2)
-    de_boor(t, arg, degree, l - 1, 0, h)
+            point = t[k] if point < t[k] else t[n]
+    interval = n - 1 if isnan(point) else nearby_interval(t, k, n, point, previous)
+    degree = k - der
+    if degree == 0:
+        return c[interval - der], interval
+    de_boor(t, point, degree, interval, 0, work)
     total = 0.0
     for j in range(degree + 1):
-        total = total + work[l - k1 + j] * h[j]
-    return total
-
-
-def _knot_interval(t: Array[f64, 1], k1: int, nk1: int, arg: f64) -> int:
-    """FITPACK's `l`, counted from 1, with `t(l) <= arg < t(l + 1)` and `k1 <= l <= nk1`: the
-    first interval for a point below the spline, the last for one at or above its end, and the
-    last for NaN, which no comparison holds for. Walks up from `l = k1`, as `splev` does for its
-    first point."""
-    l = k1
-    while not (arg < t[l] or l == nk1):
-        l += 1
-    return l
+        total = total + c[interval - k + j] * work[j]
+    return total, interval
 
 
 def _differentiate(t: Array[f64, 1], nk1: int, k: int, nu: int, work: InOut[Array[f64, 1]]):
