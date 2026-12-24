@@ -22,10 +22,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A program that stops says what to do.** After the backtrace comes a line such as `note: the indices
   go from 0 to 2`, or that `d.get(key)` gives `None` for a missing key. It covers indices, slices,
   shapes, keys, integer overflow, conversions, division by zero and negative powers (roadmap
-  0.8.38, #PRLINK).
+  0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
 - Quotes and dashes copied from a web page or a word processor, a program saved as rich text, and a
   file called `main.byn.txt` get an error that says what they are and what to do. `baryon run --help`
-  explains `baryon run` (roadmap 0.8.38, #PRLINK).
+  explains `baryon run` (roadmap 0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
 - `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
   `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
   a fit change once**, for closer ones: against exact solutions the typical error is a third of what
