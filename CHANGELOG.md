@@ -819,6 +819,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The simple picture calls take a half to a fifth of the time, with the same pixels: `split`, `merge`,
   `convert`, `point`, `paste`, flips, and most of `ImageOps` and `ImageChops`. The watershed of
   `images.analysis` and `photutils.segmentation` takes two thirds (roadmap 4.8.45).
+- [Baryon Basics](docs/guide/basics/README.md), a book for people who have never programmed: 21
+  chapters from the first program to a simulation of the planets, each with recipes, and with boxes
+  that compare Baryon with Python, and with Rust where a program's memory is the subject. Every
+  program in it is run in CI.
 
 ### Changed
 
