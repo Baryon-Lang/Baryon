@@ -145,3 +145,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
 | [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
+| [0115. `signal` follows `scipy.signal`](0115-signal-follows-scipy.md) | Accepted |

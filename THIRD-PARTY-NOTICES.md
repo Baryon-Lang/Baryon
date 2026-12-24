@@ -140,13 +140,25 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 
 The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which
 AstroPy's `scipy` method calls, ported to Baryon with their weights and their floor on the
-squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2). It is part of SciPy, under the
-BSD 3-clause license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c)
-above.
+squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2); and the design of filters, the
+windows and the ways to run a filter of its `_filter_design.py`, `_fir_filter_design.py`,
+`_signaltools.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are part
+of SciPy, under the BSD 3-clause license whose text is given under
+[SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | `lombscargle_scipy`, SciPy's `lombscargle` with equal weights and no floating mean |
+| [`crates/driver/library/signal_design.byn`](crates/driver/library/signal_design.byn) | The prototypes of `butter`, `cheby1`, `cheby2` and `ellip` and their change of band, from `_filter_design.py` |
+| [`crates/driver/library/signal_transfer.byn`](crates/driver/library/signal_transfer.byn) | The conversions between polynomials, sections and roots, from `_filter_design.py` |
+| [`crates/driver/library/signal_sections.byn`](crates/driver/library/signal_sections.byn) | `zpk2sos` and `tf2sos`, from `_filter_design.py` |
+| [`crates/driver/library/signal_iir.byn`](crates/driver/library/signal_iir.byn) | The design functions by name, from `_filter_design.py` |
+| [`crates/driver/library/signal_iirfilter.byn`](crates/driver/library/signal_iirfilter.byn) | `iirfilter`, from `_filter_design.py` |
+| [`crates/driver/library/signal_orders.byn`](crates/driver/library/signal_orders.byn) | `buttord`, `cheb1ord`, `cheb2ord`, `ellipord` and `iirdesign`, from `_filter_design.py` |
+| [`crates/driver/library/signal_response.byn`](crates/driver/library/signal_response.byn) | `freqz`, `freqz_sos` and `freqs`, from `_filter_design.py` |
+| [`crates/driver/library/signal_fir.byn`](crates/driver/library/signal_fir.byn) | `firwin`, `firwin2` and `kaiserord`, from `_fir_filter_design.py` |
+| [`crates/driver/library/signal_filtering.byn`](crates/driver/library/signal_filtering.byn) | `lfilter`, `filtfilt`, `sosfilt` and their starting states, from `_signaltools.py` |
+| [`crates/driver/library/signal_windows.byn`](crates/driver/library/signal_windows.byn) | The windows, from `windows/_windows.py` |
 
 ## SciPy's integrate (solve_ivp)
 
