@@ -14,12 +14,12 @@ that into machine code (roadmap 1.10). Each grows one feature at a time. A featu
 cannot handle yet is reported as an error that names it, never miscompiled:
 
 ```text
-error: the compiler cannot handle `max` of a list whose elements are not numbers yet
- --> main.byn:2:11
+error: the compiler cannot handle changing the value of a conditional expression yet
+ --> main.byn:5:6
   |
-2 |     print(max(values))
-  |           ^^^^^^^^^^^ not built yet
-  = note: a type parameter's value reaches this form, which is not built for every type a call gives it; give the value a concrete type for now
+5 |     (north if count > 2 else south).append(4.0)
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now
 ```
 
 So a program that `baryon check` accepts but `baryon build` rejects is not wrong: it uses a part of
