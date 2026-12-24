@@ -503,6 +503,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and give an alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be
   renamed. The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4,
   4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
+- Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
+  columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap
+  3.14.9).
 - Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
   took 0.15 s (roadmap 3.14.4.5).
 - Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values

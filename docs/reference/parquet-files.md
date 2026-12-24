@@ -221,9 +221,10 @@ program takes about four times as long.
 
 `to_parquet` holds each column as plain bytes and again as compressed pages before it puts
 the file together, about twice the frame's size besides the frame, and frees it all before
-it returns. Writing the same million rows took about 0.7 s, built with `--release`, where
-polars took 0.10 s, and the file was 55.4 MB, where polars made 58.6 MB. The statistics are
-about a tenth of that time.
+it returns. The pages are built and compressed on every core, and so are the statistics found; the
+distinct values of a column are found on one. A million orders of eight columns, three of them of
+`str`, are written in 0.20 s, built with `--release`, on a machine with 4 cores and in 0.32 s on one
+of them, where pandas 3.1.2 takes 0.18 s and 0.17 s.
 
 ## Differences from pandas
 
