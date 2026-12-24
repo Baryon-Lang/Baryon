@@ -936,6 +936,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   A left, right or outer join of a frame with units works, and leaves NaN
   ([Stacking frames](docs/reference/dataframe-operations.md#stacking-frames-with-other-columns),
   roadmap 4.2.6.20).
+- **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by position,
+  numbers rounded, two frames compared, and the text of a whole frame. The new page
+  [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
+  tables section by section (roadmap 4.2.6.21).
 
 ### Changed
 
