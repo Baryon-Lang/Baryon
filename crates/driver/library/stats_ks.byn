@@ -4,7 +4,7 @@
 
 from math import exp, isnan, nan, sqrt
 
-from special import smirnov
+from special import kolmogorov, smirnov
 from stats_expon import expon
 from stats_kolmogorov import two_sided
 from stats_norm import norm
@@ -35,8 +35,9 @@ def ks_1samp(
     `cdf`, a function of the program's own, as `scipy.stats.ks_1samp`. Sorts a copy of `x`.
 
     `alternative` "greater" looks only where the sample's distribution function is above `cdf`, so
-    its values are smaller, and "less" where it is below. The p-value is exact, and by `method`
-    "approx" twice the one-sided one. NaN for an empty sample or one that holds a NaN."""
+    its values are smaller, and "less" where it is below. The p-value is exact, by `method`
+    "approx" twice the one-sided one, and by "asymp" the limit for large samples. NaN for an empty
+    sample or one that holds a NaN."""
     way = side(alternative)
     n = len(x)
     if n == 0 or isnan(x.sum() * 0.0) and isnan(x[x.argsort()[n - 1]]):
@@ -66,7 +67,9 @@ def _one_sample(distance: f64, n: int, alternative: int, method: str) -> f64:
         return smirnov(f64(n), distance)
     if method == "approx":
         return min(2.0 * smirnov(f64(n), distance), 1.0)
-    assert method == "auto" or method == "exact", "method must be 'auto', 'exact' or 'approx'"
+    if method == "asymp":
+        return kolmogorov(distance * sqrt(f64(n)))
+    assert method == "auto" or method == "exact", _ONE_METHODS
     return two_sided(n, distance)
 
 
@@ -176,6 +179,9 @@ def ks_2samp(
     if lower:
         return KstestResult(largest, chance, below_at, -1)
     return KstestResult(largest, chance, above_at, 1)
+
+
+_ONE_METHODS: Final = "method must be 'auto', 'exact', 'approx' or 'asymp'"
 
 
 _TWO_METHODS: Final = "method must be 'auto', 'exact' or 'asymp'"
