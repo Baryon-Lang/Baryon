@@ -10,8 +10,8 @@ written, and every output shown is what the command printed. If a step does not 
 that is a bug: please [open an issue](https://github.com/Baryon-Lang/Baryon/issues).
 
 The compiler is a prototype. `baryon check` and the editor's diagnostics cover the whole language,
-but `baryon run` builds only part of it; [What builds today](../reference/status.md) lists which
-part. It is tested on macOS (Apple silicon) and Linux; Windows is untested.
+but `baryon run` builds only part of it; [What works and what is coming](../reference/status.md)
+lists which part. It is tested on macOS (Apple silicon) and Linux; Windows is untested.
 
 ## 1. What you need
 
@@ -42,7 +42,7 @@ The extension is not on the Visual Studio Marketplace. Each release carries it a
 `baryon-<version>.vsix`.
 
 1. Open the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and download
-   `baryon-0.4.2.vsix` from the release's **Assets** list.
+   `baryon-0.5.0.vsix` from the release's **Assets** list.
 2. In VS Code, open the Extensions view: the icon of four squares in the bar on the left.
 3. Click the `...` at the top right of that view and choose **Install from VSIX...**.
 4. Pick the file you downloaded. A notification says the extension is installed.
@@ -364,14 +364,15 @@ line is but not where each variable lives. Print a value with `print` while that
 | You changed **Baryon: Path** and nothing happened | The server starts once per window; run **Developer: Reload Window** from the Command Palette |
 | `baryon run` says `` `clang` was not found `` or `` `clang` is version 14 `` | Install `clang` 15 or newer: step 2 of [Install Baryon](install.md) |
 | `baryon run` says the runtime library `libruntime.a` is missing | `baryon` was moved or copied away from `libruntime.a`. [Install Baryon](install.md#troubleshooting) says how to put them together again |
-| `baryon run` reports an error that ends in `not lowered yet` or names the backend | The program is valid Baryon that the prototype compiler cannot build yet. [What builds today](../reference/status.md) lists what does |
+| `baryon run` reports an error that ends in `not lowered yet` or names the backend | The program is valid Baryon that the prototype compiler cannot build yet. [What works and what is coming](../reference/status.md) lists what does |
 | `.byn` files show a blank page or another icon, not the Baryon logo | A file icon theme draws its own icons and does not know `.byn`. Pick **Seti** or **None** with **File > Preferences > Theme > File Icon Theme**; the [extension's README](../../editors/vscode/README.md#icons) explains |
 
 ## Where to go next
 
 - The [beginner's guide](README.md) goes further: types, errors, structs, `InOut` parameters and
   arrays, with a mass-on-a-spring simulation.
-- [What builds today](../reference/status.md) says what the compiler builds in this release.
+- [What works and what is coming](../reference/status.md) says what the compiler builds in this
+  release.
 - The [extension's README](../../editors/vscode/README.md) explains how it highlights and which
   names it colors.
 - Found a bug or something unclear? Please

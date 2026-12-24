@@ -104,9 +104,10 @@ fn the_view_itself_is_read_in_place() {
     assert!(!text.contains("new"), "{text}");
 }
 
-/// `a[i:j] = a[k:l]`: the leaf is another view of `a`, which may overlap the destination, so
-/// the elements go to a new array first, checked to have the view's length or 1, and are copied
-/// into the view after; the new array is dropped. A leaf of length 1 repeats, through the
+/// `a[i:j] = a[k:l]`: the leaf is another view of `a`, checked to have the view's length or 1,
+/// which may overlap the destination. When the comparisons say that it does, the elements go to a
+/// new array first and are copied into the view after; the new array is dropped. When it does not,
+/// they go straight into the view (roadmap 2.23). A leaf of length 1 repeats, through the
 /// broadcasting nest, which multiplies its index by 0.
 #[test]
 fn an_overlapping_view_goes_through_a_new_array() {
@@ -117,18 +118,53 @@ fn an_overlapping_view_goes_through_a_new_array() {
         text.contains("same length in dimension 0: copy _9 == copy _8"),
         "{text}"
     );
-    assert!(text.contains("_15 = new Array[f64, 1](copy _8);"), "{text}");
+    assert!(text.contains("_39 = new Array[f64, 1](copy _8);"), "{text}");
     assert!(
-        text.contains("_15[_16] = copy _1[_5 for _6 by _7][_16];"),
+        text.contains("_39[_40] = copy _1[_5 for _6 by _7][_40];"),
         "{text}"
     );
     assert!(
-        text.contains("_1[_2 for _3 by _4][_21] = copy _15[_21];"),
+        text.contains("_1[_2 for _3 by _4][_45] = copy _39[_45];"),
         "{text}"
     );
     assert!(
-        text.contains("_15[_18] = copy _1[_5 for _6 by _7][_20];"),
+        text.contains("_39[_42] = copy _1[_5 for _6 by _7][_44];"),
         "{text}"
     );
-    assert!(text.contains("drop(_15);"), "{text}");
+    assert!(text.contains("drop(_39);"), "{text}");
+    assert!(
+        text.contains("branch copy _33 -> [true: bb2, false: bb3]"),
+        "{text}"
+    );
+    assert!(
+        text.contains("_1[_2 for _3 by _4][_34] = copy _1[_5 for _6 by _7][_34];"),
+        "{text}"
+    );
+}
+
+/// `a[i:j] = (a if c else b)[k:l] * a_lent[_5]`: a leaf read through a lent local may be the array
+/// written, so the elements go through a new array too, and a single element read through one is
+/// read once, before the loop.
+#[test]
+fn a_lent_array_may_be_the_destination() {
+    let database = Database::default();
+    let mut body = into_view(&database, |_, other| leaf(Operand::Copy(other.clone())));
+    let ty = body.locals[1].ty;
+    let lent = body.push_local(ty, LocalKind::Temporary, span());
+    let read = |projection| Operand::Copy(Place::from(lent).project(projection));
+    let whole = Operand::Copy(lent.into());
+    let element = read(Projection::Index(vec![Local::new(5)]));
+    if let StatementKind::Assign(_, rvalue) = &mut body.blocks[0].statements[0].kind {
+        *rvalue = Rvalue::Elementwise(Box::new(Elementwise::Binary(
+            mir::BinaryOperator::Multiply,
+            Box::new(leaf(whole)),
+            Box::new(leaf(element)),
+        )));
+    }
+    let another = expanded(&database, body.clone());
+    assert!(!another.contains("new"), "{another}");
+    body.lent.insert(lent);
+    let text = expanded(&database, body);
+    assert!(text.contains(" = copy _8[_5];"), "{text}");
+    assert!(text.contains(" = new Array[f64, 1]("), "{text}");
 }

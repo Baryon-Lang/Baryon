@@ -158,6 +158,7 @@ mod callables;
 mod classes;
 mod conformance;
 mod constant;
+mod copies;
 mod copy_types;
 mod declare;
 mod default_types;
@@ -165,6 +166,7 @@ mod deprecated;
 mod destructors;
 mod elementwise;
 mod embed;
+mod enum_values;
 mod field_defaults;
 mod fields;
 mod forms;
@@ -186,6 +188,7 @@ mod traits;
 mod units;
 mod written_bounds;
 
+pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
 

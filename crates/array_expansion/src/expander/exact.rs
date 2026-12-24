@@ -139,7 +139,10 @@ impl<'db> Expander<'_, '_, 'db> {
 
     /// The broadcasting `tree` needs, with each fused subexpression's operands checked first,
     /// and the lengths of its result.
-    fn sum_lengths(&mut self, tree: &Elementwise<'db>) -> (Broadcast<'db>, Vec<Operand<'db>>) {
+    pub(super) fn sum_lengths(
+        &mut self,
+        tree: &Elementwise<'db>,
+    ) -> (Broadcast<'db>, Vec<Operand<'db>>) {
         let mut broadcast = Broadcast::default();
         for (subexpression, span) in fused(tree) {
             self.fused_lengths(subexpression, span, &mut broadcast);
@@ -181,7 +184,7 @@ impl<'db> Expander<'_, '_, 'db> {
     }
 
     /// Drops the leaves the expression moved and goes on to the call's target block.
-    fn end_sum(mut self, leaves: &[ArrayLeaf<'db>], summed: &Summed<'db>) {
+    pub(super) fn end_sum(mut self, leaves: &[ArrayLeaf<'db>], summed: &Summed<'db>) {
         self.drop_moved(leaves);
         self.finish(TerminatorKind::Goto(summed.target), summed.target);
     }

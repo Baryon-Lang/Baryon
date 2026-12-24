@@ -43,7 +43,9 @@ impl<'a, 'db> Module<'a, 'db> {
                 declared,
                 names,
                 destructor: &crate::destructors::none,
+                copier: &crate::copies::none,
                 compile: &crate::device_loop::none,
+                helper: &crate::helpers::none,
             },
             symbol,
             definitions: Vec::new(),
@@ -305,7 +307,8 @@ impl<'a, 'db> Module<'a, 'db> {
     /// they were made, ended by its last symbol's hash or its size, so an edit that grows or
     /// adds a function moves the ends of a few runs at most. Each module carries only the
     /// constants, declarations and line-table metadata its functions point to, numbered within
-    /// the module, so its text depends on its functions alone. A small program is one module.
+    /// the module, so its text depends on its functions alone, and on which of them are in a cycle
+    /// of calls (the `cycles` module). A small program is one module.
     ///
     /// Splitting changes no result, as for [`finish_parts`](Self::finish_parts).
     ///
@@ -361,7 +364,8 @@ impl<'a, 'db> Module<'a, 'db> {
     /// module reads the definitions and writes its own text, so the threads share nothing they
     /// change. Writing the 18 modules of the 4,706-line program of roadmap 2.0 took about
     /// 35 ms on one core and 12 ms on four (roadmap 2.2.2).
-    fn split(self, assigned: &[Vec<usize>]) -> Vec<String> {
+    fn split(mut self, assigned: &[Vec<usize>]) -> Vec<String> {
+        self.define_cycles();
         let (header, reserved) = self.constants.header();
         let definitions = &self.definitions;
         let declarations = &self.declarations;
@@ -487,12 +491,12 @@ impl<'a, 'db> Module<'a, 'db> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Definition {
     /// The symbol of the function, or `main` for the C `main`; other modules declare it.
-    symbol: String,
-    /// The text of every function in the definition.
-    text: String,
+    pub(crate) symbol: String,
+    /// The text of every function in the definition, the one `symbol` names first.
+    pub(crate) text: String,
     /// The symbols of the functions it calls, which a module that does not define them
     /// declares.
-    calls: BTreeSet<String>,
+    pub(crate) calls: BTreeSet<String>,
     /// The constants and metadata nodes it made, numbered within it.
-    pieces: split::Pieces,
+    pub(crate) pieces: split::Pieces,
 }

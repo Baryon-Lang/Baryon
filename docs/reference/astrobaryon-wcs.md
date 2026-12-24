@@ -254,7 +254,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 | `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
-| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | A list in place of a `SkyCoord` of many; frames FK4, ITRS and planetary not built |
+| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames FK4, ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
@@ -262,20 +262,19 @@ def main() -> Raises[None, KeyError | ValueError]:
 ## Validation
 
 `crates/driver/tests/build/wcs.rs` checks `astrobaryon.wcs` against 180 random systems that
-`tests/fixtures/wcs/record.py` recorded with AstroPy 8.0.3, 20 for each projection, on
-equatorial, Galactic and ecliptic axes in either order, with `CD` or `PC` and `CDELT`, reference
-values anywhere on the sky and `LONPOLE`, `LATPOLE` and CEA's lambda in some cases. The world
-coordinates of 40 pixels each agree within 1e-11 degrees, and the pixels they map back to
-within 1e-9 pixels; the largest differences seen are 2e-12 degrees and 6e-11 pixels, a few
-rounding errors where AstroPy's wcslib and AstroBaryon order their arithmetic differently.
-Maps centred from 0.001 to 1e-10 degrees from either pole agree with a 40-digit calculation
-within 2e-12 degrees. Points outside a projection's domain are NaN in both. The pixel scales
-and areas have AstroPy's bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS
-headers, with `CD`, `PC`, `CROTA2` and `PV` cards, read to the same results as AstroPy's to nine
-decimals, and the errors and the page's example are checked too.
-`tests/fixtures/wcs/cards.py` wrote 42 more headers with the older and unusual cards listed
-under [Making a system](#making-a-system), which read to AstroPy's world coordinates, poles and
-frames to nine decimals.
+`tests/fixtures/wcs/record.py` recorded with AstroPy 8.0.3, 20 for each projection, on equatorial,
+Galactic and ecliptic axes in either order, with `CD` or `PC` and `CDELT`, reference values
+anywhere on the sky and `LONPOLE`, `LATPOLE` and CEA's lambda in some cases. The world coordinates
+of 40 pixels each agree within 1e-11 degrees, and the pixels they map back to within 1e-9 pixels;
+the largest differences seen are 2e-12 degrees and 6e-11 pixels, a few rounding errors where
+AstroPy's wcslib and AstroBaryon order their arithmetic differently. Maps centred from 0.001 to
+1e-10 degrees from either pole agree with a 40-digit calculation within 2e-12 degrees. Points
+outside a projection's domain are NaN in both. The pixel scales and areas have AstroPy's bits. Four
+FITS headers, with `CD`, `PC`, `CROTA2` and `PV` cards, read to the same results as AstroPy's to
+nine decimals, and the errors and the page's example are checked too. `tests/fixtures/wcs/cards.py`
+wrote 42 more headers with the older and unusual cards listed under [Making a
+system](#making-a-system), which read to AstroPy's world coordinates, poles and frames to nine
+decimals.
 
 `tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
 to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and

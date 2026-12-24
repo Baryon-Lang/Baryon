@@ -7,12 +7,14 @@
 mod arrays;
 mod bytes;
 mod copies;
+mod cycles;
 mod debug;
 mod device;
 mod dicts;
 mod eight_lanes;
 mod errors;
 mod files;
+mod late_checks;
 mod lists;
 mod math;
 mod pairwise;

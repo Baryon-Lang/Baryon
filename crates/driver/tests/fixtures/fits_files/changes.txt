@@ -1,0 +1,394 @@
+setval	LONG	1	int	=-120	-	-	-	0
+setval	COMMENT	4	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	=NOPE	-	1
+error	Keyword 'NOPE' not found.
+setval	ESO DET DIT	0	bool	=T	-	-	=OBJECT	0
+delval	NOTE	0
+error	Keyword 'NOTE' not found.
+delval	COMMENT	-1
+error	Keyword 'COMMENT' not found.
+sum	a9c90ed149b0b47aecf211242829e3d39b7487480d8e3d191bd11e5dca3da641
+setval	GAIN	0	float	=6.02e+23	=a note	=HISTORY	=FLAG	0
+setval	NOTE	1	int	=7	=a note	=OBJECT	-	0
+setval	BLANKS	1	str	=	-	=HISTORY	=EXPTIME	0
+setval	LONG	3	none	-	=seconds	=OBJECT	=SITE	0
+sum	93e74b84a64f710486b134bb0e04c21ca99360464648236b667e11714b8b1504
+setval	COMMENT	2	str	=seen	-	=OBJECT	=EXPTIME	0
+error	Keyword 'OBJECT' not found.
+delval	GAIN	-1
+error	Keyword 'GAIN' not found.
+setval	OBJECT	0	none	-	=seconds	=GAIN	-	0
+setval	LONG	9	int	=7	=seconds	=HISTORY	=NOPE	1
+error	Keyword 'HISTORY' not found.
+sum	e41eff34f5a4411400717047ba6b0d7b69c31cd9b687501a984795deeda766f3
+setval	HISTORY	-1	str	=seen	-	=SITE	=GAIN	1
+error	Keyword 'SITE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	SITE	1	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	=	-	=NOPE	1
+error	Keyword 'NOPE' not found.
+setval	GAIN	0	int	=7	=seconds	=EXPTIME	-	0
+setval	SITE	4	float	=30.0	-	=OBJECT	-	0
+error	Keyword 'OBJECT' not found.
+setval	gain	3	int	=7	=seconds	-	=HISTORY	0
+sum	d9d86a3b5ba16c186edc53c9e5a07c9cb8b722ad2c2fde0d753611c742fd11b8
+setval	gain	10	int	=-120	=a note	-	=OBJECT	0
+error	Keyword 'OBJECT' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	FLAG	3	str	=	=	=HISTORY	-	0
+setval	gain	2	none	-	=a comment that does not fit on the card beside its value, no	=FLAG	=HISTORY	0
+error	Keyword 'FLAG' not found.
+sum	864d73883c34682bcba973f59adf7731111b66178bf6e62fdf447caa04ace365
+setval	FLAG	-1	float	=30.0	-	-	-	0
+setval	EXPTIME	3	none	-	=a note	-	=GAIN	0
+setval	gain	3	float	=30.0	-	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+setval	GAIN	9	int	=7	=seconds	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+sum	70ccaea49c5434227016d21fcee2a4becbd541dcfcc044f598a4f98fd027ab9d
+setval	OBJECT	9	none	-	=a comment that does not fit on the card beside its value, no	-	-	0
+setval	BLANKS	4	str	=	=	-	-	1
+setval	LONG	4	bool	=F	-	-	=OBJECT	1
+error	Keyword 'OBJECT' not found.
+setval	COMMENT	1	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	-	-	0
+sum	3740e5f6bed4010d527ded1876b3365e4434d9d8db17034e6a79a1204c5a46ef
+setval	gain	3	str	=V	-	=FLAG	=OBJECT	0
+delval	HISTORY	1
+setval	GAIN	3	none	-	=	=NOPE	=EXPTIME	0
+error	Keyword 'NOPE' not found.
+delval	FLAG	9
+error	Keyword 'FLAG' not found.
+delval	AIRMASS	4
+error	Keyword 'AIRMASS' not found.
+sum	9a226217a3fb3f2138f0118ed738ab5bacbcc8211e744fcdf7c43b94320a2eac
+delval	AIRMASS	9
+error	Keyword 'AIRMASS' not found.
+setval	NOTE	0	str	=it's a filter	=seconds	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+delval	GAIN	-1
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+delval	EXPTIME	10
+error	Keyword 'EXPTIME' not found.
+setval	EXPTIME	4	str	=V	-	=HISTORY	=GAIN	0
+error	Keyword 'HISTORY' not found.
+setval	FLAG	10	float	=30.0	-	=OBJECT	-	0
+error	Keyword 'OBJECT' not found.
+setval	GAIN	9	str	=V	=a comment that does not fit on the card beside its value, no	-	=SITE	1
+error	Keyword 'SITE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	NOTE	3	str	=	=	=GAIN	=GAIN	0
+sum	dd2a9cff9259f255f51b37253aefa84f56eee6bb3d4e3910d980f0583f8ef763
+setval	gain	2	float	=30.0	=a comment that does not fit on the card beside its value, no	-	=NOPE	1
+error	Keyword 'NOPE' not found.
+setval	GAIN	4	str	=it's a filter	=a note	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	FLAG	2	bool	=T	-	=HISTORY	-	1
+error	Keyword 'HISTORY' not found.
+setval	LONG	9	str	=it's a filter	-	-	=GAIN	1
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+delval	gain	10
+error	Keyword 'GAIN' not found.
+setval	AIRMASS	4	none	-	=seconds	=GAIN	-	0
+error	Keyword 'GAIN' not found.
+setval	ESO DET DIT	-1	bool	=F	-	=NOPE	=EXPTIME	0
+error	Keyword 'NOPE' not found.
+delval	FLAG	3
+setval	COMMENT	-1	str	=seen	-	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+sum	425d7fb75c826269924226db88dfb98c4e6be4db5c8966914e57bac6e89987d9
+setval	SITE	0	float	=30.0	-	=GAIN	=HISTORY	0
+delval	FLAG	1
+setval	gain	0	none	-	=a comment that does not fit on the card beside its value, no	=NOPE	=EXPTIME	0
+error	Keyword 'NOPE' not found.
+sum	f21e5b5e9d5d88b2d53eab5a07baab00689ac11db140431f3a0a8a94a90a79f3
+setval	EXPTIME	2	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	=a comment that does not fit on the card beside its value, no	=NOPE	=GAIN	0
+error	Keyword 'NOPE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	gain	9	float	=30.0	-	=OBJECT	-	0
+error	Keyword 'OBJECT' not found.
+setval	GAIN	0	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	-	=HISTORY	-	0
+setval	NOTE	1	float	=6.02e+23	-	=FLAG	=FLAG	1
+setval	LONG	-1	float	=1.5	=	=SITE	=OBJECT	1
+error	Keyword 'SITE' not found.
+setval	HISTORY	0	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	-	=EXPTIME	0
+sum	6762c6b83a8b52aa2257aaf59c3a1023316103c8cff7d25949572554f4a910ab
+setval	GAIN	3	float	=30.0	=a note	=NOPE	=EXPTIME	0
+error	Keyword 'NOPE' not found.
+setval	NOTE	4	float	=30.0	=	=SITE	=SITE	0
+error	Keyword 'SITE' not found.
+setval	FLAG	1	float	=1.5	=a note	=SITE	-	0
+error	Keyword 'SITE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+delval	EXPTIME	-1
+error	Keyword 'EXPTIME' not found.
+setval	SITE	1	int	=7	=a comment that does not fit on the card beside its value, no	=EXPTIME	=GAIN	0
+setval	ESO DET DIT	2	bool	=F	-	=GAIN	=SITE	0
+error	Keyword 'GAIN' not found.
+setval	LONG	4	str	=V	-	-	=OBJECT	1
+error	Keyword 'OBJECT' not found.
+setval	EXPTIME	0	float	=6.02e+23	=a note	=FLAG	-	0
+sum	26d1b17c5b00d552a0dab76b7e7e094927a5e7d668f0eaaabcb73951864b521d
+setval	AIRMASS	9	str	=	-	=FLAG	=OBJECT	0
+error	Keyword 'FLAG' not found.
+setval	OBJECT	10	bool	=T	-	=HISTORY	=GAIN	0
+error	Keyword 'HISTORY' not found.
+delval	AIRMASS	1
+error	Keyword 'AIRMASS' not found.
+setval	BLANKS	4	none	-	=a note	=EXPTIME	-	0
+error	Keyword 'EXPTIME' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	NOTE	3	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	=a note	-	=NOPE	1
+error	Keyword 'NOPE' not found.
+setval	GAIN	0	int	=-120	=	-	=FLAG	0
+setval	LONG	10	bool	=F	=seconds	=FLAG	-	0
+error	Keyword 'FLAG' not found.
+setval	gain	9	bool	=F	=a comment that does not fit on the card beside its value, no	=SITE	=FLAG	0
+error	Keyword 'SITE' not found.
+sum	04a09e0ae2f11629e6a95d1b803e75357193acb2e1585eb20c854afc3866b96d
+setval	SITE	10	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	=seconds	-	=NOPE	1
+error	Keyword 'NOPE' not found.
+setval	OBJECT	9	float	=1.5	=	-	=HISTORY	1
+error	Keyword 'HISTORY' not found.
+setval	AIRMASS	9	int	=-120	=a comment that does not fit on the card beside its value, no	=GAIN	=OBJECT	0
+error	Keyword 'GAIN' not found.
+setval	BLANKS	9	float	=30.0	=	=HISTORY	=HISTORY	0
+error	Keyword 'HISTORY' not found.
+setval	EXPTIME	9	float	=6.02e+23	=seconds	=GAIN	-	0
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+delval	FLAG	9
+error	Keyword 'FLAG' not found.
+setval	GAIN	4	float	=30.0	=a comment that does not fit on the card beside its value, no	-	-	1
+setval	ESO DET DIT	3	int	=7	=	-	=FLAG	0
+setval	EXPTIME	4	int	=7	=	=FLAG	=SITE	0
+error	Keyword 'FLAG' not found.
+setval	HISTORY	-1	str	=seen	-	=GAIN	-	1
+error	Keyword 'GAIN' not found.
+sum	e8178c1002e871ecef969b687c255e9d4b30a6b70f51567aa259a98c9912face
+delval	AIRMASS	-1
+error	Keyword 'AIRMASS' not found.
+setval	ESO DET DIT	-1	int	=-120	=	-	=FLAG	0
+error	Keyword 'FLAG' not found.
+setval	HISTORY	-1	str	=seen	-	=EXPTIME	=FLAG	0
+error	Keyword 'EXPTIME' not found.
+setval	AIRMASS	3	float	=6.02e+23	=a comment that does not fit on the card beside its value, no	=GAIN	=NOPE	1
+setval	gain	3	none	-	=seconds	=OBJECT	-	0
+sum	61d728c94c9b458d4dd10c171541e0505755f57efdb18c7519953c3e85227963
+setval	LONG	9	str	=	-	=HISTORY	-	0
+error	Keyword 'HISTORY' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	LONG	9	bool	=F	=a note	=GAIN	=OBJECT	0
+error	Keyword 'GAIN' not found.
+setval	EXPTIME	1	str	=	=seconds	-	-	0
+setval	SITE	4	none	-	=a comment that does not fit on the card beside its value, no	=OBJECT	-	0
+error	Keyword 'OBJECT' not found.
+setval	HISTORY	10	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	-	=GAIN	0
+error	Keyword 'GAIN' not found.
+setval	EXPTIME	-1	str	=	=seconds	-	-	1
+sum	6db027a6e911a426cc5430008b8042544d9d8312f95023034c2c425048378eba
+delval	NOTE	9
+error	Keyword 'NOTE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	OBJECT	-1	none	-	=a comment that does not fit on the card beside its value, no	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	GAIN	1	str	=	=	=FLAG	=HISTORY	1
+setval	SITE	2	float	=6.02e+23	-	=FLAG	-	1
+error	Keyword 'FLAG' not found.
+sum	05b0bb1a01d561020aa072f0edd20fe26bfb95c8b8d25829f4351176cbe75618
+setval	FLAG	-1	none	-	=a note	=OBJECT	=GAIN	0
+error	Keyword 'OBJECT' not found.
+delval	OBJECT	2
+error	Keyword 'OBJECT' not found.
+setval	gain	0	none	-	=a comment that does not fit on the card beside its value, no	-	=FLAG	0
+sum	2d38f9ed0e809acb56b81e00ce6152ca8e8343170ad58dc838f7e50279cdd28c
+setval	ESO DET DIT	-1	str	=	-	=OBJECT	=GAIN	0
+error	Keyword 'OBJECT' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	ESO DET DIT	9	bool	=T	=a note	-	=EXPTIME	1
+error	Keyword 'EXPTIME' not found.
+setval	gain	1	str	=V	=a note	-	=FLAG	0
+setval	BLANKS	10	int	=7	=a comment that does not fit on the card beside its value, no	=FLAG	=GAIN	0
+error	Keyword 'FLAG' not found.
+sum	ffbc5c5b130110581b6afbf13dc0bcaa948d628d9d187284e3effef65ebea7d7
+setval	GAIN	1	int	=7	-	=FLAG	-	0
+sum	f83e925c23d789a67c2b33d48c8ce28d8eadf44f91758bcb764a4cd9f429e41b
+setval	BLANKS	3	float	=1.5	=a note	-	=EXPTIME	0
+setval	BLANKS	-1	int	=7	-	=OBJECT	=FLAG	1
+error	Keyword 'OBJECT' not found.
+delval	LONG	9
+error	Keyword 'LONG' not found.
+setval	FLAG	9	bool	=T	-	=OBJECT	-	0
+error	Keyword 'OBJECT' not found.
+setval	COMMENT	3	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	=HISTORY	-	1
+sum	829c426e4d1ee2aeb66c576fe5f20acdc047edc3b043e4a455202195a9e523ea
+setval	LONG	2	none	-	=	-	-	0
+setval	SITE	10	str	=	-	-	-	0
+setval	EXPTIME	2	float	=30.0	-	-	-	0
+setval	AIRMASS	0	str	=	=a comment that does not fit on the card beside its value, no	=FLAG	=FLAG	1
+delval	gain	9
+error	Keyword 'GAIN' not found.
+sum	1ff8cda3bac0b9da398e4b7c2ae9ad6d386d6f4abfa9a4e8f542520f0afb2be6
+setval	COMMENT	-1	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	=EXPTIME	-	0
+error	Keyword 'EXPTIME' not found.
+setval	AIRMASS	1	str	=V	=seconds	-	-	0
+setval	SITE	4	float	=6.02e+23	-	=OBJECT	=HISTORY	0
+error	Keyword 'OBJECT' not found.
+setval	HISTORY	10	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	=SITE	-	0
+error	Keyword 'SITE' not found.
+sum	72d501c8a7db90a76425e8cb1a9d8b8bb0ea328ee68a9e607f6631a7f42feba3
+delval	LONG	3
+error	Keyword 'LONG' not found.
+setval	LONG	0	str	=it's a filter	=a comment that does not fit on the card beside its value, no	=HISTORY	-	1
+setval	FLAG	0	float	=6.02e+23	-	=HISTORY	=GAIN	1
+sum	48c1d7e899abdb358114703c4455f4764e95f9b92caf2781585abf83658975a1
+setval	SITE	2	none	-	=a note	=GAIN	-	0
+error	Keyword 'GAIN' not found.
+setval	COMMENT	-1	str	=text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text 	-	=HISTORY	=OBJECT	1
+error	Keyword 'HISTORY' not found.
+setval	BLANKS	2	int	=7	=a comment that does not fit on the card beside its value, no	-	-	0
+setval	OBJECT	-1	int	=7	-	=FLAG	-	0
+error	Keyword 'FLAG' not found.
+delval	OBJECT	0
+sum	6626fdd39268091565175db50f63c0d68b83bbe11f73c4cb03dd74de46b80426
+delval	OBJECT	1
+setval	OBJECT	9	float	=30.0	=a comment that does not fit on the card beside its value, no	=NOPE	=FLAG	1
+error	Keyword 'NOPE' not found.
+delval	HISTORY	2
+error	Keyword 'HISTORY' not found.
+sum	a38ae624bf788e130ee5fdb27134f92bcdb9ef5f9e381f0e0ea90db01165a023
+setval	LONG	9	int	=7	=a note	-	=GAIN	1
+error	Keyword 'GAIN' not found.
+setval	GAIN	9	none	-	=a comment that does not fit on the card beside its value, no	-	=EXPTIME	0
+error	Keyword 'EXPTIME' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	OBJECT	2	float	=6.02e+23	=seconds	=SITE	-	0
+error	Keyword 'SITE' not found.
+setval	FLAG	-1	int	=7	-	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+setval	FLAG	10	str	=	-	=GAIN	-	0
+error	Keyword 'GAIN' not found.
+setval	HISTORY	2	str	=seen	-	-	=GAIN	0
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	LONG	10	str	=	-	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+delval	ESO DET DIT	3
+error	Keyword 'ESO DET DIT' not found.
+setval	AIRMASS	10	bool	=F	=a comment that does not fit on the card beside its value, no	-	=FLAG	1
+error	Keyword 'FLAG' not found.
+setval	AIRMASS	-1	none	-	=a comment that does not fit on the card beside its value, no	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	SITE	-1	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	-	-	=GAIN	1
+error	Keyword 'GAIN' not found.
+setval	EXPTIME	3	int	=7	=seconds	-	-	1
+setval	OBJECT	4	bool	=T	-	=SITE	=SITE	0
+error	Keyword 'SITE' not found.
+setval	FLAG	4	str	=	-	-	-	0
+setval	BLANKS	0	bool	=F	=a comment that does not fit on the card beside its value, no	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+sum	f55153178948026606856a10e9fd3a1ceb1b4ca4790ab9e2265c98b688a1fade
+setval	GAIN	10	float	=30.0	-	-	-	0
+setval	gain	4	str	=	=a note	-	-	0
+delval	HISTORY	3
+setval	AIRMASS	0	float	=6.02e+23	-	=FLAG	=SITE	0
+sum	4f07537220595b06fc5cc7367538c5edae15b6c5904686d717cfcc9c661a918b
+setval	BLANKS	1	bool	=T	=seconds	-	=OBJECT	0
+delval	gain	4
+error	Keyword 'GAIN' not found.
+sum	9ab9a8483b14a9189093c80e868fc1a631b7237f3a8755d86c676f025ab26849
+setval	COMMENT	3	str	=seen	-	=NOPE	=HISTORY	0
+error	Keyword 'NOPE' not found.
+setval	GAIN	10	int	=7	-	-	=SITE	0
+error	Keyword 'SITE' not found.
+delval	gain	-1
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	EXPTIME	0	none	-	=a comment that does not fit on the card beside its value, no	=FLAG	=GAIN	0
+setval	SITE	0	none	-	=seconds	-	=HISTORY	0
+setval	BLANKS	2	float	=1.5	=a note	=GAIN	=GAIN	0
+error	Keyword 'GAIN' not found.
+sum	c3f39647323462565022ef1ebccca0f185a5d06bc48edf4c3a4494984c847686
+delval	HISTORY	2
+error	Keyword 'HISTORY' not found.
+setval	BLANKS	-1	none	-	=a note	=EXPTIME	=HISTORY	0
+error	Keyword 'EXPTIME' not found.
+setval	SITE	9	none	-	=a comment that does not fit on the card beside its value, no	=EXPTIME	=EXPTIME	0
+error	Keyword 'EXPTIME' not found.
+setval	COMMENT	0	str	=seen	-	=SITE	=HISTORY	0
+error	Keyword 'SITE' not found.
+setval	FLAG	9	bool	=T	-	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	FLAG	-1	int	=-120	-	=NOPE	=HISTORY	0
+error	Keyword 'NOPE' not found.
+delval	NOTE	-1
+error	Keyword 'NOTE' not found.
+delval	gain	-1
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	EXPTIME	1	float	=6.02e+23	=a comment that does not fit on the card beside its value, no	=HISTORY	=SITE	1
+setval	NOTE	2	str	=	-	=OBJECT	-	0
+error	Keyword 'OBJECT' not found.
+delval	ESO DET DIT	1
+error	Keyword 'ESO DET DIT' not found.
+setval	gain	-1	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	=a comment that does not fit on the card beside its value, no	=FLAG	-	0
+error	Keyword 'FLAG' not found.
+setval	EXPTIME	1	bool	=T	=a note	=SITE	=FLAG	0
+error	Keyword 'SITE' not found.
+sum	be5c68aa56644684a6ab881e92f96db0fe7d08089883f2f1cf1f3a96d437d578
+setval	LONG	4	str	=it's a filter	-	=FLAG	=NOPE	0
+error	Keyword 'FLAG' not found.
+setval	AIRMASS	4	none	-	=	-	=HISTORY	0
+error	Keyword 'HISTORY' not found.
+setval	gain	4	str	=it's a filter	=	=OBJECT	=SITE	1
+error	Keyword 'OBJECT' not found.
+setval	NOTE	9	int	=-120	=seconds	=GAIN	=HISTORY	1
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	AIRMASS	0	int	=7	-	-	=NOPE	0
+error	Keyword 'NOPE' not found.
+setval	BLANKS	0	none	-	=a note	=HISTORY	=NOPE	0
+setval	LONG	-1	float	=6.02e+23	-	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+setval	LONG	4	float	=30.0	=	-	=SITE	1
+error	Keyword 'SITE' not found.
+setval	BLANKS	1	str	=it's a filter	=a note	-	-	1
+sum	b79551eb4afcec721ef1b1a023c854783d2a173f2dbe862b283c2906b3a2b5b7
+setval	GAIN	1	float	=30.0	=a comment that does not fit on the card beside its value, no	=FLAG	=OBJECT	0
+delval	gain	9
+error	Keyword 'GAIN' not found.
+setval	BLANKS	-1	float	=1.5	=seconds	=OBJECT	=GAIN	0
+error	Keyword 'OBJECT' not found.
+sum	4225d81369e2215d5aed13f94e60c0232ae7df52b47ee655284ea5290c346ada
+setval	SITE	0	float	=30.0	-	=GAIN	-	0
+setval	EXPTIME	1	str	=it's a filter	-	=HISTORY	=HISTORY	1
+delval	gain	1
+sum	8772836038af5cc078b8c080dbd010bbbe374cb777da0ffe00a083d8f3c02668
+setval	EXPTIME	10	none	-	=seconds	-	=FLAG	0
+error	Keyword 'FLAG' not found.
+setval	SITE	3	float	=6.02e+23	=seconds	=NOPE	-	0
+error	Keyword 'NOPE' not found.
+setval	GAIN	10	float	=1.5	-	=SITE	=EXPTIME	1
+error	Keyword 'SITE' not found.
+setval	gain	9	str	=a value far too long for one card, a value far too long for one card, a value far too long for one card, so it goes on	=	-	=SITE	0
+error	Keyword 'SITE' not found.
+setval	ESO DET DIT	3	float	=30.0	-	-	=FLAG	0
+sum	51269c012ee65cf69b963cf81373497aadf1e9b3f8af18b78f8332a59dde0a01
+setval	ESO DET DIT	10	float	=6.02e+23	=a note	=NOPE	=OBJECT	0
+error	Keyword 'NOPE' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	NOTE	2	float	=30.0	=	=NOPE	=SITE	1
+error	Keyword 'NOPE' not found.
+delval	GAIN	2
+error	Keyword 'GAIN' not found.
+sum	c7a26f1b0601d0ba3b3c8e9640be02aa847af34cff3f480991096f3e6377b0b7
+setval	COMMENT	1	str	=seen	-	-	-	0
+setval	FLAG	-1	str	=V	-	-	=HISTORY	1
+error	Keyword 'HISTORY' not found.
+setval	GAIN	4	float	=1.5	-	-	=OBJECT	0
+error	Keyword 'OBJECT' not found.
+setval	GAIN	9	none	-	=seconds	-	-	0
+sum	929eacbed0d8a237c27a6668cbf2abfb791a88491647116219ec328a69e8f3f7

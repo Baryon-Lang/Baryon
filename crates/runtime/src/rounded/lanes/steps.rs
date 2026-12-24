@@ -1,14 +1,15 @@
-//! The fast steps of `exp`, `sin`, `cos` and `pow` over lanes, written once for every kind of
-//! processor.
+//! The first steps of `exp`, `sin`, `cos`, the last two together and `pow` over lanes, written once
+//! for every kind of processor.
 //!
 //! A macro rather than a trait, because a function compiled for processor features can call
 //! another safely only when both name the same features, which a trait's methods cannot.
 
-/// Writes the fast steps for one kind of processor: `$vector` holds `$width` floats and each
-/// function runs with `$features`. The module that calls it defines the operations the steps are
-/// made of, `add` to `floats`, by the same names on every processor.
+/// Writes the fast steps for one kind of processor: `$vector` holds `$width` floats, eight are
+/// the registers numbered `$group`, and each function runs with `$features`. The module that
+/// calls it defines the operations the steps are made of, `add` to `pairs`, by the same names on
+/// every processor.
 macro_rules! fast_steps {
-    ($vector:ty, $width:literal, $features:literal) => {
+    ($vector:ty, $width:literal, [$($group:literal),+], $features:literal) => {
         /// A pair of floats a lane, as [`Pair`] holds one: the high and the low parts.
         type Pairs = ($vector, $vector);
 
@@ -18,15 +19,6 @@ macro_rules! fast_steps {
         fn sum(a: $vector, b: $vector) -> Pairs {
             let high = add(a, b);
             (high, subtract(b, subtract(high, a)))
-        }
-
-        /// The product of two pairs, as [`Pair::times`].
-        #[inline]
-        #[target_feature(enable = $features)]
-        fn times(a: Pairs, b: Pairs) -> Pairs {
-            let high = multiply(a.0, b.0);
-            let error = multiply_subtract(a.0, b.0, high);
-            (high, multiply_add(a.1, b.0, multiply_add(a.0, b.1, error)))
         }
 
         /// `high + (low + error)`, and in which lanes it is the correctly rounded result: Ziv's
@@ -90,54 +82,51 @@ macro_rules! fast_steps {
             (scale(value, steps), settled)
         }
 
-        /// The sine of each lane, or the cosine with a `quarter` of 64 steps, and which lanes
-        /// are settled: `trigonometry::sin` with fused multiply-add, whose reduction holds below
-        /// `2**16`.
+        /// An angle taken apart: a whole number of steps of pi/128 and a small rest, as what the
+        /// sum of angles needs of it.
+        struct Angle {
+            /// The steps, in the last bits of each lane.
+            steps: $vector,
+            /// The high part of the rest, about pi/256 in size at most.
+            rest: $vector,
+            /// The sine of the rest, less `rest`.
+            sine: $vector,
+            /// The cosine of the rest, less 1.
+            cosine: $vector,
+            /// A bound on the error of a result made from them.
+            error: $vector,
+        }
+
+        /// Takes the angles `x`, below `2**16` in size, apart.
         #[inline]
         #[target_feature(enable = $features)]
-        fn sine(x: $vector, quarter: i64) -> ($vector, u32) {
-            // Below the first the error bound is no longer small beside the sine.
-            const RANGE: (f64, f64) = (power_of_two(-25), power_of_two(16));
-
+        fn take_apart(x: $vector) -> Angle {
             // `reduction::reduce`: pi/128 in three parts, the products with the first two exact.
             let steps = add(multiply(x, splat(40.743_665_431_525_21)), splat(SHIFT));
             let count = subtract(steps, splat(SHIFT));
             let second = splat(9.495_469_541_099_947e-13);
-            let rest = negative_multiply_add(count, splat(0.024_543_692_605_220_713), x);
-            let high = negative_multiply_add(count, second, rest);
-            let low = negative_multiply_add(count, second, subtract(rest, high));
+            let first = negative_multiply_add(count, splat(0.024_543_692_605_220_713), x);
+            let rest = negative_multiply_add(count, second, first);
+            let low = negative_multiply_add(count, second, subtract(first, rest));
             let low = negative_multiply_add(count, splat(3.159_791_013_743_673e-23), low);
 
-            // `trigonometry::small_angle`: the Taylor series of the sine and the cosine.
-            let square = multiply(high, high);
-            let cube = multiply(square, high);
-            let tail = multiply_add(square, splat(-1.0 / 5040.0), splat(1.0 / 120.0));
-            let tail = multiply_add(square, tail, splat(-1.0 / 6.0));
-            let slope = multiply_add(square, splat(1.0 / 24.0), splat(-0.5));
-            let slope = multiply_add(square, slope, splat(1.0));
-            let sine = sum(high, multiply_add(cube, tail, multiply(low, slope)));
-
-            let minus_half = multiply(high, splat(-0.5));
-            let half = multiply(high, minus_half);
-            let half_error = multiply_subtract(high, minus_half, half);
-            let start = sum(splat(1.0), half);
-            let tail = multiply_add(square, splat(1.0 / 40320.0), splat(-1.0 / 720.0));
-            let tail = multiply_add(square, tail, splat(1.0 / 24.0));
-            let slope = multiply_add(square, splat(1.0 / 6.0), splat(-1.0));
-            let rest = multiply_add(multiply(high, low), slope, add(start.1, half_error));
-            let cosine = sum(start.0, multiply_add(multiply(square, square), tail, rest));
-            let error = multiply_add(
-                size(cube),
-                splat(power_of_two(-51)),
-                splat(power_of_two(-102)),
-            );
-
-            // The sum of angles: sin(a + b) = cos(b) * sin(a) + sin(b) * cos(a).
-            let first = times(cosine, look_up(&SINES, steps, quarter));
-            let second = times(sine, look_up(&SINES, steps, quarter + 64));
-            let total = sum(first.0, second.0);
-            let total = (total.0, add(total.1, add(first.1, second.1)));
-            rounded(total, error, size(x), RANGE)
+            // `Rest::new`: the Taylor series of the sine and the cosine.
+            let square = multiply(rest, rest);
+            let odd = multiply_add(square, splat(-1.0 / 5040.0), splat(1.0 / 120.0));
+            let odd = multiply_add(square, odd, splat(-1.0 / 6.0));
+            let sine = multiply_add(multiply(square, rest), odd, low);
+            let even = multiply_add(square, splat(1.0 / 40320.0), splat(-1.0 / 720.0));
+            let even = multiply_add(square, even, splat(1.0 / 24.0));
+            let even = multiply_add(square, even, splat(-0.5));
+            let cosine = multiply_subtract(square, even, multiply(rest, low));
+            let error = multiply_add(square, splat(ERROR_PER_SQUARE), splat(ERROR_LEAST));
+            Angle {
+                steps,
+                rest,
+                sine,
+                cosine,
+                error,
+            }
         }
 
         /// `a * b` exactly, as [`Pair::product`].
@@ -146,6 +135,14 @@ macro_rules! fast_steps {
         fn product(a: $vector, b: $vector) -> Pairs {
             let high = multiply(a, b);
             (high, multiply_subtract(a, b, high))
+        }
+
+        /// The product of two pairs, as [`Pair::times`].
+        #[inline]
+        #[target_feature(enable = $features)]
+        fn times(a: Pairs, b: Pairs) -> Pairs {
+            let (high, error) = product(a.0, b.0);
+            (high, multiply_add(a.1, b.0, multiply_add(a.0, b.1, error)))
         }
 
         /// The binary logarithm of each lane, a normal float above zero:
@@ -261,25 +258,90 @@ macro_rules! fast_steps {
             (scale(value, twice), settled & ordinary)
         }
 
-        /// Runs `step` over the eight `arguments`, then `function` for the lanes it leaves.
+        /// `Rest::sine_past`: `base * cos(b) + other * sin(b)`, where `rest` and `sine` are those
+        /// of the angle `b` in `angle` or both their negatives, and which lanes are settled. `x` is
+        /// the whole angle.
         #[inline]
         #[target_feature(enable = $features)]
-        fn all(
-            results: &mut [f64; LANES],
+        fn turn(
+            x: $vector,
+            angle: &Angle,
+            base: Pairs,
+            other: Pairs,
+            (rest, sine): ($vector, $vector),
+        ) -> ($vector, u32) {
+            // Below the first the error bound is no longer small beside the sine; from the second
+            // the reduction is not right.
+            const RANGE: (f64, f64) = (power_of_two(-25), power_of_two(16));
+
+            let product = multiply(other.0, rest);
+            let product_error = multiply_subtract(other.0, rest, product);
+            let total = sum(base.0, product);
+            let low = multiply_add(base.0, angle.cosine, base.1);
+            let low = multiply_add(other.0, sine, low);
+            let low = multiply_add(other.1, rest, low);
+            let low = add(total.1, add(low, product_error));
+            rounded((total.0, low), angle.error, size(x), RANGE)
+        }
+
+        /// The sine of each lane, or the cosine with a `quarter` of 64 steps, and which lanes
+        /// are settled.
+        #[inline]
+        #[target_feature(enable = $features)]
+        fn sine(x: $vector, quarter: i64) -> ($vector, u32) {
+            let angle = take_apart(x);
+            // sin(a + b) = sin(a) * cos(b) + cos(a) * sin(b).
+            let base = look_up(&SINES, angle.steps, quarter);
+            let other = look_up(&SINES, angle.steps, quarter + 64);
+            turn(x, &angle, base, other, (angle.rest, angle.sine))
+        }
+
+        /// The sine and the cosine of each lane, and in which lanes both are settled.
+        #[inline]
+        #[target_feature(enable = $features)]
+        fn sine_and_cosine(x: $vector) -> ($vector, $vector, u32) {
+            let angle = take_apart(x);
+            let sine = look_up(&SINES, angle.steps, 0);
+            let cosine = look_up(&SINES, angle.steps, 64);
+            // cos(a + b) = cos(a) * cos(b) + sin(a) * -sin(b).
+            let back = (negate(angle.rest), negate(angle.sine));
+            let (cosines, settled) = turn(x, &angle, cosine, sine, back);
+            let (sines, both) = turn(x, &angle, sine, cosine, (angle.rest, angle.sine));
+            (sines, cosines, settled & both)
+        }
+
+        /// Runs `step` over the eight `arguments`, then `function` for the lanes it leaves among
+        /// those `needed` marks.
+        ///
+        /// The registers are taken one by one rather than in a loop: where the compiler kept the
+        /// loop, it read them back from memory in other sizes than it wrote them, which took
+        /// longer than the arithmetic.
+        #[inline]
+        #[target_feature(enable = $features)]
+        fn all<Result: Copy>(
+            results: &mut [Result; LANES],
             arguments: Arguments,
-            step: impl Fn($vector) -> ($vector, u32),
-            function: fn(f64) -> f64,
+            needed: u32,
+            step: impl Fn($vector) -> ([Result; $width], u32),
+            function: fn(f64) -> Result,
         ) {
-            let mut settled = 0;
-            let groups = results.chunks_exact_mut($width).zip(gather(arguments));
-            for (group, (results, x)) in groups.enumerate() {
-                let (values, good) = step(x);
-                results.copy_from_slice(&floats(values));
-                settled |= good << (group * $width);
-            }
+            let registers = gather(arguments);
+            let mut settled = !needed & ((1 << LANES) - 1);
+            $(
+                let (values, good) = step(registers[$group]);
+                results[$group * $width..][..$width].copy_from_slice(&values);
+                settled |= good << ($group * $width);
+            )+
             if settled != (1 << LANES) - 1 {
                 finish(results, arguments, settled, function);
             }
+        }
+
+        /// The lanes of one result, as [`all`] takes them.
+        #[inline]
+        #[target_feature(enable = $features)]
+        fn one((values, settled): ($vector, u32)) -> ([f64; $width], u32) {
+            (floats(values), settled)
         }
 
         /// `exp` of the eight `arguments`, written to `results`.
@@ -294,9 +356,10 @@ macro_rules! fast_steps {
             second: Two,
             third: Two,
             fourth: Two,
+            needed: u32,
         ) {
             let arguments = [first, second, third, fourth];
-            all(results, arguments, |x| exp(x), crate::rounded::exp);
+            all(results, arguments, needed, |x| one(exp(x)), crate::rounded::exp);
         }
 
         /// `sin` of the eight `arguments`, written to `results`.
@@ -311,9 +374,10 @@ macro_rules! fast_steps {
             second: Two,
             third: Two,
             fourth: Two,
+            needed: u32,
         ) {
             let arguments = [first, second, third, fourth];
-            all(results, arguments, |x| sine(x, 0), crate::rounded::sin);
+            all(results, arguments, needed, |x| one(sine(x, 0)), crate::rounded::sin);
         }
 
         /// `cos` of the eight `arguments`, written to `results`.
@@ -328,9 +392,32 @@ macro_rules! fast_steps {
             second: Two,
             third: Two,
             fourth: Two,
+            needed: u32,
         ) {
             let arguments = [first, second, third, fourth];
-            all(results, arguments, |x| sine(x, 64), crate::rounded::cos);
+            all(results, arguments, needed, |x| one(sine(x, 64)), crate::rounded::cos);
+        }
+
+        /// `sin` and `cos` of the eight `arguments`, written to `results` side by side.
+        #[target_feature(enable = $features)]
+        #[allow(
+            improper_ctypes_definitions,
+            reason = "never called from C: its convention keeps the arguments in registers"
+        )]
+        pub(super) extern "C" fn sines_and_cosines(
+            results: &mut [[f64; 2]; LANES],
+            first: Two,
+            second: Two,
+            third: Two,
+            fourth: Two,
+            needed: u32,
+        ) {
+            let step = |x| {
+                let (sines, cosines, settled) = sine_and_cosine(x);
+                (pairs(sines, cosines), settled)
+            };
+            let arguments = [first, second, third, fourth];
+            all(results, arguments, needed, step, super::sine_beside_cosine);
         }
 
         /// `pow` of the eight bases, in the first four registers, and the eight exponents, in the
@@ -354,6 +441,7 @@ macro_rules! fast_steps {
             second_exponents: Two,
             third_exponents: Two,
             fourth_exponents: Two,
+            needed: u32,
         ) {
             let bases = [first, second, third, fourth];
             let exponents = [
@@ -362,14 +450,14 @@ macro_rules! fast_steps {
                 third_exponents,
                 fourth_exponents,
             ];
-            let mut settled = 0;
-            let arguments = gather(bases).into_iter().zip(gather(exponents));
-            let groups = results.chunks_exact_mut($width).zip(arguments);
-            for (group, (results, (x, y))) in groups.enumerate() {
-                let (values, good) = power(x, y);
-                results.copy_from_slice(&floats(values));
-                settled |= good << (group * $width);
-            }
+            let (x, y) = (gather(bases), gather(exponents));
+            let mut settled = !needed & ((1 << LANES) - 1);
+            // One register after another, as in `all`.
+            $(
+                let (values, good) = one(power(x[$group], y[$group]));
+                results[$group * $width..][..$width].copy_from_slice(&values);
+                settled |= good << ($group * $width);
+            )+
             if settled != (1 << LANES) - 1 {
                 finish_two(results, bases, exponents, settled, crate::rounded::pow);
             }

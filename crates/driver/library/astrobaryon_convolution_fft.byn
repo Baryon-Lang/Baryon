@@ -8,6 +8,10 @@ to the last bit. Every other step keeps `AstroPy`'s order: NumPy's pairwise sum 
 array for the kernel's sum, its complex division by a real-valued divisor, the padding to
 SciPy's fast lengths, and the weights that interpolate over NaN values.
 
+An image and its transforms are held in groups of 32 columns, as `fft_lines.byn` leaves them, so no
+step puts them back into rows and columns only for the next to take them apart, and rows that are
+equal are transformed once. The bits are those of `fft.fftn` and `fft.ifftn` on whole images.
+
 Internal to the standard library: `astrobaryon.convolution` re-exports `convolve_fft`.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -18,7 +22,9 @@ import warnings
 from math import ceil, floor, isfinite, isinf, isnan, log, nan, pow
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from fft import fftn, ifftn
+from fft_lines import (
+    LINES, every, transform_across, transform_real_rows, transform_rows,
+)
 
 MAX_NORMALIZATION: Final = 100.0  # `AstroPy`'s bound: a kernel summing below 1/100 is refused
 EPSILON: Final = 2.220446049250313e-16  # `np.finfo(complex).eps`
@@ -233,16 +239,120 @@ def divided(value: complex128, divisor: f64) -> complex128:
     return complex(real, (value.imag - value.real * ratio) * scale)
 
 
-def shifted(values: Array[complex128, 2]) -> Array[complex128, 2]:
-    """NumPy's `ifftshift`: each axis rolled back by half its length, so the kernel's centre
-    moves to index 0."""
-    rows = values.shape[0]
-    columns = values.shape[1]
-    out = Array.zeros((rows, columns), complex128)
-    for i in prange(rows):
+def kernel_transform(
+    kernel: Array[f64, 2], scale: f64, rows: int, columns: int
+) -> Array[complex128, 3]:
+    """The transform of `kernel`, divided by `scale` and centred in zeros of `rows` by `columns`,
+    each axis then rolled back by half its length as NumPy's `ifftshift` rolls it, so the kernel's
+    centre is at index 0. It is in groups of columns, as `transform_across` gives it.
+
+    The rows of zeros outside the kernel are one row, transformed once."""
+    outside = kernel.shape[0]
+    held = Array.zeros((min(outside + 1, rows), columns), complex128)
+    which = Array.zeros(rows, int)
+    for i in range(rows):
+        which[i] = outside
+    top = first_index(rows, kernel.shape[0]) + rows - rows // 2
+    left = first_index(columns, kernel.shape[1]) + columns - columns // 2
+    for i in range(kernel.shape[0]):
+        which[(top + i) % rows] = i
+        for j in range(kernel.shape[1]):
+            weight = kernel[i, j]
+            if not isfinite(weight):
+                weight = 0.0
+            held[i, (left + j) % columns] = divided(complex(weight, 0.0), scale)
+    return transform_across(transform_rows(held, -1.0), which, columns, -1.0)
+
+
+def data_transform(
+    data: Array[f64, 2], missing: Array[bool, 2], missing_value: f64, outside: f64, rows: int,
+    columns: int,
+) -> Array[complex128, 3]:
+    """The transform of `data` centred in `rows` by `columns` values of `outside`, with
+    `missing_value` where `missing`, in groups of columns. The rows outside the data are one row,
+    transformed once."""
+    below = data.shape[0]
+    top = first_index(rows, below)
+    left = first_index(columns, data.shape[1])
+    held: Array[f64, 2] = Array.zeros((min(below + 1, rows), columns))
+    for i in prange(held.shape[0]):
         for j in range(columns):
-            out[i, j] = values[(i + rows // 2) % rows, (j + columns // 2) % columns]
-    return out
+            held[i, j] = outside
+        if i < below:
+            for j in range(data.shape[1]):
+                held[i, left + j] = missing_value if missing[i, j] else data[i, j]
+    which = Array.zeros(rows, int)
+    for i in range(rows):
+        which[i] = i - top if i >= top and i < top + below else below
+    return transform_across(transform_real_rows(held, -1.0), which, columns, -1.0)
+
+
+def weight_transform(
+    missing: Array[bool, 2], outside: f64, rows: int, columns: int
+) -> Array[complex128, 3]:
+    """The transform of the weights the data have, 1 for a value, 0 for one of the `missing` and
+    `outside` around the data, in groups of columns. The rows outside the data are one row and so
+    are those with nothing missing, each transformed once."""
+    top = first_index(rows, missing.shape[0])
+    left = first_index(columns, missing.shape[1])
+    which = Array.zeros(rows, int)
+    whole = -1  # the row held for those with nothing missing, once there is one
+    count = 0
+    for i in range(missing.shape[0]):
+        some = False
+        for j in range(missing.shape[1]):
+            some = some or missing[i, j]
+        if not some and whole >= 0:
+            which[top + i] = whole
+            continue
+        if not some:
+            whole = count
+        which[top + i] = count
+        count += 1
+    if rows > missing.shape[0]:
+        for i in range(rows):
+            if i < top or i >= top + missing.shape[0]:
+                which[i] = count
+        count += 1
+    held: Array[f64, 2] = Array.zeros((count, columns))
+    for row in range(count):
+        for j in range(columns):
+            held[row, j] = outside
+    for i in range(missing.shape[0]):
+        for j in range(missing.shape[1]):
+            held[which[top + i], left + j] = 0.0 if missing[i, j] else 1.0
+    return transform_across(transform_real_rows(held, -1.0), which, columns, -1.0)
+
+
+def multiplied(values: InOut[Array[complex128, 3]], kernel: Array[complex128, 3]) -> int:
+    """Multiplies each number of `values` by the one of `kernel` at its place, and counts the
+    products that are NaN."""
+    rows = values.shape[1]
+    lines = values.shape[2]
+    nans = 0
+    for group in prange(values.shape[0]):
+        for i in range(rows):
+            for m in range(lines):
+                values[group, i, m] = values[group, i, m] * kernel[group, i, m]
+                if isnan(values[group, i, m].real) or isnan(values[group, i, m].imag):
+                    nans += 1
+    return nans
+
+
+def inverse(values: Array[complex128, 3], columns: int) -> Array[complex128, 3]:
+    """The inverse transform of a transform in groups of columns, not yet divided by the number of
+    values, in groups of columns again."""
+    by_rows = transform_across(values, every(columns), values.shape[1], 1.0)
+    return transform_across(by_rows, every(values.shape[1]), columns, 1.0)
+
+
+def weighed(value: complex128, weight: f64, settings: Settings) -> f64:
+    """The real part of a smoothed `value` divided by the `weight` of the values smoothed into it:
+    NaN when that is under `min_wt`, or without `min_wt` 0 when it is no more than rounding."""
+    result = divided(value, weight).real
+    if settings.min_wt > 0.0:
+        return nan if weight < settings.min_wt else result
+    return 0.0 if weight < 10.0 * EPSILON else result
 
 
 def convolved(
@@ -258,87 +368,56 @@ def convolved(
         rows = padded_length(data.shape[0], kernel.shape[0], settings)
     columns = padded_length(data.shape[1], kernel.shape[1], settings)
     check_size(rows * columns, settings)
-    top = first_index(rows, data.shape[0])
-    left = first_index(columns, data.shape[1])
-    ktop = first_index(rows, kernel.shape[0])
-    kleft = first_index(columns, kernel.shape[1])
     outside = settings.fill_value
+    weight_outside = 1.0
     if not isfinite(outside):
         outside = 0.0
-    weight_outside = 0.0
-    if isfinite(settings.fill_value):
-        weight_outside = 1.0
+        weight_outside = 0.0
     missing: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
     for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
             missing[i, j] = isnan(data[i, j]) or isinf(data[i, j])
-    big = Array.zeros((rows, columns), complex128)
-    weights = Array.zeros((rows, columns), complex128)
-    for i in prange(rows):
-        for j in range(columns):
-            big[i, j] = complex(outside, 0.0)
-            weights[i, j] = complex(weight_outside, 0.0)
-        if i < top or i >= top + data.shape[0]:
-            continue
-        for j in range(data.shape[1]):
-            value = data[i - top, j]
-            if missing[i - top, j]:
-                value = 0.0 if settings.interpolate else settings.nan_fill
-            big[i, left + j] = complex(value, 0.0)
-            weights[i, left + j] = complex(0.0 if missing[i - top, j] else 1.0, 0.0)
-    placed = Array.zeros((rows, columns), complex128)
-    for i in range(kernel.shape[0]):
-        for j in range(kernel.shape[1]):
-            weight = kernel[i, j]
-            if not isfinite(weight):
-                weight = 0.0
-            placed[ktop + i, kleft + j] = divided(complex(weight, 0.0), scale)
-    kernel_fft = fftn(shifted(placed))
-    product = fftn(big)
-    nans = 0
-    for i in prange(rows):
-        for j in range(columns):
-            product[i, j] = product[i, j] * kernel_fft[i, j]
-            if isnan(product[i, j].real) or isnan(product[i, j].imag):
-                nans += 1
-    if nans > 0:
+    kernel_fft = kernel_transform(kernel, scale, rows, columns)
+    missing_value = 0.0 if settings.interpolate else settings.nan_fill
+    product = data_transform(data, missing, missing_value, outside, rows, columns)
+    if multiplied(product, kernel_fft) > 0:
         raise ValueError("Encountered NaNs in convolve.  This is disallowed.")
     if not settings.normalize_kernel:
-        for i in prange(rows):
-            for j in range(columns):
-                product[i, j] = product[i, j] * complex(scale, 0.0)
-    result = ifftn(product)
+        lines = product.shape[2]
+        for group in prange(product.shape[0]):
+            for i in range(rows):
+                for m in range(lines):
+                    product[group, i, m] = product[group, i, m] * complex(scale, 0.0)
+    product = inverse(product, columns)
+    weights = Array.zeros((0, 0, 0), complex128)
     if settings.interpolate:
-        smoothed = fftn(weights)
-        for i in prange(rows):
-            for j in range(columns):
-                smoothed[i, j] = smoothed[i, j] * kernel_fft[i, j]
-        spread = ifftn(smoothed)
-        for i in prange(rows):
-            inside = i >= top and i < top + data.shape[0]
-            for j in range(columns):
-                weight = weights[i, j].real
+        weights = weight_transform(missing, weight_outside, rows, columns)
+        _ = multiplied(weights, kernel_fft)
+        weights = inverse(weights, columns)
+    # The result is the part of `product` over the data, or all of it without `crop`.
+    top = first_index(rows, data.shape[0])
+    left = first_index(columns, data.shape[1])
+    first_row = top if settings.crop else 0
+    first_column = left if settings.crop else 0
+    height = data.shape[0] if settings.crop else rows
+    width = data.shape[1] if settings.crop else columns
+    share = 1.0 / (rows * columns)
+    out: Array[f64, 2] = Array.zeros((height, width))
+    for row in prange(height):
+        i = first_row + row
+        inside = i >= top and i < top + data.shape[0]
+        for group in range(first_column // LINES, product.shape[0]):
+            start = max(first_column, group * LINES)
+            for j in range(start, min(first_column + width, (group + 1) * LINES)):
+                value = product[group, i, j - group * LINES] * share
+                number = value.real
                 if inside and j >= left and j < left + data.shape[1]:
-                    weight = spread[i, j].real
-                result[i, j] = divided(result[i, j], weight)
-                if settings.min_wt > 0.0:
-                    if weight < settings.min_wt:
-                        result[i, j] = complex(nan, nan)
-                elif weight < 10.0 * EPSILON:
-                    result[i, j] = complex(0.0, 0.0)
-    if settings.preserve_nan:
-        for i in range(data.shape[0]):
-            for j in range(data.shape[1]):
-                if missing[i, j]:
-                    result[top + i, left + j] = complex(nan, nan)
-    if not settings.crop:
-        out: Array[f64, 2] = Array.zeros((rows, columns))
-        for i in prange(rows):
-            for j in range(columns):
-                out[i, j] = result[i, j].real
-        return out
-    cropped: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
-    for i in prange(data.shape[0]):
-        for j in range(data.shape[1]):
-            cropped[i, j] = result[top + i, left + j].real
-    return cropped
+                    if settings.interpolate:
+                        weight = (weights[group, i, j - group * LINES] * share).real
+                        number = weighed(value, weight, settings)
+                    if settings.preserve_nan and missing[i - top, j - left]:
+                        number = nan
+                elif settings.interpolate:
+                    number = weighed(value, weight_outside, settings)
+                out[row, j - first_column] = number
+    return out

@@ -62,6 +62,9 @@
 //!   in [`vectorized`](mir::Body::vectorized) carries `llvm.loop.vectorize.enable` metadata,
 //!   which overrides LLVM's cost model. A loop LLVM still declines, such as one whose bounds
 //!   checks it cannot hoist, runs unvectorized for now; reporting it is roadmap 3.7.
+//! - **A function that can call itself is `weak_odr hidden`**, directly or through others, so LLVM
+//!   does not work out what memory it touches, which `clang` 15 to 17 get wrong (the `cycles`
+//!   module, roadmap 1.9.1437).
 //! - **`print` calls the runtime once per argument**, which writes the value as Python does.
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
@@ -163,6 +166,7 @@ mod constant_lists;
 mod constants;
 mod convert;
 mod copies;
+mod cycles;
 mod debug;
 mod destructors;
 mod device;
@@ -172,7 +176,15 @@ mod eight_lanes;
 mod entry;
 mod errors;
 mod files;
+mod flow;
 mod function;
+mod functions_of_eight;
+mod helpers;
+mod independent;
+mod late_checks;
+mod late_loops;
+mod late_narrowing;
+mod late_replay;
 mod list;
 mod literal;
 mod math;
@@ -195,11 +207,15 @@ mod sort;
 mod split;
 mod streams;
 mod string_methods;
+mod string_words;
 mod strings;
 mod subprocess;
+mod tested_memory;
+mod tested_sums;
 mod text;
 mod text_arrays;
 mod ty;
+mod unchanging;
 mod unions;
 mod view;
 mod warnings;
@@ -210,6 +226,8 @@ use std::fmt;
 use types::Type;
 
 pub use device_loop::{CompileKernel, DeviceCheck, DeviceFailure, DeviceKernel, KernelError};
+pub use functions_of_eight::without_masks;
+pub use helpers::{FindHelper, Helper};
 pub use module::Module;
 pub use written::Written;
 

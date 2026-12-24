@@ -8,14 +8,16 @@ use crate::rounded::exponential_tables::POWERS;
 use crate::rounded::logarithm_tables::RECIPROCALS;
 use crate::rounded::logarithm2_tables::LOGARITHMS2;
 use crate::rounded::pair::Pair;
+use crate::rounded::rest::{ERROR_LEAST, ERROR_PER_SQUARE};
 use crate::rounded::sine_tables::SINES;
 use std::arch::x86_64::{
     __m256d, _CMP_EQ_OQ, _CMP_LT_OQ, _mm_cvtsi128_si64, _mm_extract_epi64, _mm_set_pd,
     _mm256_add_epi64, _mm256_add_pd, _mm256_and_pd, _mm256_andnot_pd, _mm256_castpd_si256,
     _mm256_castsi256_pd, _mm256_castsi256_si128, _mm256_cmp_pd, _mm256_extracti128_si256,
     _mm256_fmadd_pd, _mm256_fmsub_pd, _mm256_fnmadd_pd, _mm256_movemask_pd, _mm256_mul_pd,
-    _mm256_or_pd, _mm256_set_m128d, _mm256_set1_epi64x, _mm256_set1_pd, _mm256_slli_epi64,
-    _mm256_srli_epi64, _mm256_storeu_pd, _mm256_sub_pd, _mm256_unpackhi_pd, _mm256_unpacklo_pd,
+    _mm256_or_pd, _mm256_permute2f128_pd, _mm256_set_m128d, _mm256_set1_epi64x, _mm256_set1_pd,
+    _mm256_slli_epi64, _mm256_srli_epi64, _mm256_storeu_pd, _mm256_sub_pd, _mm256_unpackhi_pd,
+    _mm256_unpacklo_pd, _mm256_xor_pd,
 };
 
 /// `value` in every lane.
@@ -65,6 +67,13 @@ fn multiply_subtract(a: __m256d, b: __m256d, c: __m256d) -> __m256d {
 #[target_feature(enable = "avx2,fma")]
 fn negative_multiply_add(a: __m256d, b: __m256d, c: __m256d) -> __m256d {
     _mm256_fnmadd_pd(a, b, c)
+}
+
+/// `-a`.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn negate(a: __m256d) -> __m256d {
+    _mm256_xor_pd(_mm256_set1_pd(-0.0), a)
 }
 
 /// Each lane without its sign.
@@ -185,4 +194,20 @@ fn floats(a: __m256d) -> [f64; 4] {
     floats
 }
 
-fast_steps!(__m256d, 4, "avx2,fma");
+/// The lanes of `first` and `second` side by side: the first of each, the second of each and so on.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn pairs(first: __m256d, second: __m256d) -> [[f64; 2]; 4] {
+    let odd = _mm256_unpacklo_pd(first, second);
+    let even = _mm256_unpackhi_pd(first, second);
+    let low = floats(_mm256_permute2f128_pd::<0x20>(odd, even));
+    let high = floats(_mm256_permute2f128_pd::<0x31>(odd, even));
+    [
+        [low[0], low[1]],
+        [low[2], low[3]],
+        [high[0], high[1]],
+        [high[2], high[3]],
+    ]
+}
+
+fast_steps!(__m256d, 4, [0, 1], "avx2,fma");

@@ -2,8 +2,8 @@
 
 Code written once for many types, continuing [Types](types.md): generic functions and
 structs, the traits that bound them, and embedded structs.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Generics
 
@@ -173,15 +173,14 @@ operations its bound allows apply to it.
   union with `None`, and is false for any other type. `x == None` and `case None:` on a `T` are
   compile errors.
 - **What `copy` does.** Each copy for a type argument copies as that type does: a copy type is
-  the value itself, a `str`, a list of copy types or `str`s and an array of copy types are new
-  ones, and a struct that defines its own `copy` method calls it. That method has one shape,
+  the value itself; a `str`, a list, an array, a `dict`, a frame and a struct are new ones, with a
+  copy of each part ([What `.copy()` makes](copy-types.md#what-copy-makes)); and a struct that
+  defines its own `copy` method calls it. That method has one shape,
   `def copy(self) -> Name`: `self` borrowed, nothing else, no `Raises`, and for a generic struct
   its own type arguments, `Box[U]` returning `Box[U]`. A `copy` of another shape is an error at
   the call that makes `T` the struct.
 - **What cannot be copied.** A call that makes `T` a type with no copy, such as a tuple, a
-  `T | None` or a struct without its own `copy`, is an error at that call. So is one that makes
-  it a `dict`, a frame, a text array, an array with missing values, a `Path` or a list of
-  lists, which are not copied through a type parameter yet (idea I.76).
+  `T | None` or a struct that holds a file, is an error at that call.
 
 ```python
 def last[T](xs: list[T]) -> T:
@@ -198,9 +197,25 @@ integer type, so `x * 0.5` needs `[T: Float]`. An integer literal of type `T` is
 `T(300)` is, with the same check at each instance: `value + 300` at `u8` panics, "the value does
 not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scales a vector.
 
-`//`, `%` and their in-place forms `//=` and `%=` wait for checking per instance (roadmap item
-1.7.32), since an integer instance checks its divisor and a float one does not; so does `/`
-under `Number`, which gives an `f64` for integers. Under `Float`, `/` and `/=` build.
+Under `Float`, a value works as an `f32` or `f64` does: `/`, `//`, `%`, `**` and their in-place
+forms, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the `math` functions,
+and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`, an `Array[T, 1]`.
+Each gives the bits the same code gives when it is written for `f32` or `f64`.
+A start given to `sum` is a `T` too, `sum(xs, T(0))`.
+
+```python
+def spread[T: Float](xs: list[T], step: T) -> T:
+    """The distance from the smallest value to the largest, down to a multiple of `step`."""
+    return abs(max(xs) - min(xs)) // step * step
+
+
+def main():
+    print(spread([0.25, -3.5, 2.0], 0.5))  # 5.5
+```
+
+Under `Number`, `/`, `//`, `%`, `**`, `abs`, `min` and `max` wait for checking per instance
+(roadmap item 1.7.32): an integer instance checks its divisor and a float one does not, `/` gives
+an `f64` for integers, and a complex number has no order.
 
 Two more forms build for most instances and stop the build, with an error naming roadmap item
 1.7.32, for an instance Python refuses with `TypeError`: `T(y)` where `y`'s type parameter is
@@ -330,6 +345,9 @@ A call passes the bound when its type argument names the trait, or a trait that 
 The function is compiled once for each type it is called with, so `body.energy()` becomes a direct
 call of `Particle.energy`, which the compiler can inline: no slower than writing the function for
 `Particle` by hand.
+
+A trait may list operator methods, such as `__add__`, and a `T` then answers those
+[operators](operators.md#operators-on-a-type-parameter).
 
 To ask for two traits, declare a trait that requires both and bound by it. `[T: (Body, Charged)]`
 is an error, because in Python it means `T` is exactly `Body` or exactly `Charged`.

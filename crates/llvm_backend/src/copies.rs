@@ -1,36 +1,88 @@
-//! `x.copy()` where the type of `x` is a type parameter: [`Builtin::Copy`](mir::Builtin::Copy)
-//! (roadmap 1.9.60, decision 0066). Lowering builds a generic body once and writes this one
-//! call where it cannot choose among the copies each type has; the backend, which sees each
-//! instance's own type, writes the copy that type needs. Monomorphization has already turned
-//! the call into a direct call of a struct's own `copy` method, so none reaches here.
+//! `x.copy()`: [`Builtin::Copy`](mir::Builtin::Copy), a new value that owns memory of its own
+//! (roadmap 1.9.60 and 1.9.428, decision 0066). Lowering writes this one call for a list, a
+//! `dict`, a struct with no `copy` of its own, and any value whose type is a type parameter;
+//! the backend, which sees each instance's own type, writes the copy that type needs.
 //!
 //! | Type | The copy |
 //! | --- | --- |
-//! | a copy type: a number, `bool`, enum, `Fixed` array or `Copy` struct | the value itself |
+//! | a number, `bool`, enum, `Fixed` array, `Copy` struct | the value itself |
 //! | `str` | a new `str` with the same bytes, through the runtime's string builder |
-//! | `list` of copy types | a new buffer of exactly its elements, one `llvm.memcpy` |
-//! | `list` of `str`s | a new buffer, each element copied as a `str` is |
-//! | `Array` of copy types | a new array of the same shape, its elements in row-major order |
+//! | `list` | a new buffer of exactly its elements, one `llvm.memcpy`, then each element's parts |
+//! | `Array` | a new array of the same shape, its elements in row-major order |
+//! | `dict` | a new table with the same entries, copied by the runtime, then each entry's parts |
+//! | a struct with its own `copy` | what that method returns ([`Module::copiers`]) |
+//! | another struct, or a tuple | each field or item, in order |
+//! | `T \| None`, or a union | the value it holds |
 //!
-//! A value of any other type that owns nothing is copied as it is too; the checker has
-//! already refused a type parameter fixed to one with no copy, such as a struct with no `copy`
-//! of its own. A type that owns memory and is none of these is reported as not built: the
-//! checker refuses a call that fixes a type parameter to one of them where it sees the copy
-//! (card 70; building them is roadmap idea I.76).
+//! A copy is made in two steps. The value's own bytes are copied to where the copy goes, so
+//! each `str`, list and box in it still points at the original's memory; then
+//! [`own_parts`](Function::own_parts) walks the copy and replaces each such part with a copy of
+//! its own, in place. A value that owns nothing needs the first step alone, and so does each
+//! element of a list or a `dict` of them, whose bytes are copied all at once.
 //!
-//! Cost: one allocation and one pass over the elements; a `list` of `str`s allocates once more
-//! per element.
+//! A struct that holds itself, a linked list or a tree, is copied by a loop rather than one
+//! call per link (the `links` module). A file, a random generator, a device array and a struct
+//! whose class has `__del__` but no `copy` have no copy; the checker refuses them, and one that
+//! reaches here through a type parameter is reported by name.
+//!
+//! Cost: one allocation per `str`, list, array and box, two per `dict`, and one pass over the
+//! bytes.
 
-use crate::Unsupported;
+mod containers;
+mod links;
+
 use crate::function::{Function, block_label};
-use crate::list::HEADER;
+use crate::ty::Repr;
+use crate::{Module, Unsupported};
+use links::Links;
 use mir::{Argument, BlockId, Place};
-use types::{Type, TypeKind};
+use types::{Nominal, Type, TypeKind};
+
+/// The callback a module without [`Module::copiers`] uses: no struct has its own `copy`.
+pub(crate) fn none(_: &Nominal<'_>) -> Option<String> {
+    None
+}
+
+impl<'a, 'db> Module<'a, 'db> {
+    /// Calls the function `copier` names, for a struct whose class defines `copy`, whenever a
+    /// value of the struct inside another one is copied: `def copy(self) -> Name`, which
+    /// borrows the value and cannot fail. Without it, every struct is copied field by field.
+    /// Call it before [`define`](Self::define).
+    ///
+    /// ```
+    /// # #[salsa::db]
+    /// # #[derive(Clone, Default)]
+    /// # struct Database { storage: salsa::Storage<Self> }
+    /// # #[salsa::db]
+    /// # impl salsa::Database for Database {}
+    /// # #[salsa::db]
+    /// # impl database::Db for Database {
+    /// #     fn parse(&self, _: database::File) -> &database::ParsedFile { unreachable!() }
+    /// #     fn resolve(&self, _: database::Package, _: database::File) -> &database::Resolution {
+    /// #         unreachable!()
+    /// #     }
+    /// # }
+    /// let database = Database::default();
+    /// let sources = source::SourceMap::new();
+    /// let declared = |_: &types::Nominal<'_>| types::Declared::Struct(Vec::new());
+    /// let symbol = |_: &types::Item<'_>, _: &[types::Type<'_>]| String::new();
+    /// let names = |_: &types::Nominal<'_>| llvm_backend::ClassNames::default();
+    /// let copier = |_: &types::Nominal<'_>| Some("main.Grid.copy".to_owned());
+    /// let mut module =
+    ///     llvm_backend::Module::new(&database, &sources, &declared, &names, &symbol);
+    /// module.copiers(&copier);
+    /// // Nothing is copied yet, so nothing calls it.
+    /// assert!(!module.finish().contains("main.Grid.copy"));
+    /// ```
+    pub fn copiers(&mut self, copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>) {
+        self.types.copier = copier;
+    }
+}
 
 impl<'db> Function<'_, '_, 'db> {
     /// Writes `Builtin::Copy`: the value its one argument borrows, copied into `destination`;
     /// then goes to `target`.
-    pub(crate) fn copy_through_parameter(
+    pub(crate) fn copy_built(
         &mut self,
         arguments: &[Argument<'db>],
         destination: &Place,
@@ -39,142 +91,160 @@ impl<'db> Function<'_, '_, 'db> {
         let [Argument::Borrow(source)] = arguments else {
             return Err(Unsupported::new("a copy with these arguments"));
         };
-        let (address, ty) = self.place(source)?;
-        let value = self.copy_value(&address, ty)?;
+        let (from, ty) = self.place(source)?;
         let (to, _) = self.place(destination)?;
-        let llvm = self.types.value(ty)?;
-        self.line(&format!("store {llvm} {value}, ptr {to}"));
-        self.zero_padding(&to, ty)?;
+        self.copy_bytes(&from, &to, ty)?;
+        self.own_parts(&to, ty, None)?;
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
     }
 
-    /// A copy of the value of type `ty` at `address`, owning memory of its own.
-    fn copy_value(&mut self, address: &str, ty: Type<'db>) -> Result<String, Unsupported> {
-        let llvm = self.types.value(ty)?;
+    /// Copies the bytes of the value of type `ty` at `from` to `to`.
+    fn copy_bytes(&mut self, from: &str, to: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        if let Some(value) = self.load(from, ty)? {
+            let llvm = self.types.value(ty)?;
+            self.line(&format!("store {llvm} {value}, ptr {to}"));
+            self.zero_padding(to, ty)?;
+        }
+        Ok(())
+    }
+
+    /// Replaces each part of the value of type `ty` at `address` that points at memory with a
+    /// copy of its own. The value is a copy of another one's bytes, so its parts are still the
+    /// other's. `links` is the loop that copies a struct that holds itself, when the value is in
+    /// one: it takes each box the value holds, rather than a call.
+    fn own_parts(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        links: Option<&Links<'db>>,
+    ) -> Result<(), Unsupported> {
+        if !self.has_parts(ty) {
+            return Ok(());
+        }
+        if let TypeKind::Struct(nominal) = ty.kind(self.types.db) {
+            if let Some(symbol) = (self.types.copier)(nominal) {
+                return self.call_copier(&symbol, address, ty);
+            }
+            if self.has_destructor(ty) {
+                return Err(self.no_copy(ty));
+            }
+        }
         match ty.kind(self.types.db) {
             TypeKind::Str => {
-                let value = self.emit(&format!("load {llvm}, ptr {address}"));
-                Ok(self.copy_text(&value))
-            }
-            TypeKind::List(element)
-                if matches!(element.kind(self.types.db), TypeKind::Str)
-                    || !self.owns_memory(*element) =>
-            {
-                self.copy_list(address, ty)
-            }
-            TypeKind::Array { element, .. } if !self.owns_memory(*element) => {
-                self.copy_array(address, ty)
-            }
-            _ if !self.owns_memory(ty) => Ok(self.emit(&format!("load {llvm}, ptr {address}"))),
-            _ => Err(Unsupported::new(format!(
-                "copying `{}` through a type parameter",
-                ty.display(self.types.db)
-            ))),
-        }
-    }
-
-    /// A copy of the list of type `ty` at `address`, in a buffer with room for exactly its
-    /// elements: one `llvm.memcpy` of numbers or `bool`s, or a copy of each `str`.
-    fn copy_list(&mut self, address: &str, ty: Type<'db>) -> Result<String, Unsupported> {
-        let (element, layout) = self.list(ty)?;
-        let llvm = self.types.value(element)?;
-        let data = self.emit(&format!("load ptr, ptr {address}"));
-        let length_at = self.emit(&format!(
-            "getelementptr inbounds {HEADER}, ptr {address}, i32 0, i32 1"
-        ));
-        let length = self.emit(&format!("load i64, ptr {length_at}"));
-        let buffer = self.allocate_elements(&length, layout);
-        if matches!(element.kind(self.types.db), TypeKind::Str) {
-            self.counted_loop(&length, &mut |function, index| {
-                let from = function.emit(&format!(
-                    "getelementptr inbounds {llvm}, ptr {data}, i64 {index}"
+                let value = self.emit(&format!("load {}, ptr {address}", crate::text::TEXT));
+                let copy = self.copy_text(&value);
+                self.line(&format!(
+                    "store {} {copy}, ptr {address}",
+                    crate::text::TEXT
                 ));
-                let value = function.copy_value(&from, element)?;
-                let to = function.emit(&format!(
-                    "getelementptr inbounds {llvm}, ptr {buffer}, i64 {index}"
-                ));
-                function.line(&format!("store {llvm} {value}, ptr {to}"));
                 Ok(())
-            })?;
-        } else {
-            let bytes = self.emit(&format!("mul i64 {length}, {}", layout.size()));
-            self.declare(
-                "llvm.memcpy.p0.p0.i64",
-                "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
-            );
-            self.line(&format!(
-                "call void @llvm.memcpy.p0.p0.i64(ptr {buffer}, ptr {data}, i64 {bytes}, i1 false)"
-            ));
+            }
+            TypeKind::List(_) => self.copy_list(address, ty),
+            TypeKind::Dict { .. } => self.copy_dict(address, ty),
+            TypeKind::Array { element, .. } if !self.has_parts(*element) => {
+                let copy = self.copy_array(address, ty)?;
+                let llvm = self.types.value(ty)?;
+                self.line(&format!("store {llvm} {copy}, ptr {address}"));
+                Ok(())
+            }
+            TypeKind::Struct(_)
+                if links.is_none()
+                    && types::holds_itself(self.types.db, ty, self.types.declared) =>
+            {
+                self.copy_holding_itself(address, ty)
+            }
+            TypeKind::Tuple(_) | TypeKind::Struct(_) => self.own_fields(address, ty, links),
+            TypeKind::Optional(value) if self.types.boxed(ty) => {
+                self.copy_box(address, *value, links)
+            }
+            TypeKind::Optional(value) => {
+                let container = self.types.value(ty)?;
+                let [inside, flag] = [0, 1].map(|index| {
+                    self.emit(&format!(
+                        "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {index}"
+                    ))
+                });
+                let present = self.emit(&format!("load i1, ptr {flag}"));
+                let [copy, done] = [(); 2].map(|()| self.fresh_block());
+                self.line(&format!("br i1 {present}, label %{copy}, label %{done}"));
+                self.line_label(&copy);
+                self.own_parts(&inside, *value, links)?;
+                self.line(&format!("br label %{done}"));
+                self.line_label(&done);
+                Ok(())
+            }
+            TypeKind::Union(_) => self.each_member(
+                address,
+                ty,
+                &Self::has_parts,
+                &mut |function, at, member| function.own_parts(at, member, links),
+            ),
+            _ => Err(self.no_copy(ty)),
         }
-        let value = self.emit(&format!("insertvalue {HEADER} poison, ptr {buffer}, 0"));
-        let value = self.emit(&format!("insertvalue {HEADER} {value}, i64 {length}, 1"));
-        Ok(self.emit(&format!("insertvalue {HEADER} {value}, i64 {length}, 2")))
     }
 
-    /// A copy of the array of type `ty` at `address`: a new array of its shape whose elements
-    /// lie in row-major order, so a view's copy is contiguous whatever its strides. Element `i`
-    /// of the copy is found in the source by splitting `i` into one index per dimension,
-    /// innermost first, and adding up each index times its stride.
-    fn copy_array(&mut self, address: &str, ty: Type<'db>) -> Result<String, Unsupported> {
-        let (element, rank) = self.array(ty)?;
-        let header = self.types.value(ty)?;
-        let llvm = self.types.value(element)?;
-        let layout = types::layout(self.types.db, element, self.types.declared)
-            .map_err(|_| self.types.unsupported(element))?;
-        let data = self.emit(&format!("load ptr, ptr {address}"));
-        let mut lengths = Vec::new();
-        let mut strides = Vec::new();
-        for dimension in 0..rank {
-            for (part, into) in [(1, &mut lengths), (2, &mut strides)] {
+    /// Replaces the parts of each field or item of the struct or tuple of type `ty` at
+    /// `address`, in order, as [`own_parts`](Self::own_parts) does.
+    fn own_fields(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        links: Option<&Links<'db>>,
+    ) -> Result<(), Unsupported> {
+        let container = self.types.value(ty)?;
+        let mut position = 0;
+        while let Ok(field) = self.types.field(ty, position) {
+            if self.has_parts(field) {
                 let at = self.emit(&format!(
-                    "getelementptr inbounds {header}, ptr {address}, \
-                     i32 0, i32 {part}, i32 {dimension}"
+                    "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
                 ));
-                into.push(self.emit(&format!("load i64, ptr {at}")));
+                self.own_parts(&at, field, links)?;
             }
+            position += 1;
         }
-        // The product cannot overflow: the source's allocation checked it.
-        let mut count = "1".to_owned();
-        for length in &lengths {
-            count = self.emit(&format!("mul i64 {count}, {length}"));
-        }
-        let buffer = self.allocate_elements(&count, layout);
-        self.counted_loop(&count, &mut |function, index| {
-            // Every length is above zero here, or the loop would not run.
-            let mut rest = index.to_owned();
-            let mut offset = "0".to_owned();
-            for (length, stride) in lengths.iter().zip(&strides).rev() {
-                let position = function.emit(&format!("urem i64 {rest}, {length}"));
-                rest = function.emit(&format!("udiv i64 {rest}, {length}"));
-                let step = function.emit(&format!("mul i64 {position}, {stride}"));
-                offset = function.emit(&format!("add i64 {offset}, {step}"));
+        Ok(())
+    }
+
+    /// Replaces the struct of type `ty` at `address` with what its own `copy`, the function
+    /// `symbol`, returns for it.
+    fn call_copier(
+        &mut self,
+        symbol: &str,
+        address: &str,
+        ty: Type<'db>,
+    ) -> Result<(), Unsupported> {
+        let callee = crate::literal::global(symbol);
+        let Repr::Value(llvm) = self.types.repr(ty)? else {
+            self.declare(symbol, &format!("declare void {callee}()"));
+            self.line(&format!("call void {callee}()"));
+            return Ok(());
+        };
+        self.declare(symbol, &format!("declare {llvm} {callee}(ptr)"));
+        let copy = self.emit(&format!("call {llvm} {callee}(ptr {address})"));
+        self.line(&format!("store {llvm} {copy}, ptr {address}"));
+        self.zero_padding(address, ty)
+    }
+
+    /// Whether a copy of a value of `ty` is more than its bytes: it owns memory, or holds a
+    /// struct with its own `copy`.
+    fn has_parts(&self, ty: Type<'db>) -> bool {
+        // A type that owns nothing holds no list and no box, so this ends.
+        self.owns_memory(ty)
+            || match ty.kind(self.types.db) {
+                TypeKind::Struct(nominal) if (self.types.copier)(nominal).is_some() => true,
+                TypeKind::Tuple(_) | TypeKind::Struct(_) => (0..)
+                    .map_while(|position| self.types.field(ty, position).ok())
+                    .any(|field| self.has_parts(field)),
+                TypeKind::Optional(value) => self.has_parts(*value),
+                TypeKind::Union(members) => members.iter().any(|&member| self.has_parts(member)),
+                _ => false,
             }
-            let from = function.emit(&format!(
-                "getelementptr inbounds {llvm}, ptr {data}, i64 {offset}"
-            ));
-            let value = function.emit(&format!("load {llvm}, ptr {from}"));
-            let to = function.emit(&format!(
-                "getelementptr inbounds {llvm}, ptr {buffer}, i64 {index}"
-            ));
-            function.line(&format!("store {llvm} {value}, ptr {to}"));
-            // A whole-value store leaves padding undefined (roadmap 1.9.1126).
-            function.zero_padding(&to, element)?;
-            Ok(())
-        })?;
-        let mut value = self.emit(&format!("insertvalue {header} poison, ptr {buffer}, 0"));
-        let mut stride = "1".to_owned();
-        for dimension in (0..rank).rev() {
-            let length = &lengths[dimension as usize];
-            value = self.emit(&format!(
-                "insertvalue {header} {value}, i64 {length}, 1, {dimension}"
-            ));
-            value = self.emit(&format!(
-                "insertvalue {header} {value}, i64 {stride}, 2, {dimension}"
-            ));
-            stride = self.emit(&format!("mul i64 {stride}, {length}"));
-        }
-        Ok(value)
+    }
+
+    /// The error for a type with no copy.
+    fn no_copy(&self, ty: Type<'db>) -> Unsupported {
+        Unsupported::new(format!("copying `{}`", ty.display(self.types.db)))
     }
 
     /// Runs `body` once for each index from 0 up to `count`, an `i64`, passing the index.

@@ -10,8 +10,8 @@
 
 use crate::builder::{Builder, Loop};
 use mir::{
-    BinaryOperator, BlockId, Check, Constant, Local, Operand, Place, Projection, Rvalue,
-    TerminatorKind,
+    BinaryOperator, BlockId, Check, Constant, ConstantValue, Local, Operand, Place, Projection,
+    Rvalue, TerminatorKind,
 };
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
@@ -30,8 +30,8 @@ enum Step {
 }
 
 impl<'db> Builder<'db> {
-    /// `while condition: body`. `continue` tests the condition again; `break` leaves. The syntax
-    /// check rejects a loop's `else`, so there is none to lower.
+    /// `while condition: body else: otherwise`. `continue` tests the condition again; a false
+    /// condition goes on to `otherwise`, and `break` goes past it.
     pub(crate) fn while_statement(&mut self, statement: NodeId) {
         let Some(condition) = self.tree.child(statement, Role::Condition) else {
             return;
@@ -50,13 +50,26 @@ impl<'db> Builder<'db> {
             statement,
         );
         self.start(body);
-        self.repeat(statement, header, end);
+        if self.tree.child(statement, Role::Else).is_none() {
+            self.repeat(statement, header, end);
+            return self.start(end);
+        }
+        let after = self.new_block();
+        self.repeat(statement, header, after);
         self.start(end);
+        self.block(statement, Role::Else);
+        self.jump(&mut Some(after), statement);
+        self.start(after);
     }
 
     /// `for target in iterator: body`: over `range`, `prange` or `simd(range(…))` when the
     /// iterator is such a call, over a class with `__next__` or `__iter__` (the
     /// `user_iterators` module), and over the elements of a collection otherwise.
+    ///
+    /// Every kind of loop has one block after it, where it may free what it went over, so a loop
+    /// with an `else` keeps a flag that `break` clears, tested once after that block. LLVM
+    /// follows the constant through and jumps straight past the `else`, so a pass costs nothing
+    /// more (roadmap 1.7.64).
     pub(crate) fn for_statement(&mut self, statement: NodeId) {
         let (Some(target), Some(iterator)) = (
             self.tree.child(statement, Role::Target),
@@ -64,13 +77,43 @@ impl<'db> Builder<'db> {
         ) else {
             return;
         };
-        let pass: Pass<'_, 'db> = &mut |builder, next, end| builder.repeat(statement, next, end);
+        let boolean = |ty, value| {
+            Operand::Constant(Constant {
+                ty,
+                value: ConstantValue::Bool(value),
+            })
+        };
+        let has_else = self.tree.child(statement, Role::Else).is_some();
+        let ran_out = has_else.then(|| {
+            let ty = self.boolean_type();
+            self.held(ty, boolean(ty, true), statement)
+        });
+        let pass: Pass<'_, 'db> = &mut |builder, next, end| {
+            let Some(ran_out) = ran_out else {
+                return builder.repeat(statement, next, end);
+            };
+            let broken = builder.new_block();
+            builder.repeat(statement, next, broken);
+            builder.start(broken);
+            let cleared = Rvalue::Use(boolean(builder.boolean_type(), false));
+            builder.assign(Place::from(ran_out), cleared, statement);
+            builder.terminate(TerminatorKind::Goto(end), statement);
+        };
         if self.is_range(iterator) || self.simd_range(iterator).is_some() {
             self.range_loop(statement, target, iterator, pass);
         } else if self.is_dict_loop(iterator) {
             self.dict_loop(statement, target, iterator, pass);
         } else if !self.user_loop(statement, target, iterator, pass) {
             self.collection_loop(statement, target, iterator, pass);
+        }
+        if let Some(ran_out) = ran_out {
+            let (otherwise, after) = (self.new_block(), self.new_block());
+            let test = Operand::Copy(Place::from(ran_out));
+            self.branch(test, (otherwise, after), statement);
+            self.start(otherwise);
+            self.block(statement, Role::Else);
+            self.jump(&mut Some(after), statement);
+            self.start(after);
         }
     }
 
@@ -245,7 +288,7 @@ impl<'db> Builder<'db> {
     /// Computes the run-time step at `node` into a new local of the counter type `ty`, panics
     /// when it is zero, and returns it with a new `bool` local that holds whether it is above
     /// zero.
-    fn runtime_step(&mut self, ty: Type<'db>, node: NodeId) -> (Local, Local) {
+    pub(crate) fn runtime_step(&mut self, ty: Type<'db>, node: NodeId) -> (Local, Local) {
         let step = self.temporary(ty, node);
         self.write(Place::from(step), ty, node);
         let zero = || Operand::Constant(Constant::integer(ty, 0));

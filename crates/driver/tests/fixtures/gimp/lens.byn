@@ -1,0 +1,19 @@
+"""The cases of Lens Blur, worked out in Baryon in the order of `LENSES` in `blur.py`:
+`marks.byn` compares them with what GIMP gave.
+"""
+
+from images_lens import lens_blurred
+
+
+def lens_names() -> list[str]:
+    """What each case is called in the output."""
+    return ["lens blur", "lens blur, wide", "lens blur, highlights"]
+
+
+def lens(case: int, soft: Array[f64, 3]) -> Array[f64, 3]:
+    """The case numbered `case` on the picture `soft`."""
+    if case == 0:
+        return lens_blurred(soft, 1.5, 0.0, 0.0, 1.0)
+    if case == 1:
+        return lens_blurred(soft, 4.6, 0.0, 0.0, 1.0)
+    return lens_blurred(soft, 3.0, 0.6, 0.2, 0.7)

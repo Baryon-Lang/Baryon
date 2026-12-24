@@ -5,7 +5,7 @@
 use super::Body;
 use crate::traits::Trait;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
-use types::{Align, FormatClass, FormatSpec, Primitive, Type, TypeKind};
+use types::{Align, FormatClass, FormatError, FormatSpec, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Types the values interpolated into an f-string.
@@ -14,9 +14,10 @@ impl<'db> Body<'db> {
         for part in parts {
             match self.tree.kind(part) {
                 SyntaxKind::Interpolation => {
-                    if !self.in_message {
-                        self.unsupported_flags(part);
-                    }
+                    self.unsupported_flags(part);
+                    let flags = self.tree.node(part).flags();
+                    let converted =
+                        flags.contains(Flags::CONVERT_STR) || flags.contains(Flags::CONVERT_REPR);
                     let value = self.tree.child(part, Role::Value);
                     let ty = value.map(|value| self.expression(value, None));
                     if let (Some(value), Some(ty)) = (value, ty) {
@@ -24,8 +25,11 @@ impl<'db> Body<'db> {
                     }
                     if let Some(format) = self.tree.child(part, Role::Format) {
                         self.interpolations(format);
-                        // A specification formats a present value (roadmap 1.9.152).
-                        if let (Some(value), Some(ty)) = (value, ty)
+                        // A specification formats a present value (roadmap 1.9.152), or the
+                        // text that a conversion makes of any value.
+                        if converted {
+                            self.format_spec(format, Type::new(self.db, TypeKind::Str));
+                        } else if let (Some(value), Some(ty)) = (value, ty)
                             && !self.maybe_none(value, ty)
                         {
                             self.format_spec(format, ty);
@@ -38,48 +42,33 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports `{value=}`, `!r` and `!a` on the interpolation `part`, which are not built yet
-    /// (language reference, "Strings"), so the error comes from the checker with the rest of
-    /// the program's errors rather than stopping lowering. `!s` is what an interpolation does
-    /// anyway, so it is allowed. An `assert` message is not lowered yet, so they pass there.
+    /// Reports `!a` on the interpolation `part`, which is not built (language reference,
+    /// "Strings"), so the error comes from the checker with the rest of the program's errors
+    /// rather than stopping lowering.
     fn unsupported_flags(&mut self, part: NodeId) {
-        let flags = self.tree.node(part).flags();
-        let (message, note) = if flags.contains(Flags::DEBUG) {
-            (
-                "`{value=}` in an f-string is not supported yet",
-                "write the name before the value: `f\"xs={xs}\"`",
-            )
-        } else if flags.contains(Flags::CONVERT_REPR) {
-            (
-                "`!r` in an f-string is not supported yet",
-                "leave out `!r`; for text, write the quotes: `f\"'{name}'\"`",
-            )
-        } else if flags.contains(Flags::CONVERT_ASCII) {
-            (
+        if self.tree.node(part).flags().contains(Flags::CONVERT_ASCII) {
+            self.lowerer.error(
+                part,
                 "`!a` in an f-string is not supported yet",
-                "leave out `!a`; the value is shown as `print` shows it",
-            )
-        } else {
-            return;
-        };
-        self.lowerer
-            .error(part, message, "not supported yet", Some(note));
+                "not supported yet",
+                Some("write `!r`, which leaves letters outside ASCII as they are"),
+            );
+        }
     }
 
     /// Checks the format specification `format` against `ty`, the type of the value it formats,
     /// with the rules Python applies when it formats one (decision 0022): `{x:.2f}` of a `str` is
-    /// an error. A specification with a value inside, `{x:{width}}`, is checked when it is
-    /// formatted, and so is a value of a type a specification does not apply to yet.
+    /// an error. A specification with values inside is checked here when they are all whole
+    /// numbers, `{x:{width}.{digits}f}`, whatever the numbers turn out to be; with any other
+    /// value, `{x:{align}{width}}`, only its use on this type is, and the rest when it runs.
     fn format_spec(&mut self, format: NodeId, ty: Type<'db>) {
-        let mut text = String::new();
-        for part in self.tree.children(format) {
-            if self.tree.kind(part) != SyntaxKind::FormattedText {
-                return;
+        let text = self.written_spec(format);
+        let given = text.as_ref().is_none_or(|text| !text.is_empty());
+        if matches!(ty.kind(self.db), TypeKind::Parameter { .. }) && given {
+            if let Some(text) = text {
+                self.parameter_format_spec(format, ty, &text);
             }
-            text.push_str(self.tree.text(part, self.text));
-        }
-        if matches!(ty.kind(self.db), TypeKind::Parameter { .. }) && !text.is_empty() {
-            return self.parameter_format_spec(format, ty, &text);
+            return;
         }
         let class = match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Integer(_)) => FormatClass::Integer,
@@ -88,7 +77,7 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Complex(_)) => FormatClass::Complex,
             // An enum member formats as its name, as Python's `Enum` does, though not yet with
             // a specification (roadmap 1.9.442).
-            TypeKind::Enum(_) if !text.is_empty() => {
+            TypeKind::Enum(_) if given => {
                 let hint = "format the member without one: `f\"{member}\"`";
                 self.lowerer.error(
                     format,
@@ -109,7 +98,7 @@ impl<'db> Body<'db> {
             | TypeKind::Union(_)
             | TypeKind::Array { .. }
             | TypeKind::Fixed { .. }
-                if !text.is_empty() =>
+                if given =>
             {
                 let message = format!(
                     "a value of type `{}` takes no format specification",
@@ -121,7 +110,33 @@ impl<'db> Body<'db> {
             }
             _ => return,
         };
-        self.check_format_spec(format, ty, &text, class);
+        if let Some(text) = text {
+            self.check_format_spec(format, ty, &text, class);
+        }
+    }
+
+    /// The text of the specification `format`, with 1 in place of each whole number it holds, or
+    /// `None` when it holds another value, whose text only the running program knows.
+    fn written_spec(&self, format: NodeId) -> Option<String> {
+        let mut text = String::new();
+        for part in self.tree.children(format) {
+            if self.tree.kind(part) == SyntaxKind::FormattedText {
+                text.push_str(self.tree.text(part, self.text));
+                continue;
+            }
+            let value = self.tree.child(part, Role::Value)?;
+            let plain = self.tree.node(part).flags().is_empty()
+                && self.tree.child(part, Role::Format).is_none();
+            let whole = matches!(
+                self.typed.expression(value)?.kind(self.db),
+                TypeKind::Primitive(Primitive::Integer(_))
+            );
+            if !plain || !whole {
+                return None;
+            }
+            text.push('1');
+        }
+        Some(text)
     }
 
     /// Checks the specification `text` at `format` on a value of the type parameter `ty`
@@ -167,7 +182,13 @@ impl<'db> Body<'db> {
     ) -> bool {
         let checked = FormatSpec::parse(text).and_then(|spec| spec.check(class));
         if let Err(error) = checked {
-            let message = format!("{error}");
+            let message = match error {
+                // As the source writes it, since `text` has numbers in place of values.
+                FormatError::Invalid(_) => {
+                    FormatError::Invalid(self.tree.text(format, self.text).to_owned()).to_string()
+                }
+                error => error.to_string(),
+            };
             let label = format!("formats a value of type `{}`", ty.display(self.db));
             self.lowerer.error(
                 format,

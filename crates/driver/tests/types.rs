@@ -162,7 +162,33 @@ error: the compiler cannot compute this value
   |
 5 | COUNT: Final = len("abc")
   |                ^^^^^^^^^^ not a constant expression
-  = note: a constant is built from number literals, other constants and arithmetic"#
+  = note: a constant is built from number literals, other constants, `math.pi` and the like, arithmetic and `math.sqrt`"#
+    );
+}
+
+/// A member of `math` that is no constant, and a function of it other than `sqrt`, whose last bit
+/// may differ between the compiler and the program, are errors where they stand in a constant.
+#[test]
+fn a_constant_takes_no_other_function_of_math() {
+    let program = "import math
+F: Final = math.sin
+G: Final = 2.0 * math.sin(1.0)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `math.sin` is not a constant
+ --> main.byn:2:12
+  |
+2 | F: Final = math.sin
+  |            ^^^^^^^^ used in a constant expression
+
+error: the compiler cannot compute this value
+ --> main.byn:3:18
+  |
+3 | G: Final = 2.0 * math.sin(1.0)
+  |                  ^^^^^^^^^^^^^ not a constant expression
+  = note: a constant is built from number literals, other constants, `math.pi` and the like, arithmetic and `math.sqrt`"
     );
 }
 

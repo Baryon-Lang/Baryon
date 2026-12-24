@@ -9,6 +9,7 @@
 //! distributions install side by side, such as `clang-15` on Ubuntu 22.04, whose plain `clang`
 //! is 14.
 
+use llvm_backend::without_masks;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -39,7 +40,7 @@ pub(crate) struct Objects {
     /// The `clang` the first build found, and the flag that links with `lld` where there is
     /// one: asked once per watch rather than at every rebuild, since each question starts a
     /// `clang`, about 25 ms.
-    tools: Option<(String, Option<&'static str>)>,
+    tools: Option<(Clang, Option<&'static str>)>,
 }
 
 impl Objects {
@@ -175,7 +176,7 @@ pub(crate) fn link(
     let mut compiled = started;
     let lld = match &found {
         Some(_) => Lld(None),
-        None => Lld::look(&clang),
+        None => Lld::look(&clang.name),
     };
     let mut lld_flag = found.and_then(|(_, linker)| linker);
     let result = compile_objects(
@@ -189,7 +190,7 @@ pub(crate) fn link(
     .and_then(|count| {
         compiled = Instant::now();
         lld_flag = lld_flag.or_else(|| lld.flag());
-        let mut command = Command::new(&clang);
+        let mut command = Command::new(&clang.name);
         command
             .args(lld_flag)
             .arg("-g")
@@ -205,7 +206,7 @@ pub(crate) fn link(
             .stderr(Stdio::piped());
         let linking = command
             .spawn()
-            .map_err(|error| format!("{clang}: {error}"))?;
+            .map_err(|error| format!("{}: {error}", clang.name))?;
         // The link only reads the object files, so the cache takes this build's machine code
         // while it runs: hashing every module's text again costs about 20 ms on the 4,706-line
         // program, which the link's 55 ms hides.
@@ -215,7 +216,7 @@ pub(crate) fn link(
         });
         let linked = linking
             .wait_with_output()
-            .map_err(|error| format!("{clang}: {error}"))
+            .map_err(|error| format!("{}: {error}", clang.name))
             .and_then(|finished| {
                 let missing = blas
                     && !finished.status.success()
@@ -226,7 +227,7 @@ pub(crate) fn link(
                         String::from_utf8_lossy(&finished.stderr).trim_end()
                     ))
                 } else {
-                    clang_failure(&clang, &finished)
+                    clang_failure(&clang.name, &finished)
                 }
             });
         linked.and(kept)
@@ -294,13 +295,14 @@ impl Lld {
 /// Fails with a message when a module or object file cannot be written or read, a `clang`
 /// cannot be started, or one fails; the first failure in module order is the one reported.
 fn compile_objects(
-    clang: &str,
+    clang: &Clang,
     scratch: &Path,
     modules: &[String],
     objects: &[PathBuf],
     optimize: bool,
     kept: Option<&Objects>,
 ) -> Result<usize, String> {
+    let Clang { name: clang, masks } = clang;
     let written = |path: &Path, bytes: &[u8]| {
         fs::write(path, bytes).map_err(|error| format!("{}: {error}", path.display()))
     };
@@ -311,7 +313,11 @@ fn compile_objects(
             continue;
         }
         let source = scratch.join(format!("module{index}.ll"));
-        written(&source, module.as_bytes())?;
+        if *masks {
+            written(&source, module.as_bytes())?;
+        } else {
+            written(&source, without_masks(module).as_bytes())?;
+        }
         let child = Command::new(clang)
             .args(if optimize { OPTIMIZE } else { DEBUG })
             .args(["-g", "-Wno-override-module", "-c"])
@@ -372,6 +378,10 @@ fn keep(
 /// pointers became the default in LLVM 15 (decision 0020).
 const MINIMUM_CLANG: u32 = 15;
 
+/// The oldest `clang` that runs a call shared by eight iterations of a loop only for those that
+/// need it; an older one is given modules [`without_masks`] (roadmap 1.13.30).
+const CLANG_WITH_MASKS: u32 = 17;
+
 /// The newest versioned name, `clang-<n>`, that [`find_clang`] tries. Names past it are not
 /// looked for; plain `clang` still finds any newer release.
 const NEWEST_CLANG: u32 = 30;
@@ -380,6 +390,15 @@ const NEWEST_CLANG: u32 = 30;
 const INSTALL_CLANG: &str = "Install it with `xcode-select --install` on macOS, or the `clang` \
      package on Linux; where that is older than 15, such as on Ubuntu 22.04, install `clang-15` \
      or newer";
+
+/// A `clang` found on this machine.
+#[derive(Clone)]
+struct Clang {
+    /// The name it is run by, such as `clang` or `clang-15`.
+    name: String,
+    /// Whether it is at least version [`CLANG_WITH_MASKS`].
+    masks: bool,
+}
 
 /// The `clang` to compile and link with: the first of `clang`, then `clang-30` down to
 /// `clang-15`, whose version is [`MINIMUM_CLANG`] or newer.
@@ -392,7 +411,7 @@ const INSTALL_CLANG: &str = "Install it with `xcode-select --install` on macOS, 
 ///
 /// Fails with a message saying how to install `clang` when none is found, and naming the
 /// version found when every `clang` installed is older than 15.
-fn find_clang() -> Result<String, String> {
+fn find_clang() -> Result<Clang, String> {
     let names = std::iter::once("clang".to_owned()).chain(
         (MINIMUM_CLANG..=NEWEST_CLANG)
             .rev()
@@ -407,7 +426,10 @@ fn find_clang() -> Result<String, String> {
             Some(major) if major < MINIMUM_CLANG => {
                 too_old.get_or_insert((name, major));
             }
-            _ => return Ok(name),
+            major => {
+                let masks = major.is_none_or(|major| major >= CLANG_WITH_MASKS);
+                return Ok(Clang { name, masks });
+            }
         }
     }
     Err(match too_old {

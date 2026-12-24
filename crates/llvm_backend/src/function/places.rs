@@ -76,7 +76,7 @@ impl<'db> Function<'_, '_, 'db> {
                 }
             };
             let container = self.types.value(ty)?;
-            ty = self.field(ty, *position)?;
+            ty = self.types.field(ty, *position)?;
             let field = self.fresh();
             self.line(&format!(
                 "{field} = getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
@@ -140,7 +140,10 @@ impl<'db> Function<'_, '_, 'db> {
             return Ok(Some((self.ssa.read(local), self.body.locals[local].ty)));
         }
         let (address, ty) = self.place(place)?;
-        Ok(self.load(&address, ty)?.map(|value| (value, ty)))
+        let group = self.group(place);
+        Ok(self
+            .load_marked(&address, ty, &group)?
+            .map(|value| (value, ty)))
     }
 
     /// Frees the box of a boxed `T | None` whose `T` the move of `place` just took out
@@ -166,30 +169,6 @@ impl<'db> Function<'_, '_, 'db> {
         let boxed = self.emit(&format!("load ptr, ptr {address}"));
         self.deallocate(&boxed, &layout.size().to_string(), layout);
         Ok(())
-    }
-
-    /// The type of item or field `position` of the tuple or struct type `ty`, or of part
-    /// `position` of a complex number: 0 the real part, 1 the imaginary part.
-    pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
-        let items = match ty.kind(self.types.db) {
-            TypeKind::Primitive(types::Primitive::Complex(complex)) => {
-                let part = Type::new(
-                    self.types.db,
-                    TypeKind::Primitive(types::Primitive::Float(complex.part())),
-                );
-                vec![part, part]
-            }
-            TypeKind::Tuple(items) => items.clone(),
-            TypeKind::Struct(nominal) => match (self.types.declared)(nominal) {
-                types::Declared::Struct(fields) => fields,
-                types::Declared::Enum { .. } => Vec::new(),
-            },
-            _ => Vec::new(),
-        };
-        items
-            .get(position as usize)
-            .copied()
-            .ok_or_else(|| self.types.unsupported(ty))
     }
 
     /// The value of `operand` and its type, or `None` for a `None` value, which has no value.
@@ -240,13 +219,15 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// The value of `operand`, which has a type other than `None`.
+    /// The value of `operand`, where one is stored or passed. A `None` takes no bytes, so it is
+    /// the empty structure's only value.
     pub(crate) fn value(
         &mut self,
         operand: &Operand<'db>,
     ) -> Result<(String, Type<'db>), Unsupported> {
-        self.operand(operand)?
-            .ok_or_else(|| Unsupported::new("`None` where a value is needed"))
+        let none = Type::new(self.types.db, TypeKind::None);
+        let value = self.operand(operand)?;
+        Ok(value.unwrap_or_else(|| ("zeroinitializer".to_owned(), none)))
     }
 
     /// Loads the value of type `ty` at `address`; `None` for a `None` value.
@@ -255,11 +236,21 @@ impl<'db> Function<'_, '_, 'db> {
         address: &str,
         ty: Type<'db>,
     ) -> Result<Option<String>, Unsupported> {
+        self.load_marked(address, ty, "")
+    }
+
+    /// The same, with `mark`, metadata such as [`Self::group`] gives, after the load.
+    fn load_marked(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        mark: &str,
+    ) -> Result<Option<String>, Unsupported> {
         let Repr::Value(llvm) = self.types.repr(ty)? else {
             return Ok(None);
         };
         let value = self.fresh();
-        self.line(&format!("{value} = load {llvm}, ptr {address}"));
+        self.line(&format!("{value} = load {llvm}, ptr {address}{mark}"));
         Ok(Some(value))
     }
 

@@ -1,0 +1,120 @@
+"""AstroBaryon's `SigmaClippedStats` (roadmap 4.2.9.6), from AstroPy 8.0.3's
+`astropy/stats/sigma_clipping.py`: sigma clips data once and gives any statistic of the values
+left. Internal to `astrobaryon.stats`, which re-exports it."""
+
+from math import nan, sqrt
+from stats import median
+
+from astrobaryon_stats_biweight import deviation, flat, location, midvariance
+from astrobaryon_stats_bounds import MAD_TO_STD, whole_bounds
+from astrobaryon_stats_clip import SigmaClip, all_masked, image_mask, line_mask, unmasked
+
+
+def _left(
+    data: Array[f64, 1], marked: Array[bool, 1], mask_value: f64 | None, clipper: SigmaClip
+) -> Raises[Array[f64, 1], ValueError]:
+    """The values of `data` left when those `marked`, or close to `mask_value`, are left out and
+    the rest clipped. Raises AstroPy's `ValueError` when all are left out before clipping."""
+    if all_masked(data, marked, mask_value):
+        raise ValueError("input data is all masked")
+    return whole_bounds(unmasked(data, marked, mask_value), clipper._clipping()).values
+
+
+class SigmaClippedStats(Struct):
+    """The statistics of data after sigma clipping, as AstroPy's `SigmaClippedStats`: the data
+    are clipped once, when it is made, and each method gives one statistic of the values left.
+    Every statistic is NaN when no value is left, but for `sum`, which is 0.
+
+    ```
+    from astrobaryon.stats import SigmaClippedStats
+
+
+    def main() -> Raises[None, ValueError]:
+        stats = SigmaClippedStats(Array([10.0, 11.0, 9.5, 10.5, 10.2, 9.8, 900.0]), sigma=2.0)
+        print(stats.mean(), stats.median(), stats.std(), stats.mode())
+    ```
+    """
+
+    data: Array[f64, 1]  # the values clipping left, in order
+
+    def __init__(
+        self,
+        data: Array[f64, 1],
+        *,
+        mask: Array[bool, 1] | None = None,
+        mask_value: f64 | None = None,
+        sigma: f64 = 3.0,
+        sigma_lower: f64 | None = None,
+        sigma_upper: f64 | None = None,
+        maxiters: int | None = 5,
+        cenfunc: str = "median",
+        stdfunc: str = "std",
+    ) -> Raises[None, ValueError]:
+        """Clips `data` as `SigmaClip` does, after leaving out the elements `mask` marks True and
+        those close to `mask_value`. Raises AstroPy's `ValueError` for a bad `cenfunc` or
+        `stdfunc` and when every element is masked, and NumPy's for a mask of another length."""
+        clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+        self.data = _left(data, line_mask(data, mask), mask_value, clipper)
+
+    def __init__(
+        self,
+        data: Array[f64, 2],
+        *,
+        mask: Array[bool, 2] | None = None,
+        mask_value: f64 | None = None,
+        sigma: f64 = 3.0,
+        sigma_lower: f64 | None = None,
+        sigma_upper: f64 | None = None,
+        maxiters: int | None = 5,
+        cenfunc: str = "median",
+        stdfunc: str = "std",
+    ) -> Raises[None, ValueError]:
+        """Clips an image as a whole."""
+        clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+        self.data = _left(flat(data), image_mask(data, mask), mask_value, clipper)
+
+    def min(self) -> f64:
+        """The smallest value left."""
+        return nan if len(self.data) == 0 else self.data.min()
+
+    def max(self) -> f64:
+        """The largest value left."""
+        return nan if len(self.data) == 0 else self.data.max()
+
+    def sum(self) -> f64:
+        """The sum of the values left."""
+        return self.data.sum()
+
+    def mean(self) -> f64:
+        """The mean of the values left."""
+        return nan if len(self.data) == 0 else self.data.mean()
+
+    def median(self) -> f64:
+        """The median of the values left."""
+        return median(self.data)
+
+    def mode(self, median_factor: f64 = 3.0, mean_factor: f64 = 2.0) -> f64:
+        """An estimate of the most common value, `median_factor` times the median less
+        `mean_factor` times the mean: `SExtractor` uses 2.5 and 1.5."""
+        return median_factor * self.median() - mean_factor * self.mean()
+
+    def std(self, ddof: int = 0) -> f64:
+        """The standard deviation of the values left, dividing by their number less `ddof`."""
+        return nan if len(self.data) == 0 else self.data.std(ddof=ddof)
+
+    def var(self, ddof: int = 0) -> f64:
+        """The variance of the values left, dividing by their number less `ddof`."""
+        return nan if len(self.data) == 0 else self.data.var(ddof=ddof)
+
+    def biweight_location(self, c: f64 = 6.0, M: f64 | None = None) -> f64:
+        """The `biweight_location` of the values left."""
+        return location(self.data, c, M, True)
+
+    def biweight_scale(self, c: f64 = 6.0, M: f64 | None = None) -> f64:
+        """The `biweight_scale` of the values left, with AstroPy's default here of 6 for `c`,
+        where the function's is 9."""
+        return sqrt(midvariance(self.data, c, M, False, True))
+
+    def mad_std(self) -> f64:
+        """The `mad_std` of the values left."""
+        return deviation(self.data, True) * MAD_TO_STD

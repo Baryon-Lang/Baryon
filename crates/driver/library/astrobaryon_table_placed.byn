@@ -1,0 +1,138 @@
+"""A `SkyCoord` of many made from the columns of a table's file (roadmap 4.2.6.12 and 4.2.6.14,
+decision 0100, rule 7): what an ECSV file and a FITS table share once the numbers are read. A
+program cannot import this file.
+
+`<std>/astrobaryon_table_ecsv_positions.byn` and `<std>/astrobaryon_table_fits_positions.byn` read
+the numbers, and `<std>/astrobaryon_table_stored.byn` what the file's header says of them.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.time import Time
+from astrobaryon_table_stored import PositionKind, frame_parts, two_parts
+from astrobaryon_time_rules import format_code
+from coordinates_dated_more import is_dated_more, made_frame
+from coordinates_frames import frame_code
+from coordinates_sky_many import times_filled
+from coordinates_sky_parts import all_one_time
+from math import isnan
+
+
+def _part(kind: PositionKind, values: list[Array[f64, 1]], part: str) -> Array[f64, 1] | None:
+    """The values of `part` of the positions, converted to the unit a `SkyCoord` holds it in;
+    `None` when the file has none."""
+    for at in range(len(kind.parts)):
+        if kind.parts[at] == part:
+            factor = kind.factors[at]
+            held = values[at].copy()
+            if factor != 1.0:
+                for row in range(len(held)):
+                    held[row] = held[row] * factor
+            return held
+    return None
+
+
+def _angles(
+    kind: PositionKind, values: list[Array[f64, 1]], part: str, name: str,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`_part` for the longitude or the latitude, which every row must have."""
+    held = _part(kind, values, part)
+    if held is None:
+        raise ValueError(f"column '{name}': the file has no {part}")
+    for row in range(len(held)):
+        if isnan(held[row]):
+            message = f"column '{name}.{part}', row {row + 1}: there is no position here"
+            raise ValueError(message + ", and a `SkyCoord` cannot be missing")
+    return held
+
+
+def _one_time(kind: PositionKind) -> Raises[Time[f64], ValueError]:
+    """The time of observation that the header gives for every row, to the last bit."""
+    words = kind.time.split(" ")
+    first, second = two_parts(kind.obstime)
+    time = Time(first, second, format="jd", scale=words[1], precision=int(words[2]))
+    time.jd1 = first
+    time.jd2 = second
+    time.format_code = format_code(words[0])
+    return time
+
+
+def _dated(
+    kind: PositionKind, values: list[Array[f64, 1]], name: str,
+) -> Raises[Time[Array[f64, 1]] | None, ValueError]:
+    """The times of observation that the file holds as two-part Julian dates, to the last bit."""
+    first = _part(kind, values, "obstime.jd1")
+    second = _part(kind, values, "obstime.jd2")
+    if first is None or second is None:
+        return None
+    for row in range(len(first)):
+        if isnan(first[row] + second[row]):
+            message = f"column '{name}.obstime', row {row + 1}: there is no time here"
+            raise ValueError(message + ", and a `Time` cannot be missing")
+    words = kind.time.split(" ")
+    times = Time(first, second, format="jd", scale=words[1], precision=int(words[2]))
+    times.jd1 = first.copy()
+    times.jd2 = second.copy()
+    times.format_code = format_code(words[0])
+    return times
+
+
+def positions_made(
+    kind: PositionKind,
+    values: list[Array[f64, 1]],
+    observed: Time[Array[f64, 1]] | None,
+    name: str,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions of the column `name`, which `kind` describes, from `values`, the numbers of
+    each of `kind.parts` as the file has them. `observed` holds the time of observation of each row
+    when the file has it in a form other than two-part Julian dates; its item of `values` is then
+    not looked at.
+
+    Raises `ValueError`, naming the column, for a row without a position, whose number it names,
+    and for one that is not a position."""
+    named = frame_parts(kind.frame)
+    lon = _angles(kind, values, named[0], name)
+    lat = _angles(kind, values, named[1], name)
+    distance = _part(kind, values, "distance")
+    far: Quantity[Array[f64, 1], u.pc] | None = None
+    if distance is not None:
+        far = distance * u.pc
+    times: Time[Array[f64, 1]] | None = None
+    if kind.obstime != "":
+        times = times_filled(_one_time(kind), len(lon))
+    elif observed is not None:
+        times = observed.copy()
+    else:
+        times = _dated(kind, values, name)
+    code = frame_code(kind.frame)
+    if times is not None and is_dated_more(code) and len(lon) > 0 and not all_one_time(times):
+        message = f"column '{name}': a time of observation for each row in the frame"
+        raise ValueError(f"{message} '{kind.frame}' is not read yet")
+    epoch: str | None = None
+    if kind.equinox != "":
+        epoch = "J2000"  # its place is taken by the file's date below, to the last bit
+    try:
+        placed = SkyCoord(
+            lon * u.deg, lat * u.deg, distance=far, frame=kind.frame, equinox=epoch, obstime=times,
+        )
+        if kind.equinox != "":
+            placed.equinox1, placed.equinox2 = two_parts(kind.equinox)
+            if is_dated_more(code):
+                first: Time[f64] | None = None
+                if times is not None and len(times) > 0:
+                    first = times.at(0)
+                equinox = (placed.equinox1, placed.equinox2)
+                placed.attributes.dated = made_frame(code, equinox, first)
+        along = _part(kind, values, named[2])
+        across = _part(kind, values, named[3])
+        away = _part(kind, values, "radial_velocity")
+        if (along is None) != (across is None):
+            raise ValueError("only one of the two proper motions is there")
+        if along is not None and across is not None:
+            placed.pm_lon_coslat = along
+            placed.pm_lat = across
+        if away is not None:
+            placed.radial_velocity_km_s = away
+        return placed
+    except ValueError as error:
+        raise ValueError(f"column '{name}': {error.message}")

@@ -64,7 +64,7 @@ Roadmap 3.18.23.
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further; NaN for orders past 1.2e7 where \|z\| is below their square |
-| `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 to 400 the power series is formed by logarithms, about 4,000 ULP (6e-13) off, and `struve` from order −60 to −600 about 8,500 ULP (1.2e-12) off; not tested past 400 or −600 |
+| `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 up the power is formed by its exponent: to about 1,000 ULP (2e-13) off to order 1,000, 3,000 (6e-13) to 3,500 and 5,000 (1.1e-12) to 10,000, and about 1e-11 at an order of 1e6; `struve` from order −60 to −600 about 8,500 ULP (1.2e-12) off, not tested past −600 |
 | `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
 | `airy`, `airye` | \|x\| to 1e210 | |
 
@@ -101,7 +101,7 @@ Roadmap 3.18.26.
 | `eval_hermite`, `eval_hermitenorm` | Degree to 400, any x | NaN past degree 1e9 |
 | `eval_laguerre` | Degree to 1,000, any x | NaN past degree 1e9 |
 | `lpmv` | Orders 0 to 200 at a degree up to 120 above the order; negative orders to −150 at a degree up to 80 above; x from −0.95 to 0.95, and the tests' cases up to ±1 | NaN past degree 1e9, for \|x\| above 1, for a degree that is not whole and for a negative order below −degree, as SciPy gives |
-| `sph_harm_y` | Degree to 500 | NaN past degree 1e9 |
+| `sph_harm_y` | Degree to 500 | From degree 500 to 8,000 to about 2e-11 of the value, 2e-10 at worst; NaN past degree 1e9 |
 | `roots_` functions | 150 nodes, 400 for `roots_hermite`, `roots_hermitenorm` and `roots_laguerre`; Gegenbauer and Jacobi weights at α to 171 | Not tested further |
 
 ## Incomplete functions and distributions

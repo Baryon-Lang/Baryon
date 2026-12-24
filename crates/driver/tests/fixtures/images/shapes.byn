@@ -1,0 +1,137 @@
+"""Draws every shape of `shapes.txt`, which `record_shapes.py` made with Pillow, and compares the
+pixels each covers; then the colours, the moves and the errors.
+"""
+
+from zlib import crc32
+
+from images import Image
+
+
+def black(mode: str, width: int = 61, height: int = 47) -> Raises[Image, ValueError]:
+    """A black picture of `mode`, opaque when it has alpha."""
+    pixels: Array[u8, 2] = Array.zeros((height, width), u8)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def drawn(kind: str, width: int, numbers: list[int]) -> Raises[Image, ValueError]:
+    """The shape in white on a black picture. A `width` of 0 fills it."""
+    image = black("L")
+    if kind == "line":
+        points: list[tuple[int, int]] = []
+        for i in range(0, len(numbers), 2):
+            points.append((numbers[i], numbers[i + 1]))
+        image.line(points, "white", width)
+        return image
+    box = (numbers[0], numbers[1], numbers[2], numbers[3])
+    if kind == "rectangle" and width == 0:
+        image.rectangle(box, fill="white")
+    elif kind == "rectangle":
+        image.rectangle(box, outline="white", width=width)
+    elif width == 0:
+        image.ellipse(box, fill="white")
+    else:
+        image.ellipse(box, width=width)
+    return image
+
+
+def shapes() -> Raises[None, OSError | ValueError]:
+    """Checks every shape of the list."""
+    same = 0
+    with open("shapes.txt") as file:
+        for line in file:
+            words = line.split()
+            numbers: list[int] = []
+            for i in range(2, len(words) - 2):
+                numbers.append(int(words[i]))
+            image = drawn(words[0], int(words[1]), numbers)
+            if crc32(image.to_array(u8).tobytes()) == int(words[len(words) - 1]):
+                same += 1
+            else:
+                print("differs:", line.strip())
+    print(f"{same} shapes cover Pillow's pixels")
+
+
+def colors() -> Raises[None, OSError | ValueError]:
+    """Checks every colour of `colors.txt` in its mode."""
+    same = 0
+    with open("colors.txt") as file:
+        for line in file:
+            words = line.strip().split("|")
+            image = black(words[0], 1, 1)
+            image.line([(0, 0), (0, 0)], words[1])
+            found = ""
+            pixels = image.to_array(u8)
+            for channel in range(pixels.shape[2]):
+                found += f" {pixels[0, 0, channel]}"
+            if found.strip() == words[2]:
+                same += 1
+            else:
+                print("differs:", line.strip(), found)
+    print(f"{same} colours are Pillow's")
+
+
+def deep() -> Raises[None, ValueError]:
+    """Prints a colour in 16 bits and in float, and shapes with a filling and an outline."""
+    words = black("RGB;16", 3, 3)
+    words.rectangle((0, 0, 2, 2), fill="#ff8000", outline="rgb(0, 1, 2)")
+    samples = words.to_array(u16)
+    print(samples[1, 1, 0], samples[1, 1, 1], samples[0, 0, 1], samples[2, 2, 2])
+    floats = black("L;F", 5, 5)
+    floats.ellipse((0, 0, 4, 4), fill="#33333300", outline="white")
+    print(floats.to_array(f32)[2, :, 0])
+    seen = black("RGBA", 2, 1)
+    seen.line([(1, 0)], "red")
+    seen.line([(0, 0), (1, 0)], "red", 0)
+    seen.rectangle((1, 0, 1, 0), fill="#01020304")
+    print(seen.to_array(u8)[0, 0, :], seen.to_array(u8)[0, 1, :])
+
+
+def moves() -> Raises[None, ValueError]:
+    """Checks `offset` against the place each pixel should come from."""
+    pixels: Array[u16, 3] = Array.zeros((5, 7, 3), u16)
+    for row in range(5):
+        for column in range(7):
+            for channel in range(3):
+                pixels[row, column, channel] = u16(100 * row + 10 * column + channel)
+    image = Image.fromarray(pixels)
+    wrong = 0
+    for right in range(-15, 16):
+        for down in range(-11, 12):
+            found = image.offset(right, down).to_array(u16)
+            for row in range(5):
+                for column in range(7):
+                    old = pixels[(row - down) % 5, (column - right) % 7, 2]
+                    if found[row, column, 2] != old:
+                        wrong += 1
+    far = -9223372036854775807 - 1
+    print(wrong, "pixels moved wrongly;", image.offset(far, far).size)
+
+
+def errors() -> Raises[None, ValueError]:
+    """Prints what each wrong call raises, and checks that the picture is as it was."""
+    image = black("L")
+    for color in ["redd", "", "#12", "#12345g", "rgb(1,2)", "rgb(1,2,256)", "rgb(1,-2,3)", "#é"]:
+        try:
+            image.rectangle((0, 0, 9, 9), fill=color)
+        except ValueError as error:
+            print(error.message)
+    boxes = [(5, 0, 4, 9), (0, 5, 9, 4), (0, 0, 46341, 1), (0, 0, 2147483648, 1)]
+    for box in boxes:
+        try:
+            image.ellipse(box)
+        except ValueError as error:
+            print(error.message)
+    try:
+        image.line([(0, 0), (5, 5)], "red", -1)
+    except ValueError as error:
+        print(error.message)
+    print(image.to_array(u8).sum())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Runs each part."""
+    shapes()
+    colors()
+    deep()
+    moves()
+    errors()

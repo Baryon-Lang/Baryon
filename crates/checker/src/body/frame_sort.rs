@@ -9,6 +9,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
+use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
@@ -102,9 +103,9 @@ impl<'db> Body<'db> {
         })
     }
 
-    /// Whether every column of `keys`, columns of the frame of type `base`, has an order: a
-    /// complex column has none, and is reported at `by`. A column that may hold `None` is
-    /// sorted by its values, with each `None` last.
+    /// Whether every column of `keys`, columns of the frame of type `base`, has an order: a complex
+    /// column has none, nor has one of positions, and is reported at `by`. A column that may hold
+    /// `None` is sorted by its values, with each `None` last.
     fn sortable(&mut self, by: NodeId, base: Type<'db>, keys: &[String]) -> bool {
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return false;
@@ -115,21 +116,30 @@ impl<'db> Body<'db> {
                 &TypeKind::Optional(element) => element,
                 _ => column.element,
             };
-            if matches!(
+            let position = ColumnClass::of(self.db, element) == Some(ColumnClass::SkyCoord);
+            let complex = matches!(
                 element.kind(self.db),
                 TypeKind::Primitive(Primitive::Complex(_))
-            ) {
+            );
+            if position || complex {
+                let (label, hint) = if position {
+                    (
+                        ColumnClass::SkyCoord.values(),
+                        ColumnClass::SkyCoord.as_numbers(),
+                    )
+                } else {
+                    (
+                        "complex numbers",
+                        "sort by a column of real numbers worked out from it, such as each \
+                         value's size",
+                    )
+                };
                 let message = format!(
                     "the column `{}` holds `{}`, which has no order to sort by",
                     column.name,
                     self.show(column.element)
                 );
-                self.lowerer.error(
-                    by,
-                    &message,
-                    "complex numbers",
-                    Some("sort by a column of real numbers worked out from it, such as each value's size"),
-                );
+                self.lowerer.error(by, &message, label, Some(hint));
                 sortable = false;
             }
         }

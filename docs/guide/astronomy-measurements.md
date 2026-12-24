@@ -185,7 +185,7 @@ def main() -> Raises[None, ValueError | u.UnitConversionError]:
     print("Unix:", starts.unix[1], " GPS:", starts.gps[1])
     print("day of year:", starts.yday[2])
     print(f"decimal year: {starts.decimalyear[0]:.10f}")
-    first = starts.at(0)
+    first = starts[0]
     print("first, in FITS:", first.fits, " as a Julian epoch:", first.jyear_str)
 
     # H-alpha, emitted at 656.28 nm, seen at 656.90 nm in a star's spectrum.
@@ -220,8 +220,7 @@ The star moves away at 283 km/s, measured from H-alpha's shift of 0.62 nm, and l
 parsecs off, by its parallax.
 
 - **`Time([...])`** of a list of texts holds many times, and every member, `mjd`, `unix`,
-  `yday`, `tdb` and the rest, gives an array. `starts.at(0)` is one `Time`, AstroPy's
-  `starts[0]`.
+  `yday`, `tdb` and the rest, gives an array. `starts[0]` is one `Time`.
 - **`.to(u.THz, equivalencies=u.spectral())`** converts with AstroPy's arithmetic, so the
   digits are AstroPy's. Without `equivalencies=`, converting nanometres to terahertz is a
   compile error; with them, a pair of units no equivalency joins raises

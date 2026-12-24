@@ -60,7 +60,7 @@ where NumPy raises an exception: both are mistakes in the program rather than in
 `a.min()` of an empty array is.
 
 ```text
-panic: assertion failed: q >= 0.0 and q <= 100.0, "percentile needs q from 0 to 100"
+panic: assertion failed: percentile needs q from 0 to 100
 ```
 
 ## `average`

@@ -35,6 +35,18 @@ pub(super) enum Member<'db> {
 }
 
 impl<'db> Body<'db> {
+    /// The type of `value`, the part of `value.name` before the dot, where `name` stands for no
+    /// member of a module. Of a module it is unknown and not an error: name resolution has said
+    /// that the module has no such name.
+    pub(super) fn before_dot(&mut self, value: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        match self.lowerer.definition(value) {
+            Some(Definition::Module(_) | Definition::Standard { member: None, .. }) => {
+                self.lowerer.unknown()
+            }
+            _ => self.expression(value, expected),
+        }
+    }
+
     /// `value.name`: a module's member, an enum's member, or a struct's field. `expected` is the
     /// type the context needs, which picks the overload a module's overloaded function stands
     /// for.
@@ -56,7 +68,7 @@ impl<'db> Body<'db> {
         {
             return self.class_attribute(node, file, class, attribute);
         }
-        let base = self.expression(value, None);
+        let base = self.before_dot(value, None);
         if self.maybe_none(value, base) {
             return self.lowerer.unknown();
         }
@@ -106,8 +118,8 @@ impl<'db> Body<'db> {
             return ty;
         }
         let TypeKind::Struct(nominal) = base.kind(self.db) else {
-            if self.has_no_members(base) {
-                return self.no_member(node, base, name, false);
+            if self.has_no_attributes(base) {
+                return self.fieldless_attribute(node, base, name);
             }
             if matches!(base.kind(self.db), TypeKind::Union(_)) {
                 return self.union_attribute(node, base, name);
@@ -197,7 +209,7 @@ impl<'db> Body<'db> {
     /// `Callable` is expected, or `Scale.double`. Version 0 passes only a module-level function
     /// as a value (decision 0026); a bound method would need its receiver kept with it at run
     /// time. Before, this failed in lowering or the backend.
-    fn method_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
+    pub(super) fn method_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
         let message = format!("the method `{name}` cannot be used as a value in version 0");
         self.lowerer.error(
             node,
@@ -211,11 +223,11 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// Whether a value of type `ty` has no fields or methods at all in version 0, so any name
-    /// after a dot is an error: a `str` (other than `copy`, which the caller handles), a real
-    /// number, `bool`, an enum value, a tuple or `None`. A complex number's `real`, `imag` and
-    /// `conjugate()` are checked before this (the `complex` module). `Array`, `Fixed`, `list`, structs and the
-    /// standard library's types have their own.
+    /// Whether a value of type `ty` has no fields or methods in version 0, so any name after a
+    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which the caller
+    /// handles), a real number, `bool`, an enum value, a tuple or `None`. A complex number's
+    /// `real`, `imag` and `conjugate()` are checked before this (the `complex` module). `Array`,
+    /// `Fixed`, `list`, structs and the standard library's types have their own.
     pub(super) fn has_no_members(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
@@ -227,6 +239,30 @@ impl<'db> Body<'db> {
                 | TypeKind::Unit(_)
                 | TypeKind::Quantity { .. }
         )
+    }
+
+    /// Whether a value of type `ty` has no attributes, so that `value.name` without a call is an
+    /// error: one without [members](Self::has_no_members), a list, a dict or a function.
+    fn has_no_attributes(&self, ty: Type<'db>) -> bool {
+        self.has_no_members(ty)
+            || matches!(
+                ty.kind(self.db),
+                TypeKind::List(_)
+                    | TypeKind::Dict { .. }
+                    | TypeKind::Function { .. }
+                    | TypeKind::Callable { .. }
+            )
+    }
+
+    /// `base.name` on a value whose type has no fields: an enum member's `name` or `value`
+    /// (roadmap 1.7.52), and an error for anything else.
+    fn fieldless_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
+        match (name, base.kind(self.db)) {
+            ("name", TypeKind::Enum(_)) => return Type::new(self.db, TypeKind::Str),
+            ("value", TypeKind::Enum(nominal)) => return self.member_value(node, nominal),
+            _ => {}
+        }
+        self.no_member(node, base, name, false)
     }
 
     /// Reports `base.name`, or the call `base.name(...)` when `call`, on a value whose type
@@ -247,8 +283,23 @@ impl<'db> Body<'db> {
                 "a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's \
                  other members are reached through `.value`"
             }
+            TypeKind::List(_) => {
+                "a list has methods, which are called, and no attributes; `len(xs)` counts its \
+                 items, and `Array(xs)` makes an array of them, which has `shape`"
+            }
+            TypeKind::Dict { .. } => {
+                "a dict has methods, which are called, and no attributes; read the value of a key \
+                 with `d[key]`"
+            }
+            TypeKind::Function { .. } | TypeKind::Callable { .. } => {
+                "a function is called; it has no attributes"
+            }
             TypeKind::Unit(_) => "a unit multiplies, divides and takes a power; it has no members",
-            _ => "version 0 defines no methods or attributes on numbers, `bool`, enums or tuples",
+            TypeKind::Enum(_) => {
+                "an enum member has `name`, its name in the class, and `value`, what is written \
+                 after it"
+            }
+            _ => "version 0 defines no methods or attributes on numbers, `bool` or tuples",
         };
         self.lowerer
             .error(node, &message, "not defined on this type", Some(advice))
@@ -271,7 +322,7 @@ impl<'db> Body<'db> {
         if !is_enum {
             return self.class_function_value(node, item, attribute);
         }
-        let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
+        let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration else {
             return self.lowerer.unknown();
         };
         let wanted = self.tree.text(attribute, self.text);
@@ -358,31 +409,6 @@ impl<'db> Body<'db> {
             "a struct with `__call__` can be called, but a `Callable` takes only a module-level \
              function (decisions 0026 and 0058); pass a function that calls it",
         )
-    }
-
-    /// `Class.name` on a class that is not an enum: an error when `name` is one of the class's
-    /// methods or functions, which version 0 cannot pass as a value (decision 0026), and unknown
-    /// otherwise, for a later slice to type.
-    fn class_function_value(
-        &mut self,
-        node: NodeId,
-        class: Item<'db>,
-        attribute: NodeId,
-    ) -> Type<'db> {
-        let wanted = self.tree.text(attribute, self.text);
-        let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
-            return self.lowerer.unknown();
-        };
-        let is_method = methods.iter().any(|method| {
-            let file = method.file(self.db);
-            let tree = self.db.parse(file).tree();
-            tree.text(method.name(self.db), file.source(self.db).text()) == wanted
-        });
-        if !is_method {
-            return self.lowerer.unknown();
-        }
-        let wanted = wanted.to_owned();
-        self.method_value(node, &wanted)
     }
 
     /// The field or method `attribute` names on a struct of type `base`, its own or one

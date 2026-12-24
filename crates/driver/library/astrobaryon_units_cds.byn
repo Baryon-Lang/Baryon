@@ -1,0 +1,93 @@
+"""Units as the tables of the CDS in Strasbourg and of the AAS journals write them (roadmap
+4.2.6.16). A program cannot import this file.
+
+The CDS writes `mas.yr-1` for `mas / yr` and `10+3J` for a thousand joules.
+`<std>/astrobaryon_units_votable.byn` reads such units, since old VOTables hold them too.
+
+`cds_unit` writes what AstroPy's `unit.to_string("cds")` does, but for two things, so that no unit
+is lost: a number keeps all its digits, where AstroPy keeps eight, and a unit the CDS does not name
+and no others say, such as `electron`, is written by its name, where AstroPy writes an error.
+AstroPy reads such a name with a warning. """
+
+from astrobaryon_units_fits import unit_in_fits
+from astrobaryon_units_names import unit_prefixes
+from astrobaryon_units_parts import UnitParts, gathered, unit_entry
+from astrobaryon_units_text import unit_parts
+
+# The units that others say and the CDS does not name. The prefixed ones of a word, `picohour`, are
+# those AstroPy spells out.
+_UNNAMED: Final = """
+ jupiterRad earthRad lsec jupiterMass earthMass foe Gal Ba P St Fr statA Bi abC Mx Oe cycle spat
+ Torr M_p M_e Bol bol AB ST hourangle uas sday wk fortnight kat Bq Ci Gy Sv micron picocount dekaDa
+ attoDa decibyte picohour centiday yoctoday petaannum hectoannum """
+
+
+def _is_unnamed(name: str) -> bool:
+    """Whether the CDS has no name for the unit `name`, or for the one it is a multiple of, and
+    others say it."""
+    words = _UNNAMED.split()
+    if name in words:
+        return name != "Gal"
+    for length in range(1, min(len(name), 3)):
+        if len(unit_entry(unit_prefixes(), name[:length])) > 0 and name[length:] in words:
+            return True
+    return False
+
+
+def _number(scale: float) -> str:
+    """The number `scale` in front of a unit: `1000`, `10-6`, `1.5x10+11`."""
+    short = f"{scale:.8g}"
+    try:
+        if float(short) != scale:
+            short = f"{scale}".replace(".0", "") if f"{scale}".endswith(".0") else f"{scale}"
+    except ValueError:
+        pass  # what `:g` writes is a number
+    cut = short.find("e")
+    if cut < 0:
+        return short
+    power = short[cut + 1 :].copy()
+    sign = "-" if power.startswith("-") else "+"
+    power = "10" + sign + power[1:].lstrip("0")
+    return power if short[:cut] == "1" else short[:cut] + "x" + power
+
+
+def cds_unit(text: str) -> Raises[str, ValueError]:
+    """How a CDS table writes the unit AstroPy writes as `text`: `km / s` gives `km.s-1`, and empty
+    text gives `---`. Raises `ValueError` for a unit with a power that is not whole, or that is a
+    number alone, which no reader of the format knows."""
+    if text == "":
+        return "---"
+    if text == "%":
+        return "%"
+    if text == "dex":
+        return "[-]"
+    given = unit_parts(text)
+    parts = UnitParts(given.scale, [], [], [])
+    for index in range(len(given.names)):
+        name = given.names[index].copy()
+        top = given.tops[index]
+        bottom = given.bottoms[index]
+        size = 1.0
+        units = [name.copy(), "1"]
+        if _is_unnamed(name):
+            size, units = unit_in_fits(name)
+        parts.scale = parts.scale * size ** (float(top) / float(bottom))
+        for at in range(0, len(units), 2):
+            power = units[at + 1].split("/")
+            parts.names.append(units[at].copy())
+            parts.tops.append(top * int(power[0]))
+            parts.bottoms.append(bottom * (int(power[1]) if len(power) == 2 else 1))
+    whole = gathered(parts, text)
+    words: list[str] = []
+    for index in range(len(whole.names)):
+        if whole.bottoms[index] != 1:
+            raise ValueError(f"the format cannot write the unit '{text}', with a power not whole")
+        word = whole.names[index].copy()
+        if word == "solRad" or word == "solLum":
+            word = "Rsun" if word == "solRad" else "Lsun"
+        if whole.tops[index] != 1:
+            word += f"{whole.tops[index]:+d}"
+        words.append(word)
+    if len(words) == 0 and whole.scale != 1.0:
+        raise ValueError(f"the format cannot write the unit '{text}', a number alone")
+    return ("" if whole.scale == 1.0 else _number(whole.scale)) + ".".join(words)
