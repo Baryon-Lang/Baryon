@@ -13,10 +13,11 @@ const MAXIMUM_CHAIN: usize = 16;
 
 /// The names only the standard library's own files can use without an import: `_Writer`, the
 /// type of the runtime's writer that an `h5by.File` opened to write holds (decision 0052,
-/// amendment of 2026-11-21), and `Literal`, which types a parameter that takes only the
-/// literals it lists (decision 0067, amendment of 2026-12-05). A program's `_Writer` and
-/// `Literal` are undefined.
-const LIBRARY_BUILTINS: [&str; 2] = ["_Writer", "Literal"];
+/// amendment of 2026-11-21), `Literal`, which types a parameter that takes only the literals it
+/// lists (decision 0067, amendment of 2026-12-05), and `_carrying_product`, which gives all 128
+/// bits of a product of `u64`s plus a third (decision 0028, amendment of 2026-12-24). In a
+/// program each of them is undefined.
+const LIBRARY_BUILTINS: [&str; 3] = ["_Writer", "Literal", "_carrying_product"];
 
 /// Resolves imports against one package's modules.
 pub(crate) struct Importer<'a> {
