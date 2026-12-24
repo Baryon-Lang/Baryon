@@ -79,6 +79,19 @@ fn card_text(card: &str) -> &str {
     }
 }
 
+/// The failure of making the file `path` afresh: `AstroPy`'s words, which say how to replace it, when
+/// one is there already, and the operating system's otherwise.
+fn already_there(error: &io::Error, path: &str) -> OsFailure {
+    if error.kind() != io::ErrorKind::AlreadyExists {
+        return OsFailure::from_io(error, path);
+    }
+    let message = format!(
+        "File {path} already exists. If you mean to replace it then use the argument \
+         \"overwrite=True\"."
+    );
+    OsFailure::new(ErrorKind::FileExists, message, "")
+}
+
 /// Writes a FITS file of one image to `path` as `AstroPy`'s `writeto` does: `SIMPLE`, `BITPIX`,
 /// `NAXIS` and each `NAXISn`; then `EXTEND` when the program gave no header, or the program's
 /// `cards` without their mandatory ones when it did; with `BSCALE` and `BZERO` for a type stored
@@ -92,8 +105,8 @@ fn card_text(card: &str) -> &str {
 ///
 /// # Errors
 ///
-/// Fails as the operating system does, with `FILE_EXISTS` when the file exists and
-/// `overwrite` is false, and with `INVALID_DATA` when a card is longer than 80 characters or
+/// Fails as the operating system does, with `FILE_EXISTS` and `AstroPy`'s message when the file
+/// exists and `overwrite` is false, and with `INVALID_DATA` when a card is longer than 80 characters or
 /// not ASCII.
 pub(crate) fn write(
     path: &str,
@@ -120,11 +133,10 @@ pub(crate) fn write(
         ));
     }
     let mut new = if overwrite {
-        Replacement::over(Path::new(path))
+        Replacement::over(Path::new(path)).map_err(failed)
     } else {
-        Replacement::fresh(Path::new(path))
-    }
-    .map_err(failed)?;
+        Replacement::fresh(Path::new(path)).map_err(|error| already_there(&error, path))
+    }?;
     let mut writer = BufWriter::with_capacity(BUFFER, new.file());
     // `mandatory` gives the cards up to each `NAXISn`, then `EXTEND`, then the scaling cards.
     let mandatory = mandatory(pixel, axes);

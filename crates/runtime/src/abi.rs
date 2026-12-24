@@ -106,7 +106,8 @@ pub use numbers::{
 };
 pub use output::{
     baryon_rt_flush, baryon_rt_print_bool, baryon_rt_print_f32, baryon_rt_print_f64,
-    baryon_rt_print_i64, baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64,
+    baryon_rt_print_i64, baryon_rt_print_missing_file, baryon_rt_print_str,
+    baryon_rt_print_str_quoted, baryon_rt_print_u64,
 };
 pub use pairwise::{
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
