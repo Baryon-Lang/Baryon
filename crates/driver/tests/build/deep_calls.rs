@@ -154,6 +154,45 @@ def main():
     assert_eq!(report.len(), 2 + 10 + 1 + 10);
 }
 
+/// The other threads of a parallel loop go on building text, which they allocate and free, while one
+/// thread reports.
+#[test]
+fn the_report_leaves_the_memory_of_other_threads_alone() {
+    let program = "\
+def deep(words: list[str], n: int) -> int:
+    more = [f\"{n} deep\"]
+    return deep(more, n + 1) + len(words[0])
+
+
+def busy(i: int) -> int:
+    total = 0
+    while True:
+        words = [f\"word {i} {k}\" for k in range(50)]
+        seen: dict[str, int] = {}
+        for word in words:
+            seen[word.upper()] = len(word)
+        total = (total + len(seen)) % 1000
+        if total < 0:
+            break
+    return total
+
+
+def main():
+    out = Array.zeros(4, i64)
+    for i in prange(4):
+        out[i] = deep([\"a\"], 0) if i == 3 else busy(i)
+    print(out[0])
+";
+    for release in [false, true] {
+        let output = ran("texts", program, release).unwrap();
+        assert_eq!(output.status.code(), Some(101), "{}", stderr(&output));
+        assert_eq!(
+            report(&output)[0],
+            "panic: too many nested calls of `main.deep`: the stack ran out"
+        );
+    }
+}
+
 /// Another fault keeps the system's own answer, so that it is not taken for deep calls.
 #[cfg(unix)]
 #[test]
