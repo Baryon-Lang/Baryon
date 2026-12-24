@@ -16,6 +16,11 @@ use mir::{
 use std::collections::HashSet;
 use types::{Declared, Nominal, Primitive, Type, TypeDb, TypeKind};
 
+/// What the panic of an arm that was cut says. No program can reach one unless the rule above has
+/// missed a way to make a struct, so it asks for a report.
+const LEFT_OUT: &str = "this `match` met a struct the compiler left out; please report this as a \
+                        bug in Baryon";
+
 /// The structs that the code compiled so far makes.
 pub(super) struct Made<'a, 'db> {
     /// What reads the types of the places met.
@@ -163,7 +168,7 @@ impl<'a, 'db> Made<'a, 'db> {
 }
 
 /// `body` without the arms for the structs `unmade`, which nothing makes: each goes to a block
-/// that panics, and a block that only such arms reach is empty.
+/// that panics with [`LEFT_OUT`], and a block that only such arms reach is empty.
 pub(super) fn cut<'db>(
     db: &'db dyn TypeDb,
     declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
@@ -195,10 +200,16 @@ pub(super) fn cut<'db>(
             ty: Type::new(db, TypeKind::Primitive(Primitive::Bool)),
             value: ConstantValue::Bool(false),
         };
+        let message = Operand::Constant(Constant {
+            ty: Type::new(db, TypeKind::Str),
+            value: ConstantValue::Str(LEFT_OUT.to_owned()),
+        });
         let panics = body.push_block(Terminator {
             kind: TerminatorKind::Assert {
                 condition: Operand::Constant(never),
-                check: Check::Assertion { message: None },
+                check: Check::Assertion {
+                    message: Some(message),
+                },
                 target: after,
             },
             span,
