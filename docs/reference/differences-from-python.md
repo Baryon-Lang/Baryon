@@ -102,6 +102,7 @@ library modules that keep a Python module's name.
 | Top-level code runs on import; modules have global variables | Only definitions at the top level; the program starts at `main` | Shared mutable state would race in parallel loops. [Source files](syntax.md#source-files) |
 | A second `def f` at the top level silently replaces the first | Each top-level name is defined once per module | A replaced definition is almost always a mistake. [Source files](syntax.md#source-files) |
 | `from . import x` imports relative to the current package | Imports always name modules from the package root | An import reads the same wherever the file sits. [Source files](syntax.md#source-files) |
+| `_` is an ordinary variable, and `print(_)` shows the last value given to it | `_` holds nothing: it takes a value of any type and drops it, and reading it is an error | A loop and an unpacking may both write `_` for values of different types. [The name `_`](syntax.md#the-name-_) |
 | A leading `_` marks a name private by convention only | A leading `_` makes a name private to its module; importing it is an error | A module's private helpers stay free to change. [Source files](syntax.md#source-files) |
 
 ### The operating system: `sys`, `os`, `subprocess` and `time`

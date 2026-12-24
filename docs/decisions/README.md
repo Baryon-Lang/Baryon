@@ -140,3 +140,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |
 | [0106. Baryon draws its buttons, menus and fields itself](0106-baryon-draws-its-controls.md) | Accepted |
 | [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |
+| [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
