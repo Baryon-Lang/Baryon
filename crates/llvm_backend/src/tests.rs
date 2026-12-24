@@ -32,6 +32,7 @@ mod text;
 mod text_arrays;
 mod vector;
 mod views;
+mod wide;
 
 use crate::{Module, Unsupported};
 use database::{Db, File, Package, ParsedFile, Resolution};

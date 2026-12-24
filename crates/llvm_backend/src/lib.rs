@@ -220,6 +220,7 @@ mod unchanging;
 mod unions;
 mod view;
 mod warnings;
+mod wide;
 mod written;
 
 use source::Span;
