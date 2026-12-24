@@ -189,6 +189,8 @@ def _read(
         shifts: Array[f32, 2] = hdul[index].data
     else:
         raise ValueError(f"the lookup table {name},{version} has {axes} axes, not 2")
+    if shifts.size == 0:
+        raise ValueError(f"the lookup table {name},{version} has no shifts")
     return Lookup(
         shifts=shifts,
         crpix=(cards.get("CRPIX1", 0.0), cards.get("CRPIX2", 0.0)),
@@ -199,10 +201,13 @@ def _read(
 
 def _record(header: fits.Header, name: str, field: str) -> Raises[int | None, ValueError]:
     """The whole number of a record card, `DP1 = 'EXTVER: 2'` for `name` `"DP1"` and `field`
-    `"EXTVER"`, or None without one."""
+    `"EXTVER"`, or None without one. Raises `ValueError` for text that is no such number."""
     for card in header._cards:
         if card.startswith(name) and card[:8].rstrip() == name:
             parts = text(card[10:]).split(":")
             if len(parts) == 2 and parts[0].strip() == field:
-                return int(float(parts[1].strip()))
+                number = float(parts[1].strip())
+                if not abs(number) < 1.0e9:
+                    raise ValueError(f"the record {name}.{field} is {number}, not a small number")
+                return int(number)
     return None
