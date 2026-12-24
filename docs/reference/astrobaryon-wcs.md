@@ -63,7 +63,12 @@ are read as AstroPy reads them:
 - A `CD` matrix that leaves out an axis scales it by 1.
 - `LONPOLE` 999 is the default pole. `PVi_3` and `PVi_4` of the longitude axis are `LONPOLE` and
   `LATPOLE`, and come before them.
-- `CUNITi` may spell out `degree` or `degrees`, in any case.
+- `CUNITi` of celestial axes may be `deg`, `arcmin`, `arcsec`, `mas`, `rad`, `mrad`, `urad` or
+  `turn`, and `degrees`, `arcsecs`, `ARCSEC` and their like. `CRVALi`, `CDELTi` and `CDi_j` are
+  turned into degrees when the header is read, as AstroPy turns them, so `w.wcs.cunit` is then
+  `["deg", "deg"]` and every scale is in degrees per pixel. Any other unit raises `ValueError`.
+  Linear axes keep their unit and their numbers. A unit the program sets,
+  `w.wcs.cunit = ["arcsec", "arcsec"]`, is not turned: mapping then raises `ValueError`.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped,
 rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
@@ -331,7 +336,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.wcs.cd` before it is set | NaN entries | AstroPy raises `AttributeError`; `has_cd()` is the same |
 | `w.pixel_to_world_values(x, y)` and the rest | The same | Within a few rounding errors of wcslib's, not to the bit |
 | `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |
-| `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set |
+| `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set. After reading a header, or `set()`, AstroPy's hold the values it uses, such as 180 and `CRVAL2` for `TAN`; `w.to_header()` gives these |
 | `proj_plane_pixel_scales`, `proj_plane_pixel_area` | The same | Bit for bit |
 | `is_proj_plane_distorted`, `non_celestial_pixel_scales` | The same | |
 | `local_partial_pixel_derivatives(w, x, y, normalize_by_world=True)` | The same | |
