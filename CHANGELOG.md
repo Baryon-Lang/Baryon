@@ -23,6 +23,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
   dicts and optionals of them, and a string literal in several parts, `"a" "b"`
   ([Text](docs/reference/types.md#strings), roadmap 1.7.45).
+- `list`, `sorted`, `min`, `max` and the `join` of a `str` take a generator,
+  `", ".join(str(n) for n in ns)` ([Generators](docs/reference/built-in-functions.md#generators),
+  roadmap 1.7.121.1).
 - **Tuples and lists compare item by item**, as in Python: `==`, `!=`, `<`, `<=`, `>` and `>=`, as
   in `a.shape == b.shape`, `pixel == (255, 0, 0)` or `(year, month) < (2026, 6)`; `in` on a tuple
   and on lists of tuples or lists; and `min` and `max` of a tuple

@@ -164,7 +164,7 @@ def main():
 
 `sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
-[generator](built-in-functions.md#generators-in-sum-any-and-all), `sum(x * x for x in xs)`.
+[generator](built-in-functions.md#generators), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
 and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common

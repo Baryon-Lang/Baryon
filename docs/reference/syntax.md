@@ -290,7 +290,7 @@ Rules:
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
-| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any` or `all`. See [Generators in `sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all) |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `list`, `sorted`, `set`, `min`, `max` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
 | Assignment expressions `x := e` | no | |
 | `lambda` | no | |
 

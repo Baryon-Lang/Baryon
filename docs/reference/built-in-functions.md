@@ -50,11 +50,11 @@ def main():
   `if`.
 - An array of rank 2 or more has the methods [`a.any()` and `a.all()`](array-methods.md#methods).
 
-## Generators in `sum`, `any` and `all`
+## Generators
 
-A generator is a list comprehension without the square brackets. `sum`, `any` and `all` take one as
-their first argument, and use each value as the loop makes it. No list is built, so the sum of a
-billion terms needs no memory:
+A generator is a list comprehension without the square brackets. A call that goes over its values
+once takes one as its first argument. `sum`, `any` and `all` use each value as the loop makes it. No
+list is built, so the sum of a billion terms needs no memory:
 
 ```python
 def main():
@@ -75,6 +75,21 @@ def main():
   may not call a function: compute it on the line before.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
+
+`list`, `sorted`, `set`, `min`, `max` and the `join` of a `str` take a generator too. They need
+every value at hand, so the list of them is built first, and the call costs what it costs with the
+square brackets written:
+
+```python
+def main():
+    counts = [3, 1, 2]
+    print(", ".join(str(n) for n in counts))        # 3, 1, 2
+    print(sorted(n * n for n in counts))            # [1, 4, 9]
+    print(max(len(w) for w in ["star", "planet"]))  # 6
+```
+
+To take the largest or smallest of many values with no list, keep the best so far in a loop of your
+own.
 
 ## `divmod`
 
