@@ -1,6 +1,6 @@
 """Records what Photutils' `PSFPhotometry` gives, for the Baryon test to check against.
 
-Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.1.1:
+Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.2.0:
 `python record.py > photometry.txt`. Each case is ten lines: its name, model and options; the
 model's parameters; the parameters that are free; the image; the mask; the errors; the starting
 table, a column after another; the results, likewise; the other free parameters' values and
