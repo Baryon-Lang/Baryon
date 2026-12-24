@@ -92,6 +92,117 @@ error: an item of a tuple cannot be changed
     assert_eq!(check_one(program), expected.trim_start());
 }
 
+/// An `InOut` parameter could only put another value in the place of a quantity, of a `T | None`
+/// or union of numbers, text and enums, or of a function's `T`, so each is an error; what may
+/// hold a list or a struct may change inside.
+#[test]
+fn an_item_with_nothing_inside_is_not_lent_for_changes() {
+    let program = r#"
+from astrobaryon import units as u
+
+
+class Side(Enum):
+    Left = 1
+
+
+class Color(Enum):
+    Red = 1
+
+
+class Star(Struct):
+    mass: f64
+
+
+def measure(x: InOut[Quantity[u.m]]):
+    x = 3.0 * u.m
+
+
+def fill(x: InOut[f64 | None]):
+    x = 3.0
+
+
+def rename(x: InOut[str | None]):
+    x = "new"
+
+
+def choose(x: InOut[Side | Color]):
+    x = Color.Red
+
+
+def put[T: Copy](x: InOut[T], value: T):
+    x = value
+
+
+def put_first[T: Copy](t: InOut[tuple[T, int]], value: T):
+    put(t[0], value)
+
+
+def grow(xs: InOut[list[int] | None]):
+    if xs is not None:
+        xs.append(1)
+
+
+def heavier(star: InOut[Star | None]):
+    if star is not None:
+        star.mass = 2.0
+
+
+def main():
+    mass: f64 | None = None
+    name: str | None = None
+    either: Side | Color = Side.Left
+    q = (2.0 * u.m, 1)
+    measure(q[0])
+    m = (mass, 5)
+    fill(m[0])
+    n = (name, 5)
+    rename(n[0])
+    e = (either, 5)
+    choose(e[0])
+    xs: list[int] | None = [1]
+    star: Star | None = Star(1.0)
+    held = (xs, star)
+    grow(held[0])
+    heavier(held[1])
+"#;
+    let expected = r"
+error: an item of a tuple cannot be changed
+  --> main.byn:37:9
+   |
+37 |     put(t[0], value)
+   |         ^^^^ a tuple never changes
+   = note: write a new tuple: `t = (value, t[1])`; or use a `Struct`, whose fields can change
+
+error: an item of a tuple cannot be changed
+  --> main.byn:55:13
+   |
+55 |     measure(q[0])
+   |             ^^^^ a tuple never changes
+   = note: write a new tuple: `q = (value, q[1])`; or use a `Struct`, whose fields can change
+
+error: an item of a tuple cannot be changed
+  --> main.byn:57:10
+   |
+57 |     fill(m[0])
+   |          ^^^^ a tuple never changes
+   = note: write a new tuple: `m = (value, m[1])`; or use a `Struct`, whose fields can change
+
+error: an item of a tuple cannot be changed
+  --> main.byn:59:12
+   |
+59 |     rename(n[0])
+   |            ^^^^ a tuple never changes
+   = note: write a new tuple: `first, second = pair`, then `pair = (value, second)`; or use a `Struct`, whose fields can change
+
+error: an item of a tuple cannot be changed
+  --> main.byn:61:12
+   |
+61 |     choose(e[0])
+   |            ^^^^ a tuple never changes
+   = note: write a new tuple: `e = (value, e[1])`; or use a `Struct`, whose fields can change";
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
 /// What an item holds may change, and so may a whole tuple.
 #[test]
 fn what_a_tuple_holds_can_change() {

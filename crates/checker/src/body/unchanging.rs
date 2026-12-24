@@ -73,21 +73,37 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `argument`, given for an `InOut` parameter, when it is an item of a tuple that a
-    /// function could only change by putting another value in its place: a number, a `bool`,
-    /// text, an enum member, `None` or a tuple. A list, a dict, an array or a struct is changed
+    /// function could only change by putting another value in its place
+    /// ([`only_replaced`](Self::only_replaced)). A list, a dict, an array or a struct is changed
     /// inside, as a Python function changes one it is given. Returns whether it reported it.
     pub(super) fn tuple_item_lent(&mut self, argument: NodeId) -> bool {
-        let replaced = self.typed.expression(argument).is_some_and(|ty| {
-            matches!(
-                ty.kind(self.db),
-                TypeKind::Primitive(_)
-                    | TypeKind::Str
-                    | TypeKind::Enum(_)
-                    | TypeKind::None
-                    | TypeKind::Tuple(_)
-            )
-        });
+        let replaced = self
+            .typed
+            .expression(argument)
+            .is_some_and(|ty| self.only_replaced(ty));
         replaced && self.tuple_item_assigned(argument)
+    }
+
+    /// Whether a value of type `ty` has nothing inside that could change: a number, with a unit
+    /// or without, a `bool`, text, an enum member, `None`, a function, a tuple, or a `T | None`
+    /// or union whose members are all of these. A type parameter's value counts, since it may
+    /// be any of them.
+    fn only_replaced(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Primitive(_)
+            | TypeKind::Str
+            | TypeKind::Enum(_)
+            | TypeKind::None
+            | TypeKind::Tuple(_)
+            | TypeKind::Callable { .. }
+            | TypeKind::Function { .. }
+            | TypeKind::Parameter { .. } => true,
+            TypeKind::Quantity { value, .. } | TypeKind::Optional(value) => {
+                self.only_replaced(*value)
+            }
+            TypeKind::Union(members) => members.iter().all(|&member| self.only_replaced(member)),
+            _ => false,
+        }
     }
 
     /// The tuple that `target` is an item of, `t` in `t[0]`, and the types of its items; `None`
