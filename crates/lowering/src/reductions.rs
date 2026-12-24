@@ -80,7 +80,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self
-            .listed_class(sequence, node)
+            .reduced_list(sequence, node)
             .unwrap_or_else(|| self.ty(sequence));
         let element = match ty.kind(self.db) {
             TypeKind::List(element) if self.tree.kind(sequence) == SyntaxKind::Generator => {
