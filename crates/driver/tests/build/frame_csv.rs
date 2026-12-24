@@ -147,7 +147,7 @@ def main():
          column 'volume', row 1: could not read '1e3' as i64\n\
          column 'live', row 1: could not read 'yes' as bool\n\
          column 'volume', row 2: the cell is empty, and the column's type has no None\n\
-         header.csv: the header has no column 'volume'\n\
+         header.csv: the header has no column 'volume'; it has symbol, price, live, note\n\
          long.csv: expected 5 fields in row 2, saw 6\n\
          nothing.csv: no columns to read, the file is empty\n\
          open.csv: EOF inside string starting at row 3\n\

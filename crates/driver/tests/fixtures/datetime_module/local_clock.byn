@@ -1,0 +1,30 @@
+from datetime import date, datetime, timedelta, timezone
+
+
+def main() -> Raises[None, ValueError]:
+    s = 99
+    for i in range(40):
+        s = (s * 48271 + 11) % 2147483647
+        naive = datetime(1890, 1, 1) + timedelta(days=s % 65000, seconds=s % 86400)
+        print(
+            naive, naive.timestamp(), naive.astimezone(timezone.utc),
+            datetime.fromtimestamp(s * 1.0 + 0.25)
+        )
+    for year in [1995, 2026]:
+        for month in [3, 4, 10, 11]:
+            for day in [1, 2, 8, 14]:
+                for minutes in [30, 90, 150, 210]:
+                    t = datetime(year, month, day) + timedelta(minutes=minutes)
+                    print(t, t.timestamp(), t.astimezone(timezone.utc))
+    # The hour from 1:00 to 2:00 on November 1, 2026 comes twice.
+    for minutes in range(-90, 181, 30):
+        seconds = 1793512800.0 + minutes * 60.0
+        t = datetime.fromtimestamp(seconds)
+        print(f"{t!r}", t.fold, t.timestamp() - seconds, date.fromtimestamp(seconds))
+    twice = datetime(2026, 11, 1, 1, 30, fold=1)
+    print(twice.timestamp() - twice.replace(fold=0).timestamp(), twice.replace(minute=0).fold)
+    print(twice == twice.replace(fold=0), twice.replace(tzinfo=timezone.utc).fold)
+    print(twice.astimezone(timezone.utc), (twice + timedelta(0)).fold)
+    skipped = datetime(2026, 3, 8, 2, 30)
+    print(skipped.timestamp(), skipped.replace(fold=1).timestamp())
+    print(date.fromtimestamp(0.0), date.fromtimestamp(-1e9), date.fromtimestamp(1.8e9))

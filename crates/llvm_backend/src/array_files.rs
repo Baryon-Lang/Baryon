@@ -13,6 +13,7 @@
 //! | [`FromFile`](mir::ArrayFile::FromFile) | `baryon_rt_array_from_file(path, length, element, count, offset, out, error)` |
 //! | [`ToFile`](mir::ArrayFile::ToFile) | `baryon_rt_array_to_file(path, length, array, rank, element_size, error)` |
 //! | [`Load`](mir::ArrayFile::Load) | `baryon_rt_array_load(path, length, element, descr, descr_length, rank, out, error)` |
+//! | [`LoadMember`](mir::ArrayFile::LoadMember) | `baryon_rt_array_load_member(path, length, name, name_length, held, element, descr, descr_length, rank, out, error)` |
 //! | [`Save`](mir::ArrayFile::Save) | `baryon_rt_array_save(path, length, array, rank, element_size, descr, descr_length, error)` |
 //! | [`NetcdfOpen`](mir::ArrayFile::NetcdfOpen) | `baryon_rt_netcdf_open(path, length, out, error)` |
 //! | [`NetcdfRead`](mir::ArrayFile::NetcdfRead), [`NetcdfChunks`](mir::ArrayFile::NetcdfChunks) | as the `hdf5` module says |
@@ -91,7 +92,7 @@ impl<'db> Function<'_, '_, 'db> {
                 ];
                 ("baryon_rt_array_to_file", parameters)
             }
-            (ArrayFile::Load | ArrayFile::Save, _) => {
+            (ArrayFile::Load | ArrayFile::LoadMember | ArrayFile::Save, _) => {
                 self.npy_parameters(method, arguments, destination)?
             }
             (
@@ -256,23 +257,33 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(&'static str, Vec<String>), Unsupported> {
         let name = method.name();
         let call = match (method, arguments) {
-            (ArrayFile::Load, [path]) => {
+            (ArrayFile::Load, [path]) | (ArrayFile::LoadMember, [path, _, _]) => {
                 let (bytes, length) = self.text_argument(path)?;
+                let mut parameters = vec![format!("ptr {bytes}"), format!("i64 {length}")];
+                let mut function = "baryon_rt_array_load";
+                if let [_, name, Argument::Borrow(held)] = arguments {
+                    let (bytes, length) = self.text_argument(name)?;
+                    let (held, _) = self.place(held)?;
+                    parameters.extend([
+                        format!("ptr {bytes}"),
+                        format!("i64 {length}"),
+                        format!("ptr {held}"),
+                    ]);
+                    function = "baryon_rt_array_load_member";
+                }
                 let (out, ty) = self.place(destination)?;
                 let (element, rank) = self.array(ty)?;
                 let descr = self.descr(element, name)?;
                 let layout = self.element_layout(element)?;
                 let constant = self.constants.bytes(descr.as_bytes());
-                let parameters = vec![
-                    format!("ptr {bytes}"),
-                    format!("i64 {length}"),
+                parameters.extend([
                     format!("ptr {layout}"),
                     format!("ptr {constant}"),
                     format!("i64 {}", descr.len()),
                     format!("i64 {rank}"),
                     format!("ptr {out}"),
-                ];
-                ("baryon_rt_array_load", parameters)
+                ]);
+                (function, parameters)
             }
             (ArrayFile::Save, [path, Argument::Borrow(array)]) => {
                 let (address, ty) = self.place(array)?;

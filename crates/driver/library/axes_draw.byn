@@ -12,15 +12,19 @@ compiler leaves an arm out of a program that never makes its struct, and only `t
 make these two, so a program that calls neither does not pay for them.
 """
 
-from artist import Kind, Text, Ticks, View, is_line
+from artist import Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or
+from axes_base import GridLines
 from axes_role import First, Second
-from axis import XAxis, YAxis, names_of
+from aspect import widened
+from axis import XAxis, YAxis, is_shown, names_of
 from backend_bases import RendererBase
 from byplot import Axes
 from colorbar import draw_colorbar
 from image import draw_image, point_colors
 from legend import draw_legend
-from math import isfinite
+from math import isfinite, log10
+from mesh import draw_mesh
+from quiver import Arrows, draw_arrows
 from transforms import autoscale
 
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
@@ -42,23 +46,47 @@ def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
                 shown = _joint_range(ax, along_x)
             case _:
                 shown = autoscale(ax.artists, ax.images, along_x, ax.xlog if along_x else ax.ylog)
+        if ax._turned_x if along_x else ax._turned_y:
+            shown = (shown[1], shown[0])
     if along_x:
         return _holding(shown, ax.xticks)
     return _holding(shown, ax.yticks)
 
 
+def joint_range(grid: list[Axes], along_x: bool, log: bool) -> tuple[f64, f64]:
+    """The range that holds the data of every axes of `grid`, and of the axes attached to them that
+    share this axis, as `transforms.autoscale` finds it, on a logarithmic axis when `log` is set.
+    Copies the data."""
+    artists: list[Artist] = []
+    images: list[Image] = []
+    for ax in grid:
+        _gather(ax, along_x, artists, images)
+    return autoscale(artists, images, along_x, log)
+
+
 def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
-    """The range that holds the data of `ax` and of the axes attached to it that share this axis:
-    those attached along the other direction."""
-    artists = ax.artists.copy()
-    images = ax.images.copy()
+    """`joint_range` of `ax` alone."""
+    artists: list[Artist] = []
+    images: list[Image] = []
+    _gather(ax, along_x, artists, images)
+    return autoscale(artists, images, along_x, ax.xlog if along_x else ax.ylog)
+
+
+def _gather(
+    ax: Axes, along_x: bool, artists: InOut[list[Artist]], images: InOut[list[Image]]
+) -> None:
+    """Adds copies of what `ax` holds to `artists` and `images`, and of what the axes attached to it
+    that share this axis do: those attached along the other direction."""
+    for artist in ax.artists:
+        artists.append(artist.copy())
+    for image in ax.images:
+        images.append(image.copy())
     for twin in ax._twins:
         if _keeps(twin, not along_x):
             for artist in twin.artists:
                 artists.append(artist.copy())
             for image in twin.images:
                 images.append(image.copy())
-    return autoscale(artists, images, along_x, ax.xlog if along_x else ax.ylog)
 
 
 def _keeps(ax: Axes, along_x: bool) -> bool:
@@ -97,16 +125,16 @@ def copied_ticks(ticks: Ticks | None) -> Ticks | None:
 def _box(
     ax: Axes, cell: tuple[f64, f64, f64, f64], x0: f64, x1: f64, y0: f64, y1: f64
 ) -> tuple[f64, f64, f64, f64]:
-    """The axes' box, left, top, right and bottom in points: its `cell` of the figure, less
-    the 20% of its width a colorbar takes, then, for equal aspect, narrowed in one direction
-    about its centre so a unit of x and of y are the same length, as matplotlib's
+    """The axes' box, left, top, right and bottom in points: its `cell` of the figure, less the 20%
+    of its width a colorbar takes, then, for the aspect `set_aspect` asks for, narrowed in one
+    direction about its centre so a unit of x and of y have the lengths it says, as matplotlib's
     `apply_aspect` narrows it."""
     left, top, right, bottom = cell
     if len(ax._colorbars) > 0:
         right = right - 0.2 * (right - left)
-    if ax._aspect_equal and len(ax.images) > 0:
-        across = abs(x1 - x0)
-        down = abs(y1 - y0)
+    if ax._aspect > 0.0 and ax._fit_box:
+        across = abs(log10(x1) - log10(x0)) if ax.xlog else abs(x1 - x0)
+        down = ax._aspect * (abs(log10(y1) - log10(y0)) if ax.ylog else abs(y1 - y0))
         if (right - left) / across > (bottom - top) / down:
             width = across * (bottom - top) / down
             left = 0.5 * (left + right - width)
@@ -127,6 +155,9 @@ def draw_axes[R: RendererBase](
     x0, x1 = shown_range(ax, True)
     y0, y1 = shown_range(ax, False)
     left, top, right, bottom = _box(ax, cell, x0, x1, y0, y1)
+    if ax._aspect > 0.0 and not ax._fit_box:
+        ratio = (bottom - top) / (right - left) / ax._aspect
+        x0, x1, y0, y1 = widened(ax, (x0, x1, y0, y1), ratio)
     view = View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
     above = _draw_one(ax, view, cell, renderer)
     match ax._role:
@@ -168,7 +199,7 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
     """Draws the x axis of axes attached along the top edge, and its label over it; returns how
     far up they reach, in points."""
     ticks = copied_ticks(twin.xticks)
-    axis = XAxis(view.x0, view.x1, view.left, view.right, view.top, view.log_x, ticks)
+    axis = XAxis(view.x0, view.x1, view.left, view.right, view.top, ticks, view.log_x)
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
         _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
@@ -183,7 +214,7 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
     """Draws the y axis of axes attached along the right edge, and its label beside it, reading
     upwards."""
     ticks = copied_ticks(twin.yticks)
-    axis = YAxis(view.y0, view.y1, view.bottom, view.top, view.right, view.log_y, ticks)
+    axis = YAxis(view.y0, view.y1, view.bottom, view.top, view.right, ticks, view.log_y)
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(twin.yticks))
     if twin.ylabel != "":
         _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
@@ -205,7 +236,10 @@ def _draw_one[R: RendererBase](
     x0, x1, y0, y1 = (view.x0, view.x1, view.y0, view.y1)
     renderer.set_clip(left, top, right - left, bottom - top)
     for image in ax.images:
-        draw_image(image, view, renderer)
+        if len(image.across) > 0:
+            draw_mesh(image, view, renderer)
+        else:
+            draw_image(image, view, renderer)
     for artist in ax.artists:
         px, py = view.points(artist)
         if artist.kind == Kind.BARS:
@@ -220,35 +254,35 @@ def _draw_one[R: RendererBase](
                     px[i], py[i], width, height, artist.color, artist.alpha, "none", 0.0, True
                 )
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
-            size = artist.markersize
+            marker, size, edge = pixel_or(artist.marker, artist.markersize, 1.5)
             colors: list[str] = []
             if artist.mapped >= 0:
                 colors = point_colors(ax.images[artist.mapped])
             renderer.draw_markers(
-                px, py, artist.marker, size, artist.color, 1.5, artist.alpha, True, colors
+                px, py, marker, size, artist.color, edge, artist.alpha, True, colors
             )
-        elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
+        elif is_area(artist.kind) or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
         elif artist.kind == Kind.PATCH:
             renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
-    xaxis = XAxis(x0, x1, left, right, bottom, view.log_x, copied_ticks(ax.xticks))
-    yaxis = YAxis(y0, y1, bottom, top, left, view.log_y, copied_ticks(ax.yticks))
-    if ax.grid_on:
-        gray = "#b0b0b0"  # matplotlib's grid color
-        if _keeps(ax, True):
-            for tick in xaxis.get_majorticklocs():
-                if min(x0, x1) <= tick and tick <= max(x0, x1):
-                    at = view.to_x(Array([tick]))[0]
-                    line = Array([at, at])
-                    ends = Array([top, bottom])
-                    renderer.draw_path(line, ends, gray, 0.8, [], "projecting", 1.0, True)
-        if _keeps(ax, False):
-            for tick in yaxis.get_majorticklocs():
-                if min(y0, y1) <= tick and tick <= max(y0, y1):
-                    at = view.to_y(Array([tick]))[0]
-                    line = Array([at, at])
-                    ends = Array([left, right])
-                    renderer.draw_path(ends, line, gray, 0.8, [], "projecting", 1.0, True)
+    for extra in ax._extras:
+        match extra:
+            case Arrows() as arrows:
+                draw_arrows(arrows, ax.images, view, renderer)
+            case _:
+                pass
+    xaxis = XAxis(x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x)
+    yaxis = YAxis(y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y)
+    if _keeps(ax, True) and not ax._hidden:
+        for tick in xaxis.get_majorticklocs():
+            if is_shown(tick, x0, x1, view.log_x):
+                at = view.to_x(Array([tick]))[0]
+                _draw_grid_line(renderer, ax.grid_x, Array([at, at]), Array([top, bottom]))
+    if _keeps(ax, False) and not ax._hidden:
+        for tick in yaxis.get_majorticklocs():
+            if is_shown(tick, y0, y1, view.log_y):
+                at = view.to_y(Array([tick]))[0]
+                _draw_grid_line(renderer, ax.grid_y, Array([left, right]), Array([at, at]))
     for artist in ax.artists:
         joined = is_line(artist.kind)
         if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
@@ -261,12 +295,14 @@ def _draw_one[R: RendererBase](
                     px, py, artist.color, width, artist.dashes, cap, artist.alpha, True
                 )
             if artist.marker != "" and artist.markersize > 0.0:
-                size = artist.markersize
+                marker, size, edge = pixel_or(artist.marker, artist.markersize, 1.0)
                 renderer.draw_markers(
-                    px, py, artist.marker, size, artist.color, 1.0, artist.alpha, True, []
+                    px, py, marker, size, artist.color, edge, artist.alpha, True, []
                 )
     width = right - left
-    renderer.draw_rectangle(left, top, width, bottom - top, "none", 1.0, "#000000", 0.8, False)
+    if not ax._hidden:
+        height = bottom - top
+        renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
     match ax._role:
         case Second() as second:
             if second.on_top:
@@ -281,27 +317,44 @@ def _draw_one[R: RendererBase](
     for text in ax.texts:
         _draw_text(text, view, renderer)
     if ax._legend_loc != "":
-        draw_legend(ax.artists, ax._legend_loc, view, renderer)
+        layout = (ax._legend_title.copy(), ax._legend_ncols)
+        draw_legend(ax.artists, ax._legend_loc, layout, view, renderer)
     if len(ax._colorbars) > 0:
         cell_left, cell_top, cell_right, cell_bottom = cell
         slot = cell_right - 0.15 * (cell_right - cell_left)
         height = cell_bottom - cell_top
+        last = len(ax._colorbars) - 1
         draw_colorbar(
-            ax.images[len(ax.images) - 1],
+            ax.images[ax._colorbars[last].image],
             slot,
             cell_top,
             height / 20.0,
             height,
-            ax._colorbars[len(ax._colorbars) - 1],
+            ax._colorbars[last],
             renderer,
         )
     return above
 
 
+def _draw_grid_line[R: RendererBase](
+    renderer: InOut[R], lines: GridLines | None, x: Array[f64, 1], y: Array[f64, 1]
+) -> None:
+    """Draws one grid line between the two points `x` and `y` as `lines` says; nothing without
+    `lines`, or when they have no width."""
+    if lines is not None and lines.linewidth > 0.0:
+        cap = "projecting" if len(lines.dashes) == 0 else "butt"  # matplotlib's cap styles
+        renderer.draw_path(
+            x, y, lines.color, lines.linewidth, lines.dashes, cap, lines.alpha, True
+        )
+
+
 def _draw_labelled[R: RendererBase](
     ax: Axes, view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
 ) -> None:
-    """Draws the x axis along the bottom and the y axis along the left, each with its label."""
+    """Draws the x axis along the bottom and the y axis along the left, each with its label, unless
+    `axis("off")` hides them."""
+    if ax._hidden:
+        return
     below = xaxis.draw(renderer)
     beside = yaxis.draw(renderer)
     _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)

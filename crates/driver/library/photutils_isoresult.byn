@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `Isophote` (roadmap 4.7.13), as Photutils 3.1.1's `isophote/isophote.py`:
+"""Photutils-Baryon's `Isophote` (roadmap 4.7.13), as Photutils 3.2.0's `isophote/isophote.py`:
 one fitted ellipse with its mean intensity, the errors of its geometry, the third and fourth
 harmonic deviations from an ellipse, and the flux inside it. Internal to the standard library:
 `photutils.isophote` re-exports it.
@@ -7,16 +7,11 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, nan, pow, sin, sqrt
+from math import cos, nan, sin
 
-from photutils_isogeometry import EllipseGeometry, array_polar, array_radius, duplicate, whole
-from photutils_isoharmonics import (
-    HarmonicFit, first_and_second_harmonic_function, fit_first_and_second_harmonics,
-    fit_upper_harmonic,
-)
-from photutils_isosample import Sampling, array_std, as_array
+from photutils_isogeometry import EllipseGeometry, duplicate
+from photutils_isosample import Sampling
 
-_RESOLUTION: Final = 1e-15  # NumPy's `finfo(float).resolution`, below which `eps` counts as 0
 _DEGREES: Final = 57.29577951308232  # NumPy's `rad2deg` factor, 180 / pi
 
 
@@ -50,14 +45,14 @@ class Isophote(Struct):
     a4_err: f64 | None  # `a4`'s error
     b4_err: f64 | None  # `b4`'s error
     intens: f64  # the samples' mean intensity
-    int_err: f64  # its error, `rms` over the root of the sample count
+    int_err: f64  # its error; NaN for the central pixel
     grad: f64  # the intensity's change per pixel of semimajor axis
     x0_err: f64  # the centre's x error, pixels
     y0_err: f64  # the centre's y error, pixels
     pa_err: f64  # the position angle's error, radians
     ellip_err: f64  # the ellipticity's error
     n_iter: int  # the fitter's iterations
-    stop_code: int  # why fitting stopped, Photutils' codes from -1 to 5
+    stop_code: int  # why fitting stopped, Photutils' codes 0 to 5
     n_data: int  # the samples kept
     n_flag: int  # the samples left out: off the image, masked or clipped
     valid: bool  # whether the fit is usable
@@ -133,6 +128,7 @@ class Isophote(Struct):
         self.state.geometry.pa = isophote.state.geometry.pa
         self.state.geometry.x0 = isophote.state.geometry.x0
         self.state.geometry.y0 = isophote.state.geometry.y0
+        self.state.geometry._reset_sma_dependent()
 
 
 class IsophoteRow(Struct):
@@ -164,236 +160,15 @@ def table_row(iso: Isophote) -> IsophoteRow:
     return IsophoteRow(
         sma=iso.sma, intens=iso.intens, intens_err=iso.int_err, ellipticity=iso.eps,
         ellipticity_err=iso.ellip_err, pa=iso.pa * _DEGREES, pa_err=iso.pa_err * _DEGREES,
-        grad=iso.grad, gradient_err=_or_nan(iso.gradient_err),
-        gradient_rel_err=_or_nan(iso.gradient_rel_err), x0=iso.x0, x0_err=iso.x0_err,
+        grad=iso.grad, gradient_err=or_nan(iso.gradient_err),
+        gradient_rel_err=or_nan(iso.gradient_rel_err), x0=iso.x0, x0_err=iso.x0_err,
         y0=iso.y0, y0_err=iso.y0_err, n_data=iso.n_data, n_flag=iso.n_flag, n_iter=iso.n_iter,
         stop_code=iso.stop_code,
     )
 
 
-def measure(
-    state: Owned[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None, n_iter: int,
-    valid: bool, stop_code: int,
-) -> Isophote:
-    """The isophote of the updated samples `state`, as Photutils' `Isophote(sample, n_iter,
-    valid, stop_code)` for a semimajor axis above 0: with no samples kept, NaN spreads and the
-    fluxes and errors are 0; else the fluxes, the geometry's errors and the deviations."""
-    total = state.total_points
-    actual = state.actual_points
-    mean = state.mean
-    gradient = _or_nan(state.gradient)
-    gradient_err = state.gradient_err
-    gradient_rel_err = state.gradient_rel_err
-    sector_area = state.sector_area
-    if actual == 0:
-        return Isophote(
-            state=state, rms=nan, pix_stddev=nan, gradient_err=gradient_err,
-            gradient_rel_err=gradient_rel_err, sarea=sector_area, tflux_e=0.0,
-            tflux_c=0.0, npix_e=0, npix_c=0, a3=None, b3=None, a4=None, b4=None, a3_err=None,
-            b3_err=None, a4_err=None, b4_err=None, intens=mean, int_err=nan,
-            grad=gradient, x0_err=0.0, y0_err=0.0, pa_err=0.0, ellip_err=0.0,
-            n_iter=n_iter, stop_code=stop_code, n_data=actual, n_flag=total - actual,
-            valid=valid, central=False,
-        )
-    phi = as_array(state.points.angles)
-    intensities = as_array(state.points.intensities)
-    rms = array_std(intensities, 0)
-    fluxes = _fluxes(state.geometry, image, mask)
-    errors = _errors(state, phi, intensities)
-    third = _deviations(state, phi, intensities, 3)
-    fourth = _deviations(state, phi, intensities, 4)
-    return Isophote(
-        state=state, rms=rms, pix_stddev=rms * sqrt(sector_area), gradient_err=gradient_err,
-        gradient_rel_err=gradient_rel_err, sarea=sector_area, tflux_e=fluxes.tflux_e,
-        tflux_c=fluxes.tflux_c, npix_e=fluxes.npix_e, npix_c=fluxes.npix_c, a3=third.a,
-        b3=third.b, a4=fourth.a, b4=fourth.b, a3_err=third.a_err, b3_err=third.b_err,
-        a4_err=fourth.a_err, b4_err=fourth.b_err, intens=mean, int_err=rms / sqrt(f64(actual)),
-        grad=gradient, x0_err=errors[0], y0_err=errors[1], pa_err=errors[2],
-        ellip_err=errors[3], n_iter=n_iter, stop_code=stop_code, n_data=actual,
-        n_flag=total - actual, valid=valid, central=False,
-    )
-
-
-def central(state: Owned[Sampling]) -> Isophote:
-    """The central pixel's isophote, Photutils' `CentralPixel`: the one sample's intensity,
-    errors and deviations 0, and None where Photutils has None."""
-    total = state.total_points
-    actual = state.actual_points
-    mean = state.mean
-    return Isophote(
-        state=state, rms=None, pix_stddev=None, gradient_err=None, gradient_rel_err=None,
-        sarea=None, tflux_e=None, tflux_c=None, npix_e=None, npix_c=None, a3=0.0, b3=0.0,
-        a4=0.0, b4=0.0, a3_err=0.0, b3_err=0.0, a4_err=0.0, b4_err=0.0, intens=mean,
-        int_err=0.0, grad=0.0, x0_err=0.0, y0_err=0.0, pa_err=0.0, ellip_err=0.0, n_iter=0,
-        stop_code=0, n_data=actual, n_flag=total - actual, valid=True, central=True,
-    )
-
-
-def _or_nan(value: f64 | None) -> f64:
+def or_nan(value: f64 | None) -> f64:
     """`value`, or NaN for None, as NumPy reads None in a float array."""
     if value is None:
         return nan
     return value
-
-
-class _Fluxes(Struct):
-    """The flux and pixel counts inside the ellipse and inside the circle of radius `sma`."""
-
-    tflux_e: f64  # the flux inside the ellipse
-    tflux_c: f64  # the flux inside the circle
-    npix_e: int  # the unmasked pixels inside the ellipse
-    npix_c: int  # the unmasked pixels inside the circle
-
-
-def _fluxes(
-    geometry: EllipseGeometry, image: Array[f64, 2], mask: Array[bool, 2] | None,
-) -> _Fluxes:
-    """Photutils' `_compute_fluxes`: over the box about the ellipse, the pixels whose radius is
-    at most `sma` and those inside the ellipse, each summed pairwise in row order with masked
-    pixels read as 0, as NumPy's masked `sum` does, and NaN where a masked image counts none;
-    0 for a box one pixel wide or less. The radii are NumPy's array arithmetic."""
-    sma = geometry.sma
-    imin = max(0, whole(geometry.x0 - sma - 0.5) - 1)
-    jmin = max(0, whole(geometry.y0 - sma - 0.5) - 1)
-    imax = min(image.shape[1], whole(geometry.x0 + sma + 0.5) + 1)
-    jmax = min(image.shape[0], whole(geometry.y0 + sma + 0.5) + 1)
-    if jmax - jmin <= 1 or imax - imin <= 1:
-        return _Fluxes(tflux_e=0.0, tflux_c=0.0, npix_e=0, npix_c=0)
-    circle: list[f64] = []
-    ellipse: list[f64] = []
-    npix_c = 0
-    npix_e = 0
-    for j in range(jmin, jmax):
-        for i in range(imin, imax):
-            radius, angle = array_polar(geometry, f64(i), f64(j))
-            value = image[j, i]
-            counted = True
-            if mask is not None:
-                if mask[j, i]:
-                    value = 0.0
-                    counted = False
-            if radius <= sma:
-                circle.append(value)
-                if counted:
-                    npix_c += 1
-            if radius <= array_radius(geometry, angle):
-                ellipse.append(value)
-                if counted:
-                    npix_e += 1
-    return _Fluxes(
-        tflux_e=_masked_sum(ellipse, npix_e, mask is not None),
-        tflux_c=_masked_sum(circle, npix_c, mask is not None),
-        npix_e=npix_e, npix_c=npix_c,
-    )
-
-
-def _masked_sum(values: list[f64], counted: int, masked: bool) -> f64:
-    """NumPy's masked `sum` of `values`, masked ones read as 0: pairwise; for a `masked` image
-    with no pixel counted, none selected included, NaN, NumPy's masked constant as a float."""
-    if masked and counted == 0:
-        return nan
-    return as_array(values).sum()
-
-
-def _errors(state: Sampling, phi: Array[f64, 1], intensities: Array[f64, 1]) -> list[f64]:
-    """The errors of x0, y0, the position angle and the ellipticity, Photutils'
-    `_compute_errors`: from the first and second harmonics' covariance scaled by the
-    residuals' variance; all 0 where the fit raises or its covariance is missing."""
-    zeros = [0.0, 0.0, 0.0, 0.0]
-    gradient = state.gradient
-    if gradient is None:
-        return zeros
-    try:
-        fit = fit_first_and_second_harmonics(phi, intensities)
-    except RuntimeError:
-        return zeros
-    coefficients = fit.coefficients.copy()
-    covariance = fit.covariance
-    if covariance is None:
-        return zeros
-    model = first_and_second_harmonic_function(phi, coefficients)
-    spread = array_std(intensities - model, 5)
-    variance = pow(spread, 2.0)
-    errors = _diagonal_roots(covariance, variance)
-    eps = state.geometry.eps
-    pa = state.geometry.pa
-    sma = state.geometry.sma
-    ea = abs(errors[2] / gradient)
-    eb = abs(errors[1] * (1.0 - eps) / gradient)
-    x0_err = _hypot_squares(ea * cos(pa), eb * sin(pa))
-    y0_err = _hypot_squares(ea * sin(pa), eb * cos(pa))
-    ellip_err = abs(2.0 * errors[4] * (1.0 - eps) / sma / gradient)
-    pa_err = 0.0
-    if abs(eps) > _RESOLUTION:
-        one = 1.0 - eps
-        pa_err = abs(2.0 * errors[3] * one / sma / gradient / (1.0 - pow(one, 2.0)))
-    return [x0_err, y0_err, pa_err, ellip_err]
-
-
-def _hypot_squares(a: f64, b: f64) -> f64:
-    """`sqrt(a**2 + b**2)` as Photutils computes it for NumPy floats: powers, and no
-    `hypot` scaling."""
-    return sqrt(pow(a, 2.0) + pow(b, 2.0))
-
-
-def _diagonal_roots(covariance: Array[f64, 2], variance: f64) -> Array[f64, 1]:
-    """The square roots of the diagonal of `covariance` times `variance`."""
-    count = covariance.shape[0]
-    out: Array[f64, 1] = Array.zeros(count)
-    for k in range(count):
-        out[k] = sqrt(covariance[k, k] * variance)
-    return out
-
-
-class _Deviation(Struct):
-    """One harmonic's sine and cosine amplitudes over `sma` and the gradient, with errors."""
-
-    a: f64 | None  # the sine amplitude
-    b: f64 | None  # the cosine amplitude
-    a_err: f64 | None  # its error
-    b_err: f64 | None  # its error
-
-
-def _deviations(
-    state: Sampling, phi: Array[f64, 1], intensities: Array[f64, 1], order: int,
-) -> _Deviation:
-    """The harmonic of `order`'s deviation from an ellipse, Photutils' `_compute_deviations`:
-    the amplitudes over `sma` and the gradient's size, their errors from the fit's covariance,
-    the residuals' variance and the gradient's relative error (0.8 when it has none); all
-    None where the fit raises or its covariance is missing."""
-    missing = _Deviation(a=None, b=None, a_err=None, b_err=None)
-    gradient = state.gradient
-    if gradient is None:
-        return missing
-    try:
-        fit = fit_upper_harmonic(phi, intensities, order)
-    except RuntimeError:
-        return missing
-    c = fit.coefficients.copy()
-    covariance = fit.covariance
-    if covariance is None:
-        return missing
-    sma = state.geometry.sma
-    a = c[1] / sma / abs(gradient)
-    b = c[2] / sma / abs(gradient)
-    residual = _upper_model(phi, c, order) - intensities
-    spread = array_std(residual, 3)
-    errors = _diagonal_roots(covariance, pow(spread, 2.0))
-    gre = 0.8
-    relative = state.gradient_rel_err
-    if relative is not None:
-        gre = relative
-    ratio_a = errors[1] / c[1]
-    ratio_b = errors[2] / c[2]
-    a_err = abs(a) * sqrt(pow(ratio_a, 2.0) + pow(gre, 2.0))
-    b_err = abs(b) * sqrt(pow(ratio_b, 2.0) + pow(gre, 2.0))
-    return _Deviation(a=a, b=b, a_err=a_err, b_err=b_err)
-
-
-def _upper_model(phi: Array[f64, 1], c: Array[f64, 1], order: int) -> Array[f64, 1]:
-    """`c[0] + c[1] sin(order phi) + c[2] cos(order phi)` at each of `phi`."""
-    out: Array[f64, 1] = Array.zeros(phi.shape[0])
-    for k in range(phi.shape[0]):
-        angle = f64(order) * phi[k]
-        out[k] = c[0] + c[1] * sin(angle) + c[2] * cos(angle)
-    return out

@@ -9,7 +9,9 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
+from math import cos, sin, tan
+
+from astrobaryon.units import deg as _deg
 from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
 from coordinates_angle import Angle
 from coordinates_angle_many import angles_to, latitudes_check
@@ -28,7 +30,7 @@ class Latitude[V](Struct):
     and methods. Making one past either pole raises `ValueError`."""
 
     value: V  # the latitude in `unit`, one or many
-    unit: str  # "deg", "hourangle" or "rad"
+    unit: str  # one of `angle_units`, "deg" or "arcsec"
 
     def __init__(self: Latitude[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
@@ -288,10 +290,61 @@ class Latitude[V](Struct):
         """The latitudes at `places`, in their order, such as a match's indices."""
         return Latitude(self, places)
 
+    # The largest and smallest of many (roadmap 4.2.19.33).
+
+    def argmax(self: Latitude[Array[f64, 1]]) -> int:
+        """The place of the largest latitude, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmax()
+
+    def argmin(self: Latitude[Array[f64, 1]]) -> int:
+        """The place of the smallest latitude, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmin()
+
+    def _sin(self: Latitude[f64]) -> f64:
+        """The sine, which `math.sin` of a latitude reads."""
+        return sin(self.radian)
+
+    def _cos(self: Latitude[f64]) -> f64:
+        """The cosine, which `math.cos` of a latitude reads."""
+        return cos(self.radian)
+
+    def _tan(self: Latitude[f64]) -> f64:
+        """The tangent, which `math.tan` of a latitude reads."""
+        return tan(self.radian)
+
+    def _sin(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Latitude(self, 0)
+        middle.value = self.value.mean()
+        return middle
+
+    def max(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The largest latitude, NaN when one is. Panics when there are none."""
+        return Latitude(self, self.value.argmax())
+
+    def min(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The smallest latitude, NaN when one is. Panics when there are none."""
+        return Latitude(self, self.value.argmin())
+
     @property
     def arcmin(self: Latitude[f64]) -> f64:
         """The latitude in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angle_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Latitude[f64]) -> f64:
@@ -301,7 +354,7 @@ class Latitude[V](Struct):
     @property
     def arcsec(self: Latitude[f64]) -> f64:
         """The latitude in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angle_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Latitude[f64]) -> f64:
@@ -317,7 +370,7 @@ class Latitude[V](Struct):
     @property
     def arcmin(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The latitudes in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angles_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
@@ -327,7 +380,7 @@ class Latitude[V](Struct):
     @property
     def arcsec(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The latitudes in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angles_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
@@ -636,3 +689,147 @@ class Latitude[V](Struct):
     def __ne__(self: Latitude[Array[f64, 1]], other: Latitude[f64]) -> Array[bool, 1]:
         """Whether each latitude is other than another: a mask."""
         return self.value != angle_to(other.value, other.unit, self.unit)
+
+    # Many compared with many, or one with many (roadmap 4.2.18.45). Arrays of different
+    # lengths stop the program, as comparing two arrays does.
+
+    def __lt__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is less than the one at its place in `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __lt__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is less than each of `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __le__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is at most the one at its place in `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __le__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is at most each of `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is more than the one at its place in `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is more than each of `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is at least the one at its place in `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is at least each of `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is equal to the one at its place in `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is equal to each of `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(
+        self: Latitude[Array[f64, 1]], other: Latitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each latitude is other than the one at its place in `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(self: Latitude[f64], other: Latitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the latitude is other than each of `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    # The shape, as an array's.
+
+    @property
+    def isscalar(self: Latitude[f64]) -> bool:
+        """`True`: this is one latitude, not many."""
+        return True
+
+    @property
+    def size(self: Latitude[f64]) -> int:
+        """How many latitudes there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: Latitude[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: Latitude[Array[f64, 1]]) -> bool:
+        """`False`: this holds many latitudes, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: Latitude[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
+
+    @property
+    def size(self: Latitude[Array[f64, 1]]) -> int:
+        """How many latitudes there are, as `len`."""
+        return len(self)
+
+    @property
+    def shape(self: Latitude[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the latitudes, `(3,)` for three."""
+        return (len(self),)
+
+    # `is_within_bounds`, as an `Angle`'s (roadmap 4.2.18.45).
+
+    def is_within_bounds(
+        self: Latitude[f64], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether the latitude is at least `lower` and less than `upper`."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[f64], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[f64], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, which raises `ValueError` for text that is none."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[Array[f64, 1]], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether every latitude is at least `lower` and less than `upper`."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[Array[f64, 1]], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Latitude[Array[f64, 1]], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, which raises `ValueError` for text that is none."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)

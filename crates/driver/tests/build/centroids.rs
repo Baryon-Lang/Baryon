@@ -99,6 +99,7 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          data and error must have the same shape\n\
          error and data must have the same shape\n\
          Initial guess is outside of provided bounds\n\
+         Input data must have a nonzero sum and nonconstant values to fit 1D Gaussians.\n\
          [6.3 3.6]\n",
         "AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) \
          that were automatically masked.\n\
@@ -107,6 +108,17 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound (9, 11)\n\
          AstropyUserWarning: maximum value is at the edge of the data and its position \
          was returned. No quadratic fit was performed\n",
+    )
+}
+
+/// `centroid_sources` takes single numbers for the position of one source, in each of its forms, and
+/// gives arrays of one value as Photutils does (roadmap 4.7.67).
+#[test]
+fn one_source_takes_single_numbers() -> io::Result<()> {
+    prints(
+        "photutils-centroids-one-source",
+        include_str!("../fixtures/centroids/one_source.byn"),
+        include_str!("../fixtures/centroids/one_source.txt"),
     )
 }
 

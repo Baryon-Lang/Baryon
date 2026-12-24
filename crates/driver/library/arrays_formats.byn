@@ -1,0 +1,254 @@
+"""`Array.savetxt` with `fmt=` (decision 0043): a table of numbers written with the `%` formats of
+C and Python, as `numpy.savetxt` writes it. `arrays.byn` writes the default format. A program
+cannot import this file.
+
+A format is read once into `_Part`s, each the text before a number and an f-string's
+specification for the number, so writing a table reads no format again.
+"""
+
+from math import isinf, isnan
+
+from arrays_text import write_comment
+
+
+class _Part(Struct):
+    """One `%` format of a row: the text before it and how it writes its number."""
+
+    before: str  # the text between the last format, or the start of the row, and this one
+    letter: str  # `d` for a whole number, `s` or `r` for text, `f` for every other
+    spec: str  # the f-string specification that writes the number, or its text
+    sign: str  # what `d` puts before a number that is not negative: `+`, a space or nothing
+    fill: str  # `0` where the `d` of a number with a precision is padded with zeros
+    least: int  # the fewest digits `d` writes, or 0 when the format names no precision
+
+
+class _Row(Struct):
+    """How a row is written: a part for each number, and the text after the last."""
+
+    parts: list[_Part]
+    after: str
+
+
+def _mismatch(format: str) -> ValueError:
+    """NumPy's error, a `TypeError` there, for a `format` that does not fit a row of `f64`s."""
+    return ValueError(
+        f"Mismatch between array dtype ('float64') and format specifier ('{format}')"
+    )
+
+
+def _digits(
+    characters: list[str], start: int, what: str
+) -> Raises[tuple[int, int], ValueError]:
+    """The whole number written at `start` in `characters`, 0 when none is, and the position
+    after it. `what` names it in Python's error for one too big."""
+    value = 0
+    at = start
+    while at < len(characters) and "0" <= characters[at] <= "9":
+        value = value * 10 + int(characters[at])
+        if value > 2147483647:
+            raise ValueError(f"{what} too big")
+        at += 1
+    return (value, at)
+
+
+def _read(format: str, columns: int) -> Raises[_Row, ValueError]:
+    """The parts of `format`, which must hold a format for each of `columns` numbers, read as
+    Python's `%` reads it, with its errors."""
+    characters = [c.copy() for c in format]
+    parts: list[_Part] = []
+    before = ""
+    at = 0
+    while at < len(characters):
+        if characters[at] != "%":
+            before += characters[at]
+            at += 1
+            continue
+        at += 1
+        if at < len(characters) and characters[at] == "%":
+            before += "%"
+            at += 1
+            continue
+        flags = ""
+        while at < len(characters) and characters[at] in "-+ #0":
+            flags += characters[at]
+            at += 1
+        width, at = _digits(characters, at, "width")
+        precision: int | None = None
+        if at < len(characters) and characters[at] == ".":
+            precision, at = _digits(characters, at + 1, "precision")
+        if at < len(characters) and characters[at] in "hlL":
+            at += 1
+        if at >= len(characters):
+            raise ValueError("incomplete format")
+        letter = characters[at].copy()
+        at += 1
+        if len(parts) == columns or letter in "(*cxXo":
+            raise _mismatch(format)
+        if letter not in "diueEfFgGsra":
+            raise ValueError(
+                f"unsupported format character '{letter}' (0x{ord(letter):x}) at index {at - 1}"
+            )
+        parts.append(_part(before, letter, flags, width, precision))
+        before = ""
+    if len(parts) < columns:
+        raise _mismatch(format)
+    return _Row(parts, before)
+
+
+def _part(before: str, letter: str, flags: str, width: int, precision: int | None) -> _Part:
+    """The part for the `%` format of `flags`, `width`, `precision` and `letter`."""
+    left = "-" in flags
+    align = "<" if left else ">"
+    wide = f"{width}" if width > 0 else ""
+    fill = "0" if "0" in flags and not left else ""
+    sign = "+" if "+" in flags else " " if " " in flags else ""
+    if letter in "sra":
+        cut = "" if precision is None else f".{precision}"
+        kind = "s" if letter == "s" else "r"
+        return _Part(before.copy(), kind, align + wide + cut, "", "", 0)
+    if letter in "diu":
+        if precision is None:
+            spec = ("<" if left else "") + sign + fill + wide + ".0f"
+            return _Part(before.copy(), "d", spec, "", "", 0)
+        return _Part(before.copy(), "d", align + wide, sign, fill, max(precision, 1))
+    alternate = "#" if "#" in flags else ""
+    spec = ("<" if left else "") + sign + alternate + fill + wide
+    digits = 6 if precision is None else precision
+    return _Part(before.copy(), "f", f"{spec}.{digits}{letter}", "", "", 0)
+
+
+def _write(out: InOut[File], part: _Part, x: f64) -> Raises[None, OSError | ValueError]:
+    """Writes the text before `x` and then `x`, as `part` says."""
+    out.write(part.before)
+    if part.letter == "f":
+        out.write(f"{x:{part.spec}}")
+    elif part.letter == "s":
+        out.write(f"{f"{x}":{part.spec}}")
+    elif part.letter == "r":
+        out.write(f"{f"np.float64({x})":{part.spec}}")
+    elif isnan(x):
+        raise ValueError("cannot convert float NaN to integer")
+    elif isinf(x):
+        raise ValueError("cannot convert float infinity to integer")
+    elif part.least == 0:
+        out.write(f"{_integer(x):{part.spec}}")
+    else:
+        out.write(_whole(_integer(x), part))
+
+
+def _integer(x: f64) -> f64:
+    """`x` without its fraction, never `-0.0`. A number from 2**53 up has none, and may be past
+    any `int`."""
+    return x if abs(x) >= 9007199254740992.0 else float(int(x))
+
+
+def _whole(x: f64, part: _Part) -> str:
+    """The whole number `x` with at least `part.least` digits."""
+    digits = f"{abs(x):0{part.least}.0f}"
+    sign = "-" if x < 0.0 else part.sign.copy()
+    text = f"{sign + digits:{part.spec}}"
+    if part.fill == "":
+        return text
+    # The zeros of the width go between the sign and the digits.
+    return f"{sign}{'0' * (len(text) - len(sign) - len(digits))}{digits}"
+
+
+def _row_format(fmt: str, columns: int, delimiter: str) -> Raises[str, ValueError]:
+    """The format of a whole row of `columns` numbers: `fmt` for each, with `delimiter` between
+    them, or `fmt` itself when it holds as many `%`s as there are numbers."""
+    count = fmt.count("%")
+    if count == 1:
+        return delimiter.join([fmt.copy() for _ in range(columns)])
+    if count != columns:
+        raise ValueError(f"fmt has wrong number of % formats:  {fmt}")
+    return fmt.copy()
+
+
+def _write_table(
+    X: Array[f64, 2],
+    fname: str,
+    format: str,
+    newline: str,
+    header: str,
+    footer: str,
+    comments: str,
+) -> Raises[None, OSError | ValueError]:
+    """Writes `X` to the file `fname`, each row by the row's `format`. The format is read before
+    the file is opened, so a wrong one leaves a file as it was."""
+    rows, columns = X.shape
+    # With no row to write, NumPy never reads the format.
+    row = _read(format, columns) if rows > 0 else _Row([], "")
+    with open(fname, "w") as out:
+        write_comment(out, header, comments, newline)
+        for i in range(rows):
+            for j in range(columns):
+                _write(out, row.parts[j], X[i, j])
+            out.write(row.after)
+            out.write(newline)
+        write_comment(out, footer, comments, newline)
+
+
+def savetxt_format(
+    X: Array[f64, 2],  # NumPy's name, so `X=` works as a keyword
+    fname: str,
+    fmt: str,
+    delimiter: str = " ",
+    newline: str = "\n",
+    header: str = "",
+    footer: str = "",
+    comments: str = "# ",
+) -> Raises[None, OSError | ValueError]:
+    """`Array.savetxt(fname, X, fmt="%.3f")` of a table: `fmt` writes each number, or the whole
+    row when it holds a format for each column."""
+    format = _row_format(fmt, X.shape[1], delimiter)
+    _write_table(X, fname, format, newline, header, footer, comments)
+
+
+def savetxt_formats(
+    X: Array[f64, 2],  # NumPy's name, so `X=` works as a keyword
+    fname: str,
+    fmt: list[str],
+    delimiter: str = " ",
+    newline: str = "\n",
+    header: str = "",
+    footer: str = "",
+    comments: str = "# ",
+) -> Raises[None, OSError | ValueError]:
+    """`Array.savetxt(fname, X, fmt=["%d", "%.3f"])` of a table: a format for each column."""
+    if len(fmt) != X.shape[1]:
+        raise ValueError(f"fmt has wrong shape.  {fmt}")
+    _write_table(X, fname, delimiter.join(fmt), newline, header, footer, comments)
+
+
+def savetxt_format_vector(
+    X: Array[f64, 1],  # NumPy's name, so `X=` works as a keyword
+    fname: str,
+    fmt: str,
+    delimiter: str = " ",
+    newline: str = "\n",
+    header: str = "",
+    footer: str = "",
+    comments: str = "# ",
+) -> Raises[None, OSError | ValueError]:
+    """`Array.savetxt(fname, X, fmt="%.3f")` of a rank-1 array: one number per line."""
+    format = _row_format(fmt, 1, delimiter)
+    column = X.copy().reshape((len(X), 1))
+    _write_table(column, fname, format, newline, header, footer, comments)
+
+
+def savetxt_formats_vector(
+    X: Array[f64, 1],  # NumPy's name, so `X=` works as a keyword
+    fname: str,
+    fmt: list[str],
+    delimiter: str = " ",
+    newline: str = "\n",
+    header: str = "",
+    footer: str = "",
+    comments: str = "# ",
+) -> Raises[None, OSError | ValueError]:
+    """`Array.savetxt(fname, X, fmt=["%.3f"])` of a rank-1 array: one number per line, as the
+    one format says."""
+    if len(fmt) != 1:
+        raise ValueError(f"fmt has wrong shape.  {fmt}")
+    column = X.copy().reshape((len(X), 1))
+    _write_table(column, fname, fmt[0], newline, header, footer, comments)

@@ -1,0 +1,98 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): the per-point steps of the
+transformation of FITS WCS papers I and II from pixels to world coordinates and back, on a system
+made ready by `setup` of `astrobaryon_wcs_prm`. Internal to `astrobaryon.wcs`.
+
+The steps from a pixel to the sky: subtract `CRPIX` from the 1-based pixel; multiply by the
+`CD` matrix, or by `PC` with each row scaled by `CDELT`, to get intermediate world
+coordinates in degrees; bend them by the TPV distortion when there is one; deproject them to
+native `(phi, theta)`; rotate those to celestial `(lng, lat)`. Axes whose `CTYPE` names no
+projection are linear: `CRVAL` plus the intermediate coordinate.
+"""
+
+from math import nan
+
+from astrobaryon_wcs_shapes import Shape, to_native, to_plane
+from astrobaryon_wcs_sphere import Pole, celestial, native_of
+from astrobaryon_wcs_tpv import Tpv, bent, unbent
+
+
+class Setup(Struct):
+    """A `Wcsprm` made ready for transforming points: its axes, projection, matrices and pole."""
+
+    celestial: bool  # whether the axes are a longitude and a latitude under a projection
+    has_tpv: bool  # whether a TPV distortion bends the plane
+    lng: int  # the longitude axis, 0 or 1
+    lat: int  # the latitude axis
+    shape: Shape  # the projection with its parameters, of no meaning for linear axes
+    matrix: Array[f64, 2]  # pixel offsets to intermediate world coordinates, degrees
+    inverse: Array[f64, 2]  # its inverse
+    crpix: Array[f64, 1]  # the reference pixel, 1-based
+    crval: Array[f64, 1]  # the reference value
+    rotation: Pole  # the native pole, for celestial axes
+    tpv: Tpv  # the TPV distortion, of no terms without one
+
+
+def to_world(ready: Setup, u: f64, v: f64) -> tuple[f64, f64]:
+    """The world coordinates, in axis order, of the pixel offsets `(u, v)` from the reference
+    pixel; NaN outside the projection's domain."""
+    x = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
+    y = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
+    return world_of(ready, x, y)
+
+
+def world_of(ready: Setup, given_x: f64, given_y: f64) -> tuple[f64, f64]:
+    """The world coordinates, in axis order, of the intermediate ones, those the matrix gives."""
+    x = given_x
+    y = given_y
+    if not ready.celestial:
+        return (ready.crval[0] + x, ready.crval[1] + y)
+    if ready.has_tpv:
+        point = bent(ready.tpv, x, y)
+        x = point.x
+        y = point.y
+    plane_x = x
+    plane_y = y
+    if ready.lng == 1:
+        plane_x = y
+        plane_y = x
+    phi, theta, valid = to_native(ready.shape, plane_x, plane_y)
+    if not valid:
+        return (nan, nan)
+    lng, lat = celestial(ready.rotation, phi, theta)
+    if ready.lng == 1:
+        return (lat, lng)
+    return (lng, lat)
+
+
+def to_offsets(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
+    """The pixel offsets from the reference pixel of the world coordinates `(first,
+    second)`, in axis order; NaN where the projection has no plane point."""
+    x, y = plane_of(ready, first, second)
+    u = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y
+    v = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y
+    return (u, v)
+
+
+def plane_of(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
+    """The intermediate world coordinates of the world coordinates `(first, second)`, in axis order;
+    NaN where the projection has no plane point."""
+    x = first - ready.crval[0]
+    y = second - ready.crval[1]
+    if ready.celestial:
+        lng = first
+        lat = second
+        if ready.lng == 1:
+            lng = second
+            lat = first
+        phi, theta = native_of(ready.rotation, lng, lat)
+        plane_x, plane_y, valid = to_plane(ready.shape, phi, theta)
+        if not valid:
+            return (nan, nan)
+        x = plane_x
+        y = plane_y
+        if ready.lng == 1:
+            x = plane_y
+            y = plane_x
+        if ready.has_tpv:
+            x, y = unbent(ready.tpv, x, y)
+    return (x, y)

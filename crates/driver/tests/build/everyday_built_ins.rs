@@ -62,6 +62,62 @@ def main():
     .unwrap();
 }
 
+/// `repr(x)` is the text `f"{x!r}"` writes, and `len` of a tuple is its number of items, once
+/// the tuple has been computed (roadmap 1.7.121.4).
+#[test]
+fn repr_quotes_text_and_a_tuple_has_a_length() {
+    let program = r#"
+from pathlib import Path
+
+
+class Star(Struct):
+    name: str
+    mass: f64
+
+
+class Moon(Struct):
+    name: str
+
+    def __repr__(self) -> str:
+        return f"Moon({self.name!r})"
+
+
+def pair() -> tuple[i64, str]:
+    print("made")
+    return (1, "b")
+
+
+def quoted[T](value: T) -> str:
+    return repr(value)
+
+
+def main():
+    name = "it's\n"
+    print(repr(name), repr("a"), repr(1.5), repr(None), repr(("x", 1)), repr({"a": "b"}))
+    print(repr(name) + "!", len(repr("abc")), quoted("q"), quoted(["n\n"]))
+    print([repr(word) for word in ["a", "b"]], repr(repr("a")), repr(name) == f"{name!r}")
+    print(repr(Star("Sirius", 2.0)), repr(Path("a/b")), repr(Array([1.0, 2.0])))
+    print(repr(Moon("Io")), quoted(Moon("Io")), len(repr(Moon("Io"))))
+    print(len(Array([[1, 2]]).shape), len(pair()), len((1, 2, 3)))
+    kept = ("a", [1], 2.0)
+    count = len(kept)
+    print(count, kept)
+"#;
+    prints(
+        "built-ins-repr",
+        program,
+        "\"it's\\n\" 'a' 1.5 None ('x', 1) {'a': 'b'}\n\
+         \"it's\\n\"! 5 'q' ['n\\n']\n\
+         [\"'a'\", \"'b'\"] \"'a'\" True\n\
+         Star(name='Sirius', mass=2.0) PosixPath('a/b') [1. 2.]\n\
+         Moon('Io') Moon('Io') 10\n\
+         made\n\
+         2 2 3\n\
+         3 ('a', [1], 2.0)\n",
+    )
+    .unwrap();
+}
+
 /// `str` of a quantity and of a unit names the unit, as `print` does (decision 0078).
 #[test]
 fn str_of_a_quantity_has_its_unit() {
@@ -251,6 +307,64 @@ def main():
          True\n\
          True\n\
          250 250\n",
+    )
+    .unwrap();
+}
+
+/// `list`, `sorted`, `min`, `max` and `join` take a generator, whose values they list first
+/// (roadmap 1.7.121.1). A generator inside a generator, and one inside a `sum`'s, keep their
+/// own loops.
+#[test]
+fn generators_given_to_calls_that_list_their_values() {
+    let program = r#"
+def main():
+    ns = [3, 1, 2]
+    words = ["bb", "a", "ccc"]
+    print(", ".join(str(n) for n in ns), "".join(c for c in "abc" if c != "b"))
+    print(sorted(n * 2 for n in ns), sorted((n * 2 for n in ns), reverse=True))
+    print(list(n for n in ns if n > 1), list(list(x + 1 for x in row) for row in [[1, 2], [3]]))
+    print(max(n * n for n in ns), min(abs(n - 2) for n in ns), max((len(w) for w in words)))
+    print(sorted(w.upper() for w in words), sum(max(x for x in row) for row in [[1, 2], [3, 4]]))
+    print("-".join(sorted(str(n) for n in ns)), any(max(m + n for m in ns) > 5 for n in ns))
+    try:
+        print(max(int(w) for w in ["1", "x"]))
+    except ValueError:
+        print("not a number")
+"#;
+    prints(
+        "built-ins-listed-generators",
+        program,
+        "3, 1, 2 ac\n\
+         [2, 4, 6] [6, 4, 2]\n\
+         [3, 2] [[2, 3], [4]]\n\
+         9 0 3\n\
+         ['A', 'BB', 'CCC'] 6\n\
+         1-2-3 True\n\
+         not a number\n",
+    )
+    .unwrap();
+}
+
+/// `dict` and `Counter` take a generator, whose values they list first
+/// (roadmap 1.7.133).
+#[test]
+fn dicts_and_counters_take_a_generator() {
+    let program = r#"
+from collections import Counter
+
+
+def main():
+    words = ["pear", "fig", "apple", "fig"]
+    print(dict((word.upper(), len(word)) for word in words))
+    print(Counter(len(word) for word in words).most_common(1))
+    print(len(set(word[0] for word in words)))
+"#;
+    prints(
+        "built-ins-dict-counter-generators",
+        program,
+        "{'PEAR': 4, 'FIG': 3, 'APPLE': 5}\n\
+         [(3, 2)]\n\
+         3\n",
     )
     .unwrap();
 }

@@ -1,0 +1,16 @@
+import string
+from string import ascii_lowercase, punctuation
+
+
+def main():
+    print(string.ascii_letters, string.digits, string.ascii_uppercase, string.hexdigits)
+    print([string.punctuation, string.whitespace, string.printable], len(string.printable))
+    print(string.octdigits, string.capwords("the  quick BROWN\tfox "))
+    print(string.capwords("a-bc-DE", "-"), [string.capwords(""), string.capwords(" a", " ")])
+    text = "Hello, World! 123"
+    kept = "".join([c.copy() for c in text if c not in punctuation])
+    print(kept, sum(1 for c in text if c in string.ascii_letters))
+    shifted = ""
+    for c in "hello":
+        shifted += ascii_lowercase[(ascii_lowercase.find(c) + 3) % 26]
+    print(shifted, list(string.digits))

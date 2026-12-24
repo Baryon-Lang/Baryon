@@ -1,0 +1,202 @@
+"""`bootstrap` of the `stats` module: how sure a number from a sample is (roadmap 3.23.3). An
+internal file: a program imports from `stats`.
+
+It follows SciPy 1.18's Python (`scipy/stats/_resampling.py`, BSD licence) and draws the same random
+numbers in the same order, so a seed gives SciPy's samples.
+"""
+
+from math import inf, isnan, nan
+from random import default_rng
+from special import ndtr, ndtri
+from stats_resampling import known, taken
+from stats_results import ConfidenceInterval
+from stats_select import quantile_of
+
+
+class BootstrapResult(Struct):
+    """What `bootstrap` gives."""
+
+    confidence_interval: ConfidenceInterval
+    """The range that holds the true value with the chosen probability."""
+    bootstrap_distribution: Array[f64, 1]
+    """The statistic of each new sample."""
+    standard_error: f64
+    """The standard deviation of those."""
+
+
+def _without(sample: Array[f64, 1], place: int) -> Array[f64, 1]:
+    """`sample` without one value."""
+    found = Array.zeros(len(sample) - 1)
+    for i in range(len(found)):
+        found[i] = sample[i] if i < place else sample[i + 1]
+    return found
+
+
+def _leaning(parts: list[Array[f64, 1]]) -> f64:
+    """The acceleration, from the statistics with one value of each sample left out: how much the
+    spread changes with the value."""
+    top = 0.0
+    bottom = 0.0
+    for part in parts:
+        n = len(part)
+        middle = part.mean()
+        cubes = 0.0
+        squares = 0.0
+        for value in part:
+            step = (n - 1.0) * (middle - value)
+            cubes += step * step * step
+            squares += step * step
+        top += cubes / (1.0 * n) ** 3
+        bottom += squares / (1.0 * n) ** 2
+    return top / 6.0 / bottom**1.5
+
+
+def _checked(method: str, alternative: str, level: f64, count: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for options that no interval has."""
+    if method not in ["percentile", "basic", "bca"]:
+        raise ValueError("`method` must be in {'percentile', 'basic', 'bca'}")
+    known(alternative)
+    if not (level > 0.0 and level < 1.0):
+        raise ValueError("`confidence_level` must be between 0 and 1")
+    if count <= 0:
+        raise ValueError("`n_resamples` must be a positive integer.")
+
+
+def _interval(
+    drawn: Owned[Array[f64, 1]], seen: f64, parts: list[Array[f64, 1]], method: str, level: f64,
+    alternative: str,
+) -> BootstrapResult:
+    """The interval from the statistics of the new samples."""
+    alpha = (1.0 - level) / 2.0 if alternative == "two-sided" else 1.0 - level
+    low = alpha
+    high = 1.0 - alpha
+    if method == "bca":
+        below = 0
+        for value in drawn:
+            below += 1 if value < seen else 0
+            below += 1 if value <= seen else 0
+        shift = ndtri(1.0 * below / (2.0 * len(drawn)))
+        lean = _leaning(parts)
+        reach = ndtri(alpha)
+        low = ndtr(shift + (shift + reach) / (1.0 - lean * (shift + reach)))
+        high = ndtr(shift + (shift - reach) / (1.0 - lean * (shift - reach)))
+    first = nan
+    last = nan
+    ordered = drawn.copy()
+    if not isnan(low + high) and not isnan(drawn.sum()):
+        first = quantile_of(ordered, low)
+        last = quantile_of(ordered, high)
+    if method == "basic":
+        first, last = 2.0 * seen - last, 2.0 * seen - first
+    if alternative == "less":
+        first = -inf
+    elif alternative == "greater":
+        last = inf
+    error = drawn.std(ddof=1)
+    return BootstrapResult(ConfidenceInterval(first, last), drawn, error)
+
+
+def bootstrap(
+    data: tuple[Array[f64, 1]],
+    statistic: Callable[[Array[f64, 1]], f64],
+    *,
+    n_resamples: int = 9999,
+    confidence_level: f64 = 0.95,
+    alternative: str = "two-sided",
+    method: str = "BCa",
+    rng: int | None = None,
+) -> Raises[BootstrapResult, ValueError]:
+    """A range that holds the true value of `statistic` with probability `confidence_level`, as
+    `scipy.stats.bootstrap`, for any function of a sample. It draws `n_resamples` new samples from
+    the values of `data`, a tuple of one array, and sees how much the statistic varies. The
+    function takes one sample and returns a number. `method` is `"BCa"`, which corrects for a lean
+    and is best for most, `"percentile"` or `"basic"`.
+
+    Give a seed as `rng` for the same samples each time.
+
+    # Errors
+
+    Raises `ValueError` for a sample of fewer than two values and for options it does not know.
+
+    # Examples
+
+    ```python
+    from stats import bootstrap
+
+
+    def spread(x: Array[f64, 1]) -> f64:
+        return x.std()
+
+
+    def main() -> Raises[None, ValueError]:
+        x = Array([2.1, 3.4, 1.9, 5.6, 4.4, 3.8, 2.7, 4.9])
+        found = bootstrap((x.copy(),), spread, rng=1)
+        assert found.confidence_interval.low < x.std()
+        assert found.confidence_interval.high > x.std()
+    ```
+    """
+    _checked(method.lower(), alternative, confidence_level, n_resamples)
+    sample = data[0].copy()
+    n = len(sample)
+    if n < 2:
+        raise ValueError("each sample in `data` must contain two or more observations.")
+    generator = default_rng() if rng is None else default_rng(rng)
+    drawn = Array.zeros(n_resamples)
+    for k in range(n_resamples):
+        drawn[k] = statistic(taken(sample, generator.integers(0, n, n)))
+    left = Array.zeros(n)
+    for i in range(n):
+        left[i] = statistic(_without(sample, i)) if method.lower() == "bca" else 0.0
+    parts = [left]
+    return _interval(
+        drawn, statistic(sample), parts, method.lower(), confidence_level, alternative
+    )
+
+
+def bootstrap(
+    data: tuple[Array[f64, 1], Array[f64, 1]],
+    statistic: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+    *,
+    n_resamples: int = 9999,
+    paired: bool = False,
+    confidence_level: f64 = 0.95,
+    alternative: str = "two-sided",
+    method: str = "BCa",
+    rng: int | None = None,
+) -> Raises[BootstrapResult, ValueError]:
+    """`bootstrap` for a function of two samples, such as the difference of their means. With
+    `paired`, value `i` of one belongs to value `i` of the other and they are drawn together."""
+    _checked(method.lower(), alternative, confidence_level, n_resamples)
+    x = data[0].copy()
+    y = data[1].copy()
+    if len(x) < 2 or len(y) < 2:
+        raise ValueError("each sample in `data` must contain two or more observations.")
+    if paired and len(x) != len(y):
+        raise ValueError("When `paired is True`, all samples must have the same length")
+    generator = default_rng() if rng is None else default_rng(rng)
+    drawn = Array.zeros(n_resamples)
+    if paired:
+        for k in range(n_resamples):
+            order = generator.integers(0, len(x), len(x))
+            drawn[k] = statistic(taken(x, order), taken(y, order))
+    else:
+        first = generator.integers(0, len(x), (n_resamples, len(x)))
+        second = generator.integers(0, len(y), (n_resamples, len(y)))
+        for k in range(n_resamples):
+            drawn[k] = statistic(
+                taken(x, first[k, :].copy()), taken(y, second[k, :].copy())
+            )
+    parts: list[Array[f64, 1]] = []
+    if method.lower() == "bca":
+        left = Array.zeros(len(x))
+        for i in range(len(x)):
+            left[i] = statistic(_without(x, i), _without(y, i) if paired else y.copy())
+        parts.append(left)
+        if not paired:
+            right = Array.zeros(len(y))
+            for i in range(len(y)):
+                right[i] = statistic(x, _without(y, i))
+            parts.append(right)
+    return _interval(
+        drawn, statistic(x, y), parts, method.lower(), confidence_level, alternative
+    )

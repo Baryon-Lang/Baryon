@@ -1,0 +1,82 @@
+work/copy.txt
+work/a/b/one.txt
+work/a/b/uno.txt
+work/one.txt
+work/new/deep/a2
+work/a3
+work/a3
+work/a3/copy.txt
+work/new/b
+work/moved.txt
+a True
+  b True
+    c True
+      three.txt False
+    one.txt False
+    two.txt False
+    uno.txt False
+  one.txt False
+a3 True
+  copy.txt False
+moved.txt False
+new True
+  b True
+    c True
+      three.txt False
+    one.txt False
+    two.txt False
+    uno.txt False
+  deep True
+    a2 True
+      b True
+        c True
+          three.txt False
+        one.txt False
+        two.txt False
+        uno.txt False
+      one.txt False
+one.txt False
+two é
+
+there already
+inside already
+same file
+one
+
+a folder
+none
+a file
+into itself
+not empty
+work/lk
+folder True
+  inner.txt False
+one.txt False
+to-file False
+to-folder True
+  inner.txt False
+to-nothing False
+changed
+
+a link is there
+a link to nothing
+a True
+  b True
+    c True
+      three.txt False
+    one.txt False
+    two.txt False
+    uno.txt False
+  one.txt False
+a3 True
+  copy.txt False
+lk True
+  folder True
+    inner.txt False
+  one.txt False
+  to-file False
+  to-folder True
+    inner.txt False
+  to-nothing False
+moved.txt False
+False

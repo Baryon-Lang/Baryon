@@ -66,6 +66,7 @@ impl Body<'_> {
             SyntaxKind::ExpressionStatement => {
                 if let Some(value) = child(Role::Value) {
                     self.expression(value, None);
+                    return !self.ends_program(value);
                 }
             }
             SyntaxKind::Assign => self.assignment(statement),
@@ -126,8 +127,17 @@ impl Body<'_> {
             let found = self.expression(value, Some(expected));
             self.consume(value, found);
             if self.tree.child(self.function, Role::Returns).is_none()
-                && !relations::compatible(self.db, expected, found)
+                && (relations::is_unknown(self.db, expected)
+                    || !relations::compatible(self.db, expected, found))
             {
+                if relations::is_unknown(self.db, found)
+                    || matches!(found.kind(self.db), TypeKind::None)
+                {
+                    // What `found` comes from is reported already, and a `return None` beside a
+                    // `return` of a value adds nothing to what that one says.
+                    return self.leave_function(statement);
+                }
+                self.undeclared_return.get_or_insert(found);
                 let message = format!(
                     "this function has no return type, so it cannot return `{}`",
                     self.show(found)
@@ -168,12 +178,9 @@ impl Body<'_> {
         let found = self.expression(condition, Some(boolean));
         if !relations::compatible(self.db, boolean, found) {
             let message = format!("a condition must be a `bool`, found `{}`", self.show(found));
-            self.lowerer.error(
-                condition,
-                &message,
-                "not a `bool`",
-                Some("compare explicitly, such as `n != 0` or `x is not None`"),
-            );
+            let note = self.truth_note(condition, found);
+            self.lowerer
+                .error(condition, &message, "not a `bool`", Some(&note));
         }
     }
 }

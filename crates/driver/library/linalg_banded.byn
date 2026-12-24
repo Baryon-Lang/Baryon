@@ -1,0 +1,375 @@
+"""Internal file of `linalg` (decision 0040): `solve_banded`, for a matrix whose nonzero entries lie
+near its diagonal (roadmap 3.10.20).
+
+The matrix is copied into `columns`, one row of memory for each column of the matrix, with room for
+the entries that exchanging rows adds: entry `(i, j)` lies at `columns[j, lower + upper + i - j]`.
+Elimination then runs along memory, as in LAPACK's `gbtf2`. A matrix with one diagonal on each side
+is solved while it is factored, as LAPACK's `gtsv` does, which is what a step of a heat or
+Schrödinger equation needs. The real and the complex functions are the same but for how the size of
+a pivot is measured.
+"""
+
+from math import fabs
+from linalg_common import LinAlgError
+
+
+def solve_banded(
+    l_and_u: tuple[int, int], ab: Array[f64, 2], b: Array[f64, 1],
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """The solution `x` of `a @ x == b` for a square banded matrix `a`, as
+    `scipy.linalg.solve_banded((l, u), ab, b)`.
+
+    `l_and_u` counts the diagonals below and above the main one, and `ab` holds the diagonals as its
+    rows, the highest first: `ab[u + i - j, j] == a[i, j]`. The corners of `ab` that lie outside `a`
+    are not read. Gaussian elimination with partial pivoting: about `n * l * (l + u)`
+    multiply-adds, where `solve` needs n³/3. Raises `LinAlgError` when `a` is singular; panics when
+    `ab` has not `l + u + 1` rows or not as many columns as `b` has entries.
+    """
+    return _solve_one(l_and_u, ab, b)
+
+
+def solve_banded(
+    l_and_u: tuple[int, int], ab: Array[f64, 2], b: Array[f64, 2],
+) -> Raises[Array[f64, 2], LinAlgError]:
+    """`solve_banded` with several right-hand sides, the columns of `b`: `a` is factored once."""
+    return _solve_many(l_and_u, ab, b)
+
+
+def solve_banded(
+    l_and_u: tuple[int, int], ab: Array[f32, 2], b: Array[f32, 1],
+) -> Raises[Array[f32, 1], LinAlgError]:
+    """`solve_banded` in `f32`."""
+    return _solve_one(l_and_u, ab, b)
+
+
+def solve_banded(
+    l_and_u: tuple[int, int], ab: Array[f32, 2], b: Array[f32, 2],
+) -> Raises[Array[f32, 2], LinAlgError]:
+    """`solve_banded` of several right-hand sides in `f32`."""
+    return _solve_many(l_and_u, ab, b)
+
+
+def solve_banded(
+    l_and_u: tuple[int, int], ab: Array[complex128, 2], b: Array[complex128, 1],
+) -> Raises[Array[complex128, 1], LinAlgError]:
+    """`solve_banded` of a `complex128` matrix, as in a step of the Schrödinger equation."""
+    return _complex_one(l_and_u, ab, b)
+
+
+def solve_banded(
+    l_and_u: tuple[int, int], ab: Array[complex128, 2], b: Array[complex128, 2],
+) -> Raises[Array[complex128, 2], LinAlgError]:
+    """`solve_banded` of a `complex128` matrix and several right-hand sides."""
+    return _complex_many(l_and_u, ab, b)
+
+
+def _check_shapes(lower: int, upper: int, rows: int, columns: int, length: int):
+    """Stops the program when `ab`, of `rows` rows, cannot hold the diagonals, or when `b`, of
+    `length` rows, has not one for each of the matrix's `columns`.
+    """
+    assert lower >= 0 and upper >= 0, "solve_banded needs counts of diagonals of 0 or more"
+    assert rows == lower + upper + 1, "solve_banded needs ab with l + u + 1 rows"
+    assert columns == length, "solve_banded needs b with as many rows as ab has columns"
+
+
+def _solve_one[T: Float](
+    l_and_u: tuple[int, int], ab: Array[T, 2], b: Array[T, 1],
+) -> Raises[Array[T, 1], LinAlgError]:
+    """`solve_banded` of a real matrix and one right-hand side."""
+    lower, upper = l_and_u
+    _check_shapes(lower, upper, ab.shape[0], ab.shape[1], len(b))
+    x = b.copy()
+    if lower == 1 and upper == 1:
+        _solve_three_diagonals(ab, x)
+        return x
+    columns = _solve_by_columns(lower, upper, ab)
+    pivots = _solve_factor(lower, upper, columns)
+    _solve_substitute(lower, upper, columns, pivots, x)
+    return x
+
+
+def _solve_many[T: Float](
+    l_and_u: tuple[int, int], ab: Array[T, 2], b: Array[T, 2],
+) -> Raises[Array[T, 2], LinAlgError]:
+    """`solve_banded` of a real matrix and the right-hand sides in the columns of `b`."""
+    lower, upper = l_and_u
+    _check_shapes(lower, upper, ab.shape[0], ab.shape[1], b.shape[0])
+    columns = _solve_by_columns(lower, upper, ab)
+    pivots = _solve_factor(lower, upper, columns)
+    x = b.copy()
+    for k in range(b.shape[1]):
+        side = b[:, k].copy()
+        _solve_substitute(lower, upper, columns, pivots, side)
+        for i in range(len(side)):
+            x[i, k] = side[i]
+    return x
+
+
+def _solve_three_diagonals[T: Float](
+    ab: Array[T, 2], x: InOut[Array[T, 1]],
+) -> Raises[None, LinAlgError]:
+    """Replaces the right-hand side `x` by the solution for a real matrix of three diagonals.
+
+    An exchange of two rows puts an entry two places right of the diagonal, so each finished row is
+    kept as the pivot's inverse and the two entries after it. Raises `LinAlgError` when the matrix
+    is singular.
+    """
+    n = len(x)
+    if n == 0:
+        return
+    rows = Array.zeros((n, 3), T)
+    pivot = ab[1, 0]
+    next_one = ab[0, 1] if n > 1 else 0.0
+    for i in range(n - 1):
+        below = ab[2, i]
+        diagonal = ab[1, i + 1]
+        after = ab[0, i + 2] if i + 2 < n else 0.0
+        if fabs(pivot) >= fabs(below):
+            if pivot == 0.0:
+                raise LinAlgError("Singular matrix")
+            factor = below / pivot
+            rows[i, 0] = pivot
+            rows[i, 1] = next_one
+            x[i + 1] -= factor * x[i]
+            pivot = diagonal - factor * next_one
+            next_one = after
+        else:
+            factor = pivot / below
+            rows[i, 0] = below
+            rows[i, 1] = diagonal
+            rows[i, 2] = after
+            held = x[i]
+            x[i] = x[i + 1]
+            x[i + 1] = held - factor * x[i + 1]
+            pivot = next_one - factor * diagonal
+            next_one = -factor * after
+    if pivot == 0.0:
+        raise LinAlgError("Singular matrix")
+    x[n - 1] /= pivot
+    if n > 1:
+        x[n - 2] = (x[n - 2] - rows[n - 2, 1] * x[n - 1]) / rows[n - 2, 0]
+    for i in range(n - 3, -1, -1):
+        x[i] = (x[i] - rows[i, 1] * x[i + 1] - rows[i, 2] * x[i + 2]) / rows[i, 0]
+
+
+def _solve_by_columns[T: Float](lower: int, upper: int, ab: Array[T, 2]) -> Array[T, 2]:
+    """The real matrix that `ab` holds, a row for each of its columns."""
+    n = ab.shape[1]
+    columns = Array.zeros((n, 2 * lower + upper + 1), T)
+    for row in range(lower + upper + 1):
+        # The row holds the entries (j + row - upper, j) that lie in the matrix.
+        for j in range(max(0, upper - row), min(n, n + upper - row)):
+            columns[j, lower + row] = ab[row, j]
+    return columns
+
+
+def _solve_factor[T: Float](
+    lower: int, upper: int, columns: InOut[Array[T, 2]],
+) -> Raises[Array[int, 1], LinAlgError]:
+    """Factors the real matrix in `columns` in place, LAPACK's `gbtf2`: the multipliers lie where
+    the entries below the diagonal were, and row `j` was exchanged with row `result[j]`. Raises
+    `LinAlgError` when the matrix is singular.
+    """
+    n = columns.shape[0]
+    middle = lower + upper
+    pivots = Array.zeros(n, int)
+    # The last column that an exchange has reached.
+    reached = 0
+    for j in range(n):
+        below = min(lower, n - 1 - j)
+        chosen = 0
+        for k in range(1, below + 1):
+            if fabs(columns[j, middle + k]) > fabs(columns[j, middle + chosen]):
+                chosen = k
+        pivots[j] = j + chosen
+        pivot = columns[j, middle + chosen]
+        if pivot == 0.0:
+            raise LinAlgError("Singular matrix")
+        reached = max(reached, min(j + upper + chosen, n - 1))
+        columns[j, middle + chosen] = columns[j, middle]
+        columns[j, middle] = pivot
+        for k in range(1, below + 1):
+            columns[j, middle + k] /= pivot
+        for c in range(j + 1, reached + 1):
+            place = middle + j - c
+            top = columns[c, place + chosen]
+            columns[c, place + chosen] = columns[c, place]
+            columns[c, place] = top
+            for k in range(1, below + 1):
+                columns[c, place + k] -= columns[j, middle + k] * top
+    return pivots
+
+
+def _solve_substitute[T: Float](
+    lower: int, upper: int, columns: Array[T, 2], pivots: Array[int, 1],
+    x: InOut[Array[T, 1]],
+):
+    """Replaces the right-hand side `x` by the solution, from the factors of `_solve_factor`."""
+    n = len(x)
+    middle = lower + upper
+    for j in range(n):
+        chosen = pivots[j]
+        value = x[chosen]
+        x[chosen] = x[j]
+        x[j] = value
+        for k in range(1, min(lower, n - 1 - j) + 1):
+            x[j + k] -= columns[j, middle + k] * value
+    for j in range(n - 1, -1, -1):
+        x[j] /= columns[j, middle]
+        value = x[j]
+        for k in range(1, min(middle, j) + 1):
+            x[j - k] -= columns[j, middle - k] * value
+
+
+def _complex_one(
+    l_and_u: tuple[int, int], ab: Array[complex128, 2], b: Array[complex128, 1],
+) -> Raises[Array[complex128, 1], LinAlgError]:
+    """`solve_banded` of a complex matrix and one right-hand side."""
+    lower, upper = l_and_u
+    _check_shapes(lower, upper, ab.shape[0], ab.shape[1], len(b))
+    x = b.copy()
+    if lower == 1 and upper == 1:
+        _complex_three_diagonals(ab, x)
+        return x
+    columns = _complex_by_columns(lower, upper, ab)
+    pivots = _complex_factor(lower, upper, columns)
+    _complex_substitute(lower, upper, columns, pivots, x)
+    return x
+
+
+def _complex_many(
+    l_and_u: tuple[int, int], ab: Array[complex128, 2], b: Array[complex128, 2],
+) -> Raises[Array[complex128, 2], LinAlgError]:
+    """`solve_banded` of a complex matrix and the right-hand sides in the columns of `b`."""
+    lower, upper = l_and_u
+    _check_shapes(lower, upper, ab.shape[0], ab.shape[1], b.shape[0])
+    columns = _complex_by_columns(lower, upper, ab)
+    pivots = _complex_factor(lower, upper, columns)
+    x = b.copy()
+    for k in range(b.shape[1]):
+        side = b[:, k].copy()
+        _complex_substitute(lower, upper, columns, pivots, side)
+        for i in range(len(side)):
+            x[i, k] = side[i]
+    return x
+
+
+def _complex_three_diagonals(
+    ab: Array[complex128, 2], x: InOut[Array[complex128, 1]],
+) -> Raises[None, LinAlgError]:
+    """Replaces the right-hand side `x` by the solution for a complex matrix of three diagonals.
+
+    An exchange of two rows puts an entry two places right of the diagonal, so each finished row is
+    kept as the pivot's inverse and the two entries after it. Raises `LinAlgError` when the matrix
+    is singular.
+    """
+    n = len(x)
+    if n == 0:
+        return
+    rows = Array.zeros((n, 3), complex128)
+    pivot = ab[1, 0]
+    next_one = ab[0, 1] if n > 1 else 0j
+    for i in range(n - 1):
+        below = ab[2, i]
+        diagonal = ab[1, i + 1]
+        after = ab[0, i + 2] if i + 2 < n else 0j
+        if _size(pivot) >= _size(below):
+            if pivot == 0j:
+                raise LinAlgError("Singular matrix")
+            factor = below / pivot
+            rows[i, 0] = pivot
+            rows[i, 1] = next_one
+            x[i + 1] -= factor * x[i]
+            pivot = diagonal - factor * next_one
+            next_one = after
+        else:
+            factor = pivot / below
+            rows[i, 0] = below
+            rows[i, 1] = diagonal
+            rows[i, 2] = after
+            held = x[i]
+            x[i] = x[i + 1]
+            x[i + 1] = held - factor * x[i + 1]
+            pivot = next_one - factor * diagonal
+            next_one = -factor * after
+    if pivot == 0j:
+        raise LinAlgError("Singular matrix")
+    x[n - 1] /= pivot
+    if n > 1:
+        x[n - 2] = (x[n - 2] - rows[n - 2, 1] * x[n - 1]) / rows[n - 2, 0]
+    for i in range(n - 3, -1, -1):
+        x[i] = (x[i] - rows[i, 1] * x[i + 1] - rows[i, 2] * x[i + 2]) / rows[i, 0]
+
+
+def _complex_by_columns(lower: int, upper: int, ab: Array[complex128, 2]) -> Array[complex128, 2]:
+    """The complex matrix that `ab` holds, a row for each of its columns."""
+    n = ab.shape[1]
+    columns = Array.zeros((n, 2 * lower + upper + 1), complex128)
+    for row in range(lower + upper + 1):
+        # The row holds the entries (j + row - upper, j) that lie in the matrix.
+        for j in range(max(0, upper - row), min(n, n + upper - row)):
+            columns[j, lower + row] = ab[row, j]
+    return columns
+
+
+def _complex_factor(
+    lower: int, upper: int, columns: InOut[Array[complex128, 2]],
+) -> Raises[Array[int, 1], LinAlgError]:
+    """Factors the complex matrix in `columns` in place, LAPACK's `gbtf2`: the multipliers lie where
+    the entries below the diagonal were, and row `j` was exchanged with row `result[j]`. Raises
+    `LinAlgError` when the matrix is singular.
+    """
+    n = columns.shape[0]
+    middle = lower + upper
+    pivots = Array.zeros(n, int)
+    # The last column that an exchange has reached.
+    reached = 0
+    for j in range(n):
+        below = min(lower, n - 1 - j)
+        chosen = 0
+        for k in range(1, below + 1):
+            if _size(columns[j, middle + k]) > _size(columns[j, middle + chosen]):
+                chosen = k
+        pivots[j] = j + chosen
+        pivot = columns[j, middle + chosen]
+        if pivot == 0j:
+            raise LinAlgError("Singular matrix")
+        reached = max(reached, min(j + upper + chosen, n - 1))
+        columns[j, middle + chosen] = columns[j, middle]
+        columns[j, middle] = pivot
+        for k in range(1, below + 1):
+            columns[j, middle + k] /= pivot
+        for c in range(j + 1, reached + 1):
+            place = middle + j - c
+            top = columns[c, place + chosen]
+            columns[c, place + chosen] = columns[c, place]
+            columns[c, place] = top
+            for k in range(1, below + 1):
+                columns[c, place + k] -= columns[j, middle + k] * top
+    return pivots
+
+
+def _complex_substitute(
+    lower: int, upper: int, columns: Array[complex128, 2], pivots: Array[int, 1],
+    x: InOut[Array[complex128, 1]],
+):
+    """Replaces the right-hand side `x` by the solution, from the factors of `_complex_factor`."""
+    n = len(x)
+    middle = lower + upper
+    for j in range(n):
+        chosen = pivots[j]
+        value = x[chosen]
+        x[chosen] = x[j]
+        x[j] = value
+        for k in range(1, min(lower, n - 1 - j) + 1):
+            x[j + k] -= columns[j, middle + k] * value
+    for j in range(n - 1, -1, -1):
+        x[j] /= columns[j, middle]
+        value = x[j]
+        for k in range(1, min(middle, j) + 1):
+            x[j - k] -= columns[j, middle - k] * value
+
+
+def _size(z: complex128) -> f64:
+    """The size a pivot is chosen by, |re| + |im|, as LAPACK's `cabs1`: cheaper than `abs(z)`."""
+    return fabs(z.real) + fabs(z.imag)

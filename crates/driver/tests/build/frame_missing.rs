@@ -297,7 +297,8 @@ def main():
 /// or falling, a NaN after the numbers, and puts the rows that hold `None` last in both
 /// directions, in the order they had. With several keys the sort stays stable: rows equal
 /// in the first key are ordered by the next, their `None`s last. A `bool` column and an
-/// integer column sort the same way, and a frame of only `None`s keeps its order.
+/// integer column sort the same way, and a frame of only `None`s keeps its order. `count`
+/// skips the NaN and `fillna` fills it, as in pandas.
 #[test]
 fn sorting_by_a_column_with_missing_values_puts_none_last() -> io::Result<()> {
     let program = r#"
@@ -344,52 +345,52 @@ def main():
     assert_eq!(code, Some(0));
     assert_eq!(
         output,
-        "['i' 'c' 'a' 'f' 'h' 'g' 'b' 'd' 'e' 'j'] 6 7 5\n\
+        "['i' 'c' 'a' 'f' 'h' 'g' 'b' 'd' 'e' 'j'] 5 7 5\n\
          \x20 symbol  lot  bid  size   live\n\
          0      i    1  1.0    20   True\n\
          1      c    2  2.5    30  False\n\
          2      a    1  6.0    -1   True\n\
          3      f    2  6.0    60  False\n\
-         ['h' 'a' 'f' 'c' 'i' 'g' 'b' 'd' 'e' 'j'] 6 7 5\n\
+         ['h' 'a' 'f' 'c' 'i' 'g' 'b' 'd' 'e' 'j'] 5 7 5\n\
          \x20 symbol  lot  bid  size   live\n\
          0      h    2  8.0    80  False\n\
          1      a    1  6.0    -1   True\n\
          2      f    2  6.0    60  False\n\
          3      c    2  2.5    30  False\n\
-         ['j' 'h' 'f' 'c' 'i' 'b' 'e' 'a' 'g' 'd'] 6 7 5\n\
+         ['j' 'h' 'f' 'c' 'i' 'b' 'e' 'a' 'g' 'd'] 5 7 5\n\
          \x20 symbol  lot  bid  size   live\n\
          0      j    2 -1.0   100  False\n\
          1      h    2  8.0    80  False\n\
          2      f    2  6.0    60  False\n\
          3      c    2  2.5    30  False\n\
-         ['b' 'e' 'i' 'a' 'g' 'c' 'f' 'h' 'j' 'd'] 6 7 5\n\
+         ['b' 'e' 'i' 'a' 'g' 'c' 'f' 'h' 'j' 'd'] 5 7 5\n\
          \x20 symbol  lot  bid  size   live\n\
          0      b    1 -1.0    20  False\n\
          1      e    1 -1.0    20   True\n\
          2      i    1  1.0    20   True\n\
          3      a    1  6.0    -1   True\n\
-         ['c' 'g' 'a' 'e' 'i' 'b' 'd' 'f' 'h' 'j'] 6 7 5\n\
+         ['c' 'g' 'a' 'e' 'i' 'b' 'd' 'f' 'h' 'j'] 5 7 5\n\
          \x20 symbol  lot  bid  size   live\n\
          0      c    2  2.5    30  False\n\
-         1      g    1  NaN    -1  False\n\
+         1      g    1 -1.0    -1  False\n\
          2      a    1  6.0    -1   True\n\
          3      e    1 -1.0    20   True\n\
-         ['i' 'e' 'a' 'g' 'c' 'j' 'h' 'f' 'd' 'b'] 6 7 5\n\
+         ['i' 'e' 'a' 'g' 'c' 'j' 'h' 'f' 'd' 'b'] 5 7 5\n\
          \x20 symbol  lot  bid  size   live\n\
          0      i    1  1.0    20   True\n\
          1      e    1 -1.0    20   True\n\
          2      a    1  6.0    -1   True\n\
-         3      g    1  NaN    -1  False\n\
+         3      g    1 -1.0    -1  False\n\
          [] 0 0 0\n\
          Empty DataFrame\n\
          Columns: [symbol, lot, bid, size, live]\n\
          Index: []\n\
-         ['b' 'd' 'e' 'j'] 0 3 1\n\
+         ['g' 'b' 'd' 'e' 'j'] 0 3 2\n\
          \x20 symbol  lot  bid  size   live\n\
-         0      b    1 -1.0    20  False\n\
-         1      d    2 -1.0    -1  False\n\
-         2      e    1 -1.0    20   True\n\
-         3      j    2 -1.0   100  False\n"
+         0      g    1 -1.0    -1  False\n\
+         1      b    1 -1.0    20  False\n\
+         2      d    2 -1.0    -1  False\n\
+         3      e    1 -1.0    20   True\n"
     );
     Ok(())
 }

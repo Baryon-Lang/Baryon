@@ -17,14 +17,15 @@
 
 use super::Body;
 use super::calls::Arguments;
-use super::literal_overloads::nearest;
+use super::literal_overloads::all_nearest;
 use super::operator_methods::Method;
 use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
+use database::library_module;
 use syntax::NodeId;
-use types::{Callee, Declaration, Item, Parameter, Type, TypeKind};
+use types::{Declaration, Item, Parameter, Type, TypeKind};
 
 /// The rank at which a parameter whose type names a type parameter takes an argument: after
 /// every rank a concrete parameter gives, the widest literal's included.
@@ -65,11 +66,39 @@ impl<'db> Body<'db> {
         if fitting.is_empty() {
             fitting = fit(&Given::climbing(&given));
         }
-        if let Some(chosen) = nearest(&fitting) {
+        let best = all_nearest(&fitting);
+        if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
         }
+        // A library class whose overloads all have defaults, as `timedelta` has one for whole
+        // numbers and one for fractions, is built from nothing by the first.
+        if let (&[first, _, ..], true) = (&best[..], given.is_empty())
+            && library_module(candidates[first].0.file(self.db).source(self.db).name()).is_some()
+        {
+            return Ok(candidates[first].clone());
+        }
+        let tied: Vec<_> = best
+            .iter()
+            .map(|&index| {
+                candidates[index]
+                    .1
+                    .parameters
+                    .get(skip..)
+                    .unwrap_or_default()
+            })
+            .collect();
+        if let Some(exact) = self.exact_for_lambdas(&tied, arguments) {
+            return Ok(candidates[best[exact]].clone());
+        }
         if fitting.is_empty() {
-            if let Some(refused) = self.refused_pillow_parameters(callee, candidates, arguments) {
+            let overloads: Vec<&[Parameter<'db>]> = candidates
+                .iter()
+                .map(|(_, signature)| signature.parameters.as_slice())
+                .collect();
+            let file = candidates.first().map(|(item, _)| item.file(self.db));
+            if let Some(refused) = file.and_then(|file| {
+                self.refused_library_parameters(file, callee, &overloads, arguments)
+            }) {
                 return Err(refused);
             }
             let shown: Vec<Candidate<'db>> = candidates
@@ -107,37 +136,6 @@ impl<'db> Body<'db> {
         Err(self
             .lowerer
             .error(node, &message, "ambiguous call", Some(&hint)))
-    }
-
-    /// Reports each keyword of `arguments` that Pillow's method `callee` has and none of
-    /// `candidates`, the overloads of the one in `images`, takes, with what to write instead. The
-    /// list of overloads would not say. `None` when there is no such keyword.
-    fn refused_pillow_parameters(
-        &mut self,
-        callee: &str,
-        candidates: &[Method<'db>],
-        arguments: &Arguments,
-    ) -> Option<Type<'db>> {
-        let target = Callee::Method(candidates.first()?.0);
-        let mut refused = None;
-        for &(name, _) in &arguments.keywords {
-            let written = self.tree.text(name, self.text);
-            let taken = candidates.iter().any(|(_, signature)| {
-                let mut parameters = signature.parameters.iter();
-                parameters.any(|parameter| parameter.name == written)
-            });
-            if taken {
-                continue;
-            }
-            if let Some(note) = self.pillow_parameter_note(&target, callee, written) {
-                let message = format!("`{callee}` has no parameter `{written}`");
-                refused = Some(
-                    self.lowerer
-                        .error(name, &message, "unknown parameter", Some(note)),
-                );
-            }
-        }
-        refused
     }
 
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of
@@ -295,7 +293,8 @@ impl<'db> Body<'db> {
             TypeKind::Parameter { .. }
             | TypeKind::Array { .. }
             | TypeKind::DeviceArray { .. }
-            | TypeKind::List(_) => self.unifies(parameter, argument),
+            | TypeKind::List(_)
+            | TypeKind::Dict { .. } => self.unifies(parameter, argument),
             _ => true,
         }
     }

@@ -69,10 +69,15 @@ and the same calls print the same numbers in AstroPy 8.0.3.
 | --- | --- |
 | `target.spherical_offsets_to(other)` | `(lon, lat)`, two `Angle`s, from the target to one position or many. Both must be in one frame, else `ValueError` |
 | `target.spherical_offsets_by(d_lon, d_lat)` | The position at those offsets, or many positions for arrays |
-| `target.directional_offset_by(position_angle, separation)` | The position that far away in that direction; with arrays, many from one target, or one from each of many |
+| `target.directional_offset_by(position_angle, separation)` | The position that far away in that direction; with arrays, many from one target, or one from each of many; with one direction and distance, each of many moved alike |
 
-The last two give positions in the target's frame, without its distance or motion. A latitude offset
-past ±90° raises `ValueError`.
+Each of many positions takes the same methods: `ours.spherical_offsets_to(theirs)` is how far each
+star of a catalog lies from its match in another, or from one position, and
+`stars.spherical_offsets_by(d_lon, d_lat)` moves each by its own offsets, or all by one pair. Counts
+that differ raise `ValueError`.
+
+The last two of the table give positions in the target's frame, without its distance or motion. A
+latitude offset past ±90° raises `ValueError`.
 
 ## For AstroPy users
 

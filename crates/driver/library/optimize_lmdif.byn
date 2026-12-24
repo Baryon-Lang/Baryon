@@ -67,7 +67,7 @@ def lmdif(
             shifted = residuals(model, xdata, ydata, transform, state.x)
             state.x[j] = temp
             for i in range(m):
-                state.fjac[i, j] = (shifted[i] - state.fvec[i]) / h
+                state.columns[j, i] = (shifted[i] - state.fvec[i]) / h
         state.nfev += n
         if factored(state, factor) <= gtol:
             return (state, 4)
@@ -93,7 +93,7 @@ def covariance(fit: Trust) -> Array[f64, 2] | None:
     inverse: Array[f64, 2] = Array.zeros((n, n))
     for i in range(n):
         for j in range(i, n):
-            inverse[i, j] = fit.fjac[i, j]
+            inverse[i, j] = fit.columns[j, i]
     for j in range(n):
         if inverse[j, j] == 0.0:
             return None

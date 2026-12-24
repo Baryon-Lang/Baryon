@@ -9,10 +9,12 @@
 //! this module calls it once for the file and once or more for each column the checker
 //! found in the frame's type:
 //!
-//! 1. `csv_cells(path, names, sep, missing, skip, limit)` reads the file and finds the
-//!    cells of the columns `names`, after `skiprows=` lines and for `nrows=` rows at most.
+//! 1. `csv_cells(path, names, sep, missing, skip, limit, comment)` reads the file and finds
+//!    the cells of the columns `names`, after `skiprows=` lines and for `nrows=` rows at most.
 //! 2. For a column of numbers or `bool`s, `csv_floats`, `csv_integers` or `csv_bools` reads
 //!    its cells, or the function of a narrower number type in `<std>/frame_csv_types.byn`.
+//!    With `thousands=` or `decimal=`, `csv_plain_numbers` first writes the cells of a column
+//!    of numbers in the form these read (the `csv_marks` module).
 //!    For a column of `str`, `csv_text_bytes` and `csv_text_offsets` give the two buffers of
 //!    a text array. For a column that may hold `None`, `csv_validity` gives the bitmap that
 //!    goes beside the values.
@@ -82,13 +84,15 @@ impl<'db> Builder<'db> {
         let found = vec![self.bitmap_type(), self.csv_bounds_type()];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
         let path = self.borrow(path);
-        let sep = self.csv_separator(node);
+        let sep = self.csv_character(node, "sep", ",");
+        let comment = self.csv_character(node, "comment", "");
         let Some(missing) = self.csv_spellings(node) else {
             return;
         };
         let skip = self.csv_count(node, "skiprows", 0);
         let limit = self.csv_count(node, "nrows", i128::from(i64::MAX));
-        let given = [path, Place::from(names), sep, missing, skip, limit];
+        let wanted = Place::from(names);
+        let given = [path, wanted, sep, missing, skip, limit, comment];
         let given = given.into_iter().map(Argument::Borrow).collect();
         if !self.csv_call("csv_cells", given, Place::from(cells), node) {
             return;
@@ -178,12 +182,17 @@ impl<'db> Builder<'db> {
                 value: ConstantValue::Bool(optional),
             });
             let gaps = Place::from(self.held(boolean, gaps, node));
-            let mut given = vec![data];
-            given.extend(places.iter().cloned());
+            // What `csv_numbers` makes is dropped once the column is read.
+            self.enter();
+            let read = (places[1].clone(), places[2].clone());
+            let read = self.csv_numbers(cells, read, (label.clone(), element), node)?;
+            let mut given = read.to_vec();
             given.extend([gaps, label]);
             let given = given.into_iter().map(Argument::Borrow).collect();
             let values = self.temporary(self.array_of(element), node);
-            if !self.csv_call(function, given, Place::from(values), node) {
+            let called = self.csv_call(function, given, Place::from(values), node);
+            self.leave(node);
+            if !called {
                 return None;
             }
             values
@@ -221,7 +230,7 @@ impl<'db> Builder<'db> {
             _ => None,
         };
         let stored = self.borrow(frame);
-        let sep = self.csv_separator(node);
+        let sep = self.csv_character(node, "sep", ",");
         let Some(missing) = self.csv_missing(&sep, node) else {
             return;
         };
@@ -304,19 +313,24 @@ impl<'db> Builder<'db> {
         self.csv_call("csv_write", given, place, node);
     }
 
-    /// The place of the text that separates the fields of the file the call `node`,
-    /// `read_csv` or `to_csv`, reads or writes: what `sep=` gives, one character the checker
-    /// has seen written out, and `","` without it.
-    fn csv_separator(&mut self, node: NodeId) -> Place {
-        if let Some(sep) = self.keyword_of(node, "sep") {
-            return self.borrow(sep);
+    /// The place of the character that the call `node` of `read_csv` or `to_csv` gives as the
+    /// keyword `name`, `sep`, `comment`, `thousands` or `decimal`, which the checker has seen
+    /// written out, and of the text `without` when it is not written.
+    pub(crate) fn csv_character(&mut self, node: NodeId, name: &str, without: &str) -> Place {
+        if let Some(written) = self.keyword_of(node, name) {
+            return self.borrow(written);
         }
-        let text = Type::new(self.db, TypeKind::Str);
-        let comma = Operand::Constant(Constant {
-            ty: text,
-            value: ConstantValue::Str(",".to_owned()),
+        self.csv_text(without, node)
+    }
+
+    /// The place of the constant `text`, held for the call `node`.
+    pub(crate) fn csv_text(&mut self, text: &str, node: NodeId) -> Place {
+        let ty = Type::new(self.db, TypeKind::Str);
+        let text = Operand::Constant(Constant {
+            ty,
+            value: ConstantValue::Str(text.to_owned()),
         });
-        Place::from(self.held(text, comma, node))
+        Place::from(self.held(ty, text, node))
     }
 
     /// The place of the list of texts that the call `node` of `read_csv` reads as missing

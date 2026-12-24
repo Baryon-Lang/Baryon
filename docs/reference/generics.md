@@ -201,7 +201,7 @@ not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scale
 Under `Float`, a value works as an `f32` or `f64` does: `/`, `//`, `%`, `**` and their in-place
 forms, `divmod(x, y)`, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the
 `math` functions, and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`,
-an `Array[T, 1]`.
+an `Array[T, 1]`. `@` multiplies an `Array[T, 2]` by another or by an `Array[T, 1]`.
 Each gives the bits the same code gives when it is written for `f32` or `f64`.
 A start given to `sum` is a `T` too, `sum(xs, T(0))`.
 

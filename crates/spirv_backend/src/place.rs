@@ -39,7 +39,7 @@ impl<'db> Function<'_, '_, 'db> {
             (Projection::Index(_), Form::Fixed { element, .. } | Form::Handle { element, .. }) => {
                 Ok(element)
             }
-            (Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_), _) => {
+            (Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_), _) => {
                 Err(Unsupported::new("a view of an array"))
             }
             _ => Err(self.kernel.no_type(ty)),

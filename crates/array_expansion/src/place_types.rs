@@ -64,13 +64,13 @@ impl<'db> Types<'_, 'db> {
                     )
                 }
                 (
-                    Projection::Transpose,
+                    Projection::Transpose(order),
                     TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. },
                 ) => Type::new(
                     self.db,
                     TypeKind::Array {
                         element: *element,
-                        rank: 2,
+                        rank: u32::try_from(order.len()).ok()?,
                     },
                 ),
                 (

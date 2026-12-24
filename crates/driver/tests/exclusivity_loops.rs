@@ -83,7 +83,7 @@ def run(rows: InOut[list[Array[f64, 1]]], values: InOut[list[f64]]):
   |
 6 |     for v in values:
   |              ------ the loop goes over `values` here
-  = note: loop over the indices instead: `for i in range(len(values)):`
+  = note: loop over a copy instead: `for v in values.copy():`
 
 error: `values` cannot be changed while a loop goes over it
  --> main.byn:8:9
@@ -105,21 +105,21 @@ error: `rows` cannot be changed while a loop goes over it
    |
  9 |     for row in rows:
    |                ---- the loop goes over `rows` here
-   = note: loop over the indices instead: `for i in range(len(rows)):`
+   = note: loop over a copy instead: `for row in rows.copy():`
 
 error: `row` borrows an element of `rows`, so it cannot be changed
   --> main.byn:12:9
    |
 12 |         row[0] = 1.0
    |         ^^^^^^ changed here
-   = note: work on a copy, `row.copy()`, or loop over the indices to change the element: `for i in range(len(rows)):`
+   = note: work on a copy, `row.copy()`, or, to change the element, loop over the indices, `for i in range(len(rows)):`, and use `rows[i]`
 
 error: `row` borrows an element of `rows`, so it cannot be moved
   --> main.byn:13:16
    |
 13 |         kept = row
    |                ^^^ moved here
-   = note: to keep the element, keep a copy: `row.copy()`
+   = note: to keep the element, keep a copy: `kept = row.copy()`
 
 error: `rows` cannot be moved while a loop goes over it
   --> main.byn:15:14
@@ -130,7 +130,7 @@ error: `rows` cannot be moved while a loop goes over it
    |
 14 |     for row in rows:
    |                ---- the loop goes over `rows` here
-   = note: loop over the indices instead: `for i in range(len(rows)):`"
+   = note: loop over a copy instead: `for row in rows.copy():`"
     );
 }
 
@@ -257,7 +257,7 @@ const WRAPPED_DIAGNOSTICS: &str = r#"error: `ss` cannot be changed while a loop 
    |
 10 |     for i, s in enumerate(ss):
    |                           -- the loop goes over `ss` here
-   = note: loop over the indices instead: `for i in range(len(ss)):`
+   = note: loop over a copy instead: `for i, s in enumerate(ss.copy()):`
 
 error: `ss` cannot be changed while a loop goes over it
   --> main.byn:13:9
@@ -268,7 +268,7 @@ error: `ss` cannot be changed while a loop goes over it
    |
 12 |     for x, s in zip(ts, ss):
    |                         -- the loop goes over `ss` here
-   = note: loop over the indices instead: `for i in range(len(ss)):`
+   = note: loop over a copy instead: `for x, s in zip(ts, ss.copy()):`
 
 error: `ss` cannot be changed while a loop goes over it
   --> main.byn:15:15
@@ -279,7 +279,7 @@ error: `ss` cannot be changed while a loop goes over it
    |
 14 |     for s in reversed(ss):
    |                       -- the loop goes over `ss` here
-   = note: loop over the indices instead: `for i in range(len(ss)):`
+   = note: loop over a copy instead: `for s in reversed(ss.copy()):`
 
 error: `ss` cannot be changed while a loop goes over it
   --> main.byn:17:15
@@ -290,7 +290,7 @@ error: `ss` cannot be changed while a loop goes over it
    |
 16 |     for i, (x, s) in enumerate(zip(ts, reversed(ss)), start=1):
    |                                                 -- the loop goes over `ss` here
-   = note: loop over the indices instead: `for i in range(len(ss)):`
+   = note: loop over a copy instead: `for i, (x, s) in enumerate(zip(ts, reversed(ss.copy())), start=1):`
 
 error: `box.names` cannot be changed while a loop goes over it
   --> main.byn:19:15
@@ -301,7 +301,7 @@ error: `box.names` cannot be changed while a loop goes over it
    |
 18 |     for i, name in enumerate(box.names):
    |                              --------- the loop goes over `box.names` here
-   = note: loop over the indices instead: `for i in range(len(box.names)):`
+   = note: loop over a copy instead: `for i, name in enumerate(box.names.copy()):`
 
 error: `a` cannot be changed while a loop goes over it
   --> main.byn:21:9
@@ -312,7 +312,7 @@ error: `a` cannot be changed while a loop goes over it
    |
 20 |     for i, v in enumerate(a):
    |                           - the loop goes over `a` here
-   = note: loop over the indices instead: `for i in range(len(a)):`
+   = note: loop over a copy instead: `for i, v in enumerate(a.copy()):`
 
 error: `d` cannot be changed while a loop goes over it
   --> main.byn:28:9
@@ -323,14 +323,14 @@ error: `d` cannot be changed while a loop goes over it
    |
 27 |     for i, (k, v) in enumerate(d.items()):
    |                                - the loop goes over `d` here
-   = note: loop over a copy instead: `for k in d.copy():`
+   = note: loop over a copy instead: `for i, (k, v) in enumerate(d.copy().items()):`
 
 error: a loop over an array of rank 2 or more is not built yet
   --> main.byn:29:29
    |
 29 |     for i, row in enumerate(m.T):
    |                             ^^^ its rows
-   = note: count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`
+   = note: count the rows: `for i in range(a.shape[0])`, and read `a[i]`
 
 error: `m.T` cannot be changed while a loop goes over it
   --> main.byn:30:9
@@ -341,7 +341,7 @@ error: `m.T` cannot be changed while a loop goes over it
    |
 29 |     for i, row in enumerate(m.T):
    |                             --- the loop goes over `m.T` here
-   = note: loop over the indices instead: `for i in range(len(m.T)):`"#;
+   = note: loop over a copy instead: `for i, row in enumerate(m.T.copy()):`"#;
 
 /// Setting a field of `self` inside `__init__` is a change like any other, so a loop over the
 /// field refuses it (roadmap 1.9.1161, Neon's issue #1588). Before, the store skipped the
@@ -386,7 +386,7 @@ error: `self.text` cannot be changed while a loop goes over it
   |
 8 |         for ch in self.text:
   |                   --------- the loop goes over `self.text` here
-  = note: loop over the indices instead: `for i in range(len(self.text)):`
+  = note: loop over a copy instead: `for ch in self.text.copy():`
 
 error: `self.xs` cannot be changed while a loop goes over it
   --> main.byn:16:13
@@ -397,7 +397,7 @@ error: `self.xs` cannot be changed while a loop goes over it
    |
 15 |         for elem in self.xs:
    |                     ------- the loop goes over `self.xs` here
-   = note: loop over the indices instead: `for i in range(len(self.xs)):`"
+   = note: loop over a copy instead: `for elem in self.xs.copy():`"
     );
 }
 
