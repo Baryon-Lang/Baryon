@@ -591,8 +591,8 @@ matplotlib's does. Grid lines follow the ticks, and a logarithmic axis keeps its
 ### Markers
 
 `marker` is one of matplotlib's: `"o"` a circle, `"."` a small circle, `"s"` a square, `"^"`
-and `"v"` triangles pointing up and down and `"<"` and `">"` left and right, `"D"` a diamond, `"*"` a
-star, `"+"` and `"x"` crosses, and `"_"`
+and `"v"` triangles pointing up and down and `"<"` and `">"` left and right, `"D"` a diamond, the
+square standing on a corner, `"*"` a star, `"+"` and `"x"` crosses, and `"_"`
 and `"|"` short lines across and up. `","` is a pixel, a hundredth of an inch across whatever the
 size asked, for clouds of many points. In `plot` a marker is `markersize` points across; a `linestyle` of `""` or `"None"` leaves the line out,
 so only the markers show. Each marker is written once in the file and placed at every point, so
