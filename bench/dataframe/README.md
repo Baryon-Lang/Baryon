@@ -145,8 +145,24 @@ the `min` and `max` of one column and the `mean` and `count` of another:
 Each took the time of the sort before; now each is one pass over the rows, in parts that are joined
 in their order. `std` is still 1.8 times behind pandas on one core: its mean and its sum of squares
 are exact sums rounded once, each a pass of its own, where pandas updates both in one pass and
-rounds at every step. `median` and `nunique` need the values of a group next to each other, so a
-grouping with either still sorts.
+rounds at every step. `median` and `nunique` followed in roadmap 3.13.33, below.
+
+### `median` and `nunique` without a sort, 2026-12-23
+
+The same 10 million rows in 1,000 groups before and after roadmap 3.13.33, on the same machine type,
+with the same pandas on one core and Polars 2.2.0, in seconds, fastest of 3:
+
+| | Before, 1 core | After, 1 core | pandas | Polars, 1 core | Before, 4 cores | After, 4 cores | Polars, 4 cores |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `median` | 0.466 | 0.249 | 0.303 | 0.176 | 0.233 | 0.075 | 0.052 |
+| `nunique` of floats | 1.569 | 0.220 | 1.600 | 0.479 | 1.432 | 0.067 | 0.115 |
+| `nunique` of whole numbers | 0.619 | 0.177 | 1.086 | | 0.642 | 0.057 | |
+
+`nunique` sorted the whole column to number its values, on one core. Both now put the values of
+each group side by side in two passes over the rows, and each group works on its own values on
+every core: a median moves the smaller values to the front until the middle is found, and
+different values are counted in a small table. A table of a million groups of two rows takes up
+to 1.6 times as long for a `median` on one core, 0.27 s from 0.17, and as long as before on four.
 
 ### Joins that look keys up, 2026-12-23
 
