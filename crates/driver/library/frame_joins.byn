@@ -15,9 +15,9 @@ keys are equal.
 Cost of the numbers for `n` rows in the two frames together: a sort, about `n log n` comparisons
 for each key column, and arrays of `n` integers.
 
-The file also holds `text_masked` and `text_taken`, which choose rows of a column of `str` as
-`masked` and `taken` of `<std>/frames.byn` do for a column of numbers, `text_joined`, which
-is `joined` for a column of `str`, and `text_codes`, which turns a column of `str` into
+The file also holds `mask_positions`, which gives the rows a mask chooses, for a column of
+`str`, whose texts compiled code copies; `text_joined`, which is `joined` for such a column;
+and `text_codes`, which turns a column of `str` into
 integers in the same order, so that a sort by text is a sort by integers. `counted_values`
 counts for an array's `nunique`, and `valued_rows`, `id_counts` and `proportions` for a
 frame's `value_counts`. `last_rows` and `single_rows` pick the rows `drop_duplicates` keeps
@@ -111,22 +111,26 @@ def single_rows(ids: Array[i64, 1]) -> Array[i64, 1]:
     return Array([at for at in range(len(ids)) if counts[ids[at]] == 1])
 
 
-def text_masked(column: Array[str, 1], mask: Array[bool, 1]) -> Array[str, 1]:
-    """`masked` for a column of `str`: the elements of `column` where `mask` is true, as a
-    new text array. Cost: one copy of each element kept, in a list, before the array is
-    built from the list."""
-    return Array([column[row].copy() for row in range(len(column)) if mask[row]])
-
-
-def text_taken(column: Array[str, 1], positions: Array[i64, 1]) -> Array[str, 1]:
-    """`taken` for a column of `str`: the elements of `column` at `positions`, in that order,
-    as a new text array. Cost: as `text_masked`."""
-    return Array([column[positions[row]].copy() for row in range(len(positions))])
+def mask_positions(mask: Array[bool, 1]) -> Array[i64, 1]:
+    """The positions where `mask` is true, in order. Compiled code copies the texts that stand
+    there into a new array. Cost: two passes, the first to count them."""
+    count = 0
+    for chosen in mask:
+        if chosen:
+            count += 1
+    result = Array.fill((count,), 0)
+    to = 0
+    for row in range(len(mask)):
+        if mask[row]:
+            result[to] = row
+            to += 1
+    return result
 
 
 def text_joined(left: Array[str, 1], right: Array[str, 1]) -> Array[str, 1]:
     """`joined` for a column of `str`: the elements of `left`, then those of `right`, as a new
-    text array. Cost: as `text_masked`."""
+    text array. Cost: one copy of each element, in a list, before the array is built from the
+    list."""
     count = len(left)
     return Array([
         left[at].copy() if at < count else right[at - count].copy()
