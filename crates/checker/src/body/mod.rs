@@ -41,6 +41,8 @@ mod builtins;
 mod bytest;
 mod calls;
 mod captures;
+mod cell_rows;
+mod choice_advice;
 mod class_functions;
 mod class_hints;
 mod class_items;
@@ -49,10 +51,14 @@ mod class_patterns;
 mod class_values;
 mod clock;
 mod collections;
+mod column_spread;
 mod comparable;
 mod complex;
 mod conditionals;
+mod csv_marks;
 mod default_calls;
+mod default_dicts;
+mod deletes;
 mod device;
 mod device_loops;
 mod dicts;
@@ -60,6 +66,7 @@ mod display_overloads;
 mod early_moves;
 mod elementwise;
 mod enum_members;
+mod error_modules;
 mod errors;
 mod everyday_builtins;
 mod exact_sums;
@@ -112,6 +119,7 @@ mod h5by;
 mod h5by_membership;
 mod h5by_storage;
 mod h5by_writing;
+mod held_frames;
 mod held_values;
 mod in_out_parts;
 mod indices;
@@ -123,11 +131,15 @@ mod iterable_lists;
 mod joining;
 mod keys;
 mod keyword_overloads;
+mod lambda_overloads;
 mod lambdas;
 mod lent;
 mod library;
+mod library_forms;
+mod library_notes;
 mod list_copies;
 mod list_methods;
+mod list_patterns;
 mod literal_overloads;
 mod loop_characters;
 mod loop_exits;
@@ -145,7 +157,9 @@ mod named_set_methods;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
+mod next_value;
 mod npy;
+mod npz;
 mod number_builtins;
 mod number_conversions;
 mod numbered_loops;
@@ -173,7 +187,9 @@ mod private_warnings;
 mod process;
 mod properties;
 mod python_classes;
+mod python_notes;
 mod quantities;
+mod raised_classes;
 mod random;
 mod reductions;
 pub(crate) mod relations;
@@ -202,8 +218,8 @@ mod text;
 mod text_arrays;
 mod text_columns;
 mod text_tables;
-mod truth_notes;
 mod unbuilt_builtins;
+mod unchanging;
 mod unhandled;
 mod union_methods;
 mod unit_lists;
@@ -223,6 +239,7 @@ use crate::outline::Entry;
 use database::{Definition, File, Package};
 pub(crate) use files::literal as string_literal;
 pub(crate) use keys::{Holder, key_error};
+pub(crate) use number_conversions::number_written;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind, TypedBody};
@@ -389,6 +406,12 @@ struct Body<'db> {
     /// The `for` statements and comprehension clauses over a class that gives a new value on
     /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
+    /// The arguments of library functions checked so far, where a call that only a loop reads,
+    /// `range(3)`, stands for a new list of what it gives (the `iterable_lists` module).
+    listed: BTreeSet<NodeId>,
+    /// The arguments checked so far of the library functions that take any iterable where they
+    /// name a list, whose type is that of the list made of them (the `iterable_lists` module).
+    iterables: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
     /// error edge leaves from the loop's start, the end of its body and each `continue`

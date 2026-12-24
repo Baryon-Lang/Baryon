@@ -55,6 +55,11 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   `Array[f64, 2]`. Every integer and float type HDF5 stores is read, in either byte order; a
   float array reads any of them, an integer array those it can hold. Another rank, or values
   the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA`: a shape that needs more bytes
+  than the file holds, a chunk where the dataset has none, a structure whose checksum is wrong. So
+  does a subscript that picks more values than memory holds, whether the file is damaged or that
+  large. Bytes altered inside the values themselves are read as they are, unless the dataset has
+  the fletcher32 filter.
 - **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
   `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
   `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks

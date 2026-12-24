@@ -277,8 +277,9 @@ for line, call in [
         names = str(error).split("(")[0]
         built_names = [
             "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
-            "galactic", "galactocentric", "geocentricmeanecliptic", "geocentrictrueecliptic",
-            "hcrs", "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
+            "galactic", "galacticlsr", "galactocentric", "geocentricmeanecliptic",
+            "geocentrictrueecliptic", "hcrs", "heliocentriceclipticiau76",
+            "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
             "lsr", "lsrd", "lsrk", "precessedgeocentric", "supergalactic",
         ]
         expected.append(f"{names}({built_names})")

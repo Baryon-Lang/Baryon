@@ -148,6 +148,7 @@ impl<'db> Body<'db> {
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
             }
+            ("time", "_local_offset") if self.in_library() => self.local_offset_call(arguments),
             ("time", "sleep") => self.sleep_call(node, arguments),
             ("os.path", member) => self.os_path_call(node, member, arguments),
             ("time", _) => self.missing_member(node, (module, member), arguments),
@@ -221,7 +222,7 @@ impl<'db> Body<'db> {
             _ => {
                 "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
                  `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, \
-                 `getcwd`, `path` and `ErrorKind` (decision 0036)"
+                 `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"
             }
         };
         self.lowerer.error(node, &message, "not built", Some(built))

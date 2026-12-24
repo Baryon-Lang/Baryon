@@ -1,0 +1,114 @@
+"""The `fnmatch` module: names compared with the patterns a shell takes, `*.fits`, with Python's
+names and answers.
+
+In a pattern `*` stands for any characters, `?` for one, `[abc]` and `[a-z]` for one of those named
+and `[!abc]` for one that is not. Large and small letters differ. To find files, use `glob`.
+"""
+
+
+def _set_end(pattern: list[str], start: int) -> int:
+    """Where the `]` is that ends the set whose `[` stands at `start`, or -1 for none, when the `[`
+    is a character like any other. A `]` that comes first in the set is one of its characters."""
+    at = start + 1
+    if at < len(pattern) and pattern[at] == "!":
+        at += 1
+    at += 1
+    while at < len(pattern):
+        if pattern[at] == "]":
+            return at
+        at += 1
+    return -1
+
+
+def _in_set(pattern: list[str], start: int, end: int, letter: str) -> bool:
+    """Whether `letter` is one that the set from the `[` at `start` to the `]` at `end` takes."""
+    at = start + 1
+    other = pattern[at] == "!"
+    if other:
+        at += 1
+    found = False
+    while at < end:
+        if at + 2 < end and pattern[at + 1] == "-":
+            found = found or pattern[at] <= letter <= pattern[at + 2]
+            at += 3
+        else:
+            found = found or pattern[at] == letter
+            at += 1
+    return found != other
+
+
+def _matches(name: list[str], pattern: list[str]) -> bool:
+    """Whether all of `name` matches `pattern`. When a letter does not fit, the last `*` takes one
+    letter more, so the time is at most the product of the two lengths."""
+    i = 0
+    at = 0
+    star = -1
+    taken = 0
+    while i < len(name):
+        step = 0
+        if at < len(pattern):
+            mark = pattern[at].copy()
+            if mark == "*":
+                star = at
+                taken = i
+                at += 1
+                continue
+            end = _set_end(pattern, at) if mark == "[" else -1
+            if end >= 0:
+                step = end + 1 - at if _in_set(pattern, at, end, name[i]) else 0
+            elif mark == "?" or mark == name[i]:
+                step = 1
+        if step > 0:
+            i += 1
+            at += step
+        elif star >= 0:
+            taken += 1
+            i = taken
+            at = star + 1
+        else:
+            return False
+    while at < len(pattern) and pattern[at] == "*":
+        at += 1
+    return at == len(pattern)
+
+
+def _fits(name: str, pieces: list[str]) -> bool:
+    """Whether `name` is `pieces` in their order with any characters between them: what a pattern
+    whose only mark is `*` asks, by the texts between its `*`s."""
+    if len(pieces) == 1:
+        return name == pieces[0]
+    if not name.startswith(pieces[0]) or not name.endswith(pieces[-1]):
+        return False
+    start = len(pieces[0])
+    end = len(name) - len(pieces[-1])
+    if start > end:
+        return False
+    left = name[start:end]
+    for piece in pieces[1:-1]:
+        at = left.find(piece)
+        if at < 0:
+            return False
+        left = left[at + len(piece) :]
+    return True
+
+
+def fnmatch(name: str, pat: str) -> bool:
+    """Whether all of `name` matches the pattern `pat`: `fnmatch("m31.fits", "*.fits")`."""
+    if "?" in pat or "[" in pat:
+        return _matches(list(name), list(pat))
+    return _fits(name, pat.split("*"))
+
+
+def fnmatchcase(name: str, pat: str) -> bool:
+    """The same as `fnmatch`. In Python the two differ on Windows alone."""
+    return fnmatch(name, pat)
+
+
+def filter(names: list[str], pat: str) -> list[str]:
+    """Copies of those of `names` that match the pattern `pat`, in their order. It reads the pattern
+    once, so it is faster than a loop that calls `fnmatch`."""
+    if "?" in pat or "[" in pat:
+        pattern = list(pat)
+        return [name.copy() for name in names if _matches(list(name), pattern)]
+    pieces = pat.split("*")
+    return [name.copy() for name in names if _fits(name, pieces)]

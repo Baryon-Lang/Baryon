@@ -13,6 +13,8 @@ mod kept;
 mod layout;
 /// `prod`, whole and along an axis (roadmap 1.14.21).
 mod products;
+/// `any` and `all` along an axis (roadmap 1.14.37).
+mod truths;
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;

@@ -254,7 +254,10 @@ impl<'db> Lowerer<'db> {
                         statement,
                         "a struct field needs a type, and no value",
                         "not a field",
-                        Some("declare a field with its type: `mass: f64`"),
+                        Some(
+                            "declare a field with its type, `mass: f64`; a value every instance \
+                             shares is a constant above the class, `KIND: Final = \"star\"`",
+                        ),
                     );
                 }
                 SyntaxKind::FunctionDefinition => {

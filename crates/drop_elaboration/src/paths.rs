@@ -291,7 +291,7 @@ fn operand_moves(operand: &Operand<'_>, effects: &mut Vec<Effect>) {
             Projection::Value | Projection::Error(_) | Projection::Member(_) => break,
             Projection::Index(_)
             | Projection::Slice(_)
-            | Projection::Transpose
+            | Projection::Transpose(_)
             | Projection::Reshape(_) => return,
         }
     }

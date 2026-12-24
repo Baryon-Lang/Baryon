@@ -1,0 +1,83 @@
+# Sharing a program you built
+
+`baryon build --release` writes one file that runs by itself. Baryon's license lets you give it away
+or sell it, with or without your source. In return, some notices have to go with it, because the
+file holds more than your code: the runtime, and each part of the library your program imports, are
+compiled into it.
+
+This page says what Baryon knows about its own parts. It is not legal advice.
+
+Say this is your program:
+
+File `falling/main.byn`:
+
+```python
+from math import sqrt
+
+
+def main():
+    height = 20.0
+    print(f"It lands after {sqrt(2.0 * height / 9.81):.2f} s.")
+```
+
+This command writes the file you can share, `lands`. It runs on any computer with the same kind of
+processor and operating system, without Baryon:
+
+```text
+$ baryon build --release falling lands
+built lands from 1 file(s)
+```
+
+## The short answer
+
+Put these four files beside your program, in a folder such as `licenses`. The first three are in the
+folder you unpacked Baryon from, next to `baryon`:
+
+| File | Covers |
+| --- | --- |
+| `LICENSE-MIT` or `LICENSE` | Baryon itself. You choose which of the two licenses to use it under |
+| `THIRD-PARTY-NOTICES.md` | Code from other projects that Baryon's library was ported from, such as SciPy's |
+| `CRATE-LICENSES.md` | The Rust libraries in the runtime |
+| Your own license | Your code, under any terms you like |
+
+Together they cover every program, whatever it imports, so you never have to work out which notice
+belongs to which import. For an app with a window, an "About" page that shows the same texts does
+the job. For a web service that only you run, you give nobody a copy, so there is nothing to add.
+
+Take the files from the release you build with. If you built Baryon from source, the first two are
+in the repository, and `cargo xtask crate-licenses CRATE-LICENSES.md` writes the third. The files of
+0.5.0 and before lack MINPACK's notice, which `curve_fit` and `least_squares` need: use the
+[`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) of a later release.
+
+## If your program has documentation
+
+MINPACK's notice asks for one sentence in the documentation, if there is any. A program that uses
+`curve_fit`, `least_squares`, `root` or `fsolve`, or fits a model with AstroBaryon or
+Photutils-Baryon, should say:
+
+> This product includes software developed by the University of Chicago, as Operator of Argonne
+> National Laboratory.
+
+## What is in a program
+
+Two things are in every program: the runtime, with parts of LLVM's C library and tables from the
+Unicode Character Database, and your code. The rest comes in with what you import:
+
+| Your program imports | Notices in `THIRD-PARTY-NOTICES.md` |
+| --- | --- |
+| Nothing, or only `math`, `linalg` or `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database) |
+| `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack) and SciPy |
+| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c) |
+| `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers) |
+| `byplot` | [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
+| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow) |
+| `astrobaryon`, `erfa` | [ERFA](../../THIRD-PARTY-NOTICES.md#erfa), [AstroPy](../../THIRD-PARTY-NOTICES.md#astropys-time-units-statistics-and-convolution) and the sections after it |
+| `photutils` | [Photutils](../../THIRD-PARTY-NOTICES.md#photutils), and those of AstroPy and SciPy |
+
+A module can import others, so the table is a guide and not a full list. That is why the short
+answer is to ship the whole file. Every license in it allows commercial use and closed source.
+
+## Sharing the source instead
+
+Someone who builds your source with their own Baryon gets the notices with it, so a repository of
+`.byn` files needs your license alone. If you copy a library file into it, copy its notice too.

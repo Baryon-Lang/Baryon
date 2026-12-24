@@ -140,6 +140,13 @@ def icrs_to_true_ecliptic(equinox1: f64, equinox2: f64) -> Mat3:
     return matmul(rotation_matrix_radians(obliquity, 0), rnpb)
 
 
+def icrs_to_iau76_ecliptic() -> Mat3:
+    """The rotation from ICRS to the ecliptic of J2000 by the obliquity of the IAU 1980 model,
+    ERFA's `obl80`, about the x axis alone, as AstroPy's `_obliquity_only_rotation_matrix` (roadmap
+    4.2.18.46)."""
+    return rotation_matrix_radians(obl80(J2000_TT1, J2000_TT2), 0)
+
+
 def e_terms(equinox1: f64, equinox2: f64) -> Vec3:
     """The E-terms of aberration at the equinox `equinox1 + equinox2` (TT), as a vector of
     the unit sphere's scale, as AstroPy's `fk4_e_terms`."""

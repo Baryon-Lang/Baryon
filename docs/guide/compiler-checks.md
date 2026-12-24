@@ -98,7 +98,7 @@ error: a condition must be a `bool`, found `list[f64]`
    |
 22 |     if items:
    |        ^^^^^ not a `bool`
-   = note: compare explicitly: `len(items) > 0`
+   = note: write the test: `len(items) > 0`
 
 error: `f64` cannot be a dict key
   --> main.byn:24:14
@@ -418,7 +418,7 @@ checked 2 file(s): 4 error(s)
 ## 6. Not built yet
 
 Some Python features are not in version 0 of the language: nested functions, generators,
-`global` and `nonlocal`, `:=`, `try` with `else`, and the rest listed in
+`global` and `nonlocal`, `:=`, and the rest listed in
 [Differences from Python](../reference/differences-from-python.md#what-python-has-that-version-0-does-not).
 Each is a compile error with a note on what to write instead; none is silently ignored.
 
@@ -433,11 +433,6 @@ def main():
     if (n := 3) > 2:
         square = lambda x: x * x
         print(apply(square, 3.0))
-    try:
-        print(int("three"))
-    except ValueError:
-        print("not a number")
-    else:
         print(n)
 ```
 
@@ -457,14 +452,7 @@ error: a `lambda` is written as an argument of a call
   |                  ^^^^^^^^^^^^^^^
   = note: `sorted(words, key=lambda word: len(word))` runs it and lets go of it; a function to keep, store or return is defined with `def` at the top level of the module
 
-error: `try` with `else` is not supported
-  --> main.byn:13:5
-   |
-13 |     else:
-   |     ^^^^
-   = note: move this code to the end of the `try` body
-
-checked 1 file(s): 3 error(s)
+checked 1 file(s): 2 error(s)
 ```
 
 A few things pass `baryon check` and stop when the program is built instead, because the

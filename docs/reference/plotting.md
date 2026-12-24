@@ -13,7 +13,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | --- | --- |
 | `colors`, `css_colors`, `cm` | Read color names; hold the CSS names; hold the colormaps |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
-| `figure`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out and draw them; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `figure`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
 | `backend_agg`, `raster`, `font`, `dejavu_sans`, `png` | Draw the PNG image: `raster` turns shapes into pixels, `font` reads DejaVu Sans's outlines from `dejavu_sans`, and `png` writes the file |
@@ -77,6 +77,7 @@ A matplotlib script changes in two places:
 | `ax.errorbar(x, y, yerr=None)`, `ax.fill_between(x, y1, 0.5)` | leave `yerr` out; `ax.fill_between(x, y1, Array.fill(len(x), 0.5))` | An array argument that may be absent is an empty array by default, and the curves are arrays |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image or `scatter` with `c`, as there is no `fig` to ask |
+| `top = ax.twiny()`, `right = ax.twinx()` | `top = plt.axes()`, draw on it, then `ax.twiny(top)`; the same for `ax.twinx(right)` | The second axes are given to the first, which then own them ([Second axes](plot-second-axes.md)) |
 | `plt.tight_layout()` | `fig.tight_layout()` | The same: there is no hidden current figure |
 | `plt.plot(t, x)`, `plt.savefig(...)` | not provided | These draw on a hidden current figure, a module-level variable, and Baryon has none: a parallel loop would race on it |
 
@@ -96,7 +97,7 @@ moved script is never drawn wrong in silence.
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]` | `Axes.bar` |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0)` | Draws the histogram of `x` in `bins` equal bins and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
-| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", color="", capsize=0.0, label="", ecolor="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
+| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
 | `ax.axhline(y=0.0, xmin=0.0, xmax=1.0, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a line across the axes at `y`, from `xmin` to `xmax` of its width | `Axes.axhline` |
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
@@ -116,6 +117,7 @@ moved script is never drawn wrong in silence.
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
+| `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
 | `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
 | `ax.savefig(fname, dpi=100.0)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch | `Figure.savefig` |
 
@@ -418,6 +420,11 @@ band covers in part; whole cells in a row are merged into one rectangle.
 `plt.Circle`, `plt.Ellipse`, `plt.Rectangle` and `plt.Polygon` make shapes in data
 coordinates, as `matplotlib.patches` does, and `ax.add_patch` draws them.
 [Patches](plot-patches.md) covers them.
+
+### Second axes
+
+`ax.twiny(top)` puts a second x axis along the top of a plot and `ax.twinx(right)` a second y axis
+along its right edge. [Second axes](plot-second-axes.md) covers them.
 
 ### Grids of plots
 

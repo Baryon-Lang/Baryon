@@ -9,10 +9,14 @@
 //! element cannot change where the shared arrays lie, for all the iterations of the chunk and not
 //! for one alone, so LLVM reads each array's address and length once. Pointers loaded from the
 //! context carry no such promise: LLVM read them again for each element, and a loop of one load and
-//! one store took up to twice as long as the same loop with `range` (roadmap 1.13.32).
+//! one store took up to twice as long as the same loop with `range` (roadmap 1.13.32). A body of
+//! one iteration that has a loop in a loop is called from the chunk function itself: it reads the
+//! addresses once for thousands of elements anyway, and when LLVM kept the addresses of a
+//! stencil's rows for the whole chunk too, it ran out of registers and read three of them from the
+//! stack for each element (roadmap 2.35).
 
 use crate::accumulate;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::literal::global;
 use std::fmt::Write as _;
 
@@ -59,11 +63,12 @@ pub(crate) fn signature(symbol: &str) -> String {
 /// each array, and the runtime hears when the chunk is done. A `chunked` body runs
 /// those iterations in one call ([`mir::Body::chunk_end`]). Any other is called once for each, and
 /// for a loop that shares an array the calls stand in the function `looped`, whose text comes
-/// first.
+/// first, when there is one.
 ///
 /// `debug` says where the two are in the source, when the module has debug information.
 pub(crate) fn chunk_function(
-    [symbol, looped, body]: [&str; 3],
+    [symbol, body]: [&str; 2],
+    looped: Option<&str>,
     passed: &[Passed],
     reductions: &[(String, String)],
     accumulated: &[String],
@@ -127,14 +132,15 @@ pub(crate) fn chunk_function(
     let [[defined, called], [loop_defined, loop_called]] = debug.each_ref().map(|debug| {
         debug.as_ref().map_or_else(Default::default, |debug| {
             [
-                format!(" {UNWIND_TABLE} !dbg {}", debug.scope),
+                format!(" {FRAME} !dbg {}", debug.scope),
                 format!(", !dbg {}", debug.location),
             ]
         })
     });
     let shared = passed.iter().any(|how| matches!(how, Passed::Pointer(_)));
-    let shared = !chunked && (shared || !accumulated.is_empty());
-    let body_called = if shared { &loop_called } else { &called };
+    let shared = shared || !accumulated.is_empty();
+    let looped = looped.filter(|_| shared && !chunked);
+    let body_called = looped.map_or(&called, |_| &loop_called);
     let handed = arguments.iter().map(|argument| format!(", {argument}"));
     let handed: String = handed.collect();
     let body = global(body);
@@ -150,7 +156,7 @@ pub(crate) fn chunk_function(
              done:\n"
         )
     };
-    if shared {
+    if let Some(looped) = looped {
         return format!(
             "define internal void {looped}(i64 %first, i64 %last, {}){loop_defined} {{\n\
              entry:\n{calls}  ret void\n}}\n\n\
@@ -182,7 +188,8 @@ mod tests {
             Passed::Value("double".to_owned()),
         ];
         let text = chunk_function(
-            ["f.chunk0", "f.loop0", "f.body0"],
+            ["f.chunk0", "f.body0"],
+            Some("f.loop0"),
             &passed,
             &[],
             &[],
@@ -218,6 +225,18 @@ entry:
   ret void
 }
 "
+        );
+    }
+    /// Without a function for the calls they stand in the chunk function, shared array or not.
+    #[test]
+    fn the_calls_of_a_body_with_nested_loops_stand_in_the_chunk_function() {
+        let passed = [Passed::Pointer("noalias".to_owned())];
+        let names = ["f.chunk0", "f.body0"];
+        let text = chunk_function(names, None, &passed, &[], &[], false, &[None, None]);
+        assert_eq!(text.matches("define").count(), 1, "{text}");
+        assert!(
+            text.contains("  call void @f.body0(i64 %iteration, ptr %p0)\n"),
+            "{text}"
         );
     }
 }

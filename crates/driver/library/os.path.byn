@@ -177,7 +177,8 @@ def exists(path: str) -> bool:
     what it names."""
     if path == "":
         return False
-    if path.endswith("/"):
+    if path.endswith("/") or path.endswith("/."):
+        # A `Path` drops these ends, and with them that only a directory has them.
         return isdir(path)
     try:
         return Path(path).exists()
@@ -192,7 +193,7 @@ def exists(path: Path) -> bool:
 
 def isfile(path: str) -> bool:
     """Whether `path` names a file that exists. A link is followed to what it names."""
-    if path == "" or path.endswith("/"):
+    if path == "" or path.endswith("/") or path.endswith("/."):
         return False
     try:
         return Path(path).is_file()

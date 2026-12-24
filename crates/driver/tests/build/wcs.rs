@@ -78,6 +78,18 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
+/// Six headers with the plate solution of a Digitized Sky Survey image, alone or beside a system
+/// near to it, give `AstroPy`'s reference pixels, frames and world coordinates to ten decimals of a
+/// degree, 4e-7 arcseconds, and the pixels come back (issue #2862).
+#[test]
+fn survey_plates_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/plates.byn");
+    let printed = fixture_output("astrobaryon-wcs-plates", program, &["plates.fits"])?;
+    let expected = include_str!("../fixtures/wcs/plates.txt");
+    assert_eq!(printed, format!("{expected}True\n"));
+    Ok(())
+}
+
 /// 42 headers with older or unusual cards read as `AstroPy` reads them, world coordinates and
 /// poles to nine decimals: `CROTAi` of either axis, `PC00i00j` and `CD00i00j`, one `CD` card,
 /// `RADECSYS`, a `LATPOLE` as near to both poles, `LONPOLE` 999 and 90, `PVi_m` of the longitude,
@@ -487,4 +499,67 @@ def main() -> Raises[None, ValueError | NoConvergence]:
 #[test]
 fn many_points_map_as_each_does_alone() -> io::Result<()> {
     prints("astrobaryon-wcs-many", MANY_POINTS, "1400\n")
+}
+
+/// Points through every projection in both orders of the axes, about both celestial poles and
+/// elsewhere, on pixels and angles whole and not, past the maps' edges too; each beside the same
+/// point sent alone.
+const MANY_PROJECTIONS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def same(a: f64, b: f64) -> bool:
+    return a == b or (a != a and b != b)
+
+
+def main() -> Raises[None, ValueError]:
+    checked, outside = 0, 0
+    for code in [\"TAN\", \"SIN\", \"ARC\", \"ZEA\", \"STG\", \"CAR\", \"CEA\", \"MER\", \"AIT\"]:
+        for case in range(4):
+            w = WCS(naxis=2)
+            swapped = case % 2 == 1
+            w.wcs.ctype = [\"RA---\" + code, \"DEC--\" + code]
+            lon = [0.0, 150.1, 210.0, -30.0][case]
+            lat = [0.0, 2.2, 90.0, -90.0][case]
+            if code in [\"CAR\", \"CEA\", \"MER\", \"AIT\"]:
+                lat = 0.0
+            w.wcs.crval = Array([lon, lat])
+            if swapped:
+                w.wcs.ctype = [\"DEC--\" + code, \"RA---\" + code]
+                w.wcs.crval = Array([lat, lon])
+            w.wcs.crpix = Array([9.0, 9.0])
+            w.wcs.cdelt = Array([-9.0, 5.0])
+            for count in [15, 16, 300]:
+                x, y = Array.zeros(count), Array.zeros(count)
+                first, second = Array.zeros(count), Array.zeros(count)
+                for k in range(count):
+                    x[k] = float(k % 17) + (0.3 if k % 3 == 0 else 0.0)
+                    y[k] = float(k // 17)
+                    first[k] = float((k * 45) % 720 - 360) + (0.7 if k % 5 == 0 else 0.0)
+                    second[k] = float((k * 15) % 195 - 90)
+                if swapped:
+                    first, second = second.copy(), first.copy()
+                a, b = w.wcs_pix2world(x, y, 0)
+                c, d = w.wcs_world2pix(first, second, 0)
+                for k in range(count):
+                    e, f = w.pixel_to_world_values(x[k], y[k])
+                    assert same(a[k], e) and same(b[k], f)
+                    e, f = w.world_to_pixel_values(first[k], second[k])
+                    assert same(c[k], e) and same(d[k], f)
+                    checked += 1
+                    outside += int(a[k] != a[k]) + int(c[k] != c[k])
+    print(checked, outside > 1000)
+    none = Array.zeros(0)
+    a, b = WCS(naxis=2).wcs_pix2world(none, none, 0)
+    print(len(a), len(b))
+";
+
+/// Points mapped a block at a time come out as each does alone, bit for bit (roadmap 4.2.14.14).
+#[test]
+fn blocks_of_points_map_as_each_does_alone() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-blocks",
+        MANY_PROJECTIONS,
+        "11916 True\n0 0\n",
+    )
 }

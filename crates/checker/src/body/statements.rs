@@ -174,7 +174,7 @@ impl Body<'_> {
         let found = self.expression(condition, Some(boolean));
         if !relations::compatible(self.db, boolean, found) {
             let message = format!("a condition must be a `bool`, found `{}`", self.show(found));
-            let note = self.truth_note(condition, found, false);
+            let note = self.truth_note(condition, found);
             self.lowerer
                 .error(condition, &message, "not a `bool`", Some(&note));
         }

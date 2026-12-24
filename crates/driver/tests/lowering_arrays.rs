@@ -501,3 +501,35 @@ def known(code: int) -> bool:
 "
     );
 }
+
+/// An operator on a whole array of `Fixed` arrays is reported where it stands: beside a number or
+/// another array, in a comparison, and in place on all of the array or a part of it.
+#[test]
+fn operators_on_an_array_of_fixed_arrays_are_not_lowered() {
+    for operation in ["c = a * 2.0", "c = a == b", "a += b", "a[1:] *= 2.0"] {
+        let program = format!(
+            "
+def main():
+    a = Array.zeros(3, Fixed[f64, (2,)])
+    b = Array.zeros(3, Fixed[f64, (2,)])
+    {operation}
+"
+        );
+        let place = operation.trim_start_matches("c = ");
+        let column = 5 + operation.len() - place.len();
+        let (space, carets) = (" ".repeat(column - 1), "^".repeat(place.len()));
+        assert_eq!(
+            lower(&program, &["main"]),
+            format!(
+                "\
+error: lowering does not handle an operator on a whole array of `Fixed` arrays yet
+ --> main.byn:4:{column}
+  |
+4 |     {operation}
+  | {space}{carets} not lowered yet
+  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+            ),
+            "{operation}"
+        );
+    }
+}

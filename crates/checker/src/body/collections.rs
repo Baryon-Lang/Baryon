@@ -7,11 +7,11 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 /// What to write where a built-in does not walk a `dict` yet.
-pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
+const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
 /// What to write where only a sequence works and a set stands, for the errors that say so.
-pub(super) const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
+const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
      in the order they were added";
 
 impl<'db> Body<'db> {
@@ -54,7 +54,10 @@ impl<'db> Body<'db> {
                         "list items must share one type, found {}",
                         self.found_pair(first, found)
                     );
-                    let reason = self.function_note(first, found);
+                    let reason = self.function_note(first, found).or_else(|| {
+                        self.mixed_items_note(first, found)
+                            .filter(|_| written.is_none())
+                    });
                     self.lowerer
                         .error(item, &message, "a different type", reason.as_deref());
                 }
@@ -210,7 +213,7 @@ impl<'db> Body<'db> {
                 iterator,
                 "a loop over an array of rank 2 or more is not built yet",
                 "its rows",
-                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"),
+                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i]`"),
             ),
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),

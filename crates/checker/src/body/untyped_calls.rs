@@ -229,14 +229,20 @@ impl<'db> Body<'db> {
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
 /// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
-/// on the current axes, `csv`'s writers, and Pillow's other modules. `None` for any other member.
+/// on the current axes, `csv`'s writers, Pillow's other modules and `AstroPy`'s tables. `None` for any other member.
 pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
-            "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
-            | "shuffle" | "sample" | "rand" | "randn" | "normal" | "integers",
-        ) => Some(
+            "random" | "seed" | "uniform" | "randint" | "randrange" | "gauss" | "normalvariate"
+            | "choice" | "choices" | "shuffle" | "sample" | "expovariate" | "triangular"
+            | "getrandbits",
+        ) => Some(format!(
+            "every random number comes from a generator you make with its seed: \
+             `rng = random.Random(42)`, then `rng.{member}(...)` gives Python's numbers for that \
+             seed"
+        )),
+        ("random", "rand" | "randn" | "normal" | "integers") => Some(
             "every random number comes from a generator you make with its seed: \
              `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is \
              the next number from 0 up to 1"
@@ -251,25 +257,13 @@ pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
         ("re", "error") => {
             Some("it is `re.PatternError` here, and only `re.try_compile` raises it".to_owned())
         }
-        ("byplot", "xlabel" | "ylabel" | "title" | "xlim" | "ylim" | "xscale" | "yscale") => Some(
-            format!("write it on the axes: `ax = plt.axes()`, then `ax.set_{member}(...)`"),
-        ),
-        ("byplot", "plot" | "scatter" | "hist" | "imshow" | "errorbar" | "legend" | "grid") => {
-            Some(format!(
-                "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
-            ))
-        }
-        ("byplot", "savefig" | "show") => Some(
-            "write it on the axes, and look at the file: `ax = plt.axes()`, then \
-             `ax.savefig(\"plot.png\")`"
-                .to_owned(),
-        ),
+        ("byplot", _) => crate::matplotlib_names::module_note(member),
         ("csv", "writer" | "DictWriter") => Some(
             "write each row's text: `f.write(\",\".join(cells) + \"\\n\")`, or a whole table with \
              `df.to_csv(path)`"
                 .to_owned(),
         ),
         ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
-        _ => None,
+        _ => crate::astropy_names::module_note(module, member).map(str::to_owned),
     }
 }

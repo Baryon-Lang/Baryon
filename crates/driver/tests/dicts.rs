@@ -183,7 +183,7 @@ error: `f64` cannot be a dict key
     );
 }
 
-/// The errors of the 0.3.0 operations (roadmap 1.13.14): `del` of anything but a dict entry,
+/// The errors of the 0.3.0 operations (roadmap 1.13.14): `del` of anything but an entry,
 /// `setdefault` of a value that does not copy, `update` from a dict of another type or from the
 /// dict itself, `clear` with an argument, a comprehension value that moves a borrowed element, a
 /// float key, and a value of the wrong type for the annotation.
@@ -195,7 +195,7 @@ def main():
     xs = [1, 2]
     other: dict[str, int] = {}
     words = ["a", "b"]
-    del xs[0]
+    del (1, 2)[0]
     del d
     print(d.setdefault("a", [1]))
     d.update(other)
@@ -207,20 +207,20 @@ def main():
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `del` is supported only on a dict entry
+        r#"error: `del` removes only an entry of a dict or elements of a list
  --> main.byn:7:5
   |
 7 |     del d
   |     ^^^^^
   = note: a value is destroyed when its owner goes out of scope, so nothing else needs `del`
-  = note: remove one dict entry with `del d[k]`
+  = note: remove one dict entry with `del d[k]`, and list elements with `del xs[i]` or `del xs[i:j]`
 
-error: `del` removes a dict entry, not an element of `list[i64]`
+error: `del` cannot remove an element of `tuple[i64, i64]`
  --> main.byn:6:9
   |
-6 |     del xs[0]
-  |         ^^^^^ not a dict
-  = note: a list shrinks with `xs.pop()`; an array keeps its length
+6 |     del (1, 2)[0]
+  |         ^^^^^^^^^ not a dict or a list
+  = note: it removes an entry of a `dict`, `del d[k]`, or elements of a `list`, `del xs[i]`; an array keeps its length, so choose the elements to keep, `a[mask]`
 
 error: `setdefault` needs values that copy or are `str`, found `list[i64]`
  --> main.byn:8:11

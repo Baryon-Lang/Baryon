@@ -59,7 +59,11 @@ impl<'db> Builder<'db> {
         let (left_rank, right_rank) = (self.rank(left_type), self.rank(right_type));
         let (left_element, right_element) = (self.element(left_type), self.element(right_type));
         let element = self.element(ty);
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+        // An element type that is a parameter bounded by `Float` is `f32` or `f64` in every
+        // instance (roadmap 3.10.16).
+        let number = matches!(element.kind(self.db), TypeKind::Primitive(_))
+            || self.is_float_parameter(element);
+        if !number {
             return self.unsupported(node, "`@` of arrays whose elements are not numbers");
         }
         let (left, right) = (self.borrow(left), self.borrow(right));

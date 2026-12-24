@@ -1,0 +1,22 @@
+Filename: images.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       4   ()      
+  1  COMPRESSED_IMAGE    1 CompImageHDU      7   (9, 6)   int16   
+  2  SCI           1 CompImageHDU     14   (8, 5)   float32   
+  3  COMPRESSED_IMAGE    1 CompImageHDU     15   (9, 6)   int16 (rescales to uint16)   
+  4  COMPRESSED_IMAGE    1 CompImageHDU      8   (4, 3, 2)   int32   
+  5  COMPRESSED_IMAGE    1 CompImageHDU      5   (8, 5)   float32   
+  6  COMPRESSED_IMAGE    1 CompImageHDU      8   (9, 6)   int16   
+  7  COMPRESSED_IMAGE    1 CompImageHDU     17   (8, 5)   float32   
+  8  COMPRESSED_IMAGE    1 CompImageHDU     15   (9, 6)   int16   
+Filename: images.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       4   ()      
+  1  COMPRESSED_IMAGE    1 BinTableHDU     26   6R x 1C   [1PB(6)]   
+  2  SCI           1 BinTableHDU     40   5R x 4C   [1PB(0), 1PB(53), 1D, 1D]   
+  3  COMPRESSED_IMAGE    1 BinTableHDU     34   6R x 1C   [1PB(6)]   
+  4  COMPRESSED_IMAGE    1 BinTableHDU     24   6R x 1C   [1PB(27)]   
+  5  COMPRESSED_IMAGE    1 BinTableHDU     32   5R x 4C   [1PB(0), 1PB(53), 1D, 1D]   
+  6  COMPRESSED_IMAGE    1 BinTableHDU     24   6R x 1C   [1PB(6)]   
+  7  COMPRESSED_IMAGE    1 BinTableHDU     44   5R x 4C   [1PB(0), 1PB(53), 1D, 1D]   
+  8  COMPRESSED_IMAGE    1 BinTableHDU     35   6R x 1C   [1PB(6)]   

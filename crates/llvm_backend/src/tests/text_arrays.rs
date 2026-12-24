@@ -69,7 +69,7 @@ fn a_string_is_counted_copied_into_a_buffer_and_borrowed_back() {
     assert_eq!(
         module(&database, &[("keep", body)]),
         "\
-define { ptr, i64 } @keep(ptr noalias readonly align 8 dereferenceable(16) %a1, ptr noalias align 8 dereferenceable(24) %a2) {
+define { ptr, i64 } @keep(ptr noalias nocapture readonly align 8 dereferenceable(16) %a1, ptr noalias nocapture align 8 dereferenceable(24) %a2) {
 start:
   %_0 = alloca { ptr, i64 }
   %_3 = alloca i64
