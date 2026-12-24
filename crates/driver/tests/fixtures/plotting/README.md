@@ -167,6 +167,8 @@ hmtx = font["hmtx"]
 chars = (
     [chr(c) for c in range(32, 127)] + list("×−°±µ·")
     + [chr(c) for c in range(0x3B1, 0x3CA) if c != 0x3C2] + list("ΓΔΘΛΞΠΣΦΨΩʰᵐˢ")
+    + list("²³¹⁰⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉√∞∂∇∫∑∏≈≠≤≥≪≫∝∼≡→←↔↑↓⟨⟩ħℏℓ∈⊥∥′″…–—†☉½ςϕϵϑ")
+    + list("ÅåÄäÖöÜüßÉéèçØøñ")
 )
 B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -215,7 +217,7 @@ above, with its `glyph`, `cmap` and `chars`:
 ```text
 latin = (
     [chr(c) for c in (*range(0xA1, 0x180), *range(0x218, 0x21C)) if c != 0xAD and chr(c) not in chars]
-    + list("ẞ–—‘’‚“”„†‡•…‰‹›€™←↑→↓")
+    + list("ẞ‘’‚“”„‡•‰‹›€™")
 )
 data = ",".join(glyph(cmap[ord(c)]) for c in latin)
 ```

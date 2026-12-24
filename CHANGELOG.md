@@ -2047,6 +2047,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   time on four cores: a program that reads, groups and joins tables builds in 2.0 s where it took
   4.6, and the example `find_stars.byn` in 1.9 s where it took 4.0. They run as fast as before
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.44).
+- **Labels of PNG and PDF plots draw the signs of formulas**: `"B (W m⁻²)"`, `"1/√N"`, `"λ (Å)"`
+  and `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it
+  uses, so a small plot takes 5 KB where it took 46
+  ([PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.16).
 
 ### Fixed
 

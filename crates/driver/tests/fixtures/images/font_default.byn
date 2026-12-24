@@ -8,10 +8,11 @@ from images.paths import Path
 def main() -> Raises[None, OSError | ValueError]:
     font = Font.default(40.0)
     print(font.getmetrics())
-    for text in ["AVATAR To Type, LT", "Crater Tycho 43.3° S", "Ty. We. αβ"]:
+    for text in ["AVATAR To Type, LT", "Crater Tycho 43.3° S", "Ty. We. αβ", "λ (Å) of Größe √½, B₀ in W m⁻²"]:
         print(f"{text}: {font.getlength(text)}")
     every = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqr"
-    every += "stuvwxyz{|}~×−°±·µαβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩʰᵐˢ"
+    every += "stuvwxyz{|}~×−°±·µαβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩʰᵐˢ²³¹⁰⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉√∞∂∇∫∑"
+    every += "∏≈≠≤≥≪≫∝∼≡→←↔↑↓⟨⟩ħℏℓ∈⊥∥′″…–—†☉½ςϕϵϑÅåÄäÖöÜüßÉéèçØøñ"
     curves, points = 0, 0
     for letter in every:
         for curve in font.path(letter).curves:
@@ -23,7 +24,7 @@ def main() -> Raises[None, OSError | ValueError]:
     rim = Path.ellipse((0.0, 0.0, 100.0, 100.0))
     print(len(font.path_along("Tycho", rim).curves))
 
-    for text in ["Größe", "Łódź", "a\tb", "日本", "ش"]:
+    for text in ["Győr", "Łódź", "a\tb", "日本", "ش"]:
         for way in range(3):
             try:
                 if way == 0:
