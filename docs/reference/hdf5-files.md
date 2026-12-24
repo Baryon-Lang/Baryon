@@ -72,6 +72,8 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   (0-1)`, and a step that is not positive `ValueError`, `Step must be >= 1 (got -1)`, since
   h5py takes no negative steps. So a subscripted read can fail with
   `OSError | IndexError | ValueError`; `dset[...]` only with `OSError`.
+- **A small file cannot fill the memory.** A deflated chunk is inflated no further than the size
+  its shape gives, and one that holds more raises `OSError`.
 - **Every layout and filter h5py writes is read.** Contiguous, compact and chunked datasets,
   every chunk index of HDF5 1.8 to 2.0, and the deflate, shuffle and fletcher32 filters, in
   both the default layout and `libver="latest"`. A chunk passed through deflate is inflated by
@@ -121,6 +123,10 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 - **The file is complete after every change.** It is kept open in memory, and each change
   writes only what it touched: the new object, the group that gains it, and the file's first
   block. A program that ends without closing the file loses nothing.
+- **A dataset is made by `create_dataset`, not by assignment.** `f["temp"] = values`, which h5py
+  takes, is a compile error that shows the call, and so is changing a dataset that is made,
+  `f["temp"][...] = values`, which is not built yet. An attribute is set by a plain `=`: write
+  `f.attrs["n"] = n + 1`, not `f.attrs["n"] += 1`.
 - **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
   change at once.
 - **Any name or text is kept whole.** A group, dataset or attribute name, or a `str`

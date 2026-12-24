@@ -1,5 +1,6 @@
 //! The notes under the errors a script written for `AstroPy` and matplotlib meets first: each says
-//! what to write in Baryon (roadmap 4.2.19.32).
+//! what to write in Baryon (roadmap 4.2.19.32), and so do those of a beginner who forgets a unit
+//! (roadmap 4.2.19.37) and those of a script for `Photutils` (roadmap 4.7.70).
 
 use driver::Session;
 
@@ -80,7 +81,9 @@ fn short_keywords_are_written_in_full() {
         "ax = plt.axes()",
         "ax.plot(Array([1.0]), Array([2.0]), lw=2.0, ls=\"--\", c=\"r\", ms=3.0)",
         "ax.axhline(1.0, lw=2.0)",
-        "ax.scatter(Array([1.0]), Array([2.0]), edgecolors=\"k\")",
+        "ax.scatter(Array([1.0]), Array([2.0]), edgecolor=\"k\", lw=0.5)",
+        "ax.imshow(Array.zeros((2, 2)), norm=plt.LogNorm())",
+        "ax.hist2d(Array([1.0]), Array([2.0]), zorder=2)",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -90,7 +93,39 @@ fn short_keywords_are_written_in_full() {
             "write the name in full: `color=`",
             "write the name in full: `markersize=`",
             "write the name in full: `linewidth=`",
+            "write the name in full: `edgecolors=`",
+            "write the name in full: `linewidths=`",
+            "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as `LogNorm(1, 1000)` does",
             "leave it out: `byplot` does not change that yet",
+        ]
+    );
+}
+
+/// A dict of settings, matplotlib's form of `arrowprops` and `bbox`, is written back as the struct
+/// that takes them, with the reader's own keys, whether it is given in place or named first; and the
+/// arguments of `text` and `annotate` under another name say which.
+#[test]
+fn dicts_of_settings_are_written_as_structs() {
+    let body = [
+        "ax = plt.axes()",
+        "ax.annotate(\"a\", (1, 2), (3, 4), arrowprops=dict(arrowstyle=\"->\", color=\"r\", lw=1.5))",
+        "ax.annotate(\"a\", (1, 2), (3, 4), arrowprops={\"arrowstyle\": \"->\", \"lw\": 1.5})",
+        "ax.text(1, 2, \"a\", bbox=dict(facecolor=\"red\", alpha=0.5))",
+        "props = dict(boxstyle=\"round\", fc=\"wheat\", alpha=0.5)",
+        "ax.annotate(\"a\", (1, 2), arrowprops=plt.FancyArrowPatch(\"->\", fc=\"r\"))",
+        "ax.text(1, 2, \"a\", horizontalalignment=\"center\")",
+        "ax.text(0.1, 0.9, \"a\", transform=ax.transAxes)",
+    ];
+    assert_eq!(
+        notes(PLOTS, &body),
+        [
+            "write its keys as arguments: `arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\", color=\"r\", linewidth=1.5)`",
+            "write its keys as arguments: `arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\", linewidth=1.5)`",
+            "write its keys as arguments: `bbox=plt.FancyBboxPatch(facecolor=\"red\", alpha=0.5)`",
+            "`byplot` takes a struct: `plt.FancyBboxPatch(boxstyle=\"round\", facecolor=\"wheat\", alpha=0.5)`",
+            "write the name in full: `facecolor=`",
+            "write the short name: `ha=`",
+            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")`",
         ]
     );
 }
@@ -106,6 +141,7 @@ fn figures_and_colour_bars_have_another_form() {
         "fig.axes[0].colorbar(picture)",
         "fig.axes[0].set(xlabel=\"x\")",
         "fig.colorbar(picture)",
+        "ax.set_xticklabels([\"a\", \"b\"])",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -115,6 +151,7 @@ fn figures_and_colour_bars_have_another_form() {
             "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it needs no picture",
             "write a call for each: `ax.set_xlabel(\"time\")`, `ax.set_ylabel(\"flux\")` and `ax.set_title(\"M31\")`",
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`",
+            "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
         ]
     );
 }
@@ -133,11 +170,11 @@ fn table_methods_have_another_form() {
     assert_eq!(
         notes("from astrobaryon.table import QTable, Table, vstack", &body),
         [
+            "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
+            "write `concat([a, b])`, which is built in",
             "it belongs to the class `Table`: `from astrobaryon.table import Table`, then `Table.write(t, \"stars.ecsv\", overwrite=True)`",
             "`t.columns` lists the names",
             "write `t.sort_values(\"a\")`, which gives a new table",
-            "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
-            "write `concat([a, b])`, which is built in",
         ]
     );
 }
@@ -162,4 +199,144 @@ fn places_and_whole_numbers_are_given_where_they_are_used() {
             "convert it: `(counts + 1).astype(f64)`",
         ]
     );
+}
+
+/// A number without its unit, a unit where a number goes, or a unit of another kind, says what to
+/// write.
+#[test]
+fn a_missing_or_wrong_unit_says_what_to_write() {
+    let imports = "import astrobaryon.units as u\nimport byplot as plt\n\
+                   from astrobaryon.coordinates import SkyCoord\n\
+                   from astrobaryon.modeling.models import BlackBody\n\
+                   from astrobaryon.time import Time";
+    let body = [
+        "a = SkyCoord(10.0, 20.0, unit=\"deg\")",
+        "b = SkyCoord(10.0, 21.0, unit=\"deg\")",
+        "print(a.separation(b) < 5.0)",
+        "print(Time(\"2024-01-01\") + 5.0)",
+        "print(Time(\"2024-01-01\") + 5.0 * u.km)",
+        "print(Time(\"2024-01-01\") > 2460000.5)",
+        "star = BlackBody(temperature=5000.0)",
+        "days = Array([1.0, 2.0]) * u.day",
+        "plt.axes().plot(days, Array([1.0, 2.0]))",
+        "far: float = 3.0 * u.pc",
+        "print((500.0 * u.nm).to(u.THz))",
+        "print((500.0 * u.nm).to(u.s))",
+    ];
+    assert_eq!(
+        notes(imports, &body),
+        [
+            "give the number its unit, `5.0 * u.arcsec`, or take the angle's, `.arcsec` or `.deg`",
+            "a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`",
+            "a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`",
+            "a time compares with another time, such as `Time(\"2026-01-01\")` or `Time(2461041.5, format=\"jd\")`",
+            "`temperature` takes a quantity: give the number its unit: `5000.0 * u.K`",
+            "`x` takes plain numbers: `days.value` is the number alone, in `d`; `.to_value(...)` gives it in a unit you name",
+            "`(3.0 * u.pc).value` is the number alone, in `pc`; `.to_value(...)` gives it in a unit you name",
+            "a wavelength, a frequency and an energy of light convert with `.to(u.THz, equivalencies=u.spectral())`",
+            "`nm` reduces to `0.000000001 m` and `s` to `s`",
+        ]
+    );
+}
+
+/// A unit spelled almost right names the unit, and one like no other the list of them.
+#[test]
+fn a_unit_spelled_almost_right_names_the_unit() {
+    let body = [
+        "print(3.0 * u.parsecs)",
+        "print(2.0 * u.kev)",
+        "print(1.0 * u.ly)",
+        "print(1.0 * u.furlong)",
+    ];
+    assert_eq!(
+        notes("import astrobaryon.units as u", &body),
+        [
+            "the unit is `u.parsec`",
+            "the unit is `u.keV`",
+            "the unit is `u.lyr`",
+            "only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `astrobaryon.units` has",
+        ]
+    );
+}
+
+/// `AstroPy`'s `Planck18` is a value, and `AstroBaryon`'s a function that makes it.
+#[test]
+fn a_cosmology_is_called_first() {
+    let body = ["print(cosmo.age(0.0))", "print(cosmo.H0)"];
+    assert_eq!(
+        notes("from astrobaryon.cosmology import Planck18 as cosmo", &body),
+        [
+            "call it for the value it makes, as in `cosmo().age`",
+            "call it for the value it makes, as in `cosmo().H0`",
+        ]
+    );
+}
+
+/// Every name of `Photutils`' older releases that a script has is answered with the name Baryon
+/// takes, in a call, on a value and in a table, and only where there is such a name.
+#[test]
+fn the_older_names_of_photutils_say_the_newer_ones() {
+    let imports = "from photutils.aperture import CircularAperture\n\
+                   from photutils.detection import DAOStarFinder\n\
+                   from photutils.segmentation import SourceCatalog, SourceFinder\n\
+                   from photutils.segmentation import detect_sources";
+    let pixels = "pixels = Array.zeros((9, 9))";
+    let both = |name: &str| format!("write `{name}`: Photutils has both names, and Baryon one");
+    let call = "finder = DAOStarFinder(threshold=3.0, fwhm=2.0, brightest=5)";
+    assert_eq!(notes(imports, &[call]), [both("n_brightest")]);
+    assert_eq!(
+        notes(
+            imports,
+            &["finder = SourceFinder(npixels=9, progress_bar=False)"]
+        ),
+        [
+            both("n_pixels"),
+            "leave it out: no progress is shown".to_owned()
+        ]
+    );
+    let found = [
+        pixels,
+        "segments = detect_sources(pixels, 1.0, 5)",
+        "if segments is None:",
+        "    return",
+        "print(segments.nlabels)",
+        "catalog = SourceCatalog(pixels, segments)",
+        "print(catalog.xcentroid, catalog.semimajor_sigma, catalog.fluxfrac_radius(0.5))",
+        "table = catalog.to_table()",
+        "print(table.ycentroid, table[\"segment_fluxerr\"])",
+    ];
+    assert_eq!(
+        notes(imports, &found),
+        [
+            "n_labels",
+            "x_centroid",
+            "semimajor_axis",
+            "flux_radius",
+            "y_centroid",
+            "segment_flux_err"
+        ]
+        .map(both)
+    );
+    assert_eq!(
+        notes(
+            imports,
+            &[
+                pixels,
+                "print(CircularAperture((4.0, 4.0), 2.0).do_photometry(pixels))"
+            ]
+        ),
+        [
+            "write `aperture_photometry(data, aperture)`, whose column `aperture_sum` has the \
+             fluxes: `from photutils.aperture import aperture_photometry`"
+        ]
+    );
+    // A table without the newer name lists its columns.
+    let own = notes(
+        "",
+        &[
+            "stars = DataFrame([Star(\"a\", 1.0)])",
+            "print(stars.xcentroid)",
+        ],
+    );
+    assert_eq!(own, ["its columns are `name`, `mag`"]);
 }

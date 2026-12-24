@@ -300,6 +300,8 @@ goes to standard error, so what the program prints to a file stays clean.
   shows where the error came from. Print the error where it is caught to see that.
 - The calls are listed as [a panic's are](#the-backtrace). A thread remembers the last 256 steps of
   its errors; of a longer way the list keeps both ends and says how many calls it leaves out.
+  After that many, an error caught and raised again with a bare `raise` shows the line of that
+  `raise` for the function that caught it, not of the call inside `try`.
 - **Only a debug build lists the calls**, which `baryon run` and `baryon test` make. A program built
   with `--release` prints the `error:` line alone: noting the calls would cost time in every loop
   that raises errors. Run it without `--release` to see them.
@@ -316,6 +318,17 @@ printed with all its fields instead:
 ```text
 error: ConfigError(line=3, strict=True, path='heat.toml')
 ```
+
+Under a file that is not there, a second line says where it was looked for, which is the folder the
+program was started in and not the one its source is in:
+
+```text
+error: OSError: [Errno 2] No such file or directory: 'm31.fits'
+  = note: there is no such file in /home/ada/night, where the program was started
+```
+
+When the folder itself is missing, as for a plot saved to `plots/m31.png`, the line names the folder;
+`os.makedirs("plots", exist_ok=True)` makes it.
 
 ## Panics
 
@@ -336,7 +349,10 @@ These panic:
 | A `range` whose step is zero, where Python raises `ValueError` | Nothing more: the step is zero |
 | [Too many nested calls](#too-many-nested-calls), as when a function calls itself without an end, where Python raises `RecursionError` | The function that has the most calls open |
 
-A panic prints its message and the source location, with a backtrace in debug builds, and ends the
+A panic prints its message and the source location, a [backtrace](#the-backtrace) and, for the
+failures a Python programmer may not expect, a last line that starts with `note:` and says what to
+do: which indices would have been right, or that `d.get(key)` gives `None` for a missing key. The
+texts of all of these may change in any 1.x release. It ends the
 program with exit status 101, so a script can tell a panic from an error that reached the end of
 `main` (status 1). A panic in any iteration of a parallel loop ends the whole
 program.
@@ -404,6 +420,8 @@ backtrace, most recent call last:
   the fewer of its calls fit. The function above has room for about 65,000 in a debug build and more
   in a release build. The main thread's stack is 8 MB on most systems, `ulimit -s` shows and changes
   it, and the other threads of a `prange` loop have 4 MB each.
+- **Rarely, the message comes alone**, after ten seconds and without a function's name: when the
+  stack ran out inside a function of the system that the report needs too, which may happen on macOS.
 - **It cannot be caught**, as no panic can. A function that may go deep on real data, such as one that
   walks a tree of any depth, is better written as a loop with a list of what is left to do.
 - **Calls cost nothing for it.** The processor notices the end of the stack.
@@ -423,6 +441,7 @@ backtrace, most recent call last:
   main.main at /home/ada/heat/main.byn:11:11
   main.total at /home/ada/heat/main.byn:7:12
   main.pick at /home/ada/heat/main.byn:2:19
+note: the indices go from 0 to 3
 ```
 
 A call that repeats, as in recursion, is listed three times with a line that counts the rest, as in

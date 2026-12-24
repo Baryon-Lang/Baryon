@@ -120,11 +120,8 @@ pub unsafe extern "C" fn baryon_rt_hdf5_chunks(
             hdf5::deflated_chunks(path, &file, (name, dataset, &items))
         });
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |chunks: Vec<(u64, u64)>| unsafe {
-        let lines: Vec<String> = chunks
-            .iter()
-            .map(|(address, size)| format!("{address}\t{size}"))
-            .collect();
+    let write = |chunks: Vec<hdf5::Deflated>| unsafe {
+        let lines: Vec<String> = chunks.iter().map(hdf5::Deflated::line).collect();
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
         write_list(&lines, out);
     };

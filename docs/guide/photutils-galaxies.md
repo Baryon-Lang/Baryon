@@ -7,7 +7,7 @@ outward. [What has to change](photutils-stars.md#what-has-to-change) on that pag
 that differ in all six.
 
 Each program builds and runs in CI exactly as shown, and the Python program below it prints the same
-lines with AstroPy 8.0.3 and Photutils 3.1.1.
+lines with AstroPy 8.0.3 and Photutils 3.1.1, or 3.2.0 for the isophotes.
 
 ## 1. From pixels to a catalog
 
@@ -172,14 +172,15 @@ catalogs](../reference/photutils-catalog.md) list the other measurements.
 An *isophote* is a line of equal brightness. `Ellipse` starts from a rough guess, fits an ellipse
 at one distance from the centre, then steps inward and outward. The ellipses give the galaxy's
 brightness, shape and direction at each distance, and a smooth model of it. The guess here is wrong
-on purpose, 0.5 for an ellipticity of 0.4 and 20 degrees for an angle of 40, and the fits find the
-true ones.
+on purpose, 0.5 for an ellipticity of 0.4 and 20 degrees for an angle of 40, and from 10 pixels
+outward the fits find the true ones.
 
 File `rings/main.byn`:
 
 ```python
 """Fit ellipses to a galaxy's light and rebuild the galaxy from them."""
 
+from astrobaryon import units as u
 from astrobaryon.modeling.models import Gaussian2D
 from math import log, radians, sqrt
 from photutils.isophote import Ellipse, EllipseGeometry, build_ellipse_model
@@ -201,22 +202,23 @@ def main() -> Raises[None, IndexError | RuntimeError | ValueError]:
     data = galaxy(x, y)
     data += 4.0 * (noise_like(data) - 0.5)
 
-    geometry = EllipseGeometry(x0=75, y0=75, sma=20, eps=0.5, pa=radians(20.0))
+    geometry = EllipseGeometry(x_center=75, y_center=75, sma=20, ellipticity=0.5,
+                               orientation=20.0 * u.deg)
     ellipse = Ellipse(data, geometry=geometry)
     isolist = ellipse.fit_image()
     print(f"{len(isolist)} ellipses, out to {isolist.sma[-1]:.1f} pixels")
 
     tbl = isolist.to_table()
     for row in tbl[18:50:8].itertuples():
-        print(f"sma {row.sma:6.2f}  intensity {row.intens:6.2f} +- {row.intens_err:.2f}  "
-              f"ellipticity {row.ellipticity:.3f}  angle {row.pa:6.2f}")
+        print(f"sma {row.sma:6.2f}  intensity {row.intensity:6.2f} +- {row.intensity_err:.2f}  "
+              f"ellipticity {row.ellipticity:.3f}  angle {row.orientation:6.2f}")
 
     iso = isolist.get_closest(20.0)
-    print(f"nearest to 20: sma {iso.sma:.3f}, centre ({iso.x0:.2f}, {iso.y0:.2f}), "
-          f"gradient {iso.grad:.3f}")
+    print(f"nearest to 20: sma {iso.sma:.3f}, centre ({iso.x_center:.2f}, {iso.y_center:.2f}), "
+          f"gradient {iso.gradient:.3f}")
     good = (isolist.sma > 5) & (isolist.sma < 40)
-    print(f"mean ellipticity {isolist.eps[good].mean():.4f}, made with {1 - 12 / 20:.4f}")
-    half = Array.interp(50.0, isolist.intens[::-1], isolist.sma[::-1])
+    print(f"mean ellipticity {isolist.ellipticity[good].mean():.4f}, made with {1 - 12 / 20:.4f}")
+    half = Array.interp(50.0, isolist.intensity[::-1], isolist.sma[::-1])
     print(f"half the peak at {half:.2f} pixels, made with {20 * sqrt(2 * log(2)):.2f}")
 
     model_image = build_ellipse_model(data.shape, isolist)
@@ -226,27 +228,31 @@ def main() -> Raises[None, IndexError | RuntimeError | ValueError]:
 
 ```text
 $ baryon run rings
-54 ellipses, out to 75.9 pixels
-sma   2.70  intensity  98.86 +- 0.19  ellipticity 0.399  angle  40.19
-sma   5.79  intensity  96.09 +- 0.10  ellipticity 0.426  angle  46.76
-sma  12.42  intensity  82.75 +- 0.09  ellipticity 0.406  angle  39.91
-sma  26.62  intensity  41.12 +- 0.07  ellipticity 0.399  angle  39.85
+55 ellipses, out to 83.5 pixels
+sma   2.70  intensity  99.55 +- 0.19  ellipticity 0.817  angle  95.63
+sma   5.79  intensity  96.09 +- 0.14  ellipticity 0.426  angle  46.78
+sma  12.42  intensity  82.75 +- 0.11  ellipticity 0.406  angle  39.91
+sma  26.62  intensity  41.12 +- 0.08  ellipticity 0.399  angle  39.85
 nearest to 20: sma 20.000, centre (75.05, 75.00), gradient -3.061
-mean ellipticity 0.4128, made with 0.4000
+mean ellipticity 0.4129, made with 0.4000
 half the peak at 23.54 pixels, made with 23.55
 spread left near the middle: 1.133
 ```
 
+- **The ellipse at 2.70 pixels** says nothing of the shape: so near the centre the light falls by
+  less than the noise from one side of the ellipse to the other. Its intensity is right.
 - **`Array.indices(shape, dtype=f64)`**: a model takes `f64` places, and `np.mgrid` gives whole
   numbers that NumPy converts on the way.
-- **`tbl[18:50:8].itertuples()`** takes every eighth row. Angles in the table are in degrees;
-  `iso.pa` of a single isophote is in radians, as in Photutils.
+- **`tbl[18:50:8].itertuples()`** takes every eighth row. Angles in the table are plain
+  numbers of degrees; `iso.orientation` of a single isophote is an angle with its unit, as in
+  Photutils.
 - **`Array.interp`** wants rising places, so both columns are read backwards, `[::-1]`, as in NumPy.
 
 The Python program that prints the same lines:
 
 ```python
 import numpy as np
+from astropy import units as u
 from astropy.modeling.models import Gaussian2D
 from photutils.isophote import Ellipse, EllipseGeometry, build_ellipse_model
 
@@ -255,22 +261,24 @@ y, x = np.mgrid[:150, :150]
 noise = np.random.Generator(np.random.Philox(key=4)).random((150, 150))
 data = galaxy(x, y) + 4.0 * (noise - 0.5)
 
-geometry = EllipseGeometry(x0=75, y0=75, sma=20, eps=0.5, pa=np.radians(20.0))
+geometry = EllipseGeometry(x_center=75, y_center=75, sma=20, ellipticity=0.5,
+                           orientation=20.0 * u.deg)
 ellipse = Ellipse(data, geometry=geometry)
 isolist = ellipse.fit_image()
 print(f"{len(isolist)} ellipses, out to {isolist.sma[-1]:.1f} pixels")
 
 tbl = isolist.to_table()
 for row in tbl[18:50:8]:
-    print(f"sma {row['sma']:6.2f}  intensity {row['intens']:6.2f} +- {row['intens_err']:.2f}  "
-          f"ellipticity {row['ellipticity']:.3f}  angle {row['pa'].value:6.2f}")
+    print(f"sma {row['sma']:6.2f}  "
+          f"intensity {row['intensity']:6.2f} +- {row['intensity_err']:.2f}  "
+          f"ellipticity {row['ellipticity']:.3f}  angle {row['orientation'].value:6.2f}")
 
 iso = isolist.get_closest(20.0)
-print(f"nearest to 20: sma {iso.sma:.3f}, centre ({iso.x0:.2f}, {iso.y0:.2f}), "
-      f"gradient {iso.grad:.3f}")
+print(f"nearest to 20: sma {iso.sma:.3f}, centre ({iso.x_center:.2f}, {iso.y_center:.2f}), "
+      f"gradient {iso.gradient:.3f}")
 good = (isolist.sma > 5) & (isolist.sma < 40)
-print(f"mean ellipticity {isolist.eps[good].mean():.4f}, made with {1 - 12 / 20:.4f}")
-half = np.interp(50.0, isolist.intens[::-1], isolist.sma[::-1])
+print(f"mean ellipticity {isolist.ellipticity[good].mean():.4f}, made with {1 - 12 / 20:.4f}")
+half = np.interp(50.0, isolist.intensity[::-1], isolist.sma[::-1])
 print(f"half the peak at {half:.2f} pixels, made with {20 * np.sqrt(2 * np.log(2)):.2f}")
 
 model_image = build_ellipse_model(data.shape, isolist)

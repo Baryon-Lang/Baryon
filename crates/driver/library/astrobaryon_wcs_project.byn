@@ -24,10 +24,9 @@ AIT: Final = 9  # Hammer-Aitoff, all-sky
 ROUNDING: Final = 1.0e-13  # how far past a map's edge, in degrees or as a ratio, counts as on it
 
 
-
 def projection_code(name: str) -> int:
     """The projection numbered as the constants above for its three-letter `name`, 0 for one
-    not built."""
+    of `astrobaryon_wcs_shapes` or not built."""
     codes = ["TAN", "SIN", "ARC", "ZEA", "STG", "CAR", "CEA", "MER", "AIT"]
     for k in range(len(codes)):
         if codes[k] == name:
@@ -40,7 +39,7 @@ def is_zenithal(code: int) -> bool:
     return code >= TAN and code <= STG
 
 
-def _held(value: f64, limit: f64, within: f64 = ROUNDING) -> f64:
+def held(value: f64, limit: f64, within: f64 = ROUNDING) -> f64:
     """`value`, or `limit` with its sign when it is past the limit by no more than `within`: the
     edge of a map, such as a pole, projected and brought back, may land a last bit outside.
     AstroPy takes the same distances past the same edges (roadmap 1.9.1293, Neon's issue
@@ -62,14 +61,14 @@ def native(code: int, x: f64, y: f64, lam: f64) -> tuple[f64, f64, bool]:
         return (phi, theta, valid)
     if code == AIT:
         return _aitoff_native(x, y)
-    phi = _held(x, 180.0)
+    phi = held(x, 180.0)
     if phi < -180.0 or phi > 180.0:
         return (phi, 0.0, False)
     if code == CAR:
-        theta = _held(y, 90.0)
+        theta = held(y, 90.0)
         return (phi, theta, theta >= -90.0 and theta <= 90.0)
     if code == CEA:
-        ratio = _held(lam * y / R2D, 1.0)
+        ratio = held(lam * y / R2D, 1.0)
         if ratio < -1.0 or ratio > 1.0:
             return (phi, 0.0, False)
         return (phi, asind(ratio), True)
@@ -87,10 +86,10 @@ def height(code: int, radius: f64) -> tuple[f64, bool]:
             return (0.0, False)
         return (acosd(ratio), True)
     if code == ARC:
-        theta = _held(90.0 - radius, 90.0)
+        theta = held(90.0 - radius, 90.0)
         return (theta, theta >= -90.0)
     if code == ZEA:
-        ratio = _held(radius, 2.0 * R2D, 1.0e-12) / (2.0 * R2D)
+        ratio = held(radius, 2.0 * R2D, 1.0e-12) / (2.0 * R2D)
         if ratio > 1.0:
             return (0.0, False)
         return (90.0 - 2.0 * asind(ratio), True)

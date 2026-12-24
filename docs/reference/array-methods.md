@@ -21,7 +21,7 @@ set.
 | `a.sum(axis=k, keepdims=True)`, and the same on `prod`, `min`, `max`, `mean`, `var`, `std`, `any` and `all` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
-| `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
+| `a.dot(b)` | The dot product of two rank-1 arrays or vectors of numbers of the same length |
 | `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of an `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
 | `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
@@ -222,6 +222,8 @@ def main() -> None:
     print(rows, columns)                 # [0 1] [1 0]
 ```
 
+- **`clip` keeps the array's type.** Bounds of another integer type convert to it, and one that does
+  not fit panics; NumPy gives the wider type instead.
 - **`clip` raises each element to `lo`, then lowers it to `hi`**, NumPy's
   `minimum(maximum(a, lo), hi)`, so when `lo` is above `hi` every element is `hi`. A NaN
   element stays NaN, and a NaN bound makes every element NaN, as in NumPy. Whole numbers with a
@@ -230,7 +232,7 @@ def main() -> None:
 - **Either bound can be left out**, as in NumPy (roadmap 1.14.23): `a.clip(None, hi)` only
   lowers, `a.clip(lo)` and `a.clip(lo, None)` only raise, and `a.clip()` copies. The bounds can
   also be named as NumPy names them, `a.clip(min=0.0)`, `a.clip(max=1.0)` or
-  `a.clip(0.0, max=1.0)`. A bound left out is written `None` itself, not a value that may be
+  `a.clip(0.0, max=1.0)`, or as pandas does, `a.clip(lower=0.0, upper=1.0)`. A bound left out is written `None` itself, not a value that may be
   `None` when the program runs. With one bound, a tie between `0.0` and `-0.0` gives the bound,
   as NumPy's `maximum` and `minimum` do, so `Array([-0.0]).clip(0.0)` is `[0.]`; with two, the
   element is kept, as NumPy's `clip` keeps it.
@@ -269,10 +271,10 @@ This prints `[2 0 1] [171.  189.5 410. ]`.
   real part.
 - `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
   built.
-- **Cost:** about `n` steps for floats, on every core from 65,536 elements up, and for integers
-  in a range not much wider than `n`, on one. Integers further apart are sorted as floats when
-  each is below 2⁵³ in size. Larger ones, and floats crowded together with a few far away, take
-  about `n log n` comparisons. Up to six arrays of `n` numbers while it runs.
+- **Cost:** about `n` steps, whatever the values: numbers are put in order by their bits, eight at
+  a time, on every core above 100,000 elements. Four million random `f64`s take 0.16 s on one core
+  of a 2.3 GHz Xeon and 0.06 on four. Integers in a range not much wider than `n` are counted, in
+  one pass, on one core. Up to six arrays of `n` numbers while it runs.
 
 ### Distinct elements
 
@@ -298,8 +300,9 @@ This prints `[3 1 2] 3`.
   sorting them.
 - `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
 - **Cost:** two passes for integers in a range not much wider than `n`, with a table of the
-  range, and for numbers with up to 65,536 distinct values, with a hash table. Otherwise that of
-  a sort, as [`argsort`](#sorting-positions) has, and four arrays of `n` integers while it runs.
+  range, and one with a hash table for numbers of which about a twelfth or fewer are distinct, or
+  for text. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of
+  `n` integers while it runs.
 
 ### The order `sum` adds in
 
@@ -420,7 +423,7 @@ time, so the last bit can differ.
 first, in row-major order, along every axis: that is NumPy's order for products, floats included,
 so the bits are NumPy's. A product of `bool`s is an `int`, and an empty line gives 1. Integer
 overflow is checked as `*` checks it, so a product past the type's range panics where NumPy
-wraps around; a `--release` build wraps as NumPy does. Complex products are not built yet.
+wraps around; a `--release` build wraps as NumPy does. Complex numbers multiply as `*` does.
 
 `a.min(axis=k)` and `a.max(axis=k)` follow the rules of `a.min()`: a NaN anywhere in a line makes
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
@@ -639,5 +642,9 @@ NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with AVX-512:
 
 NumPy's lead on large matrices is the fused multiply-add, which rounds a product and its sum once
 and which not every processor has. Baryon rounds each on its own to give the same bits
-everywhere. A vector on either side, `Fixed` matrices, integers and matrices of two element types
-are multiplied by compiled loops on one core.
+everywhere.
+
+A matrix times a vector, both `f32` or both `f64`, shares its rows among the cores from 200,000
+elements up: 1000 × 1000 takes 0.50 ms on one core and 0.19 on four, and 3000 × 3000 takes 5.1 and
+1.3. A vector times a matrix, `Fixed` matrices, integers and arrays of two element types are
+multiplied by compiled loops on one core.

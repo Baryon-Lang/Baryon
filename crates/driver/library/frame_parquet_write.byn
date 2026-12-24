@@ -29,8 +29,9 @@ Only text gets a dictionary so far.
 A column's kind is a number the compiler passes: 0 `bool`, 1 to 4 `i8` to `i64`, 5 to 8 `u8`
 to `u64`, 9 `f32`, 10 `f64`, 11 `str`, and 100 more when the column may hold `None`.
 
-Cost: every column is held as plain bytes and again as compressed pages before the file is
-put together, so writing takes about twice the frame's size in memory besides the frame.
+Cost: every column is held as plain bytes, but for text, and again as compressed pages before the
+file is put together, so writing takes about twice the frame's size in memory besides the frame.
+The pages of a chunk are built and compressed on every core.
 """
 
 from frame_parquet_delta import parquet_copy, parquet_grow
@@ -146,6 +147,49 @@ def _put(out: InOut[Array[u8, 1]], used: int, head: list[int], packed: Array[u8,
     return at + len(packed)
 
 
+def _body(
+    raw: Array[u8, 1], ends: Array[i64, 1], codes: Array[i64, 1], levels: Array[u8, 1], first: int,
+    there: int, coded: int, bits: int, width: int,
+) -> Array[u8, 1]:
+    """The bytes of a data page before compression: its definition levels `levels`, then the
+    `there` values from value `first`, as `parquet_chunks` takes them in `raw` and `ends`.
+
+    `width` is the bytes of a number, 1 for `bool` and 0 for `str`. With `bits` more than 0 the
+    values are written as their indices into the dictionary, `codes`, whose first is that of value
+    `coded`."""
+    if bits > 0:
+        indices = parquet_codes(codes, first - coded, there, bits)
+        body = Array.zeros(len(levels) + len(indices), u8)
+        parquet_copy(body, 0, levels, 0, len(levels))
+        for part in range(len(indices)):
+            body[len(levels) + part] = u8(indices[part])
+        return body
+    size = there * width
+    if width == 1:
+        size = (there + 7) >> 3
+    elif width == 0:
+        size = 4 * there + ends[first + there] - ends[first]
+    body = Array.zeros(len(levels) + size, u8)
+    at = len(levels)
+    parquet_copy(body, 0, levels, 0, at)
+    if width == 1:
+        for k in range(there):
+            spot = at + (k >> 3)
+            body[spot] = body[spot] | (raw[first + k] << u8(k & 7))
+    elif width == 0:
+        for k in range(first, first + there):
+            begin = ends[k]
+            length = ends[k + 1] - begin
+            for part in range(4):
+                body[at + part] = u8((length >> (8 * part)) & 255)
+            at += 4
+            parquet_copy(body, at, raw, begin, length)
+            at += length
+    else:
+        parquet_copy(body, at, raw, first * width, size)
+    return body
+
+
 def parquet_chunks(
     raw: Array[u8, 1], ends: Array[i64, 1], valid: Array[u8, 1], rows: int, kind: int
 ) -> tuple[Array[u8, 1], list[int]]:
@@ -204,50 +248,34 @@ def parquet_chunks(
                 plain = len(head) + len(entries)
         lead = written
         coded = spent
-        row = start
-        while row < stop:
+        pages = (stop - start + _page_rows() - 1) // _page_rows()
+        # Where each page's values start: the pages are then built and compressed at once.
+        firsts = Array.zeros(pages + 1, i64)
+        firsts[0] = spent
+        for page in range(pages):
+            row = start + page * _page_rows()
             end = min(stop, row + _page_rows())
             there = _count(valid, row, end) if optional else end - row
+            firsts[page + 1] = firsts[page] + there
+        lengths = Array.zeros(pages, i64)
+        made: list[Array[u8, 1]] = [Array.zeros(0, u8) for page in range(pages)]
+        for page in prange(pages):
+            row = start + page * _page_rows()
+            there = firsts[page + 1] - firsts[page]
             levels = Array.zeros(0, u8)
             if optional:
-                levels = _levels(valid, row, end, there)
-            indices: list[int] = []
-            size = there * width
-            if base == 0:
-                size = (there + 7) >> 3
-            elif bits > 0:
-                indices = parquet_codes(codes, spent - coded, there, bits)
-                size = len(indices)
-            elif base == 11:
-                size = 4 * there + ends[spent + there] - ends[spent]
-            body = Array.zeros(len(levels) + size, u8)
-            at = len(levels)
-            parquet_copy(body, 0, levels, 0, at)
-            if bits > 0:
-                for part in range(size):
-                    body[at + part] = u8(indices[part])
-            elif base == 0:
-                for k in range(there):
-                    spot = at + (k >> 3)
-                    body[spot] = body[spot] | (raw[spent + k] << u8(k & 7))
-            elif base == 11:
-                for k in range(spent, spent + there):
-                    first = ends[k]
-                    length = ends[k + 1] - first
-                    for part in range(4):
-                        body[at + part] = u8((length >> (8 * part)) & 255)
-                    at += 4
-                    parquet_copy(body, at, raw, first, length)
-                    at += length
-            else:
-                parquet_copy(body, at, raw, spent * width, size)
-            spent += there
-            packed = snappy_compress(body)
-            head = _page_header(len(body), len(packed), end - row, 8 if bits > 0 else 0)
-            used = _put(out, used, head, packed)
-            written += len(head) + len(packed)
-            plain += len(head) + len(body)
-            row = end
+                levels = _levels(valid, row, min(stop, row + _page_rows()), there)
+            body = _body(raw, ends, codes, levels, firsts[page], there, coded, bits, width)
+            lengths[page] = len(body)
+            made[page] = snappy_compress(body)
+        for page in range(pages):
+            row = start + page * _page_rows()
+            values = min(stop, row + _page_rows()) - row
+            head = _page_header(lengths[page], len(made[page]), values, 8 if bits > 0 else 0)
+            used = _put(out, used, head, made[page])
+            written += len(head) + len(made[page])
+            plain += len(head) + lengths[page]
+        spent = firsts[pages]
         sizes.append(written)
         sizes.append(plain)
         sizes.append(stop - start)

@@ -54,13 +54,13 @@ def segment_patch(
 
 
 def segment_cmap(
-    n_colors: int, background_color: str | None, seed: int | None,
+    n_colors: int, background_color: str | None, rng: int | None,
 ) -> Raises[Array[f64, 2], ValueError]:
     """`n_colors` random colours, as `make_random_cmap` gives them, with the first, which a
     label image shows its background in, replaced by `background_color` unless it is None:
     `"#rrggbbaa"`, or any colour `to_hex` takes, opaque. Raises `ValueError` for a
     `background_color` of 9 characters that is not `#` and eight hexadecimal digits."""
-    table = make_random_cmap(n_colors, seed)
+    table = make_random_cmap(n_colors, rng)
     if background_color is None:
         return table
     red, green, blue, alpha = _rgba(background_color)
@@ -111,7 +111,7 @@ def draw_labels(
     each end."""
     high = float(top) + 0.5
     ax.images.append(make_image(data * 1.0, colors, -0.5, high, "lower", None, alpha))
-    ax._aspect_equal = True
+    ax.set_aspect("equal")
 
 
 def shown_values(data: Array[int, 2], labels: Array[int, 1]) -> Array[int, 1]:

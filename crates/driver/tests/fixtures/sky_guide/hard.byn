@@ -1,0 +1,104 @@
+"""Hard inputs: odd texts of angles, hours past a day, a distance of 0, positions in space too far
+to compare, none at all, instants no scale reaches, redshifts at the end of a model, and one pixel
+or none (roadmap 4.2.18.64)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, SkyCoord
+from astrobaryon.cosmology import FlatLambdaCDM, LambdaCDM
+from astrobaryon.time import Time
+from astrobaryon.wcs import NoConvergence, WCS
+
+
+def texts() -> Raises[None, ValueError]:
+    """Angles and positions written with odd signs, spaces and hours."""
+    for text in ["-00d00m30s", "-00:00:30", "- 0 0 30", " +0d 0m 30.5s ", "−0d30m", "30m", "-.5"]:
+        print(repr(text), Angle(text, unit="deg").value, Angle(text, unit="hourangle").value)
+    for text in ["-00d00m30s S", "0d-1m", "00:00:-30", "10 61 0", "1e3", "", "-", "12h5dm"]:
+        try:
+            print(repr(text), Angle(text, unit="deg").value)
+        except ValueError:
+            print(repr(text), "is no angle")
+    pairs = ["-360 -52:47:40.965943", "338.04194263365554 46.2", "49:10:05.3 -00:00:30", "1 -91"]
+    for text in pairs:
+        try:
+            c = SkyCoord(text, unit="hourangle,deg")
+            pair = SkyCoord([f"{text}", f"{text}"], unit="hourangle,deg")
+            print(c.ra.deg, c.dec.deg, pair[1].ra.deg)
+        except ValueError:
+            print(repr(text), "is no position")
+    many = SkyCoord(Angle([-25.3, 169.3590433224934], "hourangle"), Angle([5.0, 6.0], "deg"))
+    print(many.ra.deg)
+    one = SkyCoord(ra=169.3590433224934, dec=6.0, unit="hourangle,deg")
+    print(one.ra.deg, SkyCoord(ra=[169.3590433224934], dec=[6.0], unit="hourangle,deg").ra.deg)
+
+
+def space() -> Raises[None, ValueError]:
+    """Motions at a distance of 0, and positions with nothing to be matched with."""
+    here = SkyCoord(
+        ra=30.0 * u.deg, dec=40.0 * u.deg, distance=0.0 * u.pc, pm_ra_cosdec=5.0 * u.mas / u.yr,
+        pm_dec=-3.0 * u.mas / u.yr, radial_velocity=-20.0 * u.km / u.s,
+    )
+    there = here.galactic
+    print(there.l.deg, there.b.deg, there.pm_l_cosb.value, there.pm_b.value)
+    print(f"{there.radial_velocity.value:.10f}")
+    ra = Array([1.0, 2.0]) * u.deg
+    far = SkyCoord(ra=ra, dec=ra, distance=Array([1e300, 2e300]) * u.pc)
+    near = SkyCoord(ra=ra, dec=ra, distance=Array([1.0, 2.0]) * u.pc)
+    try:
+        print(far.match_to_catalog_3d(near)[0])
+    except IndexError as error:
+        print(error)
+    empty = near[0:0]
+    print(empty.separation_3d(empty).pc, near[0].separation_3d(empty).pc)
+    print(empty.separation_3d(near[0]).pc)
+
+
+def instants() -> Raises[None, ValueError]:
+    """Counts of seconds no scale reaches, and an interval through a leap second."""
+    for name in ["unix", "gps"]:
+        for scale in ["tai", "utc", "tt"]:
+            try:
+                print(name, scale, Time(1e300, format=name, scale=scale).jd)
+            except ValueError as error:
+                print(error)
+    before = Time("2016-12-31 23:59:59.5")
+    print((before + Array([0.5, 1.5, 2.5]) * u.s).iso)
+
+
+def redshifts() -> Raises[None, ValueError]:
+    """The total density of flat and curved models from the end of the model to its start."""
+    flat = FlatLambdaCDM(H0=70.0, Om0=0.3)
+    curved = LambdaCDM(H0=70.0, Om0=0.3, Ode0=0.8)
+    for z in [-1.0, -0.5, 0.0, 1e-9, 1100.0, 1e300]:
+        print(z, flat.Otot(z), f"{curved.Otot(z):.12f}")
+
+
+def pixels() -> Raises[None, ValueError | NoConvergence]:
+    """A map with right ascension growing to the right: one pixel, none, and one off the sky."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---SIN", "DEC--SIN"]
+    w.wcs.crval = Array([359.9999, -89.0])
+    w.wcs.cdelt = Array([0.1, 0.1])
+    first, second = w.wcs_pix2world(3.0, 4.0, 0)
+    print(f"{first:.9f} {second:.9f}")
+    first, second = w.all_pix2world(3.0, 4.0, 1)
+    print(f"{first:.9f} {second:.9f}")
+    first, second = w.wcs_world2pix(10.0, -88.5, 0)
+    print(f"{first:.9f} {second:.9f}")
+    first, second = w.all_world2pix(10.0, -88.5, 1)
+    print(f"{first:.9f} {second:.9f}")
+    first, second = w.wcs_pix2world(600.0, 4.0, 0)
+    print(first, second)
+    first, second = w.wcs_world2pix(10.0, 88.5, 0)
+    print(first, second)
+    none: Array[f64, 1] = Array([1.0])[0:0].copy()
+    print(len(w.wcs_pix2world(none, none, 0)[0]), len(w.wcs_world2pix(none, none, 0)[1]))
+
+
+def main() -> Raises[None, ValueError | NoConvergence]:
+    """Prints them all."""
+    texts()
+    space()
+    instants()
+    redshifts()
+    pixels()

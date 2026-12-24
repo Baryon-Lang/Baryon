@@ -13,7 +13,7 @@ from astrobaryon_time_many import at_geocentre_many, numbers_written, ranks, tex
 from astrobaryon_time_rules import (
     DATETIME, ISO, ISOT, JYEAR_STR, scale_name,
 )
-from astrobaryon_time_texts import to_datetime
+from astrobaryon_time_texts import datetime_text
 from coordinates_sky_many import times_filled
 from frames import number_cells, shown
 
@@ -123,7 +123,7 @@ def _datetime_cell(jd1: f64, jd2: f64, scale: str) -> str:
     leap second or outside the years 1 to 9999, is shown as ISO text to the microsecond, since
     printing a frame raises no error."""
     try:
-        return to_datetime(jd1, jd2, scale, "raise")
+        return datetime_text(jd1, jd2, scale)
     except ValueError:
         return to_iso(jd1, jd2, scale, 6, False)
 

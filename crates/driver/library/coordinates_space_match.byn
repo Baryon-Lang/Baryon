@@ -56,7 +56,8 @@ def space_matched(
     in the catalog's frame, as AstroPy's `match_coordinates_3d` finds it: its index, the angle in
     degrees from it to `seen`, `found` put into the catalog's frame once more, and the distance
     in parsecs. Raises `ValueError` for a position without a distance and an `nthneighbor` below
-    1, and `IndexError` when the catalog has fewer than `nthneighbor` positions."""
+    1, and `IndexError` when the catalog has fewer than `nthneighbor` positions or a position is
+    too far, past 1e154 parsecs, for the square of its distance to be a number."""
     size = catalog.lon.shape[0]
     tree = space_tree(catalog)
     points = space_points(found)
@@ -73,6 +74,8 @@ def space_matched(
         else:
             near = nearest(tree, point_row(points, i), [nthneighbor], 0.0, 2.0, inf)
             indices[i] = near[1][0]
+    if n > 0 and int(indices.max()) == size:
+        raise IndexError(f"index {size} is out of bounds for axis 0 with size {size}")
     degrees = Array.zeros(n)
     parsecs = Array.zeros(n)
     for i in prange(n):

@@ -3,14 +3,21 @@
 //! (roadmap 1.9.2177 and 1.9.2178, issues #2677 and #2678).
 
 use super::{BARYON, build_runtime, package, stderr};
+use std::fs::{self, File};
 use std::io;
 use std::process::{Command, Output};
+use std::thread;
+use std::time::{Duration, Instant};
 
-/// Builds `program` in a debug or a release build and runs it.
+/// How long a program may run before the test fails: the report itself gives up after 10 seconds,
+/// and a machine that runs every other test at once is slow.
+const LIMIT: Duration = Duration::from_mins(2);
+
+/// Builds `program` in a debug or a release build and runs it, for [`LIMIT`] at most.
 ///
 /// # Errors
 ///
-/// Fails when a file cannot be written or a program cannot be started.
+/// Fails when a file cannot be written or a program cannot be started, or when it does not end.
 fn ran(name: &str, program: &str, release: bool) -> io::Result<Output> {
     build_runtime();
     let name = format!("deep_{name}_{}", if release { "release" } else { "debug" });
@@ -23,7 +30,29 @@ fn ran(name: &str, program: &str, release: bool) -> io::Result<Output> {
         .arg(&executable)
         .output()?;
     assert!(built.status.success(), "{}", stderr(&built));
-    Command::new(&executable).output()
+    // In files, since a program that waits for its reader would never end here.
+    let (output, error) = (directory.join("output"), directory.join("error"));
+    let mut running = Command::new(&executable)
+        .stdout(File::create(&output)?)
+        .stderr(File::create(&error)?)
+        .spawn()?;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = running.try_wait()? {
+            break status;
+        }
+        if start.elapsed() > LIMIT {
+            running.kill()?;
+            running.wait()?;
+            return Err(io::Error::other(format!("{name} did not end")));
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    Ok(Output {
+        status,
+        stdout: fs::read(output)?,
+        stderr: fs::read(error)?,
+    })
 }
 
 /// The report without its numbers of calls and its paths: how many calls fit depends on the
@@ -155,7 +184,10 @@ def main():
 }
 
 /// The other threads of a parallel loop go on building text, which they allocate and free, while
-/// one thread reports.
+/// one thread reports. Iteration 0 goes deep, since the others never end and a machine with three
+/// processors would not start the fourth. The stack mostly ends inside `malloc` here, whose lock
+/// the thread then holds: on macOS the search for the calls may wait for it, and the message comes
+/// without the name.
 #[test]
 fn the_report_leaves_the_memory_of_other_threads_alone() {
     let program = "\
@@ -180,16 +212,20 @@ def busy(i: int) -> int:
 def main():
     out = Array.zeros(4, i64)
     for i in prange(4):
-        out[i] = deep([\"a\"], 0) if i == 3 else busy(i)
+        out[i] = deep([\"a\"], 0) if i == 0 else busy(i)
     print(out[0])
 ";
     for release in [false, true] {
         let output = ran("texts", program, release).unwrap();
         assert_eq!(output.status.code(), Some(101), "{}", stderr(&output));
-        assert_eq!(
-            report(&output)[0],
-            "panic: too many nested calls of `main.deep`: the stack ran out"
-        );
+        let first = report(&output).remove(0);
+        let nameless = "panic: too many nested calls: the stack ran out";
+        if !(cfg!(target_os = "macos") && first == nameless) {
+            assert_eq!(
+                first,
+                "panic: too many nested calls of `main.deep`: the stack ran out"
+            );
+        }
     }
 }
 

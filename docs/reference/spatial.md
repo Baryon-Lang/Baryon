@@ -41,7 +41,7 @@ an image; its twin in SciPy is in
 | --- | --- |
 | `KDTree(data, leafsize=10, compact_nodes=True, balanced_tree=True)` | The tree of `data`, an `Array[f64, 2]` of one point per row, in any number of dimensions |
 | `cKDTree(data, leafsize=16, compact_nodes=True, balanced_tree=True)` | The same tree; SciPy's older name, with its larger default `leafsize` |
-| `tree.query(x, k=1, eps=0.0, p=2.0, distance_upper_bound=inf)` | The distances to and indices of the `k` nearest points to `x`, nearest first, or for `k` a list such as `[1, 3]`, the first and third nearest; for an image of points, one row per point |
+| `tree.query(x, k=1, eps=0.0, p=2.0, distance_upper_bound=inf)` | The distances to and indices of the `k` nearest points to `x`, nearest first, or for `k` a list such as `[1, 3]`, the first and third nearest; for an image of points, one row per point. The answer for one point is two arrays too, of one value each for `k=1`: `distance, place = tree.query(x)`, then `distance[0]` |
 | `tree.query_ball_point(x, r, p=2.0, eps=0.0)` | The indices of the points within `r` of `x`, in rising order; for an image of points, one list per point |
 | `tree.query_pairs(r, p=2.0, eps=0.0)` | Every pair `(i, j)`, `i < j`, of points at most `r` apart, in rising order |
 | `tree.data`, `n`, `m`, `leafsize`, `maxes`, `mins` | The points, how many there are, their dimension, the leaf size, and the largest and smallest coordinate along each axis |

@@ -1,7 +1,7 @@
 # Photutils-Baryon against Photutils
 
 The Photutils-Baryon benchmark (roadmap 4.7.15): the steps of measuring a crowded field, timed
-in Baryon and in Photutils 3.1.1 on the same image, with both answers checked against each other.
+in Baryon and in Photutils on the same image, with both answers checked against each other.
 Performance work on Photutils-Baryon starts from these numbers and is measured against them.
 [The survey field](survey/README.md) measures one realistic image end to end instead, and compares
 every result; [the galaxy field](galaxies/README.md) does the same for isophotes, profiles and model
@@ -9,17 +9,21 @@ fits.
 
 ## Run it
 
-You need Linux, a built `baryon` and Python 3 with Photutils 3.1.1.
+You need Linux, a built `baryon`, Python 3 with Photutils 3.1.1, and a second Python with Photutils
+3.2.0 for the grouped fits.
 
 ```sh
 cargo build --release --package driver --package runtime
-python3 bench/photutils/run.py --baryon target/release/baryon
+python3 -m venv target/newer && target/newer/bin/pip install photutils==3.2.0
+python3 bench/photutils/run.py --baryon target/release/baryon \
+    --newer target/newer/bin/python
 ```
 
 | Option | Effect | Default |
 | --- | --- | --- |
 | `--runs <n>` | Runs of each case on each side; the fastest counts | 3 |
 | `--only <a,b,...>` | Run only the named cases | every case |
+| `--newer <path>` | The Python with Photutils 3.2.0; only `psf_groups` needs it | none |
 | `--side <n>` | The field's rows and columns | 4096 |
 | `--stars <n>` | How many stars the fits measure; the field holds 20 times as many | 1000 |
 | `--baryon <path>` | The compiler to build `main.byn` with | `baryon` on the `PATH` |
@@ -34,7 +38,10 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
   times the work alone with `time.perf_counter`, after the image is read. It runs once on every
   core and once on one, held there by `taskset`.
 - **Photutils**: `photutils_cases.py` runs the same case the same way, in a fresh Python process
-  for each run, as Photutils comes.
+  for each run, as Photutils comes. The grouped fits are compared with 3.2.0, since Baryon counts
+  a pixel that two stars share once, as
+  [3.2.0 does](../../docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320). The rest
+  are compared with 3.1.1.
 - **The answers** must agree to one part in 10⁹, with two exceptions. The grouped fits agree to
   one part in 10⁶, since Photutils estimates the derivatives that Baryon works out. The
   background agrees to one part in 10⁴: a rejected box is filled from the ten nearest, and boxes
@@ -58,8 +65,8 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
 ## Results
 
 Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.3 GHz) and 15 GB of memory,
-2026-12-22: Photutils 3.1.1, AstroPy 8.0.3, NumPy 2.5.5, SciPy 1.18.1, Python 3.13.18. Seconds,
-fastest of 3; `faster` is Photutils' time over Baryon's on 4 cores.
+2026-12-22, every case with Photutils 3.1.1, AstroPy 8.0.3, NumPy 2.5.5, SciPy 1.18.1 and Python
+3.13.18. Seconds, fastest of 3; `faster` is Photutils' time over Baryon's on 4 cores.
 
 ```text
 case          Photutils    Baryon    1 core   faster  checksum
@@ -67,9 +74,9 @@ background        2.163     0.909     1.798      2.4  agree
 star_finder       2.328     0.627     1.101      3.7  agree
 detect            0.199     0.174     0.197      1.1  agree
 deblend           0.158     0.118     0.228      1.3  agree
-catalog           0.429     0.339     0.780      1.3  agree
-catalog_all       0.839     0.395     1.013      2.1  agree
-apertures         0.395     0.116     0.398      3.4  agree
+catalog           0.404     0.286     0.675      1.4  agree
+catalog_all       0.770     0.317     0.868      2.4  agree
+apertures         0.336     0.064     0.222      5.3  agree
 rectangles        0.361     0.129     0.470      2.8  agree
 polygons          0.509     0.180     0.647      2.8  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
@@ -77,9 +84,9 @@ psf_groups        1.954     0.160     0.188     12.2  agree
 ```
 
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
-`catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21, and
-`apertures` with the photometry of 4.7.24, on 2026-12-23, and `rectangles` and `polygons` that night
-with the clipping of 4.7.60. Before it `polygons` took 2.59 s on one core and 0.66 on four, and
+`catalog`, `catalog_all` and `apertures` were timed on 2026-12-24 with the arcs of roadmap 4.7.48,
+in the same minutes as without them: 0.71, 0.94 and 0.30 s on one core. `rectangles` and `polygons`
+were timed the night before with the clipping of 4.7.60. Before it `polygons` took 2.59 s on one core and 0.66 on four, and
 before 4.7.50 `rectangles` took 1.8 and 0.55. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
@@ -90,14 +97,45 @@ What they say:
   AstroPy's fitter, written in Python, once for each star, and Baryon a compiled one.
 - **Finding stars and measuring the background are 2 to 4 times faster** on 4 cores, and ahead on
   one core too.
-- **Apertures are 3 times faster** on 4 cores, and level on one, where Photutils' compiled code
-  does the same work.
+- **Apertures are 5 times faster** on 4 cores and circles 1.5 times on one, where Photutils'
+  compiled code does the same work one edge pixel at a time.
 - **Detecting and deblending are level.** Photutils does these in compiled code too. On one core
   `deblend` is 1.4 times slower.
 - **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
   measures a source's property when it is first read; Baryon measures them all when the catalog is
-  made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
-  times for thirteen, and on four cores it is 1.3 and 2.1 times faster.
+  made, on every core. So on one core Baryon takes 1.7 times as long for three properties and 1.1
+  times for thirteen, and on four cores it is 1.4 and 2.4 times faster.
+
+### Every shape, size and method
+
+`aperture_photometry` on one core, its time over that of Baryon 0.5.0, whose digits it gives
+(roadmap 4.7.48 and 4.7.68). Below 1 is faster. `r` is the radius or the longer half-width in
+pixels, `subpixel` takes 5 by 5 samples, and the rows of 0.4 and 2 pixels time 10,000 apertures.
+Measured on 2026-12-24, each the fastest of 20 runs taken in turns.
+
+| r | Method | Circle | Its ring | Ellipse | Its ring | Rectangle | Its ring | Polygon |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.4 | `exact` | 0.81 | 0.62 | 0.96 | 0.99 | 0.31 | 0.26 | 0.19 |
+| 0.4 | `center` | 0.90 | 0.71 | 0.90 | 0.90 | 0.97 | 0.87 | 0.42 |
+| 0.4 | `subpixel` | 0.82 | 0.86 | 0.93 | 0.96 | 1.00 | 1.01 | 0.64 |
+| 2 | `exact` | 0.49 | 0.56 | 0.86 | 0.92 | 0.26 | 0.24 | 0.16 |
+| 2 | `center` | 0.69 | 0.72 | 0.72 | 0.74 | 0.90 | 0.86 | 0.33 |
+| 2 | `subpixel` | 0.69 | 0.86 | 0.90 | 0.89 | 0.95 | 0.94 | 0.61 |
+| 12 | `exact` | 0.55 | 0.62 | 0.73 | 0.72 | 0.33 | 0.34 | 0.11 |
+| 12 | `center` | 0.45 | 0.62 | 0.48 | 0.54 | 0.65 | 0.73 | 0.15 |
+| 12 | `subpixel` | 0.67 | 0.87 | 0.73 | 0.65 | 0.88 | 0.98 | 0.30 |
+| 60 | `exact` | 0.58 | 0.86 | 0.58 | 0.58 | 0.46 | 0.50 | 0.07 |
+| 60 | `center` | 0.43 | 0.64 | 0.44 | 0.48 | 0.75 | 0.76 | 0.08 |
+| 60 | `subpixel` | 0.65 | 0.92 | 0.54 | 0.54 | 0.91 | 1.00 | 0.12 |
+| 300 | `exact` | 0.59 | 0.93 | 0.42 | 0.49 | 0.68 | 0.77 | 0.06 |
+| 300 | `center` | 0.44 | 0.67 | 0.38 | 0.43 | 0.73 | 0.74 | 0.06 |
+| 300 | `subpixel` | 0.56 | 0.96 | 0.44 | 0.45 | 0.91 | 1.00 | 0.07 |
+
+With errors and a mask, and at 1 and 4 pixels, the ratios lie in the same range. Three things make
+them so. A circle's and an ellipse's fractions are found a few rows at a time, few enough to stay in
+the nearest cache: finding a whole box first made a circle of 900 pixels a tenth slower. An aperture
+of a few pixels is still asked for one pixel at a time, as preparing the rows costs more than it
+saves. And the table is filled a column at a time, which saves every aperture 25 nanoseconds.
 
 ### Polygons by their corners
 
@@ -130,14 +168,15 @@ Measured on 2026-12-23 by timing each step inside the two programs:
   cannot keep a property's first value yet, and working one out at every read would be slower:
   `x_centroid_win` and `y_centroid_win` would each measure both, and `catalog.x_centroid_win[i]` in
   a loop would measure every source each time round.
-- **Exact circles need an arcsine and a sine for each edge pixel** (`apertures`, and the
-  catalogue's radii). They are half of the time of a 4-pixel circle. Baryon's are rounded
-  correctly, the same on every machine, and one such pair takes 24 ns where the C library's takes
-  11. Working out several at once would win that back (roadmap 4.7.48).
 - **Aperture statistics are all worked out at once** (`ApertureStats`, which no case here times).
-  The mean of 5,000 circles of 5 pixels takes 58 ms on one core, and Photutils 19, for the
-  catalogue's reason: the sums with exact overlap, about half of it, and the medians, moments and
+  The mean of 5,000 circles of 5 pixels takes 46 ms on one core, and Photutils 13, for the
+  catalogue's reason: the sums with exact overlap, about a third of it, and the medians, moments and
   biweights are measured though the program reads only the mean.
+
+Exact circles were on this list. They need an arcsine and a sine for each edge pixel, half of the
+time of a 4-pixel circle when worked out one at a time and rounded correctly. Since roadmap 4.7.48
+an aperture's edge pixels are gathered first and their arcs worked out eight at a time, with the
+same bits.
 
 A new case is a function in `main.byn`, its twin in `photutils_cases.py`, and a line in `run.py`'s
 `CASES`, with its checksum printed the same way on both sides.

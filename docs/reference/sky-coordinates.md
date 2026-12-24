@@ -63,7 +63,10 @@ def main() -> Raises[None, ValueError]:
   any unit of angle per time, and `radial_velocity=` a speed. Each is optional; a proper
   motion needs both its components. One of them may be NaN, a rate that is not known: the
   position still has a motion, as in AstroPy, and `apply_space_motion` gives NaN for it. A
-  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance.
+  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance. At zero
+  a position has no direction, so in another frame its angles are 0 and its proper motion NaN,
+  as AstroPy's. A NaN distance is no distance: the position stays a direction and moves between
+  frames as one, where AstroPy gives NaN for every number of it in the new frame.
 - **`equinox=`** sets the equinox of FK5, FK4 and the ecliptics as a Julian epoch, `"J2025.5"`, or
   a Besselian one, `"B1975"`: B1950 in FK4 and FK4NoETerms unless given, J2000 in the rest. A frame
   takes a `Time` too, `FK5(equinox=night)`, read in TT. **`obstime=`** is the `Time` the position
@@ -75,7 +78,9 @@ def main() -> Raises[None, ValueError]:
   as catalogs and papers print them: with spaces or colons, with the units in the text,
   `SkyCoord("0h42m44.3s +41d16m09s")`, or as a designation, `"J004244.3+411609"`. Text of its own
   that names no unit needs `unit=`, as two texts do. A text that does not hold two angles raises
-  `ValueError`.
+  `ValueError`. So do three numbers in a frame other than ICRS, FK5 or FK4, where AstroPy takes the
+  last as a distance with no unit; give it as `distance=`. A space before or after a designation
+  is passed over, where AstroPy raises.
 - **The angles of another position** make one too: a `Longitude` and a `Latitude`, in order,
   `SkyCoord(c.ra, c.dec)`, or by the keywords above, `SkyCoord(ra=c.ra, dec=c.dec)` and
   `SkyCoord(l=c.l, b=c.b, frame="galactic")`. Both angles are of the same kind: a `Longitude` does
@@ -285,7 +290,8 @@ to make, read and transform many positions is on its own page,
 - **`a.position_angle(b)`** is the direction from `a` to `b`, east of north, from 0 to 360°, an
   `Angle` in radians, as AstroPy's.
 - **`a.separation_3d(b)`** is the distance between them in space, a `Distance` in parsecs. A
-  position without a distance raises AstroPy's `ValueError`; among many, one without gives NaN.
+  position without a distance raises AstroPy's `ValueError`; among many, one without gives NaN,
+  and of none at all the result is empty.
 - **`a.directional_offset_by(way, far)`** takes the angles the first two give, or quantities:
   `a.directional_offset_by(a.position_angle(b), a.separation(b) / 2)` is the point halfway to `b`.
 
@@ -301,6 +307,11 @@ makes `c.fk4.icrs == c` false, so ask `a.separation(b) < 1.0 * u.mas` when you m
 AstroPy the two must be alike to be compared, and `==` raises `ValueError` when they are not: in two
 frames, observed at two times, one with a distance and one without, or one with a motion and one
 without. So it is written inside `try`, or in a function that returns `Raises[..., ValueError]`.
+
+**`a.is_equivalent_frame(b)`** is whether the two are in the same frame, wherever they point, one
+position or many on each side. Every attribute counts, as in AstroPy, the ones the frame does not
+have included: two ICRS positions observed at different times are not in one frame. AstroPy takes a
+frame object there too; here give a position in it.
 
 ## Moving a position
 
@@ -339,6 +350,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `c.to_string("hmsdms", precision=2)` | The same | None |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |
 | `c.separation(d)`, `c.position_angle(d)` | The same | None, to the last bit |
+| `c.is_equivalent_frame(d)` | The same | `d` is a `SkyCoord`, not a frame object |
 | `c.separation_3d(d)`, `c == d`, `c != d` | The same | `separation_3d` is in parsecs. AstroPy's `TypeError`s of `==` are `ValueError`s |
 | `c.apply_space_motion(new_obstime=t)`, `c.apply_space_motion(dt=10 * u.yr)` | The same | ICRS positions; a moved position moved again can differ from AstroPy's in its last bits |
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
@@ -481,7 +493,7 @@ about 0.04 ms for `GCRS`, 0.08 ms for `AltAz` and 0.14 ms for `CIRS` or `ITRS`: 
 UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. AstroPy 8.0.2
 makes the frame and moves one position into it in 0.7 ms for GCRS, 1.1 ms for CIRS, 1.3 ms for
 `AltAz` and 1.7 ms for ITRS on the same machine. Reading the default table instead of passing
-one adds about 10 ms, so a frame made in a loop should be given the table. A transform into a
+one adds about 0.5 ms, so a frame made in a loop should be given the table. A transform into a
 frame already made is about 0.3 to 0.4 µs.
 
 `get_body` costs about 0.3 ms, against AstroPy's 3 to 4 ms, and `get_sun` 0.07 ms, against

@@ -253,6 +253,8 @@ checked 1 file(s): 1 error(s)
 | `m.cumsum(axis=1)`, `m.cumprod(axis=0)`, `c.cumsum(axis=2)` | the same |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
+| `np.eye(n)`, `np.diag(v)`, `np.zeros_like(a)`, `np.outer(a, b)`, `np.roll(a, 1)`, `np.gradient(f, x)` | `Array.eye(n)`, `Array.diag(v)` and so on: [NumPy's functions of arrays](../reference/numpy-functions.md) |
+| `np.allclose(a, b)`, `np.sign(a)`, `np.angle(z)`, `np.roots(p)`, `np.bincount(k)` | `Array.allclose(a, b)`, `Array.sign(a)` and so on; `Array.roots` always gives complex numbers |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
 | `rng = np.random.default_rng(42)`, `rng.normal(0, 1, (3, 4))`, `rng.integers(6, size=5)`, `rng.poisson(image)` | `rng = default_rng(42)` from `random`, then the same calls, which draw the same numbers |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
@@ -283,7 +285,7 @@ File `habits/main.byn`:
 ```python
 def main():
     a = Array([1.0, 2.0, 3.0])
-    print(Array.square(a), a.tolist())
+    print(Array.square(a), a.item())
 ```
 
 ```text
@@ -291,16 +293,16 @@ $ baryon check habits
 error: `Array` has no function `square`
  --> main.byn:3:11
   |
-3 |     print(Array.square(a), a.tolist())
+3 |     print(Array.square(a), a.item())
   |           ^^^^^^^^^^^^^^^ not defined
   = note: write `a ** 2`
 
-error: `Array[f64, 1]` has no method `tolist` taking these arguments
+error: `Array[f64, 1]` has no method `item` taking these arguments
  --> main.byn:3:28
   |
-3 |     print(Array.square(a), a.tolist())
-  |                            ^^^^^^^^^^ not defined
-  = note: write `[x for x in a]`
+3 |     print(Array.square(a), a.item())
+  |                            ^^^^^^^^ not defined
+  = note: read the element by its position: `a[0]`
 
 checked 1 file(s): 2 error(s)
 ```

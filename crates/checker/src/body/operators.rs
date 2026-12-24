@@ -323,7 +323,7 @@ impl<'db> Body<'db> {
         let and = self.tree.node(node).operator() == Operator::And;
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let entry = self.state.narrowed.clone();
-        for item in items {
+        for &item in &items {
             let found = self.expression(item, Some(boolean));
             // `x is not None and x > 0`: each operand runs only when those before it allow.
             let (yes, no) = self.facts(item);
@@ -333,7 +333,9 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                let advice = self.operand_note(item, found, !and);
+                let advice = self
+                    .repeated_question(&items, item, and)
+                    .unwrap_or_else(|| self.operand_note(item, found, !and));
                 self.lowerer
                     .error(item, &message, "not a `bool`", Some(&advice));
             }

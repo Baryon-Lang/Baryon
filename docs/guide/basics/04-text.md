@@ -251,6 +251,7 @@ panic: index 20 is out of range for dimension 0 of length 8
   --> main.byn:4:16
 backtrace, most recent call last:
   ...
+note: the indices go from 0 to 7
 ```
 
 > **In Python**

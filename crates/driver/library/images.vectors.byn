@@ -20,6 +20,7 @@ The fill comes first and the stroke on top of it, as in PDF (ISO 32000-1, 8.5.3.
 from images import Image
 from images.layers import Blend, with_layer
 from images.paths import Cap, Join, Path
+from images_box import box_of, put_back
 from images_colors import encoded, linear
 from images_named import color_of
 
@@ -55,6 +56,16 @@ class VectorLayer(Struct):
         `ValueError` for a colour that cannot be read, and as for `Path.to_selection` and
         `Path.stroke`.
         """
+        layer = Image.fromarray(Array.zeros((size[1], size[0], 4), u16))
+        drawn, box = self._drawn(size)
+        layer.paste(drawn, (box[0], box[1]))
+        return layer
+
+    def _drawn(
+        self, size: tuple[int, int]
+    ) -> Raises[tuple[Image, tuple[int, int, int, int]], ValueError]:
+        """What `render` gives in the least box that holds all that is drawn, and that box, or one
+        of a single pixel when nothing is."""
         inner: Array[f32, 2] = Array.zeros((size[1], size[0]), f32)
         outer: Array[f32, 2] = Array.zeros((size[1], size[0]), f32)
         below, above = _light(self.fill), _light(self.stroke)
@@ -65,11 +76,13 @@ class VectorLayer(Struct):
                 size, self.width, self.cap, self.join, self.miter_limit, self.dashes,
                 self.dash_offset,
             ).to_array()
-        drawn = Array.zeros((size[1], size[0], 4), f32)
-        for row in prange(size[1]):
-            for column in range(size[0]):
-                top = f64(outer[row, column]) * above[3]
-                under = f64(inner[row, column]) * below[3] * (1.0 - top)
+        box = _around(box_of(inner), box_of(outer))
+        rows, columns = box[3] - box[1], box[2] - box[0]
+        drawn = Array.zeros((rows, columns, 4), f32)
+        for row in prange(rows):
+            for column in range(columns):
+                top = f64(outer[box[1] + row, box[0] + column]) * above[3]
+                under = f64(inner[box[1] + row, box[0] + column]) * below[3] * (1.0 - top)
                 alpha = top + under
                 if alpha > 0.0:
                     share = top / alpha
@@ -80,7 +93,7 @@ class VectorLayer(Struct):
                     drawn[row, column, 1] = f32(encoded(green))
                     drawn[row, column, 2] = f32(encoded(blue))
                     drawn[row, column, 3] = f32(alpha)
-        return Image.fromarray(drawn).convert("RGBA;16")
+        return (Image.fromarray(drawn).convert("RGBA;16"), box)
 
     def draw_on(
         self, image: Image, mode: Blend = Blend.NORMAL, opacity: f64 = 1.0
@@ -99,7 +112,20 @@ class VectorLayer(Struct):
 
         `ValueError` as for `render`, or when `opacity` is outside 0 to 1.
         """
-        return with_layer(image, self.render(image.size), mode, opacity)
+        drawn, box = self._drawn(image.size)
+        return put_back(image, with_layer(image.crop(box), drawn, mode, opacity), box)
+
+
+def _around(
+    a: tuple[int, int, int, int], b: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    """The box around `a` and `b`, of which one that ends at column 0 holds nothing. The first pixel
+    when neither holds anything."""
+    if a[2] == 0:
+        return b if b[2] > 0 else (0, 0, 1, 1)
+    if b[2] == 0:
+        return a
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
 
 
 def _light(color: str | None) -> Raises[tuple[f64, f64, f64, f64], ValueError]:

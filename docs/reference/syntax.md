@@ -33,6 +33,11 @@ names it adds where Python has no spelling.
 - Imports name modules from the package root: `from physics.nbody import step`. Relative imports,
   `from . import x` and `from .nbody import step`, are not supported, so a module's imports read
   the same wherever the file sits.
+- Importing a name its module does not have is an error at the import, whether or not the program
+  uses the name, for the standard library's modules and the program's own. The error shows the
+  nearest name, so `from math import sqtr` answers "did you mean `sqrt`?". A name that Python's
+  module has and Baryon's does not yet says so, with what to write instead where there is
+  something.
 - A name starting with `_` is private to its module: importing it, or reading it as
   `module._name`, is an error.
 - A name a module imports can be imported from that module in turn, as in Python. The standard
@@ -177,6 +182,9 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   Python's `return self` under the [ownership rules](values-and-references.md): a method can
   return `self` only when it owns it. It may fail, `-> Raises[Self, E]`; then the block does not
   run and `__exit__` is not called.
+- **Several items share one `with`**, `with Gate("a"), open(path) as f:`, managers and files in any
+  order. Each is entered inside the one before it, so a later one may use an earlier one's name, and
+  the last ends first.
 - **`__exit__(self)`** takes `self` in any mode and returns `None`, or `Raises[None, E]`. Taking
   `self` as `Owned` consumes the value, so reading `name` after the block is an error; a plain or
   `InOut` `self` leaves it there, as Python leaves the name bound.
@@ -283,7 +291,9 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   `next(rows, None)` skips a header that may be missing. It is computed whether it is used or not,
   as every argument is. With a default, `it` may be a
   [generator](built-in-functions.md#generators), which finds the first value
-  that passes a test: `next((s.name for s in stars if s.flux < 0), "none")`.
+  that passes a test: `next((s.name.copy() for s in stars if s.flux < 0), "none")`. The
+  value is the program's to keep, so text or an array that a list still owns is copied, as in a
+  list comprehension; a number needs no copy.
 
 ### `else` on a loop
 
@@ -343,7 +353,7 @@ Rules:
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
-| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
 | Assignment expressions `x := e` | no | |
 | `lambda x: e` | yes | Only as an argument of a call, such as `sorted(words, key=lambda word: len(word))`; it reads the variables around it. See [A `lambda`](function-types.md#a-lambda) |
 

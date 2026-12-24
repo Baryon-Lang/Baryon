@@ -5,7 +5,7 @@ sources of an image whose sky is not flat, measure stars given by their place on
 a star's light outward, and fit ellipses to a galaxy. It carries on from
 [Measuring with AstroBaryon](astronomy-measurements.md). Each Baryon program builds and runs in
 CI exactly as shown, and each sits beside the Python program that prints the same lines, run
-with AstroPy 8.0.3 and Photutils 3.1.1.
+with AstroPy 8.0.3 and Photutils 3.1.1, or 3.2.0 for the isophotes.
 
 Every image here is made by the program itself, so there is nothing to download, and a small
 fixed ripple stands in for noise so that both programs see the same pixels. To read your own
@@ -338,7 +338,7 @@ print(f"half within {radii[0]:.3f} px, 90% within {radii[1]:.3f} px")
 ## 4. Fit ellipses to a galaxy
 
 An elliptical galaxy's light is described by ellipses of equal brightness, isophotes. The program
-makes a galaxy whose answer is known, ellipticity 0.3 and a tilt of 0.6 radians, fits its
+makes a galaxy whose answer is known, ellipticity 0.3 and a tilt of 0.6 radians (34.4 degrees), fits its
 isophotes from a rough first guess, and rebuilds the galaxy from them.
 
 File `galaxy/main.byn`:
@@ -346,6 +346,7 @@ File `galaxy/main.byn`:
 ```python
 """Fit ellipses of equal brightness to a galaxy and rebuild it from them."""
 
+from astrobaryon import units as u
 from astrobaryon.modeling.models import Sersic2D
 from photutils.isophote import Ellipse, EllipseGeometry, build_ellipse_model
 
@@ -358,15 +359,15 @@ def main() -> Raises[None, IndexError | RuntimeError | ValueError]:
         for j in range(121):
             galaxy[i, j] = model(f64(j), f64(i))
 
-    start = EllipseGeometry(60.0, 60.0, 10.0, 0.2, 0.5)
-    rings = Ellipse(galaxy, start).fit_image(sma0=10.0, minsma=2.0, maxsma=40.0, step=0.3)
+    start = EllipseGeometry(60.0, 60.0, 10.0, 0.2, 30.0 * u.deg)
+    rings = Ellipse(galaxy, start).fit_image(sma_start=10.0, min_sma=2.0, max_sma=40.0, step=0.3)
     sma = rings.sma
-    intens = rings.intens
-    eps = rings.eps
-    pa = rings.pa
+    intensity = rings.intensity
+    ellipticity = rings.ellipticity
+    angle = rings.orientation.value
     for k in range(0, len(sma), 3):
-        print(f"{sma[k]:5.2f} px: {intens[k]:7.3f}, ellipticity {eps[k]:.3f}, "
-              f"angle {pa[k]:.3f} rad")
+        print(f"{sma[k]:5.2f} px: {intensity[k]:7.3f}, ellipticity {ellipticity[k]:.3f}, "
+              f"angle {angle[k]:.1f} degrees")
     rebuilt = build_ellipse_model((121, 121), rings)
     worst = 0.0
     for i in range(121):
@@ -380,21 +381,21 @@ def main() -> Raises[None, IndexError | RuntimeError | ValueError]:
 
 ```text
 $ baryon run galaxy
- 2.07 px: 281.988, ellipticity 0.279, angle 0.607 rad
- 4.55 px: 173.113, ellipticity 0.294, angle 0.601 rad
-10.00 px:  75.312, ellipticity 0.298, angle 0.598 rad
-21.97 px:  18.436, ellipticity 0.300, angle 0.600 rad
-rebuilt from 5 to 25 px within 3.7%
+ 2.07 px: 281.553, ellipticity 0.276, angle 35.3 degrees
+ 4.55 px: 172.847, ellipticity 0.294, angle 34.4 degrees
+10.00 px:  75.272, ellipticity 0.298, angle 34.4 degrees
+21.97 px:  18.437, ellipticity 0.300, angle 34.4 degrees
+rebuilt from 5 to 25 px within 3.6%
 ```
 
 Away from the centre the fit finds the ellipticity and the tilt it should. Nearer in than about
 three pixels an ellipse crosses too few pixels to measure its shape as well.
 
-- **`EllipseGeometry(60.0, 60.0, 10.0, 0.2, 0.5)`** is the first guess: the centre, the semimajor
-  axis, the ellipticity and the tilt.
-- **`fit_image(sma0=10.0, minsma=2.0, maxsma=40.0, step=0.3)`** starts at 10 pixels and works
+- **`EllipseGeometry(60.0, 60.0, 10.0, 0.2, 30.0 * u.deg)`** is the first guess: the centre, the
+  semimajor axis, the ellipticity and the tilt, an angle with its unit.
+- **`fit_image(sma_start=10.0, min_sma=2.0, max_sma=40.0, step=0.3)`** starts at 10 pixels and works
   outward, then inward, each ellipse 30% larger or smaller than the last.
-- **`rings.sma`, `rings.eps` and the others** are arrays with one value for each ellipse.
+- **`rings.sma`, `rings.ellipticity` and the others** are arrays with one value for each ellipse.
 - **`build_ellipse_model`** turns the ellipses back into an image. Taken from the data, it leaves
   what is not smooth: a disc, an arm, a cluster. More ellipses, a smaller `step`, rebuild it more
   closely.
@@ -403,17 +404,19 @@ The Python program that prints the same lines:
 
 ```python
 import numpy as np
+from astropy import units as u
 from astropy.modeling.models import Sersic2D
 from photutils.isophote import Ellipse, EllipseGeometry, build_ellipse_model
 
 i, j = np.indices((121, 121)).astype(float)
 galaxy = Sersic2D(amplitude=40.0, r_eff=15.0, n=1.5, x_0=60.0, y_0=60.0, ellip=0.3,
                   theta=0.6)(j, i)
-start = EllipseGeometry(x0=60.0, y0=60.0, sma=10.0, eps=0.2, pa=0.5)
-rings = Ellipse(galaxy, start).fit_image(sma0=10.0, minsma=2.0, maxsma=40.0, step=0.3)
+start = EllipseGeometry(x_center=60.0, y_center=60.0, sma=10.0, ellipticity=0.2,
+                        orientation=30.0 * u.deg)
+rings = Ellipse(galaxy, start).fit_image(sma_start=10.0, min_sma=2.0, max_sma=40.0, step=0.3)
 for ring in rings[::3]:
-    print(f"{ring.sma:5.2f} px: {ring.intens:7.3f}, ellipticity {ring.eps:.3f}, "
-          f"angle {ring.pa:.3f} rad")
+    print(f"{ring.sma:5.2f} px: {ring.intensity:7.3f}, ellipticity {ring.ellipticity:.3f}, "
+          f"angle {ring.orientation.value:.1f} degrees")
 rebuilt = build_ellipse_model(galaxy.shape, rings)
 squared = (j - 60) ** 2 + (i - 60) ** 2
 near = (squared > 25) & (squared < 625)

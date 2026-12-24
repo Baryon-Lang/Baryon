@@ -87,7 +87,7 @@ def main() -> Raises[None, ValueError]:
         return
     print(
         f"RA {centroid[0].ra.degree:.6f}, Dec {centroid[0].dec.degree:.6f}, "
-        + f"orientation {angle[0]:.2f} deg"
+        + f"orientation {angle[0]:.2f}"
     )
 ```
 
@@ -163,14 +163,14 @@ built; SciPy's order there is its C++ library's (the chief designer, 2026-12-14)
 ## `ImageDepth`
 
 `ImageDepth(aper_radius, n_sigma=5.0, mask_pad=0.0, n_apertures=1000, n_iters=10, overlap=True,
-seed=None, zeropoint=0.0)` measures how faint a source an image can show. Calling it on an
+rng=None, zeropoint=0.0)` measures how faint a source an image can show. Calling it on an
 image and a mask of its sources (or None) places `n_apertures` circles of radius `aper_radius`
 at random on the unmasked sky, measures their fluxes, sigma clips them, and takes `n_sigma`
 times their standard deviation; it does this `n_iters` times and returns the mean of those
 flux limits and that flux as a magnitude, `-2.5 log10(flux) + zeropoint`:
 
 ```python
-depth = ImageDepth(3.0, n_apertures=200, n_iters=5, seed=1, zeropoint=25.0)
+depth = ImageDepth(3.0, n_apertures=200, n_iters=5, rng=1, zeropoint=25.0)
 flux_limit, mag_limit = depth(image, sources)
 ```
 
@@ -184,16 +184,17 @@ gives NaN for both limits once a flux is clipped. After a call, `apertures`, `n_
 `fluxes`, `flux_limits` and `mag_limits` hold each iteration's. `dilate_radius` is the whole number
 of pixels named above, and `dilate_footprint` the disc of that radius that the mask is grown by.
 
-The apertures come from NumPy's `default_rng(seed)`, as in Photutils, so a seed places the same
-apertures and every number has Photutils' bits. Without a seed, the system picks one. Cost: growing the mask by a disc once, then each iteration's photometry, and
-with `overlap=False` a k-d tree of fifteen times as many candidates.
+The apertures come from NumPy's `default_rng(rng)`, as in Photutils, so a seed places the same
+apertures and every number has Photutils' bits. Without a seed, the system picks one. Cost: growing
+the mask by a disc once, then each iteration's photometry, and with `overlap=False` a k-d tree of
+fifteen times as many candidates.
 
 ## `make_random_cmap`
 
-`make_random_cmap(n_colors=256, seed=None)` is a table of `n_colors` random colours, one row of
+`make_random_cmap(n_colors=256, rng=None)` is a table of `n_colors` random colours, one row of
 red, green, blue and alpha (1) from 0 to 1 each, for labelling the sources of a segmentation
 image: hues uniform in [0, 1), saturations in [0.2, 0.7) and values in [0.5, 1), converted from
-HSV to RGB. The colours come from NumPy's `default_rng(seed)`, so a seed gives Photutils' colours.
+HSV to RGB. The colours come from NumPy's `default_rng(rng)`, so a seed gives Photutils' colours.
 
 ## Pixel areas
 
@@ -257,14 +258,14 @@ at the corner of a 5 degree field.
 | `idw(positions)` with the wrong number of columns | `ValueError` | Photutils reshapes them |
 | Ties among a position's nearest neighbours | Ordered by index | See above |
 | `idw(..., dtype=...)` | Floats | No `dtype` |
-| `ImageDepth(..., seed=1)` | The same | The same apertures and depth |
+| `ImageDepth(..., rng=1)` | The same | The same apertures and depth |
 | `ImageDepth(..., sigma_clip=None)` | `ImageDepth(radius, None, ...)` | The clipper is the second argument |
 | `ImageDepth(..., progress_bar=True)` | No progress bar | Baryon prints nothing it was not asked to |
 | Photutils' warnings (too few apertures fit, a flux limit of 0) | The same | `n_apertures_used` says how many fit |
 | `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8`, with the same warning | None |
 | `compute_pixel_area_map(wcs, shape, interpolate=1)` | A `bool` only | Photutils raises `TypeError`; Baryon's types catch it when the program is built |
 | `compute_pixel_areas(wcs, x, y)` | One number or a 1-D or 2-D array | No other shapes; within 1e-8 of Photutils' areas |
-| `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, which `byplot`'s `imshow` takes as `cmap`; other colours for a seed, as `ImageDepth` |
+| `make_random_cmap(n, rng)` | The colour table | An array of `n` RGBA rows, which `byplot`'s `imshow` takes as `cmap`; other colours for a seed, as `ImageDepth` |
 
 ## Validation
 
@@ -277,12 +278,12 @@ wholly off the image; and 40 interpolations of up to 30 points with weights, pow
 regularization and confusion distances. Every value has Photutils' bits. Photutils' error
 messages are checked too, and the page's example runs and prints what the page shows.
 
-`crates/driver/tests/build/photutils_depth.rs` checks `ImageDepth` and `make_random_cmap` against
-56 cases that `tests/fixtures/depth/record.py` recorded with Photutils 3.1.1: 20 colour tables and 36 depths of noisy images with and without
-masked sources, with padding, overlapping and separated apertures, and the default clipper, none or
-another. Every value has the bits of Photutils on Baryon's [correctly rounded
-functions](array-functions.md#correct-rounding); an ordinary Photutils can round a magnitude's last
-bit differently.
+`crates/driver/tests/build/photutils_depth.rs` checks `ImageDepth` and `make_random_cmap` against 56
+cases that `tests/fixtures/depth/record.py` recorded with Photutils 3.1.1: 20 colour tables and 36
+depths of noisy images with and without masked sources, with padding, overlapping and separated
+apertures, and the default clipper, none or another. Every value has the bits of Photutils on
+Baryon's [correctly rounded functions](array-functions.md#correct-rounding); an ordinary Photutils
+can round a magnitude's last bit differently.
 
 `crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
 `compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py` recorded

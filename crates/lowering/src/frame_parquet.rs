@@ -2,21 +2,22 @@
 //! and 3.14.6.4): `DataFrame.read_parquet(path)` and `frame.to_parquet(path)`.
 //!
 //! The reader is Baryon code in the library, which knows nothing of the schema, so this
-//! module calls it once for the file and once for each column the checker found in the
-//! frame's type:
+//! module calls it twice for the file and once or twice for each column the checker found in
+//! the frame's type:
 //!
 //! 1. `parquet_plan(path, names)` of `<std>/frame_parquet.byn` reads the file's metadata
 //!    and plans the reading of the columns `names`.
-//! 2. For each column, the function of `<std>/frame_parquet_types.byn`,
-//!    `<std>/frame_parquet_whole.byn` or `<std>/frame_parquet_text.byn` named after the type
-//!    of its field, `parquet_f64` or `parquet_optional_str`, decodes it. Each gives the
-//!    column as the frame stores it, a text array as its two buffers and a column that may
-//!    hold `None` with its validity bitmap, so nothing is put together here.
-//! 3. The columns move into the frame's tuple.
+//! 2. `parquet_columns(plan, path, names, kinds)` of `<std>/frame_parquet_ahead.byn` reads
+//!    the columns on every core, each into the type its kind numbers, and gives a list of
+//!    them.
+//! 3. For each column, the function of that file named after the type of its field, such as
+//!    `parquet_take_f64`, takes it off the list as the frame stores it, a text array as its
+//!    two buffers. For a column that may hold `None`, `parquet_take_valid` gives its validity
+//!    bitmap first.
+//! 4. The columns move into the frame's tuple.
 //!
-//! Every call can fail, so each has the error edge of the `read_parquet` call. A column
-//! that is built stays an owning temporary until the last call has returned, so an error in
-//! a later column frees the earlier ones.
+//! The first two calls can fail, and have the error edge of the `read_parquet` call. The
+//! others cannot, so no column that is taken has to be freed on the way.
 //!
 //! Writing goes the other way. For each column, the function of
 //! `<std>/frame_parquet_put.byn` for its type, `parquet_put_f64` or
@@ -27,6 +28,7 @@
 use crate::builder::Builder;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
+use crate::text_arrays::{BYTES, OFFSETS};
 use mir::{Argument, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Float, Integer, Primitive, Type, TypeDb, TypeKind};
@@ -116,13 +118,20 @@ impl Builder<'_> {
                 return self.unsupported(node, "`to_parquet` of a column of this type");
             };
             let kind = if optional { kind + 100 } else { kind };
-            let mut given = if optional {
-                [VALUES, VALIDITY]
-                    .map(|part| at.clone().project(Projection::Field(part)))
-                    .to_vec()
+            let part = |of: &Place, part| of.clone().project(Projection::Field(part));
+            let values = if optional {
+                part(&at, VALUES)
             } else {
-                vec![at]
+                at.clone()
             };
+            let mut given = if matches!(element.kind(self.db), TypeKind::Str) {
+                vec![part(&values, BYTES), part(&values, OFFSETS)]
+            } else {
+                vec![values]
+            };
+            if optional {
+                given.push(part(&at, VALIDITY));
+            }
             let kind = Operand::Constant(Constant::integer(int, kind));
             given.push(Place::from(self.held(int, kind.clone(), node)));
             let function = if optional {
@@ -165,8 +174,8 @@ impl Builder<'_> {
     /// which the checker took from the context.
     ///
     /// Cost at run time: the library reads the file's metadata, then for each column of the
-    /// frame only that column's bytes, one row group at a time. A column of the file that the
-    /// frame's type does not name is never read.
+    /// frame only that column's bytes, one row group at a time, each column on a core of its
+    /// own. A column of the file that the frame's type does not name is never read.
     pub(crate) fn frame_read_parquet(&mut self, place: Place, path: NodeId, node: NodeId) {
         let ty = self.ty(node);
         let Some(columns) = self.frame_columns(node) else {
@@ -179,6 +188,21 @@ impl Builder<'_> {
             ty: text,
             value: ConstantValue::Str(name.to_owned()),
         };
+        let mut kinds = Vec::with_capacity(columns.len());
+        let mut suffixes = Vec::with_capacity(columns.len());
+        for column in columns {
+            let (element, optional) = match column.element.kind(self.db) {
+                TypeKind::Optional(value) => (*value, true),
+                _ => (column.element, false),
+            };
+            let (Some(kind), Some(suffix)) = (kind(self.db, element), suffix(self.db, element))
+            else {
+                return self.unsupported(node, "`DataFrame.read_parquet` of a column of this type");
+            };
+            let kind = if optional { kind + 100 } else { kind };
+            kinds.push(Operand::Constant(Constant::integer(int, kind)));
+            suffixes.push(suffix);
+        }
         let names = self.temporary(list(text), node);
         self.drop_later(names);
         let written = columns
@@ -195,42 +219,55 @@ impl Builder<'_> {
             return;
         }
         self.drop_later(plan);
-        let plan = Place::from(plan);
-        // The columns are owning temporaries of this scope while a later one may fail, and
-        // the frame's once none can.
-        self.enter();
-        let mut built = Vec::with_capacity(columns.len());
-        for (position, column) in (0_i128..).zip(columns) {
-            let (element, optional) = match column.element.kind(self.db) {
-                TypeKind::Optional(value) => (*value, true),
-                _ => (column.element, false),
-            };
-            let Some(suffix) = suffix(self.db, element) else {
-                self.unsupported(node, "`DataFrame.read_parquet` of a column of this type");
-                self.forget();
-                return;
-            };
-            let function = if optional {
-                format!("parquet_optional_{suffix}")
-            } else {
-                format!("parquet_{suffix}")
-            };
-            let position = Operand::Constant(Constant::integer(int, position));
-            let position = Place::from(self.held(int, position, node));
-            let label = Operand::Constant(name(&column.name));
-            let label = Place::from(self.held(text, label, node));
-            let given = [plan.clone(), position, path.clone(), label];
-            let given = given.into_iter().map(Argument::Borrow).collect();
-            let stored = erase(self.db, column.array(self.db));
-            let values = self.temporary(stored, node);
-            if !self.csv_call(&function, given, Place::from(values), node) {
-                self.forget();
-                return;
-            }
-            self.drop_later(values);
-            built.push(Operand::Move(Place::from(values)));
+        let numbered = self.temporary(list(int), node);
+        self.drop_later(numbered);
+        let kinds = Rvalue::Aggregate(list(int), kinds);
+        self.assign(Place::from(numbered), kinds, node);
+        let Some(ready) = self.library_class("frame_parquet_ahead", "Ready") else {
+            return self.unsupported(node, "a Parquet file without the standard library");
+        };
+        let made = self.temporary(list(ready), node);
+        let given = [
+            Place::from(plan),
+            path,
+            Place::from(names),
+            Place::from(numbered),
+        ];
+        let given = given.into_iter().map(Argument::Borrow).collect();
+        if !self.csv_call("parquet_columns", given, Place::from(made), node) {
+            return;
         }
-        self.forget();
+        self.drop_later(made);
+        // Nothing below can fail, so the columns need no owner until the frame takes them.
+        let mut built = Vec::with_capacity(columns.len());
+        for (column, suffix) in columns.iter().zip(suffixes) {
+            let stored = erase(self.db, column.array(self.db));
+            let optional = matches!(column.element.kind(self.db), TypeKind::Optional(_));
+            // The parts of a column that may hold `None`, in the order they are stored.
+            let parts = match stored.kind(self.db) {
+                TypeKind::Tuple(parts) if optional => Some((parts[0], parts[1])),
+                _ => None,
+            };
+            let valid = parts.map(|(_, bitmap)| self.temporary(bitmap, node));
+            if let Some(valid) = valid {
+                let given = vec![Argument::Borrow(Place::from(made))];
+                self.csv_call("parquet_take_valid", given, Place::from(valid), node);
+            }
+            let values = self.temporary(parts.map_or(stored, |(values, _)| values), node);
+            let given = vec![Argument::InOut(Place::from(made))];
+            let function = format!("parquet_take_{suffix}");
+            self.csv_call(&function, given, Place::from(values), node);
+            let values = Operand::Move(Place::from(values));
+            built.push(match valid {
+                Some(valid) => {
+                    let whole = self.temporary(stored, node);
+                    let both = vec![values, Operand::Move(Place::from(valid))];
+                    self.assign(Place::from(whole), Rvalue::Aggregate(stored, both), node);
+                    Operand::Move(Place::from(whole))
+                }
+                None => values,
+            });
+        }
         self.assign(place, Rvalue::Aggregate(ty, built), node);
     }
 }

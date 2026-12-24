@@ -67,7 +67,12 @@ impl<'db> Function<'_, '_, 'db> {
             (None, Some(_)) => "i1".to_owned(),
             (Some(llvm), Some(_)) => format!("{{ {llvm}, i1 }}"),
         };
-        let call = format!("call {returns} {}({})", global(&symbol), written.join(", "));
+        let call = format!(
+            "{} {returns} {}({})",
+            call_word(&returns),
+            global(&symbol),
+            written.join(", ")
+        );
         self.declare(
             &symbol,
             &format!(
@@ -302,6 +307,23 @@ impl<'db> Function<'_, '_, 'db> {
     }
 }
 
+/// The LLVM instruction that calls a function whose result has the type `returned`: `notail call`
+/// for more than two floats, and `call` for any other.
+///
+/// On x86-64 LLVM returns two floats in registers and the next two on the x87 stack, which has room
+/// for eight and which the caller empties, whether it uses them or not. LLVM drops the results
+/// that no caller of a private function uses, and LLVM 18 then turns `return f(x)[0]` into a jump
+/// to `f`: nobody takes the floats off the stack, and once it is full every float that passes
+/// through it is NaN (issue #3127). `notail` keeps the call a call. An array counts as many.
+pub(crate) fn call_word(returned: &str) -> &'static str {
+    let floats = returned.matches("double").count() + returned.matches("float").count();
+    if floats > 2 || (floats > 0 && returned.contains('[')) {
+        "notail call"
+    } else {
+        "call"
+    }
+}
+
 /// Whether a call of `builtin` can fail, and so raises through its error edge: an
 /// operation on a GPU's memory, a file operation, an array file, a path or directory operation,
 /// `subprocess.run`, `input`, `int(text)` and `float(text)`, or `data.decode()`.
@@ -322,4 +344,30 @@ fn raises(builtin: Builtin) -> bool {
                     | TextMethod::IndexLast
             )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::call_word;
+
+    /// Only a result of more than two floats, or of an array of them, is called with `notail`.
+    #[test]
+    fn results_of_three_floats_are_never_jumps() {
+        for returned in [
+            "void",
+            "i64",
+            "double",
+            "{ double, i1 }",
+            "{ float, float }",
+        ] {
+            assert_eq!(call_word(returned), "call", "{returned}");
+        }
+        for returned in [
+            "{ double, double, double }",
+            "{ { float, float, float, float }, i1 }",
+            "{ ptr, [3 x double] }",
+        ] {
+            assert_eq!(call_word(returned), "notail call", "{returned}");
+        }
+    }
 }

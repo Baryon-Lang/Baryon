@@ -225,11 +225,14 @@ def cells(x: Array[f64, 1], width: f64) -> Array[int, 1]:
     return floor(x / width)
 ```
 
-The result's element type is what the function gives for one element: `sin` of an
-`Array[f32, 1]` is an `Array[f32, 1]`, `sqrt` of an `Array[int, 1]` an `Array[f64, 1]`, `floor`
-of floats an array of `int`s, where NumPy's gives floats, and `isnan` an array of `bool`s. The
-result is `Fixed` when every array argument is `Fixed`. Shapes that do not broadcast panic when
-the line runs, or are a compile error for `Fixed` arrays.
+The result's element type is what the function gives for one element: `sin` of an `Array[f32, 1]` is
+an `Array[f32, 1]`, `sqrt` of an `Array[int, 1]` an `Array[f64, 1]`, and `isnan` an array of
+`bool`s. `floor`, `ceil` and `trunc` give an array of `int`s, whether they read floats or integers,
+where NumPy keeps the type it reads. Integers of 8 and 16 bits give an `f64` too, where NumPy gives
+a `float16` or a `float32` with fewer digits. `pow` and `fmod` of integers also give an `f64`, as
+Python's `math` does, which rounds past 2⁵³; `a ** b` and `a % b` stay whole. The result is `Fixed`
+when every array argument is `Fixed`. Shapes that do not broadcast panic when the line runs, or are
+a compile error for `Fixed` arrays.
 
 Cost: a call is part of the expression it is in, as `+` is, so `2.0 * sin(t / period) *
 exp(-t) + 1.0` runs as one loop over `t` that writes only the result, with no array built for
@@ -281,8 +284,7 @@ def main():
 - **For now** `sum` and `mean` take an `Array` of rank 1 or 2, with no arguments. Along an axis, take
   each part: `z.real.sum(axis=0)`. A real array has no `real` or `imag`.
 
-`fma` does not take arrays yet, nor do `floor`, `ceil` and `trunc` of integers other than `int`: each
-is a compile error that says so.
+`fma` does not take arrays yet: that is a compile error that says so.
 
 The standard library marks other functions of numbers the same way, with `@elementwise` before the
 `def`, so they take arrays by the same rules: the [special-function
@@ -354,10 +356,10 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `log`, `log2`, `log10`, `sin`, `cos`, `atan`, `atan2`, `hypot` or a power
-(`x ** y` or `math.pow`) of an `f64`, and calls nothing but mathematical functions, runs eight
-iterations at a time in a release build (`baryon build --release`), over `range` or `prange`. So
-does an expression on whole arrays, such as `-2.5 * log10(flux) + 25.0`:
+A loop that takes `exp`, `log`, `log2`, `log10`, `sin`, `cos`, `asin`, `atan`, `atan2`, `hypot` or
+a power (`x ** y` or `math.pow`) of an `f64`, and calls nothing but mathematical functions, runs
+eight iterations at a time in a release build (`baryon build --release`), over `range` or `prange`.
+So does an expression on whole arrays, such as `-2.5 * log10(flux) + 25.0`:
 
 ```python
 import math
@@ -374,9 +376,10 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
 an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a logarithm 2.2 and 4.4, a `sin`
-or a `cos` 1.8 and 5.0, both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `atan` 3.9 and
-11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64 processor without AVX2 and fused
-multiply-add, those from before 2013, the loop takes as long as the calls.
+or a `cos` 1.8 and 5.0, both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `asin` 4.7 and
+8 to 10, an `atan` 3.9 and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64
+processor without AVX2 and fused multiply-add, those from before 2013, the loop takes as long as the
+calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but
@@ -598,6 +601,9 @@ prints
   infinity or a NaN, or a power of `x` passes the largest `f64`. A NaN in `y` gives NaN coefficients.
 - `x` and `y` of different lengths, no points, or a degree below 0 panic with NumPy's message where
   NumPy raises an exception.
+- `Array.polyfit(x, y, deg, cov=True)` gives a pair, the coefficients and their covariance matrix,
+  so `sqrt(Array.diag(cov))` holds the standard errors. As in NumPy it is scaled by how far the
+  points lie from the curve, and it needs more points than coefficients.
 - Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
 
 Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no

@@ -222,8 +222,10 @@ fn a_subscript_reads_only_the_values_it_picks() {
         let hdf5 = read_file(&path).unwrap();
         let dataset = hdf5.find("deflated").unwrap().dataset.as_ref().unwrap();
         let items = [Item::Index(5), slice(None, None, Some(3))];
-        for (address, _) in deflated_chunks(&path, &hdf5, ("deflated", dataset, &items)).unwrap() {
-            streams.push(address);
+        for chunk in deflated_chunks(&path, &hdf5, ("deflated", dataset, &items)).unwrap() {
+            // A chunk of 4 by 2 `f64` values inflates to 64 bytes, with some to spare for filters.
+            assert_eq!(chunk.most, 64 + 65, "{file}");
+            streams.push(chunk.address);
         }
         assert_eq!(streams.len(), 2, "{file}");
         // A subscript that picks nothing raises as h5py does.

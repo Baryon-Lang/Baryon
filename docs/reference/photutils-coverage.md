@@ -34,6 +34,9 @@ that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints
 | An `ImagePSF` whose `origin` is not its middle, in `make_model_image` of a `PSFPhotometry` and of `photutils.datasets` | One side of the star is cut off | The whole star; 3.2.0 has the second as `photutils.simulation.make_image` |
 | The `gini` of a `SourceCatalog` with a `detection_catalog` | The detection image's | That of the catalog's own image |
 | A source wholly masked in this image alone, in `make_kron_apertures(kron_params)`, `make_circular_apertures` and `make_cutouts` with a `detection_catalog` | `None` | The detection catalog's aperture, and the cutout |
+| Isophotes, in every call of `photutils.isophote` | Errors too small, centres half a pixel off with `"nearest_neighbor"`, fits that end early, and more | [What changed, row by row](photutils-isophote.md#what-changed-from-photutils-311) |
+| The `moments` and `moments_central` of a source or an aperture without one good pixel, all of them masked, NaN, infinite or off the image | 0 | NaN. The centroid and shape of a source are NaN too, also where `convolved_data` is finite |
+| Errors of 0 or NaN under stars that `PSFPhotometry` does not fit, as a group with too few pixels | `ValueError` | The stars have flag 256 and the others are fitted |
 | A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
 
 What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
@@ -189,9 +192,9 @@ filled from its neighbours takes in all that tie for the last place.
 | `BILINEAR` | Mapped | [`BILINEAR`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `Ellipse` | Mapped | [`Ellipse` and `fit_image`](photutils-isophote.md#ellipse-and-fit_image); a mask is its own argument; the geometry is copied |
 | `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
-| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; `find_center` raises `ValueError` where Photutils raises `MaskError` |
+| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
-| `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integrmode`](photutils-isophote.md#ellipsesample) takes the names |
+| `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integration_mode`](photutils-isophote.md#ellipsesample) takes the names |
 | `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |
 | `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist), used as a list; `to_table` gives the main columns as a `DataFrame` |
 | `MEAN` | Mapped | [`MEAN`](photutils-isophote.md#ellipsesample), an integrator's name |
@@ -301,7 +304,7 @@ filled from its neighbours takes in all that tie for the last place.
 | `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
-| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of |
+| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of: the error for `xcentroid` or `npixels` says to write `x_centroid` or `n_pixels` |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row, or an array of numbers along a line; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |

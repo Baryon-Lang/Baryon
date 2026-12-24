@@ -87,7 +87,10 @@ def Otot0(model: FLRW) -> f64:
 
 
 def Otot(model: FLRW, z: f64) -> f64:
-    """The total density parameter at redshift `z`, the sum of every component's."""
+    """The total density parameter at redshift `z`, the sum of every component's, and exactly 1 in
+    a model that is flat by construction, as AstroPy's flat classes give it."""
+    if model.shape.flat:
+        return 1.0
     return Om(model, z) + Ogamma(model, z) + Onu(model, z) + Ode(model, z) + Ok(model, z)
 
 

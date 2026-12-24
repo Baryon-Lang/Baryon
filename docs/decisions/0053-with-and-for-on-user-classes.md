@@ -85,11 +85,13 @@ def main():
   `continue`, and an error raised in the block or passed on from a call. On each of those the
   compiler places the call before the jump, so there is no unwinding and no hidden table. A panic
   stops the program and runs nothing, as everywhere else ([decision 0005](0005-error-handling.md)).
-- **`__exit__` takes no other parameters.** Python passes the exception type, value and
-  traceback, and a true return value suppresses the exception. Baryon has no exception objects
-  and no tracebacks, and an error is handled by `try`, which the reader can see. So `__exit__`
-  sees nothing of the error and cannot swallow it. A Python `__exit__(self, exc_type, exc, tb)`
-  is a compile error that says to drop the extra parameters.
+- **`__exit__` takes no other parameters.** Python passes the exception type, value and traceback,
+  and a true return value suppresses the exception. Baryon has no exception objects and no traceback
+  a program can read ([amendment of
+  0034](0034-no-error-chaining.md#amendment-2026-12-24-a-debug-build-prints-the-calls)), and an
+  error is handled by `try`, which the reader can see. So `__exit__` sees nothing of the error and
+  cannot swallow it. A Python `__exit__(self, exc_type, exc, tb)` is a compile error that says to
+  drop the extra parameters.
 - **An error from `__exit__` is an error of the `with` statement.** The enclosing function must
   allow it, or a `try` around the `with` must handle it, as for any call. If the block was
   already leaving with an error, the one from `__exit__` replaces it, as in Python. Errors do

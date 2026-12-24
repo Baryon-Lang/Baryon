@@ -105,7 +105,7 @@ needs bounds.
 the least value would fall for each unit of room more. 0 means the constraint does not matter there.
 
 `nnls(A, b)` solves one common case at once: the values, none below zero, that make `A @ x` closest
-to `b`.
+to `b`. A NaN or an infinity in either stops the program.
 
 ## Systems of equations
 

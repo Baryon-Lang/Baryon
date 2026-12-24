@@ -1,0 +1,42 @@
+"""The `style_text` library file: reads the texts matplotlib names a style with, such as
+`"round,pad=0.5"`, as its `_Style` class does (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `style_text.byn` is never hidden by it.
+"""
+
+from math import nan
+
+
+def style_name(style: str) -> str:
+    """The style's name: what stands before the first comma."""
+    return style.split(",")[0].strip().lower()
+
+
+def style_setting(style: str, key: str, default: f64) -> f64:
+    """The number `style` gives `key`, or `default` when it gives none."""
+    found = default
+    parts = style.split(",")
+    for k in range(1, len(parts)):
+        sides = parts[k].split("=")
+        if len(sides) == 2 and sides[0].strip() == key:
+            found = _number(sides[1])
+    return found
+
+
+def check_settings(style: str, keys: list[str]) -> None:
+    """Panics unless every setting of `style` is one of `keys` with a number, where matplotlib
+    raises `ValueError`."""
+    parts = style.split(",")
+    for k in range(1, len(parts)):
+        key = parts[k].split("=")[0].strip()
+        known = key in keys and style_setting(style, key, nan) == style_setting(style, key, nan)
+        assert known, f"{parts[k]!r} is not a setting of the style {parts[0]!r}"
+
+
+def _number(text: str) -> f64:
+    """The number `text` writes, NaN for any other text."""
+    try:
+        return float(text)
+    except ValueError:
+        return nan

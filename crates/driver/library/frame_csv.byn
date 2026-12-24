@@ -10,8 +10,8 @@ columns it wants and then asks for each column by the type its field has.
   and ends in them.
 - `csv_floats`, `csv_integers` and `csv_bools` read one column's cells as numbers or `bool`s.
   An empty cell is NaN in a column of `f64`, as in pandas, and an error in the other two.
-- `csv_text_bytes` and `csv_text_offsets` give the two buffers of a column of `str`, as a
-  text array stores them: the cells' bytes end to end, and where each one starts.
+- `csv_text_offsets` and `csv_text_bytes` of `<std>/frame_csv_texts.byn` give the two buffers of a
+  column of `str`.
 - `csv_validity` gives the validity bitmap of a column that may hold `None`: an empty cell is
   `None`.
 
@@ -30,8 +30,8 @@ Cost: the whole file is held in memory while its columns are built, with 16 byte
 cell of a wanted column. A whole number of digits alone and a float written as a plain
 decimal of up to eighteen digits are read where they lie; any other cell of a number
 is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of 128 KiB or more is read on
-every core, but for the bytes of a column of `str` (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn`
-finds the cells, and the readers here turn each column's cells into numbers.
+every core (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn` finds the cells, and the readers here
+turn each column's cells into numbers.
 """
 
 from frame_csv_parts import (
@@ -52,6 +52,11 @@ from frame_csv_records import (
     csv_unclosed,
 )
 from math import fma, nan
+
+
+def _names(data: Array[u8, 1], header: list[int]) -> Raises[list[str], ValueError]:
+    """The names of the header's fields, whose bounds are `header`."""
+    return [_text(data, header[2 * i], header[2 * i + 1]) for i in range(len(header) // 2)]
 
 
 def csv_spelling(text: str) -> list[str]:
@@ -127,7 +132,8 @@ def csv_cells(
     for name in names:
         position = csv_position(data, header, name)
         if position < 0:
-            raise ValueError(f"{path}: the header has no column '{name}'")
+            has = ", ".join(_names(data, header))
+            raise ValueError(f"{path}: the header has no column '{name}'; it has {has}")
         positions.append(position)
     spellings = [text.encode() for text in missing]
     at = csv_skip_blank(data, at, split)
@@ -251,11 +257,15 @@ def csv_refused(
 ) -> Raises[str, ValueError]:
     """The message for the cell from `start` to `end`, in the column `name` and the 0-based data
     row `row`, that could not be read as a `kind`: it is empty, in a column whose type has no
-    `None`, or its text is not one."""
+    `None`, or its text is not one. For a word that pandas reads as missing, it names the
+    keyword that does so here."""
     where = f"column '{name}', row {row + 1}"
     if start == end:
         return where + ": the cell is empty, and the column's type has no None"
-    return where + f": could not read '{_text(data, start, end)}' as {kind}"
+    shown = _text(data, start, end)
+    missing = shown in ["NA", "N/A", "n/a", "#N/A", "<NA>", "null", "NULL", "None"]
+    hint = f"; `na_values=[\"{shown}\"]` reads it as missing" if missing else ""
+    return where + f": could not read '{shown}' as {kind}{hint}"
 
 
 def _float_cell(
@@ -449,39 +459,6 @@ def csv_bools(
             result[row] = _bool_cell(data, start, end, optional)
         except ValueError:
             raise ValueError(csv_refused(data, start, end, name, row, "bool"))
-    return result
-
-
-def csv_text_offsets(bounds: Array[i64, 2], column: int, columns: int) -> Array[i64, 1]:
-    """The offsets of column `column` as a text array: where each cell starts in the bytes
-    `csv_text_bytes` gives, and last where they end."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
-    offsets = Array.fill((rows + 1,), 0)
-    for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        offsets[row + 1] = offsets[row] + end - start
-    return offsets
-
-
-def csv_text_bytes(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int
-) -> Array[u8, 1]:
-    """The bytes of column `column` as a text array: its cells end to end, an empty cell
-    adding nothing."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
-    total = 0
-    for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        total += end - start
-    result = Array.fill((total,), u8(0))
-    write = 0
-    for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        for read in range(start, end):
-            result[write] = data[read]
-            write += 1
     return result
 
 

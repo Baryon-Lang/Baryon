@@ -205,7 +205,9 @@ impl<'db> Body<'db> {
             ("check", _) => (
                 "`check=True` is not in Baryon yet".to_owned(),
                 "not built",
-                "test `returncode` after the call: `if result.returncode != 0:`",
+                "call `result.check_returncode()` after it, which raises the same \
+                 `CalledProcessError`, or test `result.returncode`; \
+                 `subprocess.check_output(...)` gives the output of a program that must succeed",
             ),
             _ => (
                 format!("`subprocess.run` has no parameter `{written}` in Baryon"),

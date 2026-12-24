@@ -69,8 +69,10 @@ pub extern "C" fn baryon_rt_argument_count() -> i64 {
 ///
 /// let program = baryon_rt_argument(0);
 /// assert!(program.length > 0);
+/// // The two top bits of a length word are flags.
+/// let length = program.length & !(3 << 62);
 /// // SAFETY: freed once, with its length, as an owned `str` is.
-/// unsafe { baryon_rt_deallocate(program.bytes, program.length as usize, 1) };
+/// unsafe { baryon_rt_deallocate(program.bytes, length as usize, 1) };
 /// ```
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
@@ -174,7 +176,9 @@ fn environment_entries() -> Vec<String> {
 ///     assert_eq!(entries.length % 2, 0);
 ///     for index in 0..entries.length as usize {
 ///         let text: &OwnedText = &*entries.elements.add(index);
-///         baryon_rt_deallocate(text.bytes, text.length as usize, 1);
+///         // The two top bits of a length word are flags.
+///         let length = text.length & !(3 << 62);
+///         baryon_rt_deallocate(text.bytes, length as usize, 1);
 ///     }
 ///     let size = entries.capacity as usize * size_of::<OwnedText>();
 ///     baryon_rt_deallocate(entries.elements.cast(), size, 8);

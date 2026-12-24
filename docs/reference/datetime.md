@@ -28,7 +28,9 @@ a computation use [`time.perf_counter()`](time.md), which never goes back.
 | [`astrobaryon.time`](astrobaryon-time.md) | Observations: leap seconds, the scales UTC, TAI, TT and TDB, Julian dates and sidereal time, to well under a nanosecond |
 
 In `datetime` every day has 86,400 seconds, so a span across a leap second is one second short. No
-`datetime` can name the leap second itself.
+`datetime` can name the leap second itself. `t.datetime` turns a `Time` into a `datetime`, and
+`Time(moment)` turns one back
+([To and from `datetime`](astrobaryon-time.md#to-and-from-datetime)).
 
 ## The classes
 
@@ -70,6 +72,14 @@ When the clocks are put back, one hour is shown twice. `datetime.fromtimestamp` 
 second time with `fold=1`, as Python does, and `timestamp()` reads the mark, so a moment and back is
 the same moment. `datetime(2026, 11, 1, 1, 30, fold=1)` and `replace(fold=1)` set it; `==` does not
 look at it.
+
+## Reading many dates
+
+`datetime.fromisoformat` reads 80,000 lines such as `2026-12-24T05:06:07` in about 4 ms with
+`--release`, where CPython 3.14 takes 10: that form, a date alone, a fraction of a second, and `Z` or
+`+02:00` after it are read where they stand. Any other ISO 8601 form, `20261224T0506` for one, takes
+about six times as long, and so does text that is no date. For a log file it is the fastest way to a
+`datetime`.
 
 ## Sorting, and dates as keys
 

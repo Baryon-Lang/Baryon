@@ -30,7 +30,7 @@ This prints the four stars of Photutils' example image, the brightest at column 
 
 ## `find_peaks`
 
-`find_peaks(data, threshold, *, box_size=3, footprint=None, mask=None, border_width=None,
+`find_peaks(data, threshold, *, box_size=3, footprint=None, mask=None, border=None,
 n_peaks=None, min_separation=None)` returns the pixels that are the largest in their
 neighbourhood and above `threshold`, as a [`DataFrame[Peak]`](dataframes.md), or `None` when it
 finds none.
@@ -44,7 +44,7 @@ finds none.
   A peak must be strictly above it.
 - **`mask`**, True where a pixel is left out, and NaN and infinite pixels are first set to the
   smallest other pixel, so they neither are peaks nor hide a peak beside them.
-- **`border_width`** leaves out that many rows and columns at each edge.
+- **`border`** leaves out that many rows and columns at each edge.
 - **`n_peaks`** keeps only that many peaks, the largest, largest first. Without it the peaks
   are in row order: by row, then by column.
 - **`min_separation`** makes the neighbourhood the circle of that radius instead, and thins
@@ -63,7 +63,7 @@ The frame has Photutils' columns:
 | `peak_value` | The peak pixel's value, `f64`; a masked, NaN or infinite pixel is never a peak |
 
 It returns `None` for an image whose pixels are all equal. It raises `ValueError` for an empty
-image, a mask or threshold image not of `data`'s shape, a negative `border_width` or
+image, a mask or threshold image not of `data`'s shape, a negative `border` or
 `min_separation`, or `n_peaks` below 1, each with Photutils' message, and
 [`maximum_filter`'s](ndimage.md) errors for a box size below 1 or an all-False footprint.
 
@@ -264,7 +264,7 @@ the fewest pixels above the sky a star may have.
 | `fwhm` | `2 * sqrt(ln 2 * (mu20 + mu02))`, from the second central moments, pixels |
 | `sharpness` | `fwhm` over the kernel's |
 | `roundness` | `sqrt((mu20 - mu02)**2 + 4 * mu11**2) / (mu20 + mu02)`: 0 for a round star |
-| `orientation` | The major axis's angle from the x axis, degrees |
+| `orientation` | The major axis's angle from the x axis, a plain number of degrees: write `theta=stars.orientation[0] * u.deg` for an aperture, which reads a plain number as radians |
 | `n_pixels` | The pixels above the sky inside the cut |
 | `peak` | The largest pixel above the sky |
 | `flux` | The sum of the pixels above the sky |
@@ -319,7 +319,7 @@ This prints:
 | `x_centroid`, `y_centroid` | The centre, from the first moments |
 | `fwhm` | `2 * sqrt(ln 2 * (mu20 + mu02))`, pixels |
 | `roundness` | `sqrt((mu20 - mu02)**2 + 4 * mu11**2) / (mu20 + mu02)`: 0 for a round star |
-| `orientation` | The major axis's angle from the x axis, degrees |
+| `orientation` | The major axis's angle from the x axis, a plain number of degrees: write `theta=stars.orientation[0] * u.deg` for an aperture, which reads a plain number as radians |
 | `max_value` | The largest pixel of the cutout |
 | `flux` | The cutout's sum |
 | `mag` | `-2.5 * log10(flux)` |
@@ -342,7 +342,7 @@ every core.
 | `find_peaks(data, threshold_image, footprint=..., mask=..., min_separation=4.0)` | The same | None |
 | A `QTable` | A `DataFrame[Peak]` | The same columns; read them as `peaks.x_peak` |
 | `n_peaks=np.inf` | `n_peaks=None`, the default | All peaks |
-| `border_width=(ny, nx)` | Not taken | One number for both axes |
+| `border=(ny, nx)` | Not taken | One number for both axes |
 | Equal peak values cut by `n_peaks` | Largest first, equal values in reverse row order | Photutils orders equal values as NumPy's default sort leaves them, which can differ; the values, and which pixels have them, are the same |
 | `centroid_func=centroid_2dg, error=error` | The same | A `DataFrame[CentroidedPeak]`. `centroid_quadratic` goes in a function of your own; `error=` only with a `centroid_func` that takes it, where Photutils ignores it; a square `box_size` only, or a `footprint` |
 | `find_peaks(data, 5.0, wcs=w)` | The same | A `DataFrame[SkyPeak]`, or a `DataFrame[CentroidedSkyPeak]` with a `centroid_func`; axes that are not on the sky raise `ValueError` with a message that says so |
@@ -353,7 +353,7 @@ every core.
 | `min_separation` past the image, `inf` too | The brightest pixel, of any separation that holds the image | Photutils raises `MemoryError`, `ValueError` or `OverflowError` |
 | A kernel past any array: `fwhm=1e20`, `sigma_radius=inf`, `fwhm=inf` | `ValueError`, `Maximum allowed dimension exceeded` | Photutils raises it, or `OverflowError`; for `fwhm=inf` it makes a kernel of NaN |
 | `sharplo=`, `sharphi=`, `roundlo=`, `roundhi=`, `minsep_fwhm=` | Not taken | Deprecated in Photutils 3; use `sharpness_range`, `roundness_range` and `min_separation` |
-| The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees |
+| The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees, so an aperture needs `theta=stars.orientation[0] * u.deg` |
 | Stars of equal flux cut by `n_brightest` | Brightest first, equal fluxes in reverse order | As for `n_peaks` |
 | A smoothed value that equals the threshold but for rounding, as in an image of one constant value and a threshold of 0 | A star or none | The smoothed image is 0 to about 17 digits, and the last bit decides in both |
 | `StarFinder(threshold, kernel, min_separation=5.0)` | The same | None: the same stars, to the bit; the later arguments by keyword only, as for the other two |

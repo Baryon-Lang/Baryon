@@ -8,7 +8,7 @@
 use database::STANDARD_MODULES;
 
 /// `SciPy`'s and `NumPy`'s modules that Baryon has under the last part of their names.
-const SCIENTIFIC: [&str; 11] = [
+pub(crate) const SCIENTIFIC: [&str; 11] = [
     "fft",
     "integrate",
     "interpolate",
@@ -57,6 +57,10 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         "pandas" => {
             "`DataFrame` is built in, with no import: `DataFrame.read_csv(path)` for \
              `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
+        }
+        "matplotlib" if rest == "colors" => {
+            "`byplot` takes a norm by its name: `import byplot as plt`, then \
+             `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` for `norm=LogNorm(1, 1000)`"
         }
         "matplotlib" => {
             "`byplot` draws with matplotlib's names: `import byplot as plt`, then \
@@ -179,6 +183,17 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         }
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
+        "read_parquet" => "write `DataFrame.read_parquet(path)`",
+        "to_datetime" | "date_range" => {
+            "dates are not built yet: keep ISO dates as `str`, which sort by time, and take the \
+             month with `Array([day[:7] for day in days])`"
+        }
+        "to_numeric" => "read each text as a number: `Array([float(text) for text in texts])`",
+        "cut" | "qcut" => {
+            "not built yet: write a function that names the bin of one value, then \
+             `Array([bin(x) for x in a])`"
+        }
+        "get_dummies" => "write one column for each value: `df.assign(is_x=df[\"b\"] == \"x\")`",
         "frozenset" => {
             "use a `set`: a function that takes one cannot change it, unless its parameter is \
              `InOut[set[T]]`"

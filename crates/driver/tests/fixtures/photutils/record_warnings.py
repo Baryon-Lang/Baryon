@@ -2,7 +2,9 @@
 programs of ours, and the warnings Photutils 3.1.1 gives for the same calls (roadmap 1.7.26).
 
 Each case is a few lines that both languages read alike. Run it here with Photutils 3.1.1 on the
-path: `python3 record_warnings.py`. An area's name as an argument writes that area only."""
+path: `python3 record_warnings.py`. An area's name as an argument writes that area only. The two
+isophote cases follow Photutils 3.2.0 instead (roadmap 4.7.65), with Baryon's names for the settings
+the messages speak of: put their lines of `warnings_profiles.txt` back after recording it."""
 
 import sys
 from pathlib import Path

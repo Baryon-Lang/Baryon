@@ -28,7 +28,7 @@ from special import comb, expit, kl_div
 def main():
     print(expit(2.0))                       # 0.8807970779778823
     print(comb(10, 3))                      # 120.0
-    print(kl_div(1.0, 1.000001))            # 4.999996665846501e-13
+    print(kl_div(1.0, 1.000001))            # 4.999996665846502e-13
 ```
 
 `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` and `binom` also
@@ -76,9 +76,9 @@ from special import exp1, fresnel, spence, zeta
 
 
 def main():
-    print(exp1(1.0))            # 0.21938393439552029
+    print(exp1(1.0))            # 0.2193839343955205
     s, c = fresnel(1.0)
-    print(s, c)                 # 0.4382591473903548 0.7798934003768228
+    print(s, c)                 # 0.43825914739035476 0.7798934003768228
     print(zeta(2.0))            # 1.6449340668482264, which is π²/6
     print(spence(2.0))          # -0.8224670334241132
 ```
@@ -89,19 +89,21 @@ How each is computed:
   backwards from its tail so its rounding errors shrink. **Ei** is −E₁(−x) below 0, the series
   γ + log x + Σ xᵏ / (k k!) up to 40, all of whose terms are then positive, and its asymptotic
   series eˣ/x Σ k!/xᵏ above.
-- **Si and Ci** are power series up to 2; above, Ci(x) − i Si(x) + iπ/2 = E₁(ix), the same
-  continued fraction with a complex argument. **Shi and Chi** are power series of positive
-  terms up to 2, and (Ei(x) ± E₁(x))/2 above.
-- **S and C** are power series below 1.5; above, C + iS comes from the continued fraction of
-  the complementary error function.
+- **Si and Ci**, **Shi and Chi**, and **S and C** are fitted ratios of polynomials (roadmap
+  3.18.47), each a part of the result beside a term that is exact or nearly so. Si and Ci up to 2,
+  and Shi and Chi up to 4, are x, or γ + log x, plus a function of x²; S and C below 1.5 are x³ and
+  x times a function of x⁴. Above, Si, Ci, S and C come from their auxiliary functions f and g, which
+  fall smoothly, and the sine and cosine they multiply (DLMF 6.2.17 and 7.5.2). Shi and Chi are
+  eˣ/(2x) times 1 and a function of 1/x up to 20, and both Ei(x)/2 from there, where E₁(x) no longer
+  counts.
 - **ζ(x)** from 0.01 up is one of four polynomials fitted with mpmath (roadmap 3.18.37): below 12
   the pole's own term 1/(x − 1) plus a polynomial, from 12 to 54 one plus the fourth power of a
   polynomial, and 1 from there. Below 0 it is the reflection formula, with log 2π carried as two
   `f64`s so that large negative arguments keep their digits, and within 0.01 of 0 a Taylor
   polynomial. ζ(x, q) is an Euler–Maclaurin sum
   from `q`, which stops summing powers directly once the rest is below 1e-17 of the sum.
-  `zetac` sums from 2 for large `x`, so 1 is never subtracted from a
-  number near 1.
+  `zetac` from 2 to 12 is the fourth power of a fitted polynomial over x − 1 (roadmap 3.18.47), and
+  above it sums from 2, so 1 is never subtracted from a number near 1.
 - **Spence's function** is the dilogarithm Li₂(1 − x), summed as a series in −log(1 − y) from
   ½ to 2, where 1 − x is exact; below ½ and above 2, identities of the dilogarithm bring the
   argument into that range. So its zero at 1 keeps its relative precision.

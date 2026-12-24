@@ -33,7 +33,7 @@ import sys
 def f() -> str:
     args: list[str] = sys.argv
     n: int = sys.argv
-    sys.exit("failed")
+    sys.exit([1])
     sys.exit(1, 2)
     home: str | None = os.getenv("HOME")
     threads: str = os.environ.get("OMP_NUM_THREADS", "1")
@@ -51,18 +51,18 @@ def f() -> str:
 7 |     n: int = sys.argv
   |              ^^^^^^^^ the annotation says `i64`
 
-error: expected `i64`, found `str`
+error: expected `i64`, found `list[i64]`
  --> main.byn:8:14
   |
-8 |     sys.exit("failed")
-  |              ^^^^^^^^ an exit status is `i64`
+8 |     sys.exit([1])
+  |              ^^^ an exit status is `i64`
 
 error: `sys.exit` takes one status
  --> main.byn:9:5
   |
 9 |     sys.exit(1, 2)
   |     ^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `sys.exit(2)`, an `int` from 0 to 255
+  = note: for example `sys.exit(2)`, an `int` from 0 to 255, or `sys.exit("no such file")`
 
 error: this value may be `None`
   --> main.byn:12:16
@@ -210,10 +210,11 @@ def fail() -> Raises[None, OSError]:
     );
 }
 
-/// A call of a member a standard module does not have is reported at the call, as `os` and
-/// `sys` report theirs (roadmap 1.9.52): a `math` function, a name imported from a module
-/// written in Baryon, and one reached through the module. Before, each passed the checker
-/// with an unknown type and the build stopped on "the compiler cannot handle this call yet".
+/// A call of a member a standard module does not have is reported at the call, as `os` and `sys`
+/// report theirs (roadmap 1.9.52): a function of `math`, and one of a module written in Baryon.
+/// A name imported from a module is reported at its import (roadmap 1.7.147). Before, each passed
+/// the checker with an unknown type and the build stopped on "the compiler cannot handle this call
+/// yet".
 #[test]
 fn missing_members_of_standard_modules_are_reported() {
     let program = r"
@@ -228,20 +229,20 @@ def use_them(x: f64) -> f64:
     assert_eq!(
         check_one(program),
         "\
+error: `linalg.cond` is not in Baryon yet
+ --> main.byn:3:20
+  |
+3 | from linalg import cond
+  |                    ^^^^ not defined there
+  = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the \
+place to ask for more
+
 error: `math.nothing` is not in Baryon yet
  --> main.byn:7:12
   |
 7 |     return math.nothing(x) + cond(x) + special.nothing(x)
   |            ^^^^^^^^^^^^^^^ not built
   = note: the language reference lists what `math` has; the roadmap's Ideas table is the place \
-to ask for more
-
-error: `linalg.cond` is not in Baryon yet
- --> main.byn:7:30
-  |
-7 |     return math.nothing(x) + cond(x) + special.nothing(x)
-  |                              ^^^^^^^ not built
-  = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the place \
 to ask for more
 
 error: `special.nothing` is not in Baryon yet

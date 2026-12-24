@@ -86,6 +86,7 @@ mod link;
 mod lsp;
 mod package;
 mod runner;
+mod scratch;
 mod timings;
 mod usage;
 mod watch;
@@ -141,6 +142,9 @@ fn main() -> ExitCode {
     let watching = arguments.first().is_some_and(|command| command == "watch");
     let run_each = take_flag(&mut arguments, watching, RUN);
     let outcome = match arguments.as_slice() {
+        [command, flag] if let Some(help) = usage::help_of(command, flag) => {
+            println_to_stdout(&help)
+        }
         [command, directory] if command == "check" => check(Path::new(directory)),
         [command, directory, output] if command == "build" => {
             build(Path::new(directory), Path::new(output), options)
@@ -177,7 +181,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(message) => {
             // Nothing more can be reported if standard error itself fails.
-            let _ = writeln!(io::stderr(), "baryon: {message}");
+            let _ = writeln!(io::stderr(), "baryon: {}", diagnostics::printable(&message));
             ExitCode::from(2)
         }
     }
@@ -218,8 +222,7 @@ fn load(root: &Path) -> Result<(Session, usize, usize), String> {
     let mut session = Session::new();
     let mut lines = 0;
     for path in &paths {
-        let text =
-            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let text = package::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         lines += text.lines().count();
         session
             .add_file(package::module_path(root, path), text)
@@ -294,8 +297,7 @@ fn run(
     (arguments, warnings): (&[String], Option<&str>),
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-run-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("run")?;
     let program = scratch.join("program");
     let built = compile(root, &program, options, |session, directory| {
         session
@@ -331,8 +333,7 @@ fn test(
     warnings: Option<&str>,
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-test-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("test")?;
     let program = scratch.join("tests");
     let built = compile(root, &program, options, |session, directory| {
         session.compile_tests_parts(directory, profile, parts(profile))
@@ -425,6 +426,8 @@ pub(crate) fn compile_loaded(
             return Ok(Err(ExitCode::FAILURE));
         }
     }
+    // `kept` remembers the `clang` of the last build.
+    let search = kept.is_none().then(link::Search::start);
     let (modules, tests) = match program(session, Some(&directory.to_string_lossy())) {
         Ok(compiled) => compiled,
         Err(problems) => {
@@ -440,7 +443,7 @@ pub(crate) fn compile_loaded(
     };
     let compiled = Instant::now();
     let optimize = options.profile == Profile::Release;
-    let linked = link::link(&modules, output, optimize, session.blas(), kept)?;
+    let linked = link::link(&modules, output, optimize, session.blas(), kept, search)?;
     if options.timings {
         let report = Timings {
             files,

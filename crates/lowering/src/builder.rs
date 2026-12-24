@@ -8,7 +8,8 @@ use diagnostics::Diagnostic;
 use mir::{
     BlockId, Body, Local, LocalKind, Place, Statement, StatementKind, Terminator, TerminatorKind,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Integer, Item, Mode, Primitive, Signature, Type, TypeDb, TypeKind, TypedBody};
 
@@ -102,6 +103,8 @@ pub(crate) struct Builder<'db> {
     /// The hidden last parameter that holds the caller's place in the source, as an `i64`,
     /// in a function that warns with `stacklevel=2` (decision 0082, rule 2); `None` elsewhere.
     pub(crate) caller: Option<Local>,
+    /// Whether a value of each type asked about so far is copied (the `facts` module).
+    pub(crate) copies: RefCell<HashMap<Type<'db>, bool>>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -240,6 +243,7 @@ impl<'db> Builder<'db> {
             converting: None,
             substituted: None,
             evaluated: BTreeMap::new(),
+            copies: RefCell::default(),
         };
         if let (true, Some(class), Some(receiver)) = (
             initializer,
@@ -348,6 +352,7 @@ impl<'db> Builder<'db> {
             converting: None,
             substituted: None,
             evaluated: BTreeMap::new(),
+            copies: RefCell::default(),
             caller: None,
         }
     }

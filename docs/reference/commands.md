@@ -16,7 +16,7 @@ and `--run` for `watch`.
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
 | `baryon --version` | Prints the release, such as `baryon 0.5.0`; put it in a bug report |
-| `baryon --help` | Lists every command and option, with a line on each |
+| `baryon --help` | Lists every command and option, with a line on each; `baryon run --help` shows one command |
 
 ## Installing
 
@@ -60,7 +60,14 @@ Ubuntu, `sudo dnf install openblas-devel` on Fedora.
 Every command except `lsp` takes the directory of a package. A package is every `.byn` file under
 that directory, at any depth, and each file is a module named by its path:
 `physics/nbody.byn` is the module `physics.nbody`, imported as `from physics.nbody import step`
-([Syntax](syntax.md#source-files)). There is no manifest file yet.
+([Syntax](syntax.md#source-files)). There is no manifest file yet. A link to a folder counts as a
+folder, but for one that leads back to a folder it lies in. Folders that link to each other so often
+that they are reached over 10,000 times again are an error, as is a `.byn` file that is a pipe or a
+device, such as a link to `/dev/zero`.
+
+Messages may quote a file you did not write. A character in it that would steer the terminal rather
+than show, such as an escape, is printed as a sign for it (`␛`), and one that turns the direction of
+the text around it as `�`.
 
 A program starts at the function `main` in the file `main.byn` at the package's root; `build` and
 `run` need it, and `check`, `test` and `doc` do not.
@@ -239,19 +246,23 @@ timings for 106 line(s) in 1 file(s):
 built nbody.out from 1 file(s)
 ```
 
-`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a
-debug build, a program with enough code is split into one LLVM module per core and each is
-compiled by a `clang` of its own at the same time, so `machine code` is the time the slowest of
-them took. A release build is one module, with functions private to the program, so
-`clang` can inline any call, fit each function to the calls it has and leave out one that nothing
-calls. A large one, such as a program that opens pictures or fits stars, is split into up to eight
-modules, as many on every machine, so its machine code never depends on the cores of the machine
-that built it. Each module then has copies of the small functions it calls in the others, and knows
-what the large ones promise about their arguments, so the program runs as fast as a whole one.
-Standard library modules a program uses, such as `linalg`, are compiled too but not counted in its
-lines.
+`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a debug
+build, a program with enough code is split into one LLVM module per core and each is compiled by a
+`clang` of its own at the same time, so `machine code` is the time the slowest of them took. A
+release build is one module, with functions private to the program, so `clang` can inline any call,
+fit each function to the calls it has and leave out one that nothing calls. One that is mostly the
+library's code for tables or FITS files is split into up to four modules, with the program's own
+functions together in the first, and a large one, such as a program that opens pictures or fits
+stars, into up to eight: as many on every machine, so its machine code never depends on the cores of
+the machine that built it. Each module then has copies of the small functions it calls in the
+others, and knows what the large ones promise about their arguments, so the program runs as fast as
+a whole one. Standard library modules a program uses, such as `linalg`, are compiled too but not
+counted in its lines.
 The [compile-speed baseline](../../bench/README.md#compile-speed) lists these numbers for the
 benchmark kernels.
+
+In a debug build the library's functions for tables have fewer copies of their loops than in a
+release build. They compile faster for it, and `groupby` and `sort` run about 5% more instructions.
 
 Running the executable runs `main`. It exits with:
 

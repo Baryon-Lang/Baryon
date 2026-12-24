@@ -103,7 +103,7 @@ take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by 
 | `grey_opening(input, size, ...)`, `grey_closing(...)` | Erosion then dilation, which removes small bright spots, or dilation then erosion, which removes small dark ones |
 | `distance_transform_edt(input, sampling=(1.0, 1.0))` | How far each True pixel of a mask is from the nearest False one; `sampling` is the spacing of the rows and columns |
 | `generate_binary_structure(2, connectivity)` | The 3 by 3 neighbours: the four edge neighbours for `connectivity` 1, all eight for 2 |
-| `label(input, structure=None)` | The connected patches of the nonzero pixels, each numbered from 1, and how many there are |
+| `label(input, structure=None)` | The connected patches of the nonzero pixels, each numbered from 1 in an `Array[int, 2]` (SciPy's holds 32-bit numbers), and how many there are |
 | `find_objects(labels, max_label=0)` | Where each label lies, as an `ObjectSlice` with `row_start`, `row_stop`, `column_start` and `column_stop`, or None for a label that is missing |
 | `sum_labels(input, labels, index)` | The sum of `input` over the pixels of each label in `index`, one label or a list; without `index`, over every labelled pixel |
 | `center_of_mass(input, labels, index)` | The `(row, column)` where the pixels balance, as weights: of the whole image, of the labelled pixels, of one label, or a list of them for a list of labels |

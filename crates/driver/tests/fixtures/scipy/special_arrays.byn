@@ -1,0 +1,39 @@
+# Special functions of arrays, element by element as `scipy.special`'s (roadmap 3.18.13).
+from special import betainc, chdtrc, ellipk, erf, erfinv, eval_legendre, expn, gamma, gammainc
+from special import gammaln, hyp2f1, i0, j0, j1, jn, jv, kv, loggamma, ndtr, ndtri, poch, psi
+from special import struve, xlogy, yv
+
+
+def main() -> None:
+    x = Array([0.25, 0.5, 1.0, 2.5])
+    print(j0(x))
+    print(j1(x))
+    print(erf(x) + gamma(x))
+    print(gammaln(x))
+    print(psi(x) * i0(x))
+    print((2.0 * j1(x) / x) ** 2)
+    print(jn(2, x))
+    print(jv(2, x))
+    print(jv(Array([0.0, 1.0, 2.0, 0.5]), x))
+    print(yv(1.5, x))
+    print(gammainc(2.0, x))
+    print(chdtrc(3.0, x))
+    print(betainc(1.5, 2.0, x / 4.0))
+    print(hyp2f1(0.5, 1.0, 1.5, -x))
+    print(eval_legendre(3, x))
+    print(expn(2, x))
+    print(ellipk(x / 4.0))
+    print(ndtr(x))
+    print(ndtri(x / 4.0))
+    print(erfinv(x / 4.0))
+    print(poch(x, 2.0))
+    print(struve(1.0, x))
+    print(xlogy(x, x))
+    grid = Array([[0.5, 1.0], [2.0, 4.0]])
+    print(j0(grid))
+    print(jv(Array([0.0, 1.0]), grid))
+    z = Array([1.0 + 1.0j, 2.0 - 0.5j])
+    print(jv(0.5, z))
+    print(kv(1.0, z))
+    print(loggamma(z))
+    print(loggamma(x))

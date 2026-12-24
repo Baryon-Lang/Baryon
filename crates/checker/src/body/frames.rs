@@ -230,10 +230,12 @@ impl<'db> Body<'db> {
         let message = format!("`{}` has no column `{name}`", self.show(base));
         let hint = pandas_names::attribute_note(name)
             .or_else(|| crate::astropy_names::table_attribute_note(name))
-            .map_or_else(
-                || format!("its columns are {}", names.join(", ")),
-                str::to_owned,
-            );
+            .map(str::to_owned)
+            .or_else(|| {
+                let has = |name: &str| columns.iter().any(|column| column.name == name);
+                crate::photutils_names::renamed_note(name, has)
+            })
+            .unwrap_or_else(|| format!("its columns are {}", names.join(", ")));
         self.lowerer
             .error(node, &message, "not a column", Some(&hint))
     }
@@ -282,6 +284,9 @@ impl<'db> Body<'db> {
         }
         if let Some(nothing) = self.parquet_method(function, base, callee, arguments) {
             return nothing;
+        }
+        if let Some(result) = self.short_method(function, base, callee, arguments) {
+            return result;
         }
         if let Some(result) = self.everyday_method(function, base, callee, arguments) {
             return result;

@@ -151,7 +151,7 @@ fn several_errors_are_joined() {
 ";
     assert_eq!(
         notes(program),
-        ["join the error types with `|`: `Raises[f64, SolverError | ValueError]`"]
+        ["join them with `|`: `Raises[None, OSError | ValueError]`"]
     );
 }
 

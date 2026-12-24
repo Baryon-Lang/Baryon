@@ -227,8 +227,8 @@ fn the_calls_check_their_arguments() {
             "`gpu.to_device` takes an `Array`, found `list[str]`",
         ),
         (
-            "x = gpu.zeros(3, dtype=complex128)",
-            "a `DeviceArray` cannot hold `complex128`: complex numbers on a GPU are not built yet",
+            "x = gpu.zeros(3, dtype=str)",
+            "a `DeviceArray` cannot hold `str`: text stays on the host",
         ),
         (
             "x = gpu.zeros()",
@@ -298,4 +298,15 @@ def clear(d: InOut[DeviceArray[f64, 2]]) -> Raises[None, DeviceError]:
   |         ^^^^ one index per dimension
   = note: a loop on a GPU reads and writes one element at a time: write all 2 indices"
     );
+}
+
+/// The library's own operations on the bits of a float stay out of a program's reach, as decision
+/// 0103 promises, and so does the file that uses them.
+#[test]
+fn a_program_cannot_use_the_internal_maths_operations() {
+    let text = rendered(
+        "from gpu_math import exp\n\n\ndef main() -> None:\n    x = 1.0\n    print(x._bits())\n",
+    );
+    assert!(text.contains("no module named `gpu_math`"), "{text}");
+    assert!(text.contains("`f64` has no method `_bits`"), "{text}");
 }

@@ -1,5 +1,6 @@
-//! `math.exp`, `math.sin`, `math.cos`, arctangents, hypotenuses and powers in loops: the marks that
-//! let LLVM compute eight iterations at once, the loops that get them, and that `clang` acts on them (roadmap 1.13.26).
+//! `math.exp`, `math.sin`, `math.cos`, arcsines, arctangents, hypotenuses and powers in loops:
+//! the marks that let LLVM compute eight iterations at once, the loops that get them, and that
+//! `clang` acts on them (roadmap 1.13.26).
 
 use super::{Database, end, module, parameter, primitive, span};
 use mir::{
@@ -110,8 +111,8 @@ fn a_loop_of_a_power_passes_two_vectors() {
     assert!(text.contains(registers), "{text}");
 }
 
-/// The call of a logarithm or an arctangent names a function of one vector, and those of a point
-/// and of two sides functions of two.
+/// The call of a logarithm, an arcsine or an arctangent names a function of one vector, and those of
+/// a point and of two sides functions of two.
 #[test]
 fn a_loop_of_logarithms_arctangents_and_hypotenuses_asks_for_eight_iterations() {
     let database = Database::default();
@@ -119,6 +120,7 @@ fn a_loop_of_logarithms_arctangents_and_hypotenuses_asks_for_eight_iterations() 
         (MathFunction::Log, "log", "v"),
         (MathFunction::Log2, "log2", "v"),
         (MathFunction::Log10, "log10", "v"),
+        (MathFunction::Asin, "asin", "v"),
         (MathFunction::Atan, "atan", "v"),
         (MathFunction::Atan2, "atan2", "vv"),
         (MathFunction::Hypot, "hypot", "vv"),

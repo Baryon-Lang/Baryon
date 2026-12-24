@@ -10,8 +10,9 @@ use types::{Integer, Primitive, Type, TypeKind};
 /// What an array of `str` can do, for messages.
 const BUILT: &str = "an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, \
                      masks, comparisons, `in`, `for` loops, `print`, `str` and the methods \
-                     `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is \
-                     roadmap idea I.60";
+                     `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` \
+                     and `max`; for any other work, go through the elements: \
+                     `Array([name.upper() for name in names])`";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
@@ -59,6 +60,11 @@ impl<'db> Body<'db> {
                 "dates are not built yet: take a part of each text, such as the month of an ISO \
                  date, `Array([day[5:7] for day in days])`"
             }
+            "the method `map`" | "the method `apply`" => {
+                "go through the elements: `Array([codes[name] for name in names])` for a dict of \
+                 numbers, and `Array([full[name].copy() for name in names])` for one of text"
+            }
+            "the method `value_counts`" => "count a frame's column: `df.value_counts(\"name\")`",
             _ => BUILT,
         };
         self.lowerer
@@ -69,7 +75,8 @@ impl<'db> Body<'db> {
     /// `unique()` the distinct elements in the order they first appear, and `nunique()` how
     /// many there are, an `i64` (decision 0045); `argsort()` gives the positions that put
     /// the elements in rising order, and `min()` and `max()` a new `str`, the element that
-    /// comes first and last by `<`. No other method is built.
+    /// comes first and last by `<`. `between` and `tolist` are a column's
+    /// ([`Body::column_walk`]). No other method is built.
     pub(super) fn text_array_method(
         &mut self,
         node: NodeId,
@@ -93,6 +100,9 @@ impl<'db> Body<'db> {
                 _ => {}
             }
         }
+        if let Some(walked) = self.column_walk(node, base, name, arguments) {
+            return walked;
+        }
         self.untyped(arguments);
         self.text_array_unbuilt(node, &format!("the method `{name}`"))
     }
@@ -113,9 +123,10 @@ impl<'db> Body<'db> {
 
     /// Whether the assignment target `target`, whose type is recorded, is several elements of
     /// an array of text, with missing values or without: `names[mask]`, `names[positions]` or
-    /// `names[1:3]`. Setting them makes the array once more, in one pass (roadmap 3.24.3).
+    /// `names[1:3]`. Setting them makes the array once more, in one pass (roadmap 3.24.3). `xs[1]` of
+    /// a list of such arrays is one array, which moves in like any other element (issue #2966).
     pub(super) fn is_chosen_text(&self, target: NodeId) -> bool {
-        self.tree.kind(target) == SyntaxKind::Subscript
+        self.is_text_array_target(target)
             && self
                 .typed
                 .expression(target)

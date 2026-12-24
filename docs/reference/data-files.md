@@ -60,6 +60,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 | `delimiter` | `""` | the text between two numbers; `""` means any run of whitespace |
 | `skiprows` | `0` | how many lines to skip first, whatever they hold |
 | `max_rows` | `None` | how many rows to read at most; `None` means all |
+| `usecols` | every column | the columns to read, counted from 0: `2`, `(0, 2)` or a list |
 
 `fname` and `dtype` may be given by position; the rest are given by keyword.
 
@@ -68,6 +69,10 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   `x: Array[f64, 1] = Array.loadtxt("x.txt")`. A rank-1 result reads a file of one column or one
   row, as NumPy squeezes it; a file of more rows and columns raises `ValueError`. NumPy decides
   the rank from the file, which a compiled program cannot know before it runs.
+- **`usecols` reads some of the columns**, in the order it names them, a negative one counted
+  from the end of each row. The other fields are never read, so they may hold text, and the rows
+  may differ in length. One column, `usecols=2` or `usecols=(2,)`, gives a rank-1 array, as in
+  NumPy, unless the context needs a table; NumPy gives a plain number when the file has one row.
 - **Lines are read as NumPy reads them.** After the first `skiprows` lines, everything from
   `comments` to the end of a line is dropped, and a line with nothing left is skipped, with the
   default `delimiter` one of whitespace alone too. Any other `delimiter` splits at each place it
@@ -79,7 +84,8 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   `could not convert string 'x' to float64 at row 1, column 2.`, counting data rows from 0 and
   columns from 1 as NumPy does, and quoting the field as Python's `repr` does, a tab as `\t`. A
   row with another number of columns than the first gives `the number of columns changed from 3
-  to 2 at row 2; use ...`. A negative `skiprows` or `max_rows` gives `argument must be
+  to 2 at row 2; use ...`, and one without a column of `usecols` gives `invalid column index 4 at
+  row 1 with 3 columns`. A negative `skiprows` or `max_rows` gives `argument must be
   nonnegative`, and a line break as `delimiter` or `comments` gives `control character
   'delimiter' cannot be a newline`, a `TypeError` in NumPy. A file that cannot be opened or read
   raises [`OSError`](files-and-processes.md#errors-oserror).
@@ -88,29 +94,73 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   line, then copied into the array, so for a moment a table of n numbers takes about 2n numbers
   of memory.
 
+A file with a column of names, read for its two columns of numbers and then for one of them:
+
+```python
+def main() -> Raises[None, OSError | ValueError]:
+    with open("stars.csv", "w") as out:
+        out.write("star,time,flux\nVega,0.5,12.75\nRigel,1.5,8.5\n")
+    table = Array.loadtxt("stars.csv", delimiter=",", skiprows=1, usecols=(1, 2))
+    flux = Array.loadtxt("stars.csv", delimiter=",", skiprows=1, usecols=2)
+    print(table.shape, flux)
+    Array.savetxt("flux.csv", table, fmt=("%d", "%.1f"), delimiter=",")
+```
+
+This prints `(2, 2) [12.75  8.5 ]` and writes the lines `0,12.8` and `1,8.5`.
+
 ### Writing: `Array.savetxt`
 
 | Argument | Default | Means |
 | --- | --- | --- |
 | `fname` | | the file's path; the file is made, or emptied when it exists |
 | `X` | | the array, an `Array[f64, 2]` written one row per line, or an `Array[f64, 1]` written one number per line |
+| `fmt` | `"%.18e"` | how each number is written, a [format](#formats) or one for each column |
 | `delimiter` | `" "` | the text between two numbers in a row |
 | `newline` | `"\n"` | the text that ends each line |
 | `header` | `""` | text written before the table, each of its lines behind `comments` |
 | `footer` | `""` | text written after the table, the same way |
 | `comments` | `"# "` | the text put before each line of `header` and `footer` |
 
-`fname` and `X` may be given by position; the rest are given by keyword. Every number is written
-as NumPy's default format, `%.18e`, writes it: 19 significant digits, enough to read the same
-`f64` back. A failure to write raises [`OSError`](files-and-processes.md#errors-oserror).
+`fname` and `X` may be given by position; the rest are given by keyword. Without `fmt`, every
+number is written as NumPy's default format, `%.18e`, writes it: 19 significant digits, enough to
+read the same `f64` back. A failure to write raises
+[`OSError`](files-and-processes.md#errors-oserror).
+
+#### Formats
+
+`fmt` takes the `%` formats of C and Python, and writes what NumPy writes with them:
+
+| `fmt` | Writes |
+| --- | --- |
+| `"%.3f"` | every number with three decimals |
+| `"%d"` | every number as a whole number, its fraction cut off: `-12.75` is `-12` |
+| `"%10.4e"` | every number with an exponent, at least 10 characters wide |
+| `"%.6g"` | every number with six significant digits, in the shorter of the two forms |
+| `("%d", "%.3f")` | the first column with `%d` and the second with `%.3f`; a list works too |
+| `"%d: %.3f"` | the whole row, a format for each column; `delimiter` is not used |
+
+Between the `%` and the letter come, in this order and each optional: the flags `-` (left), `+`
+and a space (what stands before a positive number), `0` (pad with zeros) and `#` (keep the
+decimal point); the width; and `.` with the precision. The letters are `d`, `i`, `u`, `e`, `E`,
+`f`, `F`, `g`, `G`, `s` and `r`, and `%%` is a percent sign, in a format for one column of
+several.
+
+- **A wrong format raises `ValueError`** with NumPy's message, so a function that calls `savetxt`
+  with `fmt` declares or catches it too: `fmt has wrong number of % formats:  %d %d %d`,
+  `fmt has wrong shape.  ['%d']`, an error for `%x`, which needs whole numbers, and
+  `cannot convert float NaN to integer` for a NaN written with `%d`. Where NumPy raises
+  `AttributeError`, `TypeError` or `OverflowError`, Baryon raises `ValueError`.
+- **The file is opened after the format is read**, so a format that does not fit leaves an older
+  file as it was. NumPy has emptied it by then.
+- **An array of whole numbers** is converted first: `Array.savetxt("n.txt", n.astype(f64),
+  fmt="%d")` writes whole numbers up to 2**53 exactly.
 
 ### Not built yet
 
-The first version reads and writes `f64` only. NumPy's other keywords, `usecols`, `unpack`,
-`converters`, `ndmin`, `encoding`, `quotechar` and `like` for `loadtxt`, and `fmt` and `encoding`
-for `savetxt`, are compile errors that name the keyword, never ignored. Until they come, `open`,
-the `str` methods and f-strings do the same work by hand
-([Text files](files-and-processes.md#text-files)). NumPy also accepts `comments=None` and
+The first version reads and writes `f64` only. NumPy's other keywords, `unpack`, `converters`,
+`ndmin`, `encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are
+compile errors that name the keyword, never ignored. Until they come, `open`, the `str` methods
+and f-strings do the same work by hand ([Text files](files-and-processes.md#text-files)). NumPy also accepts `comments=None` and
 `delimiter=None`; a `str` argument cannot be `None` yet, so for now they are written
 `comments=""` and `delimiter=""`.
 
@@ -229,6 +279,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 | Call | Gives | Does |
 | --- | --- | --- |
 | `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
+| `data, header = fits.getdata(filename, ext=None, header=True)` | `tuple[Array[T, rank], fits.Header]` | reads the image and the header of the same HDU; `True` is written out, since it decides the type. For an image other than an `Array[f64, 2]`, give the pair its type |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext`, counted from the end when it is negative |
 | `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
@@ -255,11 +306,11 @@ with the header and a new card, as the same lines with `from astropy.io import f
 - **Images hold integers or floats**: `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`
   and `f64`. `fits.writeto` writes each with AstroPy's `BITPIX` and, for the unsigned types and
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
-- **Writing never replaces a file by accident**: a file already there raises `OSError` with the
-  kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with
-  `overwrite=True` over a plain file is a new file with the old one's name and permissions, so a
-  program that has the old one open keeps reading the old one. A symbolic link, or a file with a
-  second hard link, is written through, where AstroPy replaces it.
+- **Writing never replaces a file by accident**: a file already there raises `OSError` with the kind
+  `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with `overwrite=True` over
+  a plain file is a new file with the old one's name, permissions and, [where the system allows
+  it](fits-updates.md), owner, so a program that has the old one open keeps reading the old one. A
+  symbolic link, or a file with a second hard link, is written through, where AstroPy replaces it.
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
 - **A gzipped file, `.fits.gz`, is read as it is**: see [Gzipped files](#gzipped-files).
@@ -669,8 +720,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 ### Not built yet
 
 ASCII tables, `HCOMPRESS_1` tiles
-(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
-`(data, header)` pair from `getdata(header=True)` and the header methods [FITS
+(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps
+and the header methods [FITS
 headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
 ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
 pixels.
@@ -844,6 +895,11 @@ the same calls, fill values and padding included; the tests compare them.
 - **An attribute is a `str`, an `int` or a `float`**, stored as `netCDF4` stores a Python value
   of that type: text, one 32-bit integer, or one 64-bit float. An integer too big for 32 bits
   raises `OSError` with the kind `INVALID_DATA`.
+- **Values are written by a plain `=`.** `var[:] += 1.0` is a compile error, since `var[:]` reads
+  the values into a new array: read them, `values: Array[f64, 1] = var[:]`, change the array and
+  write it back. A variable is made by `createVariable` and a dimension by `createDimension`;
+  assigning to `ds.variables[name]` or `ds.dimensions[name]` is an error too, since in `netCDF4`
+  it leaves the file as it was.
 - **`var[:] = values` takes an array of signed integers or floats** of the variable's rank,
   converted to the variable's type as NumPy converts, and packed by `scale_factor` and
   `add_offset` as `netCDF4` packs. A record variable takes as many records as the array's first

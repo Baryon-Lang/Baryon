@@ -168,7 +168,7 @@ a compile error that names it.
 lists them in its `Raises`, as with any [error](errors.md).
 
 - `OSError` when the file cannot be opened or read, or a page's compressed bytes cannot be
-  decompressed.
+  decompressed. A page is unpacked no further than the size its header gives.
 - `ValueError` when the file is not what the schema says. Its `message` names the file and
   the column:
 
@@ -199,11 +199,21 @@ Only what the schema names is read from the file: its metadata, three short read
 file's ends, then the bytes of each column the schema names, one row group at a time. A
 column the schema leaves out costs nothing, however large it is, and the file is never held
 whole in memory. The file is opened once for each of those reads, so a file of many row
-groups costs one open for each column of each group. Each column is decompressed
-and decoded in turn, and while it is decoded its values are held twice. The columns of the
+groups costs one open for each column of each group. The columns are read
+at once, each on a core of its own: its bytes from the file, its pages decompressed and decoded,
+and its values put into the type of its field. While a column is read its values are held twice, so
+reading needs room for one more column on each core besides the frame. A file of fewer than 4,096
+rows is read one column after the other. The columns of the
 frame are as large as the same columns built any other way.
 
-A file of one million rows and fifteen columns of random values, one of each type the
+A million orders of eight columns, three of them of `str`, are read in 0.040 s, built with
+`--release`, on a machine with 4 cores, where reading one column after the other took 0.110 s and
+pandas 3.1.2 takes 0.04 s. Held to one core it takes 0.11 s, as before, and pandas 0.08 to 0.11 s.
+The most memory the program held was 330 MB, from 223 MB before, and 560 MB in pandas; on one core
+it was 209 MB.
+
+The figures below are of the reader when it decoded one column after the other. A file of one
+million rows and fifteen columns of random values, one of each type the
 reader has, took 0.21 s to read with no compression on the development machine, 0.27 s with
 LZ4, 0.26 s with Snappy, 0.41 s with Zstandard and 0.51 s with gzip, in a program built with
 `--release`. polars 2.1.0 took 0.02 to 0.05 s with its threads and 0.05 to 0.17 s held to
@@ -212,7 +222,8 @@ column of text, where polars held to one thread took 0.002 s and 0.015 s; before
 1.13.20 gave the reader the file's size, those two reads took 0.069 s and 0.093 s, since the
 whole file was read first, and the fifteen columns 0.01 to 0.03 s longer.
 
-What is left of the gap is the design. The reader works on one thread. It copies a column's
+What is left of the gap is the design. A column is read on one core,
+so a frame of one column gains nothing from the others. The reader copies a column's
 bytes two or three times on the way from the file to the frame, where polars maps the file.
 And the decoders, written in Baryon, are slower than the C
 libraries polars uses: the gzip decoder takes about 1.3 times as long, the Zstandard decoder
@@ -221,9 +232,10 @@ program takes about four times as long.
 
 `to_parquet` holds each column as plain bytes and again as compressed pages before it puts
 the file together, about twice the frame's size besides the frame, and frees it all before
-it returns. Writing the same million rows took about 0.7 s, built with `--release`, where
-polars took 0.10 s, and the file was 55.4 MB, where polars made 58.6 MB. The statistics are
-about a tenth of that time.
+it returns. The pages are built and compressed on every core, and so are the statistics found; the
+distinct values of a column are found on one. A million orders of eight columns, three of them of
+`str`, are written in 0.20 s, built with `--release`, on a machine with 4 cores and in 0.32 s on one
+of them, where pandas 3.1.2 takes 0.18 s and 0.17 s.
 
 ## Differences from pandas
 
@@ -238,8 +250,8 @@ about a tenth of that time.
   Python objects and a timestamp as `datetime64`. Here they are the days, the count and the
   float that [Reading a file](#reading-a-file) describes, until Baryon has types for them.
 - **No keywords yet.** `columns=`, `engine=`, `filters=` and the rest of `read_parquet`, and
-  `compression=`, `index=` and the rest of `to_parquet`, are compile errors that name the
-  keyword, never ignored.
+  `compression=` and the rest of `to_parquet`, are compile errors that name the keyword, never
+  ignored. `index=False` may be written, and changes nothing.
 - **No index.** A file pandas wrote with a named index holds it as one more column, which a
   field of that name reads like any other. A frame has no index here
   ([decision 0045](../decisions/0045-dataframe.md)), so `to_parquet` writes none, and the

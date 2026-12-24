@@ -142,8 +142,8 @@ so sin θ = 1.22 λ / D, where 1.22 is 1.2197
 ```
 
 `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `k0` and `k1` are the whole-order functions; `jv`, `yv`,
-`iv` and `kv` take any real order first, as in `jv(2.5, x)`. SciPy's `jn_zeros`, which would
-replace the bisection, is not built yet.
+`iv` and `kv` take any real order first, as in `jv(2.5, x)`. The bisection shows how a root is
+found; `special.jn_zeros(1, 1)` gives the first zero of `j1` in one call, as in SciPy.
 
 ## 4. Gauss quadrature
 
@@ -186,7 +186,7 @@ argument, to the accuracy the reference states. The differences:
 
 | In SciPy | In Baryon | Why |
 | --- | --- | --- |
-| `gamma(np.array([1.0, 2.5]))` applies to each element | Takes one `f64`; call it in a loop | Array arguments come with roadmap 3.18.13 |
+| `gamma(np.array([1.0, 2.5]))` applies to each element | The same | A function with a default argument or several results takes one number at a time, `Array([factorial(n) for n in counts])` |
 | `hankel1(v, x)` with `x` an `f64` variable | `hankel1(v, complex(x, 0.0))` | The Hankel functions take a `complex128`, and Baryon converts a number only when asked; a literal `hankel1(0.5, 3.0)` works |
 | `gamma(n)` with `n` an `int` variable | `gamma(f64(n))` | Baryon converts a number only when asked; a literal `gamma(5)` works ([Types](../reference/types.md#conversions)) |
 | `with special.errstate(...)`, `special.geterr()` | Not there | A value out of the domain gives NaN, as SciPy's does |
@@ -233,8 +233,9 @@ correctly and SciPy does not, or uses a general method held to the accuracy abov
 series, where SciPy's Cephes fits one short formula to each range of the argument. Where speed and
 accuracy pulled apart, accuracy won.
 
-Two rounds of work sped up the slowest. The seconds before and after are for the same 10 million
-calls; the first six rows were measured on another machine.
+Several rounds of work sped up the slowest. The seconds before and after are for the same 10 million
+calls; the first six rows were measured on another machine, and the last five are ten times the
+time for an array of a million values.
 
 | Function | Before | After | What changed |
 | --- | --- | --- | --- |
@@ -251,6 +252,11 @@ calls; the first six rows were measured on another machine.
 | `erf`, `erfc` | 0.23, 0.23 | 0.11, 0.18 | Fitted polynomials in place of an exponential, and one division fewer |
 | `gammainc`, `betainc`, `stdtr` | 1.56, 3.46, 3.07 | 0.90, 1.53, 1.37 | Continued fractions that divide only at the last step |
 | `eval_legendre`, `hyp2f1`, `ellipk`, `ellipe` | 0.50, 6.73, 0.23, 0.23 | 0.20, 5.20, 0.20, 0.19 | Fewer divisions, and ψ carried from term to term |
+| `dawsn`, `erfinv`, `erfcinv` | 2.05, 2.81, 2.80 | 0.05, 0.07, 0.07 | Fitted formulas in place of a continued fraction and Newton's method |
+| `k0`, `k1`, `spherical_jn(3, x)`, `spherical_yn(3, x)` | 2.55, 3.53, 2.08, 2.01 | 0.11, 0.11, 0.26, 0.14 | Fitted formulas in place of a numerical integral, and a recurrence from sines and cosines |
+| `sici`, `shichi`, `fresnel`, `zetac` | 6.12, 3.39, 3.69, 2.19 | 0.20, 1.12, 0.37, 1.45 | Fitted formulas in place of continued fractions and sums |
+| `wofz`, `kl_div` | 12.0, 0.44 | 1.07, 0.14 | A Taylor series and a continued fraction that stop once the result no longer changes; a fitted polynomial |
+| `stdtrit`, `gammaincinv`, `betaincinv`, `kolmogi` | 55.2, 14.2, 24.3, 14.7 | 5.46, 4.55, 6.29, 4.36 | Halley's method, which stops one step sooner than a check would |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 

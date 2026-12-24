@@ -3,7 +3,7 @@
 //! the line has, so that following it gives a program that builds.
 
 use super::Body;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Callee, Declaration, Primitive, Type, TypeKind};
 
 /// The longest expression a note repeats; a longer one is written `x`.
@@ -22,6 +22,15 @@ impl<'db> Body<'db> {
     /// The note for an operand of `and`, or of `or` when `chooses`. Python's `or` gives the first
     /// operand that counts as true, so it is also how a program gives a default.
     pub(super) fn operand_note(&self, node: NodeId, ty: Type<'db>, chooses: bool) -> String {
+        if matches!(ty.kind(self.db), TypeKind::Array { .. }) {
+            // A mask of rows, pandas's and `NumPy`'s most common slip.
+            let join = if chooses {
+                "join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`"
+            } else {
+                "join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`"
+            };
+            return join.to_owned();
+        }
         if self.short_source(node).is_none() {
             return "`and` and `or` take `bool`s and give a `bool`, never one of the values"
                 .to_owned();
@@ -59,13 +68,28 @@ impl<'db> Body<'db> {
                 let value = self.short_source(node).unwrap_or("n");
                 format!("{value} {} {zero}", if holds { "!=" } else { "==" })
             }
-            TypeKind::Optional(_) => {
+            TypeKind::Struct(_) if self.dunder_method(ty, "__len__").is_some() => {
+                let value = self.short_source(node).unwrap_or("xs");
+                format!("len({value}) {} 0", if holds { ">" } else { "==" })
+            }
+            _ if self.may_be_none(ty) => {
                 let value = self.short_source(node).unwrap_or("x");
                 format!("{value} is{} None", if holds { " not" } else { "" })
             }
             _ => return None,
         };
         Some(test)
+    }
+
+    /// Whether `ty` is that of a value or `None`.
+    fn may_be_none(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Optional(_) => true,
+            TypeKind::Union(members) => members
+                .iter()
+                .any(|member| matches!(member.kind(self.db), TypeKind::None)),
+            _ => false,
+        }
     }
 
     /// The source of `node`, when it is short and names or reads a value.
@@ -145,6 +169,74 @@ impl<'db> Body<'db> {
                  it in the class with its type, such as `count: i64 = 0`",
             ));
         }
+    }
+
+    /// The note for `item`, a number or text among the operands `items` of `and` or `or` after a
+    /// comparison, as in `color == "red" or "blue"`: the question before it written whole. After
+    /// `!=`, `or` becomes `and`, since every color is not red or not blue. `None` for `==` under
+    /// `and`, which no value could pass, and after `in` and `is`, which do not ask for a number or a
+    /// text: `x in 5`.
+    pub(super) fn repeated_question(
+        &self,
+        items: &[NodeId],
+        item: NodeId,
+        and: bool,
+    ) -> Option<String> {
+        if !matches!(
+            self.tree.kind(item),
+            SyntaxKind::StringLiteral | SyntaxKind::Integer | SyntaxKind::Float
+        ) {
+            return None;
+        }
+        let question = items
+            .iter()
+            .copied()
+            .take_while(|&other| other != item)
+            .filter(|&other| self.tree.kind(other) == SyntaxKind::Compare)
+            .last()?;
+        let comparator = self.tree.children(question).last()?;
+        let compared = self.tree.children(comparator).last()?;
+        let asks = self.tree.node(comparator).operator();
+        if matches!(
+            asks,
+            Operator::In | Operator::NotIn | Operator::Is | Operator::IsNot
+        ) || and && asks == Operator::Equal
+        {
+            return None;
+        }
+        let written = self.tree.text(question, self.text);
+        let start = self.tree.node(question).start();
+        let before = usize::try_from(self.tree.node(compared).start() - start).ok()?;
+        let again = format!(
+            "{}{}",
+            written.get(..before)?,
+            self.tree.text(item, self.text)
+        );
+        Some(if asks == Operator::NotEqual && !and {
+            format!("write the whole question again, after `and`: `{written} and {again}`")
+        } else {
+            format!("write the whole question again: `{again}`")
+        })
+    }
+
+    /// The note for the subscript `node` of a value of type `base` that holds no items.
+    pub(super) fn no_items_hint(&self, node: NodeId, base: Type<'db>) -> Option<String> {
+        self.class_hint(base, "__getitem__")
+            .map(str::to_owned)
+            .or_else(|| self.later_note(self.tree.child(node, Role::Value)?, base))
+    }
+
+    /// The note for a variable `node` that only ever holds `None`, its type `found`, used as the
+    /// value it was to hold later.
+    fn later_note(&self, node: NodeId, found: Type<'db>) -> Option<String> {
+        let variable = self.tree.kind(node) == SyntaxKind::Name;
+        (variable && matches!(found.kind(self.db), TypeKind::None)).then(|| {
+            format!(
+                "a variable filled in later is declared with what it will hold, such as \
+                 `{}: list[f64] | None = None`",
+                self.tree.text(node, self.text)
+            )
+        })
     }
 }
 

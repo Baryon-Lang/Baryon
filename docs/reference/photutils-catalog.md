@@ -93,7 +93,7 @@ one source. The names are Photutils':
 | Centroids | `centroid`, `x_centroid`, `y_centroid`, `cutout_centroid`, `centroid_err`, `x_centroid_err`, `y_centroid_err` |
 | Windowed centroids | `centroid_win`, `x_centroid_win`, `y_centroid_win`, `cutout_centroid_win`, `centroid_win_err`, `x_centroid_win_err`, `y_centroid_win_err`, `centroid_win_fallback` |
 | Quadratic centroids | `centroid_quad`, `x_centroid_quad`, `y_centroid_quad`, `cutout_centroid_quad`, `centroid_quad_err`, `x_centroid_quad_err`, `y_centroid_quad_err`, `centroid_quad_fallback` |
-| Moments | `moments`, `moments_central` (4 x 4 per source) |
+| Moments | `moments`, `moments_central` (4 x 4 per source; NaN without one good pixel) |
 | Values | `min_value`, `max_value`, `min_value_index`, `max_value_index` and their `x`, `y` and `cutout_` forms |
 | Fluxes | `segment_flux`, `segment_flux_err`, `kron_flux`, `kron_flux_err` |
 | Background | `background_sum`, `background_mean`, `background_centroid`, `local_background` |
@@ -103,7 +103,7 @@ one source. The names are Photutils':
 | Quality | `flags` |
 | Apertures | `kron_aperture`, `local_background_aperture`: [one per source](#the-sources-apertures) |
 | Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
-| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_ra_err`, `sky_centroid_dec_err` and the `win` and `quad` errors, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
+| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_ra_err`, `sky_centroid_dec_err`, `sky_centroid_win_err`, `sky_centroid_win_ra_err`, `sky_centroid_win_dec_err`, `sky_centroid_quad_err`, `sky_centroid_quad_ra_err`, `sky_centroid_quad_dec_err`, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
 
 And these methods:
 
@@ -306,7 +306,7 @@ outer corners of the bounding box go through `w` as one
 ICRS. The errors and the orientation go through the system's Jacobian, its local stretch and
 turn, at each centroid: `sky_centroid_err` is each centroid's 1-sigma error along east and
 north, in arcseconds, from its pixel error covariance (NaN without `error`), and
-`sky_orientation` is the position angle of the source's major axis, in degrees from north
+`sky_orientation` is the position angle of the source's major axis, with the unit `deg`, from north
 toward east, from -90 to 90. East and north are the longitude and latitude of the system's
 frame, so they are right ascension and declination only for an equatorial frame. Without `wcs`
 every sky property is None. With a `detection_catalog`, the sky properties are the detection
@@ -342,7 +342,7 @@ def main() -> Raises[None, ValueError]:
     for k in range(catalog.n_labels):
         print(
             f"source {catalog.labels[k]}: RA {centroids[k].ra.degree:.6f}, "
-            + f"Dec {centroids[k].dec.degree:.6f}, orientation {angles[k]:.2f} deg"
+            + f"Dec {centroids[k].dec.degree:.6f}, orientation {angles[k]:.2f}"
         )
 ```
 
@@ -355,6 +355,57 @@ source 2: RA 150.117721, Dec 2.205541, orientation -89.36 deg
 
 The first source is drawn out along the image's `y` axis, which is north here, and the second
 along `x`, which is east.
+
+### An aperture of a source's shape
+
+`catalog.orientation` carries its unit, so it goes into an aperture's `theta` as it is. A plain
+number there is read as radians.
+
+```python
+from math import exp
+
+from astrobaryon import units as u
+from photutils.aperture import ApertureStats, CircularAperture, EllipticalAperture
+from photutils.aperture import aperture_photometry
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((60, 80))
+    for i in range(60):
+        for j in range(80):
+            along = 0.8 * (f64(j) - 40.0) + 0.6 * (f64(i) - 30.0)
+            across = 0.8 * (f64(i) - 30.0) - 0.6 * (f64(j) - 40.0)
+            image[i, j] = 100.0 * exp(-(along ** 2) / 128.0 - across ** 2 / 18.0)
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    source = SourceCatalog(image, segm)
+    angle = source.orientation[0]
+    place = (source.x_centroid[0], source.y_centroid[0])
+    a = 2.0 * source.semimajor_axis[0]
+    b = 2.0 * source.semiminor_axis[0]
+    ellipse = EllipticalAperture(place, a, b, theta=angle)
+    print(f"turned {angle:.3f}, or {angle.to(u.rad):.4f}")
+    print(f"flux {aperture_photometry(image, ellipse).aperture_sum[0]:.4f}")
+
+    stats = ApertureStats(image, CircularAperture(place, 25.0))
+    ellipse = EllipticalAperture(place, a, b, theta=stats.orientation[0])
+    print(f"flux {aperture_photometry(image, ellipse).aperture_sum[0]:.4f}")
+```
+
+It prints, as Photutils does:
+
+```text
+turned 36.873 deg, or 0.6436 rad
+flux 12825.3772
+flux 12825.3865
+```
+
+The column `orientation` of `to_table()` is a plain number of degrees, so that the table can be
+written to a CSV file: write `theta=table.orientation[0] * u.deg`. A program that works with
+the numbers takes `catalog.orientation.value`; `sin`, `cos` and `tan` of `catalog.orientation[0]`
+need no conversion.
 
 ### Choosing sources
 
@@ -496,13 +547,14 @@ up to 16 passes over a Gaussian window per source.
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
 | `from photutils.segmentation import SourceCatalog` | The same | None |
-| `catalog.kron_flux` and every property | The same | Always an array, even for one source; plain numbers, no `Quantity` units |
+| `catalog.kron_flux` and every property | The same | Always an array, even for one source; plain numbers, but for the angles below |
+| `catalog.orientation` | The same, a `Quantity` in `deg` | `.value` gives the numbers. The column `orientation` of `to_table()` is a plain number of degrees |
 | `catalog.min_value_index` | An array of floats | NaN, not a masked value, for a source with every pixel masked |
 | `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
 | `SourceCatalog(..., wcs=w)` | The same, with an `astrobaryon.wcs.WCS` | None |
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | One `SkyCoord` of every source, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
-| `catalog.sky_orientation` | Degrees, or None without `wcs` | Within 1e-6 degrees |
+| `catalog.sky_orientation` | The same, a `Quantity` in `deg`, or None without `wcs` | Within 1e-6 degrees |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |
 | `catalog.to_table(columns=["label", "kron_flux"])` | `DataFrame({"label": catalog.label, "kron_flux": catalog.kron_flux})` | [The columns are named with their values](#choosing-the-tables-columns), units and names as you like |
 | `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |

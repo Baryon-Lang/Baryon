@@ -12,7 +12,9 @@ use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind};
+use types::{
+    Callee, Declaration, Item, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind,
+};
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
@@ -51,7 +53,8 @@ impl<'db> Body<'db> {
         {
             return Some(result);
         }
-        self.device_method(node, (value, base), callee, arguments)
+        self.float_bits_method(node, (value, base), callee, arguments)
+            .or_else(|| self.device_method(node, (value, base), callee, arguments))
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
     }
@@ -231,6 +234,13 @@ impl<'db> Body<'db> {
                         ),
                     ),
                     [only] => only.clone(),
+                    [(item, _), ..]
+                        if self
+                            .refused_settings(item.file(self.db), arguments)
+                            .is_some() =>
+                    {
+                        return self.lowerer.unknown();
+                    }
                     _ => match self.choose_method(node, &callee, &overloads, 1, arguments) {
                         Ok(chosen) => chosen,
                         Err(error) => {
@@ -347,6 +357,18 @@ impl<'db> Body<'db> {
                     }
                     // A method of a constant's value, `c.to(u.m / u.s)`, is an ordinary call.
                     Some(Kind::Constant) => return None,
+                    Some(Kind::Function)
+                        if !subscript
+                            && self.makes_a_value(Item::new(
+                                self.db,
+                                self.lowerer.package,
+                                file,
+                                name,
+                            )) =>
+                    {
+                        self.untyped(arguments);
+                        return Some(self.member_of_function(value, attribute));
+                    }
                     _ if subscript => return None,
                     _ => Vec::new(),
                 };
