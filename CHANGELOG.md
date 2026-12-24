@@ -802,6 +802,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
   the machine code does not depend on the machine's cores
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.32).
+- Release builds of programs that use a part of the library, such as tables, take less than half the
+  time on four cores: a program that reads, groups and joins tables builds in 2.0 s where it took
+  4.6, and the example `find_stars.byn` in 1.9 s where it took 4.0. They run as fast as before
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.44).
 - **Photutils' user guide runs in Baryon.** Every code example was run in both languages, and
   [one page](docs/reference/photutils-user-guide.md) says how close the numbers are, which lines
   read differently and which examples are left out. New with it: `circular_footprint` as the
