@@ -43,6 +43,10 @@ def step_factor(
                     square[i, j] = rows[j, i]
             u, s, vt = _decomposed(square)
             return (mat_t_vec(u, along), s, vt)
+    if len(diagonal) == 0:
+        # Without bounds there is nothing to put below `jac`, so it needs no copy (roadmap 4.7.54).
+        u, s, vt = _decomposed(jac)
+        return (mat_t_vec(u, residuals), s, vt)
     whole: Array[f64, 2] = Array.zeros((m + len(diagonal), n))
     padded: Array[f64, 1] = Array.zeros(m + len(diagonal))
     for i in range(m):
