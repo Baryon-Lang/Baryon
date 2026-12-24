@@ -109,6 +109,7 @@ mod cosmology;
 mod counter;
 mod csv;
 mod curve_fit;
+mod curve_fit_bounds;
 mod damaged_data_files;
 mod datetime_module;
 mod default_calls;

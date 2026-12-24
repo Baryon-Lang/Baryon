@@ -133,6 +133,37 @@ Intel or AMD processor: SciPy inverts the factor and multiplies it by its transp
 and Baryon takes the same fused multiply-adds in the same order. OpenBLAS's older Haswell kernel
 can give a different last bit.
 
+### With bounds
+
+`curve_fit(f, xdata, ydata, bounds=(lower, upper))` keeps each parameter between two values (roadmap
+3.20.17). An array of one element is a bound for every parameter, and `inf` is none. The first
+guess `p0` can be left out where one of the bounds has an element for each parameter: the search
+then starts in the middle of the bounds, or 1 inside a single one, as in SciPy.
+
+```python
+from math import exp, inf
+from optimize import curve_fit
+
+
+def decay(t: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * exp(-t / p[1]) + p[2]
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    t = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+    seen = Array([3.1, 2.0, 1.5, 1.2, 0.8, 0.9])
+    lower, upper = Array([0.0, 0.1, 0.0]), Array([inf, 10.0, 0.5])
+    popt, pcov = curve_fit(decay, t, seen, bounds=(lower, upper))
+    print(popt.round(4))  # [2.5523 2.1444 0.5   ]
+```
+
+The steps are those of `least_squares` with `method="trf"`, and take its `ftol`, `xtol`, `gtol`
+(1e-8 each), `x_scale`, `loss`, `f_scale` and `max_nfev`. The covariance is SciPy's, from the
+singular values of the Jacobian; where a parameter ends on a bound, as `p[2]` does here, `pcov` does
+not know of the bound, so its error there means little. Running out of calls raises
+`RuntimeError`, a model that is not finite at the start `ValueError`, and bounds that are not in
+order or leave out `p0` panic, with SciPy's messages.
+
 ## Least squares
 
 `least_squares(fun, x0)` finds the parameters `x` that minimize half the sum of squared residuals
