@@ -1,0 +1,86 @@
+"""Changes one channel of pictures in every mode, and selects by whole numbers, as programs that
+work on photos do (roadmap 4.8.63).
+"""
+
+from images import Image
+from images.filters import curves, levels
+from images.selections import Selection
+
+
+def channels() -> Raises[None, OSError | ValueError]:
+    """Compares each channel after a change of one with that channel changed alone."""
+    pixels: Array[u8, 3] = Array.zeros((16, 16, 4), u8)
+    for row in range(16):
+        for column in range(16):
+            for channel in range(4):
+                pixels[row, column, channel] = u8((16 * row + column) * (channel + 1) % 256)
+    photo = Image.fromarray(pixels)
+    bend = [(0.0, 0.1), (0.4, 0.6), (1.0, 0.9)]
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "LA;F", "RGBA;F"]:
+        image = photo.convert(mode)
+        names = ["L", "A"] if len(image.split()) < 3 else ["R", "G", "B", "A"]
+        names = names[: len(image.split())]
+        right, kept = 0, True
+        for name in names:
+            bent = curves(image, bend, channel=name)
+            clear = levels(image, 0.2, 0.7, gamma=1.3, channel=name)
+            kept = kept and bent.mode == mode and clear.mode == mode
+            for other in names:
+                old = image.getchannel(other)
+                new = curves(old, bend) if other == name else old.copy()
+                right += int((bent.getchannel(other).to_array(f32) == new.to_array(f32)).all())
+                new = levels(old, 0.2, 0.7, 1.3) if other == name else old.copy()
+                right += int((clear.getchannel(other).to_array(f32) == new.to_array(f32)).all())
+        print(mode, kept, right, "of", 2 * len(names) ** 2)
+    few = photo.convert("RGB").quantize(4)
+    print(few.mode, levels(few, gamma=2.0, channel="G").mode)
+    for mode in ["L", "LA;16", "RGB"]:
+        for name in ["B", "A", "r"]:
+            try:
+                levels(photo.convert(mode), gamma=2.0, channel=name)
+                print(mode, name, "changed")
+            except ValueError as error:
+                print(error.message)
+    try:
+        curves(photo, [(0.0, 0.0), (1.0, 1.0)], channel="L")
+    except ValueError as error:
+        print(error.message)
+
+
+def selections() -> Raises[None, ValueError]:
+    """Compares boxes of whole numbers with those of floats, and prints bounds."""
+    size = (40, 30)
+    width, height = size
+    box = (5, 6, width - 9, height - 3)
+    exact = (5.0, 6.0, 31.0, 27.0)
+    print(same(Selection.rectangle(size, box), Selection.rectangle(size, exact)))
+    print(same(Selection.rectangle(size, box, 4.0), Selection.rectangle(size, exact, radius=4.0)))
+    print(same(Selection.ellipse(size, box), Selection.ellipse(size, exact)))
+    corner = Selection.polygon(size, [(3, 4), (35, 9.5), (12, 28)])
+    print(Selection.rectangle(size, box).bounds(), corner.bounds())
+    print(Selection.rectangle(size, (4.5, 2.2, 7.1, 9.0)).bounds())
+    print(Selection.rectangle(size, (-5, -5, 99, 99)).bounds())
+    print(Selection.rectangle(size, (39, 29, 40, 30)).bounds())
+    soft = Selection.rectangle(size, (18, 13, 22, 17)).feather(1.0).bounds()
+    print(soft[0] < 17, soft[2] > 23, soft[0] + soft[2], soft[1] + soft[3])
+    photo = Image.new("RGB", size, "navy")
+    print(photo.crop(Selection.ellipse(size, box).bounds()).size)
+    try:
+        print(Selection.rectangle(size, (50, 50, 60, 60)).bounds())
+    except ValueError as error:
+        print(error.message)
+    try:
+        Selection.ellipse(size, (width, 0, 5, 5))
+    except ValueError as error:
+        print(error.message)
+
+
+def same(one: Selection, other: Selection) -> bool:
+    """Whether two selections are equal to the bit."""
+    return bool((one.to_array() == other.to_array()).all())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Runs both parts."""
+    channels()
+    selections()
