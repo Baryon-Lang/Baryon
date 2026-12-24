@@ -1690,6 +1690,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
   orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
   ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).
+- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
+  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
 
 ### Fixed
 
