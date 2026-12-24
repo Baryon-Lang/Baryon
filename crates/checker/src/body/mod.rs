@@ -136,6 +136,7 @@ mod library;
 mod library_forms;
 mod list_copies;
 mod list_methods;
+mod list_patterns;
 mod literal_overloads;
 mod loop_characters;
 mod loop_exits;
