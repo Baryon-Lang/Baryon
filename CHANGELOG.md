@@ -770,6 +770,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a
   time or as arrays with `size=`
   ([Random numbers](docs/reference/random-numbers.md), roadmap 1.14.31).
+- A guide page sets [NumPy's and pandas's beginner guides](docs/guide/beginner-guides.md) beside
+  Baryon, line by line, with what differs (roadmap 0.8.26).
 
 ### Changed
 
