@@ -10,7 +10,7 @@
     reason = "a run on a Mac is read from what it prints"
 )]
 
-use crate::system::{self, Found, find};
+use crate::system::{self, Found, all, find};
 use runtime::{
     WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next,
     baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title,
@@ -163,13 +163,16 @@ pub(crate) fn run() {
     }
     other_threads(&mut report, window);
     baryon_rt_window_close(window);
-    report.step("close", find("Baryon first").is_none(), "gone");
+    let shown = find("Baryon first").is_some();
+    report.step("close", !shown, &format!("on the screen: {shown}"));
     for _ in 0..20 {
         let again = open("Baryon again", 64, 48);
         events(again, 0.0);
         baryon_rt_window_close(again);
     }
-    report.step("open and close 20 times", true, "still running");
+    // The system may keep the last one or two for a while, but not all of them.
+    let kept = all("Baryon again").len();
+    report.step("open and close 20 times", kept < 5, &format!("{kept} kept"));
     assert!(
         report.0.is_empty(),
         "wrong on this Mac:\n{}",
@@ -260,14 +263,21 @@ fn real_input(report: &mut Report, window: i64, found: Found, scale: f64) {
         return;
     }
     let place = found.on_screen(70.0 / scale, 80.0 / scale);
-    // 5 moves, 1 and 2 are the left button.
-    for kind in [5, 1, 2] {
-        system::real_mouse(kind, place);
+    // 5 moves; the others are a press and a release of the left, the right and another button.
+    system::real_mouse(5, place, 0);
+    for (name, down, up, number, button) in [
+        ("left", 1, 2, 0, 1.0),
+        ("right", 3, 4, 1, 3.0),
+        ("middle", 25, 26, 2, 2.0),
+    ] {
+        system::real_mouse(down, place, number);
+        system::real_mouse(up, place, number);
+        let told = events(window, 0.5);
+        let fits = |values: &[f64; 6]| at(values, 70.0, 80.0) && values[4] == button;
+        let right = has(&told, kind::PRESS, fits) && has(&told, kind::RELEASE, fits);
+        let found = format!("{place:?} {told:?}");
+        report.step(&format!("real {name} click"), right, &found);
     }
-    let told = events(window, 0.5);
-    let fits = |values: &[f64; 6]| at(values, 70.0, 80.0);
-    let right = has(&told, kind::PRESS, fits) && has(&told, kind::RELEASE, fits);
-    report.step("real click", right, &format!("{place:?} {told:?}"));
     system::real_wheel(-2);
     let told = events(window, 0.5);
     let right = has(&told, kind::SCROLL, |values| values[3] != 0.0);

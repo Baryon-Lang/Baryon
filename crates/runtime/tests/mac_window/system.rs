@@ -31,6 +31,8 @@ unsafe extern "C" {
     fn objc_getClass(name: *const c_char) -> Handle;
     fn sel_registerName(name: *const c_char) -> Handle;
     fn objc_msgSend();
+    fn objc_autoreleasePoolPush() -> Handle;
+    fn objc_autoreleasePoolPop(pool: Handle);
     fn dlsym(library: Handle, name: *const c_char) -> *const c_void;
 }
 
@@ -96,15 +98,30 @@ fn application() -> Handle {
 #[derive(Clone, Copy)]
 pub(crate) struct Found(Handle);
 
-/// The window named `title`, if there is one.
-pub(crate) fn find(title: &str) -> Option<Found> {
+/// The windows named `title`, on the screen or not, with closed ones that something still keeps.
+pub(crate) fn all(title: &str) -> Vec<Found> {
+    // The list keeps every window in it until the pool ends.
+    // SAFETY: the pool is ended below.
+    let pool = unsafe { objc_autoreleasePoolPush() };
     let windows = send!(application(), c"windows"; Handle);
     let title = object(title);
-    (0..send!(windows, c"count"; usize)).find_map(|index| {
-        let window = send!(windows, c"objectAtIndex:", index => usize; Handle);
-        let name = send!(window, c"title"; Handle);
-        send!(name, c"isEqualToString:", title => Handle; bool).then_some(Found(window))
-    })
+    let found = (0..send!(windows, c"count"; usize))
+        .map(|index| send!(windows, c"objectAtIndex:", index => usize; Handle))
+        .filter(|&window| {
+            let name = send!(window, c"title"; Handle);
+            send!(name, c"isEqualToString:", title => Handle; bool)
+        })
+        .map(Found)
+        .collect();
+    // SAFETY: the pool is the last one started, and only addresses are kept.
+    unsafe { objc_autoreleasePoolPop(pool) };
+    found
+}
+
+/// The window named `title` that is on the screen, if there is one.
+pub(crate) fn find(title: &str) -> Option<Found> {
+    let shown = |window: &Found| send!(window.0, c"isVisible"; bool);
+    all(title).into_iter().find(shown)
 }
 
 impl Found {
@@ -240,10 +257,10 @@ fn post(event: Handle) {
     std::thread::sleep(std::time::Duration::from_millis(50));
 }
 
-/// The real mouse does `kind` at `place` on the screen.
-pub(crate) fn real_mouse(kind: u32, place: Pair) {
+/// The real mouse does `kind` with `button`, 0 for the left one, at `place` on the screen.
+pub(crate) fn real_mouse(kind: u32, place: Pair, button: u32) {
     // SAFETY: a null source is allowed, and the rest are plain numbers.
-    post(unsafe { CGEventCreateMouseEvent(null_mut(), kind, place, 0) });
+    post(unsafe { CGEventCreateMouseEvent(null_mut(), kind, place, button) });
 }
 
 /// The real wheel turns by `lines`, above 0 towards the start of a page.
