@@ -376,6 +376,10 @@ impl<'db> Body<'db> {
         if self.tree.kind(node) == SyntaxKind::Lambda {
             return self.unread_lambda();
         }
+        // `defaultdict(int)`: the empty value `int` stands for is known already.
+        if let Some(&ty) = self.checked_early.get(&node) {
+            return ty;
+        }
         match self.named_class(node) {
             Some(ty) => ty,
             None => self.expression(node, None),

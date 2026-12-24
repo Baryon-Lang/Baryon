@@ -1,5 +1,6 @@
-"""The `collections` module: `Counter`, which counts equal values, with Python's names and answers
-(roadmap 1.7.94)."""
+"""The `collections` module, with Python's names and answers: `Counter`, which counts equal values
+(roadmap 1.7.94), `defaultdict`, a `dict` that makes what it does not have, and `deque`, a list that
+grows and shrinks at both ends (roadmap 1.7.112)."""
 
 
 class Counter[K: Hashable](Struct):
@@ -170,3 +171,201 @@ def _positive[K: Hashable](counts: Counter[K]) -> Counter[K]:
         if count > 0:
             kept.counts[value] = count
     return kept
+
+
+class defaultdict[K: Hashable, V](Struct):
+    """A `dict` that makes a value for a key it does not have when the key is asked for:
+    `groups[name].append(row)`.
+
+    `default_factory` is a built-in type, whose empty value each key starts with, or a function or
+    `lambda` that takes nothing. It is called once, when the `defaultdict` is made, and each new
+    key gets a copy of what it gave. Asking for a key costs two lookups in the `dict`, and three
+    and the copy the first time."""
+
+    # The entries made and set so far, in the order they were added.
+    _items: dict[K, V]
+    # What a new key starts with.
+    _empty: V
+
+    def __init__(self, default_factory: Owned[V]):
+        """No entries yet, whose values start as `default_factory`, the empty value of the type
+        named."""
+        self._items = {}
+        self._empty = default_factory
+
+    def __init__(self, default_factory: Callable[[], V]):
+        """No entries yet, whose values start as what `default_factory` gives."""
+        self._items = {}
+        self._empty = default_factory()
+
+    def __getitem__(self: InOut[Self], key: K) -> Borrow[V]:
+        """The value of `key`, made and kept when there is none yet."""
+        if key not in self._items:
+            self._items[key.copy()] = self._empty.copy()
+        return self._items[key]
+
+    def __setitem__(self: InOut[Self], key: K, value: Owned[V]) -> None:
+        """Makes `value` the value of `key`."""
+        self._items[key.copy()] = value
+
+    def __delitem__(self: InOut[Self], key: K) -> None:
+        """Removes `key`, which panics when it is missing, as for a `dict`."""
+        del self._items[key]
+
+    def __contains__(self, key: K) -> bool:
+        """Whether `key` has a value; asking makes none."""
+        return key in self._items
+
+    def __len__(self) -> int:
+        """How many keys have a value."""
+        return len(self._items)
+
+    def __iter__(self) -> _Values[K]:
+        """An iterator over the keys, in the order they were added."""
+        keys = [key.copy() for key in self._items]
+        keys.reverse()
+        return _Values(keys)
+
+    def get(self, key: K) -> V | None:
+        """A copy of the value of `key`, `None` when it has none; asking makes none."""
+        if key in self._items:
+            return self._items[key].copy()
+        return None
+
+    def get(self, key: K, default: V) -> V:
+        """A copy of the value of `key`, or of `default` when it has none."""
+        if key in self._items:
+            return self._items[key].copy()
+        return default.copy()
+
+    def clear(self: InOut[Self]) -> None:
+        """Removes every key."""
+        self._items.clear()
+
+
+class deque[T](Struct):
+    """A list that grows and shrinks at both ends in constant time: a queue, a stack, or with
+    `maxlen` the last values of a stream.
+
+    The items are in two lists, those near the left end the last one first, so each end is the end
+    of a list. Taking from an end whose list has run out moves half of the other over, which adds
+    a constant to the cost of each item. Reading `d[i]` takes the same time anywhere."""
+
+    # The items at the left, from the last of them to the first.
+    _left: list[T]
+    # The items after them, in order.
+    _right: list[T]
+    # The most items it holds, `None` for no limit; adding one more drops one from the other end.
+    maxlen: int | None
+
+    def __init__(self, iterable: list[T], maxlen: int | None = None):
+        """The items of `iterable`, the last `maxlen` of them when that is given."""
+        assert maxlen is None or maxlen >= 0, "maxlen must be non-negative"
+        n = len(iterable)
+        first = 0 if maxlen is None else max(n - maxlen, 0)
+        self._left = []
+        self._right = [iterable[i].copy() for i in range(first, n)]
+        self.maxlen = maxlen
+
+    def __init__(self, *, maxlen: int | None = None):
+        """No items yet: `recent: deque[f64] = deque(maxlen=100)`."""
+        assert maxlen is None or maxlen >= 0, "maxlen must be non-negative"
+        self._left = []
+        self._right = []
+        self.maxlen = maxlen
+
+    def append(self: InOut[Self], x: Owned[T]) -> None:
+        """Adds `x` at the right end."""
+        limit = self.maxlen
+        if limit is not None and len(self) == limit:
+            if limit == 0:
+                return
+            self.popleft()
+        self._right.append(x)
+
+    def appendleft(self: InOut[Self], x: Owned[T]) -> None:
+        """Adds `x` at the left end."""
+        limit = self.maxlen
+        if limit is not None and len(self) == limit:
+            if limit == 0:
+                return
+            self.pop()
+        self._left.append(x)
+
+    def pop(self: InOut[Self]) -> T:
+        """Takes the item at the right end away and gives it. Panics when there is none, as
+        `list.pop` does."""
+        if len(self._right) == 0:
+            _share(self._left, self._right)
+        return self._right.pop()
+
+    def popleft(self: InOut[Self]) -> T:
+        """Takes the item at the left end away and gives it. Panics when there is none, as
+        `list.pop` does."""
+        if len(self._left) == 0:
+            _share(self._right, self._left)
+        return self._left.pop()
+
+    def extend(self: InOut[Self], iterable: list[T]) -> None:
+        """Adds each item of `iterable` at the right end."""
+        for x in iterable:
+            self.append(x.copy())
+
+    def extendleft(self: InOut[Self], iterable: list[T]) -> None:
+        """Adds each item of `iterable` at the left end, one after another, so they end up in the
+        opposite order."""
+        for x in iterable:
+            self.appendleft(x.copy())
+
+    def rotate(self: InOut[Self], n: int = 1) -> None:
+        """Moves `n` items from the right end to the left, or for a negative `n` the other way."""
+        if len(self) == 0:
+            return
+        for _ in range(n % len(self)):
+            x = self.pop()
+            self._left.append(x)
+
+    def reverse(self: InOut[Self]) -> None:
+        """Puts the items in the opposite order."""
+        self._left, self._right = self._right, self._left
+
+    def clear(self: InOut[Self]) -> None:
+        """Removes every item."""
+        self._left.clear()
+        self._right.clear()
+
+    def __len__(self) -> int:
+        """How many items there are."""
+        return len(self._left) + len(self._right)
+
+    def __getitem__(self, i: int) -> T:
+        """A copy of item `i`, from the left, or for a negative `i` from the right."""
+        at = i if i >= 0 else len(self) + i
+        assert at >= 0 and at < len(self), "deque index out of range"
+        n = len(self._left)
+        if at < n:
+            return self._left[n - 1 - at].copy()
+        return self._right[at - n].copy()
+
+    def __setitem__(self: InOut[Self], i: int, x: Owned[T]) -> None:
+        """Makes `x` item `i`."""
+        at = i if i >= 0 else len(self) + i
+        assert at >= 0 and at < len(self), "deque index out of range"
+        n = len(self._left)
+        if at < n:
+            self._left[n - 1 - at] = x
+        else:
+            self._right[at - n] = x
+
+
+def _share[T](given: InOut[list[T]], taken: InOut[list[T]]) -> None:
+    """Moves the half of `given`, rounded up, that is nearest its start to `taken`, which is empty,
+    so that the first of them ends up last."""
+    half = len(given) // 2
+    kept: list[T] = []
+    for _ in range(half):
+        kept.append(given.pop())
+    while len(given) > 0:
+        taken.append(given.pop())
+    while len(kept) > 0:
+        given.append(kept.pop())
