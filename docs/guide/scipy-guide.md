@@ -12,10 +12,9 @@ tables do not repeat them:
   `from scipy import stats` becomes `import stats`. `np.` becomes `Array.`, or goes: `sin`, `exp` and
   the rest come from `math` and take arrays too.
 - A function you hand over says what it takes and gives: `def f(x: f64) -> f64:`. A small one can
-  be a `lambda` in the call, as in SciPy, but not yet where the function takes more than one form,
-  as `root_scalar` does with and without a derivative: write a function above `main` there.
-- Extra arguments go in `args=`, a tuple, as in SciPy. A function cannot read a variable of the
-  function around it.
+  be a `lambda` in the call, as in SciPy, and read the variables around it.
+- Extra arguments go in `args=`, a tuple, as in SciPy. A function written with `def` stands above
+  `main` and cannot read a variable of the function that calls it.
 - `main` names the errors its calls may raise: `def main() -> Raises[None, ValueError]:`. When one
   is missing, `baryon check` says which.
 - A name keeps one type. Two calls of `minimize` with different methods give results of different
@@ -173,9 +172,14 @@ The reference is [Fourier transforms](../reference/fourier-transforms.md).
 | `signal.welch(x, fs, nperseg=1024)` | `signal.welch(tone, fs, nperseg=256)` | |
 | `signal.periodogram(x, fs)` | `signal.periodogram(tone, fs)` | |
 | `signal.detrend(x)` | `signal.detrend(tone)` | |
+| `system = signal.TransferFunction([1.0], [1.0, 0.5, 4.0])` | `system = signal.TransferFunction(Array([1.0]), Array([1.0, 0.5, 4.0]))` | One input and one output, in continuous time |
+| `t, y = signal.step(system)`, `t, y = signal.impulse(system, T=t)` | `t, y = signal.step(system)`, `t, y = signal.impulse(system, T=Array.linspace(0.0, 6.0, 7))` | |
+| `w, mag, phase = signal.bode(system, w)` | `w, mag, phase = signal.bode(system, w=Array([0.1, 2.0, 20.0]))` | |
+| `t, y, x = signal.lsim(system, u, t)` | `t, y, states = signal.lsim(system, drive, t)` | The states are always a matrix, a row for each time |
 
 `ShortTimeFFT` is not here: `signal.stft`, `signal.istft` and `signal.spectrogram` do its work. The
-reference is [Filters](../reference/signal-filters.md) and
+reference is [Filters](../reference/signal-filters.md),
+[linear systems](../reference/linear-systems.md) and
 [spectra and peaks](../reference/signal-spectra.md).
 
 ## Spatial data
@@ -243,6 +247,10 @@ The reference is [Image processing](../reference/ndimage.md).
 | `la, v = linalg.eig(A)` | `la, v = eig(A2)` | |
 | `U, s, Vh = linalg.svd(A)` | `U, s, Vh = svd(B)` | |
 | `Q, R = linalg.qr(A)` | `Q, R1 = qr(A)` | |
+| `c, resid, rank, sigma = linalg.lstsq(A, zi)` | `c, residuals, rank, sigma = lstsq(curves, yi)` | `residuals` is an array, as NumPy's; `cond` is `rcond` |
+| `linalg.pinv(A)` | `pinv(curves)` | |
+| `linalg.expm(A)` | `expm(Array([[0.0, 1.0], [-1.0, 0.0]]))` | |
 
-`linalg.lstsq`, `linalg.lu`, `linalg.schur`, `linalg.expm` and the chapters on sparse matrices are
-not here yet. The reference is [Linear algebra](../reference/linear-algebra.md).
+`linalg.lu`, `linalg.schur` and the chapters on sparse matrices are not here yet; `lu_factor` and
+`lu_solve` do the work of the first, and [`solve_banded`](../reference/banded-matrices.md) solves a
+matrix of a few diagonals. The reference is [Linear algebra](../reference/linear-algebra.md).
