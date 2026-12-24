@@ -24,6 +24,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   element and the totals of a plain array do not change. To drop only the `None`s, write
   `df[Array([bid is not None for bid in df.bid])]`
   ([`None` and `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
+- Faster: whatever reads the release's Earth orientation table, with the same values: it takes
+  0.5 ms where it took 8. `t.ut1`, `t.sidereal_time(...)`, `AltAz(obstime=t, location=site)` and
+  `get_body` read it at each use, so a script of a few altitudes runs in a third of the time
+  ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.18.62).
+- Faster: a UTC time plus or minus many intervals, and the difference of UTC times, in a seventh of
+  the time and with the same digits: a million times one second apart take 0.42 s on one core,
+  where they took 2.8 ([Many times at once](docs/reference/astrobaryon-time.md#many-times-at-once),
+  roadmap 4.2.18.62).
 - Faster: `Array.sort`, `Array.unique` and `argsort` in a generic function, with the same results. A
   million `f64`s sort in 49 ms on one core and 19 on four, where they took 117, and a million small
   `i64`s in 9, where they took 85. `argsort` of a short array is faster too, five floats in a third

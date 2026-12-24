@@ -54,7 +54,7 @@ from astrobaryon_time_rules import (
     BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR, YDAY as _YDAY,
     FITS as _FITS, DATETIME as _DATETIME, GALEXSEC as _GALEXSEC, STARDATE as _STARDATE,
     NO_SCALE as _NO_SCALE, scale_name as _scale_name, scale_code as _scale_code,
-    delta_scales as _delta_scales, at_geocentre as _convert,
+    takes_delta as _takes_delta, at_geocentre as _convert,
     with_table as _with_table, format_name as _format_name,
     checked_precision as _checked_precision, number_digits as _number_digits,
     rescaled as _rescaled, format_code as _format_code,
@@ -481,7 +481,7 @@ class Time[V](Struct, Copy):
         work = self._scale_code
         d1 = other.jd1
         d2 = other.jd2
-        if self._scale_code in _delta_scales(other._scale_code):
+        if _takes_delta(self._scale_code, other._scale_code):
             if other._scale_code != _NO_SCALE and other._scale_code != self._scale_code:
                 d1, d2 = _rescaled(d1, d2, other._scale_code, self._scale_code)
         elif other._scale_code == _NO_SCALE:
