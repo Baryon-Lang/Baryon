@@ -732,6 +732,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   0.3 instead of 0.9 ([parallel loops](docs/reference/parallel-loops.md), roadmap 2.20).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
+- **`lambda`** as an argument of a call, as in Python: `stars.sort(key=lambda star: star[1])`,
+  `quad(lambda x: a * x, 0.0, 1.0)`. It is one expression, reads the variables around it without
+  copying them, and runs as fast as a named function there. It cannot be kept in a variable yet
+  ([A `lambda`](docs/reference/function-types.md#a-lambda), roadmap 1.7.95).
 
 ### Changed
 

@@ -49,10 +49,23 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         | TypeKind::Array { .. }
         | TypeKind::DeviceArray { .. }
         | TypeKind::Fixed { .. }
-        | TypeKind::Function { .. }
         | TypeKind::Standard(_)
         | TypeKind::Parameter { .. }
         | TypeKind::Unknown => return ty,
+        // Only a lambda's captures are stored; the signature stays as written, as a named
+        // function's does.
+        TypeKind::Function { captures, .. } if captures.is_empty() => return ty,
+        TypeKind::Function {
+            item,
+            type_arguments,
+            callable,
+            captures,
+        } => TypeKind::Function {
+            item: *item,
+            type_arguments: type_arguments.clone(),
+            callable: *callable,
+            captures: all(captures),
+        },
         TypeKind::Tuple(items) => TypeKind::Tuple(all(items)),
         TypeKind::Union(members) => TypeKind::Union(all(members)),
         TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),

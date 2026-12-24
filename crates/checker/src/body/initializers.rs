@@ -104,6 +104,14 @@ impl<'db> Body<'db> {
         });
     }
 
+    /// Whether `binding` is the `self` of the `__init__` being checked, whose fields are still
+    /// variables of their own.
+    pub(super) fn is_built_receiver(&self, binding: NodeId) -> bool {
+        self.initializer
+            .as_ref()
+            .is_some_and(|initializer| initializer.receiver == binding)
+    }
+
     /// The struct this `__init__` builds when it writes its receiver, `self: Box[f64]`
     /// (decision 0087), with every type argument written.
     fn written_receiver(&self) -> Option<Nominal<'db>> {

@@ -14,6 +14,8 @@ use diagnostics::Diagnostic;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind};
 
+mod scope;
+
 /// Lowers the annotations and computes the constants of one definition, collecting the errors
 /// found. The `constant` module adds constant evaluation to it.
 pub(crate) struct Lowerer<'db> {
