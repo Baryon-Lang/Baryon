@@ -57,6 +57,19 @@ fn superpixels_give_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do `ransac` and `probabilistic_hough_line` with the same seeds, as `record_analysis_fits.py`
+/// recorded, and a shape of the program's own.
+#[test]
+fn laying_shapes_gives_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-fits",
+        include_str!("../fixtures/images/analysis_fits.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_fits.txt"));
+    Ok(())
+}
+
 /// So do the functions that find spots, lines and circles, as `record_analysis_spots.py` recorded.
 #[test]
 fn finding_spots_gives_scikit_images_results() -> io::Result<()> {
@@ -160,6 +173,21 @@ fn mistakes_in_taking_noise_out_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do `ransac`, its shapes and `probabilistic_hough_line`.
+#[test]
+fn mistakes_in_laying_shapes_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-fits-errors",
+        include_str!("../fixtures/images/analysis_fits_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_fits_errors.txt")
+    );
+    Ok(())
+}
+
 /// So do the functions that find spots, lines and circles, and tables too large to hold.
 #[test]
 fn mistakes_in_finding_spots_are_refused() -> io::Result<()> {
@@ -181,6 +209,6 @@ fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        5,
+        6,
     )
 }

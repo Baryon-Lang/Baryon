@@ -133,6 +133,7 @@ fills holes.
 | `hough_line_peaks(hspace, angles, dists, min_distance=9, min_angle=10, threshold=None, num_peaks=None)` | The lines with the most votes: votes, angles and distances. A line holds the points whose `column * cos(angle) + row * sin(angle)` is its distance |
 | `hough_circle(image, radius, normalize=True, full_output=False)` | The votes for circles of each `radius`, a whole number or an array of them, about each pixel |
 | `hough_circle_peaks(hspaces, radii, min_xdistance=1, min_ydistance=1, threshold=None, num_peaks=None, total_num_peaks=None, normalize=False)` | The circles with the most votes: votes, columns, rows and radii |
+| `probabilistic_hough_line(image, threshold=10, line_length=50, line_gap=10, theta=None, rng=0)` | The straight pieces in a mask: for each its two ends, a column and a row each. `rng` is the seed of the order it tries pixels in |
 | `circle_perimeter(r, c, radius, shape=None)` | The rows and the columns of the pixels on a circle |
 
 Spots are found in the picture itself, lines and circles in a mask of its edges, such as `canny`
@@ -173,6 +174,45 @@ circle at row 55, column 95, radius 10
 
 The three that find spots, and the votes, are `ValueError`s when they would take more than 8 GB: ten
 sizes of a picture of 100 million pixels do. Shrink the picture, or ask for fewer sizes or radii.
+
+## Lines and circles through points
+
+`ransac` lays a line or a circle through points of which some are wrong. It tries it through a few
+points at a time and keeps the try that the most points agree with.
+
+| Name | Is |
+| --- | --- |
+| `ransac(data, model_class, min_samples, residual_threshold, max_trials=100, stop_sample_num=None, stop_residuals_sum=0, stop_probability=1, rng=0, initial_inliers=None)` | The shape and an array that is True for each good point, one nearer than `residual_threshold`. `data` has a row for each point, `model_class` is `LineModelND()` or `CircleModel()`, and `min_samples` how many points a try takes: 2 for a line, 3 for a circle |
+| `LineModelND(origin, direction)` | A line. `origin` and `direction` are fields; `predict_y(x)`, `predict_x(y)` and `predict(x, axis=0)` give its points |
+| `CircleModel(center, radius)` | A circle, with both as fields; `predict_xy(t)` gives its points at angles |
+
+`LineModelND.from_estimate(points)` and `CircleModel.from_estimate(points)` lay one through all the
+points, by least squares, and `residuals(points)` says how far each point is from it.
+
+```python
+from images.analysis import LineModelND, ransac
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array([[0.0, 1.0], [1.0, 3.1], [2.0, 4.9], [3.0, 20.0], [4.0, 9.0], [5.0, 11.1]])
+    line, good = ransac(points, LineModelND(), min_samples=2, residual_threshold=0.5)
+    print(good)
+    print(f"at 10: {line.predict_y(Array([10.0]))[0]:.2f}")
+    print(f"all points: {LineModelND.from_estimate(points).predict_y(Array([10.0]))[0]:.2f}")
+```
+
+It prints:
+
+```text
+[ True  True  True False  True  True]
+at 10: 21.10
+all points: 49.09
+```
+
+A shape of your own is a class with `RansacModelProtocol` among its bases, as in
+`class Level(Struct, RansacModelProtocol)`, and two methods: `estimate(self: InOut[Self], data:
+Array[f64, 2]) -> bool`, which lays it and says whether it could, and `residuals(self, data:
+Array[f64, 2]) -> Array[f64, 1]`.
 
 ## Corners
 
@@ -330,14 +370,14 @@ It prints:
 | --- | --- |
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
 | `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
-| `from skimage.measure import ...` | `find_contours`, `label`, `regionprops` |
+| `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `find_contours`, `label`, `ransac`, `regionprops` |
 | `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
 | `from skimage.exposure import ...` | `adjust_gamma`, `adjust_log`, `adjust_sigmoid`, `cumulative_distribution`, `equalize_adapthist`, `equalize_hist`, `histogram`, `match_histograms`, `rescale_intensity` |
 | `from skimage.color import ...` | `gray2rgb`, `hsv2rgb`, `lab2rgb`, `label2rgb`, `rgb2gray`, `rgb2hsv`, `rgb2lab` |
 | `from skimage.util import ...` | `img_as_float`, `img_as_ubyte`, `invert`, `random_noise` |
 | `from skimage.io import imread, imsave` | `Image.open(path).to_array(u8)` and `Image.fromarray(pixels).save(path)` of [`images`](images.md) |
-| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
+| `from skimage.transform import ...` | `AffineTransform`, `ProjectiveTransform`, `SimilarityTransform`, `rescale`, `resize`, `rotate`, `warp`, `estimate_transform`, `hough_circle`, `hough_circle_peaks`, `hough_line`, `hough_line_peaks`, `probabilistic_hough_line`. `Image.resize` and `Image.rotate` keep a picture an `Image` |
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.draw import ...` | `circle_perimeter`. For the rest draw on an [`Image`](images.md#drawing): `line`, `rectangle`, `ellipse`, `polygon` |
@@ -390,8 +430,17 @@ It prints:
   a chain, as on coarse texture, some of them differ. `exclude_border` is a number of pixels. The
   sizes are one number for both axes.
 - **`hough_line_peaks` and `hough_circle_peaks`** give the later one first of two with equally many
-  votes, where scikit-image's order is not set. `probabilistic_hough_line` and `hough_ellipse` are not
-  there yet, nor is `method="andres"` of `circle_perimeter`.
+  votes, where scikit-image's order is not set. `hough_ellipse` is not there
+  yet, nor is `method="andres"` of `circle_perimeter`.
+- **`ransac` takes an empty shape, not a class:** `ransac(points, LineModelND(), ...)`, with the
+  brackets. It raises `ValueError` when no point is near any try, where scikit-image gives `None`.
+  `is_data_valid`, `is_model_valid`, pairs of arrays and `EllipseModel` are not there yet, so it does
+  not find the transform between two pictures. `LineModelND.from_estimate` and
+  `CircleModel.from_estimate` raise `ValueError` for points that settle nothing. The direction of a line
+  may point the other way.
+- **`ransac` and `probabilistic_hough_line`** give the same on every run, and exactly what scikit-image
+  gives with `rng=0`. scikit-image without `rng` gives something else each time; pass another number
+  for another order.
 - **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
   `lab2rgb` gives no warning for colours outside sRGB.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
@@ -414,4 +463,5 @@ levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier
 each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
 sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
 hold every result at once. `hough_line` counts each pixel of the mask for each angle, and
-`hough_circle` for each pixel of each circle.
+`hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
+`probabilistic_hough_line` counts like `hough_line` but on one core.
