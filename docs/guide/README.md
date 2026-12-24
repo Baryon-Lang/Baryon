@@ -23,6 +23,7 @@ Read them in order:
 | [What is checked when a program runs](runtime-checks.md) | Index bounds, integer overflow and the other checks that wait for values, and what a panic prints |
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
+| [NumPy's quickstart, line by line](numpy-quickstart.md) | Each line of NumPy's quickstart beside what you write in Baryon, for looking one up |
 | [NumPy's and pandas's beginner guides, line by line](beginner-guides.md) | Each line of "the absolute basics for beginners" and "10 minutes to pandas", with what you type here and what differs |
 | [pandas's getting started tutorials, line by line](pandas-tutorials.md) | The ten tutorials with the Titanic and air-quality tables, the same way |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
