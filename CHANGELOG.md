@@ -1293,6 +1293,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   0.05 s on four cores, where they took 0.19 s, and back 0.04 s, where they took 0.17; with a SIP
   distortion 0.06 s and 0.10 s, where they took 0.25 and 0.54. On one core they take 12 to 50% less
   time ([WCS cost](docs/reference/astrobaryon-wcs.md#cost), roadmap 4.2.14.13).
+- `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
+  `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
+  a fit change once**, for closer ones: against exact solutions the typical error is a third of what
+  it was. Fits to fewer points keep every digit
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.16).
 - `median`, `quantile` and `percentile` of 2,500 elements or more read the array twice where it
   lies, on every core, and copy only the few elements near the one wanted: a million elements take
   1.5 ms on one core and 0.9 on four, where they took 9. The results are the same. For a 2048 by
