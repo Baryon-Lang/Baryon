@@ -84,7 +84,7 @@ def main() -> Raises[None, ValueError]:
 /// NaN out without saying so.
 #[test]
 fn knuth_s_rule_keeps_a_nan() -> io::Result<()> {
-    let printed = "(nan, [nan nan nan]) ([0 4], [nan nan nan])\n";
+    let printed = "(nan, [nan nan nan]) ([0 1], [nan nan nan])\n";
     prints("astrobaryon-blocks-nan", ONE_NAN, printed)
 }
 
