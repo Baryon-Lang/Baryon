@@ -30,18 +30,38 @@
 //! The blocks of arrays of 32 MiB or more with small pages are kept for the next array of their size
 //! (`large_blocks/kept.rs`), since those pages take longest to fill, unless it is one of zeros.
 //!
+//! Arrays of 128 KiB to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised for
+//! it (`large_blocks/limits.rs`).
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
 #[cfg(target_os = "linux")]
 mod kept;
+#[cfg(target_os = "linux")]
+mod limits;
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{LARGE, allocate, deallocate, plain, whole};
+pub(crate) use elsewhere::{allocate, deallocate, freed, plain, raise, whole};
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{LARGE, allocate, deallocate, plain, whole};
+pub(crate) use limits::{freed, raise};
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{allocate, deallocate, plain, whole};
+
+/// The size from which glibc asks Linux for a block of its own, until [`raise`] is called.
+/// The `memory` module compares with it before it calls anything here, so a small allocation pays one
+/// comparison.
+pub(crate) const MAPPED: usize = 128 << 10;
+
+/// The size of the largest array that gets the memory of a freed one from glibc: 2.5 MiB, which
+/// holds an image of 570 by 570 `f64`.
+///
+/// With 4 MiB, turning an image of 700 by 700 pixels takes 31 ms on four cores and not 25, and its
+/// Fourier transform 4.5 and not 3.9: Linux finds pages for a new array faster on every core than
+/// one core fills an old one with zeros. With 1 MiB, images of 512 by 512 gain nothing.
+pub(crate) const KEPT: usize = 5 << 19;
 
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
@@ -51,9 +71,8 @@ mod linux {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
-    /// smaller one holds few or none. The `memory` module compares with it before it calls anything
-    /// here, so a small allocation pays one comparison.
-    pub(crate) const LARGE: usize = 4 << 20;
+    /// smaller one holds few or none.
+    pub(super) const LARGE: usize = 4 << 20;
 
     /// How much further each array starts than the one before: two small pages and one line of
     /// the cache, so both the first and the second cache find it in another place. Steps from
@@ -231,13 +250,16 @@ mod linux {
 mod elsewhere {
     use super::{Layout, NonNull};
 
-    /// A size no array has, so none is placed here.
-    pub(crate) const LARGE: usize = usize::MAX;
-
     /// `None`: every array takes a block of just its size.
     pub(crate) fn whole(_: Layout) -> Option<Layout> {
         None
     }
+
+    /// Nothing: the limits are glibc's.
+    pub(crate) fn raise() {}
+
+    /// Nothing, as for `raise`.
+    pub(crate) fn freed(_: usize) {}
 
     /// Never called, since `whole` gives no block.
     pub(crate) fn allocate(_: Layout, _: Layout, _: bool) -> *mut u8 {

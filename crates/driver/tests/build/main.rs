@@ -256,6 +256,8 @@ mod itertools;
 mod joining;
 mod jpeg;
 mod jpl_ephemeris;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod kept_memory;
 mod kernels;
 mod lambdas;
 mod large_fixed;
