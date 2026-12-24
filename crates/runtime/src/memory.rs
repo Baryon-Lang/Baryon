@@ -73,7 +73,7 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
         Some(whole) => large_blocks::place(unsafe { System.alloc(whole) }, whole, layout),
         // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => unsafe { System.alloc(layout) },
+        None => large_blocks::plain(unsafe { System.alloc(layout) }, layout),
     };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
@@ -114,7 +114,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         Some(whole) => large_blocks::place(unsafe { System.alloc_zeroed(whole) }, whole, layout),
         // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => unsafe { System.alloc_zeroed(layout) },
+        None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
     };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
