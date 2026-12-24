@@ -217,12 +217,14 @@ it with other masks by `|` and set `ccd.mask`.
 
 ## Differences from ccdproc
 
-The numbers are the same but in these five cases:
+The numbers are the same but in these seven cases:
 
 | Case | ccdproc 2.5.1 | Here |
 | --- | --- | --- |
 | A weighted average where a frame's value is masked or thrown out | Divides by the weights of all the frames: three 10s, one of them masked and with a weight of 2, give 5 | Divides by the weights of the values used, 10 |
 | `sigma_clipping` where some values are masked or NaN | Masked values take part in the centre and the deviation, and with a NaN among them `mad_std` is NaN, so nothing is thrown out at that pixel | Only the good values take part, as ccdproc's documentation says |
+| Every value of a pixel thrown out: a weighted average, or `combine(nlow=2)` of one frame | 0, and an `IndexError` | NaN, and the mask marks the pixel |
+| `cosmicray_lacosmic`, `cosmicray_median` and `ccdmask` within a few pixels of a NaN or infinite one | The medians there depend on the order in which the code meets the pixels | They do too, and in another order, so other pixels can be marked. Give the NaN pixels a number first, and mask them |
 | `cosmicray_lacosmic(cleantype="median")` | Counts wrongly and takes another value than the median | The median of the 25 pixels |
 | `cosmicray_lacosmic(gain=2.0, gain_apply=False)` | The pixels stay counts, and the unit becomes electron | Both stay counts |
 | `fits_section="[1:9999, :]"`, a section past the frame's edge | Gives what there is, so a wrong card in a header goes unseen | `ValueError` |
