@@ -1122,6 +1122,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
   `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
   ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
+- `count`, `sum`, `mean`, `var` and `std` of a column that may hold `None` are faster, with the
+  same results: a million rows on four cores count in 0.08 ms, from 0.60, and add up in 1.0 ms,
+  from 1.7; a column with no gap adds up four times as fast or more, and one of 16 rows with a
+  gap more than twice as fast ([Missing values](docs/reference/missing-values.md#reductions-skip-none),
+  roadmap 3.13.41).
 
 ### Changed
 
