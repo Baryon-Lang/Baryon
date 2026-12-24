@@ -46,6 +46,7 @@
 //! | [`baryon_rt_dict_find`], [`baryon_rt_dict_insert`], [`baryon_rt_dict_copy`], [`baryon_rt_dict_remove`], [`baryon_rt_dict_next`], [`baryon_rt_dict_length`], [`baryon_rt_dict_free`] | The hash table behind `dict`: find a key, add one, copy a table, remove an entry, step through the entries in insertion order, count and free (decision 0035) |
 //! | [`baryon_rt_panic_item`] | End the program for `xs.remove(value)` or `xs.index(value)` of a value that is not in the `list` |
 //! | [`baryon_rt_panic_key`] | End the program for `d[k]` of a key that is not in the `dict` |
+//! | [`baryon_rt_panic_element`] | End the program for `s.remove(x)` of an element that is not in the `set` |
 //! | [`baryon_rt_argument_count`], [`baryon_rt_argument`], [`baryon_rt_environment_get`], [`baryon_rt_exit`] | Read the command-line arguments and an environment variable as owned `str`s, and end the program with an exit status, for `sys.argv`, `os.environ` and `sys.exit` (decision 0036) |
 //! | [`baryon_rt_file_open`], [`baryon_rt_file_read`], [`baryon_rt_file_read_line`], [`baryon_rt_file_read_lines`], [`baryon_rt_file_write`], [`baryon_rt_file_flush`], [`baryon_rt_file_close`], [`baryon_rt_file_drop`] | Open a text file and read, write, flush and close it, each failure written as an `OSError` the way a compiled function raises one (decision 0036) |
 //! | [`baryon_rt_environment_entries`] | List every environment variable's name and value, for `os.environ.copy()` |
@@ -164,22 +165,22 @@ pub use abi::{
     baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
     baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
-    baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
-    baryon_rt_panic_item, baryon_rt_panic_key, baryon_rt_panic_length_mismatch,
-    baryon_rt_panic_reshape, baryon_rt_panic_slice, baryon_rt_panic_stepped_slice,
-    baryon_rt_panic_unpack, baryon_rt_parallel_for, baryon_rt_path_is, baryon_rt_path_join,
-    baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
-    baryon_rt_path_rename, baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform,
-    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_power_complex64, baryon_rt_power_complex128,
-    baryon_rt_print_array, baryon_rt_print_bool, baryon_rt_print_complex64,
-    baryon_rt_print_complex128, baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64,
-    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32,
-    baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_sin_and_cos_f64,
-    baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64, baryon_rt_sin_f64x8,
-    baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sort, baryon_rt_sort_str,
-    baryon_rt_str_capitalize, baryon_rt_str_code_of, baryon_rt_str_compare, baryon_rt_str_contains,
-    baryon_rt_str_count, baryon_rt_str_encode, baryon_rt_str_ends_with, baryon_rt_str_find,
-    baryon_rt_str_find_within, baryon_rt_str_from_code, baryon_rt_str_index,
+    baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
+    baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
+    baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
+    baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack, baryon_rt_parallel_for,
+    baryon_rt_path_is, baryon_rt_path_join, baryon_rt_path_list, baryon_rt_path_make_directory,
+    baryon_rt_path_part, baryon_rt_path_remove, baryon_rt_path_rename, baryon_rt_path_size,
+    baryon_rt_philox_new, baryon_rt_philox_uniform, baryon_rt_pow_f32, baryon_rt_pow_f64,
+    baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_array,
+    baryon_rt_print_bool, baryon_rt_print_complex64, baryon_rt_print_complex128,
+    baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_str,
+    baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64,
+    baryon_rt_round_i64, baryon_rt_sin_and_cos_f64, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32,
+    baryon_rt_sin_f64, baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sort,
+    baryon_rt_sort_str, baryon_rt_str_capitalize, baryon_rt_str_code_of, baryon_rt_str_compare,
+    baryon_rt_str_contains, baryon_rt_str_count, baryon_rt_str_encode, baryon_rt_str_ends_with,
+    baryon_rt_str_find, baryon_rt_str_find_within, baryon_rt_str_from_code, baryon_rt_str_index,
     baryon_rt_str_is_digit, baryon_rt_str_is_kind, baryon_rt_str_join, baryon_rt_str_length,
     baryon_rt_str_lower, baryon_rt_str_pad, baryon_rt_str_parse_float, baryon_rt_str_parse_int,
     baryon_rt_str_partition, baryon_rt_str_remove_affix, baryon_rt_str_replace,
