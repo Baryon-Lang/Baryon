@@ -67,7 +67,8 @@ impl<'db> Body<'db> {
         let grouped = grouped.or_else(|| self.group_rows(node, function, arguments));
         grouped.or_else(|| {
             let Some(method) = self.grouped_method(function, &REDUCTIONS) else {
-                return self.group_walk(node, function, arguments);
+                let walked = self.group_walk(node, function, arguments);
+                return walked.or_else(|| self.group_unbuilt(function, arguments));
             };
             self.frame_group_method(node, method, arguments)
         })

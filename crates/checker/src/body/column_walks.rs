@@ -25,6 +25,8 @@ enum Takes {
     Real,
     /// A value the column could hold: a number, or a text for a column of text.
     Element,
+    /// Another column of numbers.
+    Column,
     /// `True` or `False`, written out.
     Flag,
     /// One of these words, written as a string literal.
@@ -93,7 +95,9 @@ fn parameters(name: &str) -> Option<&'static [Taken]> {
         "between" => BETWEEN,
         "quantile" => &[("q", Takes::Real, false)],
         "interpolate" => &[("method", Takes::Word(&["linear"]), false)],
-        "ffill" | "bfill" | "cummax" | "cummin" | "median" | "abs" | "tolist" | "to_list" => &[],
+        "corr" => &[("other", Takes::Column, true)],
+        "idxmax" | "idxmin" | "argmax" | "argmin" | "mean" | "ffill" | "bfill" | "cummax"
+        | "cummin" | "median" | "abs" | "tolist" | "to_list" => &[],
         _ => return None,
     })
 }
@@ -122,6 +126,9 @@ impl<'db> Body<'db> {
             "tolist" | "to_list" => !optional && (text || self.holds_numbers(element) || flags),
             "between" => self.holds_numbers(element) || (text && !optional),
             "abs" => !optional && self.holds_numbers(element),
+            // The rest of these are methods of every array.
+            "argmax" | "argmin" => optional && self.holds_numbers(element),
+            "mean" => !optional && flags,
             _ => self.holds_numbers(element),
         };
         if !known {
@@ -138,7 +145,8 @@ impl<'db> Body<'db> {
         let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         Some(match name {
             "tolist" | "to_list" => Type::new(self.db, TypeKind::List(element)),
-            "median" | "quantile" => float,
+            "median" | "quantile" | "corr" | "mean" => float,
+            "idxmax" | "idxmin" | "argmax" | "argmin" => self.int_type(),
             "between" => self.line_of(boolean),
             "abs" | "cummax" | "cummin" if same => self.line_of(element),
             _ => self.line_of(float),
@@ -162,6 +170,12 @@ impl<'db> Body<'db> {
         let named = self.tree.child(rolling, Role::Attribute)?;
         if self.tree.text(named, self.text) != "rolling" {
             return None;
+        }
+        // A window inside the groups of a frame is not built, and says so once.
+        let rolled = self.arguments(windows);
+        if let Some(reported) = self.group_unbuilt(rolling, &rolled) {
+            self.untyped(arguments);
+            return Some(reported);
         }
         let array = self.tree.child(rolling, Role::Value)?;
         let base = self.check_early(array, None);
@@ -410,6 +424,22 @@ impl<'db> Body<'db> {
                     Some((last, rest)) => format!("{} or {last}, written out", rest.join(", ")),
                     None => String::new(),
                 }
+            }
+            Takes::Column => {
+                let found = self.expression(value, None);
+                let holds = match *found.kind(self.db) {
+                    TypeKind::Array { element, rank: 1 } | TypeKind::OptionalArray(element) => {
+                        self.holds_numbers(element)
+                    }
+                    _ => false,
+                };
+                if holds {
+                    return true;
+                }
+                if relations::is_open(self.db, found) {
+                    return false;
+                }
+                "another column of numbers".to_owned()
             }
             Takes::Whole | Takes::Real | Takes::Element => {
                 let float = self.wide_float();

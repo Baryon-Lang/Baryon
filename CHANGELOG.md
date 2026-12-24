@@ -2119,6 +2119,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   matplotlib's form, is an error that writes its keys the new way. A `"\n"` in `ax.text` starts a
   new line, where it drew an empty box
   ([Text with an arrow or a box](docs/reference/plot-annotations.md), roadmap 3.15.17).
+- pandas's short forms: `df.nlargest(3, "price")` and `nsmallest`, `df.duplicated("symbol")`,
+  `df["symbol"].value_counts()`, `reset_index(drop=True)` and `reset_index(name="n")` after a
+  grouping, `a.idxmax()`, `a.idxmin()`, `a.corr(b)`, `(a > 1.0).mean()`, `a.clip(lower=0.0)`,
+  `to_csv(path, index=False)`, `ax.bar` with a column of names, and `concat` of a list the program
+  made, `concat([read(path) for path in paths])`
+  ([pandas's short forms](docs/reference/dataframe-operations.md#pandass-short-forms), roadmap
+  3.13.47).
+- About 35 more pandas and NumPy names say what to write here when a program uses them, among them
+  `to_datetime`, `cut`, `map` with a dict, `maximum`, `groupby(...).apply`, and masks joined with
+  `and` in place of `&`. A cell such as `n/a` in a column of numbers names `na_values=`, which
+  reads it as missing (roadmap 3.13.47).
 
 ### Fixed
 
