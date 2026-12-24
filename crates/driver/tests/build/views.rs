@@ -60,6 +60,48 @@ def main():
     );
 }
 
+/// A copy of a long array holds every element, whether its last piece of 1 MiB is whole, one
+/// element long or one short, of numbers, small integers and structs; and so does one of long rows
+/// cut out of an array.
+#[test]
+fn long_arrays_are_copied_whole() {
+    let program = "\
+class Star(Struct, Copy):
+    x: f64
+    y: f64
+    z: f64
+
+
+def main():
+    for size in [131071, 131072, 131073, 262144, 300001]:
+        a = Array.arange(size)
+        b = a.copy()
+        a[0] = -1
+        assert b.size == size
+        for i in range(size):
+            assert b[i] == i
+    c = Array.zeros(1048577 + 7, dtype=u8)
+    for i in range(c.size):
+        c[i] = u8(i % 251)
+    d = c.copy()
+    for i in range(c.size):
+        assert d[i] == u8(i % 251)
+    stars = Array([Star(i * 1.0, i * 2.0, i * 3.0) for i in range(50000)])
+    others = stars.copy()
+    for i in range(50000):
+        assert others[i].x == i and others[i].z == i * 3.0
+    rows = Array.arange(600000).reshape(3, 200000).copy()
+    part = rows[1:, 5:199000].copy()
+    for i in range(2):
+        for j in range(198995):
+            assert part[i, j] == (i + 1) * 200000 + j + 5
+    print(rows.copy().sum(), part.shape)
+";
+    let (code, stdout, report) = run("copy-long", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, "179999700000 (2, 198995)\n");
+}
+
 /// One length written `-1` is worked out from the others, in any place, of a new array, a
 /// `Fixed` array, a quantity and an empty array, and the view is written through: the shapes are
 /// `NumPy`'s (decision 0074, amended 2026-12-24).
