@@ -100,8 +100,8 @@ fn the_blocks_page_s_example_runs() -> io::Result<()> {
 }
 
 /// Degenerate histograms raise `NumPy`'s message or count nothing instead of panicking: a range
-/// too wide for finite bins, a single bin past the largest f64, and empty data. All-NaN data has NaN
-/// edges, and the last bin holds every value, as in `AstroPy` 8.0.3 (issue #3051).
+/// too wide for finite bins, a single bin past the largest f64, and empty data. All-NaN data has
+/// NaN edges, and the last bin holds every value, as in `AstroPy` 8.0.3 (issue #3051).
 #[test]
 fn degenerate_histograms_raise_instead_of_panicking() -> io::Result<()> {
     prints(
