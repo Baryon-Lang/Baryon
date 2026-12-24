@@ -42,6 +42,8 @@ class Hybrid(Struct):
     """The length of `fvec`."""
     xnorm: f64
     """The length of `x` in the variables' scales."""
+    factor: f64
+    """The first `delta`, in lengths of `x`."""
     delta: f64
     """How long a step may be."""
     xtol: f64
@@ -75,7 +77,8 @@ class Hybrid(Struct):
             for j in range(n):
                 self.diag[j] = 1.0 if norms[j] == 0.0 else norms[j]
             self.xnorm = enorm(self.diag * self.x, 0, n)
-            self.delta = self.delta if self.xnorm == 0.0 else self.delta * self.xnorm
+            # A second Jacobian before the first good step starts from `factor` again, as MINPACK's.
+            self.delta = self.factor if self.xnorm == 0.0 else self.factor * self.xnorm
         self.qtf = self.fvec.copy()
         for j in range(n):
             if self.q[j, j] != 0.0:
@@ -207,8 +210,8 @@ def hybrid(
     assert n > 0 and xtol >= 0.0 and maxfev > 0 and factor > 0.0, _IMPROPER
     return Hybrid(
         SLOPES, x0.copy(), values.copy(), x0.copy(), Array.zeros((n, n)), Array.zeros((n, n)),
-        Array.zeros(n), Array.zeros(n), Array.zeros(n), enorm(values, 0, n), 0.0, factor, xtol,
-        maxfev, 1, True, True, 0, 0, 0, 0, 0,
+        Array.zeros(n), Array.zeros(n), Array.zeros(n), enorm(values, 0, n), 0.0, factor,
+        factor, xtol, maxfev, 1, True, True, 0, 0, 0, 0, 0,
     )
 
 
