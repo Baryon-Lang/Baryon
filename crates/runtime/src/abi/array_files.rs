@@ -12,7 +12,7 @@
 use super::files::{RaisedError, finish};
 use super::strings::text;
 use crate::files::arrays::{self, Element};
-use crate::files::{OsFailure, fits};
+use crate::files::{ErrorKind, OsFailure, fits};
 use crate::memory;
 use crate::panic::panic;
 use std::io::{self, Write};
@@ -102,7 +102,7 @@ pub unsafe extern "C" fn baryon_rt_array_from_file(
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable layout at `element`.
-    let (result, data) = unsafe { read_elements(path, element, count, offset) };
+    let (result, data) = unsafe { read_elements(Source::File(path, offset), element, count) };
     let write = |elements: usize| {
         let header = ArrayHeader {
             data,
@@ -195,9 +195,18 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
     unsafe { finish(result, |()| {}, error) }
 }
 
-/// Reads elements of the layout at `element` from the file at `path`, as
-/// [`baryon_rt_array_from_file`] does: skips `offset` bytes and reads `count` elements, or all
-/// that follow when `count` is negative, into new memory. Returns the number of elements read
+/// Where [`read_elements`] reads an array's elements.
+#[derive(Clone, Copy)]
+pub(super) enum Source<'a> {
+    /// The file at a path, from this many bytes into it on.
+    File(&'a str, i64),
+    /// These bytes, which came out of the archive at a path, the one its errors name.
+    Memory(&'a str, &'a [u8]),
+}
+
+/// Reads elements of the layout at `element` from `source`, a file as
+/// [`baryon_rt_array_from_file`] reads one: `count` elements, or all that follow when `count` is
+/// negative, into new memory. Returns the number of elements read
 /// and the memory, which is null when the read failed and freed nothing is owed, or when no
 /// memory was needed.
 ///
@@ -211,10 +220,9 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
 /// readable offsets, each below `size`.
 #[allow(unsafe_code, reason = "reads the layout compiled code passes")]
 pub(super) unsafe fn read_elements(
-    path: &str,
+    source: Source<'_>,
     element: *const ElementLayout,
     count: i64,
-    offset: i64,
 ) -> (Result<usize, OsFailure>, *mut u8) {
     // SAFETY: the caller guarantees a readable layout at `element`.
     let layout = unsafe { &*element };
@@ -242,7 +250,11 @@ pub(super) unsafe fn read_elements(
         // an empty one is an aligned pointer that is never read through.
         unsafe { std::slice::from_raw_parts_mut(pointer.as_ptr(), array.size()) }
     };
-    let result = arrays::read(path, described, count, offset, allocate);
+    let result = match source {
+        Source::File(path, offset) => arrays::read(path, described, count, offset, allocate),
+        Source::Memory(path, bytes) => arrays::read_bytes(bytes, described, count, allocate)
+            .map_err(|message| OsFailure::new(ErrorKind::InvalidData, message, path)),
+    };
     let data = match (allocated, &result) {
         (Some((pointer, _)), Ok(_)) => pointer.as_ptr(),
         (Some((pointer, array)), Err(_)) => {
