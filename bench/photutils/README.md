@@ -39,8 +39,9 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
   two parts in 10⁶: Photutils estimates the derivatives that Baryon works out, and 3.1.1 counts a
   pixel shared by two stars twice, where 3.2.0 and Baryon
   [count it once](../../docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320). With
-  3.2.0 they agree to one part in 10⁶. The background agrees to one part in 10⁴: a rejected box is filled from the ten nearest, and boxes
-  at equal distances tie for the last place, where each side takes its own
+  3.2.0 they agree to one part in 10⁶. The background agrees to one part in 10⁴: a rejected box is
+  filled from the ten nearest, and boxes at equal distances tie for the last place, where each side
+  takes its own
   ([Backgrounds](../../docs/reference/photutils-background.md)).
 
 | Case | What is timed |
