@@ -228,6 +228,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_tiles_write",
     "fits_update",
     "font",
+    "frame_choice",
     "frame_csv",
     "frame_csv_parts",
     "frame_csv_records",
