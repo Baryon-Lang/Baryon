@@ -28,7 +28,7 @@ class Latitude[V](Struct):
     and methods. Making one past either pole raises `ValueError`."""
 
     value: V  # the latitude in `unit`, one or many
-    unit: str  # "deg", "hourangle" or "rad"
+    unit: str  # one of `angle_units`, "deg" or "arcsec"
 
     def __init__(self: Latitude[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
