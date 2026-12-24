@@ -452,6 +452,7 @@ mod text_searches;
 mod text_tables;
 mod tiff;
 mod time_columns;
+mod time_tools;
 mod timings;
 mod traits;
 mod union_members;

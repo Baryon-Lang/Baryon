@@ -396,6 +396,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`w.calc_footprint()`** gives the four corners of an image on the sky, and a `WCS` keeps the date of
   the observation, `w.wcs.dateobs` and `w.wcs.mjdobs`, which `to_header` writes, as in AstroPy
   ([reference](docs/reference/astrobaryon-wcs.md#writing-a-header), roadmap 4.2.18.25).
+- **`Time` gives sidereal time and reads and writes patterns:** `sidereal_time`,
+  `earth_rotation_angle`, `strftime`, `strptime`, `isclose` and `abs(t1 - t2)`, each as AstroPy's, and
+  `Time([60310.5, 60311.5], format="mjd")` takes a list
+  ([reference](docs/reference/astrobaryon-time.md#sidereal-time-and-patterns), roadmap 4.2.18.26).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).
