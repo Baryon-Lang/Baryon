@@ -88,7 +88,7 @@ takes them after `x` and `y`.
 
 ## Models from images
 
-`ImagePSF(data, flux=1.0, x_0=0.0, y_0=0.0, origin=None, oversampling=1, fill_value=0.0)` takes
+`ImagePSF(data, *, flux=1.0, x_0=0.0, y_0=0.0, origin=None, oversampling=1, fill_value=0.0)` takes
 its shape from an image. A bicubic spline through the pixels gives the values between them.
 `origin`, the image's middle unless given, is the point that lies at `(x_0, y_0)`.
 `oversampling` says how many of the image's pixels make one of the detector's, as one number or

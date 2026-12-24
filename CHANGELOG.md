@@ -408,9 +408,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
   1.9.2168).
 - Arguments that AstroPy and matplotlib keep in other places are given by name alone, so a value by
-  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
-  and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
-  them by place is told to name them (roadmap 4.2.19.28).
+  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`
+  and of `grid` of one of its axes, `ax.coords[0].grid(color="w")`, and `errorbar`'s from `color` on,
+  which matplotlib also takes by name alone. A program that gave them by place is told to name them
+  (roadmap 4.2.19.28).
 - **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and
   `f"{error}"` of a `ValueError("no such mass")` write `no such mass`, where they wrote
   `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
