@@ -54,6 +54,18 @@ fn headers_write_as_astropy_writes_them() -> io::Result<()> {
     Ok(())
 }
 
+/// The date of an observation, given as `DATE-OBS` in 24 spellings, as `MJD-OBS` or as both, is
+/// filled in and written by `to_header` as `AstroPy` does, and `calc_footprint` gives its corners
+/// of four images, with and without SIP and to the pixels' centres and edges (roadmap 4.2.18.25).
+#[test]
+fn dates_and_footprints_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/dates.byn");
+    let files = ["cd.fits", "crota.fits", "pc.fits", "sip.fits"];
+    let printed = fixture_output("astrobaryon-wcs-dates", program, &files)?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/dates.txt"));
+    Ok(())
+}
+
 /// Four FITS headers, with `CD`, `PC` and `CDELT`, `CROTA2` and `PV` cards, give `AstroPy`'s
 /// world coordinates and pixels to nine decimals, and the header's image shape and frame.
 #[test]
