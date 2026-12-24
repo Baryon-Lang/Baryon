@@ -434,8 +434,9 @@ a `dict`'s keys in a list first, `[key.copy() for key in d]`.
   `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
   the largest `int` panics in a debug build, as any `+` does.
 - `zip(a, b, ...)` gives a tuple of one element from each sequence, and stops at the end of the
-  shortest, as Python does. It takes at least one sequence, and `strict=` is not built yet:
-  compare the lengths with `len` first.
+  shortest, as Python does. With `strict=True`, sequences of different lengths panic before the
+  first pass, where Python raises `ValueError` after the last whole one. It takes at least one
+  sequence.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
   `zip(reversed(a), reversed(b))`. Of a `str` it gives the characters from the last, from a copy

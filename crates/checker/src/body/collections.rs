@@ -7,11 +7,11 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 /// What to write where a built-in does not walk a `dict` yet.
-pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
+const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
 /// What to write where only a sequence works and a set stands, for the errors that say so.
-pub(super) const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
+const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
      in the order they were added";
 
 impl<'db> Body<'db> {
