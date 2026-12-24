@@ -9,7 +9,9 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
+from math import cos, sin, tan
+
+from astrobaryon.units import deg as _deg
 from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
 from coordinates_angle import Angle
 from coordinates_angle_many import angles_to, latitudes_check
@@ -28,7 +30,7 @@ class Latitude[V](Struct):
     and methods. Making one past either pole raises `ValueError`."""
 
     value: V  # the latitude in `unit`, one or many
-    unit: str  # "deg", "hourangle" or "rad"
+    unit: str  # one of `angle_units`, "deg" or "arcsec"
 
     def __init__(self: Latitude[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
@@ -300,6 +302,37 @@ class Latitude[V](Struct):
         there are none."""
         return self.value.argmin()
 
+    def _sin(self: Latitude[f64]) -> f64:
+        """The sine, which `math.sin` of a latitude reads."""
+        return sin(self.radian)
+
+    def _cos(self: Latitude[f64]) -> f64:
+        """The cosine, which `math.cos` of a latitude reads."""
+        return cos(self.radian)
+
+    def _tan(self: Latitude[f64]) -> f64:
+        """The tangent, which `math.tan` of a latitude reads."""
+        return tan(self.radian)
+
+    def _sin(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Latitude(self, 0)
+        middle.value = self.value.mean()
+        return middle
+
     def max(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
         """The largest latitude, NaN when one is. Panics when there are none."""
         return Latitude(self, self.value.argmax())
@@ -311,7 +344,7 @@ class Latitude[V](Struct):
     @property
     def arcmin(self: Latitude[f64]) -> f64:
         """The latitude in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angle_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Latitude[f64]) -> f64:
@@ -321,7 +354,7 @@ class Latitude[V](Struct):
     @property
     def arcsec(self: Latitude[f64]) -> f64:
         """The latitude in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angle_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Latitude[f64]) -> f64:
@@ -337,7 +370,7 @@ class Latitude[V](Struct):
     @property
     def arcmin(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The latitudes in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angles_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
@@ -347,7 +380,7 @@ class Latitude[V](Struct):
     @property
     def arcsec(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The latitudes in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angles_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:

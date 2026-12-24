@@ -5,15 +5,18 @@ through the engine in `coordinates_angles`.
 
 Current limits:
 
-- The unit is `"deg"`, `"hourangle"` or `"rad"`, named as text or by a quantity in one of
-  them, `10.5 * u.deg`. A quantity in another angle unit, such as `u.arcmin`, has no
-  constructor of its own: convert it first, `(q).to(u.deg)`.
+- The unit is `"deg"`, `"hourangle"`, `"rad"`, `"arcmin"`, `"arcsec"`, `"mas"` or `"uas"`, named
+  as text or by a quantity in one of them, `10.5 * u.deg`. A quantity in another angle unit, such
+  as `u.mrad`, has no constructor of its own: convert it first, `(q).to(u.rad)`.
 - An angle holds one value, `Angle[f64]`, or many, `Angle[Array[f64, 1]]`. Many angles have
   their units and properties; `to_string` and `wrap_at` are built for one angle only.
 """
 
+from math import cos, sin, tan
+
 from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
-from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
+from astrobaryon.units import hourangle as _hourangle, mas as _mas, one as _one, rad as _rad
+from astrobaryon.units import uas as _uas
 from coordinates_angle_many import angles_to, angles_wrap
 from coordinates_angle_parts import angle_shown, angles_shown, made_angle
 from coordinates_angle_parts import precision_digits, quantities_named, made_angles
@@ -32,20 +35,20 @@ class Angle[V](Struct):
     `Angle(10.5 * u.deg)` or `Angle("0h42m44.35s")`."""
 
     value: V  # the angle in `unit`, one or many
-    unit: str  # "deg", "hourangle" or "rad"
+    unit: str  # one of `angle_units`, "deg" or "arcsec"
 
     def __init__(self: Angle[f64], value: f64, unit: str) -> Raises[None, ValueError]:
-        """The angle `value` in `unit`: `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or
-        `"radian"`). Raises `ValueError` for another unit."""
+        """The angle `value` in `unit`: `"deg"`, `"hourangle"`, `"rad"`, `"arcmin"`,
+        `"arcsec"`, `"mas"` or `"uas"`, or AstroPy's longer names, `"degree"`. Raises `ValueError`
+        for another unit."""
         self.unit = angle_unit(unit)
         self.value = value
 
     def __init__(self: Angle[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
         """The angle the text `text` writes, as AstroPy's `Angle(text, unit=unit)` reads it:
         `"10d41m05.25s"` and `"0h42m44.35s"` carry their unit; `"10:41:05.25"`,
-        `"10 41 05.25"` and `"-10.5"` take `unit`, and so do minutes and seconds alone and the
-        units `arcmin`, `arcsec`, `mas` and `uas`, which an `Angle` is not held in. The last
-        character may be a side of the sky, `E`, `W`, `N` or `S`.
+        `"10 41 05.25"` and `"-10.5"` take `unit`. The last character may be a side of the sky, `E`,
+        `W`, `N` or `S`.
 
         Raises `ValueError` for text that is not an angle, with no unit, or with minutes,
         seconds or hours out of range, with AstroPy's messages, and for a unit that is not an
@@ -59,6 +62,16 @@ class Angle[V](Struct):
         """The same angle as another, `Angle(Angle("10d30m"))`."""
         self.value = angle.value
         self.unit = angle.unit.copy()
+
+    def __init__(self: Angle[f64], longitude: Longitude[f64]):
+        """The angle of a longitude, `Angle(c.ra)`, in its unit: it no longer wraps."""
+        self.value = longitude.value
+        self.unit = longitude.unit.copy()
+
+    def __init__(self: Angle[f64], latitude: Latitude[f64]):
+        """The angle of a latitude, `Angle(c.dec)`, in its unit: it no longer stops at a pole."""
+        self.value = latitude.value
+        self.unit = latitude.unit.copy()
 
     def __init__(self: Angle[f64], angle: Quantity[_deg]):
         """The angle of a quantity in degrees, `Angle(10.5 * u.deg)`, kept in degrees."""
@@ -74,6 +87,26 @@ class Angle[V](Struct):
         """The angle of a quantity in radians, `Angle(1.5 * u.rad)`."""
         self.value = angle.value
         self.unit = "rad"
+
+    def __init__(self: Angle[f64], angle: Quantity[_arcmin]):
+        """The angle of a quantity in minutes of arc, `Angle(30.0 * u.arcmin)`, kept in them."""
+        self.value = angle.value
+        self.unit = "arcmin"
+
+    def __init__(self: Angle[f64], angle: Quantity[_arcsec]):
+        """The angle of a quantity in seconds of arc, `Angle(2.5 * u.arcsec)`, kept in them."""
+        self.value = angle.value
+        self.unit = "arcsec"
+
+    def __init__(self: Angle[f64], angle: Quantity[_mas]):
+        """The angle of a quantity in milliarcseconds, `Angle(7.0 * u.mas)`, kept in them."""
+        self.value = angle.value
+        self.unit = "mas"
+
+    def __init__(self: Angle[f64], angle: Quantity[_uas]):
+        """The angle of a quantity in microarcseconds, `Angle(40.0 * u.uas)`, kept in them."""
+        self.value = angle.value
+        self.unit = "uas"
 
     @property
     def degree(self: Angle[f64]) -> f64:
@@ -127,6 +160,16 @@ class Angle[V](Struct):
         self.value = angles.value.copy()
         self.unit = angles.unit.copy()
 
+    def __init__(self: Angle[Array[f64, 1]], longitudes: Longitude[Array[f64, 1]]):
+        """The angles of many longitudes, in their unit."""
+        self.value = longitudes.value.copy()
+        self.unit = longitudes.unit.copy()
+
+    def __init__(self: Angle[Array[f64, 1]], latitudes: Latitude[Array[f64, 1]]):
+        """The angles of many latitudes, in their unit."""
+        self.value = latitudes.value.copy()
+        self.unit = latitudes.unit.copy()
+
     def __init__(
         self: Angle[Array[f64, 1]], values: list[f64], unit: str,
     ) -> Raises[None, ValueError]:
@@ -167,6 +210,26 @@ class Angle[V](Struct):
         """Many angles from a quantity in radians."""
         self.value = angles.value.copy()
         self.unit = "rad"
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _arcmin]):
+        """Many angles from a quantity in minutes of arc."""
+        self.value = angles.value.copy()
+        self.unit = "arcmin"
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _arcsec]):
+        """Many angles from a quantity in seconds of arc."""
+        self.value = angles.value.copy()
+        self.unit = "arcsec"
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _mas]):
+        """Many angles from a quantity in milliarcseconds."""
+        self.value = angles.value.copy()
+        self.unit = "mas"
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _uas]):
+        """Many angles from a quantity in microarcseconds."""
+        self.value = angles.value.copy()
+        self.unit = "uas"
 
     @property
     def degree(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
@@ -358,6 +421,37 @@ class Angle[V](Struct):
         there are none."""
         return self.value.argmin()
 
+    def _sin(self: Angle[f64]) -> f64:
+        """The sine, which `math.sin` of an angle reads."""
+        return sin(self.radian)
+
+    def _cos(self: Angle[f64]) -> f64:
+        """The cosine, which `math.cos` of an angle reads."""
+        return cos(self.radian)
+
+    def _tan(self: Angle[f64]) -> f64:
+        """The tangent, which `math.tan` of an angle reads."""
+        return tan(self.radian)
+
+    def _sin(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Angle[Array[f64, 1]]) -> Angle[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Angle(self, 0)
+        middle.value = self.value.mean()
+        return middle
+
     def max(self: Angle[Array[f64, 1]]) -> Angle[f64]:
         """The largest angle, NaN when one is. Panics when there are none."""
         return Angle(self, self.value.argmax())
@@ -369,7 +463,7 @@ class Angle[V](Struct):
     @property
     def arcmin(self: Angle[f64]) -> f64:
         """The angle in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angle_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Angle[f64]) -> f64:
@@ -379,7 +473,7 @@ class Angle[V](Struct):
     @property
     def arcsec(self: Angle[f64]) -> f64:
         """The angle in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angle_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Angle[f64]) -> f64:
@@ -395,7 +489,7 @@ class Angle[V](Struct):
     @property
     def arcmin(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
         """The angles in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angles_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
@@ -405,7 +499,7 @@ class Angle[V](Struct):
     @property
     def arcsec(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
         """The angles in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angles_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
@@ -891,7 +985,7 @@ class Longitude[V](Struct):
     `Longitude(-10.0, "deg")` is 350°."""
 
     value: V  # the longitude in `unit`, wrapped, one or many
-    unit: str  # "deg", "hourangle" or "rad"
+    unit: str  # one of `angle_units`, "deg" or "arcsec"
     wrap_angle: Angle[f64]  # where the longitude wraps
 
     def __init__(
@@ -943,6 +1037,33 @@ class Longitude[V](Struct):
         wrapped = wrapped_at(made_angle(longitude.value, "hourangle"), wrap_angle)
         self.value = wrapped[0].value
         self.unit = "hourangle"
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
+
+    def __init__(
+        self: Longitude[f64], longitude: Quantity[_rad], wrap_angle: Angle[f64] | None = None,
+    ):
+        """The longitude of a quantity in radians, kept in them and wrapped."""
+        wrapped = wrapped_at(Angle(longitude), wrap_angle)
+        self.value = wrapped[0].value
+        self.unit = "rad"
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
+
+    def __init__(
+        self: Longitude[f64], longitude: Quantity[_arcmin], wrap_angle: Angle[f64] | None = None,
+    ):
+        """The longitude of a quantity in minutes of arc, kept in them and wrapped."""
+        wrapped = wrapped_at(Angle(longitude), wrap_angle)
+        self.value = wrapped[0].value
+        self.unit = "arcmin"
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
+
+    def __init__(
+        self: Longitude[f64], longitude: Quantity[_arcsec], wrap_angle: Angle[f64] | None = None,
+    ):
+        """The longitude of a quantity in seconds of arc, kept in them and wrapped."""
+        wrapped = wrapped_at(Angle(longitude), wrap_angle)
+        self.value = wrapped[0].value
+        self.unit = "arcsec"
         self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
 
     @property
@@ -1059,6 +1180,39 @@ class Longitude[V](Struct):
         at = angle_to(wrap.value, wrap.unit, "hourangle")
         self.value = angles_wrap(longitudes.value, "hourangle", at)
         self.unit = "hourangle"
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], longitudes: Quantity[Array[f64, 1], _rad],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many longitudes from a quantity in radians, each wrapped."""
+        wrap = wrap_or_full(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, "rad")
+        self.value = angles_wrap(longitudes.value, "rad", at)
+        self.unit = "rad"
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], longitudes: Quantity[Array[f64, 1], _arcmin],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many longitudes from a quantity in minutes of arc, each wrapped."""
+        wrap = wrap_or_full(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, "arcmin")
+        self.value = angles_wrap(longitudes.value, "arcmin", at)
+        self.unit = "arcmin"
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], longitudes: Quantity[Array[f64, 1], _arcsec],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many longitudes from a quantity in seconds of arc, each wrapped."""
+        wrap = wrap_or_full(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, "arcsec")
+        self.value = angles_wrap(longitudes.value, "arcsec", at)
+        self.unit = "arcsec"
         self.wrap_angle = wrap
 
     @property
@@ -1242,6 +1396,37 @@ class Longitude[V](Struct):
         when there are none."""
         return self.value.argmin()
 
+    def _sin(self: Longitude[f64]) -> f64:
+        """The sine, which `math.sin` of a longitude reads."""
+        return sin(self.radian)
+
+    def _cos(self: Longitude[f64]) -> f64:
+        """The cosine, which `math.cos` of a longitude reads."""
+        return cos(self.radian)
+
+    def _tan(self: Longitude[f64]) -> f64:
+        """The tangent, which `math.tan` of a longitude reads."""
+        return tan(self.radian)
+
+    def _sin(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Longitude[Array[f64, 1]]) -> Longitude[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Longitude(self, 0)
+        middle.value = self.value.mean()
+        return middle
+
     def max(self: Longitude[Array[f64, 1]]) -> Longitude[f64]:
         """The largest longitude, NaN when one is. Panics when there are none."""
         return Longitude(self, self.value.argmax())
@@ -1253,7 +1438,7 @@ class Longitude[V](Struct):
     @property
     def arcmin(self: Longitude[f64]) -> f64:
         """The longitude in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angle_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Longitude[f64]) -> f64:
@@ -1263,7 +1448,7 @@ class Longitude[V](Struct):
     @property
     def arcsec(self: Longitude[f64]) -> f64:
         """The longitude in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angle_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Longitude[f64]) -> f64:
@@ -1279,7 +1464,7 @@ class Longitude[V](Struct):
     @property
     def arcmin(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The longitudes in minutes of arc."""
-        return self.quantity.to(_arcmin).value
+        return angles_to(self.value, self.unit, "arcmin")
 
     @property
     def arcminute(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
@@ -1289,7 +1474,7 @@ class Longitude[V](Struct):
     @property
     def arcsec(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The longitudes in seconds of arc."""
-        return self.quantity.to(_arcsec).value
+        return angles_to(self.value, self.unit, "arcsec")
 
     @property
     def arcsecond(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:

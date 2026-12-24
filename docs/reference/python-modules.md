@@ -287,3 +287,63 @@ fastest. For the files of a [`Path`](files-and-processes.md#paths-and-directorie
 | `root_dir=`, `dir_fd=` | Not built | Join the folder to the pattern |
 | `fnmatch` ignores the case of letters on Windows | It tells `A` from `a` | One answer on every system |
 | `fnmatch.translate`, `fnmatch.filterfalse`, `glob.translate` | Not built | Write a [regular expression](regular-expressions.md), or a comprehension with `not fnmatch(...)` |
+
+## `heapq`
+
+A list kept so that its smallest item is always the first (roadmap 1.7.132): the waiting list of a
+simulation of events or of a search for the shortest way.
+
+```python
+from heapq import heappop, heappush
+
+
+def main():
+    events: list[tuple[f64, str]] = []
+    heappush(events, (4.5, "close the dome"))
+    heappush(events, (0.5, "take a flat"))
+    heappush(events, (2.0, "point at M 31"))
+    while len(events) > 0:
+        time, action = heappop(events)
+        print(time, action)
+```
+
+| Function | What it does |
+| --- | --- |
+| `heappush(heap, item)`, `heappop(heap)` | Adds an item; takes out the smallest one |
+| `heapify(xs)` | Puts a list in the order of a heap, where it lies |
+| `heappushpop(heap, item)`, `heapreplace(heap, item)` | Adds one and takes one out in one step, in that order or the other |
+| `nsmallest(n, xs)`, `nlargest(n, xs)`, with `key=` | The first `n` of the sorted list, or of the list sorted from the largest |
+
+- **What it holds.** Any type that `<` orders: numbers, texts, tuples of them, or a struct with
+  `__lt__`. A type without an order is a compile error at the call.
+- **Cost.** Adding an item and taking one out each take about `log2(n)` steps. An item is moved in
+  and out, never copied. A million numbers go in and come out in 0.15 s, where Python takes 1.3 s.
+- **An empty heap** stops the program, where Python raises `IndexError`: test `len(heap) > 0`.
+- `merge` is not provided: `sorted(xs + ys)` gives the same values as a list.
+
+## `bisect`
+
+Where a value belongs in a sorted list, found by halving (roadmap 1.7.132):
+
+```python
+from bisect import bisect, insort
+
+
+def main():
+    limits = [60, 70, 80, 90]
+    for score in [33, 77, 90]:
+        print("FDCBA"[bisect(limits, score)])       # F, C, A
+    magnitudes = [0.03, 1.25]
+    insort(magnitudes, 0.76)
+    print(magnitudes)                               # [0.03, 0.76, 1.25]
+```
+
+| Function | What it gives |
+| --- | --- |
+| `bisect_left(xs, x)` | The first place for `x`, before any item equal to it |
+| `bisect_right(xs, x)`, `bisect(xs, x)` | The last place for `x`, after any item equal to it |
+| `insort_left(xs, x)`, `insort_right(xs, x)`, `insort(xs, x)` | Nothing; puts `x` in that place |
+
+The first three take `lo` and `hi`, the part of the list to search, and all take `key=`, a function of
+an item: `x` is then a key for `bisect`, and an item for `insort`, as in Python. `insort` takes no `lo`
+and `hi`. The items are of any type that `<` orders, as for `heapq`.

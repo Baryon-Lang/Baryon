@@ -52,8 +52,9 @@ from images_modes import regrouped, with_alpha
 from images_named import color_of
 from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
+from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
-from images_resample import fitted, part_of, resized, whole_of
+from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
 from images_shapes import Span, check_box, check_ellipse, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
@@ -216,6 +217,34 @@ class Image(Struct):
         if im1._depth == 16:
             return _of_words(blended(im1._words, im2._words, share))
         return _of_floats(blended(im1._floats, im2._floats, share))
+
+    def composite(image1: Image, image2: Image, mask: Image) -> Raises[Image, ValueError]:
+        """`image1` where `mask` is white and `image2` where it is black, mixed where it is grey,
+        in the mode of `image2`. The three have one size. A mask with alpha counts by its alpha.
+
+        # Errors
+
+        `ValueError` for pictures of two sizes, or a mask as in `paste`.
+        """
+        if image1.width != image2.width or image1.height != image2.height:
+            raise ValueError("images do not match")
+        out = image2.copy()
+        out.paste(image1, None, mask)
+        return out
+
+    def alpha_composite(im1: Image, im2: Image) -> Raises[Image, ValueError]:
+        """`im2` over `im1`, which shows where `im2` is clear. Both have one size and the mode
+        `"RGBA"` or `"LA"`, and the sum is Pillow's, on the samples as they are. `with_layer` of
+        `images.layers` does it in every depth, and mixes light.
+
+        # Errors
+
+        `ValueError` for another mode, or pictures of two sizes or modes.
+        """
+        if im1.mode != "RGBA" and im1.mode != "LA":
+            raise ValueError(f"image has wrong mode: {im1.mode}, not RGBA or LA")
+        _check_alike(im1, im2)
+        return _of_bytes(laid_over(im1._bytes, im2._bytes))
 
     def open(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
@@ -491,6 +520,46 @@ class Image(Struct):
             return _of_words(to_words(floats))
         return _of_floats(floats)
 
+    def convert(
+        self, mode: str,
+        matrix: tuple[f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64],
+    ) -> Raises[Image, ValueError]:
+        """An `"RGB"` picture put through `matrix`, in the mode `"RGB"`: each new channel is a sum
+        of the old red, green and blue, with four numbers of its own, the three weights and what is
+        added.
+
+        # Errors
+
+        `ValueError` when this image or `mode` is not `"RGB"`, or a number is not finite.
+        """
+        if mode != "RGB":
+            raise ValueError("a matrix of 12 numbers makes the mode RGB")
+        a, b, c, d, e, f, g, h, i, j, k, l = matrix
+        return self._mixed([a, b, c, d, e, f, g, h, i, j, k, l])
+
+    def convert(
+        self, mode: str, matrix: tuple[f64, f64, f64, f64]
+    ) -> Raises[Image, ValueError]:
+        """An `"RGB"` picture made `"L"`, grey, by weights of your own for red, green and blue and a
+        number that is added.
+
+        # Errors
+
+        `ValueError` when this image is not `"RGB"` or `mode` not `"L"`, or a number is not finite.
+        """
+        if mode != "L":
+            raise ValueError("a matrix of 4 numbers makes the mode L")
+        return self._mixed([matrix[0], matrix[1], matrix[2], matrix[3]])
+
+    def _mixed(self, matrix: list[f64]) -> Raises[Image, ValueError]:
+        """The picture put through `matrix`, 4 numbers for each new channel."""
+        if self.mode != "RGB":
+            raise ValueError(f"a matrix takes a picture in mode RGB, not {self.mode}")
+        for number in matrix:
+            if not isfinite(f64(f32(number))):
+                raise ValueError("the numbers of the matrix must be finite, and not too large")
+        return _of_bytes(mixed(self._bytes, matrix))
+
     def getchannel(self, channel: str) -> Raises[Image, ValueError]:
         """One channel as a grey image of the same depth: `"R"`, `"G"`, `"B"`, `"L"` or `"A"`.
 
@@ -677,6 +746,47 @@ class Image(Struct):
             return counted(self._bytes, shares)
         return counted(self._words, shares)
 
+    def getextrema(self) -> Raises[list[tuple[int, int]], ValueError]:
+        """The smallest and the largest sample of each channel, one pair for grey too. In mode
+        `"P"` the colours count.
+
+        # Errors
+
+        `ValueError` for a float picture, whose array has `min` and `max`, or one with no pixels.
+        """
+        counts = self.histogram()
+        values = 65536 if self._depth == 16 else 256
+        pairs: list[tuple[int, int]] = []
+        for start in range(0, len(counts), values):
+            first, last = start, start + values - 1
+            while first < last and counts[first] == 0:
+                first += 1
+            while last > first and counts[last] == 0:
+                last -= 1
+            if counts[first] == 0:
+                raise ValueError("the picture has no pixels")
+            pairs.append((first - start, last - start))
+        return pairs
+
+    def getcolors(
+        self, maxcolors: int = 256
+    ) -> Raises[list[tuple[int, list[int]]] | None, ValueError]:
+        """Every colour with the number of its pixels, `(count, samples)`, the most frequent first,
+        or `None` when there are more than `maxcolors`. In mode `"P"` the colours are counted, not
+        their numbers. The cost is one look into a table for each pixel unlike the one before it.
+
+        # Errors
+
+        `ValueError` for a float picture.
+        """
+        if self._depth == 32:
+            raise ValueError("image has wrong mode: convert the floats to 8 or 16 bits first")
+        if self._has_palette():
+            return tallied(self._colored()._bytes, maxcolors, byte_as_number)
+        if self._depth == 8:
+            return tallied(self._bytes, maxcolors, byte_as_number)
+        return tallied(self._words, maxcolors, word_as_number)
+
     def getbbox(self, alpha_only: bool = True) -> tuple[int, int, int, int] | None:
         """The smallest box, as `crop` takes it, that holds every pixel which is not 0, or `None`
         when all are. A picture with alpha is measured by its alpha alone, unless `alpha_only` is
@@ -770,6 +880,48 @@ class Image(Struct):
             return _of_words(resized(self._words, height, width, resample, part))
         return _of_floats(resized(self._floats, height, width, resample, part))
 
+    def reduce(self, factor: int) -> Raises[Image, ValueError]:
+        """The picture `factor` times smaller, each new pixel the mean of `factor` by `factor` old
+        ones, or of those that are left at the right and lower edge. It is the fastest way to shrink
+        by a whole number. 8-bit results are Pillow's exactly. With alpha each colour counts by how
+        opaque it is, and mode `"P"` becomes colours.
+
+        # Errors
+
+        `ValueError` for a factor below 1.
+        """
+        return self.reduce((factor, factor))
+
+    def reduce(self, factor: tuple[int, int]) -> Raises[Image, ValueError]:
+        """The same with one factor across and another down."""
+        across, down = factor
+        if across < 1 or down < 1:
+            raise ValueError("scale must be > 0")
+        if across == 1 and down == 1:
+            return self.copy()
+        if self._has_palette():
+            return self._colored().reduce(factor)
+        # A block larger than the picture is the picture.
+        across, down = min(across, max(self.width, 1)), min(down, max(self.height, 1))
+        clear = self._shape()[2] % 2 == 0
+        if self._depth == 8:
+            if not clear:
+                return _of_bytes(reduced(self._bytes, across, down))
+            weighed = multiplied(self._bytes, 255.0, from_byte, nearest_byte)
+            small = reduced(weighed, across, down)
+            return _of_bytes(divided(small, 255.0, from_byte, nearest_byte))
+        if self._depth == 16:
+            if not clear:
+                return _of_words(reduced(self._words, across, down, from_word, nearest_word))
+            dense = multiplied(self._words, 65535.0, from_word, nearest_word)
+            less = reduced(dense, across, down, from_word, nearest_word)
+            return _of_words(divided(less, 65535.0, from_word, nearest_word))
+        if not clear:
+            return _of_floats(reduced(self._floats, across, down, from_float, to_float))
+        solid = multiplied(self._floats, 1.0, from_float, to_float)
+        few = reduced(solid, across, down, from_float, to_float)
+        return _of_floats(divided(few, 1.0, from_float, to_float))
+
     def thumbnail(
         self: InOut[Self], size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
     ) -> Raises[None, ValueError]:
@@ -803,10 +955,12 @@ class Image(Struct):
     def rotate(
         self, angle: f64, resample: Resampling = Resampling.NEAREST, expand: bool = False,
         center: tuple[f64, f64] | None = None, translate: tuple[int, int] | None = None,
+        fillcolor: str | None = None,
     ) -> Raises[Image, ValueError]:
         """The picture turned `angle` degrees counterclockwise about its centre. It keeps its size,
         and loses its corners, unless `expand` makes it large enough for all of it. What was
-        outside is black, and transparent when there is alpha.
+        outside gets `fillcolor`, written as `line` takes it. Without one it is black, and
+        transparent when there is alpha.
 
         `center` is another place to turn about, in pixels right and down from the upper left
         corner. `translate` moves the picture after the turn, right and down. `expand` finds the
@@ -814,11 +968,12 @@ class Image(Struct):
 
         `resample` is `NEAREST`, `BILINEAR` or `BICUBIC`: one old pixel for each new one, a mean of
         four, or a cubic through sixteen. 8-bit results are Pillow's exactly. In mode `"P"` what was
-        outside has the first colour, and only `NEAREST` keeps the palette.
+        outside has the first colour, and only `NEAREST` without a `fillcolor` keeps the palette.
 
         # Errors
 
-        `ValueError` for another filter, or an angle or centre that is not finite.
+        `ValueError` for another filter, an angle or centre that is not finite, or a colour that
+        cannot be read.
         """
         if resample != Resampling.NEAREST and resample != Resampling.BILINEAR:
             if resample != Resampling.BICUBIC:
@@ -842,13 +997,19 @@ class Image(Struct):
         right, down = (0, 0) if translate is None else translate
         check_place(right, down, 0)
         pivot = Pivot(x, y, f64(right), f64(down))
-        if self._has_palette() and resample != Resampling.NEAREST:
-            return self._colored().rotate(angle, resample, expand, center, translate)
+        if self._has_palette() and (resample != Resampling.NEAREST or fillcolor is not None):
+            return self._colored().rotate(angle, resample, expand, center, translate, fillcolor)
+        outside = _black(self._depth, (1, 1, self._shape()[2]))
+        if fillcolor is not None:
+            outside = self._ink(fillcolor)
         if self._depth == 8:
-            return self._alike(rotated(self._bytes, turn, resample, expand, pivot))
+            samples = rotated(self._bytes, turn, resample, expand, pivot, outside._bytes)
+            return self._alike(samples)
         if self._depth == 16:
-            return _of_words(rotated(self._words, turn, resample, expand, pivot))
-        return _of_floats(rotated(self._floats, turn, resample, expand, pivot))
+            words = rotated(self._words, turn, resample, expand, pivot, outside._words)
+            return _of_words(words)
+        floats = rotated(self._floats, turn, resample, expand, pivot, outside._floats)
+        return _of_floats(floats)
 
     def offset(self, xoffset: int, yoffset: int) -> Image:
         """The picture moved `xoffset` columns to the right and `yoffset` rows down, or the other
@@ -941,6 +1102,32 @@ class Image(Struct):
         `ValueError` for a colour that cannot be read, a box with its edges the wrong way round, or
         a mask as above.
         """
+        self._paste_ink(self._ink(color), box, mask)
+
+    def paste(
+        self: InOut[Self], color: int, box: tuple[int, int, int, int], mask: Image | None = None
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour, as `new` takes it."""
+        self._paste_ink(self._ink(color), box, mask)
+
+    def paste(
+        self: InOut[Self], color: tuple[int, int, int], box: tuple[int, int, int, int],
+        mask: Image | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        self._paste_ink(self._ink(color), box, mask)
+
+    def paste(
+        self: InOut[Self], color: tuple[int, int, int, int], box: tuple[int, int, int, int],
+        mask: Image | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        self._paste_ink(self._ink(color), box, mask)
+
+    def _paste_ink(
+        self: InOut[Self], ink: Image, box: tuple[int, int, int, int], mask: Image | None
+    ) -> Raises[None, ValueError]:
+        """`paste` of the colour of `ink`, a pixel that `_ink` made."""
         left, upper, right, lower = box
         if right < left or lower < upper:
             raise ValueError("images do not match")
@@ -950,8 +1137,7 @@ class Image(Struct):
             if mask.width != right - left or mask.height != lower - upper:
                 raise ValueError("images do not match")
             self._drop_palette()
-            colored = _black(self._depth, (lower - upper, right - left, self._shape()[2]))
-            colored.paste(color, (0, 0, right - left, lower - upper))
+            colored = ink._repeated(lower - upper, right - left)
             self._put_through(colored, mask, left, upper, True)
             return
         spans: list[Span] = []
@@ -959,7 +1145,7 @@ class Image(Struct):
         for row in range(max(upper, 0), min(lower, self.height)):
             if first <= last:
                 spans.append((row, first, last))
-        self._draw(spans, color)
+        self._draw(spans, ink)
 
     def line(
         self: InOut[Self], xy: list[tuple[int, int]], fill: str = "white", width: int = 1
@@ -976,7 +1162,38 @@ class Image(Struct):
         """
         for x, y in xy:
             check_place(x, y, width)
-        self._draw(line_spans(xy, width, (self.height, self.width)), fill)
+        self._draw(line_spans(xy, width, (self.height, self.width)), self._ink(fill))
+
+    def line(
+        self: InOut[Self], xy: list[tuple[int, int]], fill: int, width: int = 1
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour, 0 to 255, or 65535 in 16 bits.
+
+        # Errors
+
+        `ValueError` as above, for a sample out of that range, and for a picture with another number
+        of channels, or of floats: write its colour as text.
+        """
+        for x, y in xy:
+            check_place(x, y, width)
+        self._draw(line_spans(xy, width, (self.height, self.width)), self._ink(fill))
+
+    def line(
+        self: InOut[Self], xy: list[tuple[int, int]], fill: tuple[int, int, int], width: int = 1
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        for x, y in xy:
+            check_place(x, y, width)
+        self._draw(line_spans(xy, width, (self.height, self.width)), self._ink(fill))
+
+    def line(
+        self: InOut[Self], xy: list[tuple[int, int]], fill: tuple[int, int, int, int],
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        for x, y in xy:
+            check_place(x, y, width)
+        self._draw(line_spans(xy, width, (self.height, self.width)), self._ink(fill))
 
     def rectangle(
         self: InOut[Self], xy: tuple[int, int, int, int], fill: str | None = None,
@@ -991,7 +1208,71 @@ class Image(Struct):
         `ValueError` as for `line`, and for edges the wrong way round.
         """
         check_box(xy, width)
-        self._draw_box(xy, fill, outline, width, rectangle_spans)
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_box(xy, inside, rim, width, rectangle_spans)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: int,
+        outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        check_box(xy, width)
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_box(xy, self._ink(fill), rim, width, rectangle_spans)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], *, outline: int, width: int = 1
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        check_box(xy, width)
+        self._draw_box(xy, None, self._ink(outline), width, rectangle_spans)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: tuple[int, int, int],
+        outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        check_box(xy, width)
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_box(xy, self._ink(fill), rim, width, rectangle_spans)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], *, outline: tuple[int, int, int],
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        check_box(xy, width)
+        self._draw_box(xy, None, self._ink(outline), width, rectangle_spans)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: tuple[int, int, int, int],
+        outline: tuple[int, int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        check_box(xy, width)
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_box(xy, self._ink(fill), rim, width, rectangle_spans)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], *, outline: tuple[int, int, int, int],
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        check_box(xy, width)
+        self._draw_box(xy, None, self._ink(outline), width, rectangle_spans)
 
     def ellipse(
         self: InOut[Self], xy: tuple[int, int, int, int], fill: str | None = None,
@@ -1005,7 +1286,71 @@ class Image(Struct):
         `ValueError` as for `rectangle`, and for one more than 46340 pixels wide or high.
         """
         check_ellipse(xy, width)
-        self._draw_box(xy, fill, outline, width, ellipse_spans)
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        self._draw_box(xy, inside, rim, width, ellipse_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: int,
+        outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        check_ellipse(xy, width)
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_box(xy, self._ink(fill), rim, width, ellipse_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], *, outline: int, width: int = 1
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        check_ellipse(xy, width)
+        self._draw_box(xy, None, self._ink(outline), width, ellipse_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: tuple[int, int, int],
+        outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        check_ellipse(xy, width)
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_box(xy, self._ink(fill), rim, width, ellipse_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], *, outline: tuple[int, int, int],
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        check_ellipse(xy, width)
+        self._draw_box(xy, None, self._ink(outline), width, ellipse_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: tuple[int, int, int, int],
+        outline: tuple[int, int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        check_ellipse(xy, width)
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        self._draw_box(xy, self._ink(fill), rim, width, ellipse_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], *, outline: tuple[int, int, int, int],
+        width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        check_ellipse(xy, width)
+        self._draw_box(xy, None, self._ink(outline), width, ellipse_spans)
 
     def save(
         self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75
@@ -1153,36 +1498,48 @@ class Image(Struct):
         return _of_indexes(samples, self._palette.copy())
 
     def _draw_box(
-        self: InOut[Self], box: tuple[int, int, int, int], fill: str | None, outline: str | None,
-        width: int, spans: Callable[[tuple[int, int, int, int], int | None, tuple[int, int]],
-        list[Span]],
-    ) -> Raises[None, ValueError]:
-        """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline. One in the
-        colour of the filling is left out, as Pillow does: a wide one can reach past the box."""
+        self: InOut[Self], box: tuple[int, int, int, int], fill: Image | None,
+        outline: Image | None, width: int,
+        spans: Callable[[tuple[int, int, int, int], int | None, tuple[int, int]], list[Span]],
+    ) -> None:
+        """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline, in the
+        colours of two pixels that `_ink` made. An outline in the colour of the filling is left out,
+        as Pillow does: a wide one can reach past the box."""
         size = (self.height, self.width)
-        if outline is not None:
-            color_of(outline)  # raises for a wrong one while the picture is as it was
         if fill is not None:
             self._draw(spans(box, None, size), fill)
-            if outline is not None and (self._ink(fill) == self._ink(outline)).all():
+            if outline is not None and (fill.to_array(f32) == outline.to_array(f32)).all():
                 return
         if outline is not None:
             self._draw(spans(box, width, size), outline)
-        elif fill is None:
-            self._draw(spans(box, width, size), "white")
 
-    def _ink(self, color: str) -> Raises[Array[f32, 3], ValueError]:
+    def _solid_mode(self) -> str:
+        """The image's mode, or for `"P"` that of its colours, which it has once it is changed."""
+        if self._has_palette():
+            return "RGBA" if self._palette.shape[1] == 4 else "RGB"
+        return self.mode
+
+    def _ink(self, color: str) -> Raises[Image, ValueError]:
         """The colour written as `color` as one pixel of this image's mode."""
         pixel: Array[u8, 3] = Array.zeros((1, 1, 4), u8)
         pixel[0, 0, :] = color_of(color)
-        return Image.fromarray(pixel).convert(self.mode).to_array(f32)
+        return Image.fromarray(pixel).convert(self._solid_mode())
 
-    def _draw(self: InOut[Self], spans: list[Span], color: str) -> Raises[None, ValueError]:
-        """Gives the pixels of `spans` the colour written as `color`, in this image's mode."""
+    def _ink(self, color: int) -> Raises[Image, ValueError]:
+        """The same for the one sample of a grey picture."""
+        return Image.new(self._solid_mode(), (1, 1), color)
+
+    def _ink(self, color: tuple[int, int, int]) -> Raises[Image, ValueError]:
+        """The same for red, green and blue."""
+        return Image.new(self._solid_mode(), (1, 1), color)
+
+    def _ink(self, color: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+        """The same for red, green, blue and alpha."""
+        return Image.new(self._solid_mode(), (1, 1), color)
+
+    def _draw(self: InOut[Self], spans: list[Span], ink: Image) -> None:
+        """Gives the pixels of `spans` the colour of `ink`, a pixel that `_ink` made."""
         self._drop_palette()
-        pixel: Array[u8, 3] = Array.zeros((1, 1, 4), u8)
-        pixel[0, 0, :] = color_of(color)
-        ink = Image.fromarray(pixel).convert(self.mode)
         if self._depth == 8:
             paint(self._bytes, spans, ink._bytes[0, 0, :])
         elif self._depth == 16:

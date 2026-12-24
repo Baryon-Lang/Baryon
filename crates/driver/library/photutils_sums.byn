@@ -10,9 +10,16 @@ from math import isfinite, nan
 
 from photutils_apsegment import CORRECTED, EXCLUDED, NONE, SOURCE, UNCORRECTED
 from photutils_apsegment import active, classify, round_half_away
-from photutils_boxfracs import Box, box_fractions
-from photutils_photometry import MASKED_PIXELS, NO_OVERLAP, NO_PIXELS, NON_FINITE_DATA
-from photutils_photometry import NON_FINITE_ERROR, Shape, count_flags, source_grid
+from photutils_boxfracs import Box, has_hole, strip_fractions, strip_rows
+from photutils_ellipse import ellipse_pixel_frac, elliptical_annulus_pixel_frac
+from photutils_geometry import circle_pixel_frac, circular_annulus_pixel_frac
+from photutils_photometry import CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, MASKED_PIXELS, NO_OVERLAP
+from photutils_photometry import NO_PIXELS, POLYGON, RECTANGLE, RECTANGULAR_ANNULUS
+from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, Grid, Shape
+from photutils_photometry import count_flags, pixel_frac, source_grid
+from photutils_polygon import polygon_pixel_frac
+from photutils_rectangle import rect_pixel_frac
+
 
 class Sums(Struct):
     """What the photometry driver measured for each aperture: the weighted sum of the data, the
@@ -62,9 +69,9 @@ def segmented_sums(
     mirror pixel leaves the pixel uncorrected. `backgrounds`, one value per position, is
     subtracted from the data before it is weighted."""
     count = positions.shape[0]
-    sums: Array[f64, 1] = Array.zeros(count) + nan
-    variances: Array[f64, 1] = Array.zeros(count) + nan
-    areas: Array[f64, 1] = Array.zeros(count) + nan
+    sums: Array[f64, 1] = Array.zeros(count)
+    variances: Array[f64, 1] = Array.zeros(count)
+    areas: Array[f64, 1] = Array.zeros(count)
     flags: Array[int, 1] = Array.zeros(count)
     for k in prange(count):
         label = 0
@@ -78,10 +85,10 @@ def segmented_sums(
             mask_nonfinite, segmentation, method, label, background,
         )
         flags[k] = one.flags
-        if one.flags & NO_OVERLAP == 0:
-            sums[k] = one.total
-            variances[k] = one.variance
-            areas[k] = one.area
+        off = one.flags & NO_OVERLAP != 0
+        sums[k] = nan if off else one.total
+        variances[k] = nan if off else one.variance
+        areas[k] = nan if off else one.area
     return Sums(sums=sums, variances=variances, areas=areas, flags=flags)
 
 
@@ -104,11 +111,21 @@ def summed(
     rows = data.shape[0]
     columns = data.shape[1]
     segmenting = segmentation is not None and active(method, label)
-    cx = round_half_away(x)
-    cy = round_half_away(y)
     grid = source_grid(x, y, shape)
     if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
         return Summed(total=0.0, variance=0.0, area=0.0, flags=NO_OVERLAP | NO_PIXELS)
+    bounds = (
+        max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
+        min(grid.iymax, rows),
+    )
+    box = Box(x0=bounds[0], x1=bounds[1], y0=bounds[2], y1=bounds[3])
+    width = bounds[1] - bounds[0]
+    strip = strip_rows(shape, box, use_exact, subpixels)
+    plain = mask is None and error is None and not segmenting
+    if strip == 0 and not segmenting:
+        return _direct(
+            data, error, mask, shape, grid, box, use_exact, subpixels, mask_nonfinite, background,
+        )
     total = 0.0
     variance = 0.0
     area = 0.0
@@ -117,28 +134,32 @@ def summed(
     neighbours = 0
     uncorrected = 0
     bits = 0
-    bounds = (
-        max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
-        min(grid.iymax, rows),
-    )
-    plain = mask is None and error is None and mask_nonfinite and not segmenting
-    inside = box_fractions(
-        shape, grid, Box(x0=bounds[0], x1=bounds[1], y0=bounds[2], y1=bounds[3]), use_exact,
-        subpixels,
-    )
-    width = bounds[1] - bounds[0]
+    cx = round_half_away(x)
+    cy = round_half_away(y)
+    inside: Array[f64, 1] = Array.zeros(strip * width)
+    hole: Array[f64, 1] = Array.zeros(strip * width if has_hole(shape) else 0)
+    start = 0
     for iy in range(bounds[2], bounds[3]):
-        start = (iy - bounds[2]) * width
+        if strip > 0:
+            row = (iy - bounds[2]) % strip
+            start = row * width
+            if row == 0:
+                part = Box(x0=box.x0, x1=box.x1, y0=iy, y1=min(iy + strip, box.y1))
+                strip_fractions(inside, hole, shape, grid, part, use_exact, subpixels)
         if plain:
             total, area, here, counted = _plain_row(
-                data[iy, bounds[0]:bounds[1]], inside[start:start + width], background, total,
-                area,
+                data[iy, bounds[0]:bounds[1]], inside[start:start + width], mask_nonfinite,
+                background, total, area,
             )
             weighted += here
             valid += counted
             continue
         for ix in range(bounds[0], bounds[1]):
-            frac = inside[start + ix - bounds[0]]
+            frac = 0.0
+            if strip > 0:
+                frac = inside[start + ix - bounds[0]]
+            else:
+                frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
             if frac <= 0.0:
                 continue
             weighted += 1
@@ -178,19 +199,94 @@ def summed(
     return Summed(total=total, variance=variance, area=area, flags=bits)
 
 
+def _direct(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, shape: Shape,
+    grid: Grid, box: Box, use_exact: bool, subpixels: int, mask_nonfinite: bool,
+    background: f64,
+) -> Summed:
+    """`summed` without labels, finding the fraction of one pixel of `box` after another."""
+    total = 0.0
+    variance = 0.0
+    area = 0.0
+    weighted = 0
+    valid = 0
+    bits = 0
+    for iy in range(box.y0, box.y1):
+        low = grid.gymin + float(iy - grid.iymin) * grid.dy
+        for ix in range(box.x0, box.x1):
+            left = grid.gxmin + float(ix - grid.ixmin) * grid.dx
+            frac = _fraction(shape.code, shape.params, grid, left, low, use_exact, subpixels)
+            if frac <= 0.0:
+                continue
+            weighted += 1
+            if mask is not None and mask[iy, ix]:
+                bits |= MASKED_PIXELS
+                continue
+            value = data[iy, ix]
+            if mask_nonfinite and not isfinite(value):
+                bits |= NON_FINITE_DATA
+                continue
+            valid += 1
+            total += (value - background) * frac
+            area += frac
+            if error is not None:
+                deviation = error[iy, ix]
+                variance += deviation * deviation * frac * frac
+    if not isfinite(total):
+        bits |= NON_FINITE_DATA
+    if not isfinite(variance):
+        bits |= NON_FINITE_ERROR
+    bits |= count_flags(
+        shape, grid, data.shape[0], data.shape[1], use_exact, subpixels, (weighted, valid, 0, 0),
+    )
+    return Summed(total=total, variance=variance, area=area, flags=bits)
+
+
+def _fraction(
+    code: int, p: Array[f64, 1], grid: Grid, left: f64, low: f64, use_exact: bool,
+    subpixels: int,
+) -> f64:
+    """`pixel_frac` of the pixel whose lower corner is (`left`, `low`), for the shapes `_direct`
+    is asked for. Called from one place, it becomes part of that loop, which saves a tiny
+    aperture a third of its time."""
+    dx = grid.dx
+    dy = grid.dy
+    if code == CIRCLE:
+        return circle_pixel_frac(
+            left, low, dx, dy, grid.pixel_radius, p[0], use_exact, subpixels,
+        )
+    if code == ELLIPSE:
+        return ellipse_pixel_frac(
+            left, low, dx, dy, grid.norm, p[0], p[1], p[2], p[3], use_exact, subpixels,
+        )
+    if code == RECTANGLE or code == RECTANGULAR_ANNULUS:
+        return rect_pixel_frac(p, left, low, dx, dy, grid.pixel_radius, use_exact, subpixels)
+    if code == POLYGON:
+        return polygon_pixel_frac(p, left, low, dx, dy, grid.pixel_radius, use_exact, subpixels)
+    if code == CIRCULAR_ANNULUS:
+        return circular_annulus_pixel_frac(
+            left, low, dx, dy, grid.pixel_radius, p[0], p[1], use_exact, subpixels,
+        )
+    return elliptical_annulus_pixel_frac(
+        left, low, dx, dy, grid.norm, p[0], p[1], p[2], p[3], p[4], p[5], use_exact, subpixels,
+    )
+
+
 def _plain_row(
-    row: Array[f64, 1], inside: Array[f64, 1], background: f64, total: f64, area: f64,
+    row: Array[f64, 1], inside: Array[f64, 1], mask_nonfinite: bool, background: f64,
+    total: f64, area: f64,
 ) -> tuple[f64, f64, int, int]:
     """`summed` over one `row` of the box with neither a mask, errors nor labels: `total` and
     `area` with the row's pixels added, how many had a positive fraction `inside`, and how many
-    of them were finite. A pixel left out adds 0, which changes no sum, so the edge of the
+    of them counted. A pixel left out adds 0, which changes no sum, so the edge of the
     aperture costs no wrongly guessed branch."""
     weighted = 0
     valid = 0
+    every = int(not mask_nonfinite)
     for i in range(row.shape[0]):
         frac = inside[i]
         weighs = int(frac > 0.0)
-        counts = weighs & int(isfinite(row[i]))
+        counts = weighs & (every | int(isfinite(row[i])))
         total += (row[i] - background) * frac if counts == 1 else 0.0
         area += frac if counts == 1 else 0.0
         weighted += weighs

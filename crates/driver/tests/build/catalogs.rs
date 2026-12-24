@@ -172,7 +172,8 @@ fn names_are_found_in_every_format() {
         None None\n    None 2000.0\nbright.dat HIP 91262 279.234733333 38.783688889\n    None \
         None None None\n    None None\nUnable to find coordinates for name 'M31' in bright.csv\n\
         Unable to find coordinates for name 'Vega' in no catalogs\nbright.tsv bright.fits\n\
-        ValueError: bright.csv: the header has no column 'Nom'\nValueError: bright.txt: the \
+        ValueError: bright.csv: the header has no column 'Nom'; it has HIP, Name, Bayer, \
+        RAdeg, DEdeg, pmRA, pmDE, Plx, B-V\nValueError: bright.txt: the \
         format cannot be told from the file's name; give format=\nValueError: bright.csv: \
         ra_unit is 'arcsec', not deg, hourangle or rad\nValueError: bright.csv, row 4: 'alf Lyr' \
         is not an angle, as a right ascension must be\nValueError: bright.fits: the format \

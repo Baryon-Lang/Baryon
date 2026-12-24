@@ -20,14 +20,9 @@
 //! combine in a fixed pairwise tree that depends only on the chunk count, never on the thread
 //! count, so a float reduction gives the same bits on every run and every machine (the
 //! reference, "Reproducible reductions"). The partials, one per chunk and at most 1024 per
-//! reduction, live on the heap and are freed once combined.
-//!
-//! The context and the other small places a loop needs are slots of `f`'s entry block, as every
-//! local is, so a `prange` inside a serial loop uses the same ones on each pass. An `alloca`
-//! anywhere else moves the stack pointer while the function runs, and with the touching of new
-//! stack pages that [`FRAME`](crate::debug::FRAME) asks for, Apple's `clang` 17 moves it by the
-//! size as written: 8 or 24 bytes, where the processor stops a program whose stack pointer is not
-//! a multiple of 16.
+//! reduction, live on the heap and are freed once combined. They cannot live in the stack memory
+//! the loop releases when it ends: `clang -O2` may move the read of the combined result past
+//! `llvm.stackrestore`, which then reads stack memory already given back.
 
 use crate::Unsupported;
 use crate::accumulate;
@@ -45,6 +40,13 @@ const CHUNK_COUNT: &str = "declare i64 @baryon_rt_chunk_count(i64) nounwind";
 
 /// See [`CHUNK_COUNT`].
 const PARALLEL_FOR: &str = "declare void @baryon_rt_parallel_for(i64, ptr, ptr)";
+
+/// The intrinsics that release the context's stack memory when a loop ends, so a `prange`
+/// inside a serial loop does not grow the stack on every pass.
+const STACK_SAVE: &str = "declare ptr @llvm.stacksave()";
+
+/// See [`STACK_SAVE`].
+const STACK_RESTORE: &str = "declare void @llvm.stackrestore(ptr)";
 
 /// One reduction of a loop, as the parent function writes it.
 pub(crate) struct Reduced<'db> {
@@ -119,10 +121,13 @@ impl<'db> Function<'_, '_, 'db> {
         let passed = self.passed(outlined, arguments.len())?;
         let reduced = self.reductions(reductions)?;
         let (iterations, _) = self.value(count)?;
+        self.declare("llvm.stacksave", STACK_SAVE);
+        self.declare("llvm.stackrestore", STACK_RESTORE);
         self.declare("baryon_rt_parallel_for", PARALLEL_FOR);
         let accumulated = self.start_accumulators(accumulations, &iterations)?;
+        let saved = self.emit("call ptr @llvm.stacksave()");
         let slots = arguments.len() + reductions.len() + 2 * accumulated.len();
-        let context = self.slot(&format!("[{slots} x ptr]"));
+        let context = self.emit(&format!("alloca [{slots} x ptr]"));
         self.store_arguments(&context, slots, arguments, &passed)?;
         let first = arguments.len() + reductions.len();
         for (index, array) in accumulated.iter().enumerate() {
@@ -175,6 +180,7 @@ impl<'db> Function<'_, '_, 'db> {
             }
         }
         self.finish_accumulators(&accumulated);
+        self.line(&format!("call void @llvm.stackrestore(ptr {saved})"));
         self.line(&format!("br label %{}", block_label(target)));
         let reductions: Vec<(String, String)> = reduced
             .into_iter()
@@ -265,7 +271,7 @@ impl<'db> Function<'_, '_, 'db> {
                 }
                 let llvm = self.types.value(ty)?;
                 let from = self.large_address(&value, ty)?;
-                let copy = self.slot(&llvm);
+                let copy = self.emit(&format!("alloca {llvm}"));
                 self.store_from(&copy, (ty, &llvm), &value, from.as_deref())?;
                 Ok(copy)
             }
@@ -301,8 +307,8 @@ impl<'db> Function<'_, '_, 'db> {
             ..
         } = reduction;
         let (operator, number) = (*operator, *number);
-        let stride_slot = self.slot("i64");
-        let index_slot = self.slot("i64");
+        let stride_slot = self.emit("alloca i64");
+        let index_slot = self.emit("alloca i64");
         self.line(&format!("store i64 1, ptr {stride_slot}"));
         let [level, pairs, pair, combine, next_level, done] =
             std::array::from_fn(|_| self.fresh_block());

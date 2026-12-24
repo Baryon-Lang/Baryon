@@ -223,7 +223,7 @@ error: `a.reshape(4)` cannot be changed while a loop goes over it
    |
 18 |     for x in a.reshape(4):
    |              ------------ the loop goes over `a.reshape(4)` here
-   = note: loop over the indices instead: `for i in range(len(a.reshape(4))):`";
+   = note: loop over a copy instead: `for x in a.reshape(4).copy():`";
 
 /// Only an array made in the same expression is kept in its new shape: its transpose, a second
 /// reshape, and a conditional that may lend an array with a name are still views (decision 0074).

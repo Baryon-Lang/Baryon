@@ -214,7 +214,7 @@ pub(crate) fn report(failure: Failure<'_>, location: Option<&Location>) -> Strin
 /// Set by the first thread that panics. A second thread that panics while the first is still
 /// printing waits for the process to end instead of printing too, so messages never interleave
 /// and the process exits once.
-pub(crate) static PANICKING: AtomicBool = AtomicBool::new(false);
+static PANICKING: AtomicBool = AtomicBool::new(false);
 
 /// Prints the panic's [`report`] and the [`backtrace`] of the calling thread to standard error,
 /// and ends the process with [`EXIT_STATUS`].
@@ -228,10 +228,9 @@ pub(crate) fn panic(failure: Failure<'_>, location: Option<&Location>) -> ! {
             std::thread::park();
         }
     }
-    crate::deep_calls::reporting();
     // What the program printed before the panic comes first, its unended line included.
     crate::print::flush();
-    let text = report(failure, location) + &backtrace::capture().text;
+    let text = report(failure, location) + &backtrace::capture();
     {
         // The race check's stream lock is released before the exit, which Helgrind would
         // otherwise report as a thread exiting while it holds a lock.

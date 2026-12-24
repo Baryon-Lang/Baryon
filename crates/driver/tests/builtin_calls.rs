@@ -192,6 +192,7 @@ error: expected `i64`, found `f64`
   |
 8 |     c = Philox(seed, 1.5)
   |                      ^^^ a seed or stream is `i64`
+  = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `Philox` has no method `normal`
  --> main.byn:9:9
@@ -222,7 +223,8 @@ error: expected `i64`, found `f64`
   --> main.byn:13:14
    |
 13 |     n: i64 = math.pi
-   |              ^^^^^^^ the annotation says `i64`"
+   |              ^^^^^^^ the annotation says `i64`
+   = note: say how it becomes whole: `int(math.pi)` drops the fraction, `round(math.pi)` rounds"
     );
 }
 

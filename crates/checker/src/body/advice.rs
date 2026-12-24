@@ -7,7 +7,7 @@
 use super::Body;
 use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -43,19 +43,22 @@ impl<'db> Body<'db> {
                 }
             });
         }
+        if let Some((number, unit)) = self.quantity_parts(found)
+            && self.quantity_parts(wanted).is_none()
+            && number == wanted
+        {
+            let value = match self.tree.kind(node) {
+                SyntaxKind::BinaryOperation => format!("({value})"),
+                _ => value,
+            };
+            return Some(format!(
+                "`{value}.value` is the number alone, in `{unit}`; `.to_value(...)` gives it in a \
+                 unit you name"
+            ));
+        }
         match (wanted.kind(self.db), found.kind(self.db)) {
             (TypeKind::Array { element, rank: 1 }, TypeKind::List(item)) => {
-                let any = matches!(element.kind(self.db), TypeKind::Parameter { .. });
-                if element == item || any && self.is_arithmetic_number(*item) {
-                    Some(format!("an array is made from a list: `Array({value})`"))
-                } else if self.is_arithmetic_number(*element) && self.is_arithmetic_number(*item) {
-                    Some(format!(
-                        "an array is made from a list: `Array({value}).astype({})`",
-                        self.show(*element)
-                    ))
-                } else {
-                    None
-                }
+                self.list_note(&value, *element, *item)
             }
             (TypeKind::Tuple(items), TypeKind::List(item))
                 if self.tree.kind(node) == SyntaxKind::List
@@ -79,6 +82,13 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            // `n: int = 3.0`: Python keeps the float under an `int` annotation without a word.
+            (
+                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+                TypeKind::Primitive(Primitive::Float(_)),
+            ) => Some(format!(
+                "say how it becomes whole: `int({value})` drops the fraction, `round({value})` rounds"
+            )),
             (
                 TypeKind::Array { element, rank },
                 TypeKind::Array {
@@ -104,6 +114,22 @@ impl<'db> Body<'db> {
                 ))
             }
             _ => None,
+        }
+    }
+
+    /// How the list written `value`, whose items are `item`s, becomes an array of `element`s.
+    fn list_note(&self, value: &str, element: Type<'db>, item: Type<'db>) -> Option<String> {
+        let any = matches!(element.kind(self.db), TypeKind::Parameter { .. });
+        let numbers = self.is_arithmetic_number(item);
+        if element == item || any && numbers {
+            Some(format!("an array is made from a list: `Array({value})`"))
+        } else if self.is_arithmetic_number(element) && numbers {
+            Some(format!(
+                "an array is made from a list: `Array({value}).astype({})`",
+                self.show(element)
+            ))
+        } else {
+            None
         }
     }
 
@@ -171,7 +197,10 @@ impl<'db> Body<'db> {
             && (text(left) && self.is_arithmetic_number(right)
                 || self.is_arithmetic_number(left) && text(right))
         {
-            return Some("write the number inside an f-string: `f\"n = {n}\"`");
+            return Some(
+                "write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a \
+                 number into one: `int(text)`",
+            );
         }
         let arithmetic = matches!(
             operator,

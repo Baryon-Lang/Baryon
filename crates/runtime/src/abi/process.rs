@@ -1,6 +1,6 @@
 //! The functions compiled code calls for what a program learns from, and gives back to, the
 //! process that runs it (decision 0036): its command-line arguments, its environment and its exit
-//! status; and the call that starts a program.
+//! status.
 //!
 //! Arguments and environment come from Rust's standard library, which reads them on Linux and
 //! macOS without help from the C `main`. Both may hold bytes that are not UTF-8; decision 0036
@@ -8,7 +8,6 @@
 //! `os.environ` cannot raise. Each call returns a new owned `str`, which compiled code frees as
 //! it frees any other.
 
-use crate::deep_calls;
 use std::ffi::OsString;
 use std::sync::OnceLock;
 
@@ -17,21 +16,6 @@ use super::text::{OwnedText, owned};
 use crate::location::Location;
 use crate::panic::{Failure, panic};
 use crate::print;
-
-/// Has calls that go too deep reported on the main thread: the C `main` calls it before the
-/// program's own `main`. A program that overflows its stack then ends with a message, the calls
-/// that led there and status 101 in place of a segmentation fault.
-///
-/// # Example
-///
-/// ```
-/// runtime::baryon_rt_start();
-/// ```
-#[allow(unsafe_code, reason = "exported to compiled code")]
-#[unsafe(no_mangle)]
-pub extern "C" fn baryon_rt_start() {
-    deep_calls::watch();
-}
 
 /// The program's command-line arguments, read once: Rust's standard library builds a new list of
 /// all of them each time it is asked, and compiled code asks for them one at a time, so without

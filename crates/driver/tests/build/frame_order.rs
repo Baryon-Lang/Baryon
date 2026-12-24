@@ -1,5 +1,5 @@
 //! The sorts behind `sort_values`, `groupby` and `merge` on frames long enough to take their
-//! fast paths (roadmap 3.13.12): the bucket sort of a column of `f64` and the counting sort of
+//! fast paths (roadmap 3.13.12): the sort of a column of `f64` by its bits and the counting sort of
 //! a column of `i64`, which the short frames of the other tests never reach. Arrays longer than
 //! 100,000 elements take the path that sorts pieces on every core (roadmap 3.13.26 and 3.13.34).
 
@@ -8,9 +8,8 @@ use std::process::Command;
 
 /// A program that sorts 20000 rows five ways and checks each result itself: that it is in
 /// order, that rows with equal values kept the order they came in, and that NaN is last. The
-/// five tables are plain numbers, a few NaN, one value far from the rest (which crowds the
-/// others into one bucket), two infinities (which the bucket sort hands to the merge sort),
-/// and integer keys too far apart to count. It then groups and joins the first table.
+/// five tables are plain numbers, a few NaN, one value far from the rest, two infinities, and
+/// integer keys too far apart to count. It then groups and joins the first table.
 const PROGRAM: &str = r#"
 from math import inf, isnan, nan
 

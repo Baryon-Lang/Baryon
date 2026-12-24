@@ -248,3 +248,78 @@ def main() -> None:
         .concat();
     prints("generic-order", program, &expected).unwrap();
 }
+
+/// Floats and whole numbers sorted by their bits (roadmap 1.14.45) are in rising order with NaN
+/// last, equal ones as they came, at the lengths where the sort changes its method, and
+/// `Array.sort` gives the numbers at those positions to the bit. The arrays are numbers spread
+/// evenly, of very different sizes and signs, already in order, close together but for a few far
+/// away, which takes every pass, with both zeros, falling, falling in pairs of equal numbers
+/// (roadmap 1.14.51), and with NaN and infinities.
+#[test]
+fn numbers_sorted_by_their_bits_are_in_stable_order() {
+    let program = "\
+from math import exp, inf, nan
+from random import Philox
+
+
+def before[T: Number](x: T, y: T) -> bool:
+    return x < y or (y != y and x == x)
+
+
+def misplaced[T: Number](a: Array[T, 1]) -> int:
+    order = a.argsort()
+    found = Array.fill(len(a), 0)
+    for at in order:
+        found[at] += 1
+    wrong = 0
+    for at in range(len(a)):
+        wrong += 0 if found[at] == 1 else 1
+        if at > 0:
+            i = order[at - 1]
+            j = order[at]
+            wrong += 0 if before(a[i], a[j]) or (not before(a[j], a[i]) and i < j) else 1
+    kept = (Array.sort(a).tobytes() == a[order].tobytes()).all()
+    return wrong if kept else -1
+
+
+def made(kind: int, count: int, draws: InOut[Philox]) -> Array[f64, 1]:
+    a = Array.zeros(count)
+    for at in range(count):
+        draw = draws.uniform()
+        if kind == 0:
+            a[at] = draw
+        elif kind == 1:
+            a[at] = exp(1200.0 * draw - 600.0) * (1.0 if at % 3 > 0 else -1.0)
+        elif kind == 2:
+            a[at] = f64(at)
+        elif kind == 3:
+            a[at] = 1.0 + 1.0e-9 * draw if at % 50 > 0 else 1.0e300
+        elif kind == 4:
+            a[at] = -0.0 if draw < 0.3 else (0.0 if draw < 0.6 else draw - 0.8)
+        elif kind == 5:
+            a[at] = -0.5 * f64(at)
+        elif kind == 6:
+            a[at] = -f64(at // 2)
+        else:
+            a[at] = nan if draw < 0.1 else (inf if draw < 0.2 else (-inf if draw < 0.3 else draw))
+    return a
+
+
+def main():
+    draws = Philox(3)
+    for count in [0, 1, 2, 32, 33, 300, 5000, 100000, 200001]:
+        wrong = 0
+        for kind in range(8):
+            wrong += abs(misplaced(made(kind, count, draws)))
+        whole = Array.zeros(count, i64)
+        for at in range(count):
+            whole[at] = int((draws.uniform() - 0.5) * 1.8e19)
+            if at % 7 == 3:
+                whole[at] = whole[at - 1]
+        print(count, wrong, misplaced(whole))
+";
+    let expected: String = [0, 1, 2, 32, 33, 300, 5000, 100_000, 200_001]
+        .map(|count| format!("{count} 0 0\n"))
+        .concat();
+    prints("sorted-by-bits", program, &expected).unwrap();
+}

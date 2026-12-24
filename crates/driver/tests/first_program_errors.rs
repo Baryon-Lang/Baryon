@@ -96,7 +96,7 @@ def main():
             "an array is made from a list: `Array(readings)`",
             "an array is made from a list: `Array([1, 2]).astype(f64)`",
             "convert it: `f64(counts[0])`",
-            "write the number inside an f-string: `f\"n = {n}\"`",
+            "write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a number into one: `int(text)`",
             "arithmetic on every element is an array's: make one from the list, `Array(values)`",
         ]
     );
@@ -131,7 +131,7 @@ error: a slice of an array cannot be kept
   |
 9 |     kept = grid[row]
   |            ^^^^^^^^^ a view of the array's memory
-  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `grid[row].copy()`
+  = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `kept = grid[row].copy()`
 
 error: index 2 is out of range for dimension 0 of length 2
   --> main.byn:10:25
@@ -251,6 +251,313 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
+/// Where a `bool` is needed, the note writes the comparison that Python's truth of the value
+/// stands for, and what `not` stands for.
+#[test]
+fn a_value_tested_for_truth_gets_its_comparison() {
+    let program = r#"
+def main():
+    word = "a"
+    items = [1.5]
+    seen: dict[str, int] = {}
+    best: f64 | None = None
+    count = 3
+    if word:
+        print(1)
+    while items:
+        print(2)
+    if not seen or not word:
+        print(3)
+    if best:
+        print(4)
+    if count and count % 2:
+        print(5)
+    if word == "red" or "blue":
+        print(6)
+    if word != "red" or "blue":
+        print(7)
+    if word != "red" and "blue":
+        print(8)
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "write the test: `len(word) > 0`",
+            "write the test: `len(items) > 0`",
+            "write the test: `len(seen) == 0`",
+            "write the test: `len(word) == 0`",
+            "write the test: `best is not None`",
+            "write the test: `count != 0`",
+            "`and` and `or` take `bool`s and give a `bool`, never one of the values",
+            "write the whole question again: `word == \"blue\"`",
+            "write the whole question again, after `and`: `word != \"red\" and word != \"blue\"`",
+            "write the whole question again: `word != \"blue\"`",
+        ]
+    );
+}
+
+/// A function without a return type is reported where it returns, and not again by each caller
+/// that uses what it gives.
+#[test]
+fn a_missing_return_type_is_reported_once() {
+    let program = r#"
+def totals(rows: list[f64]):
+    found = {"all": 0.0}
+    for row in rows:
+        found["all"] += row
+    return found
+
+
+def pair():
+    return 1, 2
+
+
+def named(n: int):
+    if n == 0:
+        return None
+    return "a"
+
+
+def main():
+    print(totals([1.0])["all"] + 1.0, named(2))
+    for name in totals([2.0]):
+        print(name)
+    print(pair()[0] + 1)
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "declare what it returns: `-> dict[str, f64]`",
+            "declare what it returns: `-> tuple[i64, i64]`",
+            "declare what it returns: `-> str`",
+        ]
+    );
+}
+
+/// A function with no return type may end with an operator of a class that gives nothing, as it may
+/// with a call that does.
+#[test]
+fn an_operator_that_gives_nothing_ends_a_function() {
+    let program = r"
+class Log(Struct):
+    lines: list[str]
+
+    def __add__(self, other: Log):
+        print(len(self.lines) + len(other.lines))
+
+
+def both(a: Log, b: Log):
+    return a + b
+
+
+def main():
+    both(Log([]), Log([]))
+";
+    assert_eq!(notes(program), Vec::<String>::new());
+}
+
+/// The `Raises` that an unhandled error asks for has the type the function returns, declared or
+/// not, and says so when that type is not known.
+#[test]
+fn an_unhandled_error_names_an_undeclared_return_type() {
+    let program = r"
+def lines(path: str):
+    found = open(path).read().splitlines()
+    return [line.strip() for line in found]
+
+
+def table(path: str):
+    found = {}
+    print(open(path).read())
+    return found
+
+
+def main():
+    pass
+";
+    let whole = "catch it with `try:` and `except OSError:`, or let it pass on by declaring";
+    assert_eq!(
+        notes(program),
+        [
+            format!("{whole} `-> Raises[list[str], OSError]`"),
+            format!("{whole} `-> Raises[list[str], OSError]`"),
+            "declare what it returns: `-> list[str]`".to_owned(),
+            "for example `counts: dict[str, i64] = {}`".to_owned(),
+            format!("{whole} `-> Raises[T, OSError]`, with what the function returns for `T`"),
+            format!("{whole} `-> Raises[T, OSError]`, with what the function returns for `T`"),
+        ]
+    );
+}
+
+/// Error types separated by commas are joined in the note, and then count as declared.
+#[test]
+fn error_types_separated_by_commas_are_joined() {
+    let program = r"
+def read(path: str) -> Raises[int, OSError, ValueError]:
+    return int(open(path).read())
+
+
+def main():
+    pass
+";
+    assert_eq!(
+        check_one(program),
+        "error: `Raises` takes its error types as one union
+ --> main.byn:1:24
+  |
+1 | def read(path: str) -> Raises[int, OSError, ValueError]:
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ separated by commas
+  = note: join them with `|`: `Raises[int, OSError | ValueError]`"
+    );
+}
+
+/// A class whose fields only `__init__` names, as in Python: each is reported once, with the
+/// line that declares it, and the methods that read it add nothing.
+#[test]
+fn fields_that_only_initializers_name_are_reported_once() {
+    let program = r#"
+class Account(Struct):
+    def __init__(self, owner: str, balance: int):
+        self.owner = owner
+        self.balance = balance
+        self.last = None
+
+    def shown(self) -> str:
+        return f"{self.owner} has {self.balance}"
+
+
+def main():
+    account = Account("Ann", 5)
+    print(account.shown(), account.balance)
+"#;
+    let above = "the class declares its fields above `__init__`, each on a line with its type:";
+    assert_eq!(
+        notes(program),
+        [
+            format!("{above} `owner: str`"),
+            format!("{above} `balance: i64`"),
+            format!("{above} `last: f64 | None`"),
+        ]
+    );
+}
+
+/// The struct being built is the first parameter of its `__init__`, whatever its name.
+#[test]
+fn a_field_set_on_another_struct_by_an_initializer_is_reported() {
+    let program = r"
+class B(Struct):
+    y: int
+
+
+class A(Struct):
+    x: int
+
+    def __init__(this, self: InOut[B]):
+        this.x = 1
+        self.y = 2
+
+
+def main():
+    b = B(1)
+    a = A(b)
+    print(a.y)
+";
+    let found = check_one(program);
+    assert!(found.contains("`A` has no field or method `y`"), "{found}");
+}
+
+/// The `__init__` of an error type is a method like any other, so a field it sets that the class
+/// does not declare is an error where it is set.
+#[test]
+fn a_field_that_an_error_types_initializer_names_is_reported() {
+    let program = r#"
+class Oops(Exception):
+    code: int
+
+    def __init__(self: InOut[Self], code: int):
+        self.code = code
+        self.text = "x"
+
+
+def main():
+    print(Oops(3).code)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `Oops` has no field or method `text`
+ --> main.byn:6:9
+  |
+6 |         self.text = "x"
+  |         ^^^^^^^^^ not defined on this struct
+  = note: a struct has the fields its class declares, and an assignment adds none: declare it in the class with its type, such as `count: i64 = 0`"#
+    );
+}
+
+/// An exception with only `pass` that is raised with a message, `type(value)`, and a record
+/// written as a `dict` each show the class to write.
+#[test]
+fn python_classes_and_records_show_what_to_write() {
+    let program = r#"
+class Broke(Exception):
+    pass
+
+
+def main():
+    item = {"name": "bolt", "price": 0.25}
+    print(type(item))
+    try:
+        raise Broke("no money")
+    except Broke:
+        print(len(item))
+"#;
+    assert_eq!(
+        notes(program),
+        [
+            "a dict maps every key to one type; for facts about one thing, write a class with a field \
+             for each: `class Star(Struct):`",
+            "a variable's type is known when compiling, and never changes; `match` tells the members \
+             of a union apart",
+            "give the class a field for what it carries: write `message: str` in its body",
+        ]
+    );
+}
+
+/// The call that ends a Python program, a variable filled in later, and names of Python's
+/// modules that Baryon spells another way.
+#[test]
+fn the_shape_of_a_python_program_is_explained() {
+    let program = r"
+import argparse
+import re
+
+
+def search(pattern) -> Raises[None, re.error]:
+    print(pattern)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    best = None
+    print(best[0])
+
+
+main()
+";
+    assert_eq!(
+        notes(program),
+        [
+            "the program starts at its `main` function; remove this line",
+            "every parameter's type is written: `pattern: str`",
+            "it is `re.PatternError` here, and only `re.try_compile` raises it",
+            "the arguments are the fields of a class, `class Options(Struct, Fields):` with \
+             `path: str` and `lines: int = 10`, and `options = argparse.parse_args(Options)` \
+             reads them",
+            "a variable filled in later is declared with what it will hold, such as \
+             `best: list[f64] | None = None`",
+        ]
+    );
+}
+
 /// An argument whose place is another one's in `AstroPy` or matplotlib is given by name alone, so a
 /// moved program cannot set the wrong one in silence (roadmap 4.2.19.28).
 #[test]
@@ -302,5 +609,10 @@ def main():
     ax.twiny(top)
     top.set_xlabel("late")
 "#;
-    assert_eq!(notes(late), ["to keep both, move a copy: `top.copy()`"]);
+    assert_eq!(
+        notes(late),
+        [
+            "a value has one owner, so once it is moved `top` no longer holds it; to keep both, move a copy: `ax.twiny(top.copy())`"
+        ]
+    );
 }

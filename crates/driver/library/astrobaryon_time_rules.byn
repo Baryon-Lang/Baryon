@@ -13,9 +13,13 @@ from erfa import ErfaError, fairhead
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_arithmetic import day_frac
 from astrobaryon_time_deltas import rescale
-from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
+from astrobaryon_time_scales import (
+    along, passes_ut1, steps, steps_to_utc, tai_to_utc, utc_to_tai,
+)
 from astrobaryon_time_ut1 import dut1_for
 
+_TAI: Final = 0  # the number of the scale TAI, as `scale_name` counts them
+_UTC: Final = 6  # and of UTC
 JD: Final = 0  # the `jd` format
 MJD: Final = 1  # the `mjd` format
 ISO: Final = 2  # the `iso` format
@@ -81,6 +85,18 @@ def delta_scales(scale: int) -> list[int]:
     return [0, 1, 2, 3, 4, 5]
 
 
+def takes_delta(scale: int, delta_scale: int) -> bool:
+    """Whether a `TimeDelta` in `delta_scale`, or in none, can change to `scale`: whether
+    `delta_scales` holds it, found without making the list for every row of a sum."""
+    if delta_scale == NO_SCALE:
+        return scale != _UTC
+    if delta_scale == 1 or delta_scale == 3:
+        return scale == 1 or scale == 3
+    if delta_scale == 5:
+        return scale == 5
+    return scale == 0 or scale == 2 or scale == 4
+
+
 def at_geocentre(jd1: f64, jd2: f64, source: int, target: int) -> tuple[f64, f64]:
     """The date `jd1 + jd2` in scale `source` as the same instant in `target`, at the
     geocentre, as AstroPy's `Time._set_scale` gives it. A change to or from UT1 reads the
@@ -89,13 +105,21 @@ def at_geocentre(jd1: f64, jd2: f64, source: int, target: int) -> tuple[f64, f64
     messages: of the scale attributes this serves, only `ut1` raises, and it calls `with_table`
     (cards 263 and 264)."""
     moved = (jd1, jd2)
+    if source == target:
+        return moved
     try:
+        if source == _UTC and target == _TAI:
+            return utc_to_tai(jd1, jd2)
+        if source == _TAI and target == _UTC:
+            return tai_to_utc(jd1, jd2)
         orientation: IERS_A | None = None
         if passes_ut1(scale_name(source), scale_name(target)):
             orientation = earth_orientation_table()
         moved = with_table(jd1, jd2, source, target, orientation)
     except OSError as error:
         assert False, f"{error.filename}: {error.strerror}"
+    except ErfaError as error:
+        assert False, error.message
     except ValueError as error:
         assert False, error.message
     except IERSRangeError as error:

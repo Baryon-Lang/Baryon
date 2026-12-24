@@ -159,7 +159,7 @@ def main():
   |
 7 |     other = df.drop(columns=["a"])
   |             ^^ moved here
-  = note: move a copy instead: `df.copy()`, or take the parameter as `Owned[...]`
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `other = df.copy().drop(columns=["a"])`, or take it over with `df: Owned[DataFrame[Pair]]`
 
 error: `assign` takes each new column by name
   --> main.byn:14:11
@@ -238,7 +238,7 @@ error: `df` was moved
    |
 24 |     kept = df.drop(columns=["a"])
    |            -- `df` moved here
-   = note: to keep both, move a copy: `df.copy()`"#
+   = note: a value has one owner, so once it is moved `df` no longer holds it; to keep both, move a copy: `kept = df.copy().drop(columns=["a"])`"#
     );
 }
 

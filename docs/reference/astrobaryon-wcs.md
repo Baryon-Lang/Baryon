@@ -44,6 +44,7 @@ orientation of a sky image, because `CDELT1` is negative. Each pixel is 0.72 arc
 | --- | --- |
 | `WCS(fits.getheader(path))` | The system a FITS header describes, with `pixel_shape` from `NAXIS1` and `NAXIS2` |
 | `WCS(header, naxis=2)` | The system of the header's first two axes ([Cubes](#cubes-and-radio-images)) |
+| `WCS(header, hdul)` | The same with the [lookup tables](#lookup-tables) the header names, read from the file's HDUs |
 | `WCS(naxis=2)` | An empty system, linear and the identity, to fill in through `w.wcs` |
 
 A header is read as FITS WCS papers I and II define it: `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`,
@@ -80,12 +81,10 @@ are read as AstroPy reads them:
   exactly.
 
 A card that would change the map and is not built raises `ValueError` when points are mapped, rather
-than being left out. `CPDISi`, the lookup-table distortion of the Hubble Space Telescope's images,
-raises it when the header is read, as in AstroPy, whose `WCS(header, hdulist)` takes the tables from
-the file; the small correction of `D2IMDISi` is left out, as AstroPy does with a header alone. A
-`PVi_m` no projection takes raises `ValueError` too: `m` of 40 or more of a `TAN` axis, and of 5 or
-more of the longitude in any other projection. A `TAN` header with `PVi_5` or higher has [the
-distortion of survey cameras](#the-distortion-of-survey-cameras).
+than being left out. A `PVi_m` no projection takes raises `ValueError` too: `m` of 40 or more of a
+`TAN` axis, and of 5 or more of the longitude in any other projection. A `TAN` header with `PVi_5`
+or higher has [the distortion of survey cameras](#the-distortion-of-survey-cameras), and one with
+`CPDISi` needs [the tables of its file](#lookup-tables).
 
 `w.wcs` is a `Wcsprm`, whose fields are AstroPy's: `crpix`, `cdelt`, `crval` and `pc` arrays,
 `cd` (NaN until given; `has_cd()` says whether it is), `ctype` and `cunit` lists, `lonpole` (NaN
@@ -136,7 +135,7 @@ raises `ValueError` without it.
 | `world_to_pixel_values(first, second)` | 0-based pixels of world coordinates |
 | `wcs_pix2world(x, y, origin)` | World coordinates of pixels counted from `origin`, 0 or 1 |
 | `wcs_world2pix(first, second, origin)` | Pixels, counted from `origin`, of world coordinates |
-| `all_pix2world`, `all_world2pix` | The same through the SIP distortion |
+| `all_pix2world`, `all_world2pix` | The same through the distortion |
 | `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | Pixels to the focal plane and back (see [Distortion](#distortion)) |
 | `pixel_scale_matrix` | Degrees per pixel: `cd`, or `pc` with each row scaled by `cdelt` |
 | `calc_footprint()` | The world coordinates of the image's four corners, 4 rows of 2, clockwise from the bottom left: of `pixel_shape`, of `axes=(columns, rows)` or of a header given first; `center=False` takes the outer corners of the corner pixels, and `undistort=False` leaves out SIP |
@@ -274,7 +273,8 @@ A system without celestial axes, and axes AstroPy finds no frame for, raise `Val
 `world_to_pixel` and `skycoord_to_pixel` take one position, a list of them, or one `SkyCoord` that
 [holds many](sky-coordinate-arrays.md), which is the fastest: its positions are transformed
 together, on every core, and 100,000 take 0.013 s on 4 cores against 0.073 s as a list. Each pixel
-has the same bits either way. Arrays of pixels still give a list of `SkyCoord`s.
+has the same bits either way. `pixel_to_skycoord` of arrays of pixels gives one `SkyCoord` that
+holds them all, as `w.pixel_to_world` does, and `.each()` of it a list.
 
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
 projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees, 0
@@ -365,7 +365,7 @@ v**q`, and the same for `B`, with `-SIP` after the projection in `CTYPEi`; it ma
 inverse polynomials `AP` and `BP`. `WCS(header)` reads them into `w.sip`, a `Sip` with AstroPy's
 fields `a`, `b`, `ap`, `bp` and `crpix`, and `Sip(a, b, ap, bp, crpix)` makes one by hand.
 `a_order`, `b_order`, `ap_order` and `bp_order` are the orders of the four polynomials, 0 for one
-it does not have.
+it does not have. A header with an order above 99 raises `ValueError`.
 
 | Method | Does |
 | --- | --- |
@@ -385,6 +385,53 @@ slowly at the end, raise `NoConvergence`, whose `best_solution_x` and `best_solu
 `accuracy_x` and `accuracy_y`, `niter`, `slow_conv` and `divergent` are AstroPy's; `quiet=True`
 returns the best pixels instead, and `world_to_pixel_values` always does, as AstroPy's does
 after its warning.
+
+### Lookup tables
+
+The Hubble Space Telescope's images carry, beside the SIP polynomials, tables of shifts too fine for
+a polynomial: a table for each axis, an image extension of the file whose values are pixels to move
+by. The file names them in two pairs of cards, and `WCS(header, hdul)` reads both:
+
+| Cards | Tables | Moves |
+| --- | --- | --- |
+| `D2IMDIS1`, `D2IMDIS2` | `D2IMARR` | The pixel first, for a detector whose columns and rows are not evenly spaced |
+| `CPDIS1`, `CPDIS2` | `WCSDVARR` | The pixel after that by the camera's filter and optics, at the same point where SIP is evaluated and added to its shift |
+
+```python
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    hdul = fits.open("tables.fits")
+    w = WCS(hdul["SCI", 1].header, hdul)
+    print(w.has_distortion)
+    ra, dec = w.pixel_to_world_values(99.0, 89.0)
+    print(f"{ra:.8f} {dec:.8f}")
+    x, y = w.world_to_pixel_values(ra, dec)
+    print(f"{x:.4f} {y:.4f}")
+```
+
+```text
+True
+150.09963741 2.20028030
+99.0000 89.0000
+```
+
+A table has a value every few pixels, 64 for the Advanced Camera, and a shift between them is
+the straight-line mean of the four around it, in the 32-bit arithmetic of AstroPy's `distortion.c`,
+so `pix2foc` has AstroPy's bits. A pixel past the table's edge takes the edge's value.
+
+- `minerr=0.05` leaves out a table whose largest shift, the card `CPERRi` or `D2IMERRi`, is smaller.
+- **`WCS(header)` alone raises `ValueError` for a header with `CPDISi`**, as in AstroPy, and says
+  how far the tables move a pixel. To go on without them, delete the cards `CPDIS1` and `CPDIS2`
+  first. A header with `D2IMDISi` alone is read without them, also as in AstroPy.
+- A table that is not in the file raises `KeyError`. A distortion of the same cards that is not
+  `Lookup`, such as `Polynomial`, raises `ValueError`.
+- `to_header()` leaves the tables out: it writes the system and, with `relax=True`, SIP. The older
+  `AXISCORR` card, with one table for one axis, is read too.
+- `Cutout2D` moves the tables with the corner of the cutout, so its pixels keep their places on the
+  sky ([differences](#for-astropy-users)).
 
 ### The distortion of survey cameras
 
@@ -429,7 +476,8 @@ the same with `x` and `y` exchanged. A term without a card is 0. The way back is
 method, and is NaN where the polynomials reach no point, as they may far outside the image.
 
 - `w.wcs.ctype` then says `RA---TAN` and `DEC--TAN` and `get_pv()` is empty, as in AstroPy, and
-  `to_header` writes `TPV` and its cards again. `has_distortion` stays False: it is about SIP.
+  `to_header` writes `TPV` and its cards again. `has_distortion` stays False: it is about SIP and
+  lookup tables.
 - With SIP cards too, `CTYPEi` decides, as in AstroPy: `TAN-SIP` uses SIP alone, `TPV` or `TAN`
   uses TPV alone, and `TPV-SIP` uses both.
 - Three kinds of header raise `ValueError` when points are mapped, because AstroPy reads them
@@ -457,7 +505,10 @@ Mapping pixels makes one pass over the arrays, 256 points at a time so that a re
 their sines and arctangents [eight at once](array-functions.md#in-loops), and on every core from
 2,000 points on: a million pixels to the sky take 0.06 s on one core and 0.03 on four, and back the
 same, where AstroPy takes 0.10 and 0.11. A few points cost about 0.2 to 1 µs each. A SIP distortion
-adds its polynomials once per point to the sky, and once per point and step of the iteration back.
+adds its polynomials once per point to the sky, and once per point and step of the iteration back,
+and so does a lookup table its four values: a million pixels of an image of Hubble's Advanced
+Camera, with SIP and three tables, take 0.12 s to the sky and 0.51 back on one core, where AstroPy
+takes 0.25 and 0.78.
 
 ## Writing a header
 
@@ -497,6 +548,8 @@ def main() -> Raises[None, KeyError | ValueError]:
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
   FK5 after, an equinox of 1950 for FK4 and 2000 for FK5. ICRS has no equinox, so none is
   written with it.
+- **A number that is not finite raises `ValueError`**, as does text that is not printable ASCII: no
+  card can hold them, and a header with damaged bytes can give both. AstroPy writes `INF.0` as text.
 - **`relax=True`** adds the SIP cards, `A_ORDER` and each `A_p_q` that is not 0, then `B`, `AP`
   and `BP`, and writes `-SIP` after each celestial `CTYPEi`; without it, a header has neither,
   as in AstroPy.
@@ -535,7 +588,10 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | `TPV`, and `TAN` with `PVi_5` or higher | The same | Not without `PVi_1`, with `CDELTi` other than 1 or with the latitude first |
 | The plate solution of a Digitized Sky Survey image | The same positions | AstroPy keeps the polynomial inside wcslib; here it is `w.sip`, so `wcs_pix2world` and `to_header()` leave it out as they do any distortion, and `all_pix2world` and `to_header(relax=True)` hold it |
-| The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
+| `Cutout2D` of an image with lookup tables | The cutout's pixels keep their positions | AstroPy moves `CRPIX` and SIP and leaves the tables where they were, so a cutout's pixels take the shifts of others, wrong by up to twice the tables' size |
+| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | `cpdis1`, `det2im1` and `DistortionLookupTable` are not fields: the tables are read, not built by hand |
+| `minerr` above `CPERRi` | The table is left out | AstroPy raises `ValueError` or `MemoryError`: it leaves the cards to wcslib, which refuses them |
+| One `D2IMDISi` table without the other | `all_world2pix` goes back through it | AstroPy's `has_distortion` asks for both, so its way back leaves the one out |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
@@ -601,7 +657,11 @@ and `CROTA2` matrices, and for solar images in each unit of angle, and `spectra.
 20 types and units and the points of cubes. `projections.byn` maps pixels across
 and past each map of the parameterized and all-sky projections, and places on the whole sky back.
 `wcs_headers.byn` reads headers with axes on the sky that name no projection, with more axes than
-`NAXIS` says, and pixels off a HEALPix map.
+`NAXIS` says, and pixels off a HEALPix map. `tests/fixtures/wcs/tables.py` wrote nine headers with
+lookup tables of every kind, transposed, offset and of one axis, and `tables.byn` maps pixels on,
+between and past their values both ways. Once, on 2026-12-24, 3,000 pixels of each of AstroPy's
+three sample files with tables, two of them from Hubble, were mapped too: `pix2foc` agrees to all 9
+decimals written, the sky within 1e-11 degrees and the pixels back to all 6.
 
 Two more comparisons were made once, on 2026-12-24, with AstroPy 8.0.3. Of the 84 headers of its
 packaged test data that describe a system, 63 give the same positions of 81 pixels within 2e-11
@@ -621,4 +681,4 @@ Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and 
 `to_header`'s `key` for alternate systems, `SpectralCoord` from `pixel_to_world`, spectral axes such
 as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and `WAVE-GRI`, the projections AZP, SZP, AIR,
 TSC, CSC, QSC and XPH and the older GLS, a projection's reference point moved by `PVi_1` and `PVi_2`
-of the longitude, and the distortion paper's lookup tables.
+of the longitude, and the distortion paper's polynomials and its tables after the matrix, `CQDISi`.

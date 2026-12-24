@@ -416,3 +416,26 @@ file for it with `newline=""`.
   Python shares the file object instead, which keeps it open for as long as the writer lives.
 
 A program that uses neither compiles as before.
+
+## Amendment, 2026-12-24: names everyday scripts use
+
+Python's names, built from what this record already decides (roadmap 1.7.132):
+
+- `Path.rename`, `replace`, `unlink`, `touch`, `rglob`, `joinpath`, `relative_to`, `is_absolute`,
+  `read_bytes` and `write_bytes`. Bytes are an `Array[u8, 1]`, as everywhere there is no `bytes`.
+- **`os.walk` gives a list**, sorted, and reads the whole tree first, for the reasons `glob` does. A
+  folder it cannot read counts as empty, as in Python; a name that is not UTF-8 raises.
+- **A program that must succeed** is run with `subprocess.check_output` or `check_call`, or its result
+  asked with `check_returncode`. Each raises `CalledProcessError`, an error of its own beside
+  `OSError`, so the type says which can happen. `check=True` stays an error that names them: it would
+  change the type of `subprocess.run` by the value of an argument.
+
+## Amendment, 2026-12-24: `sys.exit` ends its path, and takes a message
+
+- A statement that is a call of `sys.exit` ends its path as `return` does, since the program is
+  over there (part 5). A branch, a handler or a function that ends in it needs no value after it,
+  and what the other paths know holds after it: `if value is None: sys.exit(1)` leaves a value that
+  is not `None`. This only accepts more programs; type checkers for Python read `sys.exit`, which
+  returns `NoReturn`, the same way.
+- `sys.exit(message)` with a `str` writes the message to standard error as a line and ends with
+  status 1, as Python's does. Everyday scripts end this way, and the status was the only type taken.

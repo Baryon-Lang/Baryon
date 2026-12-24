@@ -40,12 +40,12 @@ error: `Borrow` can only wrap the type a class's `__getitem__` returns
    |                               ^^^^^^^^^^^^ not what `__getitem__` returns
    = note: `def __getitem__(self, i: int) -> Borrow[Node]` hands out the element itself; a parameter is borrowed without a word (decision 0101)
 
-error: a value cannot be moved out of an element
+error: `self.children[i]` belongs to `self.children`, so it cannot be moved out
   --> main.byn:26:16
    |
 26 |         return self.children[i]
    |                ^^^^^^^^^^^^^^^^ moved out of an element
-   = note: move a copy instead: `self.children[i].copy()`
+   = note: move a copy instead: `return self.children[i].copy()`; changing the copy leaves `self.children` as it is
 
 error: handing out an element of another class is not built yet
   --> main.byn:40:16
@@ -66,7 +66,7 @@ error: `g` is a read-only parameter, so it cannot be changed
    |
 57 |     push2(g[0])
    |           ^^^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = g.copy()`
+   = note: to change the caller's value, declare `g: InOut[Good]`; to change a copy, start with `work = g.copy()`
 
 error: `h.xs` is changed by this call and also passed to it
   --> main.byn:79:16
@@ -134,19 +134,19 @@ error: `h` is changed by a call in this statement and is also used in it
    |             ------- this call changes `h`
    = note: the rest of the statement may see `h` before or after the call; compute one of them in a statement of its own: `value = grow(h)`
 
-error: a value cannot be moved out of an element
+error: `g[0]` belongs to `g`, so it cannot be moved out
   --> main.byn:86:9
    |
 86 |     a = g[0]
    |         ^^^^ moved out of an element
-   = note: move a copy instead: `g[0].copy()`
+   = note: move a copy instead: `a = g[0].copy()`
 
-error: a value cannot be moved out of an element
+error: `g[0]` belongs to `g`, so it cannot be moved out
   --> main.byn:87:9
    |
 87 |     eat(g[0])
    |         ^^^^ moved out of an element
-   = note: move a copy instead: `g[0].copy()`
+   = note: move a copy instead: `eat(g[0].copy())`
 
 error: `g` is changed by this call and also passed to it
   --> main.byn:88:13
@@ -159,12 +159,12 @@ error: `g` is changed by this call and also passed to it
    |          - `g` is passed as `InOut`
    = note: a value this call changes cannot also be read through another argument; pass a copy: `g[0].copy()`
 
-error: a value cannot be moved out of an element
+error: `g[0]` belongs to `g`, so it cannot be moved out
   --> main.byn:89:10
    |
 89 |     b = [g[0]]
    |          ^^^^ moved out of an element
-   = note: move a copy instead: `g[0].copy()`
+   = note: move a copy instead: `b = [g[0].copy()]`
 
 error: `Good` defines no `__setitem__`
   --> main.byn:90:5
@@ -198,12 +198,12 @@ error: `g.xs` cannot be changed while a loop goes over it
    |              ---- the loop goes over `g.xs` here
    = note: loop over the indices instead: `for i in range(len(g.xs)):`
 
-error: a value cannot be moved out of an element
+error: `g[0]` belongs to `g`, so it cannot be moved out
   --> main.byn:96:12
    |
 96 |     return g[0]
    |            ^^^^ moved out of an element
-   = note: move a copy instead: `g[0].copy()`
+   = note: move a copy instead: `return g[0].copy()`
 
 error: this function has no return type, so it cannot return `str`
   --> main.byn:96:12

@@ -112,9 +112,9 @@ def write_pdf(
 
 
 def _font(font: Font, used: list[int]) -> str:
-    """The Type 3 font dictionary, object 5: its glyphs, those at the places `used`, are drawn by the procedures object 6
-    names, objects 7 on, in the font's units, 2048 to the em; its widths are the advances, and
-    the object after the procedures maps its codes to Unicode."""
+    """The Type 3 font dictionary, object 5: its glyphs, those at the places `used`, are drawn by
+    the procedures object 6 names, objects 7 on, in the font's units, 2048 to the em; its widths
+    are the advances, and the object after the procedures maps its codes to Unicode."""
     widths: list[str] = []
     differences: list[str] = []
     last = code(len(font.glyphs) - 1)

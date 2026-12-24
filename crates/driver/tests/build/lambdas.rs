@@ -67,6 +67,35 @@ bad key 3
     .unwrap();
 }
 
+/// Lambdas that read a variable holding a function: a parameter, a local, a lambda the function was
+/// given, two of one signature, and one that can fail. `CPython` prints the same lines for the same
+/// program.
+#[test]
+fn a_lambda_reads_a_variable_that_holds_a_function() {
+    prints(
+        "lambda-functions",
+        include_str!("../fixtures/lambdas/functions.byn"),
+        "\
+[-1, -4, -9]
+[-1, -8, -27]
+[-11, -12, -13]
+172.0
+608.5
+673.0
+[11, 14]
+[-2, -9, -28]
+[8, 7, 6]
+7.0
+caught too big
+5.0 0.0
+['ca', 'ab', 'bc']
+['ab', 'bc', 'ca']
+['ca', 'ab', 'bc']
+",
+    )
+    .unwrap();
+}
+
 /// What a lambda reads stays its owner's: a value with a `__del__` is destroyed once, at the end
 /// of `main`, and a list read by one call is changed by the next statement.
 #[test]

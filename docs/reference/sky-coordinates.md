@@ -302,6 +302,11 @@ AstroPy the two must be alike to be compared, and `==` raises `ValueError` when 
 frames, observed at two times, one with a distance and one without, or one with a motion and one
 without. So it is written inside `try`, or in a function that returns `Raises[..., ValueError]`.
 
+**`a.is_equivalent_frame(b)`** is whether the two are in the same frame, wherever they point, one
+position or many on each side. Every attribute counts, as in AstroPy, the ones the frame does not
+have included: two ICRS positions observed at different times are not in one frame. AstroPy takes a
+frame object there too; here give a position in it.
+
 ## Moving a position
 
 `coordinate.apply_space_motion(new_obstime)` moves an ICRS position by its proper motion, and
@@ -339,6 +344,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `c.to_string("hmsdms", precision=2)` | The same | None |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |
 | `c.separation(d)`, `c.position_angle(d)` | The same | None, to the last bit |
+| `c.is_equivalent_frame(d)` | The same | `d` is a `SkyCoord`, not a frame object |
 | `c.separation_3d(d)`, `c == d`, `c != d` | The same | `separation_3d` is in parsecs. AstroPy's `TypeError`s of `==` are `ValueError`s |
 | `c.apply_space_motion(new_obstime=t)`, `c.apply_space_motion(dt=10 * u.yr)` | The same | ICRS positions; a moved position moved again can differ from AstroPy's in its last bits |
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
@@ -481,7 +487,7 @@ about 0.04 ms for `GCRS`, 0.08 ms for `AltAz` and 0.14 ms for `CIRS` or `ITRS`: 
 UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. AstroPy 8.0.2
 makes the frame and moves one position into it in 0.7 ms for GCRS, 1.1 ms for CIRS, 1.3 ms for
 `AltAz` and 1.7 ms for ITRS on the same machine. Reading the default table instead of passing
-one adds about 10 ms, so a frame made in a loop should be given the table. A transform into a
+one adds about 0.5 ms, so a frame made in a loop should be given the table. A transform into a
 frame already made is about 0.3 to 0.4 µs.
 
 `get_body` costs about 0.3 ms, against AstroPy's 3 to 4 ms, and `get_sun` 0.07 ms, against

@@ -120,6 +120,7 @@ error: dict values must share one type, found `i64` and `str`
   |
 9 |     mixed = {"a": 1, "b": "two"}
   |                           ^^^^^ a different type
+  = note: a dict maps every key to one type; for facts about one thing, write a class with a field for each: `class Star(Struct):`
 
 error: `get` with no default needs values that copy or are `str`, found `list[i64]`
   --> main.byn:11:11
@@ -157,7 +158,7 @@ error: `d` cannot be changed while a loop goes over it
    |
 15 |     for k in d.keys():
    |              - the loop goes over `d` here
-   = note: loop over a copy instead: `for k in d.copy():`
+   = note: loop over a copy instead: `for k in d.copy().keys():`
 
 error: `items()` of a dict is only for a `for` loop, `list` or `sorted`
   --> main.byn:17:9
@@ -257,7 +258,7 @@ error: `w` borrows an element of `words`, so it cannot be moved
    |
 12 |     first = {w: w for w in words}
    |                 ^ moved here
-   = note: to keep the element, keep a copy: `w.copy()`
+   = note: to keep the element, keep a copy: `first = {w: w.copy() for w in words}`
 
 error: `f64` cannot be a dict key
   --> main.byn:13:15
@@ -270,7 +271,8 @@ error: expected `i64`, found `f64`
   --> main.byn:14:40
    |
 14 |     typed: dict[str, int] = {w.copy(): 1.5 for w in words}
-   |                                        ^^^ the dict's values are `i64`"#
+   |                                        ^^^ the dict's values are `i64`
+   = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds"#
     );
 }
 
@@ -313,7 +315,7 @@ const LOOP_TARGETS: &str = r"error: `seen` cannot be changed while a loop goes o
   |
 7 |     for seen[0] in seen:
   |                    ---- the loop goes over `seen` here
-  = note: loop over a copy instead: `for k in seen.copy():`
+  = note: loop over a copy instead: `for seen[0] in seen.copy():`
 
 error: `counts` cannot be changed while a loop goes over it
   --> main.byn:10:14
@@ -324,7 +326,7 @@ error: `counts` cannot be changed while a loop goes over it
    |
 10 |     for key, counts[key + 1] in counts.items():
    |                                 ------ the loop goes over `counts` here
-   = note: loop over a copy instead: `for k in counts.copy():`
+   = note: loop over a copy instead: `for key, counts[key + 1] in counts.copy().items():`
 
 error: `h.table` cannot be changed while a loop goes over it
   --> main.byn:13:12
@@ -335,7 +337,7 @@ error: `h.table` cannot be changed while a loop goes over it
    |
 13 |     for k, h.table[k] in h.table.items():
    |                          ------- the loop goes over `h.table` here
-   = note: loop over a copy instead: `for k in h.table.copy():`";
+   = note: loop over a copy instead: `for k, h.table[k] in h.table.copy().items():`";
 
 /// A comprehension's target is checked against its own clause as a `for` statement's is: a
 /// target that stores into the dict the clause goes over would grow it on every pass, so
@@ -367,7 +369,7 @@ const COMPREHENSION_TARGETS: &str = r"error: `seen` cannot be changed while a lo
   |
 3 |     zeros = [0 for seen[0] in seen]
   |                               ---- the loop goes over `seen` here
-  = note: loop over a copy instead: `for k in seen.copy():`
+  = note: loop over a copy instead: `zeros = [0 for seen[0] in seen.copy()]`
 
 error: `counts` cannot be changed while a loop goes over it
  --> main.byn:5:29
@@ -378,7 +380,7 @@ error: `counts` cannot be changed while a loop goes over it
   |
 5 |     keys = {key: 1 for key, counts[key + 1] in counts.items()}
   |                                                ------ the loop goes over `counts` here
-  = note: loop over a copy instead: `for k in counts.copy():`
+  = note: loop over a copy instead: `keys = {key: 1 for key, counts[key + 1] in counts.copy().items()}`
 
 error: `counts` cannot be changed while a loop goes over it
  --> main.byn:6:41
@@ -389,7 +391,7 @@ error: `counts` cannot be changed while a loop goes over it
   |
 6 |     pairs = [k for k in range(2) for k, counts[k] in counts.items()]
   |                                                      ------ the loop goes over `counts` here
-  = note: loop over a copy instead: `for k in counts.copy():`";
+  = note: loop over a copy instead: `pairs = [k for k in range(2) for k, counts[k] in counts.copy().items()]`";
 
 /// A type parameter that is a `dict` key must be bounded by `Hashable`, and a type argument that
 /// cannot be a key is refused where the class is written, each with the reason.

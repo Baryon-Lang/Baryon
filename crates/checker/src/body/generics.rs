@@ -414,8 +414,13 @@ impl<'db> Body<'db> {
     }
 
     /// Whether values of `ty`, a type parameter, can be ordered with `<`: under a `Number` or
-    /// `Float` bound.
+    /// `Float` bound. The standard library may order those of one with no bound, as `heapq` does:
+    /// each call is then judged for its own type (`crate::instances`), so a type without an order
+    /// is an error where the program calls the function.
     pub(super) fn is_ordered_parameter(&self, ty: Type<'db>) -> bool {
-        self.trait_of(ty).is_some_and(Trait::is_numeric)
+        match self.trait_of(ty) {
+            Some(bound) => bound.is_numeric(),
+            None => self.in_library(),
+        }
     }
 }

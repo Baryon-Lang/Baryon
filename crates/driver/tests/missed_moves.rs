@@ -62,7 +62,7 @@ error: `x` was moved
   |
 7 |     consume(x)
   |             - `x` moved here
-  = note: to keep both, move a copy: `x.copy()`
+  = note: a value has one owner, so once it is moved `x` no longer holds it; to keep both, move a copy: `consume(x.copy())`
 
 error: `y` is read before it is assigned
   --> main.byn:13:14
@@ -110,14 +110,14 @@ error: a field cannot be moved out of a value whose class has `__del__`
    |
 21 |     x = o.inner.s
    |         ^^^^^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `o.inner.s.copy()`
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `x = o.inner.s.copy()`
 
 error: a field cannot be moved out of a value whose class has `__del__`
   --> main.byn:23:9
    |
 23 |     y = w.inner.s
    |         ^^^^^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `w.inner.s.copy()`"
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `y = w.inner.s.copy()`"
     );
 }
 
@@ -257,7 +257,7 @@ error: `s` was moved
   |
 8 |     print(0 < consume_to_int(s) in [1, 2])
   |                              - `s` moved here
-  = note: to keep both, move a copy: `s.copy()`"
+  = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `print(0 < consume_to_int(s.copy()) in [1, 2])`"
     );
 }
 
@@ -355,7 +355,7 @@ def main() -> None:
         "   |\n",
         "21 |         cb([xs], *(fail(),))\n",
         "   |             -- `xs` moved here\n",
-        "   = note: to keep both, move a copy: `xs.copy()`",
+        "   = note: a value has one owner, so once it is moved `xs` no longer holds it; to keep both, move a copy: `cb([xs.copy()], *(fail(),))`",
     ];
     assert_eq!(check_one(program), expected.concat());
 }

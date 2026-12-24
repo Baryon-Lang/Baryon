@@ -186,7 +186,7 @@ error: `trades` cannot be changed while a loop goes over it
    |
 13 |     for row in trades.itertuples():
    |                ------ the loop goes over `trades` here
-   = note: loop over the indices instead: `for i in range(len(trades)):`"
+   = note: loop over a copy instead: `for row in trades.copy().itertuples():`"
     );
 }
 

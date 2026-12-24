@@ -1,0 +1,64 @@
+# Calls of functions, methods, lambdas and constructors, with every kind of argument.
+# Places that take a value (roadmap 1.18.6), each the body of one function.
+# See crates/driver/tests/build/borrowed_values.rs.
+
+# place: argument
+print(size(BORROWED))
+
+# place: owned_argument
+print(take(BORROWED))
+
+# place: keyword_argument
+print(by_keyword(a=BORROWED))
+
+# place: owned_keyword
+print(take_by_keyword(a=BORROWED))
+
+# place: default_beside
+print(beside_default(BORROWED))
+
+# place: two_arguments
+print(beside_default(BORROWED, BORROWED))
+
+# place: generic_argument
+result = same(BORROWED)
+
+# place: method_argument
+keeper = Keeper(1)
+print(keeper.looks(BORROWED))
+
+# place: owned_method_argument
+keeper = Keeper(1)
+print(keeper.takes(BORROWED))
+
+# place: constructor
+result = Holder(BORROWED)
+
+# place: constructor_keyword
+result = Holder(item=BORROWED)
+
+# place: struct_field_default
+result = Defaults(other=BORROWED)
+
+# place: lambda_gives
+result = made(lambda: BORROWED)
+
+# place: lambda_argument
+result = passed(lambda each: each.copy(), BORROWED)
+
+# place: lambda_shows
+print(shown(lambda each: size(BORROWED) + each))
+
+# place: field_of_made
+result = Holder(BORROWED).item
+
+# place: star_arguments
+print(beside_default(*[BORROWED, NEW2]))
+
+# place: double_star_arguments
+print(by_keyword(**{"a": BORROWED}))
+
+# place: match_keyword
+match Holder(BORROWED):
+    case Holder(item=each):
+        print(size(each))

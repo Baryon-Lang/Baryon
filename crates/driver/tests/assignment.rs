@@ -335,7 +335,7 @@ error: `text` was moved
    |
 20 |             eat(text)
    |                 ---- `text` moved here
-   = note: to keep both, move a copy: `text.copy()`"
+   = note: a value has one owner, so once it is moved `text` no longer holds it; to keep both, move a copy: `eat(text.copy())`"
     );
 }
 

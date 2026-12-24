@@ -1,0 +1,106 @@
+# The prelude of the borrowed-value sweep (roadmap 1.18.6): the types and functions its places use,
+# below the ownership sweep's own prelude. `ITEM` and `NEW2` stand for the swept type and a new
+# value of it. See crates/driver/tests/build/borrowed_values.rs.
+
+import os
+import sys
+from collections import Counter, defaultdict, deque
+from functools import reduce
+from itertools import accumulate, chain, islice, repeat
+
+
+# An exception that carries a value.
+class Failure(Exception):
+    value: ITEM
+
+
+# A struct whose methods look at a value and take one.
+class Keeper(Struct):
+    count: int
+
+    def looks(self, value: ITEM) -> int:
+        return size(value) + self.count
+
+    def takes(self, value: Owned[ITEM]) -> int:
+        return self.count
+
+
+# A context manager that hands itself to `as`.
+class Guard[T](Struct):
+    item: T
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self):
+        print("exit")
+
+
+# A struct whose second field has a default, which a borrowed value replaces.
+class Defaults(Struct):
+    count: int = 1
+    other: ITEM = NEW2
+
+
+# An iterator that ends, so `next` can use its default.
+class Countdown(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[ITEM, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return make(self.left)
+
+
+# A new value, or an error when `n` is odd: what fails halfway through a place.
+def make_or_raise(n: int) -> Raises[ITEM, Oops]:
+    made = make(n)
+    if flag(n):
+        raise Oops("halfway")
+    return made
+
+
+def same[T](value: Owned[T]) -> T:
+    return value
+
+
+def made[T](build: Callable[[], T]) -> T:
+    return build()
+
+
+def passed[T](change: Callable[[T], T], value: T) -> T:
+    return change(value)
+
+
+def shown(measure: Callable[[int], int]) -> int:
+    return measure(3)
+
+
+def empty() -> list[ITEM]:
+    return []
+
+
+def take(value: Owned[ITEM]) -> int:
+    return size(value)
+
+
+def replace(target: InOut[ITEM], value: Owned[ITEM]):
+    target = value
+
+
+def by_keyword(*, a: ITEM) -> int:
+    return size(a)
+
+
+def take_by_keyword(*, a: Owned[ITEM]) -> int:
+    return size(a)
+
+
+def beside_default(a: ITEM, b: ITEM = NEW2) -> int:
+    return size(a) + size(b)
+
+
+# The site that holds this prelude; `main` calls it as it calls every site.
+def places_prelude():
+    pass

@@ -1,0 +1,21 @@
+"""The product of a large matrix and a vector, `m @ v`, on every core (roadmap 3.10.19).
+
+The compiler calls this module; a program cannot import it. It writes the loops of a small product
+where the product stands, and calls `matrix_vector` for one large enough to repay starting the
+threads.
+"""
+
+
+def matrix_vector[T: Float](
+    matrix: Array[T, 2], vector: Array[T, 1], result: InOut[Array[T, 1]],
+) -> None:
+    """Sets each entry of `result` to the sum of the products of a row of `matrix` with `vector`,
+    whose lengths the caller has compared. Each core takes some of the rows, and each entry adds
+    its products one at a time from the first, as the compiler's own loops do, so the result has
+    the same bits on any number of cores."""
+    columns = len(vector)
+    for row in prange(len(result)):
+        total = T(0.0)
+        for column in range(columns):
+            total += matrix[row, column] * vector[column]
+        result[row] = total

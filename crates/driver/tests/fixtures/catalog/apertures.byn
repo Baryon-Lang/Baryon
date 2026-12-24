@@ -90,7 +90,7 @@ def _ellipses(apertures: list[EllipticalAperture | None]) -> list[list[f64]]:
         if one is None:
             found.append([])
         else:
-            found.append([one.positions[0, 0], one.positions[0, 1], one.a, one.b, one.theta])
+            found.append([one.positions[0, 0], one.positions[0, 1], one.a, one.b, one.theta.value])
     return found
 
 

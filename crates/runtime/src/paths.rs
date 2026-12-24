@@ -14,7 +14,41 @@
 use crate::files::{ErrorKind, OsFailure};
 use std::cmp::Ordering;
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::{fs, io};
+
+/// The operating system's number for "No such file or directory", on Linux and macOS alike.
+const NOT_FOUND: i32 = 2;
+
+/// What to say under an uncaught `OSError` with the number `errno` about `path`: the folder of
+/// `path` that is not there, or the folder a relative `path` was looked for in, which is where the
+/// program was started and not where its source is. `None` for any other error, for no path, and
+/// for a file missing from a folder named from the root, which the path says already. A bare name
+/// with no extension, such as `git`, gets none either: it is most likely a program `subprocess`
+/// looked for in the folders of `PATH`, and the error does not say which of the two it was.
+pub(crate) fn missing_note(errno: i32, path: &str) -> Option<String> {
+    if errno != NOT_FOUND || path.is_empty() {
+        return None;
+    }
+    let path = Path::new(path);
+    let folder = path.parent().filter(|folder| folder.as_os_str() != "");
+    let started = std::env::current_dir().ok()?;
+    if let Some(folder) = folder.filter(|folder| !folder.exists()) {
+        let place = if folder.is_relative() {
+            format!(" in {}, where the program was started", started.display())
+        } else {
+            String::new()
+        };
+        return Some(format!("there is no folder {}{place}", folder.display()));
+    }
+    let program = folder.is_none() && path.extension().is_none();
+    (path.is_relative() && !program).then(|| {
+        format!(
+            "there is no such file in {}, where the program was started",
+            started.display()
+        )
+    })
+}
 
 /// How many bytes at the start of `text` are its root: 2 for exactly two slashes, which POSIX
 /// lets a system give a meaning of its own and `pathlib` therefore keeps, 1 for one slash or
@@ -144,14 +178,50 @@ pub(crate) fn is_directory(path: &str) -> bool {
 /// directory, when an entry's name is not UTF-8: a program could not open that name again
 /// (decision 0036, part 7).
 pub(crate) fn list_directory(path: &str, joined: bool) -> Result<Vec<String>, OsFailure> {
+    entries(
+        path,
+        |_, name| if joined { join(path, &name) } else { name },
+    )
+}
+
+/// `os._entries(path)`: the names [`list_directory`] gives, with `/` after that of a directory and
+/// `//` after that of a symbolic link to one. The directory itself says what most entries are, so
+/// only a link costs a system call.
+///
+/// # Errors
+///
+/// Fails as [`list_directory`] does.
+pub(crate) fn marked_entries(path: &str) -> Result<Vec<String>, OsFailure> {
+    entries(path, |entry, mut name| {
+        let kind = entry.file_type();
+        if kind.as_ref().is_ok_and(fs::FileType::is_dir) {
+            name.push('/');
+        } else if !kind.is_ok_and(|kind| kind.is_file()) && is_directory(&join(path, &name)) {
+            name.push_str("//");
+        }
+        name
+    })
+}
+
+/// What `shown` makes of each entry of the directory `path` and its name, in the order the
+/// operating system gives.
+///
+/// # Errors
+///
+/// Fails as [`list_directory`] does.
+fn entries(
+    path: &str,
+    shown: impl Fn(&fs::DirEntry, String) -> String,
+) -> Result<Vec<String>, OsFailure> {
     let failed = |error| OsFailure::from_io(&error, path);
     let mut names = Vec::new();
     for entry in fs::read_dir(path).map_err(failed)? {
-        let Ok(name) = entry.map_err(failed)?.file_name().into_string() else {
+        let entry = entry.map_err(failed)?;
+        let Ok(name) = entry.file_name().into_string() else {
             let message = "a name in the directory is not UTF-8";
             return Err(OsFailure::new(ErrorKind::InvalidData, message, path));
         };
-        names.push(if joined { join(path, &name) } else { name });
+        names.push(shown(&entry, name));
     }
     Ok(names)
 }

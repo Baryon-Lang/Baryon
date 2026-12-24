@@ -85,7 +85,10 @@ fn error_type<'db>(
 }
 
 /// How many of the last `statements` in a row are `wanted`.
-fn trailing<'db>(statements: &[Statement<'db>], wanted: impl Fn(&Statement<'db>) -> bool) -> usize {
+fn trailing<'db>(
+    statements: &[Statement<'db>],
+    mut wanted: impl FnMut(&Statement<'db>) -> bool,
+) -> usize {
     let found = statements.iter().rev();
     found.take_while(|&statement| wanted(statement)).count()
 }
@@ -166,13 +169,20 @@ pub fn share_exits<'db>(
         declared,
         destructor,
     };
+    // Most drops are of a few types, and a class's answer looks through all its methods.
+    let mut known = HashMap::new();
+    let mut step = |statement: &Statement<'db>| {
+        step(&values, statement, &mut |ty| {
+            *known.entry(ty).or_insert_with(|| values.can_panic(ty))
+        })
+    };
     let steps: Vec<Vec<Step>> = body
         .blocks
         .iter()
         .map(|block| {
-            let kept = trailing(&block.statements, |it| step(&values, it).is_some());
+            let kept = trailing(&block.statements, |it| step(it).is_some());
             let last = &block.statements[block.statements.len() - kept..];
-            last.iter().filter_map(|it| step(&values, it)).collect()
+            last.iter().filter_map(&mut step).collect()
         })
         .collect();
     let mut sharing = Sharing {
@@ -194,13 +204,16 @@ enum Step {
     Flag(Local, bool),
 }
 
-/// The step `statement` is, or `None` for a statement that is never shared.
-fn step(values: &Values<'_, '_>, statement: &Statement<'_>) -> Option<Step> {
+/// The step `statement` is, or `None` for a statement that is never shared. `can_panic` says
+/// whether dropping a value of a type may panic.
+fn step<'db>(
+    values: &Values<'_, 'db>,
+    statement: &Statement<'_>,
+    can_panic: &mut dyn FnMut(Type<'db>) -> bool,
+) -> Option<Step> {
     match &statement.kind {
         StatementKind::Drop(place) => {
-            let named = values
-                .place_type(place)
-                .is_none_or(|ty| values.can_panic(ty));
+            let named = values.place_type(place).is_none_or(can_panic);
             Some(Step::Drop(place.clone(), named.then_some(statement.span)))
         }
         StatementKind::Assign(place, Rvalue::Use(Operand::Constant(constant)))

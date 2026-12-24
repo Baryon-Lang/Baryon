@@ -1,10 +1,10 @@
 # Pillow's filters and tools
 
-Four modules hold what Pillow keeps beside `Image`, under its names: `images.ImageFilter` the
-filters, `images.ImageOps` ready-made changes, `images.ImageEnhance` four sliders, and
-`images.ImageChops` sums of two pictures. A program from Pillow's tutorial needs `from images
-import` where it had `from PIL import`, and 8-bit results are Pillow's to the last step. They are a
-**preview**: a later release may change their names and forms.
+Five modules hold what Pillow keeps beside `Image`, under its names: `images.ImageFilter` the
+filters, `images.ImageOps` ready-made changes, `images.ImageEnhance` four sliders,
+`images.ImageChops` sums of two pictures, and `images.ImageStat` measures of one. A program from
+Pillow's tutorial needs `from images import` where it had `from PIL import`, and 8-bit results are
+Pillow's to the last step. They are a **preview**: a later release may change their names and forms.
 
 ```python
 from images import Image, ImageEnhance, ImageFilter, ImageOps
@@ -162,20 +162,51 @@ def main() -> Raises[None, ValueError]:
 [`with_layer`](image-filters.md) of `images.layers` has 33 ways to mix two pictures, which count by
 alpha and take every depth.
 
+## Measures of a picture
+
+`ImageStat.Stat(image, mask=None)` measures each channel. Every field is a list with an entry for
+each: `count`, `sum`, `sum2` (the sum of the squares), `mean`, `median`, `rms`, `var`, `stddev` and
+`extrema`, the smallest and the largest sample. With `mask`, a grey picture of the same size, only
+the pixels count where it is not black. This tells how far two pictures are apart:
+
+```python
+from images import Image, ImageChops, ImageStat
+
+
+def main() -> Raises[None, ValueError]:
+    before = Image.new("RGB", (100, 80), "white")
+    after = before.copy()
+    after.rectangle((20, 30, 39, 49), fill=(255, 0, 0))
+    stat = ImageStat.Stat(ImageChops.difference(before, after))
+    print(stat.mean, stat.extrema)
+    print(f"{stat.rms[1]:.2f} {stat.median[1]}")
+```
+
+```text
+[0.0, 12.75, 12.75] [(0, 0), (0, 255), (0, 255)]
+57.02 0
+```
+
+The samples are counted as they are, 0 to 255, or to 65535 in 16 bits. A float picture raises
+`ValueError`, and its array has the same: `image.to_array(f32).mean()`. So does a picture of which
+no pixel counts, where Pillow gives a median of 255.
+
 ## Differences from Pillow
 
 - `ImageFilter.Color3DLUT` and `MultibandFilter` are missing, and so are `ImageOps.deform` and
   `exif_transpose`. `Image.open` turns a photo upright by itself.
-- Colours are text, `"red"` or `"#ff0000"`, never numbers.
+- Colours are text in these modules, `"red"` or `"#ff0000"`, never numbers.
 - A size below 1 raises `ValueError`, where some of Pillow's functions give an empty picture. So
   does a `cutoff` outside 0 to 100.
 - `ImageChops` has not the functions for mode `"1"`, the modulo sums, or `blend`, `composite`,
   `constant`, `duplicate`, `hard_light`, `soft_light` and `overlay`: `Image.blend`, `Image.new`,
-  `image.copy()` and `with_layer` do those.
+  `image.copy()`, `Image.composite` and `with_layer` do those.
 
 ## How it is checked
 
 `crates/driver/tests/build/images_pillow.rs` runs 443 calls on pictures of noise in grey, in colour
-and with alpha, and each result has the checksum of Pillow 13.0.0's. Pictures of 16 bits and floats
+and with alpha, and each result has the checksum of Pillow 13.0.0's. So have those of `reduce`,
+`rotate`, `composite`, `alpha_composite`, a matrix and shapes in colours of numbers, and
+`getcolors`, `getextrema` and `ImageStat` print Pillow's numbers. Pictures of 16 bits and floats
 give the 8-bit results to within one or two of 255 steps, and every error is tried. Every program on
 this page is run.

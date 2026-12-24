@@ -1,0 +1,27 @@
+import subprocess
+import sys
+
+
+def main() -> Raises[None, OSError | subprocess.CalledProcessError]:
+    out = subprocess.check_output(["echo", "hello"], text=True)
+    print(out.strip())
+    sys.stdout.flush()
+    print(subprocess.check_call(["echo", "to stdout"]))
+    try:
+        subprocess.check_output(["sh", "-c", "echo out; echo bad >&2; exit 3"], text=True)
+    except subprocess.CalledProcessError as error:
+        print(error)
+        print(error.returncode, len(error.cmd), error.output.strip(), error.stderr.strip())
+    try:
+        subprocess.check_output(["sh", "-c", "kill -9 $$"])
+    except subprocess.CalledProcessError as error:
+        print(error)
+    done = subprocess.run(["false"])
+    try:
+        done.check_returncode()
+    except subprocess.CalledProcessError as error:
+        print(error)
+    try:
+        subprocess.check_output(["no-such"])
+    except OSError as error:
+        print(error)
