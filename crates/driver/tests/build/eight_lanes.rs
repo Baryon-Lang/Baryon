@@ -82,7 +82,7 @@ def main() -> None:
 
 /// Functions behind a test, in loops that skip none, some or all of their calls: an `if`, a
 /// `continue`, `and`, a conditional expression, a `while` loop with two ways back, an early
-/// `break`, and a call after one that can raise. Each prints what the debug build does.
+/// `break`, a call after one that can raise, and powers. Each prints what the debug build does.
 const BEHIND_A_TEST: &str = "\
 import math
 
@@ -149,6 +149,11 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
                 twice += math.exp(x[i])
                 left -= 0.5
     print(total, twice, left)
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += x[i] ** 0.23
+            out[i] = math.pow(x[i], -cutoff)
+    print(total, out.sum())
 
 
 def main() -> None:
@@ -242,6 +247,10 @@ def bells(x: f64) -> f64:
     return bell(x, 1.0, 0.5) + 0.5 * bell(x, 2.0, 0.25)
 
 
+def bent(x: f64, index: f64) -> f64:
+    return (1.0 + x) ** index
+
+
 def two[T: Float](x: T, scale: T) -> T:
     return math.exp(-x) * scale + math.sin(x)
 
@@ -299,6 +308,7 @@ def show(x: Array[f64, 1]) -> None:
     print(total, out.sum(), apply(piece, x), apply(down, x))
     for i in range(len(x)):
         out[i] = turned(x[i], 2.0, 0.5 * x[i])
+        total += bent(x[i], -1.7)
     print(out.sum())
     try:
         for i in range(len(x)):
