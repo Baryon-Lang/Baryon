@@ -9,6 +9,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use database::library_module;
 use syntax::{NodeId, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, StandardType, Type, TypeKind};
 
@@ -36,32 +37,27 @@ impl<'db> Body<'db> {
         self.raises_library_error(node, value, "OSError")
     }
 
-    /// `open(path)` or `open(path, mode)`, the path a `str` or a `Path`, the mode positional or by keyword, with an optional
-    /// `encoding="utf-8"`. The mode is a literal: `"r"`, `"w"`, `"a"` or `"x"`.
+    /// `open(path)` or `open(path, mode)`, the path a `str` or a `Path`, the mode positional or by
+    /// keyword, with an optional `encoding="utf-8"` and `newline=""`. The mode is a literal:
+    /// `"r"`, `"w"`, `"a"` or `"x"`.
     pub(super) fn open(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let mut mode = arguments.positional.get(1).copied();
         let mut wrong = arguments.positional.len() > 2 || arguments.positional.is_empty();
-        let mut newline = false;
         for &(name, value) in &arguments.keywords {
             match self.tree.text(name, self.text) {
                 "mode" if mode.is_none() => mode = Some(value),
                 "encoding" => self.encoding(value),
-                "newline" => (wrong, newline) = (true, true),
+                "newline" => self.newline(value),
                 _ => wrong = true,
             }
         }
         if wrong {
             self.untyped(arguments);
-            let hint = if newline {
-                "leave `newline` out: every line end is read as `\\n`, and `\\n` is written as it is"
-            } else {
-                "for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"
-            };
             return self.lowerer.error(
                 node,
                 "`open` takes a path and an optional mode",
                 "wrong arguments",
-                Some(hint),
+                Some("for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"),
             );
         }
         self.path_like(arguments.positional[0]);
@@ -149,8 +145,34 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Checks `newline=`: `""` leaves every line end as it is, as Python programs open a file for
+    /// the `csv` module, and `None` is the same as leaving it out.
+    fn newline(&mut self, newline: NodeId) {
+        if self.tree.kind(newline) == SyntaxKind::None {
+            self.expression(newline, None);
+            return;
+        }
+        let str = Type::new(self.db, TypeKind::Str);
+        let found = self.expression(newline, Some(str));
+        self.expect(newline, str, found, "a line end is");
+        let plain =
+            literal(self.tree, self.text, newline).is_some_and(|written| written.is_empty());
+        if !plain && !matches!(found.kind(self.db), TypeKind::Unknown) {
+            self.lowerer.error(
+                newline,
+                "`newline` is `\"\"` or left out",
+                "not built",
+                Some(
+                    "left out, every line end is read as `\\n`, and `\\n` is written as it is; \
+                     with `newline=\"\"` line ends are read as they are",
+                ),
+            );
+        }
+    }
+
     /// `file.method(arguments)` on a `File`: `read()`, `readline()` and `readlines()` give text,
-    /// `write(text)` gives the number of characters, `flush()` and `close()` give `None`.
+    /// `write(text)` gives the number of characters, `flush()` and `close()` give `None`. The
+    /// standard library may also call `_share()`, a second handle that writes to the same file.
     pub(super) fn file_method(
         &mut self,
         node: NodeId,
@@ -163,6 +185,9 @@ impl<'db> Body<'db> {
             "read" | "readline" => Some(str),
             "readlines" => Some(Type::new(self.db, TypeKind::List(str))),
             "flush" | "close" => Some(nothing),
+            "_share" if library_module(self.lowerer.file.source(self.db).name()).is_some() => {
+                Some(Type::new(self.db, TypeKind::Standard(StandardType::File)))
+            }
             "write" => None,
             _ => {
                 self.untyped(arguments);

@@ -62,7 +62,7 @@ impl<'db> Body<'db> {
     /// The list `argument` stands for as the values of `list` or `sorted`, when it is a call
     /// that only a loop reads: `d.items()`, `range(n)`, `zip(a, b)`. `None` for any other
     /// expression, which has a type of its own.
-    fn walked_call(&mut self, argument: NodeId) -> Option<Type<'db>> {
+    pub(super) fn walked_call(&mut self, argument: NodeId) -> Option<Type<'db>> {
         if self.tree.kind(argument) != SyntaxKind::Call {
             return None;
         }

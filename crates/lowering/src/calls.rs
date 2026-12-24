@@ -405,6 +405,9 @@ impl<'db> Builder<'db> {
     /// item is (the `collections` module). Cost: a copy of the value's header, never of its
     /// elements.
     pub(crate) fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
+        if let Some(rows) = self.rows_of_text(argument, ty) {
+            return rows;
+        }
         let from = self.ty(argument);
         if !self.converts(from, ty) {
             return self.borrow(argument);

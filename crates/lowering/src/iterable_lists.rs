@@ -80,7 +80,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A copy of the value at `from`, of type `ty`, that owns all it holds.
-    fn copied_part(&mut self, from: Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
+    pub(crate) fn copied_part(&mut self, from: Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
         if self.is_copy(ty) || matches!(ty.kind(self.db), TypeKind::Str) {
             return self.element_copy(from, ty, node);
         }

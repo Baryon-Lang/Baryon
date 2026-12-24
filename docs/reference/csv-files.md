@@ -290,8 +290,8 @@ took 2.5 s, where pandas took 2.0 s.
 
 ## Rows as text: the `csv` module
 
-`import csv` gives the reading half of Python's module of the same name (roadmap 1.7.93), for a
-program that wants the cells as they stand, or a file whose rows have no fixed columns. Where the
+`import csv` gives the readers and writers of Python's module of the same name (roadmap 1.7.93), for
+a program that wants the cells as they stand, or a file whose rows have no fixed columns. Where the
 columns have types, `DataFrame.read_csv` is shorter and far faster.
 
 ```python
@@ -323,6 +323,8 @@ def main() -> Raises[None, OSError | ValueError | StopIteration]:
   `delimiter=" ", skipinitialspace=True`.
 - Quotes are read as Python reads them. A cell in quotes may hold the delimiter, a line end, and a
   quote written twice; a quote inside a bare cell is a character like any other.
+- Line ends are read as `"\n"`, inside quotes too. To keep those of a quoted cell as they are, open
+  the file with `newline=""`, as Python programs do.
 - A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such as
   `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num` counts
   the lines read so far, and `DictReader(f).fieldnames` holds the names.
@@ -333,13 +335,81 @@ long as Python's reader takes, half a second.
 
 **Differences from Python.**
 
-- `open` has no `newline=`: leave it out. Every line end is read as `"\n"`, inside quotes too.
 - The file is read when the reader is made, not row by row, so `f` is at its end afterwards and the
   reader may be used after the `with` block. An error in reading is an `OSError` of the call.
 - A `DictReader` row with fewer cells than names has no entry for the names left over, where Python
   stores `None`: `row.get(name)` is `None` in both, and `row[name]` panics here. The cells after the
   last name are left out, where Python keeps them under the key `None`.
 - `DictReader` of an empty file has no names, `[]`, where Python has `None`.
-- `csv.writer` and `csv.DictWriter` are not built: a struct cannot hold a file it does not own.
-  Write each row with `f.write(",".join(cells) + "\n")`, or a table with `df.to_csv(path)`, which
-  puts quotes around the cells that need them. Dialects are not built either.
+- Dialects are not built, for the readers or the [writers](#writing-rows).
+
+### Writing rows
+
+`csv.writer` writes rows to a file, and `csv.DictWriter` writes dicts whose keys name the columns
+(roadmap 1.7.110). The bytes are the ones Python's module writes. For a table with typed columns,
+`df.to_csv(path)` is shorter.
+
+```python
+import csv
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    names = ["Vega", "Alpha Centauri, A"]
+    masses = [2.1, 1.1]
+    with open("stars.csv", "w", newline="") as f:
+        rows = csv.writer(f)
+        rows.writerow(["name", "mass"])
+        for name, mass in zip(names, masses):
+            rows.writerow([name, mass])
+        rows.writerows([("Sun", 1), ("Sirius", None)])
+
+    with open("notes.csv", "w", newline="") as f:
+        notes = csv.DictWriter(f, fieldnames=["name", "mass", "note"], restval="-")
+        notes.writeheader()
+        notes.writerow({"name": "Vega", "mass": 2.1})
+```
+
+```text
+name,mass
+Vega,2.1
+"Alpha Centauri, A",1.1
+Sun,1
+Sirius,
+```
+
+```text
+name,mass,note
+Vega,2.1,-
+```
+
+| Call | Writes |
+| --- | --- |
+| `writer.writerow(row)` | One line; it gives the number of characters written |
+| `writer.writerows(rows)` | One line for each row |
+| `dict_writer.writeheader()` | The names |
+| `dict_writer.writerow(row)` | The row's cells in the order of the names, and `restval`, `""` unless given, for a name the row lacks. A key that is not a name raises `ValueError` |
+| `dict_writer.writerows(rows)` | One line for each `dict` |
+
+- **A row may mix types.** A list, a tuple or a dict written in the call takes text, numbers, `bool`
+  and `None`, an empty cell, though a list anywhere else has one type of item. A cell is written as
+  `str` writes the value. The variables in a row are only read, so they stay usable.
+- **Other rows** are a list, a tuple or an array of one dimension that holds such cells, or what
+  `zip`, `range` or a `dict`'s `keys()`, `values()` or `items()` gives. `writerows` takes a list,
+  a tuple or a comprehension of rows, and the same calls. `DictWriter` takes a `dict[str, str]`
+  when the row is not written in the call.
+- **Text is quoted only where it must be**: a cell that holds the delimiter, a quote or a line end,
+  and a row of one empty cell. `quoting=csv.QUOTE_ALL` puts quotes around every cell.
+- The keywords are `delimiter=","` and `quotechar='"'`, one character each,
+  `lineterminator="\r\n"` and `quoting=csv.QUOTE_MINIMAL`.
+- **The file stays the program's.** It may write to the file between two rows, and closes it. A row
+  written after that raises `OSError`. `csv.writer(sys.stdout)` prints rows.
+- Python programs open the file with `newline=""`, and may do so here. It changes nothing in
+  [writing](files-and-processes.md#text-files), where a line end is always written as it is.
+
+**Cost.** Each row is put together as one text, then goes into the file's buffer. A million rows of
+two numbers and a word take 0.5 s in a release build, where Python 3.13 takes 0.7 s. `writerows`
+makes the text of every row that is not a `list[str]` before it writes the first, so for rows
+that nearly fill the memory, call `writerow` in a loop.
+
+**Not built:** dialects, `escapechar=`, `doublequote=`, `extrasaction=` and the other values of
+`quoting=`; the error names the keyword.

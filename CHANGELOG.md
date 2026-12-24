@@ -102,6 +102,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   **`next(rows)`** and **comprehensions over iterators**, `[row for row in rows]`. `text.split(",")`
   and every other `split` at one character searches up to five times faster
   ([Rows as text](docs/reference/csv-files.md#rows-as-text-the-csv-module), roadmap 1.7.93).
+- **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
+  the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
+  line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
 - **`collections.Counter`**, with `most_common`, `update`, `subtract`, `total`, `+`, `-` and a count
   of 0 for a value never seen. For it, a type parameter bounded by `Hashable` may be the key of a
   `dict`, and `counts: Counter[str] = Counter()`, a call with no arguments of any generic struct,

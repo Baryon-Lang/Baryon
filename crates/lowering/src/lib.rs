@@ -308,6 +308,7 @@ mod builder;
 mod built_copies;
 mod callable_defaults;
 mod calls;
+mod cell_rows;
 mod changed_arguments;
 mod chosen_extremes;
 mod chosen_rows;

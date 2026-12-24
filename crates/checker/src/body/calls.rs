@@ -417,10 +417,13 @@ impl<'db> Body<'db> {
         }
         self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
-            let each = self.is_elementwise(&target);
+            let (each, rows) = (self.is_elementwise(&target), self.takes_rows(&target));
             let found: Vec<Type<'db>> = pairs
                 .iter()
-                .map(|&(argument, index)| self.argument(argument, &parameters[index], each))
+                .map(|&(argument, index)| match &parameters[index] {
+                    parameter if rows => self.row_argument(argument, parameter),
+                    parameter => self.argument(argument, parameter, each),
+                })
                 .collect();
             let returns = self.applied(node, callee, signature.returns, &found, each);
             (returns, found, Vec::new())

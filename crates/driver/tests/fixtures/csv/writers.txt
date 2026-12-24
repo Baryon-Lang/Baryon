@@ -1,0 +1,53 @@
+11
+10
+23
+13
+18
+16
+6
+16
+26
+['Vega', 'the "big" one', 'a,b', 'two\nlines', ' spaced ', '']
+'name,mass\r\nVega,1.5\r\n"the ""big"" one",2.0\r\n"a,b",1e-20\r\n"two\nlines",3.25\r\n spaced ,1e+22\r\n,0.1\r\nVega,7,True,,VEGA,1.500\r\n""\r\n\r\n,\r\n""\r\n1.5,2.0,1e-20,3.25,1e+22,0.1\r\n1,x\r\nVega,1.5\r\n"the ""big"" one",2.0\r\n"a,b",1e-20\r\n"two\nlines",3.25\r\n spaced ,1e+22\r\n,0.1\r\nVega,4\r\n"the ""big"" one",13\r\n"a,b",3\r\n"two\nlines",9\r\n spaced ,8\r\n,0\r\na,1\r\nb,2.5\r\na,1\r\nb,2\r\n1,2.5\r\n3,4.5\r\nbetween\nx,1.5\r\ny,2.5\r\nx,y\r\n1.5,2.5\r\n0,1,2,3\r\n'
+'\'it\'\'s\';\'1\';\'\';\'a;b\'\nit\'s\t1\t\t"a\tb"\t"a|b"\tc,d|'
+'name,mass,note\r\n"the ""big"" one",1e-20,\r\n-,3,-\r\na,-,b\r\n-,4,-\r\né,1,-\r\nü,2.5,-\r\n'
+['name', 'mass']
+['Vega', '1.5']
+['the "big" one', '2.0']
+['a,b', '1e-20']
+['two\nlines', '3.25']
+[' spaced ', '1e+22']
+['', '0.1']
+['Vega', '7', 'True', '', 'VEGA', '1.500']
+['']
+[]
+['', '']
+['']
+['1.5', '2.0', '1e-20', '3.25', '1e+22', '0.1']
+['1', 'x']
+['Vega', '1.5']
+['the "big" one', '2.0']
+['a,b', '1e-20']
+['two\nlines', '3.25']
+[' spaced ', '1e+22']
+['', '0.1']
+['Vega', '4']
+['the "big" one', '13']
+['a,b', '3']
+['two\nlines', '9']
+[' spaced ', '8']
+['', '0']
+['a', '1']
+['b', '2.5']
+['a', '1']
+['b', '2']
+['1', '2.5']
+['3', '4.5']
+['between']
+['x', '1.5']
+['y', '2.5']
+['x', 'y']
+['1.5', '2.5']
+['0', '1', '2', '3']
+to,stdout,3
+after

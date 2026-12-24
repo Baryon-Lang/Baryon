@@ -17,6 +17,9 @@ impl<'db> Builder<'db> {
     /// The tuple display `node`, of type `ty`, into `place`, each item converted to its place's
     /// type.
     pub(crate) fn tuple_display(&mut self, place: Place, ty: Type<'db>, node: NodeId) {
+        if self.typed.is_cell_row(node) {
+            return self.row_display(place, node);
+        }
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
         // is converted to its place's type, as a list's items are. A tuple that splices
@@ -40,6 +43,9 @@ impl<'db> Builder<'db> {
     /// [`Aggregate`](Rvalue::Aggregate) of its items, each converted to the element type, so
     /// `[0]` in a `list[f64]` holds `0.0`.
     pub(crate) fn list_display(&mut self, place: Place, node: NodeId) {
+        if self.typed.is_cell_row(node) {
+            return self.row_display(place, node);
+        }
         let ty = self.ty(node);
         let Some(element) = self.list_element(ty, node) else {
             return;
