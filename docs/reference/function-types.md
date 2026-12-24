@@ -82,6 +82,33 @@ function's own module, never the caller's: a default may call a private `_helper
 even when the caller cannot name it. A default that can raise raises from the call, so the function
 declares the error in its `Raises[...]` and the caller handles it as one the call raised.
 
+## Parameters passed only by position or only by name
+
+As in Python, a `/` in the parameter list ends the parameters that are passed by position only, and
+a `*` starts those that are passed by name only. Any other may be passed either way:
+
+```python
+def resized(image: Array[f64, 1], /, width: i64, *, smooth: bool = False) -> Array[f64, 1]:
+    """The first `width` values of `image`, halved when `smooth`."""
+    return image[:width] * (0.5 if smooth else 1.0)
+
+
+def main():
+    row = Array([2.0, 4.0, 6.0])
+    print(resized(row, 2, smooth=True))         # [1. 2.]
+    print(resized(row, width=1))                # [2.]
+```
+
+- `resized(image=row, width=2)` is an error, "`image` of `resized` is passed by position only", so
+  the name can change later without breaking a program that calls the function.
+- `resized(row, 2, True)` is an error, "`smooth` of `resized` is passed by name only", so a call
+  shows what the `True` is for. A parameter after `*` needs no default.
+- Methods follow the same rule. A method that implements a trait's must take every call the
+  trait's takes, so one with a parameter after `*` needs the `*` in the trait too.
+- A call of a [function kept as a value](#functions-as-arguments) passes every argument by position.
+  It leaves out the parameters after `*`, which get their defaults, and a function that needs one
+  of them cannot be a value.
+
 ## Functions as arguments
 
 A parameter of type `Callable[[f64, Vec3], Vec3]` takes a function with that signature: the name of
