@@ -1,6 +1,7 @@
 //! The functions compiled code calls for the everyday methods of `str` (roadmap 1.7.74):
 //! `count`, `isdigit`, `title`, `ljust`, `rjust` and `center`, and for `chr` and `ord` (roadmap
-//! 1.7.71). `splitlines`, which makes a `list[str]`, is in `string_lists`.
+//! 1.7.71); and for `isalpha` and the tests beside it, `capitalize`, `swapcase` and `zfill`
+//! (roadmap 1.7.91). `splitlines`, which makes a `list[str]`, is in `string_lists`.
 //!
 //! A `str` arrives and goes back as `string_methods` says: an address and a byte count with the
 //! static flag masked off, and a new [`OwnedText`] the caller owns.
@@ -8,7 +9,7 @@
 use super::string_methods::text;
 use super::text::{OwnedText, owned};
 use crate::panic::{Failure, panic};
-use crate::strings::{self, Side};
+use crate::strings::{self, Kind, Side};
 
 /// How many times the text at `needle` occurs in the characters `start` up to `end` of the text
 /// at `text`, as Python's `text.count(needle, start, end)`; 0 and `i64::MAX` mean the whole text.
@@ -161,4 +162,88 @@ pub unsafe extern "C" fn baryon_rt_str_code_of(text: *const u8, length: usize) -
     text.chars()
         .next()
         .map_or(0, |first| i64::from(u32::from(first)))
+}
+
+/// Whether the text at `text` has a character and is of the kind `kind`: 0 for `isalpha`, 1 for
+/// `isalnum`, 2 for `isdecimal`, 3 for `isnumeric`, 4 for `isspace`, 5 for `islower` and 6 for
+/// `isupper`, each as Python's.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0.
+///
+/// # Example
+///
+/// ```
+/// use runtime::baryon_rt_str_is_kind;
+///
+/// // SAFETY: the pointers and lengths are the constants'.
+/// unsafe {
+///     assert!(baryon_rt_str_is_kind("é".as_ptr(), 2, 0));
+///     assert!(!baryon_rt_str_is_kind("7".as_ptr(), 1, 0));
+/// }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_is_kind(text: *const u8, length: usize, kind: i32) -> bool {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    strings::is_kind(unsafe { self::text(text, length) }, Kind::from_code(kind))
+}
+
+/// The text at `text` with its first character in title case and the others in lower case, as a
+/// new `str`, as Python's `capitalize`.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_capitalize(text: *const u8, length: usize) -> OwnedText {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    owned(&strings::capitalize(unsafe { self::text(text, length) }))
+}
+
+/// The text at `text` with upper case letters in lower case and lower case ones in upper case,
+/// as a new `str`, as Python's `swapcase`.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_swap_case(text: *const u8, length: usize) -> OwnedText {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    owned(&strings::swap_case(unsafe { self::text(text, length) }))
+}
+
+/// The text at `text` made `width` characters long with zeros before it, after a sign that
+/// starts it, as a new `str`, as Python's `zfill`.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory for the result.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_zero_fill(
+    text: *const u8,
+    length: usize,
+    width: i64,
+) -> OwnedText {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    match strings::zero_fill(unsafe { self::text(text, length) }, width) {
+        Ok(filled) => owned(&filled),
+        Err(bytes) => panic(Failure::OutOfMemory { bytes }, None),
+    }
 }
