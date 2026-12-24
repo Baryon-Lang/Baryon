@@ -108,7 +108,8 @@ fn values_whose_parts_leave_the_range() -> io::Result<()> {
 }
 
 /// The same functions on both sides of |Re w| = 700, where the exponential starts to be carried
-/// with a power of 2, with a Kᵥ(w) eʷ that has one, and past the range at a real argument.
+/// with a power of 2, with a Kᵥ(w) eʷ that has one, and past either end of the range at
+/// a real argument and a tiny one.
 #[test]
 fn values_across_the_change_of_form() -> io::Result<()> {
     corners_hold(
@@ -180,6 +181,11 @@ fn values_across_the_change_of_form() -> io::Result<()> {
                 f64::INFINITY,
                 0.0,
             ),
+            ("iv(200.0, complex(1e-300, 0.0)).real", 0.0, 0.0),
+            ("iv(200.0, complex(1e-300, 1e-300)).real", 0.0, 0.0),
+            ("jv(200.0, complex(0.0, 1e-300)).real", 0.0, 0.0),
+            ("ive(1e12, complex(1e19, 0.0)).real", 0.0, 0.0),
+            ("iv(1e12, complex(1e19, 0.0)).real", f64::INFINITY, 0.0),
         ],
     )
 }

@@ -313,6 +313,9 @@ def _by_recurrence(nu: f64, w: complex128) -> tuple[complex128, int, complex128,
         second = complex(nan, nan)
     if nu < 170.0 and radius * radius < 6.0 * (nu + 1.0):
         return _series_i(nu, w), 0, second, power
+    if nu >= 170.0 and radius < 1.0:
+        # I_ν(w) is below 1e-350, and 1/w can overflow in the last line.
+        return complex(0.0, 0.0), 0, second, power
     return inverse / (k_nu * cf1_i(nu, w) + k_next), -power, second, power
 
 
@@ -322,7 +325,8 @@ def _far_order_real_i(nu: f64, x: f64) -> tuple[complex128, int]:
     itself, any power far below the range that passes it once eˣ joins stands for both."""
     i, k, i_slope, k_slope = bessel_ik(nu, x, False)
     if isinf(i):
-        fraction, power = exp_minus(x / 2.0)
+        # `exp_minus` holds a true power of 2 only to 3e15; e^(−1e15) is as far below the range.
+        fraction, power = exp_minus(min(x / 2.0, 1.0e15))
         return complex(1.0, 0.0), power
     fraction, power = exp_minus(x)
     return complex(i * fraction, 0.0), power

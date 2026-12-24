@@ -233,7 +233,8 @@ direction, on all four half axes, at orders from −20 to 100. The worst is 4 UL
 21. A further 6,200 values outside the tests, at 240 random arguments up to 3,000 in size and
 orders up to ±120, gave at most 4 ULP too. At larger orders the error grows with the phase, about
 v²/(2|z|) for a z far above v, whose rounding no method avoids: it stays below 1e-13 up to an order
-of about 1,500 and below 1e-11 at 30,000.
+of about 1,500 and below 1e-11 at 30,000. From an order of 1.2e7 only a z of more than twice the
+order has a value, with ever fewer digits, 2e-5 off at order 1e12 and |z| = 1e13; nearer z is NaN.
 
 ### At the ends
 
