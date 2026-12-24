@@ -583,6 +583,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   polynomial through measured points, with weights, and its values
   ([Fitting a polynomial](docs/reference/array-functions.md#fitting-a-polynomial),
   roadmap 3.20.8).
+- **`fig.tight_layout()`** moves and resizes the axes of a figure so that every label and title fits,
+  as Matplotlib's does ([Grids of plots](docs/reference/plotting.md#grids-of-plots),
+  roadmap 3.15.12).
 
 ### Changed
 

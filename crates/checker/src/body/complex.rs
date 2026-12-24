@@ -142,8 +142,8 @@ impl<'db> Body<'db> {
 
     /// The type of the built-in call `name(arguments…)` when an argument is a complex number
     /// and the call means something else than for real numbers: `abs(z)` is a float, or an
-    /// array of them for an array, and `round`, `min` and `max` are errors, as Python's `TypeError` says, since a complex number
-    /// has no nearest whole number and no order. `None` when no argument is complex.
+    /// array of them for an array, and `round`, `min` and `max` are errors, as Python's
+    /// `TypeError` says, since a complex number has no nearest whole number and no order. `None` when no argument is complex.
     pub(super) fn complex_builtin(
         &mut self,
         node: NodeId,
