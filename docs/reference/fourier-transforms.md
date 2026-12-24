@@ -43,9 +43,9 @@ def main():
 | `"ortho"` | Divided by √n | Divided by √n |
 | `"forward"` | Divided by n | Not scaled |
 
-`fft` and `fft2` take real numbers as well as complex ones. `next_fast_len(n)` is the next length
-whose transform is quick, and `prev_fast_len(n)` the last one before; a length with a large prime
-factor takes about six times as long.
+`fft`, `ifft`, `fft2`, `ifft2`, `fftn` and `ifftn` take real numbers as well as complex ones.
+`next_fast_len(n)` is the next length whose transform is quick, and `prev_fast_len(n)` the last one
+before; a length with a large prime factor takes about six times as long.
 
 ## Cosine and sine transforms
 
