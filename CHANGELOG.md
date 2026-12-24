@@ -2298,6 +2298,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `format="csv"`, and `Table.info` says what is in one. A CSV file holds no units, so a column with
   a unit, times or positions is an error that names it, where AstroPy drops the unit without a word
   ([reference](docs/reference/astrobaryon-table.md#plain-csv-files), roadmap 4.2.6.22).
+- **The `constants` module**: the 155 numbers of `scipy.constants` as plain `f64`s, from `h`, `c`, `k`
+  and `m_e` to `eV` and `light_year`. A program's own `constants.byn` wins over it, and
+  `baryon check` notes that the library has one too ([reference](docs/reference/constants.md),
+  roadmap 3.36.6).
 
 ### Fixed
 
