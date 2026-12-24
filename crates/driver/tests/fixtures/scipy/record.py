@@ -168,12 +168,19 @@ PREPARE = {
 """What to change in SciPy before a program runs, by the program's name."""
 
 
+MODULES = (
+    "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft", "linalg",
+    "spatial", "spatial.distance",
+)
+"""The parts of SciPy that programs import by Baryon's names."""
+
+
 def record(name):
     """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
     PREPARE.get(name, lambda: None)()
     random.default_rng = np.random.default_rng
     random.Generator = np.random.Generator
-    for module in ("stats", "signal", "signal.windows", "optimize", "integrate", "fft", "linalg"):
+    for module in MODULES:
         sys.modules[module] = importlib.import_module(f"scipy.{module}")
     lines = []
     scope = {

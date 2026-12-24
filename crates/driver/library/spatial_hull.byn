@@ -1,0 +1,127 @@
+"""`ConvexHull` of the `spatial` module (roadmap 3.22.9), as `scipy.spatial.ConvexHull` for points
+in the plane. An internal file: a program imports from `spatial`.
+"""
+
+from math import isfinite, sqrt
+
+from spatial_predicates import turn
+
+
+class ConvexHull(Struct):
+    """The smallest convex outline round points in the plane: a rubber band let go round them.
+
+    ```python
+    from spatial import ConvexHull
+
+    hull = ConvexHull(Array([[0.0, 0.0], [2.0, 0.0], [1.0, 0.5], [0.0, 2.0]]))
+    print(hull.vertices)  # [0 1 3]
+    print(hull.volume)  # 2.0
+    ```
+    """
+
+    points: Array[f64, 2]
+    """The points, one to a row."""
+    vertices: Array[int, 1]
+    """The points at the corners of the outline, turning left from the leftmost, the lowest where
+    several are."""
+    simplices: Array[int, 2]
+    """The two points of each side."""
+    neighbors: Array[int, 2]
+    """The two sides next to each: past its second point, and past its first."""
+    equations: Array[f64, 2]
+    """For each side the unit vector `a`, `b` that points out of it, and `c`, with
+    `a * x + b * y + c` below 0 inside and 0 on the side."""
+    area: f64
+    """The length of the outline. SciPy counts in dimensions too: the surface of a solid."""
+    volume: f64
+    """The area inside it."""
+    min_bound: Array[f64, 1]
+    """The least of each coordinate."""
+    max_bound: Array[f64, 1]
+    """The greatest."""
+
+    def __init__(self, points: Array[f64, 2]) -> Raises[None, ValueError]:
+        """The outline of `points`, one to a row, in about `n log n` steps (Andrew 1979). A point
+        on a side between two corners is no corner. Raises `ValueError` for points that are not in
+        the plane, not finite, fewer than three or all on one line."""
+        n = points.shape[0]
+        if points.shape[1] != 2:
+            raise ValueError("only points in the plane, rows of 2, can have a ConvexHull")
+        for i in range(n):
+            if not isfinite(points[i, 0]) or not isfinite(points[i, 1]):
+                raise ValueError("Points cannot contain NaN")
+        if n < 3:
+            raise ValueError("ConvexHull needs at least 3 points")
+        corners = _outline(points)
+        m = len(corners)
+        if m < 3:
+            raise ValueError("the points are all on one line, so they have no ConvexHull")
+        vertices = Array.zeros(m, dtype=int)
+        simplices = Array.zeros((m, 2), dtype=int)
+        neighbors = Array.zeros((m, 2), dtype=int)
+        equations = Array.zeros((m, 3))
+        around = 0.0
+        twice = 0.0
+        for k in range(m):
+            a = corners[k]
+            b = corners[(k + 1) % m]
+            vertices[k] = a
+            simplices[k, 0] = a
+            simplices[k, 1] = b
+            neighbors[k, 0] = (k + 1) % m
+            neighbors[k, 1] = (k + m - 1) % m
+            dx = points[b, 0] - points[a, 0]
+            dy = points[b, 1] - points[a, 1]
+            length = sqrt(dx * dx + dy * dy)
+            around += length
+            first = corners[0]
+            twice += (points[a, 0] - points[first, 0]) * (points[b, 1] - points[first, 1])
+            twice -= (points[a, 1] - points[first, 1]) * (points[b, 0] - points[first, 0])
+            equations[k, 0] = dy / length
+            equations[k, 1] = -dx / length
+            equations[k, 2] = -(dy * points[a, 0] - dx * points[a, 1]) / length
+        self.points = points.copy()
+        self.vertices = vertices
+        self.simplices = simplices
+        self.neighbors = neighbors
+        self.equations = equations
+        self.area = around
+        self.volume = 0.5 * twice
+        self.min_bound = Array([points[:, 0].min(), points[:, 1].min()])
+        self.max_bound = Array([points[:, 0].max(), points[:, 1].max()])
+
+
+def _outline(points: Array[f64, 2]) -> list[int]:
+    """The corners of the outline: the points from left to right that keep turning left, then those
+    back."""
+    n = points.shape[0]
+    by_height = points[:, 1].argsort()
+    across = points[:, 0][by_height]
+    order = by_height[across.argsort()]
+    corners: list[int] = []
+    for way in range(2):
+        least = len(corners) if way == 1 else 1
+        for step in range(n):
+            if way == 1 and step == 0:
+                continue
+            i = order[n - 1 - step] if way == 1 else order[step]
+            while len(corners) > least and not _left(points, corners, i):
+                corners.pop()
+            last = corners[len(corners) - 1] if len(corners) > 0 else i
+            if (
+                len(corners) == 0 or points[last, 0] != points[i, 0]
+                or points[last, 1] != points[i, 1]
+            ):
+                corners.append(i)
+    if len(corners) > 1:
+        corners.pop()  # the first again
+    return corners
+
+
+def _left(points: Array[f64, 2], corners: list[int], i: int) -> bool:
+    """Whether the way to point `i` turns left at the last corner."""
+    a = corners[len(corners) - 2]
+    b = corners[len(corners) - 1]
+    return turn(
+        points[a, 0], points[a, 1], points[b, 0], points[b, 1], points[i, 0], points[i, 1]
+    ) > 0.0

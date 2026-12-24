@@ -1,0 +1,159 @@
+"""`Voronoi` of the `spatial` module (roadmap 3.22.9), as `scipy.spatial.Voronoi` for points in the
+plane. An internal file: a program imports from `spatial`.
+
+The corners of the cells are the middles of the circles through the corners of the triangles of the
+Delaunay triangulation, and a side lies between two cells whose points share a side there. Triangles
+whose four points are on one circle, but for rounding, share a corner.
+"""
+
+from spatial_mesh import GHOST, Mesh, mesh_of
+from spatial_predicates import circle
+
+_SAME_CIRCLE: Final = 1e-13
+"""How far, as a part of the terms' sizes, four points may be from one circle and count as on it."""
+
+
+class Voronoi(Struct):
+    """The Voronoi cells of points in the plane: the cell of a point holds every place nearer to it
+    than to any other.
+
+    ```python
+    from spatial import Voronoi
+
+    cells = Voronoi(Array([[0.0, 0.0], [2.0, 0.0], [0.0, 2.0], [2.0, 2.0]]))
+    print(cells.vertices)  # [[1. 1.]]
+    print(len(cells.ridge_points))  # 4
+    ```
+    """
+
+    points: Array[f64, 2]
+    """The points, one to a row."""
+    vertices: Array[f64, 2]
+    """The corners of the cells, one to a row."""
+    ridge_points: Array[int, 2]
+    """The two points that each side between cells lies halfway between."""
+    ridge_vertices: list[list[int]]
+    """The two corners at the ends of each side, -1 first for a side without an end."""
+    regions: list[list[int]]
+    """The corners of each cell in turn, with -1 where it is open to infinity."""
+    point_region: Array[int, 1]
+    """The place in `regions` of each point's cell, -1 for a point with the place of another."""
+
+    def __init__(self, points: Array[f64, 2]) -> Raises[None, ValueError]:
+        """The cells of `points`, one to a row, in about `n log n` steps. Raises `ValueError` as
+        `Delaunay` does."""
+        n = points.shape[0]
+        mesh = mesh_of(points)
+        corner = _corners(mesh)
+        count = 0
+        for t in range(mesh.count):
+            count = max(count, corner[t] + 1)
+        vertices = Array.zeros((count, 2))
+        for t in range(mesh.count - 1, -1, -1):
+            if corner[t] >= 0:
+                vertices[corner[t], :] = _middle(mesh, t)
+        pairs: list[tuple[int, int]] = []
+        ends: list[list[int]] = []
+        beside = Array.fill(n, -1)  # a triangle at each point, in the mesh's order
+        for t in range(mesh.count):
+            for k in range(3):
+                a = mesh.corners[3 * t + (k + 1) % 3]
+                b = mesh.corners[3 * t + (k + 2) % 3]
+                u = mesh.across[3 * t + k]
+                if a != GHOST:
+                    beside[a] = t
+                if u > t and a != GHOST and b != GHOST and corner[t] != corner[u]:
+                    pairs.append((mesh.order[a], mesh.order[b]))
+                    ends.append([min(corner[t], corner[u]), max(corner[t], corner[u])])
+        ridges = Array.zeros((len(pairs), 2), dtype=int)
+        for i in range(len(pairs)):
+            ridges[i, 0], ridges[i, 1] = pairs[i]
+        regions: list[list[int]] = []
+        region = Array.fill(n, -1)
+        for p in range(n):
+            if beside[p] >= 0:
+                region[mesh.order[p]] = len(regions)
+                regions.append(_round(mesh, corner, p, beside[p]))
+        self.points = points.copy()
+        self.vertices = vertices
+        self.ridge_points = ridges
+        self.ridge_vertices = ends
+        self.regions = regions
+        self.point_region = region
+
+
+def _corners(mesh: Mesh) -> Array[int, 1]:
+    """The number of the cells' corner in the middle of each triangle's circle, the same for all
+    that share a circle, and -1 for a ghost."""
+    corner = Array.fill(mesh.count, -2)
+    count = 0
+    for first in range(mesh.count):
+        if corner[first] != -2:
+            continue
+        if _is_ghost(mesh, first):
+            corner[first] = -1
+            continue
+        corner[first] = count
+        waiting = [first]
+        while len(waiting) > 0:
+            t = waiting.pop()
+            for k in range(3):
+                u = mesh.across[3 * t + k]
+                if corner[u] == -2 and not _is_ghost(mesh, u) and _on_circle(mesh, t, u):
+                    corner[u] = count
+                    waiting.append(u)
+        count += 1
+    return corner
+
+
+def _is_ghost(mesh: Mesh, t: int) -> bool:
+    """Whether a corner of triangle `t` is at infinity."""
+    return min(mesh.corners[3 * t], min(mesh.corners[3 * t + 1], mesh.corners[3 * t + 2])) < 0
+
+
+def _on_circle(mesh: Mesh, t: int, u: int) -> bool:
+    """Whether the triangle `u` beside `t` has the same circle, but for rounding."""
+    back = 0
+    while mesh.across[3 * u + back] != t:
+        back += 1
+    a = mesh.corners[3 * t]
+    b = mesh.corners[3 * t + 1]
+    c = mesh.corners[3 * t + 2]
+    d = mesh.corners[3 * u + back]
+    found, size = circle(
+        mesh.x[a], mesh.y[a], mesh.x[b], mesh.y[b], mesh.x[c], mesh.y[c], mesh.x[d], mesh.y[d]
+    )
+    return abs(found) <= _SAME_CIRCLE * size
+
+
+def _middle(mesh: Mesh, t: int) -> Array[f64, 1]:
+    """The middle of the circle through the corners of triangle `t`."""
+    a = mesh.corners[3 * t]
+    b = mesh.corners[3 * t + 1]
+    c = mesh.corners[3 * t + 2]
+    bx = mesh.x[b] - mesh.x[a]
+    by = mesh.y[b] - mesh.y[a]
+    cx = mesh.x[c] - mesh.x[a]
+    cy = mesh.y[c] - mesh.y[a]
+    b2 = bx * bx + by * by
+    c2 = cx * cx + cy * cy
+    twice = 2.0 * (bx * cy - by * cx)
+    return Array([mesh.x[a] + (cy * b2 - by * c2) / twice, mesh.y[a] + (bx * c2 - cx * b2) / twice])
+
+
+def _round(mesh: Mesh, corner: Array[int, 1], p: int, start: int) -> list[int]:
+    """The corners of the cell of point `p`, going round it from triangle `start`."""
+    cell: list[int] = []
+    t = start
+    while True:
+        if len(cell) == 0 or cell[len(cell) - 1] != corner[t]:
+            cell.append(corner[t])
+        k = 0
+        while mesh.corners[3 * t + k] != p:
+            k += 1
+        t = mesh.across[3 * t + (k + 1) % 3]
+        if t == start:
+            break
+    if len(cell) > 1 and cell[0] == cell[len(cell) - 1]:
+        cell.pop()
+    return cell

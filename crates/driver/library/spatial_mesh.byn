@@ -1,0 +1,249 @@
+"""The Delaunay triangulation of points in the plane (roadmap 3.22.9), which `Delaunay` and
+`Voronoi` hand out: triangles such that no point lies inside the circle through the corners of
+any.
+
+The points go in one at a time (Bowyer 1981, Watson 1981). The triangles whose circles hold the
+new point leave a hole, and the point is joined to the hole's sides. A corner at infinity closes
+the outside: beyond every side of the outline lies a *ghost*, a triangle with that corner, so a
+point outside is treated as one inside. The points go in along Hilbert's curve, which keeps each
+near the last, so finding the triangle that holds the next takes a few steps. The questions are
+answered exactly (`spatial_predicates`), so points on one line or one circle do no harm.
+
+Internal to the standard library: `spatial_delaunay` and `spatial_voronoi` use it.
+"""
+
+from math import isfinite
+
+from spatial_predicates import turn, within
+
+GHOST: Final = -1
+"""The corner at infinity."""
+
+
+class Mesh(Struct):
+    """A triangulation with its ghosts. Triangle `t` has the corners `corners[3 * t]` to
+    `corners[3 * t + 2]`, turning left, and beyond the side that faces corner `k` lies the
+    triangle `across[3 * t + k]`."""
+
+    x: Array[f64, 1]
+    """The first coordinates, in the order the points went in."""
+    y: Array[f64, 1]
+    """The second."""
+    order: Array[int, 1]
+    """Which of the caller's points each is."""
+    corners: Array[int, 1]
+    """Three points of each triangle, `GHOST` for the one at infinity."""
+    across: Array[int, 1]
+    """Three triangles beside each."""
+    count: int
+    """How many triangles there are, ghosts among them."""
+    twins: list[tuple[int, int, int]]
+    """The points left out because another has the same place: the point, the triangle it was
+    found in and the other point."""
+
+
+def mesh_of(points: Array[f64, 2]) -> Raises[Mesh, ValueError]:
+    """The triangulation of `points`, one to a row. Raises `ValueError` where there is none: for
+    fewer than three points, all on one line, or not finite. Costs about `n log n` steps."""
+    n = points.shape[0]
+    if points.shape[1] != 2:
+        raise ValueError("only points in the plane, rows of 2, can be triangulated")
+    for i in range(n):
+        if not isfinite(points[i, 0]) or not isfinite(points[i, 1]):
+            raise ValueError("Points cannot contain NaN")
+    if n < 3:
+        raise ValueError("a triangulation needs at least 3 points")
+    order = _along_the_curve(points)
+    x = Array.zeros(n)
+    y = Array.zeros(n)
+    for i in range(n):
+        x[i] = points[order[i], 0]
+        y[i] = points[order[i], 1]
+    corners = Array.fill(6 * n, GHOST)
+    across = Array.fill(6 * n, GHOST)
+    mesh = Mesh(x, y, order, corners, across, 0, [])
+    second = 1
+    while second < n and mesh.x[second] == mesh.x[0] and mesh.y[second] == mesh.y[0]:
+        second += 1
+    third = second + 1
+    while third < n and _side(mesh, 0, second, third) == 0.0:
+        third += 1
+    if third >= n:
+        raise ValueError("the points are all on one line, so they have no triangles")
+    _begin(mesh, second, third)
+    hole = _Hole([], [], [], [], Array.fill(2 * n, GHOST), Array.zeros(n + 1, dtype=int))
+    last = 0
+    for i in range(1, n):
+        if i != second and i != third:
+            last = _insert(mesh, hole, i, last)
+    return mesh
+
+
+def _along_the_curve(points: Array[f64, 2]) -> Array[int, 1]:
+    """The points in the order of Hilbert's curve through a grid of 2**20 cells a side."""
+    n = points.shape[0]
+    low_x = points[:, 0].min()
+    low_y = points[:, 1].min()
+    size = max(points[:, 0].max() - low_x, points[:, 1].max() - low_y)
+    scale = 1048575.0 / size if size > 0.0 else 0.0
+    places = Array.zeros(n, dtype=int)
+    for i in range(n):
+        a = int((points[i, 0] - low_x) * scale)
+        b = int((points[i, 1] - low_y) * scale)
+        place = 0
+        side = 524288
+        while side > 0:
+            right = a & side
+            up = b & side
+            place = 4 * place + (0 if right == 0 and up == 0 else 1 if right == 0 else 2)
+            if right != 0 and up == 0:
+                place += 1
+            if up == 0:
+                if right != 0:
+                    a = 1048575 - a
+                    b = 1048575 - b
+                a, b = b, a
+            side >>= 1
+        places[i] = place
+    return places.argsort()
+
+
+def _side(mesh: Mesh, a: int, b: int, c: int) -> f64:
+    """`turn` of three points."""
+    return turn(mesh.x[a], mesh.y[a], mesh.x[b], mesh.y[b], mesh.x[c], mesh.y[c])
+
+
+def _begin(mesh: InOut[Mesh], second: int, third: int):
+    """The first triangle and the three ghosts round it."""
+    left = _side(mesh, 0, second, third) > 0.0
+    corners = [0, second if left else third, third if left else second]
+    for k in range(3):
+        mesh.corners[k] = corners[k]
+        mesh.across[k] = k + 1
+        # The ghost beyond the side that faces corner k.
+        ghost = 3 * (k + 1)
+        mesh.corners[ghost] = GHOST
+        mesh.corners[ghost + 1] = corners[(k + 2) % 3]
+        mesh.corners[ghost + 2] = corners[(k + 1) % 3]
+        mesh.across[ghost] = 0
+        mesh.across[ghost + 1] = (k + 2) % 3 + 1
+        mesh.across[ghost + 2] = (k + 1) % 3 + 1
+    mesh.count = 4
+
+
+class _Hole(Struct):
+    """The triangles a new point takes away, kept to be used again for the next."""
+
+    triangles: list[int]
+    """The triangles that go."""
+    starts: list[int]
+    """The first point of each side of the hole, which turns left."""
+    ends: list[int]
+    """And its second."""
+    beyond: list[int]
+    """The side of a triangle that stays, as `3 * triangle + k`, for each side of the hole."""
+    seen: Array[int, 1]
+    """The last point that took each triangle away."""
+    first: Array[int, 1]
+    """The new triangle on the side that starts at each point, `GHOST` at index 0."""
+
+
+def _insert(mesh: InOut[Mesh], hole: InOut[_Hole], p: int, start: int) -> int:
+    """Puts point `p` in, looking for its place from triangle `start`; gives a triangle beside it."""
+    home = found_from(mesh, mesh.x[p], mesh.y[p], start)
+    for k in range(3):
+        corner = mesh.corners[3 * home + k]
+        if corner != GHOST and mesh.x[corner] == mesh.x[p] and mesh.y[corner] == mesh.y[p]:
+            mesh.twins.append((p, home, corner))
+            return home
+    hole.triangles.clear()
+    hole.starts.clear()
+    hole.ends.clear()
+    hole.beyond.clear()
+    hole.triangles.append(home)
+    hole.seen[home] = p
+    reached = 0
+    while reached < len(hole.triangles):
+        t = hole.triangles[reached]
+        reached += 1
+        for k in range(3):
+            u = mesh.across[3 * t + k]
+            if hole.seen[u] == p:
+                continue
+            if _in_the_way(mesh, u, p):
+                hole.seen[u] = p
+                hole.triangles.append(u)
+                continue
+            back = 0
+            while mesh.across[3 * u + back] != t:
+                back += 1
+            hole.starts.append(mesh.corners[3 * t + (k + 1) % 3])
+            hole.ends.append(mesh.corners[3 * t + (k + 2) % 3])
+            hole.beyond.append(3 * u + back)
+    sides = len(hole.starts)
+    # The hole has two sides more than triangles, so the new ones fill its places and two more.
+    for side in range(sides):
+        t = hole.triangles[side] if side < len(hole.triangles) else mesh.count
+        if side >= len(hole.triangles):
+            mesh.count += 1
+        hole.first[hole.starts[side] + 1] = t
+        mesh.corners[3 * t] = p
+        mesh.corners[3 * t + 1] = hole.starts[side]
+        mesh.corners[3 * t + 2] = hole.ends[side]
+        mesh.across[3 * t] = hole.beyond[side] // 3
+        mesh.across[hole.beyond[side]] = t
+    for side in range(sides):
+        t = hole.first[hole.starts[side] + 1]
+        u = hole.first[hole.ends[side] + 1]
+        mesh.across[3 * t + 1] = u
+        mesh.across[3 * u + 2] = t
+    return hole.first[hole.starts[0] + 1]
+
+
+def _in_the_way(mesh: Mesh, t: int, p: int) -> bool:
+    """Whether the circle of triangle `t` holds point `p`. A ghost's is all that lies beyond its
+    side, and the side itself."""
+    a = mesh.corners[3 * t]
+    b = mesh.corners[3 * t + 1]
+    c = mesh.corners[3 * t + 2]
+    if a != GHOST and b != GHOST and c != GHOST:
+        return within(
+            mesh.x[a], mesh.y[a], mesh.x[b], mesh.y[b], mesh.x[c], mesh.y[c], mesh.x[p], mesh.y[p]
+        ) > 0.0
+    start = b if a == GHOST else c if b == GHOST else a
+    end = c if a == GHOST else a if b == GHOST else b
+    side = _side(mesh, start, end, p)
+    if side != 0.0:
+        return side > 0.0
+    if mesh.x[start] != mesh.x[end]:
+        return (mesh.x[start] < mesh.x[p]) == (mesh.x[p] < mesh.x[end])
+    return (mesh.y[start] < mesh.y[p]) == (mesh.y[p] < mesh.y[end])
+
+
+def found_from(mesh: Mesh, x: f64, y: f64, start: int) -> int:
+    """The triangle that holds the place `(x, y)`, or the ghost beyond the side it is outside of,
+    walking there from triangle `start`."""
+    t = start
+    for k in range(3):
+        if mesh.corners[3 * t + k] == GHOST:
+            t = mesh.across[3 * t + k]
+            break
+    came = -1
+    while True:
+        moved = False
+        for k in range(3):
+            u = mesh.across[3 * t + k]
+            if u == came:
+                continue
+            a = mesh.corners[3 * t + (k + 1) % 3]
+            b = mesh.corners[3 * t + (k + 2) % 3]
+            if turn(mesh.x[a], mesh.y[a], mesh.x[b], mesh.y[b], x, y) < 0.0:
+                came = t
+                t = u
+                moved = True
+                break
+        if not moved:
+            return t
+        for k in range(3):
+            if mesh.corners[3 * t + k] == GHOST:
+                return t

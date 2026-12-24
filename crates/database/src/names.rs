@@ -123,7 +123,8 @@ pub const BUILTINS: [&str; 74] = [
 /// Python's `lzma` is. `integrate` is roadmap 3.19's numerical integration, named as `SciPy`'s
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `ndimage` is roadmap 3.22.1's image processing and
-/// `spatial` roadmap 3.22.2's k-d tree, named as `scipy.ndimage` and `scipy.spatial` are.
+/// `spatial` roadmap 3.22.2's k-d tree and 3.22.9's triangles, with `spatial.distance` its
+/// distances, named as `scipy.ndimage` and `scipy.spatial` are.
 /// `time` is roadmap 1.13.19's clocks, named as Python's `time` is. `optimize` is roadmap
 /// 3.20's root finding and optimization, named as `scipy.optimize` is (decision 0071).
 /// `base64` is roadmap 3.29.1's base64 text, named as Python's `base64` is. `erfa` is roadmap
@@ -186,7 +187,7 @@ pub const BUILTINS: [&str; 74] = [
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
 /// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
 /// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
-pub const STANDARD_MODULES: [&str; 88] = [
+pub const STANDARD_MODULES: [&str; 89] = [
     "math",
     "random",
     "sys",
@@ -218,6 +219,7 @@ pub const STANDARD_MODULES: [&str; 88] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "spatial.distance",
     "signal",
     "signal.windows",
     "optimize",
