@@ -24,6 +24,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   element and the totals of a plain array do not change. To drop only the `None`s, write
   `df[Array([bid is not None for bid in df.bid])]`
   ([`None` and `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
+- Faster: `Array.sort`, `Array.unique` and `argsort` in a generic function, with the same results. A
+  million `f64`s sort in 49 ms on one core and 19 on four, where they took 117, and a million small
+  `i64`s in 9, where they took 85. `argsort` of a short array is faster too, five floats in a third
+  of the time ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.43).
 
 ### What may need a change in your program
 
