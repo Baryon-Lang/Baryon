@@ -120,8 +120,8 @@ columns.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `rng = np.random.default_rng()` | `rng = Philox(1)` | From `random`, and always given a seed, so a run can be repeated |
-| `rng.random(3)` | `Array([rng.uniform() for _ in range(3)])` | Not the same numbers as NumPy's |
+| `rng = np.random.default_rng()` | `rng = default_rng(1)` | From `random`, and always given a seed, so a run can be repeated |
+| `rng.random(3)` | `rng.random(3)` | The same numbers as NumPy's for the same seed |
 | `np.unique(a)` | `Array.unique(d)` | |
 | `np.unique(a, return_index=True)` | `Array.unique(d, return_index=True)` | `True` is written out, not held in a variable |
 | `np.unique(a, return_counts=True)` | `Array.unique(d, return_counts=True)` | |

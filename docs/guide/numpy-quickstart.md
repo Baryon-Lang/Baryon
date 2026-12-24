@@ -76,8 +76,8 @@ $ baryon run quickstart
 | --- | --- | --- |
 | `c = a - b`, `b**2`, `10 * np.sin(a)`, `a < 35` | `c = a - b`, `b ** 2`, `10 * sin(a)`, `a < 35` | |
 | `A * B`, `A @ B`, `A.dot(B)` | `A * B`, `A @ B` | `dot` is for two rows of numbers |
-| `rg = np.random.default_rng(1)` | `rg = Philox(1)` | From `random`; the numbers are NumPy's `Philox` generator's |
-| `b = rg.random((2, 3))` | `n = Array([rg.uniform() for _ in range(6)]).reshape(2, 3)` | |
+| `rg = np.random.default_rng(1)` | `rg = default_rng(1)` | From `random`; the same seed draws NumPy's numbers |
+| `b = rg.random((2, 3))` | `n = rg.random((2, 3))` | |
 | `a *= 3`, `b += a` | `m *= 3`, `n += m` | |
 | `a += b`, floats into whole numbers | `m += n.astype(int)` | NumPy raises an error when the line runs; here it does not compile |
 | `np.ones(3, dtype=np.int32) + np.linspace(0, pi, 3)` | `Array.ones(3, dtype=i32) + Array.linspace(0, pi, 3)` | |
@@ -111,7 +111,7 @@ $ baryon run quickstart
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `a = np.floor(10 * rg.random((3, 4)))` | `a = floor(10 * Array([rg.uniform() for _ in range(12)])).reshape(3, 4)` | |
+| `a = np.floor(10 * rg.random((3, 4)))` | `a = floor(10 * rg.random((3, 4)))` | |
 | `a.ravel()`, `a.reshape(6, 2)`, `a.T` | `a.reshape(-1)`, `a.reshape(6, 2)`, `a.T` | Views for one line; `.copy()` keeps one |
 | `a.reshape(3, -1)` | `a.reshape(3, -1)` | |
 | `a.resize((2, 6))` | `a = a.copy().reshape(2, 6)` | A new array |

@@ -48,8 +48,7 @@ impl<'db> Body<'db> {
     }
 
     /// `value.name`: a module's member, an enum's member, or a struct's field. `expected` is the
-    /// type the context needs, which picks the overload a module's overloaded function stands
-    /// for.
+    /// type the context needs, which picks the overload a module's function stands for.
     pub(super) fn attribute(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         let (Some(value), Some(attribute)) = (
             self.tree.child(node, Role::Value),
@@ -60,7 +59,7 @@ impl<'db> Body<'db> {
         if self.lowerer.definition(attribute).is_some() {
             return self.name(attribute, expected);
         }
-        if let Some(ty) = self.initializer_read(node) {
+        if let Some(ty) = self.read_early(node) {
             return ty;
         }
         if let Some(&Definition::Item(file, class)) = self.lowerer.definition(value)
