@@ -13,7 +13,7 @@ from coordinates_dated_many import BETWEEN, FROM_ICRS, TO_ICRS, TOWARD, HeldMany
 from coordinates_dated_many import from_icrs_many
 from coordinates_dated_rows import RowFrames, Rows, one_frame, rows_moved
 from coordinates_dated_more import between_any, default_obstime, from_icrs_any
-from coordinates_dated_more import has_frame_equinox, more_frame, to_icrs_toward
+from coordinates_dated_more import has_frame_equinox, more_frame, observed_from, to_icrs_toward
 from coordinates_dated_paths import OBSTIME, Held, carried_from, frame_attributes, keeps_vector
 from coordinates_frame_paths import PathEnds, through_e_terms
 from coordinates_frames import GALACTOCENTRIC_FRAME, ICRS_FRAME, frame_has_equinox, is_fk4
@@ -181,7 +181,7 @@ def sky_offset_to(c: SkyCoord[f64], like: SkyCoord[f64], offset: Offset) -> SkyC
         equinox = (like._equinox1, like._equinox2)
         own = frame_has_equinox(offset.base)
         to = frame_target(given, (c._equinox1, c._equinox2), offset.base, own, equinox,
-                          like.obstime)
+                          like.obstime if is_fk4(offset.base) else None)
         equinox = (to._equinox1, to._equinox2)
         there = c
         if not (
@@ -218,7 +218,7 @@ def sky_more_to(
     given = c._attributes.given
     to = frame_target(given, (c._equinox1, c._equinox2), code, frame_given, equinox, None)
     frame = more_frame(code, (to._equinox1, to._equinox2), _seen_at(given, c.obstime, obstime))
-    return sky_dated_to(c, frame)
+    return sky_dated_to(c, observed_from(frame, c._attributes.observer))
 
 
 def sky_centre_to(c: SkyCoord[f64], made: Centre) -> SkyCoord[f64]:
@@ -397,7 +397,7 @@ def many_offset_to(
         equinox = (like._equinox1, like._equinox2)
         own = frame_has_equinox(offset.base)
         to = frame_target(given, (c._equinox1, c._equinox2), offset.base, own, equinox,
-                          like.obstime)
+                          like.obstime if is_fk4(offset.base) else None)
         equinox = (to._equinox1, to._equinox2)
         turned_from = c._attributes.offset
         there = SkyCoord(c)
@@ -427,7 +427,8 @@ def many_more_to(
     to = frame_target(given, (c._equinox1, c._equinox2), code, frame_given, equinox, None)
     own = one_time(times_copy(c.obstime)) if obstime is None else None
     seen = _seen_at(given, own, obstime)
-    return many_dated_to(c, more_frame(code, (to._equinox1, to._equinox2), seen))
+    frame = more_frame(code, (to._equinox1, to._equinox2), seen)
+    return many_dated_to(c, observed_from(frame, c._attributes.observer))
 
 
 def many_centre_to(

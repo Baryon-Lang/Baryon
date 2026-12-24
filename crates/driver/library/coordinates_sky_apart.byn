@@ -18,6 +18,15 @@ from coordinates_sky_offset import offset_sides
 from coordinates_sky_parts import bearing, one_time, unit_name, vincenty
 
 
+def frame_time(code: int, obstime: Time[f64] | None) -> Time[f64] | None:
+    """The time of the frame numbered `code` that a position observed at `obstime` is in: the
+    position's, or none for a frame such as ICRS, whose axes no time moves and which AstroPy
+    brings another position into without the first one's time."""
+    if code != FK4_FRAME and code != FK4_NO_E_FRAME and not is_dated_more(code):
+        return None
+    return obstime
+
+
 def frame_time(code: int, obstime: Time[Array[f64, 1]] | None) -> Time[f64] | None:
     """The time of the frame numbered `code` that positions observed at `obstime` are in: the
     one time they share, or none for a frame such as ICRS, whose axes no time moves. Positions

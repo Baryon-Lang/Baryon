@@ -473,11 +473,11 @@ recorded on Baryon's [correctly rounded functions](array-functions.md#correct-ro
 ordinary AstroPy's TDB and TCB may differ in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).
 
-A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one
-multiply, then the seconds are divided by 86,400 exactly. That gives AstroPy's bits for any
-number of seconds and for whole numbers of minutes, hours, days, weeks and years. AstroPy
-splits a value in its own unit, keeping more digits, so for a fraction of a longer unit, such as
-`3.7 * u.h`, or for a smaller unit, such as `u.ns`, the last bits of `jd2` may differ, by
-picoseconds. For a unit whose day AstroPy divides by an inexact number, such as `u.ks`, Baryon's
-result is the closer one. Giving AstroPy's bits for every unit needs a function generic over a
-unit, a later language record ([decision 0078](../decisions/0078-units-syntax.md)).
+A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one multiply,
+then the seconds are divided by 86,400 exactly. That gives AstroPy's bits for any number of seconds
+and for whole numbers of minutes, hours, days, weeks and years. AstroPy splits a value in its own
+unit, keeping more digits, so for a fraction of a longer unit, such as `3.7 * u.h`, or for a smaller
+unit, such as `u.ns`, the last bits of `jd2` may differ, by picoseconds, or by nanoseconds for
+decades given in years. For a unit whose day AstroPy divides by an inexact number, such as `u.ks`,
+Baryon's result is the closer one. Giving AstroPy's bits for every unit needs a function generic
+over a unit, a later language record ([decision 0078](../decisions/0078-units-syntax.md)).

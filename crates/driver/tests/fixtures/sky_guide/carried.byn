@@ -1,0 +1,49 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import EarthLocation, SkyCoord, SkyOffsetFrame, get_body
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def equinoxes() -> Raises[None, ValueError]:
+    star = SkyCoord(ra=10.68458 * u.deg, dec=41.26917 * u.deg)
+    given = SkyCoord(10.0 * u.deg, 41.0 * u.deg, equinox="J2010")
+    many = SkyCoord([10.0, 20.0] * u.deg, [41.0, -5.0] * u.deg)
+    print(star.equinox, star.galactic.equinox, star.supergalactic.equinox)
+    print(star.fk5.equinox, star.fk4.equinox, star.fk4.galactic.equinox)
+    print(star.barycentricmeanecliptic.equinox, star.precessedgeocentric.equinox)
+    print(given.equinox, given.galactic.equinox, given.fk5.equinox)
+    print(many.equinox, many.fk4.equinox, many.fk4.icrs.equinox)
+    inside = star.transform_to(SkyOffsetFrame(origin=star))
+    print(inside.equinox, star.fk5.transform_to(SkyOffsetFrame(origin=star.fk5)).equinox)
+
+
+def observers() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    night = Time("2024-03-10T12:34:56.789")
+    site = EarthLocation.from_geodetic(-70.4 * u.deg, -24.6 * u.deg, 2635.0 * u.m)
+    moon = get_body("moon", night, site)
+    seen = moon.precessedgeocentric
+    for place in [seen, seen.icrs, seen.galactic, moon.icrs.precessedgeocentric]:
+        print(f"{place.separation(moon).deg:.9f} {place.distance.to(u.km):.3f}")
+    print(f"{seen.ra.deg:.9f} {seen.dec.deg:.9f} {seen.distance.to(u.km):.3f}")
+    both = get_body("moon", night, site).transform_to("precessedgeocentric")
+    print(f"{both.ra.deg:.9f} {both.dec.deg:.9f}")
+
+
+def separations() -> Raises[None, ValueError]:
+    old = SkyCoord(12.0 * u.deg, 42.5 * u.deg, distance=900.0 * u.pc).fk4
+    olds = SkyCoord([12.0, 13.0] * u.deg, [42.5, 41.5] * u.deg).fk4
+    for text in ["B1950", "J2000", "J2016"]:
+        star = SkyCoord(269.0 * u.deg, 4.0 * u.deg, distance=5.0 * u.pc, obstime=Time(text))
+        print(f"{star.separation(old).deg:.11f} {star.position_angle(old).deg:.11f}")
+        print(f"{star.separation_3d(old):.9f}")
+        apart = star.separation(olds).deg
+        print(f"{apart[0]:.11f} {apart[1]:.11f}")
+        print(f"{old.separation(star).deg:.11f}")
+        moved = old.transform_to(SkyOffsetFrame(origin=star))
+        print(f"{moved.lon.deg:.11f} {moved.lat.deg:.11f}")
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    equinoxes()
+    observers()
+    separations()

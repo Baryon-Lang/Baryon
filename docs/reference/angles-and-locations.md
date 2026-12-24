@@ -292,7 +292,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
 | `Angle(array, u.deg)`, `Angle([1, 2], u.deg)`, `Angle(["1d", "2h"])`, `Longitude(angle)`, `a.degree`, `a.wrap_at(180 * u.deg)`, `a.to_string()` | The same | `to_string` gives a `list[str]`, where AstroPy gives an array of texts |
 | `a.to(u.hourangle)` | A quantity | AstroPy gives an angle, which prints `0h48m26.4s` where the quantity prints `0.807 hourangle`; write `a.to_string(unit="hourangle")` |
-| `Angle([...])`, `EarthLocation.of_address(...)` | Not built | Lists are not read |
+| `EarthLocation.of_address(...)` | Not built | It asks a web service |
 
 ## Side by side with AstroPy
 
