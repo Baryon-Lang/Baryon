@@ -56,12 +56,17 @@ def median_blurred(
             alphas = values[3, :count].copy()
             weights = Array.zeros(count, f64)
             for index in range(count):
-                weights[index] = float(floor(alphas[index] * _STEPS + 0.5))
+                weights[index] = float(floor(_share(alphas[index]) * _STEPS + 0.5))
             for channel in range(3):
                 line = values[channel, :count].copy()
                 result[row, column, channel] = _placed(line, weights, share)
             result[row, column, 3] = _placed(alphas, Array.ones(count, f64), alpha_share)
     return result
+
+
+def _share(alpha: f64) -> f64:
+    """`alpha` as a share from 0 to 1, which a picture of floats need not keep to; NaN is 0."""
+    return min(alpha, 1.0) if alpha > 0.0 else 0.0
 
 
 def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
