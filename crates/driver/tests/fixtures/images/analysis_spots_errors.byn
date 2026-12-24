@@ -65,14 +65,16 @@ def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | Valu
             blob_doh(image, 1.0, 1e300)
         case 23:
             hough_circle(mask, 9000000000000)
-        case _:
+        case 24:
             circle_perimeter(0, 0, -1)
+        case _:
+            circle_perimeter(4, 9223372036854775807, 3)
 
 
 def main() -> Raises[None, RuntimeError | ValueError]:
     image: Array[f64, 2] = Array.zeros((9, 12))
     image[4, 5] = 1.0
-    for case in range(25):
+    for case in range(26):
         try:
             refused(case, image)
             print(case, "passed")

@@ -23,6 +23,7 @@
 22 ValueError(message='min_sigma and max_sigma must be above 0 and at most 1e6, not 1e+300')
 23 ValueError(message='the places on the circle would take more than 8 GB; ask for fewer or shrink the picture')
 24 ValueError(message='radius must be 0 or more, not -1')
+25 ValueError(message='the centre (4, 9223372036854775807) is too far away')
 (0, 3) (0, 3) (1, 3)
 (0, 3) (0, 3) (0, 3)
 [[4. 5. 1.]] (1, 3)

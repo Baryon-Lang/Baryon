@@ -15,15 +15,21 @@ from images_analysis_labels import label
 from images_analysis_levels import check_room
 from ndimage_rank import maximum_filter1d
 
+# How far from 0 a circle's centre may be: 2**62, so that no place on the circle leaves `int`.
+_FAR: Final = 4611686018427387904
+
 
 def circle_perimeter(
     r: int, c: int, radius: int, shape: tuple[int, int] | None = None,
 ) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
     """The rows and the columns of the pixels on a circle about row `r` and column `c`, by
     Bresenham's method; some come twice. With the `shape` of a picture, only those inside it. Raises
-    `ValueError` for a `radius` below 0 or so large that the places would take more than 8 GB."""
+    `ValueError` for a `radius` below 0 or so large that the places would take more than 8 GB, and
+    for a centre 2**62 or more from 0."""
     if radius < 0:
         raise ValueError(f"radius must be 0 or more, not {radius}")
+    if not (-_FAR < r < _FAR and -_FAR < c < _FAR):
+        raise ValueError(f"the centre ({r}, {c}) is too far away")
     check_room(16, radius, "the places on the circle")
     rows: list[int] = []
     columns: list[int] = []
