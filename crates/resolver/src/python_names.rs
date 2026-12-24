@@ -161,6 +161,10 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "plt" => "import it first: `import byplot as plt`",
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
+        "frozenset" => {
+            "use a `set`: a function that takes one cannot change it, unless its parameter is \
+             `InOut[set[T]]`"
+        }
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };
