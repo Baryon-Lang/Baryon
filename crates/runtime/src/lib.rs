@@ -63,6 +63,7 @@
 //! | [`baryon_rt_subprocess_run`] | Run another program from an argument list, with no shell, wait for it and write a [`CompletedProcess`]: its exit status and, when asked, its output, for `subprocess.run` (decision 0036) |
 //! | [`baryon_rt_monotonic_clock`], [`baryon_rt_wall_clock`] | Read a clock that never goes back and the system's date, as `f64` seconds, for `time.perf_counter`, `time.monotonic` and `time.time` (roadmap 1.13.19) |
 //! | [`baryon_rt_format_spec`], [`baryon_rt_format_filled`] | Read a format specification the program made as it ran, `f"{x:{spec}}"`, and check one whose width or precision alone is a value, `f"{x:{width}.2f}"` |
+//! | [`baryon_rt_local_offset`] | How many seconds the computer's own clock is ahead of UTC at a moment, for the standard `datetime` module (roadmap 1.7.118) |
 //! | [`baryon_rt_sleep`] | Stop the calling thread for a number of seconds, for `time.sleep` (roadmap 1.7.92) |
 //! | [`baryon_rt_flush`] | Write out a line `print(..., end="")` left unended, before the C `main` returns |
 //! | [`baryon_rt_warn`], [`baryon_rt_warn_counted`], [`baryon_rt_warnings_filter`], [`baryon_rt_warnings_reset`], [`baryon_rt_warnings_save`], [`baryon_rt_warnings_restore`], [`baryon_rt_warnings_record`], [`baryon_rt_warnings_recorded`], [`baryon_rt_warnings_record_text`], [`baryon_rt_warnings_record_line`], [`baryon_rt_warnings_close`], [`baryon_rt_warnings_fail`] | Issue a warning, shown on standard error, recorded, ignored or turned into a panic as the thread's filters decide, change those filters, and read what a `catch_warnings(record=True)` block recorded, and fail a `bytest.warns` block, for the `warnings` and `bytest` modules (decision 0082) |
@@ -157,10 +158,11 @@ pub use abi::{
     baryon_rt_gpu_device, baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run,
     baryon_rt_gpu_write, baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create,
     baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32,
-    baryon_rt_hypot_f64, baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32,
-    baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
-    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
-    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_hypot_f64, baryon_rt_input, baryon_rt_local_offset, baryon_rt_log_f32,
+    baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32,
+    baryon_rt_log10_f64, baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64,
+    baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
+    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
     baryon_rt_panic_item, baryon_rt_panic_key, baryon_rt_panic_length_mismatch,

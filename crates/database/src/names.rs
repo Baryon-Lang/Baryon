@@ -191,9 +191,9 @@ pub const BUILTINS: [&str; 76] = [
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
 /// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
-/// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
-/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
-pub const STANDARD_MODULES: [&str; 95] = [
+/// `string`, `textwrap`, `functools`, `shutil` and `datetime` are the other modules that short
+/// Python programs use most (roadmap 1.7.112 to 1.7.118), with Python's names and answers.
+pub const STANDARD_MODULES: [&str; 96] = [
     "math",
     "random",
     "sys",
@@ -286,6 +286,7 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "textwrap",
     "functools",
     "shutil",
+    "datetime",
     "warnings",
     "bytest",
     "gpu",

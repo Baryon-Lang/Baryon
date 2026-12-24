@@ -149,6 +149,27 @@ fn sleep_passes_its_seconds() {
     assert!(text.contains("declare void @baryon_rt_sleep(double, ptr) nounwind"));
 }
 
+/// The computer's own clock is asked how far ahead of UTC it is at a moment, for `datetime`.
+#[test]
+fn the_local_offset_is_an_i64_of_an_i64() {
+    let database = Database::default();
+    let none = Type::new(&database, TypeKind::None);
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = Body::new(none, span());
+    let ahead = body.push_local(i64, LocalKind::Temporary, span());
+    let seconds = Operand::Constant(Constant::integer(i64, 1_800_000_000));
+    calls(
+        &mut body,
+        vec![(Builtin::LocalOffset, vec![Argument::Owned(seconds)], ahead)],
+    );
+    let text = module(&database, &[("ask", body)]);
+    assert!(
+        text.contains(" = call i64 @baryon_rt_local_offset(i64 1800000000)"),
+        "{text}"
+    );
+    assert!(text.contains("declare i64 @baryon_rt_local_offset(i64) nounwind"));
+}
+
 /// `os.environ.copy()` starts from the list of names and values the runtime writes to the
 /// destination.
 #[test]
