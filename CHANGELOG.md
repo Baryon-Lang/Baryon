@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `mask.any(axis=0)` and `mask.all(axis=1)`, along one axis or a tuple of them, with `keepdims=`,
+  for arrays of any rank, as in NumPy
+  ([reference](docs/reference/array-methods.md#reductions-along-an-axis), roadmap 1.14.37).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
