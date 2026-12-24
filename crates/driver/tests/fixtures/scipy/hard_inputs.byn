@@ -69,3 +69,6 @@ def main() -> Raises[None, ValueError]:
     )
     for i in range(5):
         print(jensenshannon(rows[i], third), jensenshannon(rows[i], rows[i]))
+    below = [Array([-1.0, 2.0]), Array([2.0, -1.0]), Array([1.0, -1.0])]
+    for chances in below:
+        print(jensenshannon(chances, Array([0.5, 0.5])), jensenshannon(Array([0.2, 0.8]), chances))

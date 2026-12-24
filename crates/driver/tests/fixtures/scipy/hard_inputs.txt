@@ -32,3 +32,6 @@ nan nan
 nan nan
 inf inf
 0.37926380822046607 0.0
+inf inf
+inf inf
+nan nan
