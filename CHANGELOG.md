@@ -2318,6 +2318,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `jv`, `yv`, `iv`, `kv`, `hankel1` and `hankel2` of a complex argument are right at large orders.
+  From an order of about 300, with |z| about as large, they could be 0 or have few right digits
+  where the value is an ordinary number: `iv(2000.0, complex(1500.0, 0.0))` was 0 for 2.49e129
+  ([#3212](https://github.com/Baryon-Lang/Baryon/issues/3212)). At an order in the thousands and a
+  |z| of 1,000,000 and more, `jv` lost every digit; it is right now and up to 500 times faster
+  ([#3205](https://github.com/Baryon-Lang/Baryon/issues/3205)). Both found by Claude
+  ([how they work](docs/reference/special-bessel-functions.md#bessel-functions-of-complex-argument),
+  roadmap 1.9.2241).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

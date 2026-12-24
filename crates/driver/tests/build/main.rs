@@ -492,6 +492,8 @@ mod spatial;
 mod special;
 mod special_bessel;
 mod special_complex;
+mod special_complex_orders;
+mod special_complex_orders;
 mod special_edges;
 mod special_elliptic;
 mod special_everyday;

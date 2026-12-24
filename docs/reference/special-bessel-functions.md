@@ -207,7 +207,9 @@ carried over to complex w. Temme's series (below |w| = 2) or a continued fractio
 at an order within ½ of 0, the recurrence carries it up to v, and the Wronskian with a second
 continued fraction, for Iᵥ₊₁/Iᵥ, gives I. Below |w|² = 6(v + 1) the power series gives I
 instead, and from |w| = 30 and above v², Hankel's expansions give both, I with the second
-exponential that matters near the imaginary axis. The rest of the plane is reached by rotation:
+exponential that matters near the imaginary axis. From |w| = 100,000 and above 2v, where the
+continued fraction would take about |w| steps, two terms of Debye's expansions (DLMF 10.41.3 and
+10.41.4) give both. The rest of the plane is reached by rotation:
 
 - I and K of a z in the left half plane by I(w e^(±iπ)) = e^(±ivπ) I(w) and
   K(w e^(±iπ)) = e^(∓ivπ) K(w) ∓ iπ I(w), with w = −z;
@@ -219,8 +221,9 @@ exponential that matters near the imaginary axis. The rest of the plane is reach
 
 On the real axis J and Y come from the real functions' own method, and on either axis I and K of
 a real argument too, so a part that is 0, such as the imaginary part of `jv(1.0, complex(-17.0,
-0.0))`, is exactly 0. Each value is carried as a factor and an exponent and the two joined last,
-after a scaled form's factor comes off, so a scaled form stays finite wherever its value is. A
+0.0))`, is exactly 0. Each value is carried as a factor, a power of 2 and an exponent, joined
+last, after a scaled form's factor comes off, so a value is right wherever it fits an `f64`, though
+Iᵥ(w) e^−w or Kᵥ(w) eʷ does not: `iv(2000.0, complex(1500.0, 0.0))` is 2.4867603215546e129. A
 negative order uses the reflection formulas of the real functions, with
 H⁽¹⁾₋ᵥ = e^(ivπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−ivπ) H⁽²⁾ᵥ.
 
@@ -228,7 +231,9 @@ H⁽¹⁾₋ᵥ = e^(ivπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−ivπ) H⁽²
 that rounding the argument alone makes, at 2,376 values: 96 arguments from 10⁻³ to 300 in every
 direction, on all four half axes, at orders from −20 to 100. The worst is 4 ULP, where SciPy's is
 21. A further 6,200 values outside the tests, at 240 random arguments up to 3,000 in size and
-orders up to ±120, gave at most 4 ULP too.
+orders up to ±120, gave at most 4 ULP too. At larger orders the error grows with the phase, about
+v²/(2|z|) for a z far above v, whose rounding no method avoids: it stays below 1e-13 up to an order
+of about 1,500 and below 1e-11 at 30,000.
 
 ### At the ends
 
