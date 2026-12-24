@@ -76,8 +76,16 @@ def take_options_as_keywords():
     optimize.root = with_keywords(root)
 
 
+def take_arrays_in_math():
+    """Makes `math` NumPy, whose functions take arrays, as those of Baryon's `math` do.
+    SciPy itself is loaded first, with Python's."""
+    importlib.import_module("scipy.stats")
+    sys.modules["math"] = np
+
+
 PREPARE = {
     "distributions": draw_by_inverse,
+    "fitted_curves": take_arrays_in_math,
     "gradients": take_options_as_keywords,
     "roots": take_options_as_keywords,
 }
@@ -96,7 +104,7 @@ def record(name):
         "f64": float,
         "complex128": complex,
         "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
-        "Raises": {(None, ValueError): None},
+        "Raises": {(None, ValueError): None, (None, RuntimeError): None},
         "str": lambda value: str(plain(value)),
     }
     with np.errstate(all="ignore"):

@@ -10,7 +10,7 @@ use super::calls::Arguments;
 use super::overloads::Given;
 use database::File;
 use syntax::NodeId;
-use types::{Parameter, Signature, Type};
+use types::{Parameter, Signature, Type, TypeKind};
 
 /// The most characters a list of overloads may take before the note says instead what is wrong.
 const LONGEST: usize = 700;
@@ -121,7 +121,7 @@ impl<'db> Body<'db> {
                 .iter()
                 .map(|&(index, place)| &candidates[index].parameters[place])
                 .collect();
-            return self.misfit(node, &parameters, argument.ty);
+            return self.misfit(node, &parameters, argument);
         }
         match missing(candidates, given, fits) {
             Some(missing) => format!("with these arguments it also needs {missing}"),
@@ -156,13 +156,22 @@ impl<'db> Body<'db> {
 
     /// The note for the argument `node`, of type `found`, that fits none of `parameters`, the
     /// one it is given for in each overload.
-    fn misfit(&self, node: NodeId, parameters: &[&Parameter<'db>], found: Type<'db>) -> String {
+    fn misfit(
+        &self,
+        node: NodeId,
+        parameters: &[&Parameter<'db>],
+        argument: &Given<'db>,
+    ) -> String {
+        let found = argument.ty;
         let mut types: Vec<String> = Vec::new();
         for parameter in parameters {
             let shown = format!("`{}`", self.show(parameter.ty));
             if !types.contains(&shown) {
                 types.push(shown);
             }
+        }
+        if let Some(advice) = self.too_many_values(parameters, argument) {
+            return advice;
         }
         if types.len() > MOST_TYPES {
             let more = types.len() - MOST_TYPES;
@@ -179,6 +188,39 @@ impl<'db> Body<'db> {
             types.join(" or "),
             self.show(found)
         )
+    }
+
+    /// The note for a function that takes more values than any overload's `Callable`, where those
+    /// differ in how many they take, as `curve_fit`'s do; `None` otherwise. The first overload is
+    /// the one that takes any number of parameters, as one array.
+    fn too_many_values(
+        &self,
+        parameters: &[&Parameter<'db>],
+        argument: &Given<'db>,
+    ) -> Option<String> {
+        let takes = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Callable { parameters, .. } => Some(parameters.len()),
+            TypeKind::Function { callable, .. } => match callable.kind(self.db) {
+                TypeKind::Callable { parameters, .. } => Some(parameters.len()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let counts: Vec<usize> = parameters
+            .iter()
+            .map(|parameter| takes(parameter.ty))
+            .collect::<Option<_>>()?;
+        let (least, most) = (*counts.iter().min()?, *counts.iter().max()?);
+        let given = argument.lambda.or_else(|| takes(argument.ty))?;
+        let first = parameters.first()?;
+        (least < most && given > most).then(|| {
+            format!(
+                "`{}` takes a function of {least} to {most} values, found one of {given}; pass \
+                 more numbers to it as one array, `{}`",
+                first.name,
+                self.show(first.ty)
+            )
+        })
     }
 }
 

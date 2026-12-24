@@ -1,4 +1,4 @@
-# 0071. `optimize` keeps SciPy's names, root finders first, with `curve_fit`'s model taking an array
+# 0071. `optimize` keeps SciPy's names, root finders first, with `curve_fit`'s model taking numbers or an array
 
 Status: Accepted
 Date: 2026-12-05
@@ -76,7 +76,8 @@ record of their own, so SLSQP comes last and blocks nothing before it.
 ## Consequences
 
 - The root finders, a few days of work, are useful first.
-- A SciPy `curve_fit` model is rewritten to take an array until the spread form lands.
+- A SciPy `curve_fit` model is rewritten to take an array until the spread form lands (it did, for
+  up to six parameters, with the amendment of 2026-12-24).
 - `method=` of `root_scalar`, `minimize_scalar` and `minimize` is written as a literal and picks
   an overload, under [decision 0067](0067-library-overloading.md) as amended on 2026-12-05, so
   only the methods a program names are compiled.
@@ -118,3 +119,22 @@ or dict.
 - A SciPy call with `constraints=[...]` is rewritten as one `ineq=` function and one `eq=`
   function.
 - SciPy's dict form could be added beside it later, if stored functions are ever built.
+
+## Amendment, 2026-12-24: a model of one to six parameters may take them one by one
+
+Point 2 left SciPy's `f(x, a, b)` until `*Ts` can be bounded to `f64`. Most fitting scripts are
+written that way, and it was the commonest reason one of 26 everyday physics scripts did not build.
+
+1. **`curve_fit` has an overload for each number of parameters from one to six.** The model is a
+   `Callable[[Array[f64, 1], f64, f64], Array[f64, 1]]`, for two, and `p0` may be left out, which
+   starts the search from 1 for each, as in SciPy.
+2. **The form that takes one array stays**, for more than six parameters or a number that is not
+   fixed.
+3. **One fitter serves both.** The overload of two hands on `lambda x, p: f(x, p[0], p[1])`, so the
+   steps and the bits are the same. A lambda may read `f` since roadmap 1.7.136.
+
+### Consequences
+
+- A SciPy model of up to six parameters is copied with its types added, no longer rewritten.
+- A general form, `*Ts` bounded to `f64`, may replace the six overloads later. It would take every
+  model they take, so no program would change.

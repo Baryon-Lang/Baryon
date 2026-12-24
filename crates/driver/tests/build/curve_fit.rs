@@ -197,11 +197,16 @@ fn edges_follow_scipy() {
 /// Calls whose data have the wrong length, or a NaN or infinite point, which gave `p0` back as
 /// the answer (roadmap 1.9.2037, issue #1938), each with the report it stops with, where `SciPy`
 /// raises `ValueError` or `TypeError` (decision 0065 point 3).
-const BAD_INPUT: [(&str, &str); 4] = [
+const BAD_INPUT: [(&str, &str); 5] = [
+    (
+        "curve_fit(lambda x, a, b: a * x + b, x, y, p0=Array([1.0]))",
+        "panic: assertion failed: `p0` holds 1 values and the model takes 2\n  \
+         --> <std>/optimize_curve_fit.byn:253:5\n",
+    ),
     (
         "curve_fit(line, x, y, Array([1.0, 1.0]), Array([0.1, 0.2]))",
         "panic: assertion failed: `sigma` has incorrect shape.\n  \
-         --> <std>/optimize.byn:236:9\n",
+         --> <std>/optimize_curve_fit.byn:277:9\n",
     ),
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
@@ -211,12 +216,12 @@ const BAD_INPUT: [(&str, &str); 4] = [
     (
         "curve_fit(line, x, Array([1.0, 2.9, 1e308 * 10.0 - 1e308 * 10.0, 7.1, 8.8]), Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize.byn:233:5\n",
+         --> <std>/optimize_curve_fit.byn:274:5\n",
     ),
     (
         "curve_fit(line, Array([0.0, 1.0, 1e308 * 10.0, 3.0, 4.0]), y, Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize.byn:233:5\n",
+         --> <std>/optimize_curve_fit.byn:274:5\n",
     ),
 ];
 
@@ -265,4 +270,30 @@ def main() -> Raises[None, RuntimeError]:
     assert!(output.status.success(), "{}", stderr(&output));
     let run = Command::new(&executable).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&run.stdout), "2.0 0.0\n");
+}
+
+/// A model of separate parameters takes the steps of the same model of one array, to the bit, and
+/// one of seven parameters is told which form takes it.
+#[test]
+fn both_ways_to_write_a_model_give_the_same_bits() {
+    let program = "\
+from optimize import curve_fit
+
+
+def spread(x: Array[f64, 1], a: f64, b: f64, c: f64) -> Array[f64, 1]:
+    return a * x * x / (1.0 + b * x) + c
+
+
+def packed(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * x * x / (1.0 + p[1] * x) + p[2]
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array.linspace(0.25, 6.0, 30)
+    y = spread(x, 1.5, 0.4, 0.7) + 0.05 * (x - 3.0) * (x - 1.0) * (x - 5.0)
+    one, spread_covariance = curve_fit(spread, x, y)
+    other, packed_covariance = curve_fit(packed, x, y, Array([1.0, 1.0, 1.0]))
+    print((one == other).all(), (spread_covariance == packed_covariance).all())
+";
+    prints("curve-fit-both-ways", program, "True True\n").unwrap();
 }

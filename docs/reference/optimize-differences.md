@@ -9,8 +9,10 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - `RootResults` has attributes but is not a dict.
 - With `full_output=True`, a call whose bracket end is a root gives `iterations` 0, where SciPy
   gives whatever its C left in an unset variable.
-- `curve_fit`'s model takes its parameters as one array, `f(x, p)`, not spread, `f(x, a, b)`,
-  and `p0` must be given, since the array does not say how many parameters there are.
+- `curve_fit` takes a model of separate parameters, `f(x, a, b)`, for up to six of them, each an
+  `f64`. One with more takes them as one array, `f(x, p)`, and then needs `p0`, since the array does
+  not say how many there are. `p0` is an array: `Array([1.0, 2.0])`, not a list. One of the wrong
+  length panics, where SciPy raises `TypeError` when it calls the model.
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
   `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.

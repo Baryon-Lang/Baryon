@@ -33,6 +33,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
   element itself, so `root[0].text = "x"` changes the tree
   ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+- **`curve_fit` takes SciPy's models**, `def decay(t, A, tau)` with one number for each parameter,
+  up to six of them, and `p0` may be left out
+  ([reference](docs/reference/optimize.md#fitting-curves), decision 0071, roadmap 3.20.18).
 - **A `lambda` may read a variable that holds a function**: `each(xs, lambda x: -f(x))`, where `f`
   is a parameter of the function around it. The call of `f` is direct
   ([reference](docs/reference/function-types.md#a-lambda), roadmap 1.7.136).

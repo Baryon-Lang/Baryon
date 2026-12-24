@@ -267,3 +267,45 @@ def main():
 ";
     assert_eq!(check_one(program), "");
 }
+
+/// A model of `curve_fit` with more parameters than its overloads take is shown the form for any
+/// number, whether it is a function or a `lambda` (roadmap 3.20.18).
+#[test]
+fn a_function_of_too_many_values_is_shown_the_array_form() {
+    let program = r"
+from optimize import curve_fit
+
+
+def seven(
+    x: Array[f64, 1], a: f64, b: f64, c: f64, d: f64, e: f64, g: f64, h: f64
+) -> Array[f64, 1]:
+    return a * x + b
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array([1.0, 2.0])
+    curve_fit(seven, x, x)
+    curve_fit(lambda x, a, b, c, d, e, g, h: a * x, x, x)
+";
+    let note = "`f` takes a function of 2 to 7 values, found one of 8; pass more numbers to it as \
+                one array, `Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]]`";
+    assert_eq!(
+        check_one(program),
+        format!(
+            "\
+error: no overload of `curve_fit` takes these arguments
+  --> main.byn:12:5
+   |
+12 |     curve_fit(seven, x, x)
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: {note}
+
+error: no overload of `curve_fit` takes these arguments
+  --> main.byn:13:5
+   |
+13 |     curve_fit(lambda x, a, b, c, d, e, g, h: a * x, x, x)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: {note}"
+        )
+    );
+}

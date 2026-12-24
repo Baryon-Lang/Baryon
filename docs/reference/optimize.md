@@ -84,34 +84,52 @@ SciPy's message, where SciPy raises `ValueError`
 
 ## Fitting curves
 
-`curve_fit(f, xdata, ydata, p0)` finds the parameters `popt` that make `f(xdata, popt)` closest
+`curve_fit(f, xdata, ydata, p0)` finds the parameters `popt` that make the model `f` closest
 to `ydata` in the least-squares sense, starting from the guess `p0`, and gives them with their
 estimated covariance `pcov`. The parameters' standard errors are the square roots of `pcov`'s
 diagonal. The fit is MINPACK's `lmdif`, the Levenberg-Marquardt method with a forward-difference
 Jacobian, step for step as SciPy 1.18 runs it, so `popt` has SciPy's bits.
 
-The model takes the points and the parameters as arrays and gives one value for each point
-([decision 0071](../decisions/0071-optimize-api.md) point 2). Where SciPy writes
-`def f(x, a, b)`, Baryon writes `p[0]` for `a` and `p[1]` for `b`:
+The model takes the points as an array, then each parameter as an `f64`, and gives one value for
+each point, as in SciPy:
 
 ```python
 from optimize import curve_fit
 
 
-def line(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
-    return p[0] * x + p[1]
+def line(x: Array[f64, 1], slope: f64, height: f64) -> Array[f64, 1]:
+    return slope * x + height
 
 
 def main() -> Raises[None, RuntimeError]:
     x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
     y = Array([1.1, 2.9, 5.2, 7.1, 8.8])
-    popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
-    print(popt[0], popt[1])  # 1.9600000000000002 1.0999999999999994
+    popt, pcov = curve_fit(line, x, y)
+    slope, height = popt
+    print(slope, height)  # 1.9600000000000002 1.0999999999999994
     print(pcov[0, 0] ** 0.5)  # 0.05537749248375412, the standard error of the slope
+```
+
+The search starts from 1 for each parameter unless `p0` gives a first guess, which a model with
+exponentials or sines usually needs: `p0=Array([1.0, 2.5])`. A model may be a `lambda`,
+`curve_fit(lambda x, a: a * x, x, y)`.
+
+This form is for one to six parameters. A model with more, or one whose number of parameters is
+not fixed, takes them all as one array, and then `p0` must be given, since it says how many there
+are ([decision 0071](../decisions/0071-optimize-api.md) point 2). Both forms take the same steps to
+the same numbers:
+
+```python
+def line(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * x + p[1]
+
+
+popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
 ```
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
+| `p0` | The first guess, one value for each parameter; needed when the model takes one array | 1 for each |
 | `sigma` | The uncertainty of each `ydata` value: each residual is divided by it | `None` |
 | `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
 | `method` | Only `"lm"` is built | `"lm"` |
