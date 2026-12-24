@@ -963,6 +963,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Characters kept from a loop over a text with no `.copy()`: `found.append(c)` in `for c in text:`,
   and `[c for c in text if c.isdigit()]`. An element kept from a list still needs one
   ([Loops](docs/reference/values-and-references.md#loops-over-collections), roadmap 1.7.120).
+- **Quantities keep their unit inside a list, a tuple, a dictionary or a struct**:
+  `print([3.0 * u.km])` writes `[3.0 km]`, where it wrote `[3.0]` (roadmap 3.35.4).
+- **A wide `DataFrame` prints the columns pandas 3 prints**, leaving room for the `...`: some were
+  one pair of columns wider than 80 characters. The note on `merge` without `on=` names only columns
+  that can be keys.
+- **A parallel loop writes the elements of an array with a unit**, `total[i] = apart[i]`, which was
+  refused as if every iteration wrote one element (roadmap 3.35.5).
 
 ### Changed
 
