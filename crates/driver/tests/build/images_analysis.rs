@@ -1,4 +1,4 @@
-//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.44).
+//! `images.analysis`, scikit-image's functions on arrays (roadmap 4.8.42 to 4.8.47).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -13,6 +13,19 @@ fn the_functions_give_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis.txt"));
+    Ok(())
+}
+
+/// The functions that compare, thin, colour, clean, turn and resize pictures do so too, as
+/// `record_analysis_more.py` recorded it.
+#[test]
+fn the_later_functions_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-more",
+        include_str!("../fixtures/images/analysis_more.byn"),
+        &[],
+    )?;
+    assert_eq!(found, include_str!("../fixtures/images/analysis_more.txt"));
     Ok(())
 }
 
@@ -32,12 +45,27 @@ fn mistakes_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// So do the later functions; and the noise, which is Baryon's own, is as strong as was asked for.
+#[test]
+fn mistakes_with_the_later_functions_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-more-errors",
+        include_str!("../fixtures/images/analysis_more_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_more_errors.txt")
+    );
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        2,
+        3,
     )
 }
