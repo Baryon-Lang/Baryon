@@ -81,8 +81,7 @@ import fits
 def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
     fits.writeto("field.fits", Array.arange(12.0).reshape(3, 4), overwrite=True)
 
-    data: Array[f64, 2] = fits.getdata("field.fits")
-    header = fits.getheader("field.fits")
+    data, header = fits.getdata("field.fits", header=True)
     print(data.shape, len(header))
     header["OBJECT"] = "M31"
     header["EXPTIME"] = (120.0, "[s] time the shutter was open")
@@ -112,8 +111,8 @@ OBSERVER= 'Hubble  '
 Hubble
 ```
 
-- `getdata(name, header=True)` gives a pair in AstroPy. Here `getdata` and `getheader` are two
-  calls, and the array's type is written, since the file decides it only when the program runs.
+- The numbers of `data` are `f64` here, whatever the file holds. For another type, write it:
+  `pair: tuple[Array[f32, 2], fits.Header] = fits.getdata("field.fits", header=True)`.
 - `memmap=` is accepted and changes nothing: `fits.open` reads the headers, and an image when it is
   used. [`hdu.section`](data-files.md#reading-a-part-of-an-image) reads a part of a large one.
 - `repr(header)` is `f"{header!r}"`.

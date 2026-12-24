@@ -15,6 +15,7 @@ from special_incomplete_gamma import gammainc, gammaincc, gammainccinv
 from special_incomplete_beta import beta_parts, beta_inverse
 
 
+@elementwise
 def bdtr(k: f64, n: f64, p: f64) -> f64:
     """The binomial distribution function, as `scipy.special.bdtr`: the probability of at most
     `k` successes in `n` independent trials that each succeed with probability `p`, which is
@@ -40,6 +41,7 @@ def bdtr(k: f64, n: f64, p: f64) -> f64:
     return lower
 
 
+@elementwise
 def bdtrc(k: f64, n: f64, p: f64) -> f64:
     """The complement of `bdtr`, as `scipy.special.bdtrc`: the probability of more than `k`
     successes in `n` trials, Iₚ(k + 1, n − k), with its own precision in the tail.
@@ -66,6 +68,7 @@ def bdtrc(k: f64, n: f64, p: f64) -> f64:
     return lower
 
 
+@elementwise
 def bdtri(k: f64, n: f64, y: f64) -> f64:
     """The inverse of `bdtr` in `p`, as `scipy.special.bdtri`: the success probability with
     `bdtr(k, n, p)` = `y`.
@@ -87,6 +90,7 @@ def bdtri(k: f64, n: f64, y: f64) -> f64:
     return beta_inverse(k + 1.0, n - k, 1.0 - y, y)
 
 
+@elementwise
 def nbdtr(k: f64, n: f64, p: f64) -> f64:
     """The negative binomial distribution function, as `scipy.special.nbdtr`: the probability
     of at most `k` failures before the `n`th success, in trials that each succeed with
@@ -112,6 +116,7 @@ def nbdtr(k: f64, n: f64, p: f64) -> f64:
     return lower
 
 
+@elementwise
 def nbdtrc(k: f64, n: f64, p: f64) -> f64:
     """The complement of `nbdtr`, as `scipy.special.nbdtrc`: the probability of more than `k`
     failures before the `n`th success, with its own precision in the tail.
@@ -136,6 +141,7 @@ def nbdtrc(k: f64, n: f64, p: f64) -> f64:
     return upper
 
 
+@elementwise
 def nbdtri(k: f64, n: f64, y: f64) -> f64:
     """The inverse of `nbdtr` in `p`, as `scipy.special.nbdtri`: the success probability with
     `nbdtr(k, n, p)` = `y`.
@@ -157,6 +163,7 @@ def nbdtri(k: f64, n: f64, y: f64) -> f64:
     return beta_inverse(n, k + 1.0, y, 1.0 - y)
 
 
+@elementwise
 def pdtr(k: f64, m: f64) -> f64:
     """The Poisson distribution function, as `scipy.special.pdtr`: the probability of at most
     `k` events when `m` are expected, which is Q(k + 1, m).
@@ -172,6 +179,7 @@ def pdtr(k: f64, m: f64) -> f64:
     return gammaincc(floor_count(k) + 1.0, m)
 
 
+@elementwise
 def pdtrc(k: f64, m: f64) -> f64:
     """The complement of `pdtr`, as `scipy.special.pdtrc`: the probability of more than `k`
     events when `m` are expected, P(k + 1, m), with its own precision in the tail.
@@ -187,6 +195,7 @@ def pdtrc(k: f64, m: f64) -> f64:
     return gammainc(floor_count(k) + 1.0, m)
 
 
+@elementwise
 def pdtri(k: f64, y: f64) -> f64:
     """The inverse of `pdtr` in `m`, as `scipy.special.pdtri`: the expected count with
     `pdtr(k, m)` = `y`.
@@ -204,6 +213,7 @@ def pdtri(k: f64, y: f64) -> f64:
     return gammainccinv(floor_count(k) + 1.0, y)
 
 
+@elementwise
 def chdtr(v: f64, x: f64) -> f64:
     """The chi-squared distribution function with `v` degrees of freedom, as
     `scipy.special.chdtr`: P(v/2, x/2).
@@ -219,6 +229,7 @@ def chdtr(v: f64, x: f64) -> f64:
     return gammainc(0.5 * v, 0.5 * x)
 
 
+@elementwise
 def chdtrc(v: f64, x: f64) -> f64:
     """The complement of `chdtr`, as `scipy.special.chdtrc`: Q(v/2, x/2), with its own
     precision in the tail.
@@ -234,6 +245,7 @@ def chdtrc(v: f64, x: f64) -> f64:
     return gammaincc(0.5 * v, 0.5 * x)
 
 
+@elementwise
 def chdtri(v: f64, y: f64) -> f64:
     """The inverse of `chdtrc` in `x`, as `scipy.special.chdtri`: the `x` with
     `chdtrc(v, x)` = `y`.
@@ -266,6 +278,7 @@ def _f_parts(a: f64, b: f64, x: f64) -> tuple[f64, f64]:
     return (lower, upper)
 
 
+@elementwise
 def fdtr(a: f64, b: f64, x: f64) -> f64:
     """The F distribution function with `a` and `b` degrees of freedom, as
     `scipy.special.fdtr`.
@@ -288,6 +301,7 @@ def fdtr(a: f64, b: f64, x: f64) -> f64:
     return lower
 
 
+@elementwise
 def fdtrc(a: f64, b: f64, x: f64) -> f64:
     """The complement of `fdtr`, as `scipy.special.fdtrc`, with its own precision in the tail.
 
@@ -309,6 +323,7 @@ def fdtrc(a: f64, b: f64, x: f64) -> f64:
     return upper
 
 
+@elementwise
 def fdtri(a: f64, b: f64, y: f64) -> f64:
     """The inverse of `fdtr` in `x`, as `scipy.special.fdtri`: the `x` with
     `fdtr(a, b, x)` = `y`.
@@ -336,6 +351,7 @@ def fdtri(a: f64, b: f64, y: f64) -> f64:
     return b * (1.0 - rest) / (a * rest)
 
 
+@elementwise
 def gdtr(a: f64, b: f64, x: f64) -> f64:
     """The gamma distribution function with rate `a` and shape `b`, as `scipy.special.gdtr`:
     P(b, a x).
@@ -351,6 +367,7 @@ def gdtr(a: f64, b: f64, x: f64) -> f64:
     return gammainc(b, a * x)
 
 
+@elementwise
 def gdtrc(a: f64, b: f64, x: f64) -> f64:
     """The complement of `gdtr`, as `scipy.special.gdtrc`: Q(b, a x), with its own precision
     in the tail.
@@ -366,6 +383,7 @@ def gdtrc(a: f64, b: f64, x: f64) -> f64:
     return gammaincc(b, a * x)
 
 
+@elementwise
 def stdtr(df: f64, t: f64) -> f64:
     """Student's t distribution function with `df` degrees of freedom, as
     `scipy.special.stdtr`.
@@ -419,6 +437,7 @@ def _student_quantile(df: f64, p: f64) -> f64:
     return z * (1.0 + (first + (second + third / df) / df) / df)
 
 
+@elementwise
 def stdtrit(df: f64, p: f64) -> f64:
     """The inverse of `stdtr` in `t`, as `scipy.special.stdtrit`: the `t` with
     `stdtr(df, t)` = `p`.

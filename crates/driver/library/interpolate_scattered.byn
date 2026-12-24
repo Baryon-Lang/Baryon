@@ -118,8 +118,9 @@ class NearestNDInterpolator(Struct):
         self.values = y.copy()
 
     def __call__(self, xi: Array[f64, 2]) -> Raises[Array[f64, 1], ValueError]:
-        """The value nearest each row of `xi`, on every core. Raises `ValueError` for a row
-        of another length than the points or not finite."""
+        """The value nearest each row of `xi`, on every core, NaN where there are no points or
+        the square of every distance is past the largest `f64`. Raises `ValueError` for a row of
+        another length than the points or not finite."""
         for i in range(xi.shape[0]):
             for k in range(xi.shape[1]):
                 if not isfinite(xi[i, k]):
@@ -144,7 +145,8 @@ def _nearest(
     for i in range(min(BLOCK, places.shape[0] - start)):
         try:
             _, index = tree.query(places[start + i, :])
-            out[i] = values[index[0]]
+            # No points, or all so far away that the distance overflows: none is the nearest.
+            out[i] = values[index[0]] if index[0] < len(values) else nan
         except ValueError:
             out[i] = nan  # no place that is not finite gets here
 

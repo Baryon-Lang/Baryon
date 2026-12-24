@@ -236,6 +236,7 @@ panic: array lengths differ in dimension 0: 3 and 2
   --> main.byn:4:11
 backtrace, most recent call last:
   ...
+note: dimension 0 is the first number of an array's `shape`; print the `shape` of both on the line before to see them
 ```
 
 A single number fits everything. So does a row, if it is as long as the rows of the table: it is

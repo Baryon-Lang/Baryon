@@ -13,7 +13,7 @@
 //! changed below it.
 
 use super::functions::{self, Function, file_functions};
-use crate::compile::{helpers, instances, kernels, members};
+use crate::compile::{gpu_math, helpers, instances, kernels, members};
 use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
@@ -90,13 +90,14 @@ pub(super) fn ready_body<'db>(
     let destructor = |nominal: &Nominal<'db>| checker::destructor(db, package, nominal).is_some();
     match instances::ready(
         db,
-        &instance,
+        (&instance, *settings.wraps(db)),
         &declared,
         &destructor,
         &implementation,
         &copy_method,
         &|| checked_at(db, wanted),
     ) {
+        Ok(body) if gpu_math::holds(db, instance.item) => Ready::Body(gpu_math::wrapping(body)),
         Ok(body) => Ready::Body(body),
         Err(errors) => Ready::Errors(errors),
     }

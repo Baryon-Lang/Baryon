@@ -5,9 +5,17 @@
 //! and its pictures as values. Most programs that draw meet one of the three first, so the
 //! compiler's error says what to write. A name is listed only while `byplot` lacks it.
 
-/// The long form of a short keyword of matplotlib's, `linewidth` for `lw`.
-fn long_form(wanted: &str) -> Option<&'static str> {
+/// `byplot`'s form of a keyword of matplotlib's that has two, `linewidth` for `lw`.
+fn other_form(wanted: &str, has: impl Fn(&str) -> bool) -> Option<&'static str> {
     Some(match wanted {
+        "fc" if has("facecolor") => "facecolor",
+        "fc" | "facecolor" if has("facecolors") => "facecolors",
+        "ec" | "edgecolor" if has("edgecolors") => "edgecolors",
+        "lw" | "linewidth" if has("linewidths") => "linewidths",
+        "ec" => "edgecolor",
+        "horizontalalignment" => "ha",
+        "verticalalignment" => "va",
+        "size" => "fontsize",
         "lw" | "linewidths" => "linewidth",
         "ls" | "linestyles" => "linestyle",
         "ms" => "markersize",
@@ -23,14 +31,14 @@ pub(crate) fn parameter_note(
     wanted: &str,
     has: impl Fn(&str) -> bool,
 ) -> Option<String> {
-    if let Some(long) = long_form(wanted).filter(|long| has(long)) {
-        return Some(format!("write the name in full: `{long}=`"));
+    if let Some(form) = other_form(wanted, &has).filter(|form| has(form)) {
+        return Some(if form.len() < wanted.len() {
+            format!("write the short name: `{form}=`")
+        } else {
+            format!("write the name in full: `{form}=`")
+        });
     }
     let note = match (callee, wanted) {
-        ("imshow", "norm") => {
-            "`imshow_norm` draws an image through a stretch: `from astrobaryon.visualization \
-             import LogStretch, imshow_norm`, then `imshow_norm(data, ax, stretch=LogStretch())`"
-        }
         ("axes", "figsize") => {
             "`fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` sets the size; then draw on \
              `fig.axes[0]`"
@@ -40,7 +48,12 @@ pub(crate) fn parameter_note(
              astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
         }
         ("subplots", "gridspec_kw") => {
-            "write the ratios on their own: `plt.subplots(2, 1, height_ratios=[3, 1])`"
+            "write the ratios on their own, `plt.subplots(2, 1, height_ratios=[3, 1])`, and the \
+             gaps after it, `fig.subplots_adjust(hspace=0)`"
+        }
+        ("text", "transform") => {
+            "`ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")` writes at a place in the \
+             axes, 0 to 1 each way"
         }
         ("legend", "ncol") => "write the name in full: `ncols=`",
         ("savefig", "bbox_inches" | "pad_inches") => {
@@ -75,7 +88,10 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "the axes save themselves, `ax.savefig(\"plot.png\")`, and draw their own colour bar, \
              `ax.colorbar(label=\"counts\")`"
         }
-        ("Axes" | "WCSAxes", "annotate") => "`ax.text(x, y, \"M31\")` writes at a data point",
+        ("Axes" | "WCSAxes", "transAxes") => {
+            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), \
+             xycoords=\"axes fraction\")`"
+        }
         ("Axes" | "WCSAxes", "add_artist") => "a shape is drawn with `ax.add_patch(...)`",
         ("Axes" | "WCSAxes", "pcolor") => "`ax.pcolormesh(X, Y, C)` draws the same cells",
         ("Axes" | "WCSAxes", "matshow") => "`ax.imshow(matrix)` draws the same picture",
@@ -88,8 +104,10 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`"
         }
         ("Figure", "show") => "save it and look at the file: `fig.savefig(\"plot.png\")`",
-        ("Figure", "subplots_adjust" | "set_tight_layout") => {
-            "`fig.tight_layout()` makes room for the labels"
+        ("Figure", "set_tight_layout") => "`fig.tight_layout()` makes room for the labels",
+        ("Axes" | "WCSAxes", "set_xticklabels" | "set_yticklabels") => {
+            "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
+             out with `ax.tick_params(labelbottom=False, labelleft=False)`"
         }
         _ => return None,
     };
@@ -138,6 +156,10 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             return Some(format!(
                 "the figure has it: `fig = plt.subplots(1, 2)`, then `fig.{member}(...)`"
             ));
+        }
+        "LogNorm" => {
+            "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \
+             `LogNorm(1, 1000)` does"
         }
         "close" | "clf" | "cla" | "ion" | "ioff" | "draw" | "pause" => {
             "leave it out: a figure is a value, drawn when it is saved and freed when its \

@@ -68,12 +68,12 @@ It prints:
 ```text
 -1.0 ['c0', 'c1', 'c2']
 1.5
-0.7754209256686398
-0.4686357893873307
+0.77542092566864
+0.46863578938733097
 ```
 
-AstroPy 8.0.3 prints 0.7754209256686395 for the Voigt profile and 0.46863578938733097 for the
-Sersic profile: both sit within the bounds of [accuracy](#accuracy).
+AstroPy 8.0.3 prints the same number for the Sersic profile and 0.7754209256686395 for the Voigt
+profile, which is within the bounds of [accuracy](#accuracy).
 
 ## What it holds
 

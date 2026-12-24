@@ -41,9 +41,9 @@ impl<'db> Body<'db> {
                     [] if (name, text) == ("Array", "dtype") => {
                         "convert the array it makes, `Array(values).astype(f32)`".to_owned()
                     }
-                    [] if name == "dict" => {
+                    [] if name == "dict" => self.settings_note(arguments).unwrap_or_else(|| {
                         format!("write the entries in a display: `{{\"{text}\": value}}`")
-                    }
+                    }),
                     [] => "pass its arguments by position".to_owned(),
                     _ => format!("its parameters are `{}`", parameters.join("`, `")),
                 };

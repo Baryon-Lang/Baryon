@@ -64,7 +64,8 @@ pixel, and the innermost ellipses, a pixel or so across, are poorly defined.
 
 `Ellipse(image, geometry=None, threshold=0.1, mask=None)` holds the image and the first
 ellipse, an `EllipseGeometry`; without one, the ellipse about the image's middle,
-`((columns - 1) / 2, (rows - 1) / 2)`, of semimajor axis 10, ellipticity 0.2 and orientation 0. `mask` marks pixels to leave out.
+`((columns - 1) / 2, (rows - 1) / 2)`, of semimajor axis 10, ellipticity 0.2 and orientation 0.
+`mask` marks pixels to leave out.
 
 `ellipse.fit_image(sma_start=None, min_sma=0.0, max_sma=None, step=None, convergence=0.05,
 miniters=10, maxiters=50, min_valid_fraction=0.7, max_gradient_rel_err=0.5, sclip=3.0, n_clip=0,

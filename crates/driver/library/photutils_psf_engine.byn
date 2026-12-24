@@ -179,6 +179,8 @@ def _fit_group[M: PSFModel](
             chunk.stars.append(stars[k])
             chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
         return own
+    # Only now, since bad errors under stars that are not fitted do not matter.
+    points.weights = _weights(image.error, points.x, points.y)
     group = [stars[k] for k in fitted]
     limits = group_limits(shared, starts, group, plan)
     model, fit = solved(own, limits, points, len(group), plan)
@@ -242,9 +244,9 @@ def ceil_of(x: f64) -> f64:
 def _points(
     image: FitImage, background: Array[f64, 1], stars: list[int], cutouts: list[_Cutout],
     fitted: list[int],
-) -> Raises[tuple[Points, Array[int, 1]], ValueError]:
+) -> tuple[Points, Array[int, 1]]:
     """The pixels of every fitted star of a group, less each star's own local background where
-    that is finite, and one over their errors. A pixel in the boxes of several stars is one
+    that is finite, and without weights. A pixel in the boxes of several stars is one
     measurement, so it is there once, as the mean of what those boxes give. The second result
     says where each pixel of each star's box, one star after another, is among them."""
     total = 0
@@ -271,8 +273,7 @@ def _points(
         x = x[:count].copy()
         y = y[:count].copy()
         measured = measured[:count].copy()
-    weights = _weights(image.error, x, y)
-    return (Points(x, y, measured, weights), entry)
+    return (Points(x, y, measured, None), entry)
 
 
 def _merged(

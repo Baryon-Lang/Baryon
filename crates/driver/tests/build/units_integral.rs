@@ -7,8 +7,8 @@ use super::{baryon_build, package, stderr};
 use std::io;
 
 /// Samples with a unit over points with one, or over points a distance apart, integrate to a
-/// quantity in the product of the units, in the numbers and the text `AstroPy` prints; plain
-/// numbers still give a plain number.
+/// quantity in the product of the units, in the numbers and the text `AstroPy` prints, an image
+/// along either axis too; plain numbers still give a plain number.
 #[test]
 fn integrals_of_quantities_match_astropy() -> io::Result<()> {
     prints(
@@ -18,8 +18,8 @@ fn integrals_of_quantities_match_astropy() -> io::Result<()> {
     )
 }
 
-/// The integral keeps its unit, so naming it as another kind is an error; a unit alone, an image
-/// and the rules that take no units are reported at the argument.
+/// The integral keeps its unit, so naming it as another kind is an error; a unit alone and the
+/// rules that take no units are reported too.
 #[test]
 fn integrals_of_the_wrong_kind_are_reported() -> io::Result<()> {
     let program = include_str!("../fixtures/units_integral/refused.byn");

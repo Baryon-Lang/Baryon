@@ -376,7 +376,7 @@ impl<'db> Builder<'db> {
         if self.refused_vectors(left_element, node) || self.refused_vectors(right_element, node) {
             return None;
         }
-        let common = self.common(left_element, right_element);
+        let common = self.comparison_type(left_element, right_element);
         let side = |builder: &mut Self, side: NodeId, own: Type<'db>| {
             if builder.is_array(builder.ty(side)) {
                 builder.tree_of(side, own)

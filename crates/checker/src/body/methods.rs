@@ -53,7 +53,8 @@ impl<'db> Body<'db> {
         {
             return Some(result);
         }
-        self.device_method(node, (value, base), callee, arguments)
+        self.float_bits_method(node, (value, base), callee, arguments)
+            .or_else(|| self.device_method(node, (value, base), callee, arguments))
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
     }
@@ -233,6 +234,13 @@ impl<'db> Body<'db> {
                         ),
                     ),
                     [only] => only.clone(),
+                    [(item, _), ..]
+                        if self
+                            .refused_settings(item.file(self.db), arguments)
+                            .is_some() =>
+                    {
+                        return self.lowerer.unknown();
+                    }
                     _ => match self.choose_method(node, &callee, &overloads, 1, arguments) {
                         Ok(chosen) => chosen,
                         Err(error) => {

@@ -58,8 +58,9 @@ impl<'db> Body<'db> {
     }
 
     /// `a.clip(lo, hi)`: a lowest and a highest value, each a whole number or a float, by
-    /// position or as `min=` and `max=`, as `NumPy` names them. Either can be left out or
-    /// written `None`, which leaves that side unbounded (roadmap 1.14.23).
+    /// position or as `min=` and `max=`, as `NumPy` names them, or `lower=` and
+    /// `upper=`, as pandas does. Either can be left out or written `None`, which leaves that side
+    /// unbounded (roadmap 1.14.23).
     fn clip(
         &mut self,
         node: NodeId,
@@ -134,8 +135,8 @@ impl<'db> Body<'db> {
             .map(Option::<&NodeId>::copied);
         for &(keyword, value) in &arguments.keywords {
             let slot = match self.tree.text(keyword, self.text) {
-                "min" => 0,
-                "max" => 1,
+                "min" | "lower" => 0,
+                "max" | "upper" => 1,
                 _ => return None,
             };
             if bounds[slot].replace(value).is_some() {

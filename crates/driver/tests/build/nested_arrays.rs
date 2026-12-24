@@ -68,6 +68,44 @@ def main() -> None:
     );
 }
 
+/// Whole numbers written beside floats are floats, in any order (roadmap 1.14.59): in one list, a
+/// tuple, nested rows, with signs and in base 16, and where the context asks for another float
+/// type. A list of whole numbers alone still holds whole numbers.
+#[test]
+fn whole_numbers_beside_floats_are_floats() {
+    let program = "\
+def total(values: Array[f64, 1]) -> f64:
+    return values.sum()
+
+def main() -> None:
+    print(Array([1, 2.5]), Array([1, -2, 1.25, +0]), Array((3, 0.5)))
+    print(Array([[1, 2.5], [3, 4]]))
+    print(Array([[1, 2], [3, 4.5]]), Array([(1, 2), (3, 0.5)]).shape)
+    print(Array([[[1], [2]], [[3], [0.5]]]).sum())
+    print(Array([0x10, 0.5]), Array([9007199254740992, 0.5])[0] == 9007199254740992.0)
+    narrow: Array[f32, 1] = Array([1, 2.5])
+    print(narrow, total(Array([1, 2.5])))
+    print(Array([1, 2]), Array([[1, 2], [3, 4]])[1, 1])
+";
+    let (status, printed, errors) = run("whole-numbers-beside-floats", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[1.  2.5] [ 1.   -2.    1.25  0.  ] [3.  0.5]
+[[1.  2.5]
+ [3.  4. ]]
+[[1.  2. ]
+ [3.  4.5]] (2, 2)
+6.5
+[16.   0.5] True
+[1.  2.5] 3.5
+[1 2] 4
+"
+    );
+}
+
 /// Lists held in variables (roadmap 1.14.14), at the top or inside a literal, build the array
 /// `NumPy` builds: the array is a copy, so a later `append` to the list leaves it as it was.
 /// An empty list where rank 2 is needed gives shape `(0, 0)`, where `NumPy` gives `(0,)`, a
