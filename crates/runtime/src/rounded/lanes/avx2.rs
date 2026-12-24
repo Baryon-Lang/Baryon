@@ -1,12 +1,14 @@
 //! The fast steps with AVX2 and fused multiply-add, four lanes to a register.
 
+use super::logarithm_steps::logarithm_steps;
 use super::point_steps::point_steps;
 use super::steps::fast_steps;
-use super::{ARCTANGENTS, Arguments, LANES, SHIFT, Two, finish, finish_two};
+use super::{ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
 use crate::rounded::exponential_tables::POWERS;
-use crate::rounded::logarithm_tables::RECIPROCALS;
+use crate::rounded::logarithm::{BINARY, DECIMAL, STEP};
+use crate::rounded::logarithm_tables::{LOGARITHMS, RECIPROCALS};
 use crate::rounded::logarithm2_tables::LOGARITHMS2;
 use crate::rounded::pair::Pair;
 use crate::rounded::rest::{ERROR_LEAST, ERROR_PER_SQUARE};
@@ -181,10 +183,10 @@ fn split(x: __m256d) -> (__m256d, __m256d, __m256d) {
     (exponent, _mm256_castsi256_pd(entry), mantissa)
 }
 
-/// The reciprocal and the binary logarithm of the entry in the last 7 bits of each lane.
+/// The reciprocal of the entry in the last 7 bits of each lane, and its logarithm in `table`.
 #[inline]
 #[target_feature(enable = "avx2,fma")]
-fn look_up_logarithm(entry: __m256d) -> (__m256d, Pairs) {
+fn look_up_logarithm(table: &[Pair; 128], entry: __m256d) -> (__m256d, Pairs) {
     let entries = _mm256_castpd_si256(entry);
     let low = _mm256_castsi256_si128(entries);
     let high = _mm256_extracti128_si256::<1>(entries);
@@ -198,7 +200,7 @@ fn look_up_logarithm(entry: __m256d) -> (__m256d, Pairs) {
         reciprocal(_mm_cvtsi128_si64(high)),
     );
     let reciprocals = _mm256_set_m128d(second, first);
-    (reciprocals, look_up(&LOGARITHMS2, entry, 0))
+    (reciprocals, look_up(table, entry, 0))
 }
 
 /// The eight arguments in two registers.
@@ -243,3 +245,4 @@ fn pairs(first: __m256d, second: __m256d) -> [[f64; 2]; 4] {
 fast_steps!(__m256d, 4, [0, 1], "avx2,fma");
 
 point_steps!(__m256d, 4, [0, 1], "avx2,fma");
+logarithm_steps!(__m256d, "avx2,fma");

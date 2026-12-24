@@ -1,12 +1,14 @@
 //! The fast steps on arm64, two lanes to a register.
 
+use super::logarithm_steps::logarithm_steps;
 use super::point_steps::point_steps;
 use super::steps::fast_steps;
-use super::{ARCTANGENTS, Arguments, LANES, SHIFT, Two, finish, finish_two};
+use super::{ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
 use crate::rounded::exponential_tables::POWERS;
-use crate::rounded::logarithm_tables::RECIPROCALS;
+use crate::rounded::logarithm::{BINARY, DECIMAL, STEP};
+use crate::rounded::logarithm_tables::{LOGARITHMS, RECIPROCALS};
 use crate::rounded::logarithm2_tables::LOGARITHMS2;
 use crate::rounded::pair::Pair;
 use crate::rounded::rest::{ERROR_LEAST, ERROR_PER_SQUARE};
@@ -179,17 +181,17 @@ fn split(x: Two) -> (Two, Two, Two) {
     )
 }
 
-/// The reciprocal and the binary logarithm of the entry in the last 7 bits of each lane.
+/// The reciprocal of the entry in the last 7 bits of each lane, and its logarithm in `table`.
 #[inline]
 #[target_feature(enable = "neon")]
-fn look_up_logarithm(entry: Two) -> (Two, Pairs) {
+fn look_up_logarithm(table: &[Pair; 128], entry: Two) -> (Two, Pairs) {
     let entries = vreinterpretq_s64_f64(entry);
     let reciprocal = |entry: i64| RECIPROCALS[usize::from(entry.to_le_bytes()[0] & 127)];
     let reciprocals = vcombine_f64(
         vdup_n_f64(reciprocal(vgetq_lane_s64::<0>(entries))),
         vdup_n_f64(reciprocal(vgetq_lane_s64::<1>(entries))),
     );
-    (reciprocals, look_up(&LOGARITHMS2, entry, 0))
+    (reciprocals, look_up(table, entry, 0))
 }
 
 /// The eight arguments in four registers, as they arrive.
@@ -216,3 +218,4 @@ fn pairs(a: Two, b: Two) -> [[f64; 2]; 2] {
 fast_steps!(Two, 2, [0, 1, 2, 3], "neon");
 
 point_steps!(Two, 2, [0, 1, 2, 3], "neon");
+logarithm_steps!(Two, "neon");

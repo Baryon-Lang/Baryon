@@ -110,12 +110,15 @@ fn a_loop_of_a_power_passes_two_vectors() {
     assert!(text.contains(registers), "{text}");
 }
 
-/// An arctangent's call names a function of one vector, and those of a point and of two sides
-/// functions of two.
+/// The call of a logarithm or an arctangent names a function of one vector, and those of a point
+/// and of two sides functions of two.
 #[test]
-fn a_loop_of_arctangents_and_hypotenuses_asks_for_eight_iterations() {
+fn a_loop_of_logarithms_arctangents_and_hypotenuses_asks_for_eight_iterations() {
     let database = Database::default();
     for (function, name, vectors) in [
+        (MathFunction::Log, "log", "v"),
+        (MathFunction::Log2, "log2", "v"),
+        (MathFunction::Log10, "log10", "v"),
         (MathFunction::Atan, "atan", "v"),
         (MathFunction::Atan2, "atan2", "vv"),
         (MathFunction::Hypot, "hypot", "vv"),
@@ -479,7 +482,7 @@ fn a_sine_and_a_cosine_of_different_loops_stay_apart() {
 fn other_loops_ask_for_nothing() {
     let database = Database::default();
     let cases = [
-        (Float::F64, MathFunction::Log),
+        (Float::F64, MathFunction::Sinh),
         (Float::F64, MathFunction::Tan),
         (Float::F32, MathFunction::Exp),
     ];
