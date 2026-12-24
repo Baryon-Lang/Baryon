@@ -24,7 +24,8 @@ fn integrate_note(member: &str) -> Option<&'static str> {
     Some(match member {
         "nquad" | "cubature" => {
             "`dblquad` and `tplquad` integrate over two and three variables; for more, call \
-             `quad` inside the function that another `quad` integrates"
+             `quad` inside the function that another `quad` integrates, in a `try` that catches \
+             `IntegrationError` there"
         }
         "quad_vec" => {
             "call `quad` once for each value: `[quad(f, 0, 1, args=(a,))[0] for a in values]`"
@@ -38,16 +39,19 @@ fn integrate_note(member: &str) -> Option<&'static str> {
         "cumtrapz" => "it has a longer name: `cumulative_trapezoid`",
         "quadrature" | "romberg" | "tanhsinh" => "write `quad(f, a, b)`",
         "newton_cotes" => "write `simpson(y, x=x)` for samples, or `fixed_quad(f, a, b, n=5)`",
-        "RK23" | "RK45" | "DOP853" | "Radau" | "BDF" | "LSODA" => {
+        "RK45" | "DOP853" | "Radau" | "BDF" => {
             "name the method in the call: `solve_ivp(f, (0.0, 1.0), y0, method=\"RK45\")`"
         }
+        "RK23" => "write `solve_ivp(f, (0.0, 1.0), y0, method=\"RK45\")`, of a higher order",
+        "LSODA" => "write `odeint(f, y0, t)`, which runs LSODA",
         "ode" | "complex_ode" => {
             "write `solve_ivp(f, (0.0, 1.0), y0, t_eval=times)`, which goes through all the times \
              in one call"
         }
         "solve_bvp" => {
             "guess the slope at the start, solve with `solve_ivp`, and let `root_scalar` of \
-             `optimize` find the slope that meets the other end"
+             `optimize` find the slope that meets the other end; `solve_ivp` can raise, so call it \
+             in a `try` inside the function `root_scalar` is given"
         }
         "IntegrationWarning" => {
             "`quad` raises where SciPy warns: import `IntegrationError` and catch it with \
@@ -109,8 +113,8 @@ const CONSTRAINTS: &str = "constraints are functions that give an array: `ineq=`
 fn interpolate_note(member: &str) -> Option<&'static str> {
     Some(match member {
         "interp2d" => {
-            "write `RectBivariateSpline(x, y, z)` for values on a grid, or `griddata` for \
-             scattered ones"
+            "write `RectBivariateSpline(x, y, z.T)` for values on a grid, whose `z` has a row for \
+             each `x` where `interp2d`'s has one for each `y`, or `griddata` for scattered ones"
         }
         "Rbf" => "write `RBFInterpolator(points, values)`, a row for each point",
         "make_splprep" => "write `splprep([x, y], s=0.1)` and read the curve with `splev`",
@@ -146,11 +150,14 @@ fn signal_note(member: &str) -> Option<&'static str> {
              `integrate`"
         }
         "sosfreqz" => "it has a new name: `freqz_sos`",
-        "medfilt2d" => "write `median_filter(picture, size=3)`, from `ndimage`",
+        "medfilt2d" => "write `median_filter(picture, size=3, mode=\"constant\")`, from `ndimage`",
         "oaconvolve" => "write `fftconvolve(x, h)`",
         "argrelextrema" => "write `argrelmax(x)` or `argrelmin(x)`",
         "find_peaks_cwt" => "write `find_peaks(x, prominence=1.0)`",
-        "envelope" => "write `abs(hilbert(x))`",
+        "envelope" => {
+            "write `abs(hilbert(x))`, which is SciPy's with `bp_in=(None, None)`; its default \
+             leaves out the mean, as `abs(hilbert(x - x.mean()))`"
+        }
         "iirnotch" | "iircomb" => {
             "write `iirfilter(2, Wn=[0.4, 0.6], btype=\"bandstop\", ftype=\"butter\")`"
         }
@@ -188,8 +195,14 @@ fn stats_note(member: &str) -> Option<&'static str> {
         "tmean" | "tvar" | "tstd" | "tmin" | "tmax" | "tsem" => {
             "choose the values first: `x[(x >= low) & (x <= high)].mean()`"
         }
-        "sigmaclip" => "write `sigma_clip(x, sigma=3.0)`, from `astrobaryon.stats`",
-        "entropy" => "write `entr(p).sum()`, or `rel_entr(p, q).sum()`, from `special`",
+        "sigmaclip" => {
+            "write `kept = sigma_clip(x, sigma=4.0, cenfunc=\"mean\", maxiters=None)`, from \
+             `astrobaryon.stats`, then `kept[isfinite(kept)]`: a rejected value is NaN there"
+        }
+        "entropy" => {
+            "write `entr(p / p.sum()).sum()`, or `rel_entr(p / p.sum(), q / q.sum()).sum()`, from \
+             `special`"
+        }
         "ranksums" => "write `mannwhitneyu(x, y)`, the same test with ties",
         "anderson" | "cramervonmises" => {
             "write `shapiro(x)` to test for a normal distribution, or `ks_1samp(x, cdf)` for \
@@ -224,7 +237,11 @@ fn ndimage_note(member: &str) -> Option<&'static str> {
         | "median"
         | "extrema"
         | "labeled_comprehension" => "choose the pixels first: `a[labels == 2].mean()`",
-        "distance_transform_cdt" | "distance_transform_bf" => "write `distance_transform_edt(a)`",
+        "distance_transform_bf" => "write `distance_transform_edt(a)`, the same distances",
+        "distance_transform_cdt" => {
+            "`distance_transform_edt(a)` gives straight distances; steps along the pixels are not \
+             counted"
+        }
         "fourier_gaussian" => "write `gaussian_filter(a, sigma=2.0)`",
         "fourier_uniform" => "write `uniform_filter(a, size=3)`",
         _ => return None,
@@ -240,10 +257,15 @@ pub(crate) fn parameter_note(callee: &str, wanted: &str) -> Option<&'static str>
             "each option is an argument of its own: `minimize(f, x0, method=\"Nelder-Mead\", \
              xatol=1e-8)`"
         }
-        ("minimize_scalar" | "root" | "root_scalar" | "linprog" | "milp", "options") => {
+        ("root", "options") => "each option is an argument of its own, such as `maxfev=100`",
+        ("milp", "options") => "each option is an argument of its own, such as `node_limit=100`",
+        ("minimize_scalar" | "root_scalar" | "linprog", "options") => {
             "each option is an argument of its own, such as `maxiter=100`"
         }
-        (_, "full_output") => "the call gives its whole answer each time; leave it out",
+        ("fsolve", "full_output") => {
+            "leave it out; `root(f, x0)` gives the message and the number of calls too"
+        }
+        (_, "full_output") => "leave it out; this call gives its result alone",
         (_, "disp" | "verbose") => {
             "nothing is printed on the way; the result says how the search went"
         }
