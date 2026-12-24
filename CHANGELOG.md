@@ -24,6 +24,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   element and the totals of a plain array do not change. To drop only the `None`s, write
   `df[Array([bid is not None for bid in df.bid])]`
   ([`None` and `NaN`](docs/reference/missing-values.md#none-and-nan), roadmap 3.13.43).
+- Faster: `Array.sort`, `Array.unique` and `argsort` in a generic function, with the same results. A
+  million `f64`s sort in 49 ms on one core and 19 on four, where they took 117, and a million small
+  `i64`s in 9, where they took 85. `argsort` of a short array is faster too, five floats in a third
+  of the time ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.43).
+- Faster: `log`, `log2` and `log10` of an array or in a loop run eight at a time in a release build,
+  as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
+  magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
 
 ### What may need a change in your program
 
@@ -58,12 +66,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
   whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap
   1.7.121.10).
+- **The errors of blended stars grow.** `PSFPhotometry` counts a pixel in the boxes of several stars
+  of a group once, as Photutils 3.2.0 does, not once for each star. Where boxes overlap the errors
+  were too small, by an eighth in the reference page's example, and places and fluxes move by
+  less than their errors. Stars fitted alone keep every digit
+  ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
 
 ### Added
 
-- [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
-  official tutorial: each program in Python and in Baryon, printing the same, and what had to
-  change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
@@ -348,8 +358,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   needed a function written around it.
 - `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
   class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
-- `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:`
-  ([Patterns on lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
 - `match` captures text, lists and other values that are not copied from any subject, so
   `case other:` works on a local variable and on a value made for the `match`, such as
   `match line.split():`. The capture borrows its part, the subject is whole after the `match`, and
@@ -1699,8 +1707,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
   orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
   ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).
-- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
-  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
 - **`m[0]` is the first row of a matrix, and `c[0]` the first image of a stack**, as in NumPy: the
   dimensions a subscript leaves out are read whole, `m[1:3]` and `x[None]` included. They are views,
   so nothing is copied, `m[0] = 7.0` writes the row, and keeping one needs `.copy()`. `m[i][j]`
@@ -1721,6 +1727,29 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `zip(*rows)`, `dict(a=1)` and `@dataclass`, show what to write instead (roadmap 1.7.121.9).
 - `try` takes an `else`, whose block runs when nothing failed
   ([Errors](docs/reference/errors.md#code-for-when-nothing-failed), roadmap 1.7.121.7).
+- `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:`
+  ([Patterns on lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
+- `groupby` and `merge` of columns that may hold `None` are faster, with the same results: a million
+  rows add up by group in 2.7 ms on four cores, from 14, and join on such a key of numbers in 14 ms,
+  from 60 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.44).
+- `DataFrame.read_csv` takes `comment="#"`, `thousands="."` and `decimal=","`, so files with notes
+  in them and files that write 1234.5 as `1.234,5` are read without cleaning them first
+  ([CSV files](docs/reference/csv-files.md#comments-and-the-marks-of-numbers)).
+- **`stats.median` of a stack of images along an axis**, `median(frames, axis=0)`, several
+  percentiles in one call, `percentile(a, [16.0, 50.0, 84.0])`, and NumPy's `nansum`, `nanmean`,
+  `nanstd`, `nanmin`, `nanmax`, `nanmedian` and `nanpercentile`, which leave out NaNs
+  ([Statistics](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.31).
+- Errors that say what to write in a script moved from AstroPy and matplotlib. An error nothing
+  handles names the import it needs, ``write `from astrobaryon.wcs import NoConvergence` ``, where
+  it said "from the module that raises it"; `lw=`, `ls=`, `c=` and `ms=` are answered with the full
+  name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`,
+  `Time(..., location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that
+  works (roadmap 4.2.19.32).
+- [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
+  official tutorial: each program in Python and in Baryon, printing the same, and what had to
+  change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
+- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
+  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
 
 ### Fixed
 
@@ -1927,6 +1956,22 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `copy()` of a `Fixed` array builds. An operator on a whole array of `Fixed` arrays, which is not
   built yet, is reported where it stands
   ([#2908](https://github.com/Baryon-Lang/Baryon/issues/2908), found by Claude, roadmap 1.9.2202).
+- `PSFPhotometry` with a `grouper` gave errors that were too small for stars whose boxes overlap
+  ([#2913](https://github.com/Baryon-Lang/Baryon/issues/2913), found by Claude, roadmap 4.7.64).
+- `find_peaks` leaves out infinite pixels, and finds no peak in an image that is constant but for
+  masked or NaN pixels, where every pixel was one
+  ([#2912](https://github.com/Baryon-Lang/Baryon/issues/2912), found by Claude, roadmap 4.7.64).
+- A model image has the sky of overlapping stars once, as the mean of theirs, where the skies added
+  up
+  ([#2914](https://github.com/Baryon-Lang/Baryon/issues/2914), found by Claude, roadmap 4.7.64),
+  and all of an `ImagePSF` whose `origin` is not its middle
+  ([#2915](https://github.com/Baryon-Lang/Baryon/issues/2915), found by Claude, roadmap 4.7.64).
+- With a `detection_catalog`, `gini` is about the catalog's own image, and a source wholly masked in
+  that image alone keeps its apertures and cutouts
+  ([#2916](https://github.com/Baryon-Lang/Baryon/issues/2916), found by Claude, roadmap 4.7.64).
+- `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
+  percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
+  4.7.64).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

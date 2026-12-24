@@ -1,6 +1,6 @@
-//! Loops of `math.exp`, `math.sin`, `math.cos`, arctangents, hypotenuses and powers, which a
-//! release build computes eight iterations of at once (roadmap 1.13.26, 1.13.28 and 1.13.42): no
-//! result may show it.
+//! Loops of `math.exp`, logarithms, `math.sin`, `math.cos`, arctangents, hypotenuses and powers,
+//! which a release build computes eight iterations of at once (roadmap 1.13.26, 1.13.28, 1.13.42
+//! and 1.13.44): no result may show it.
 
 use super::{BARYON, build_runtime, package, panic_report, stderr};
 use std::io;
@@ -49,6 +49,12 @@ def show(n: int) -> None:
     for i in range(n):
         out[i] = abs(x[i]) ** 0.23
     print(mixed(out))
+    for i in range(n):
+        out[i] = math.log(1.0 + abs(x[i])) - math.log2(abs(x[i]) + 0.001)
+    print(mixed(out))
+    for i in range(n):
+        out[i] = max(-2.5 * math.log10(x[i]) + 25.0, -1000.0) if x[i] == x[i] else 0.0
+    print(out)
     for i in range(n):
         out[i] = min(math.pow(x[i], 0.125 * x[n - 1 - i]), 1.0e9)
     print(out.sum())
@@ -162,7 +168,7 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
     print(total, twice, left)
     for i in range(len(x)):
         if x[i] < cutoff:
-            total += x[i] ** 0.23
+            total += x[i] ** 0.23 + math.log10(2.0 + abs(x[i]))
             out[i] = math.pow(x[i], -cutoff)
     print(total, out.sum())
     for i in range(len(x)):
@@ -334,7 +340,7 @@ def bells(x: f64) -> f64:
 
 
 def bent(x: f64, index: f64) -> f64:
-    return (1.0 + x) ** index
+    return (1.0 + x) ** index + math.log(2.0 + x * x)
 
 
 def apart(x: f64, y: f64) -> f64:

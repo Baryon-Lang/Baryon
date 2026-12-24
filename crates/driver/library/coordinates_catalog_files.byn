@@ -98,7 +98,7 @@ def _delimited(
 ) -> Raises[list[CatalogColumn], OSError | ValueError]:
     """The columns `names` of the text file `path`, its fields separated by `sep`, after
     `skip` lines."""
-    found = csv_cells(path, names, sep, [], skip, 9223372036854775807)
+    found = csv_cells(path, names, sep, [], skip, 9223372036854775807, "")
     data = found[0].copy()
     bounds = found[1].copy()
     count = len(names)

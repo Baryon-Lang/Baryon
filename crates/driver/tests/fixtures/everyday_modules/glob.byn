@@ -8,7 +8,7 @@ def main() -> Raises[None, OSError]:
     for folder in ["data/2026/raw", "data/2027", "data/.cache/raw", "data/[x]"]:
         os.makedirs(folder)
     for file in [
-        "data/a.csv", "data/b.csv", "data/B.csv", "data/é.txt", "data/.hidden.csv",
+        "data/a.csv", "data/c.csv", "data/B.csv", "data/é.txt", "data/.hidden.csv",
         "data/2026/a.csv", "data/2026/raw/m31.fits", "data/2027/m33.fits", "data/.cache/c.csv",
         "data/[x]/one.csv",
     ]:

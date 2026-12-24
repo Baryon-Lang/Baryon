@@ -5,7 +5,7 @@ standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in
 distributions and tests, each in a file of its own, have `scipy.stats`' names (roadmap 3.23).
 """
 
-from math import isfinite, nan, sqrt, trunc
+from math import isfinite, isnan, nan, sqrt, trunc
 
 from stats_beta import beta as beta
 from stats_binom import binom as binom
@@ -21,7 +21,11 @@ from stats_groups import friedmanchisquare as friedmanchisquare, kruskal as krus
 from stats_groups import levene as levene
 from stats_kde import gaussian_kde as gaussian_kde
 from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
+from stats_lines import stack_medians
 from stats_lognorm import lognorm as lognorm
+from stats_nan import nanmax as nanmax, nanmean as nanmean, nanmedian as nanmedian
+from stats_nan import nanmin as nanmin, nanpercentile as nanpercentile, nanstd as nanstd
+from stats_nan import nansum as nansum
 from stats_norm import norm as norm
 from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosistest
 from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
@@ -31,7 +35,7 @@ from stats_ranks import mannwhitneyu as mannwhitneyu, wilcoxon as wilcoxon
 from stats_resampling import ResamplingResult as ResamplingResult
 from stats_resampling import monte_carlo_test as monte_carlo_test
 from stats_resampling import permutation_test as permutation_test
-from stats_select import unmoved_median, unmoved_quantile
+from stats_select import quantile_of, unmoved_median, unmoved_quantile
 from stats_shape import describe as describe, gmean as gmean, hmean as hmean, iqr as iqr
 from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
 from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
@@ -84,6 +88,22 @@ def median(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     return result
 
 
+def median(a: Array[f64, 3]) -> f64:
+    """The median of every element of the stack of images `a`, as `numpy.median` with no axis.
+    Copies `a` once."""
+    values = a.flatten()
+    return median(values)
+
+
+def median(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
+    """The median along one axis of a stack of images, as `numpy.median(a, axis=k)`: for axis 0, of
+    each pixel over the images, which takes a cosmic ray out of a stack of exposures. An axis counts
+    from the end when it is negative, and one `a` does not have panics, where NumPy raises
+    `AxisError`. Copies one row's lines at a time and runs on every core."""
+    assert -3 <= axis and axis < 3, f"axis {axis} is out of bounds for array of dimension 3"
+    return stack_medians(a, axis + 3 if axis < 0 else axis, False)
+
+
 def quantile(a: Array[f64, 1], q: f64) -> f64:
     """The `q` quantile of `a`, for `q` from 0 to 1, as `numpy.quantile` with its default
     method, "linear": the element at the fractional position `(n - 1) * q` of `a` sorted,
@@ -107,6 +127,39 @@ def percentile(a: Array[f64, 1], q: f64) -> f64:
     """
     assert q >= 0.0 and q <= 100.0, "percentile needs q from 0 to 100"
     return quantile(a, q / 100.0)
+
+
+def percentile(a: Array[f64, 1], q: Array[f64, 1]) -> Array[f64, 1]:
+    """Each percentile in `q` of `a`, as `numpy.percentile(a, [16.0, 50.0, 84.0])`: the middle and
+    the spread of a posterior, say. Copies `a` once for all of them, and panics as `percentile` of
+    one number does."""
+    result = Array.fill(len(q), nan)
+    values = a.copy()
+    assert len(a) > 0, "quantile of an empty array"
+    missing = isnan(a).any()
+    for i in range(len(q)):
+        assert q[i] >= 0.0 and q[i] <= 100.0, "percentile needs q from 0 to 100"
+        if not missing:
+            result[i] = quantile_of(values, q[i] / 100.0)
+    return result
+
+
+def percentile(a: Array[f64, 1], q: list[f64]) -> Array[f64, 1]:
+    """`percentile` for each of the numbers listed in `q`."""
+    return percentile(a, Array(q))
+
+
+def percentile(a: Array[f64, 2], q: f64) -> f64:
+    """`percentile` of every element of a matrix, such as the pixels of an image."""
+    values = a.flatten()
+    return percentile(values, q)
+
+
+def percentile(a: Array[f64, 2], q: list[f64]) -> Array[f64, 1]:
+    """`percentile` of every element of a matrix, for each of the numbers listed in `q`: the two
+    limits an image is shown between, say."""
+    values = a.flatten()
+    return percentile(values, Array(q))
 
 
 def average(a: Array[f64, 1], weights: Array[f64, 1]) -> f64:

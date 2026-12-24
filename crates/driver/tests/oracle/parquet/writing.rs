@@ -298,8 +298,8 @@ def main() -> Raises[None, OSError | ValueError]:
     ok_nan = (
         (back_nan.f64_req.tobytes() == nan64.tobytes()).all()
         and (back_nan.f32_req.tobytes() == nan32.tobytes()).all()
-        and back_nan.f64_opt.count() == 2
-        and back_nan.f32_opt.count() == 2
+        and [value is None for value in back_nan.f64_opt] == [False, True, False, True]
+        and [value is None for value in back_nan.f32_opt] == [True, False, False, True]
     )
     mark_ok("write_all_nan", ok_nan, "all_nan")
 
