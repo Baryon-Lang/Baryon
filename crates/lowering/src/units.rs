@@ -11,7 +11,9 @@ use crate::builder::Builder;
 use crate::math::float_constant;
 use crate::unit_text::written;
 use mir::TerminatorKind;
-use mir::{BinaryOperator, Elementwise, Operand, Piece, Place, Projection, Rvalue};
+use mir::{
+    BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
+};
 use syntax::NodeId;
 use types::{FormatSpec, Type, TypeKind, UnitStep};
 
@@ -24,6 +26,53 @@ impl<'db> Builder<'db> {
             TypeKind::Unit(_) => Some(Operand::Constant(float_constant(self.ty(node), 1.0))),
             _ => None,
         }
+    }
+
+    /// The name of the unit `node`, or the names of the units of a tuple with commas between,
+    /// when `node` is given where the text type `ty`, `str` or `str | None`, is named: `"deg"`
+    /// and `"hourangle,deg"`, which a library's `unit: str` takes (the checker's `unit_names`
+    /// module). `None` for any other expression.
+    pub(crate) fn unit_name(&self, node: NodeId, ty: Type<'db>) -> Option<String> {
+        let text = match ty.kind(self.db) {
+            TypeKind::Optional(inner) => matches!(inner.kind(self.db), TypeKind::Str),
+            kind => matches!(kind, TypeKind::Str),
+        };
+        if !text {
+            return None;
+        }
+        let name = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Unit(unit) => Some(unit.to_string()),
+            _ => None,
+        };
+        let given = self.typed.expression(node)?;
+        match given.kind(self.db) {
+            TypeKind::Tuple(items) if !items.is_empty() => items
+                .iter()
+                .map(|&item| name(item))
+                .collect::<Option<Vec<_>>>()
+                .map(|names| names.join(",")),
+            _ => name(given),
+        }
+    }
+
+    /// The text `name` in a temporary of type `ty`, `str` or `str | None`, that the end of the
+    /// statement drops.
+    pub(crate) fn borrowed_unit_name(
+        &mut self,
+        name: String,
+        ty: Type<'db>,
+        node: NodeId,
+    ) -> Place {
+        let str = Type::new(self.db, TypeKind::Str);
+        let constant = Operand::Constant(Constant {
+            ty: str,
+            value: ConstantValue::Str(name),
+        });
+        let temporary = self.temporary(ty, node);
+        let value = self.coerce(constant, str, ty);
+        self.assign(Place::from(temporary), value, node);
+        self.drop_later(temporary);
+        Place::from(temporary)
     }
 
     /// What `print` and an f-string write for `node` when it is a unit or a quantity, as

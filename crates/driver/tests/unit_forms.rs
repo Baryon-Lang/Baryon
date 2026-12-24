@@ -448,3 +448,38 @@ error: `to` takes the unit to convert to
    = note: for example `distance.to(u.m)`"
     );
 }
+
+/// A library class that keeps a unit takes one by itself for its `unit`; another parameter and a
+/// program's own function do not, whatever the parameter is called (decision 0078, point 8).
+#[test]
+fn a_unit_by_itself_goes_only_to_the_unit_of_a_library_class() {
+    let program = r#"
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, SkyCoord
+
+
+def named(unit: str) -> None:
+    print(unit)
+
+
+def main() -> Raises[None, ValueError]:
+    print(Angle(1.0, u.deg), SkyCoord(1.5, 2.0, unit=(u.hourangle, u.deg)))
+    named(u.deg)
+    print(SkyCoord(1.0, 2.0, frame=u.deg, unit="deg"))
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r#"error: `unit` has type `str`, found `Unit[deg]`
+  --> main.byn:11:11
+   |
+11 |     named(u.deg)
+   |           ^^^^^ type `Unit[deg]`
+
+error: no overload of `SkyCoord` takes these arguments
+  --> main.byn:12:11
+   |
+12 |     print(SkyCoord(1.0, 2.0, frame=u.deg, unit="deg"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `frame` takes `str` or `SkyOffsetFrame` or `AltAz[f64] | HADec[f64]` or 10 more, found `Unit[deg]`"#
+    );
+}
