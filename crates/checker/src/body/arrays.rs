@@ -62,8 +62,14 @@ impl<'db> Body<'db> {
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
             "concatenate" | "stack" => return self.array_joined(node, name, arguments),
-            "interp" | "arange" | "linspace" | "diff" | "polyfit" | "polyval" => {
-                return self.array_library(node, name, arguments);
+            "arange" | "linspace" | "diff" => {
+                return self.array_library(node, "arrays", name, arguments);
+            }
+            "indices" | "meshgrid" | "interp" => {
+                return self.array_library(node, "arrays_grids", name, arguments);
+            }
+            "polyfit" | "polyval" => {
+                return self.array_library(node, "arrays_polynomial", name, arguments);
             }
             _ => {}
         }
