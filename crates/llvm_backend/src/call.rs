@@ -219,6 +219,7 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::PairwiseCombine => self.pairwise_combine(arguments, destination, target),
             Builtin::Philox => self.philox(arguments, destination, target),
             Builtin::Uniform => self.uniform(arguments, destination, target),
+            Builtin::CarryingProduct => self.carrying_product(arguments, destination, target),
             Builtin::CompareStr => self.text_builtin(&COMPARE, arguments, destination, target),
             Builtin::ContainsStr => self.text_builtin(&CONTAINS, arguments, destination, target),
             Builtin::LengthStr => self.text_builtin(&LENGTH, arguments, destination, target),
