@@ -92,6 +92,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_frames_fk4",
     "coordinates_frames_lsr",
     "coordinates_frames_more",
+    "coordinates_frames_shown",
     "coordinates_frames_solar",
     "coordinates_frames_galactocentric",
     "coordinates_galactocentric",

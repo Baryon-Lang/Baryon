@@ -16,6 +16,7 @@ and makes the frame.
 
 from astrobaryon import units as u
 from coordinates_galactocentric import Centre, centre_made, merged_centre
+from coordinates_frames_shown import centre_alone
 from coordinates_sky import SkyCoord
 from math import nan
 
@@ -72,3 +73,7 @@ class Galactocentric(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"galactocentric"`."""
         return "galactocentric"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return centre_alone(self.centre)
