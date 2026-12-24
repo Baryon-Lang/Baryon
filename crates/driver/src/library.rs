@@ -769,6 +769,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_incomplete_fractions",
     "special_incomplete_gamma",
     "special_integrals",
+    "special_integrals_fitted",
     "special_kelvin",
     "special_kolmogorov",
     "special_lambertw",

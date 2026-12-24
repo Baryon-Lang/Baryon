@@ -16,22 +16,26 @@ _EULER: Final = 0.5772156649015329  # Euler's constant γ
 
 def log1pmx(t: f64) -> f64:
     """log(1 + t) − t for `t` above −1, keeping its relative precision near 0, where it is
-    about −t²/2 and `log1p(t) - t` would cancel: the series Σ (−1)ᵏ⁺¹ tᵏ / k from k = 2 for
-    |t| below 0.5, at most about 55 terms."""
+    about −t²/2 and `log1p(t) - t` would cancel. For |t| below 0.5 it is s (s² R(s²) − t) with
+    s = t/(2 + t) and R a fitted polynomial, since log(1 + t) is 2 artanh s and 2s − t is −s t: both
+    terms are small, and the first is a small part of the second (roadmap 3.18.47)."""
     if abs(t) >= 0.5:
         return log1p(t) - t
-    power = t * t
-    total = 0.0
-    for k in range(2, 120):
-        term = power / k
-        if k % 2 == 1:
-            total += term
-        else:
-            total -= term
-        if abs(term) <= 1.0e-17 * abs(total):
-            break
-        power *= t
-    return total
+    s = t / (2.0 + t)
+    w = s * s
+    square = w * w
+    even = 0.08800738486144674
+    even = even * square + 0.13314144209654935
+    even = even * square + 0.18181789436132859
+    even = even * square + 0.2857142856710876
+    even = even * square + 0.6666666666666666
+    odd = 0.1616404561194353
+    odd = odd * square + 0.12001072809590713
+    odd = odd * square + 0.15385570064958623
+    odd = odd * square + 0.22222222717427864
+    odd = odd * square + 0.40000000000014585
+    rest = even + w * odd
+    return s * (w * rest - t)
 
 
 def log_minus_linear(r: f64) -> f64:
