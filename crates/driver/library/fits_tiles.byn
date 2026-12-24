@@ -357,7 +357,7 @@ def tile_counts(tiled: Tiled, path: str) -> Raises[list[int], OSError]:
     tile_count = 1
     for count in counts:
         tile_count *= count
-    if tiled.rows < tile_count:
+    if tiled.rows != tile_count:
         raise damaged(path, f"the compressed image has {tiled.rows} tiles, not {tile_count}")
     return counts
 

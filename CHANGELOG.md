@@ -1025,6 +1025,21 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- **Damaged data files raise an error that a program can catch.** Every format that Baryon reads was
+  tried with hundreds of thousands of altered copies. These six were wrong (found by Claude,
+  roadmap 1.9.2196):
+  - an HDF5 or NetCDF file that claims more values than memory holds ended the program
+    ([#2851](https://github.com/Baryon-Lang/Baryon/issues/2851));
+  - an HDF5 chunk with an altered position was read into another place
+    ([#2852](https://github.com/Baryon-Lang/Baryon/issues/2852));
+  - a Parquet page with an empty run of positions read as other values
+    ([#2853](https://github.com/Baryon-Lang/Baryon/issues/2853));
+  - a compressed FITS image without its `ZSCALE`, `ZZERO`, `ZDITHER0` or `ZTILEn` read
+    as other pixels ([#2854](https://github.com/Baryon-Lang/Baryon/issues/2854));
+  - a machine-readable table with a byte range near `2**63` panicked
+    ([#2855](https://github.com/Baryon-Lang/Baryon/issues/2855));
+  - `Table.info` panicked on a FITS table with two columns of one name, which is now a
+    `ValueError`, in `Table.read` too ([#2856](https://github.com/Baryon-Lang/Baryon/issues/2856)).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
