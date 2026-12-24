@@ -29,65 +29,79 @@ def image_cards(cards: list[str]) -> list[str]:
     """The header of the image that the compressed table with the header `cards` holds, as AstroPy
     gives it: the image's layout first, then the cards that are not the table's, in their order,
     and before the comments at the end those that AstroPy adds."""
-    left_out = table_keywords()
-    numbered = numbered_keywords()
     out: list[str] = []
-    for name in ["ZSIMPLE", "ZTENSION"]:
-        if len(out) == 0 and value(cards, name) != "":
-            out.append(_renamed(cards, name, "SIMPLE" if name == "ZSIMPLE" else "XTENSION"))
-    primary = len(out) > 0 and out[0].startswith("SIMPLE")
-    if len(out) == 0:
-        out.append(_card("XTENSION", "'IMAGE   '"))
-    out.append(_renamed(cards, "ZBITPIX", "BITPIX"))
-    out.append(_renamed(cards, "ZNAXIS", "NAXIS"))
-    for axis in range(1, _axes(cards) + 1):
-        out.append(_renamed(cards, f"ZNAXIS{axis}", f"NAXIS{axis}"))
+    _add(cards, "ZSIMPLE", "SIMPLE", "", out)
+    primary = len(out) > 0
     if not primary:
-        for name, default in [("PCOUNT", "0"), ("GCOUNT", "1")]:
-            held = value(cards, "Z" + name) != ""
-            out.append(_renamed(cards, "Z" + name, name) if held else _card(name, default))
-    kept: list[str] = []
-    for record in cards:
-        keyword = record[:8].rstrip()
-        letters = keyword.rstrip("0123456789")
-        if keyword in left_out or keyword != letters and letters in numbered:
-            continue
-        if keyword != "EXTNAME" or text(record[10:]) != "COMPRESSED_IMAGE":
-            kept.append(record.copy())
+        _add(cards, "ZTENSION", "XTENSION", "'IMAGE   '", out)
+    _add(cards, "ZBITPIX", "BITPIX", "", out)
+    _add(cards, "ZNAXIS", "NAXIS", "", out)
+    for axis in range(1, _axes(cards) + 1):
+        _add(cards, f"ZNAXIS{axis}", f"NAXIS{axis}", "", out)
+    if not primary:
+        _add(cards, "ZPCOUNT", "PCOUNT", "0", out)
+        _add(cards, "ZGCOUNT", "GCOUNT", "1", out)
+    kept = [record.copy() for record in cards if _of_image(record)]
     end = len(kept)
     while end > 0 and kept[end - 1][:8].rstrip() in ["", "COMMENT", "HISTORY"]:
         end -= 1
-    for record in kept[:end]:
+    for place, record in enumerate(kept):
+        if place == end:
+            _add_anew(cards, out)
         out.append(record.copy())
-    for record in _added(cards):
-        out.append(record.copy())
-    for record in kept[end:]:
-        out.append(record.copy())
+    if end == len(kept):
+        _add_anew(cards, out)
     return out
 
 
-def _added(cards: list[str]) -> list[str]:
-    """The cards AstroPy sets anew in the header of the image in the compressed table with the
-    header `cards`: its scale, the table's note of the image's own cards, and `BLANK`."""
-    out: list[str] = []
+def _of_image(record: str) -> bool:
+    """Whether the card `record` of the table is one of the image's own."""
+    keyword = record[:8].rstrip()
+    if _of_table(keyword):
+        return False
+    return keyword != "EXTNAME" or text(record[10:]) != "COMPRESSED_IMAGE"
+
+
+def _add_anew(cards: list[str], out: InOut[list[str]]) -> None:
+    """Adds to `out` the cards AstroPy sets anew in the header of the image in the compressed table
+    with the header `cards`: its scale, the table's note of the image's own cards, and `BLANK`."""
     for name in ["BSCALE", "BZERO"]:
         number = plain(value(cards, name))
         if number != "" and not _is_zero(number):
             out.append(_card(name, number))
-    for name, given in [
-        ("EXTEND", "ZEXTEND"), ("BLOCKED", "ZBLOCKED"), ("CHECKSUM", "ZHECKSUM"),
-        ("DATASUM", "ZDATASUM"),
-    ]:
-        if value(cards, given) != "":
-            out.append(_renamed(cards, given, name))
-    lowest = {"8": "-128", "16": "-32768", "32": "-2147483648", "64": "-9223372036854775808"}
-    bitpix = plain(value(cards, "ZBITPIX"))
-    if bitpix in lowest and value(cards, "BLANK") == "":
-        if value(cards, "ZBLANK") != "":
-            out.append(_card("BLANK", plain(value(cards, "ZBLANK"))))
-        elif _holds_blanks(cards):
-            out.append(_card("BLANK", lowest[bitpix]))
-    return out
+    _add(cards, "ZEXTEND", "EXTEND", "", out)
+    _add(cards, "ZBLOCKED", "BLOCKED", "", out)
+    _add(cards, "ZHECKSUM", "CHECKSUM", "", out)
+    _add(cards, "ZDATASUM", "DATASUM", "", out)
+    lowest = _lowest(plain(value(cards, "ZBITPIX")))
+    if lowest != "" and value(cards, "BLANK") == "":
+        blank = plain(value(cards, "ZBLANK"))
+        if blank != "" or _holds_blanks(cards):
+            out.append(_card("BLANK", blank if blank != "" else lowest))
+
+
+def _add(
+    cards: list[str], keyword: str, name: str, default: str, out: InOut[list[str]]
+) -> None:
+    """Adds the card `keyword` of `cards` to `out` under the keyword `name`, its value and comment
+    as they are; without one, a card of the value `default`, or none when that is `""`."""
+    for record in cards:
+        if record[:8].rstrip() == keyword:
+            out.append(f"{name:<8}{record[8:]}")
+            return
+    if default != "":
+        out.append(_card(name, default))
+
+
+def _lowest(bitpix: str) -> str:
+    """The lowest whole number of `bitpix` bits, which marks a missing pixel; `""` for floats."""
+    if bitpix == "8":
+        return "-128"
+    if bitpix == "16":
+        return "-32768"
+    if bitpix == "32":
+        return "-2147483648"
+    return "-9223372036854775808" if bitpix == "64" else ""
 
 
 def stored_cards(table: list[str], image: list[str]) -> list[str]:
@@ -97,14 +111,11 @@ def stored_cards(table: list[str], image: list[str]) -> list[str]:
     before = image_cards(table)
     if before == image:
         return [record.copy() for record in table]
-    left_out = table_keywords()
-    numbered = numbered_keywords()
     named = value(image, "EXTNAME") != ""
     out: list[str] = []
     for record in table:
         keyword = record[:8].rstrip()
-        letters = keyword.rstrip("0123456789")
-        if keyword in left_out or keyword != letters and letters in numbered:
+        if _of_table(keyword):
             if keyword != "BSCALE" and keyword != "BZERO":
                 out.append(record.copy())
         elif keyword == "EXTNAME" and not named and text(record[10:]) == "COMPRESSED_IMAGE":
@@ -114,10 +125,9 @@ def stored_cards(table: list[str], image: list[str]) -> list[str]:
     repeated = [name.copy() for name in ["BLANK", "BLOCKED"] if value(table, name) == ""]
     for record in image:
         keyword = record[:8].rstrip()
-        letters = keyword.rstrip("0123456789")
         if keyword in ["BSCALE", "BZERO"]:
             out.append(record.copy())
-        elif keyword in left_out or keyword != letters and letters in numbered:
+        elif _of_table(keyword):
             continue
         elif keyword not in repeated:
             out.append(record.copy())
@@ -145,38 +155,30 @@ def _is_zero(written: str) -> bool:
         return False
 
 
-def _renamed(cards: list[str], keyword: str, name: str) -> str:
-    """The card `keyword` of `cards` under the keyword `name`, its value and comment as they are."""
-    for record in cards:
-        if record[:8].rstrip() == keyword:
-            return f"{name:<8}{record[8:]}"
-    return _card(name, "")
-
-
 def _card(keyword: str, written: str) -> str:
     """The card of a value without a comment, a number to the right of its 20 columns."""
     field = f"{written:<20}" if written.startswith("'") else f"{written:>20}"
     return f"{keyword:<8}= {field:<70}"
 
 
-def table_keywords() -> list[str]:
-    """The keywords a compressed image's header does not take from its table: those of the
-    table, of the compression, and those the image writes for itself."""
-    return [
-        "SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "GROUPS", "BSCALE",
-        "BZERO", "TFIELDS", "THEAP", "CHECKSUM", "DATASUM", "ZSIMPLE", "ZTENSION", "ZBITPIX",
-        "ZNAXIS", "ZEXTEND", "ZBLOCKED", "ZPCOUNT", "ZGCOUNT", "ZHECKSUM", "ZDATASUM", "ZIMAGE",
-        "ZCMPTYPE", "ZMASKCMP", "ZQUANTIZ", "ZDITHER0", "ZBLANK", "ZSCALE", "ZZERO",
-    ]
-
-
-def numbered_keywords() -> list[str]:
-    """The keywords of the table and the compression that go on with a number: an axis, a
-    column or a setting."""
-    return [
-        "NAXIS", "TTYPE", "TFORM", "TUNIT", "TNULL", "TSCAL", "TZERO", "TDISP", "TBCOL", "TDIM",
-        "TCTYP", "TCUNI", "TCRPX", "TCRVL", "TCDLT", "TRPOS", "ZNAXIS", "ZTILE", "ZNAME", "ZVAL",
-    ]
+def _of_table(keyword: str) -> bool:
+    """Whether a card `keyword` of a compressed image's table is not the image's: it is the table's,
+    the compression's, or one the image writes for itself. The keywords are in one text, which
+    compiles to less code than a list, for programs that only read a header."""
+    alone = (
+        " SIMPLE XTENSION BITPIX NAXIS EXTEND PCOUNT GCOUNT GROUPS BSCALE BZERO TFIELDS THEAP "
+        + "CHECKSUM DATASUM ZSIMPLE ZTENSION ZBITPIX ZNAXIS ZEXTEND ZBLOCKED ZPCOUNT ZGCOUNT "
+        + "ZHECKSUM ZDATASUM ZIMAGE ZCMPTYPE ZMASKCMP ZQUANTIZ ZDITHER0 ZBLANK ZSCALE ZZERO "
+    )
+    # An axis, a column or a setting goes on with its number.
+    numbered = (
+        " NAXIS TTYPE TFORM TUNIT TNULL TSCAL TZERO TDISP TBCOL TDIM TCTYP TCUNI TCRPX TCRVL TCDLT "
+        + "TRPOS ZNAXIS ZTILE ZNAME ZVAL "
+    )
+    letters = keyword.rstrip("0123456789")
+    if keyword == "" or letters == "":
+        return False
+    return f" {keyword} " in alone or keyword != letters and f" {letters} " in numbered
 
 
 def _holds_blanks(cards: list[str]) -> bool:
