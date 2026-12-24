@@ -140,6 +140,11 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// Whether `node` is a part computed early, which is not computed again.
+    pub(crate) fn is_evaluated(&self, node: NodeId) -> bool {
+        self.evaluated.contains_key(&node)
+    }
+
     /// The place a computed part `node` is read from: the element it names, or its temporary.
     /// A part read through a substitution, the value inside `x` in `x in xs` where `x` may be
     /// `None`, is read from that substitute instead.

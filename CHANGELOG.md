@@ -2666,6 +2666,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
   ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap
   1.9.2231).
+- A call runs when only the `.unit` of its result is read: `items.pop().unit` takes the last item and
+  `measure(x).unit` may raise, in `print` and an f-string too. Development builds after 0.5.0 skipped
+  the call ([#3184](https://github.com/Baryon-Lang/Baryon/issues/3184), found by Claude, roadmap
+  3.13.57).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
