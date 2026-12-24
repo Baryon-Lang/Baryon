@@ -9,6 +9,14 @@ each may carry new features as well as fixes.
 
 Changes merged since 0.5.0. They become the notes of the next release.
 
+### Changed
+
+- `LinearLSQFitter` fits a surface or a line to 1,000 points or more in about half the time: a
+  `Polynomial2D(2)` at a million points takes 0.21 s, where it took 0.37. **The last digits of such
+  a fit change once**, for closer ones: against exact solutions the typical error is a third of what
+  it was. Fits to fewer points keep every digit
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.16).
+
 ### What may need a change in your program
 
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
