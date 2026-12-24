@@ -239,20 +239,22 @@ timings for 106 line(s) in 1 file(s):
 built nbody.out from 1 file(s)
 ```
 
-`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a
-debug build, a program with enough code is split into one LLVM module per core and each is
-compiled by a `clang` of its own at the same time, so `machine code` is the time the slowest of
-them took. A release build is one module, with functions private to the program, so
-`clang` can inline any call, fit each function to the calls it has and leave out one that nothing
-calls. A larger one, such as a program that reads and groups a table, is split into up to four
-modules, and a large one, such as a program that opens pictures or fits stars, into up to eight:
-as many on every machine, so its machine code never depends on the cores of the machine
-that built it. Each module then has copies of the small functions it calls in the others, and knows
-what the large ones promise about their arguments, so the program runs as fast as a whole one.
-Standard library modules a program uses, such as `linalg`, are compiled too but not counted in its
-lines.
+`compile` is the time spent in `baryon` itself; `machine code` and `link` are `clang`. In a debug
+build, a program with enough code is split into one LLVM module per core and each is compiled by a
+`clang` of its own at the same time, so `machine code` is the time the slowest of them took. A
+release build is one module, with functions private to the program, so `clang` can inline any call,
+fit each function to the calls it has and leave out one that nothing calls. A larger one, such as a
+program that reads and groups a table, is split into up to four modules, and a large one, such as a
+program that opens pictures or fits stars, into up to eight: as many on every machine, so its
+machine code never depends on the cores of the machine that built it. Each module then has copies of
+the small functions it calls in the others, and knows what the large ones promise about their
+arguments, so the program runs as fast as a whole one. Standard library modules a program uses, such
+as `linalg`, are compiled too but not counted in its lines.
 The [compile-speed baseline](../../bench/README.md#compile-speed) lists these numbers for the
 benchmark kernels.
+
+In a debug build the library's functions for tables have fewer copies of their loops than in a
+release build. They compile faster for it, and `groupby` and `sort` run about 5% more instructions.
 
 Running the executable runs `main`. It exits with:
 
