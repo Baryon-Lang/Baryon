@@ -331,7 +331,11 @@ impl<'db> Lowerer<'db> {
             ("Array", &[element, rank]) => self.array(element, rank),
             ("Fixed", &[element, shape]) => self.fixed(element, shape),
             ("Callable", &[parameters, returns]) => self.callable(parameters, returns),
-            ("Raises", &[value, errors]) => self.raises(value, errors),
+            ("Raises", &[value, errors]) => self.raises(value, &[errors]),
+            ("Raises", &[value, ref errors @ ..]) if !errors.is_empty() => {
+                self.separate_errors(node, value, errors);
+                self.raises(value, errors)
+            }
             ("Literal", values) => self.literal(node, values),
             ("InOut" | "Owned" | "Borrow", &[inner]) => {
                 self.misplaced(node, name);

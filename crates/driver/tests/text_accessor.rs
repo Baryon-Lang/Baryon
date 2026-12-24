@@ -134,6 +134,7 @@ error: dict values must share one type, found `str` and `i64`
   |
 9 |     print(a.replace({"a": 1}))
   |                           ^ a different type
+  = note: a record of values of several types is a class: `class Item(Struct):` with a field for each key
 
 error: `replace` takes a value and what to put in its place
   --> main.byn:10:11

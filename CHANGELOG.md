@@ -57,6 +57,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Comparing, sorting and looking up empty strings is up to 20 times as fast on processors with
   AVX-512: `name == ""` takes 3.5 ns where it took 67, and sorting 200,000 short strings, half of
   them empty, 4.3 ms where it took 35 (roadmap 2.41).
+- **Errors in a program written as Python show what to write here**: `if word:` gets
+  `len(word) > 0`, `while queue:` gets `len(queue) > 0`, a field that only `__init__` names gets the
+  line that declares it, and `Raises[None, OSError, ValueError]` gets
+  `Raises[None, OSError | ValueError]`. A function without a return type and a field no class
+  declares are reported once, not again at every use (roadmap 1.7.130).
 
 ### What may need a change in your program
 
