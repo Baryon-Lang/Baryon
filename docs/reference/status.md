@@ -197,6 +197,12 @@ today, before it can be built.
 | [`gpu.device`, `gpu.to_device`, `gpu.zeros`, `gpu.zeros_like` and `gpu.copy_into`](gpu.md#making-and-copying-arrays), `d.to_host()`, `d.copy()`, `len(d)`, `d.shape`, `d.size` and [slices](gpu.md#making-and-copying-arrays) passed to a call, on Linux through Vulkan 1.2; elements of every number type but complex numbers, `bool`, `Fixed` arrays, enums, and `Copy` structs of those; device arrays as variables, parameters, struct fields, items of a list and `DeviceArray[f64, 1] \| None` | Metal on macOS (roadmap 4.5.6) and CUDA (4.5.7), so on macOS the first use of `gpu` raises `DeviceError`; choosing the GPU with a `--gpu` option; complex elements; a slice of a device array passed as `InOut` or taken in a loop, and its `.T` and `reshape`; `d + 1.0`, `d.sum()` and the other whole-array operations on the device (4.5.3) |
 | [`prange` loops over device arrays](gpu.md#loops-on-the-gpu): `+`, `-`, `*`, `/`, `//` and `%`, comparisons, conversions, `abs`, `min`, `max`, `math.sqrt`, `math.fmod`, `math.copysign` and `math.fabs`, `if`, `for` over `range`, `while`, calls to functions and generic functions, structs, tuples and `Fixed` arrays, `assert`, bounds and overflow checks, and reductions | `**` of floats, and the other functions of `math`; quantities with units, optionals and unions; `random` in the body; `accumulate=`. The build reports each at its line, or the checker does |
 
+## Windows
+
+| Works today | Coming |
+| --- | --- |
+| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus, on Linux through X11 | A Mac; Wayland without XWayland; the clipboard, pen pressure and mouse cursors; buttons, sliders and text drawn by the library |
+
 ## Linear algebra and FFT
 
 | Works today | Coming |
