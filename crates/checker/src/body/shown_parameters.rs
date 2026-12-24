@@ -1,11 +1,12 @@
 //! A value shown through a type parameter (roadmap 1.9.67): a generic function that prints or
 //! formats its `T` called with a frame, an array with missing values, a text array or a
-//! `Path`, or a value that holds one.
+//! `Path`, or a value that holds one, or with a unit.
 //!
 //! Lowering builds a generic function's body once, where the value's type is `T`, so it cannot
-//! choose the library calls that write those four kinds as text; by monomorphization the type
+//! choose the library calls that write those kinds as text; by monomorphization the type
 //! argument has become the parts the compiler stores them in, and the program would print
-//! `([1. 0.], [1])` for `[1.0 None]`. Until the text is built through a type parameter (idea
+//! `([1. 0.], [1])` for `[1.0 None]`. A unit, which has no value at run time, printed `1.0`
+//! (roadmap 1.9.2176). Until the text is built through a type parameter (idea
 //! I.71), the call is an error, as showing such a value inside a list already is.
 //!
 //! The test of the callee is syntactic, so reading its body never needs its checked body, which
@@ -24,7 +25,7 @@ use super::relations;
 use crate::outline::outline;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Item, Signature, Type, TypeDb};
+use types::{Callee, Item, Signature, Type, TypeDb, TypeKind};
 
 impl<'db> Body<'db> {
     /// Reports the call at `node` of `target`, named `callee`, when one of `type_arguments`,
@@ -82,6 +83,8 @@ impl<'db> Body<'db> {
             Some("a text array")
         } else if self.holds_path(ty, 0) {
             Some("a `Path`")
+        } else if matches!(ty.kind(self.db), TypeKind::Unit(_)) {
+            Some("a unit")
         } else {
             None
         }
