@@ -11,8 +11,9 @@ use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
 use database::{Definition, File, Package, Resolution};
 use diagnostics::Diagnostic;
+use std::collections::HashMap;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind, Unit};
 
 mod scope;
 
@@ -45,6 +46,9 @@ pub(crate) struct Lowerer<'db> {
     /// The type each type parameter stands for, by its `Name` node, where one instance of a
     /// generic function is checked (the `fixed_parameters` module). Empty elsewhere.
     pub(crate) fixed: Vec<(NodeId, Type<'db>)>,
+    /// The unit each variable that holds one stands for, by its binding, for the `def_unit` calls
+    /// of a function's body (roadmap 3.35.3). Empty elsewhere.
+    pub(crate) local_units: HashMap<NodeId, Unit>,
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
@@ -125,6 +129,7 @@ impl<'db> Lowerer<'db> {
             bounds: Bounds::Unchecked,
             defaulting: Vec::new(),
             fixed: Vec::new(),
+            local_units: HashMap::new(),
         }
     }
 
