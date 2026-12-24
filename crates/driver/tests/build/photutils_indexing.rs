@@ -1,5 +1,5 @@
 //! Indexing Photutils-Baryon's lists of sources and apertures (roadmap 4.7.20 and 4.7.36), against
-//! what Photutils 3.1.1 printed in `tests/fixtures/source_indexing/`.
+//! what Photutils 3.1.1, and 3.2.0 for the isophotes, printed in `tests/fixtures/source_indexing/`.
 
 use super::examples::prints;
 use std::io;

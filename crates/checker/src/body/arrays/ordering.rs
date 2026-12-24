@@ -75,6 +75,7 @@ impl<'db> Body<'db> {
                 };
                 (chosen.0, &chosen.1)
             }
+            "flip" if rank == 3 => ("flip_stack".to_owned(), arguments),
             _ if rank == 2 => (format!("{name}_axis"), arguments),
             _ => (name.to_owned(), arguments),
         };
@@ -123,8 +124,8 @@ impl<'db> Body<'db> {
     }
 
     /// The rank of the array `argument`, of type `found`, that the function `name` is given, 1
-    /// or 2, once its elements are known to be ones `name` takes: numbers with an order, or for
-    /// `flip` any copy type.
+    /// or 2, and 3 for `flip`, once its elements are known to be ones `name` takes: numbers with
+    /// an order, or for `flip` any copy type.
     ///
     /// # Errors
     ///
@@ -204,11 +205,14 @@ impl<'db> Body<'db> {
         (found, rank): (Type<'db>, u32),
         text: &str,
     ) -> Result<u32, Type<'db>> {
-        let by_axis = matches!(name, "sort" | "flip");
-        if rank == 1 || (rank == 2 && by_axis) {
+        let (most, taken) = match name {
+            "flip" => (3, "1 to 3"),
+            "sort" => (2, "1 or 2"),
+            _ => (1, "1"),
+        };
+        if rank <= most {
             return Ok(rank);
         }
-        let taken = if by_axis { "1 or 2" } else { "1" };
         let message = format!(
             "`{name}` takes an array of rank {taken}, found `{}`",
             self.show(found)

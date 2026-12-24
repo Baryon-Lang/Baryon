@@ -55,7 +55,7 @@ pub unsafe extern "C" fn baryon_rt_text_append(
     let is_owned = target.length & NOT_OWNED == 0 && before > 0;
     let grown = if is_owned {
         // SAFETY: an owned text that is not empty is memory of the system allocator's.
-        unsafe { memory::resize(old, before, roomy(after)) }
+        unsafe { memory::resize(old, before, after, roomy(after)) }
     } else {
         memory::layout(roomy(after), 1).and_then(memory::allocate)
     };
@@ -85,7 +85,7 @@ pub unsafe extern "C" fn baryon_rt_text_append(
 }
 
 /// The memory a text of `length` bytes that is being added to gets: up to an eighth more, in
-/// steps, so most additions ask for the size the text already has.
+/// steps, so most additions find room at the end of the text.
 fn roomy(length: usize) -> usize {
     let step = (length.checked_next_power_of_two().unwrap_or(0) / 16).max(16);
     length.checked_next_multiple_of(step).unwrap_or(length)

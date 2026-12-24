@@ -51,6 +51,15 @@ const WRAPPED_DICTIONARY: &str = "\
 1506150600000502001502192c4806736368656d6115020015042500180178001602191c191c26081c150419\
 15001918017815001602166216622642260800001662160200003d00000050415231";
 
+/// A 205-byte file of 24 `i64` rows, three of 42 and 21 of 99, written by pyarrow 27 and with two
+/// bytes of its positions altered: a run of none, then one of 24 (issue #2853).
+const EMPTY_RUN: &str = "\
+504152311504152015204c150415001200002a0000000000000063000000000000001506150e150e5c1530150015\
+30151015041500121c00000030010100f830011504192c35001806736368656d6115020015042502180178001630\
+191c191c26001c150419350006101918017815001630167a167a26442608292c1504150015020015001510150200\
+3c290619260030000000167a16302608167a002820706172717565742d6370702d6172726f772076657273696f6e\
+2032372e302e30191c1c0000008400000050415231";
+
 /// What a program prints for a file whose metadata cannot be true.
 const METADATA: &str = "damaged.parquet: the metadata of the file is damaged\n";
 
@@ -120,6 +129,13 @@ fn a_dictionary_whose_byte_count_overflows_is_damage() {
         ("i64", PAGES),
     )
     .unwrap();
+}
+
+/// A run of no positions is damage, as it is to pyarrow (issue #2853): the reader stepped over it
+/// and took what follows for the next run, so the page read as other numbers.
+#[test]
+fn a_run_of_no_positions_is_damage() {
+    reads_as_damaged("frame_parquet_empty_run", EMPTY_RUN, ("i64", PAGES)).unwrap();
 }
 
 /// Builds a program that reads the Parquet file `hexadecimal` stands for as a frame of one

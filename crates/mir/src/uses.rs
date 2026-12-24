@@ -206,7 +206,7 @@ impl<'db> Uses<'db> {
                         .extend(dimensions.iter().flat_map(SliceIndex::locals));
                 }
                 Projection::Field(_)
-                | Projection::Transpose
+                | Projection::Transpose(_)
                 | Projection::Value
                 | Projection::Error(_)
                 | Projection::Member(_) => {}

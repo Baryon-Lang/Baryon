@@ -595,5 +595,5 @@
 336.9992057199177 -74.83080493311685 294.9175240607589 pc
 336.9994091338705 -74.83072700788603 294.9175240607589 pc
 219.0010367800477 -6.400678887088444 294.917524060759 pc
-Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic', 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galactocentric', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])
+Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic', 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galacticlsr', 'galactocentric', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentriceclipticiau76', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])
 Equinox 'X1950' is not an epoch such as "J2000" or "B1950"

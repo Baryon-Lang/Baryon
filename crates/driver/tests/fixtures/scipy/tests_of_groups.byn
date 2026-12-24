@@ -1,6 +1,7 @@
 """Tests of several samples, of ranks and of whole distributions in `stats` (roadmap 3.23.2).
 `record.py` records SciPy's lines."""
 
+from math import inf, nan
 from random import default_rng
 from stats import bartlett, f_oneway, fligner, friedmanchisquare, kruskal, ks_1samp, ks_2samp
 from stats import kstest, levene, mannwhitneyu, t, wilcoxon
@@ -93,3 +94,7 @@ def main() -> Raises[None, ValueError]:
     show_distances(large[0:139], large[600:739] * 1.1)
     same = Array([3.0, 3.0, 3.0])
     print(f_oneway(same, same).pvalue, f_oneway(same, same + 1.0).statistic)
+    # Infinities of both signs have ranks, and only a NaN gives NaN.
+    endless = wilcoxon(Array([1.0, 2.0, -inf, inf, 3.0, -4.0, 5.0]))
+    print(endless.statistic, endless.pvalue)
+    print(wilcoxon(Array([1.0, 2.0, -inf, inf, nan, -4.0, 5.0])).pvalue)

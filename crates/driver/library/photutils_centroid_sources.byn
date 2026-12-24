@@ -181,6 +181,69 @@ def centroid_sources(
     return (x_out, y_out)
 
 
+def centroid_sources(
+    data: Array[f64, 2], xpos: f64, ypos: f64, *, box_size: int = 11,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ] = centroid_com,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`centroid_sources` of the one source first placed at `(xpos, ypos)`: arrays of one value
+    each, as Photutils gives.
+
+    ```
+    from photutils.centroids import centroid_sources
+
+    x, y = centroid_sources(image, 25.0, 30.0, box_size=21)
+    print(x[0], y[0])
+    ```
+
+    Raises the errors of the form with arrays.
+    """
+    return centroid_sources(
+        data, Array([xpos]), Array([ypos]), box_size=box_size, footprint=footprint, mask=mask,
+        centroid_func=centroid_func,
+    )
+
+
+def centroid_sources(
+    data: Array[f64, 2], xpos: f64, ypos: f64, *, box_size: int = 11,
+    footprint: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+    mask: Array[bool, 2] | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
+    ],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`centroid_sources` of one source with a centroid that takes the image's errors,
+    `centroid_1dg` or `centroid_2dg`.
+
+    ```
+    from photutils.centroids import centroid_2dg, centroid_sources
+
+    x, y = centroid_sources(image, 25.0, 30.0, error=noise, centroid_func=centroid_2dg)
+    ```
+
+    Raises the errors of the form with arrays.
+    """
+    return centroid_sources(
+        data, Array([xpos]), Array([ypos]), box_size=box_size, footprint=footprint, error=error,
+        mask=mask, centroid_func=centroid_func,
+    )
+
+
+def centroid_sources(
+    data: Array[f64, 2], xpos: f64, ypos: f64, *, box_size: int = 11,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    centroid_func: CentroidQuadratic,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`centroid_sources` of one source with `centroid_quadratic` in a box of a chosen size."""
+    return centroid_sources(
+        data, Array([xpos]), Array([ypos]), box_size=box_size, footprint=footprint, mask=mask,
+        centroid_func=centroid_func,
+    )
+
+
 def _warn_failed(x: f64, y: f64, reason: str) -> None:
     """Photutils' warning that the centroid of the source at `(x, y)` failed, and why."""
     warnings.warn(f"Centroid failed for source at ({x}, {y}): {reason}", AstropyUserWarning)

@@ -1,0 +1,101 @@
+"""Faults of Photutils 3.1.1 that 3.2.0 fixes and Baryon does not have, as `record.py` has
+Photutils 3.2.0 print them (roadmap 4.7.64)."""
+
+import warnings
+from math import inf, nan
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.background import Background2D
+from photutils.datasets import make_model_image
+from photutils.detection import find_peaks
+from photutils.psf import (
+    CircularGaussianPRF, ImagePSF, PSFInitParams, PSFPhotometry, SourceGrouper,
+)
+
+
+def bump(x: f64, y: f64, amplitude: f64) -> Array[f64, 2]:
+    """An image of 20 by 24 pixels with a round peak at `(x, y)`, of ratios of whole numbers."""
+    image: Array[f64, 2] = Array.zeros((20, 24))
+    for i in range(20):
+        for j in range(24):
+            far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+            image[i, j] = amplitude / (1.0 + far) ** 2
+    return image
+
+
+def peaks(
+    name: str, image: Array[f64, 2], threshold: f64, mask: Array[bool, 2],
+) -> Raises[None, RuntimeError | ValueError]:
+    """Prints the peaks of `image`."""
+    found = find_peaks(image, threshold, mask=mask)
+    if found is None:
+        print(name, "none")
+        return
+    print(name, "; ".join([f"{row.x_peak} {row.y_peak}" for row in found.itertuples()]))
+
+
+def show(name: str, image: Array[f64, 2]) -> None:
+    """Prints every third pixel of every other row of `image`, and its sum, to eight digits."""
+    print(name, f"{image.sum():.8e}")
+    for i in range(0, image.shape[0], 2):
+        print(" ".join([f"{image[i, j] + 0.0:.8e}" for j in range(0, image.shape[1], 3)]))
+
+
+def main() -> Raises[None, NonFiniteValueError | RuntimeError | ValueError]:
+    warnings.simplefilter("ignore")
+    clear: Array[bool, 2] = Array.zeros((20, 24), bool)
+
+    # Pixels that are infinite are no peaks, and an image that is flat elsewhere has none.
+    broken = bump(7.0, 8.0, 50.0)
+    broken[3, 18] = inf
+    broken[15, 4] = -inf
+    broken[12, 12] = nan
+    peaks("infinite", broken, 1.0, clear)
+    hidden = clear.copy()
+    hidden[8, 7] = True
+    peaks("masked", bump(7.0, 8.0, 50.0), 0.1, hidden)
+    flat: Array[f64, 2] = Array.zeros((20, 24)) + 5.0
+    flat[4, 4] = nan
+    peaks("flat but for NaN", flat, 1.0, clear)
+    flat[4, 4] = -100.0
+    spot = clear.copy()
+    spot[4, 4] = True
+    peaks("flat but for a masked pixel", flat, 1.0, spot)
+    peaks("all masked", flat, 1.0, clear == False)
+
+    # A box with exactly 41 percent of its pixels masked is a good one.
+    wide: Array[f64, 2] = Array.zeros((20, 20))
+    covered: Array[bool, 2] = Array.zeros((20, 20), bool)
+    for i in range(20):
+        for j in range(20):
+            wide[i, j] = f64((i // 10) * 10 + j // 10 + 1)
+            covered[i, j] = i < 10 and j < 10 and i * 10 + j < 41
+    sky = Background2D(wide, (10, 10), exclude_percentile=41.0, filter_size=1, mask=covered)
+    print("boxes", " ".join([f"{level:.1f}" for level in sky.background_mesh.copy().reshape(4)]))
+
+    # The sky around blended sources is there once, and an image's origin may be anywhere.
+    spots = CircularGaussianPRF()
+    show("skies", make_model_image((20, 24), spots, {
+        "x_0": Array([8.0, 12.0, 14.5]), "y_0": Array([9.0, 10.0, 11.0]),
+        "flux": Array([100.0, 60.0, 80.0]), "fwhm": Array([2.0, 3.0, 2.5]),
+        "local_bkg": Array([2.0, 5.0, nan]),
+    }, model_shape=(9, 9)))
+    corner: Array[f64, 2] = Array.zeros((7, 9))
+    for i in range(7):
+        for j in range(9):
+            corner[i, j] = 1.0 / f64((i - 3) ** 2 + (j - 4) ** 2 + 1)
+    show("origin", make_model_image((20, 24), ImagePSF(corner, origin=(1.0, 2.0)), {
+        "x_0": Array([9.25]), "y_0": Array([8.5]), "flux": Array([10.0]),
+    }))
+
+    # Two stars whose boxes are nearly the same have too few pixels for their six parameters.
+    field = bump(9.0, 9.0, 40.0) + bump(10.0, 9.0, 30.0)
+    fits = PSFPhotometry(
+        CircularGaussianPRF(fwhm=2.0), (1, 3), grouper=SourceGrouper(4.0), aperture_radius=3.0,
+    )
+    start = PSFInitParams(Array([9.0, 10.0]), Array([9.0, 9.0]))
+    found = fits(field, init_params=start)
+    if found is None:
+        return
+    for row in found.itertuples():
+        print("few pixels", row.n_pixels_fit, row.flags, row.flux_fit)

@@ -2,8 +2,12 @@
 
 The class is declared here, so a `Path` is stored, moved, copied and dropped as any struct is.
 What a `Path` does, such as `/`, `name` and `exists()`, is built into the compiler and the
-runtime (decision 0036, part 7).
+runtime (decision 0036, part 7). The methods written here are made of those and of the functions of
+`os` (roadmap 1.7.132).
 """
+
+import os
+from os import ErrorKind
 
 
 class Path(Struct):
@@ -48,3 +52,80 @@ class Path(Struct):
         if suffix != "" and (not suffix.startswith(".") or suffix == "."):
             raise ValueError(f"Invalid suffix {suffix!r}")
         return self.with_name(self.stem + suffix)
+
+    def joinpath(self, other: str) -> Path:
+        """`self / other`."""
+        return self / other
+
+    def is_absolute(self) -> bool:
+        """Whether the path starts at the root of the file system, `/`."""
+        return str(self).startswith("/")
+
+    def relative_to(self, other: Path) -> Raises[Path, ValueError]:
+        """The way here from the directory `other`: `raw/night1/m31.fits` relative to `raw` is
+        `night1/m31.fits`. Only the texts are compared. A `ValueError` says when this path does
+        not start with `other`."""
+        path = str(self)
+        base = str(other)
+        if base == ".":
+            if not self.is_absolute():
+                return self.copy()
+        elif path == base:
+            return Path(".")
+        elif path.startswith(base if base.endswith("/") else base + "/"):
+            return Path(path[len(base) :].lstrip("/"))
+        raise ValueError(f"{path!r} is not in the subpath of {base!r}")
+
+    def relative_to(self, other: str) -> Raises[Path, ValueError]:
+        """The way here from the directory `other`, a `str`."""
+        return self.relative_to(Path(other))
+
+    def rename(self, target: Path) -> Raises[Path, OSError]:
+        """Gives the file or directory the name `target`, in this directory or another of the same
+        file system, and returns `target`. A file that has that name already is replaced, as
+        Python does on Linux and macOS."""
+        os.rename(self, target)
+        return target.copy()
+
+    def rename(self, target: str) -> Raises[Path, OSError]:
+        """Gives the file or directory the name `target`, a `str`."""
+        return self.rename(Path(target))
+
+    def replace(self, target: Path) -> Raises[Path, OSError]:
+        """`rename`, whose name in Python says that a file called `target` is replaced."""
+        return self.rename(target)
+
+    def replace(self, target: str) -> Raises[Path, OSError]:
+        """`rename`, for a target that is a `str`."""
+        return self.rename(Path(target))
+
+    def unlink(self, missing_ok: bool = False) -> Raises[None, OSError]:
+        """Removes the file. One that is not there is an `OSError`, or nothing at all with
+        `missing_ok=True`."""
+        try:
+            os.remove(self)
+        except OSError as error:
+            if not (missing_ok and error.kind == ErrorKind.FILE_NOT_FOUND):
+                raise
+
+    def touch(self, exist_ok: bool = True) -> Raises[None, OSError]:
+        """Makes an empty file, or leaves the one that is there as it is, unlike Python, which sets
+        its time to now. With `exist_ok=False` a file that is there is an `OSError`."""
+        if not exist_ok:
+            open(self, "x").close()
+        elif not self.exists():
+            open(self, "a").close()
+
+    def rglob(self, pattern: str) -> Raises[list[Path], OSError]:
+        """What matches `pattern` in this directory and every one below it, sorted:
+        `Path("raw").rglob("*.fits")` is `Path("raw").glob("**/*.fits")`."""
+        return self.glob("**/" + pattern)
+
+    def read_bytes(self) -> Raises[Array[u8, 1], OSError]:
+        """The whole file as bytes."""
+        return Array.fromfile(str(self), u8)
+
+    def write_bytes(self, data: Array[u8, 1]) -> Raises[int, OSError]:
+        """Writes `data` as the whole file, and returns how many bytes that is."""
+        data.tofile(str(self))
+        return len(data)

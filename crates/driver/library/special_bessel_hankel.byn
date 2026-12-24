@@ -230,6 +230,7 @@ def _hankel_any(v: f64, z: complex128, offset: complex128, kind: int) -> complex
     return turn(-v, -1.0) * value
 
 
+@elementwise
 def hankel1(v: f64, z: complex128) -> complex128:
     """The Hankel function of the first kind, H⁽¹⁾ᵥ(z) = Jᵥ(z) + i Yᵥ(z), as
     `scipy.special.hankel1`. It falls as e^(−Im z) above the real axis and grows below it. NaN at
@@ -244,6 +245,7 @@ def hankel1(v: f64, z: complex128) -> complex128:
     return _hankel_any(v, z, complex(0.0, 0.0), 1)
 
 
+@elementwise
 def hankel2(v: f64, z: complex128) -> complex128:
     """The Hankel function of the second kind, H⁽²⁾ᵥ(z) = Jᵥ(z) − i Yᵥ(z), as
     `scipy.special.hankel2`. It falls as e^(Im z) below the real axis and grows above it. NaN at
@@ -258,6 +260,7 @@ def hankel2(v: f64, z: complex128) -> complex128:
     return _hankel_any(v, z, complex(0.0, 0.0), 2)
 
 
+@elementwise
 def hankel1e(v: f64, z: complex128) -> complex128:
     """The exponentially scaled Hankel function of the first kind, H⁽¹⁾ᵥ(z) e^(−iz), as
     `scipy.special.hankel1e`, of size about √(2/(π|z|)) far from 0 in the upper half plane.
@@ -271,6 +274,7 @@ def hankel1e(v: f64, z: complex128) -> complex128:
     return _hankel_any(v, z, z * complex(0.0, -1.0), 1)
 
 
+@elementwise
 def hankel2e(v: f64, z: complex128) -> complex128:
     """The exponentially scaled Hankel function of the second kind, H⁽²⁾ᵥ(z) eⁱᶻ, as
     `scipy.special.hankel2e`, of size about √(2/(π|z|)) far from 0 in the lower half plane.

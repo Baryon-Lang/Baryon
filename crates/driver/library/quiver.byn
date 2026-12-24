@@ -1,0 +1,183 @@
+"""The `quiver` library file: fields of arrows, as matplotlib's `quiver` module draws them
+(decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `quiver.byn` is never hidden by it.
+
+`byplot`'s `Axes.quiver` records one `Arrows`. An arrow's size on the page depends on the size of
+the axes and the range they show, so `draw_arrows` works its outline out when the figure is drawn,
+by the rules of matplotlib's `Quiver._make_verts` and `Quiver._h_arrows`. """
+
+from artist import Image, View, check_alpha
+from backend_bases import RendererBase
+from image import point_colors
+from math import atan2, cos, hypot, inf, isfinite, nan, pi, sin, sqrt
+
+HEAD_WIDTH: Final = 3.0  # across an arrow's head, in widths of its shaft
+HEAD_LENGTH: Final = 5.0  # from the tip to the back of the head, in the same
+HEAD_AXIS: Final = 4.5  # from the tip to where the shaft meets the head, in the same
+CORNERS: Final = 8  # the points of one arrow's outline
+
+
+class Arrows(Struct):
+    """The arrows of one `quiver` call: one from each point `(x[i], y[i])` along `(u[i], v[i])`."""
+
+    x: Array[f64, 1]  # where each arrow is, in data coordinates
+    y: Array[f64, 1]  # where each arrow is, in data coordinates
+    u: Array[f64, 1]  # how long each is across; NaN or infinite draws none
+    v: Array[f64, 1]  # how long each is up
+    scale: f64  # how much of `u` and `v` one unit of length holds; 0 for matplotlib's choice
+    scale_units: str  # that unit: `"width"`, `"height"`, `"dots"`, `"inches"`, `"x"`, `"y"`, `"xy"`
+    along_data: bool  # whether arrows point along `(u, v)` in data coordinates, `angles="xy"`
+    width: f64  # the shaft's width, in widths of the axes; 0 for matplotlib's choice
+    pivot: str  # the part of an arrow at its point: `"tail"`, `"middle"` or `"tip"`
+    color: str  # the arrows' color, `#rrggbb`
+    alpha: f64  # their opacity, from 0 to 1
+    mapped: int  # the place in the axes' images of the `Image` that colors each arrow, or -1
+
+
+def check_arrows(arrows: Arrows) -> None:
+    """Panics on the arguments of `quiver` matplotlib raises `ValueError` for."""
+    check_alpha(arrows.alpha)
+    n = len(arrows.x)
+    assert len(arrows.y) == n, f"X and Y must be the same size, but {n} and {len(arrows.y)}"
+    matched = len(arrows.u) == n and len(arrows.v) == n
+    assert matched, (
+        f"quiver needs a U and a V for each of its {n} points, found {len(arrows.u)} and "
+        + f"{len(arrows.v)}"
+    )
+    known = arrows.pivot in ["tail", "middle", "tip"]
+    assert known, f"{arrows.pivot!r} is not a pivot: use 'tail', 'middle' or 'tip'"
+    units = ["width", "height", "dots", "inches", "x", "y", "xy"]
+    assert arrows.scale_units in units, (
+        f"{arrows.scale_units!r} is not a unit of scale: use 'width', 'height', 'dots', "
+        + "'inches', 'x', 'y' or 'xy'"
+    )
+
+
+def points_along(angles: str) -> bool:
+    """Whether `quiver`'s `angles` is `"xy"`; panics unless it is that or `"uv"`."""
+    assert angles == "uv" or angles == "xy", f"{angles!r} is not a direction: use 'uv' or 'xy'"
+    return angles == "xy"
+
+
+def draw_arrows[R: RendererBase](
+    arrows: Arrows, images: list[Image], view: View, renderer: InOut[R]
+) -> None:
+    """Draws `arrows` on the axes `view` shows, in their color or, when they have values, in those
+    of the image of `images` that holds them. Costs a few operations an arrow, and about 150 bytes
+    of a file for each."""
+    across, up = arrow_outlines(arrows, view)
+    if arrows.mapped < 0:
+        renderer.draw_polygon(across, up, arrows.color, arrows.alpha, True)
+        return
+    colors = point_colors(images[arrows.mapped])
+    each = CORNERS + 1
+    for k in range(len(arrows.x)):
+        ends = (k * each, (k + 1) * each)
+        x = across[ends[0]:ends[1]].copy()
+        if isfinite(x[0]):
+            y = up[ends[0]:ends[1]].copy()
+            renderer.draw_polygon(x, y, colors[k], arrows.alpha, True)
+
+
+def arrow_outlines(arrows: Arrows, view: View) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The outline of each of `arrows` on the page, in points: `CORNERS` points across and down,
+    then a NaN. One whose place or direction is not finite is all NaN."""
+    n = len(arrows.x)
+    box = view.right - view.left
+    width = arrows.width
+    if width == 0.0:
+        width = 0.06 / min(max(sqrt(f64(n)), 8.0), 25.0)
+    by_data = arrows.scale_units == "xy"
+    step = 1.0 if by_data and arrows.along_data else _small_step(arrows)
+    lengths = Array.zeros(n)
+    angles = Array.zeros(n)
+    tails_x = view.to_x(arrows.x)
+    tails_y = view.to_y(arrows.y)
+    tips_x = view.to_x(arrows.x + step * arrows.u)
+    tips_y = view.to_y(arrows.y + step * arrows.v)
+    total = 0.0
+    counted = 0
+    for i in range(n):
+        right = tips_x[i] - tails_x[i]
+        above = tails_y[i] - tips_y[i]
+        lengths[i] = hypot(arrows.u[i], arrows.v[i])
+        angles[i] = atan2(arrows.v[i], arrows.u[i])
+        if by_data:
+            lengths[i] = hypot(right, above) / step
+        if arrows.along_data:
+            angles[i] = atan2(above, right)
+        if isfinite(lengths[i]):
+            total += lengths[i]
+            counted += 1
+    per_length = 1.0  # widths of the axes in one unit of scale
+    if by_data:
+        per_length = 1.0 / box
+    elif arrows.scale_units != "width":
+        per_length = _points_in(arrows.scale_units, view) / box
+    scale = arrows.scale
+    if scale == 0.0:
+        mean = total / f64(max(counted, 1))
+        scale = 1.8 * mean * max(10.0, sqrt(f64(n))) * per_length
+    each = CORNERS + 1
+    across = Array.fill(n * each, nan)
+    down = Array.fill(n * each, nan)
+    for i in range(n):
+        if not (isfinite(lengths[i]) and isfinite(tails_x[i]) and isfinite(tails_y[i])):
+            continue
+        length = lengths[i] * per_length / (scale * width) if scale != 0.0 else 0.0
+        x, y = _outline(min(max(length, 0.0), 65536.0), arrows.pivot)
+        c = cos(angles[i])
+        s = sin(angles[i])
+        for k in range(CORNERS):
+            across[i * each + k] = tails_x[i] + (x[k] * c - y[k] * s) * width * box
+            down[i * each + k] = tails_y[i] - (x[k] * s + y[k] * c) * width * box
+    return (across, down)
+
+
+def _small_step(arrows: Arrows) -> f64:
+    """The step along `(u, v)` over which a direction on the page is measured: a thousandth of the
+    largest coordinate, as matplotlib takes it."""
+    largest = 0.0
+    for i in range(len(arrows.x)):
+        if isfinite(arrows.x[i]) and isfinite(arrows.y[i]):
+            largest = max(largest, abs(arrows.x[i]), abs(arrows.y[i]))
+    return 0.001 * largest if largest > 0.0 else 0.001
+
+
+def _points_in(units: str, view: View) -> f64:
+    """How many points one of `units` is on the axes `view` shows; a dot is matplotlib's at its
+    default 100 an inch."""
+    wide = view.right - view.left
+    tall = view.bottom - view.top
+    if units == "height":
+        return tall
+    if units == "dots":
+        return 0.72
+    if units == "inches":
+        return 72.0
+    return wide / abs(view.x1 - view.x0) if units == "x" else tall / abs(view.y1 - view.y0)
+
+
+def _outline(length: f64, pivot: str) -> tuple[list[f64], list[f64]]:
+    """The corners of an arrow `length` long that points right from 0, in widths of its shaft. One
+    shorter than its head is shrunk whole, and one shorter than a width is a dot, as matplotlib's
+    are."""
+    x = [0.0, length - HEAD_AXIS, length - HEAD_LENGTH, length]
+    tip = length
+    size = 1.0
+    if length < HEAD_LENGTH:
+        size = length / HEAD_LENGTH
+        x = [0.0, size * (HEAD_LENGTH - HEAD_AXIS), 0.0, length]
+    half = 0.5 * size
+    side = half * HEAD_WIDTH
+    along = [x[0], x[1], x[2], x[3], x[2], x[1], x[0], x[0]]
+    beside = [half, half, side, 0.0, -side, -half, -half, half]
+    if pivot != "tail":
+        back = tip if pivot == "tip" else 0.5 * tip
+        along = [corner - back for corner in along]
+    if length < 1.0:
+        along = [0.5 * cos(f64(k) * pi / 3.0) for k in range(CORNERS)]
+        beside = [0.5 * sin(f64(k) * pi / 3.0) for k in range(CORNERS)]
+    return (along, beside)

@@ -216,6 +216,20 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// `repr(value)` into `place`: a new `str` with the text `f"{value!r}"` writes (roadmap
+    /// 1.7.121.4).
+    ///
+    /// Cost: one new string; `value` is only read.
+    pub(crate) fn quoted_text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
+        let mut pieces = Vec::new();
+        if self
+            .value_pieces(value, &Form::Repr, false, &mut pieces)
+            .is_some()
+        {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
     /// Adds to `pieces` the text of `value` in `form`. A unit is its name, a quantity is followed
     /// by its unit (decision 0078), and a `Path` is its text, as in Python. `None` after a
     /// report.

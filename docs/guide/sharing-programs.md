@@ -35,7 +35,7 @@ folder you unpacked Baryon from, next to `baryon`:
 
 | File | Covers |
 | --- | --- |
-| `LICENSE-MIT` or `LICENSE` | Baryon itself. You choose which of the two licenses to use it under |
+| `LICENSE-MIT` or `LICENSE` | Baryon itself. You choose which of the two licenses to use it under. A program that imports `byplot` takes `LICENSE` along in any case: some of its colors are under that license too |
 | `THIRD-PARTY-NOTICES.md` | Code from other projects that Baryon's library was ported from, such as SciPy's |
 | `CRATE-LICENSES.md` | The Rust libraries in the runtime |
 | Your own license | Your code, under any terms you like |
@@ -45,8 +45,9 @@ belongs to which import. For an app with a window, an "About" page that shows th
 the job. For a web service that only you run, you give nobody a copy, so there is nothing to add.
 
 Take the files from the release you build with. If you built Baryon from source, the first two are
-in the repository, and `cargo xtask crate-licenses CRATE-LICENSES.md` writes the third. The files of 0.5.0
-and before lack MINPACK's notice, which `curve_fit` and `least_squares` need: use the
+in the repository, and `cargo xtask crate-licenses CRATE-LICENSES.md` writes the third. The files of
+0.5.0 and before lack three notices: MINPACK's, which `curve_fit` and `least_squares` need,
+matplotlib's, which `byplot` needs, and Python's, which `argparse`, `base64` and others need. Use the
 [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) of a later release.
 
 ## If your program has documentation
@@ -65,12 +66,14 @@ Unicode Character Database, and your code. The rest comes in with what you impor
 
 | Your program imports | Notices in `THIRD-PARTY-NOTICES.md` |
 | --- | --- |
-| Nothing, or only `math`, `linalg` or `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database) |
+| Nothing, or only `linalg` or `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database) |
+| `math`, complex numbers, `argparse`, `base64`, `datetime`, `statistics` or `textwrap` | [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) |
+| `re` | [Python's regular expression parser](../../THIRD-PARTY-NOTICES.md#pythons-regular-expression-parser), whose notice is Secret Labs' and whose license is CNRI's |
 | `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack) and SciPy |
-| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c) |
-| `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers) |
-| `byplot` | [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
-| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow) |
+| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c); for `integrate`, [QUADPACK](../../THIRD-PARTY-NOTICES.md#quadpack) and [ODEPACK](../../THIRD-PARTY-NOTICES.md#odepacks-lsoda-by-way-of-scipy) too |
+| `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers), and for `Random` [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) and [the Mersenne Twister](../../THIRD-PARTY-NOTICES.md#the-mersenne-twister) |
+| `byplot` | [matplotlib](../../THIRD-PARTY-NOTICES.md#matplotlib), with ColorBrewer's colors, and [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
+| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow), and for `images.analysis` [scikit-image](../../THIRD-PARTY-NOTICES.md#scikit-image) and [PyWavelets](../../THIRD-PARTY-NOTICES.md#pywavelets) |
 | `astrobaryon`, `erfa` | [ERFA](../../THIRD-PARTY-NOTICES.md#erfa), [AstroPy](../../THIRD-PARTY-NOTICES.md#astropys-time-units-statistics-and-convolution) and the sections after it |
 | `photutils` | [Photutils](../../THIRD-PARTY-NOTICES.md#photutils), and those of AstroPy and SciPy |
 

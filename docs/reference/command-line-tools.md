@@ -64,6 +64,47 @@ tool: error: argument --radius: invalid f64 value: 'wide'
 The result is a plain struct: its fields have their declared types, so `options.radius` is an
 `f64` the checker knows, with no lookup by name and no conversion at the place it is used.
 
+`parse_args(Options, args)` reads the list `args` instead of `sys.argv[1:]`, as Python's
+`parse_args(args)` does (roadmap 1.7.142): in a test, or in a tool with several commands, where
+the rest of the line depends on the first word:
+
+```python
+import argparse
+import sys
+
+
+class Add(Struct, Fields):
+    """Add a task."""
+
+    title: str
+    priority: str = "normal"
+
+
+class Done(Struct, Fields):
+    """Finish tasks."""
+
+    ids: list[int]
+
+
+def run(command: str, rest: list[str]):
+    match command:
+        case "add":
+            task = argparse.parse_args(Add, rest)
+            print("added", task.title, task.priority)
+        case "done":
+            print("finished", argparse.parse_args(Done, rest).ids)
+        case _:
+            print(f"unknown command {command!r}: write add or done", file=sys.stderr)
+            sys.exit(2)
+
+
+def main():
+    run("add", ["Water the plants", "--priority", "high"])  # added Water the plants high
+    run("done", ["1", "3"])                                 # finished [1, 3]
+```
+
+A tool passes `sys.argv[1]` and `sys.argv[2:]`, once `len(sys.argv)` says there is a command.
+
 ## From fields to arguments
 
 `parse_args` makes one argument of each field, in the order the fields are declared, by the
@@ -171,7 +212,8 @@ error: only a standard-library function may take a class yet
 ## Differences from Python's `argparse`
 
 - **The parser is declared as a struct**, not built by `add_argument` calls, and the result is
-  that struct, not a `Namespace`. There are no subparsers (subcommands), argument groups,
+  that struct, not a `Namespace`. There are no subparsers
+  (subcommands), whose help would list the commands, argument groups,
   mutually exclusive groups, `choices`, `action="count"` or `"append"`, short options other
   than `-h`, or `fromfile_prefix_chars` yet.
 - **A bad value names the field's type as written,** `invalid f64 value`, where Python names

@@ -101,12 +101,12 @@ error: elements of an array of `str` can only be set by a plain `=`
    |     ^^^^^^^^ changed here
    = note: give each its whole text in a statement of its own, `names[0] = names[0] + "!"` or `names[mask] = "x"`
 
-error: a value cannot be moved out of an element
+error: `names[0]` belongs to `names`, so it cannot be moved out
   --> main.byn:11:12
    |
 11 |     kept = names[0]
    |            ^^^^^^^^ moved out of an element
-   = note: move a copy instead: `names[0].copy()`
+   = note: move a copy instead: `kept = names[0].copy()`
 
 error: `Array[str, 1]` cannot be indexed by `Array[f64, 1]`
   --> main.byn:12:12
@@ -127,7 +127,7 @@ error: `+` is not built for an array of `str` yet
    |
 14 |     joined = names + other
    |              ^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `==` cannot compare `Array[str, 1]` and `Array[i64, 1]`
   --> main.byn:15:17
@@ -148,21 +148,21 @@ error: the method `sum` is not built for an array of `str` yet
    |
 17 |     total = names.sum()
    |             ^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `T` is not built for an array of `str` yet
   --> main.byn:18:14
    |
 18 |     turned = names.T
    |              ^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `min` is not built for an array of `str` yet
   --> main.byn:19:17
    |
 19 |     least = min(names)
    |                 ^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: a value that holds an array of `str` cannot be shown yet
   --> main.byn:20:11
@@ -206,7 +206,7 @@ error: `names` was moved
    |
 25 |     moved = names
    |             ----- `names` moved here
-   = note: to keep both, move a copy: `names.copy()`"#;
+   = note: a value has one owner, so once it is moved `names` no longer holds it; to keep both, move a copy: `moved = names.copy()`"#;
 
 /// A text array is built from a list of `str`, counted, indexed, looped over, copied,
 /// sliced and chosen from by a mask or by positions, the new arrays kept, without a

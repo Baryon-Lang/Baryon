@@ -1,9 +1,10 @@
 //! Standard modules that give way to a program's own file of the same name.
 //!
 //! An import of a standard module's name is an error in a program that has a file of that name
-//! (decision 0046, amendment of 2026-11-13). A module that came after programs were promised to
-//! keep building instead leaves the name to the program's file, and `baryon check` says so
-//! (decision 0105, point 5). The library's own imports always mean the standard module.
+//! (decision 0046, amendment of 2026-11-13). A module added after 1.0.0 instead leaves the name to
+//! the program's file, and `baryon check` says so (decision 0105, point 5). `constants` came with
+//! 1.0.0 and does so already (the amendment of 2026-12-24). The library's own imports
+//! always mean the standard module.
 
 use crate::imports::Importer;
 use crate::items::{Import, ImportTarget};

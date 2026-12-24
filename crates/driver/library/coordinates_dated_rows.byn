@@ -78,10 +78,10 @@ def table_rows(
         if i > 0 and utc.jd1[i] == utc.jd1[i - 1] and utc.jd2[i] == utc.jd2[i - 1]:
             continue
         try:
-            dut1[i] = table.ut1_utc(utc.jd1[i], utc.jd2[i])
+            dut1[i] = table.ut1_utc(utc.jd1[i], utc.jd2[i]).value
             x, y = table.pm_xy(utc.jd1[i], utc.jd2[i])
-            xp[i] = x
-            yp[i] = y
+            xp[i] = x.value
+            yp[i] = y.value
         except IERSRangeError:
             first = min(first, i)
     if first < n:

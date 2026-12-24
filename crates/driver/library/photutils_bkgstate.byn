@@ -135,7 +135,8 @@ def _boxes(
         box_size=box, fill_value=fill_value, exclude_percentile=exclude_percentile,
         filter_size=_odd(filter_size), filter_threshold=filter_threshold,
     )
-    threshold = (1.0 - (exclude_percentile / 100.0)) * float(box[0] * box[1])
+    # In this order a box with exactly `exclude_percentile` percent masked counts as a good one.
+    threshold = float(box[0] * box[1]) * (100.0 - exclude_percentile) / 100.0
     return Boxes(
         settings=settings, bad=_masked(data, mask, coverage_mask), threshold=threshold,
     )

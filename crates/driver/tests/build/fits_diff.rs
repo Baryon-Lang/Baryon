@@ -42,3 +42,14 @@ fn the_page_s_example_runs() -> io::Result<()> {
     assert_eq!(shown, block("```text\n"));
     Ok(())
 }
+
+/// A file with altered cards is compared as far as it can be, or raises an error that says what is
+/// wrong with it (issue #2992): each of these ended the program, or asked for more memory or time
+/// than there is.
+#[test]
+fn a_damaged_file_does_not_stop_the_program() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_diff/damaged.byn");
+    let (shown, _) = run("fits-diff-damaged", program, &["fits_diff/first.fits"], &[])?;
+    assert_eq!(shown, include_str!("../fixtures/fits_diff/damaged.txt"));
+    Ok(())
+}

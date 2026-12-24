@@ -1,9 +1,9 @@
-"""Record Photutils 3.1.1's per-source apertures for the tests of `SourceCatalog` (roadmap
+"""Record Photutils 3.2.0's per-source apertures for the tests of `SourceCatalog` (roadmap
 4.7.20).
 
 Usage: python3 -I apertures.py
 
-Run it with Photutils 3.1.1, AstroPy 8.0.3 and NumPy 2.5.5 installed, on Baryon's correctly
+Run it with Photutils 3.2.0, AstroPy 8.0.3 and NumPy 2.5.5 installed, on Baryon's correctly
 rounded functions as `../rounded/README.md` says. It writes `apertures.txt` beside itself: 24
 catalogs of images of 45 by 60 pixels with 12 Gaussian sources, some at the edge, on noise
 rounded to 0.001. In half the cases a mask covers one whole source and scattered pixels; in a
@@ -150,8 +150,8 @@ def lines():
 
 def main():
     """Writes the file."""
-    if photutils.__version__ != "3.1.1":
-        raise SystemExit(f"Photutils 3.1.1 is needed, not {photutils.__version__}")
+    if photutils.__version__ != "3.2.0":
+        raise SystemExit(f"Photutils 3.2.0 is needed, not {photutils.__version__}")
     warnings.simplefilter("ignore")
     path = pathlib.Path(__file__).with_name("apertures.txt")
     path.write_text("\n".join(lines()) + "\n")

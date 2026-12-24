@@ -43,9 +43,10 @@ prints
   existed, and `baryon check` notes that the library has one too. To use the library's, give the
   file another name.
 
-Differences from SciPy: `kibi` and the other powers of 1024 are `f64` too; and there is no `physical_constants` with `value`, `unit`,
-`precision` and `find`, and no `convert_temperature`, `lambda2nu` or `nu2lambda`. A frequency is
-`c / wavelength`, and a temperature in kelvins `celsius + zero_Celsius`.
+Differences from SciPy: `kibi` and the other powers of 1024 are `f64` too; and there is no
+`physical_constants` with `value`, `unit`, `precision` and `find`, and no `convert_temperature`,
+`lambda2nu` or `nu2lambda`. A frequency is `c / wavelength`, and a temperature in kelvins
+`celsius + zero_Celsius`.
 
 ## Mathematics
 

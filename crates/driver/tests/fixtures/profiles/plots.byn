@@ -73,7 +73,7 @@ def main() -> Raises[None, OSError | ValueError]:
     x = "Semimajor Axis (pixels)"
     y = "Elliptical Curve of Growth"
     same(figure, by_hand(sizes, ellipses.profile, ellipses.profile_error, x, y), "ellipses")
-    print([(aperture.a, aperture.b, aperture.theta) for aperture in ellipses.apertures])
+    print([(aperture.a, aperture.b, aperture.theta.value) for aperture in ellipses.apertures])
 
     squares = EnsquaredCurveOfGrowth(image, center, sizes, error=error)
     figure = plt.subplots()

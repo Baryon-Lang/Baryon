@@ -1,7 +1,7 @@
 # A field of galaxies in Photutils-Baryon and Photutils
 
 The end-to-end check of Photutils-Baryon's galaxy measurements (roadmap 4.7.41): nine galaxies
-measured by fitted ellipses, by circles and by a model, once in Baryon and once in Photutils 3.1.1
+measured by fitted ellipses, by circles and by a model, once in Baryon and once in Photutils 3.2.0
 and AstroPy 8.0.3, step for step. It answers two questions: does Baryon measure the same thing, and
 how long does each take?
 
@@ -9,7 +9,7 @@ how long does each take?
 
 ## Run it
 
-You need Linux, a built `baryon`, a C compiler and Python 3 with Photutils 3.1.1.
+You need Linux, a built `baryon`, a C compiler and Python 3 with Photutils 3.2.0.
 
 ```sh
 cargo build --release --package driver --package runtime
@@ -21,7 +21,7 @@ python3 bench/photutils/galaxies/run.py --baryon target/release/baryon
 | `--runs <n>` | Runs of each side; each step's fastest counts | 3 |
 | `--baryon <path>` | The compiler to build `main.byn` with | `baryon` on the `PATH` |
 
-The run takes about seven minutes, nearly all of it Photutils' isophotes.
+The run takes about a minute.
 
 ## The field
 
@@ -45,7 +45,7 @@ that is a little wrong. Most of them are awkward in a way that real ones are:
 
 | Step | What it does |
 | --- | --- |
-| `isophotes` | `Ellipse.fit_image` out to 50 to 110 pixels and in to the centre, about 54 ellipses a galaxy; 20 measurements of each are compared, the iterations and stop code included |
+| `isophotes` | `Ellipse.fit_image` out to 50 to 110 pixels and in to the centre, about 54 ellipses a galaxy |
 | `ellipse_model` | `build_ellipse_model` of each galaxy's ellipses |
 | `radial` | `RadialProfile` in rings one pixel wide, with errors and the mask |
 | `growth` | `CurveOfGrowth` and `EllipticalCurveOfGrowth` at every pixel of radius, normalized, and the radii that hold 20, 50 and 80% of the light |
@@ -56,28 +56,30 @@ on one core with NumPy's libraries held to one thread, and imports are not count
 
 ## Results
 
-Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.1 GHz), 2026-12-23: Photutils
-3.1.1, AstroPy 8.0.3, NumPy 2.5.5. Seconds, fastest of 3; `faster` is Photutils' time over
+Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.1 GHz), 2026-12-24: Photutils
+3.2.0, AstroPy 8.0.3, NumPy 2.5.5. Seconds, fastest of 3; `faster` is Photutils' time over
 Baryon's, on 4 cores and then on one.
 
 ```text
 step           Photutils   Baryon   1 core   faster   1 core
-isophotes        105.052    0.730    0.751    143.9    139.8
-ellipse_model      0.149    0.117    0.113      1.3      1.3
-radial             0.270    0.086    0.088      3.1      3.1
-growth             0.436    0.189    0.184      2.3      2.4
-sersic             0.877    0.789    1.426      1.1      0.6
-total            106.783    1.911    2.562     55.9     41.7
+isophotes          3.051    0.155    0.157     19.7     19.4
+ellipse_model      0.095    0.094    0.093      1.0      1.0
+radial             0.231    0.076    0.076      3.0      3.0
+growth             0.377    0.158    0.155      2.4      2.4
+sersic             0.774    0.525    0.577      1.5      1.3
+total              4.528    1.008    1.058      4.5      4.3
 ```
 
-**The results are the same.** 23,819 values are compared. Every value of all 485 isophotes has
-Photutils' bits, and so has every pixel compared of the model images and every value of the
-profiles and curves; the radii that hold a share of the light agree to 2 × 10⁻¹⁶. The awkward
-galaxies stop where Photutils stops, with the same codes. The Sérsic fits agree to 2.7 × 10⁻⁶ of a
-value, an angle of 0.006 radians, and to 8 × 10⁻⁷ or better in the other eight galaxies: neither
-side has the model's derivatives, so both estimate them by differences and stop when a step gains
-too little. Both fit equally well: their sums of squared residuals, 19,000 to 70,000, differ by
-1 × 10⁻⁸ at most.
+**The profiles and curves are the same.** Every value has Photutils' bits, but for the radii that
+hold a share of the light, which agree to 2 × 10⁻¹⁶. The Sérsic fits agree to 9.5 × 10⁻⁶ of a value:
+neither side has the model's derivatives, so both estimate them by differences and stop when a step
+gains too little.
+
+**The isophotes are the same where they are steady.** 410 of the 485 agree to 1 part in 10⁶. In the
+other 75, most of them in the faint outskirts, the last bit of a pixel decides where the fit ends:
+each is one where Photutils 3.2.0 differs from itself when every pixel is changed by one part in
+10¹⁴. So the run only times them, and the
+[isophote tests](../../../docs/reference/photutils-isophote.md#validation) check them.
 
 For this comparison Python runs on Baryon's `sin`, `exp` and `**`, which give the float nearest the
 exact value ([how](../../../crates/driver/tests/fixtures/rounded/README.md)). The C library's are
@@ -85,12 +87,10 @@ now and then one last bit off. A fit of an ellipse repeats up to 50 times on wha
 gave, so that one bit can end it elsewhere: Photutils on the C library's functions differs from
 Photutils on these by as much as Baryon does. The times are of Python as it is installed.
 
-**Isophotes are about 100 times as fast on one core.** Photutils samples each ellipse point by point in
-Python. The other steps' inner loops are compiled on both sides.
+**Isophotes are about 20 times as fast on one core.** Photutils samples each ellipse in Python, with
+NumPy since 3.2.0. The other steps' inner loops are compiled on both sides. Against Photutils 3.1.1,
+which this page compared until 2026-12-24, Baryon took 0.75 s and Photutils 105.
 
-**The Sérsic fit is level with AstroPy's on four cores and slower on one**, 1.4 s against 0.88. It
-took 2.5 s on either before roadmap 4.7.42, which first factors the tall matrix of derivatives to a
-small square one, as LAPACK does, and shares the model's values out between the cores. Half of what
-is left is `**`, which Baryon raises one number at a time and NumPy eight. Since roadmap 4.7.43 the
-model works out its radii, powers and exponentials in loops of their own, and the step takes 1.1 s
-on one core, with the same digits; the table is from before.
+**The Sérsic fit is a little ahead on one core.** Roadmap 4.7.42 first factors the tall matrix of
+derivatives to a small square one, as LAPACK does, and shares the model's values out between the
+cores; 4.7.43 works out radii, powers and exponentials in loops of their own.

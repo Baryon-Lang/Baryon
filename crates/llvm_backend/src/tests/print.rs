@@ -134,10 +134,7 @@ fn unprintable_values_are_named() {
         module
             .define("show", &body, &[])
             .map_err(|error| error.to_string()),
-        Err(
-            "the LLVM backend does not compile printing values of type `Array[str, 1]` yet"
-                .to_owned()
-        )
+        Err("the compiler cannot handle printing values of type `Array[str, 1]` yet".to_owned())
     );
 }
 

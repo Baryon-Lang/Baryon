@@ -164,3 +164,47 @@ fn mistakes_panic_and_say_why() {
         assert!(report.contains(said), "{call}: {report}");
     }
 }
+
+/// `float` and `int` of a literal that writes a number are that number: nothing to `try`, and a
+/// constant where one is needed. Other text is read as the program runs (roadmap 1.7.121.6).
+#[test]
+fn a_number_written_as_text_is_a_constant() {
+    let program = r#"
+INF: Final = float("inf")
+MISSING: Final[float] = float("nan")
+LOW: Final = -float("Infinity")
+SIDE: Final = int("4")
+
+
+def smallest(xs: list[float], start: float = float("inf")) -> float:
+    for x in xs:
+        start = min(start, x)
+    return start
+
+
+def main():
+    print(smallest([3.0, 2.0]), smallest([]), INF, MISSING, LOW, SIDE * 2)
+    print(float("1.5") + 1.0, float('-inf'), int("-42") // 5, float("nan") != float("nan"))
+    print([float("NaN"), 1.0], float("1e400"), float("0.1"), f"{float('+7')}")
+    grid: Fixed[f64, (SIDE,)] = Fixed[f64, (SIDE,)].zeros()
+    print(len(grid))
+    try:
+        print(float("2.5"))
+        print(float(" 1_0.5 "))
+        print(float("abc"))
+    except ValueError as error:
+        print(error.message)
+"#;
+    prints(
+        "built-ins-number-literals",
+        program,
+        "2.0 inf inf nan -inf 8\n\
+         2.5 -inf -9 True\n\
+         [nan, 1.0] inf 0.1 7.0\n\
+         4\n\
+         2.5\n\
+         10.5\n\
+         could not convert string to float: 'abc'\n",
+    )
+    .unwrap();
+}

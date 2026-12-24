@@ -86,6 +86,12 @@ has run, so the call cannot leave it stale, and the statement stays legal. A tar
 `xs[0] = push(xs)` or `bx.data = rebox(bx)`, is a use. This point reads the card's word "use";
 removing it makes those statements errors and touches nothing else.
 
+**Clarification (2026-12-24): each item of a `with` is a statement of its own.** `with a, b:` is
+`with a:` around `with b:`, as in Python: an item's value is bound, and its temporaries are
+dropped, before the next item starts. So `with open(p) as a, open(a.readline().strip()) as b:`
+stays legal, as the two nested statements are, and the rule holds within each item (roadmap
+1.7.134).
+
 ## Consequences
 
 - Every form the scan found is a compile error, closing rows 1.9.96 and 1.9.97, and the

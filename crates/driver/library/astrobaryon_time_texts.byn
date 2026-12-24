@@ -7,8 +7,8 @@ fields at fixed places, then by its slower `strptime` one. FITS text, `2024-04-0
 or with a signed five-digit year, `+12000-01-01`, is read by AstroPy's patterns, which match the
 start of the text and ignore the rest, so `2024-04-05T12` reads as midnight; the time scale FITS
 text once carried, `2024-04-05T00:00:00(TT)`, is still read. Epoch-year text is a `J` or `B` and
-a year. `datetime` text is what Python's `str` writes for a `datetime`, which AstroPy's
-`Time.datetime` gives: Baryon has no `datetime` type.
+a year. `datetime` text is what Python's `str` writes for a `datetime`: `Time.datetime` itself gives
+one (`astrobaryon_time_moments`), and columns and `print` write the text.
 
 The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
 
@@ -440,52 +440,55 @@ class AstropyDatetimeLeapSecondWarning(Warning):
     `Time.to_datetime` gives it for `leap_second_strict="warn"`."""
 
 
-def to_datetime(
-    jd1: f64, jd2: f64, scale: str, leap_second_strict: str,
-) -> Raises[str, ValueError]:
-    """The text Python's `str` writes for the `datetime` AstroPy's `Time.to_datetime` gives
-    for a two-part date in `scale`: `2024-04-05 12:34:56.789000`, the microseconds left off
-    when they are zero. A time in a leap second, which `datetime` cannot hold, raises for a
-    `leap_second_strict` of `"raise"` and otherwise moves to the next second, for `"warn"` with an
-    `AstropyDatetimeLeapSecondWarning`, as AstroPy's does. Raises `ValueError` with AstroPy's
-    and `datetime`'s messages, and for a date `erfa` refuses."""
-    year = 0
-    month = 0
-    day = 0
-    hmsf = (0, 0, 0, 0)
+def datetime_clock(jd1: f64, jd2: f64, scale: str) -> Raises[tuple[Clock, bool], ValueError]:
+    """The date and the time of day, to the microsecond, of the `datetime` AstroPy gives for a
+    two-part date in `scale`, and whether it is in a leap second, which `datetime` cannot hold: it
+    is then the time as far into the second after. Raises `ValueError` with `datetime`'s message for
+    a year outside 1 to 9999, and for a date `erfa` refuses."""
     try:
         year, month, day, hmsf = d2dtf(scale.upper(), 6, jd1, jd2)
+        hour, minute, second, micro = hmsf
+        if year < 1 or year > 9999:
+            raise ValueError(f"year {year} is out of range")
+        if second < 60:
+            return (Clock(year, month, day, hour, minute, second, micro, True), False)
+        year, month, day = _next_day(year, month, day)
+        return (Clock(year, month, day, 0, 0, 0, micro, True), True)
     except ErfaError as error:
         raise ValueError(error.message)
-    hour, minute, second, micro = hmsf
-    if year < 1 or year > 9999:
-        raise ValueError(f"year {year} is out of range")
-    if second >= 60:
-        try:
-            year, month, day = _next_day(year, month, day)
-        except ErfaError as error:
-            raise ValueError(error.message)
-        hour = 0
-        minute = 0
-        second = 0
-    text = f"{_padded(year, 4)}-{_padded(month, 2)}-{_padded(day, 2)} {_padded(hour, 2)}:"
-    text = text + f"{_padded(minute, 2)}:{_padded(second, 2)}"
-    if micro != 0:
-        text = text + "." + _padded(micro, 6)
-    if hmsf[2] >= 60:
-        message = (
-            f"Time {text} is within a leap second but `datetime` does not support leap "
-            + "seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` "
-            + "method with value of 'raise', 'warn', or 'silent' to control how leap seconds "
-            + "are handled."
+
+
+def leap_checked(text: str, leap_second_strict: str) -> Raises[None, ValueError]:
+    """What AstroPy does about the `datetime` that `text` writes when its time is in a leap second:
+    raises for `"raise"`, warns for `"warn"`, nothing for `"silent"`. Raises `ValueError` for
+    another choice."""
+    message = (
+        f"Time {text} is within a leap second but `datetime` does not support leap "
+        + "seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` "
+        + "method with value of 'raise', 'warn', or 'silent' to control how leap seconds "
+        + "are handled."
+    )
+    if leap_second_strict == "raise":
+        raise ValueError(message)
+    if leap_second_strict == "warn":
+        warnings.warn(message, AstropyDatetimeLeapSecondWarning)
+    elif leap_second_strict != "silent":
+        raise ValueError(
+            "leap_second_strict must be 'raise', 'warn', or 'silent', not "
+            + f"'{leap_second_strict}'"
         )
-        if leap_second_strict == "raise":
-            raise ValueError(message)
-        if leap_second_strict == "warn":
-            warnings.warn(message, AstropyDatetimeLeapSecondWarning)
-        elif leap_second_strict != "silent":
-            raise ValueError(
-                "leap_second_strict must be 'raise', 'warn', or 'silent', not "
-                + f"'{leap_second_strict}'"
-            )
+
+
+def datetime_text(jd1: f64, jd2: f64, scale: str) -> Raises[str, ValueError]:
+    """The text Python's `str` writes for the `datetime` of a two-part date in `scale`:
+    `2024-04-05 12:34:56.789000`, the microseconds left off when they are zero. Raises as
+    `datetime_clock` does, and AstroPy's `ValueError` in a leap second."""
+    clock, in_leap_second = datetime_clock(jd1, jd2, scale)
+    text = f"{_padded(clock.year, 4)}-{_padded(clock.month, 2)}-{_padded(clock.day, 2)} "
+    text = text + f"{_padded(clock.hour, 2)}:{_padded(clock.minute, 2)}:"
+    text = text + _padded(clock.second, 2)
+    if clock.fraction != 0:
+        text = text + "." + _padded(clock.fraction, 6)
+    if in_leap_second:
+        leap_checked(text, "raise")
     return text

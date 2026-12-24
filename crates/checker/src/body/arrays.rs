@@ -21,6 +21,7 @@ mod complex_arrays;
 mod contains;
 mod from_list;
 mod joining;
+mod numpy_functions;
 mod numpy_methods;
 mod order;
 mod ordering;
@@ -30,7 +31,7 @@ mod views;
 
 use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
-use super::{Body, numpy_names, relations};
+use super::{Body, numpy_names, pandas_names, relations};
 use crate::forms::is_copy;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
@@ -45,8 +46,10 @@ const FIXED_METHODS: &str = concat!(
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
     "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `cumsum`, `cumprod`, ",
-    "`nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique` and ",
-    "`sort`"
+    "`nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, ",
+    "`sort`, for floats `isna`, `notna`, `dropna` and `fillna`, and for numbers `rolling`, ",
+    "`shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`, `cummin`, ",
+    "`between`, `ffill`, `bfill`, `interpolate`, `abs` and `tolist`"
 );
 
 impl<'db> Body<'db> {
@@ -54,7 +57,9 @@ impl<'db> Body<'db> {
     fn no_array_function(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
         self.untyped(arguments);
         let message = format!("`Array` has no function `{name}`");
-        let hint = numpy_names::function_note(name).unwrap_or_else(|| {
+        let known = numpy_names::function_note(name)
+            .or_else(|| pandas_names::converter_note(name).map(str::to_owned));
+        let hint = known.unwrap_or_else(|| {
             "arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, \
              `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
                 .to_owned()
@@ -79,6 +84,7 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
+            "savez" | "savez_compressed" => return self.array_savez(node, name, arguments),
             "concatenate" | "stack" | "vstack" | "hstack" | "column_stack" => {
                 return self.array_joined(node, name, arguments);
             }
@@ -87,9 +93,6 @@ impl<'db> Body<'db> {
             }
             "indices" | "meshgrid" | "interp" => {
                 return self.array_library(node, "arrays_grids", name, arguments);
-            }
-            "polyfit" | "polyval" => {
-                return self.array_library(node, "arrays_polynomial", name, arguments);
             }
             "sort" | "flip" | "searchsorted" | "unique" => {
                 return self.array_ordered(node, name, arguments);
@@ -101,7 +104,9 @@ impl<'db> Body<'db> {
             _ => {}
         }
         if !matches!(name, "zeros" | "ones" | "fill") {
-            return self.no_array_function(node, name, arguments);
+            return self
+                .numpy_function(node, name, arguments)
+                .unwrap_or_else(|| self.no_array_function(node, name, arguments));
         }
         if let Some(refused) = self.creation_keyword(name, arguments) {
             return refused;
@@ -383,20 +388,7 @@ impl<'db> Body<'db> {
             {
                 self.walked(node, name, base, element)
             }
-            ("dot", [other]) => {
-                let found = self.expression(*other, Some(base));
-                self.expect(*other, base, found, "the dot product needs");
-                if !rank_one {
-                    let message = format!("`dot` needs a vector, found `{}`", self.show(base));
-                    return Some(self.lowerer.error(
-                        node,
-                        &message,
-                        "not rank 1",
-                        Some("for a matrix product, use `@`"),
-                    ));
-                }
-                element
-            }
+            ("dot", &[other]) => self.dot_product(node, base, element, other),
             ("fill", [value]) => {
                 let found = self.expression(*value, Some(element));
                 self.expect(*value, element, found, "the array's elements are");
@@ -422,8 +414,9 @@ impl<'db> Body<'db> {
     }
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
-    /// `flatten`, `sort`, `nonzero`, `round` with places, or `argmax`, `argmin`, `cumsum` or
-    /// `cumprod` of a matrix or with an axis, or `None` for any other name.
+    /// `flatten`, `sort`, `nonzero`, `round` with places, `argmax`, `argmin`, `cumsum` or
+    /// `cumprod` of a matrix or with an axis, for a line of floats a method for missing values, or
+    /// one of pandas's for a column ([`Body::column_walk`]). `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -433,6 +426,9 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         let given = !arguments.positional.is_empty() || !arguments.keywords.is_empty();
         let rank_one = matches!(base.kind(self.db), TypeKind::Array { rank: 1, .. });
+        if let Some(walked) = self.column_walk(node, base, name, arguments) {
+            return Some(walked);
+        }
         Some(match name {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
@@ -444,6 +440,9 @@ impl<'db> Body<'db> {
                 self.walked_along(node, name, (base, element), arguments)
             }
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
+            "isna" | "notna" | "dropna" | "fillna" => {
+                return self.float_array_missing(node, base, name, arguments);
+            }
             _ => return None,
         })
     }

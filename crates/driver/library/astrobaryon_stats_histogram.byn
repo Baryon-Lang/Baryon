@@ -34,9 +34,12 @@ def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
     return ordered
 
 
-def _below(ordered: Array[f64, 1], edge: f64, inclusive: bool) -> int:
-    """How many elements of the rising `ordered` are below `edge`, or at most `edge` when
-    `inclusive`: NumPy's `searchsorted`, left or right."""
+def _below(ordered: Array[f64, 1], length: int, edge: f64, inclusive: bool) -> int:
+    """How many of `length` elements are below `edge`, or at most `edge` when `inclusive`, as
+    NumPy's `searchsorted` says, left or right. `ordered` holds those that are not NaN, rising;
+    the others come after every number, and a NaN edge lies among them."""
+    if isnan(edge):
+        return length if inclusive else len(ordered)
     low = 0
     high = len(ordered)
     while low < high:
@@ -48,14 +51,20 @@ def _below(ordered: Array[f64, 1], edge: f64, inclusive: bool) -> int:
     return low
 
 
-def _counts(ordered: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
-    """`numpy.histogram(data, bins=edges)` for an array of edges, of `data` rising without its
-    NaNs: how many elements lie in each bin, each bin holding its left edge and the last its
-    right edge too, as NumPy's search of the sorted data counts them."""
+def _counts(data: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+    """`numpy.histogram(data, bins=edges)` for an array of edges, NaNs in either included."""
+    return _sorted_counts(_sorted(data), len(data), edges)
+
+
+def _sorted_counts(ordered: Array[f64, 1], length: int, edges: Array[f64, 1]) -> Array[int, 1]:
+    """How many of `length` elements lie in each bin, each bin holding its left edge and the last
+    its right edge too, as NumPy's search of the sorted data counts them. `ordered` holds the
+    elements that are not NaN, rising."""
     bins = max(len(edges) - 1, 0)
     counts = Array.zeros(bins, dtype=int)
     for k in range(bins):
-        counts[k] = _below(ordered, edges[k + 1], k == bins - 1) - _below(ordered, edges[k], False)
+        high = _below(ordered, length, edges[k + 1], k == bins - 1)
+        counts[k] = high - _below(ordered, length, edges[k], False)
     return counts
 
 
@@ -170,7 +179,7 @@ def _knuth_fitness(number: Array[f64, 1], data: Array[f64, 1]) -> f64:
     m = int(number[0])
     if m <= 0:
         return inf
-    counts = _counts(data, _knuth_bins(data, m))
+    counts = _sorted_counts(data, len(data), _knuth_bins(data, m))
     n = len(data)
     terms = Array.zeros(len(counts))
     for k in range(len(counts)):
@@ -308,7 +317,7 @@ def histogram(
     """The counts of `a` in the bins between the edges `bins`, as NumPy's `histogram` with an
     array of edges, which ignores `range`. Raises NumPy's `ValueError` when the edges fall."""
     _rising(bins)
-    return (_counts(_sorted(a), bins), bins.copy())
+    return (_counts(a, bins), bins.copy())
 
 
 def histogram(
@@ -320,4 +329,4 @@ def histogram(
     NumPy's when the edges the rule finds fall, as when the elements' range overflows."""
     edges = calculate_bin_edges(a, bins, range)
     _rising(edges)
-    return (_counts(_sorted(a), edges), edges)
+    return (_counts(a, edges), edges)

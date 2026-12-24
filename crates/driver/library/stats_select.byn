@@ -48,9 +48,10 @@ def _put(values: InOut[Array[f64, 1]], first: int, last: int, k: int):
         if k < smaller:
             high = smaller - 1
             continue
-        # The pivot stands among the rest, so taking its equals out always leaves fewer.
+        # The pivot stands among the rest, so taking its equals out always leaves fewer. Only a NaN
+        # has no equal: no element is the `k`th then, and going on would never end.
         equal = _equal_first(values, smaller, high, pivot)
-        if k < equal:
+        if k < equal or equal == smaller:
             return
         low = equal
 

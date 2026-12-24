@@ -1,0 +1,70 @@
+"""Sources and stars without one good pixel, as `record_hard.py` has Photutils 3.2.0 print them
+(roadmap 4.7.72)."""
+
+import warnings
+from math import inf, nan
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.aperture import ApertureStats, CircularAperture
+from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry, SourceGrouper
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+
+def bump(x: f64, y: f64, amplitude: f64) -> Array[f64, 2]:
+    """An image of 20 by 24 pixels with a round peak at `(x, y)`, of ratios of whole numbers."""
+    image: Array[f64, 2] = Array.zeros((20, 24))
+    for i in range(20):
+        for j in range(24):
+            far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+            image[i, j] = amplitude / (1.0 + far) ** 2
+    return image
+
+
+def show(name: str, moments: Array[f64, 3], central: Array[f64, 3]) -> None:
+    """Prints two of each source's raw and central moments."""
+    for k in range(len(moments)):
+        print(
+            name, k, f"{moments[k, 0, 0]:.8e}", f"{moments[k, 1, 2]:.8e}",
+            f"{central[k, 0, 0]:.8e}", f"{central[k, 2, 0]:.8e}",
+        )
+
+
+def main() -> Raises[None, NonFiniteValueError | RuntimeError | ValueError]:
+    warnings.simplefilter("ignore")
+
+    # An aperture off the image, one whose pixels are all masked and one of NaN and infinities.
+    image = bump(7.0, 8.0, 50.0)
+    mask: Array[bool, 2] = Array.zeros((20, 24), bool)
+    for i in range(12, 20):
+        for j in range(8):
+            mask[i, j] = True
+        for j in range(16, 24):
+            image[i, j] = nan if (i + j) % 2 == 0 else inf
+    places = CircularAperture([(7.0, 8.0), (60.0, 5.0), (3.0, 16.0), (20.0, 16.0)], r=2.5)
+    stats = ApertureStats(image, places, mask=mask)
+    show("aperture", stats.moments, stats.moments_central)
+
+    # A source whose every pixel is NaN has no shape, though the smoothed image is finite there.
+    labels: Array[int, 2] = Array.zeros((20, 24), int)
+    for i in range(6, 11):
+        for j in range(5, 10):
+            labels[i, j] = 1
+            labels[i + 7, j + 12] = 2
+    catalog = SourceCatalog(
+        image, SegmentationImage(labels), convolved_data=bump(8.0, 9.0, 40.0) + 1.0,
+    )
+    show("source", catalog.moments, catalog.moments_central)
+    for k in range(2):
+        print("shape", k, f"{catalog.x_centroid[k]:.8e}", f"{catalog.fwhm[k]:.8e}")
+
+    # Two stars with fewer pixels than parameters are not fitted, so their errors of 0 do no harm.
+    field = bump(9.0, 9.0, 40.0) + bump(10.0, 9.0, 30.0)
+    fits = PSFPhotometry(
+        CircularGaussianPRF(fwhm=2.0), (1, 3), grouper=SourceGrouper(4.0), aperture_radius=3.0,
+    )
+    start = PSFInitParams(Array([9.0, 10.0]), Array([9.0, 9.0]))
+    found = fits(field, error=Array.zeros((20, 24)), init_params=start)
+    if found is None:
+        return
+    for row in found.itertuples():
+        print("bad errors", row.n_pixels_fit, row.flags, row.flux_fit)

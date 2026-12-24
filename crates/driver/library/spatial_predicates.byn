@@ -1,0 +1,130 @@
+"""Which side of a line a point is on, and whether it is inside a circle, without rounding errors
+(roadmap 3.22.9): the two questions a triangulation asks.
+
+A wrong answer for points that nearly line up can send a triangulation round in circles or leave a
+hole in it. So each question is first answered in `f64` with a bound on the rounding error, and
+where that leaves the sign open it is answered exactly, by sums of `f64`s that do not overlap, as
+in Shewchuk, "Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates",
+Discrete & Computational Geometry 18 (1997). Coordinates must be 0 or between about 1e-70 and
+1e70 in size, so that no product of four overflows or vanishes.
+
+Internal to the standard library: `spatial_mesh` and `spatial_hull` use it.
+"""
+
+from math import fma
+
+_LINE_ERROR: Final = 3.3306690738754716e-16
+"""The most the first answer of `turn` can be off, as a part of the sum of its terms' sizes."""
+_CIRCLE_ERROR: Final = 1.1102230246251577e-15
+"""The same for `within`."""
+
+
+def turn(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64:
+    """Above 0 where the points a, b and c turn left, below 0 where they turn right and 0 where
+    they are on one line. Its size is about twice the triangle's area."""
+    left = (ax - cx) * (by - cy)
+    right = (ay - cy) * (bx - cx)
+    found = left - right
+    if abs(found) > _LINE_ERROR * (abs(left) + abs(right)):
+        return found
+    if left == 0.0 and right == 0.0 and (ax == cx or by == cy) and (ay == cy or bx == cx):
+        return 0.0
+    exact = _product(_difference(ax, cx), _difference(by, cy))
+    for term in _product(_difference(ay, cy), _difference(bx, cx)):
+        _add(exact, -term)
+    return _largest(exact)
+
+
+def within(
+    ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64
+) -> f64:
+    """Above 0 where d is inside the circle through a, b and c, which turn left, 0 where it is on
+    the circle and below 0 outside."""
+    found, size = circle(ax, ay, bx, by, cx, cy, dx, dy)
+    if abs(found) > _CIRCLE_ERROR * size:
+        return found
+    x = [_difference(ax, dx), _difference(bx, dx), _difference(cx, dx)]
+    y = [_difference(ay, dy), _difference(by, dy), _difference(cy, dy)]
+    exact: list[f64] = []
+    for one, two, three in [(0, 1, 2), (1, 2, 0), (2, 0, 1)]:
+        square = _product(x[one], x[one])
+        for term in _product(y[one], y[one]):
+            _add(square, term)
+        area = _product(x[two], y[three])
+        for term in _product(y[two], x[three]):
+            _add(area, -term)
+        for term in _product(square, area):
+            _add(exact, term)
+    return _largest(exact)
+
+
+def circle(
+    ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64
+) -> tuple[f64, f64]:
+    """`within` in plain `f64`, and the sum of its terms' sizes."""
+    adx = ax - dx
+    ady = ay - dy
+    bdx = bx - dx
+    bdy = by - dy
+    cdx = cx - dx
+    cdy = cy - dy
+    a = adx * adx + ady * ady
+    b = bdx * bdx + bdy * bdy
+    c = cdx * cdx + cdy * cdy
+    bc = bdx * cdy
+    cb = cdx * bdy
+    ca = cdx * ady
+    ac = adx * cdy
+    ab = adx * bdy
+    ba = bdx * ady
+    found = a * (bc - cb) + b * (ca - ac) + c * (ab - ba)
+    size = a * (abs(bc) + abs(cb)) + b * (abs(ca) + abs(ac)) + c * (abs(ab) + abs(ba))
+    return found, size
+
+
+def _difference(a: f64, b: f64) -> list[f64]:
+    """`a - b` exactly, the smaller part first and no part 0."""
+    high = a - b
+    back = a - high
+    low = (a - (high + back)) + (back - b)
+    parts: list[f64] = []
+    if low != 0.0:
+        parts.append(low)
+    if high != 0.0:
+        parts.append(high)
+    return parts
+
+
+def _add(sum: InOut[list[f64]], value: f64):
+    """Adds `value` to an exact sum, whose parts do not overlap and rise in size."""
+    total = value
+    kept = 0
+    for part in range(len(sum)):
+        a = sum[part]
+        high = total + a
+        back = high - total
+        low = (total - (high - back)) + (a - back)
+        total = high
+        if low != 0.0:
+            sum[kept] = low
+            kept += 1
+    while len(sum) > kept:
+        sum.pop()
+    if total != 0.0:
+        sum.append(total)
+
+
+def _product(a: list[f64], b: list[f64]) -> list[f64]:
+    """The product of two exact sums."""
+    result: list[f64] = []
+    for x in a:
+        for y in b:
+            high = x * y
+            _add(result, fma(x, y, -high))
+            _add(result, high)
+    return result
+
+
+def _largest(sum: list[f64]) -> f64:
+    """The part that gives an exact sum its sign."""
+    return sum[len(sum) - 1] if len(sum) > 0 else 0.0

@@ -162,7 +162,8 @@ error: `read` takes no arguments
   --> main.byn:16:5
    |
 16 |     g.read(10)
-   |     ^^^^^^^^^^ wrong arguments"#
+   |     ^^^^^^^^^^ wrong arguments
+   = note: `f.read()` gives the whole file; to hold less of it at once, loop over its lines: `for line in f:`"#
     );
 }
 
@@ -309,5 +310,40 @@ error: `File` has no method `_share`
 22 |         f._share()
    |         ^^^^^^^^^^ not defined
    = note: a `File` has `read`, `readline`, `readlines`, `write`, `flush` and `close`"#
+    );
+}
+
+/// A `File` has methods alone: an attribute Python's files have is an error where it is read, which
+/// shows what to write instead (roadmap 1.7.137).
+#[test]
+fn a_file_has_no_attributes() {
+    let program = r#"
+def main() -> Raises[None, OSError]:
+    with open("notes.txt") as f:
+        print(f.name.upper(), f.closed)
+        kept = f.encoding
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `File` has no attribute `name`
+ --> main.byn:3:15
+  |
+3 |         print(f.name.upper(), f.closed)
+  |               ^^^^^^ not defined
+  = note: the name is the path the file was opened with; keep that in a variable: `path = "notes.txt"`, then `with open(path) as f:`
+
+error: `File` has no attribute `closed`
+ --> main.byn:3:31
+  |
+3 |         print(f.name.upper(), f.closed)
+  |                               ^^^^^^^^ not defined
+  = note: a closed file cannot be used, which the compiler checks, so there is nothing to ask
+
+error: `File` has no attribute `encoding`
+ --> main.byn:4:16
+  |
+4 |         kept = f.encoding
+  |                ^^^^^^^^^^ not defined
+  = note: a `File` has `read`, `readline`, `readlines`, `write`, `flush` and `close`"#
     );
 }

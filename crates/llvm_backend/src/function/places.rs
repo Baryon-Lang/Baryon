@@ -46,8 +46,8 @@ impl<'db> Function<'_, '_, 'db> {
                     (address, ty) = self.view(&address, ty, dimensions)?;
                     continue;
                 }
-                Projection::Transpose => {
-                    (address, ty) = self.transpose(&address, ty)?;
+                Projection::Transpose(order) => {
+                    (address, ty) = self.transpose(&address, ty, order)?;
                     continue;
                 }
                 Projection::Reshape(lengths) => {

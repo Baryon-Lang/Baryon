@@ -181,3 +181,19 @@ fn the_reference_s_apertures_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-catalog-apertures-page", program, shown)
 }
+
+/// The orientations of a catalog and of `ApertureStats` go into an aperture's `theta` as they are,
+/// and the flux is Photutils' (roadmap 4.7.69). They were plain degrees, which it read as radians.
+#[test]
+fn an_orientation_turns_an_aperture_as_in_photutils() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### An aperture of a source's shape\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-orientation-page", program, shown)
+}

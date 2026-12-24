@@ -445,13 +445,13 @@ def main():
 #[test]
 fn frequencies_of_no_samples_or_no_spacing_panic() {
     let calls = [
-        ("fftfreq(0)", "fftfreq needs a length of at least 1", 140),
-        ("rfftfreq(0)", "rfftfreq needs a length of at least 1", 157),
-        ("rfftfreq(-3)", "rfftfreq needs a length of at least 1", 157),
+        ("fftfreq(0)", "fftfreq needs a length of at least 1", 147),
+        ("rfftfreq(0)", "rfftfreq needs a length of at least 1", 164),
+        ("rfftfreq(-3)", "rfftfreq needs a length of at least 1", 164),
         (
             "rfftfreq(4, 0.0)",
             "rfftfreq needs a sample spacing that is not 0",
-            158,
+            165,
         ),
     ];
     for (index, (call, assertion, line)) in calls.into_iter().enumerate() {

@@ -29,15 +29,30 @@ pub(crate) fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
 ///
 /// # Errors
 ///
-/// Fails with that message: for a file it says to name the folder that holds it.
+/// Fails with that message: for a file it says to name the folder that holds it. Fails too when
+/// `root` holds no source file but one like `main.byn.txt`, and says to rename it.
 pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
-    files(root).map_err(|error| {
+    let paths = files(root).map_err(|error| {
         if root.is_file() {
             usage::not_a_directory(root)
         } else {
             format!("{}: {error}", root.display())
         }
-    })
+    })?;
+    // An editor or a browser may add an ending of its own, which a Mac or a desktop then hides.
+    let misnamed = ["main.byn.txt", "main.txt", "main.py", "main"]
+        .into_iter()
+        .find(|name| paths.is_empty() && root.join(name).is_file());
+    match misnamed {
+        Some(name) => Err(format!(
+            "{} holds `{name}` but no `main.byn`, where a program starts; rename the file: \
+             `mv {} {}`",
+            root.display(),
+            root.join(name).display(),
+            root.join("main.byn").display()
+        )),
+        None => Ok(paths),
+    }
 }
 
 /// Appends every `.byn` file under `directory`, at any depth, to `paths`.

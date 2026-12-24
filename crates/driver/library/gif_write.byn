@@ -18,16 +18,15 @@ class GifFrame(Struct):
     delay: int  # how long it shows, in hundredths of a second
 
 
-def save_gif(
-    fp: str, frames: list[GifFrame], size: tuple[int, int], loop: int | None
-) -> Raises[None, OSError | ValueError]:
-    """Writes the GIF file of `frames`, each of the width and height `size`, to `fp`, replacing one
-    already there. `loop` is how many times it runs again, 0 for without end.
+def gif_file(
+    frames: list[GifFrame], size: tuple[int, int], loop: int | None
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of the GIF file of `frames`, each of the width and height `size`. `loop` is how
+    many times it runs again, 0 for without end.
 
     # Errors
 
-    `ValueError` for a side or a `loop` the format cannot hold; `OSError` when the file cannot be
-    written.
+    `ValueError` for a side or a `loop` the format cannot hold.
     """
     width, height = size
     if width == 0 or height == 0:
@@ -39,7 +38,7 @@ def save_gif(
         if loop < 0 or loop > 65535:
             raise ValueError(f"loop is 0 to 65535, not {loop}")
         again = loop
-    write_gif(frames, width, height, again).tofile(fp)
+    return write_gif(frames, width, height, again)
 
 
 def write_gif(frames: list[GifFrame], width: int, height: int, loop: int) -> Array[u8, 1]:

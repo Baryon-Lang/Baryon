@@ -1,0 +1,95 @@
+"""`truncnorm` and `hypergeom`, the zeros of Bessel functions and transforms of real arrays beside
+SciPy's."""
+
+from fft import fftn, ifft, ifft2, ifftn
+from math import inf
+from random import default_rng
+from special import jn_zeros, jnp_zeros, yn_zeros, ynp_zeros
+from stats import hypergeom, truncnorm
+
+
+def show_truncnorm(x: Array[f64, 1], q: Array[f64, 1]):
+    """Every method, on the class and on fixed parameters."""
+    fixed = truncnorm(-1.0, 2.5, 1.5, 2.0)
+    print(fixed.pdf(x), truncnorm.pdf(x, -1.0, 2.5, 1.5, 2.0), truncnorm.pdf(1.0, -1.0, 2.5))
+    print(fixed.logpdf(x[1:4]), truncnorm.logpdf(x[1:4], -1.0, 2.5, 1.5, 2.0))
+    print(fixed.cdf(x), truncnorm.cdf(x, -1.0, 2.5, 1.5, 2.0), truncnorm.cdf(1.0, -1.0, 2.5))
+    print(fixed.logcdf(x[1:]), truncnorm.logcdf(1.0, -1.0, 2.5), fixed.logcdf(6.4))
+    print(fixed.sf(x), truncnorm.sf(x, -1.0, 2.5, 1.5, 2.0), truncnorm.sf(1.0, -1.0, 2.5))
+    print(fixed.logsf(x[:4]), truncnorm.logsf(1.0, -1.0, 2.5), fixed.logsf(-0.4))
+    print(fixed.ppf(q), truncnorm.ppf(q, -1.0, 2.5, 1.5, 2.0), truncnorm.ppf(0.3, -1.0, 2.5))
+    print(fixed.isf(q), truncnorm.isf(q, -1.0, 2.5, 1.5, 2.0), truncnorm.isf(0.3, -1.0, 2.5))
+    print(fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats())
+    print(fixed.interval(0.9), truncnorm.mean(-1.0, 2.5), truncnorm.var(-1.0, 2.5))
+    print(truncnorm.std(-1.0, 2.5), truncnorm.median(-1.0, 2.5), truncnorm.stats(-1.0, 2.5))
+    print(truncnorm.interval(0.5, -1.0, 2.5))
+
+
+def show_ends(q: Array[f64, 1]):
+    """Infinite ends, and cuts far out in either tail."""
+    for a, b in [(0.0, inf), (-inf, 1.0), (30.0, 32.0), (-41.0, -39.0), (5.0, inf), (-0.1, 0.2)]:
+        print(truncnorm.ppf(q, a, b), truncnorm.isf(q, a, b))
+        x = truncnorm.ppf(Array([0.2, 0.7]), a, b)
+        print(truncnorm.cdf(x, a, b), truncnorm.logpdf(x, a, b), truncnorm.logsf(x, a, b))
+        print(truncnorm.mean(a, b))
+    print(truncnorm.var(0.0, inf), truncnorm.var(-inf, 1.0), truncnorm.var(-0.5, 0.2))
+    print(truncnorm.pdf(0.5, 1.0, 1.0), truncnorm.cdf(0.5, 2.0, 1.0), truncnorm.ppf(1.5, 0.0, 1.0))
+
+
+def show_hypergeom(k: Array[int, 1], q: Array[f64, 1]):
+    """Every method, on the class and on fixed parameters: 12 of 20 animals, 7 of them dogs."""
+    fixed = hypergeom(20, 7, 12, 1)
+    print(fixed.pmf(k), hypergeom.pmf(k, 20, 7, 12, 1), hypergeom.pmf(3, 20, 7, 12))
+    print(fixed.logpmf(k[2:5]), hypergeom.logpmf(k[2:5], 20, 7, 12, 1), fixed.logpmf(5))
+    print(fixed.cdf(k), hypergeom.cdf(k, 20, 7, 12, 1), hypergeom.cdf(3, 20, 7, 12))
+    print(fixed.sf(k), hypergeom.sf(k, 20, 7, 12, 1), hypergeom.sf(3, 20, 7, 12))
+    print(fixed.ppf(q), hypergeom.ppf(q, 20, 7, 12, 1), hypergeom.ppf(0.3, 20, 7, 12))
+    print(fixed.isf(q), hypergeom.isf(q, 20, 7, 12, 1), hypergeom.isf(0.3, 20, 7, 12))
+    print(fixed.mean(), fixed.var(), fixed.std(), fixed.median(), fixed.stats())
+    print(fixed.interval(0.9), hypergeom.mean(20, 7, 12), hypergeom.var(20, 7, 12))
+    print(hypergeom.std(20, 7, 12), hypergeom.median(20, 7, 12), hypergeom.stats(20, 7, 12))
+    print(hypergeom.interval(0.5, 20, 7, 12))
+    print(hypergeom.pmf(480, 100000, 5000, 9000), hypergeom.cdf(400, 100000, 5000, 9000))
+    print(hypergeom.sf(600, 100000, 5000, 9000), hypergeom.sf(450, 100000, 5000, 9000))
+    print(hypergeom.ppf(0.99, 100000, 5000, 9000), hypergeom.pmf(9, 20, 18, 11))
+    print(hypergeom.pmf(1, 5, 6, 2), hypergeom.cdf(1, 5, 2, 7), hypergeom.sf(0, 9, 0, 3))
+
+
+def show_draws() -> Raises[None, ValueError]:
+    """The numbers SciPy draws from the same generator."""
+    rng = default_rng(5)
+    print(truncnorm(-1.0, 2.5, 1.5, 2.0).rvs(size=3, random_state=rng))
+    print(truncnorm.rvs(-1.0, 2.5, size=3, random_state=rng))
+    print(hypergeom(20, 7, 12).rvs(size=3, random_state=rng))
+    print(hypergeom.rvs(20, 7, 12, size=3, random_state=rng))
+
+
+def show_zeros():
+    """Low and high orders, and the zeros of the derivatives."""
+    for n in [0, 1, 2, 5, 40]:
+        print(jn_zeros(n, 6), yn_zeros(n, 6))
+        print(jnp_zeros(n, 6), ynp_zeros(n, 6))
+    print(jn_zeros(3, 200)[190:])
+
+
+def show_transforms():
+    """Real arrays, given to the transforms that take complex ones. Adding 0.0 leaves no zero with
+    a minus, which the two place differently."""
+    line = Array([1.0, 2.5, -1.0, 0.5, 3.0])
+    print(ifft(line) + 0.0, ifftn(line) + 0.0, fftn(line) + 0.0)
+    square = Array([[1.0, 2.5, -1.0], [0.5, 3.0, 4.0]])
+    print(ifft2(square) + 0.0, ifftn(square) + 0.0, fftn(square) + 0.0)
+    cube: Array[f64, 3] = Array.zeros((2, 2, 2))
+    cube[0, 1, 1] = 3.0
+    cube[1, 0, 1] = -1.5
+    print(ifftn(cube) + 0.0, fftn(cube) + 0.0)
+
+
+def main() -> Raises[None, ValueError]:
+    q = Array([0.0, 1.0e-4, 0.2, 0.5, 0.95, 1.0])
+    show_truncnorm(Array([-0.6, -0.4, 0.5, 2.0, 6.0, 7.0]), q)
+    show_ends(q)
+    show_hypergeom(Array([-1, 0, 3, 5, 6, 8, 9]), q)
+    show_draws()
+    show_zeros()
+    show_transforms()
