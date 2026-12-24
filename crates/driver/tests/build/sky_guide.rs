@@ -40,3 +40,14 @@ fn positions_are_compared_and_moved_as_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/compared.txt"));
     Ok(())
 }
+
+/// The angles of a transformed position in degrees, as `AstroPy` gives them (roadmap 4.2.18.40).
+#[test]
+fn transformed_angles_are_in_degrees() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-degrees",
+        include_str!("../fixtures/sky_guide/degrees.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/degrees.txt"));
+    Ok(())
+}
