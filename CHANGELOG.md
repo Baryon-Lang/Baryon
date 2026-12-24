@@ -2215,7 +2215,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
   `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
   `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
-  `"*"`, and contour `levels` in a list
+  `"*"`, and contour `levels` in a list, for `X` and `Y` from `Array.meshgrid` and for `Z` alone too
   ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
 - `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a `prange`
   loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by

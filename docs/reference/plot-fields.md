@@ -135,7 +135,6 @@ and square root among them, draw with
 
 - Nothing is returned: `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)`
   then `ax.colorbar()`.
-- `levels` over a grid of 2-D `x` and `y` is an array, not a list: `Array([0.1, 0.5, 0.9])`.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
