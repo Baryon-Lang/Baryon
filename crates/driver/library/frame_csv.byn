@@ -63,6 +63,11 @@ def _position(data: Array[u8, 1], header: list[int], name: str) -> int:
     return -1
 
 
+def _names(data: Array[u8, 1], header: list[int]) -> Raises[list[str], ValueError]:
+    """The names of the header's fields, whose bounds are `header`."""
+    return [_text(data, header[2 * i], header[2 * i + 1]) for i in range(len(header) // 2)]
+
+
 def csv_spelling(text: str) -> list[str]:
     """`na_values="NA"`, one text, as the list `csv_cells` takes."""
     return [text.copy()]
@@ -124,7 +129,8 @@ def csv_cells(
     for name in names:
         position = _position(data, header, name)
         if position < 0:
-            raise ValueError(f"{path}: the header has no column '{name}'")
+            has = ", ".join(_names(data, header))
+            raise ValueError(f"{path}: the header has no column '{name}'; it has {has}")
         positions.append(position)
     spellings = [text.encode() for text in missing]
     at = csv_skip_blank(data, at, split)

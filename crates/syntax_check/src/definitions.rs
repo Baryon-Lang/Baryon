@@ -284,6 +284,15 @@ impl Checker<'_> {
                 self.default_types(id, span);
                 continue;
             }
+            if name == Some("dataclass") {
+                self.error(
+                    "a class needs no `@dataclass`",
+                    span,
+                    "leave this out",
+                    &["a class with the base `Struct` is one already: `class Star(Struct):`"],
+                );
+                continue;
+            }
             if name != Some("layout") {
                 self.error(
                     "this decorator is not supported",

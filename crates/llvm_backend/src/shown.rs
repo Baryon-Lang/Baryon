@@ -15,7 +15,7 @@ use crate::function::Function;
 use crate::panic::Failure;
 use crate::print::{Form, STDERR};
 use crate::text::TEXT;
-use crate::{Module, Unsupported};
+use crate::{ClassNames, Module, Unsupported};
 use types::{Nominal, Type, TypeKind};
 
 /// What a module without [`Module::shown_by`](crate::Module::shown_by) uses: no class has
@@ -116,10 +116,39 @@ impl<'db> Function<'_, '_, 'db> {
             self.free_shown(&text);
         }
         self.print_text(STDERR, b"\n");
+        if names.class == "OSError" {
+            self.note_missing_file(value, ty, &names)?;
+        }
         Ok(())
     }
 
-    /// The `str` in the field at `position` of the struct `value`, of type `ty`, still the
+    /// Prints, under the report of the `OSError` `value`, of type `ty` with the fields `names`
+    /// lists, which folder a missing file was looked for in. The runtime decides whether there is
+    /// anything to say. Nothing is printed for a program's own class of the same name.
+    fn note_missing_file(
+        &mut self,
+        value: &str,
+        ty: Type<'db>,
+        names: &ClassNames,
+    ) -> Result<(), Unsupported> {
+        let place = |field: &str| names.members.iter().position(|name| name == field);
+        let (Some(errno), Some(filename)) = (place("errno"), place("filename")) else {
+            return Ok(());
+        };
+        let errno = self.message_field(value, ty, errno)?;
+        let filename = self.message_field(value, ty, filename)?;
+        let (bytes, length) = self.text_parts(&filename);
+        self.declare(
+            "baryon_rt_print_missing_file",
+            "declare void @baryon_rt_print_missing_file(i32, ptr, i64) nounwind",
+        );
+        self.line(&format!(
+            "call void @baryon_rt_print_missing_file(i32 {errno}, ptr {bytes}, i64 {length})"
+        ));
+        Ok(())
+    }
+
+    /// The value of the field at `position` of the struct `value`, of type `ty`, still the
     /// struct's.
     pub(crate) fn message_field(
         &mut self,

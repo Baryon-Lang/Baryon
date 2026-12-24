@@ -189,6 +189,18 @@ impl<'db> Body<'db> {
         self.lowerer.error(node, &message, label, Some(&hint))
     }
 
+    /// Reports the member `attribute` taken from `function`, the name of a function that was not
+    /// called: `Planck18.age(0.5)`, where `AstroPy`'s `Planck18` is a value and `AstroBaryon`'s a
+    /// function that makes it.
+    pub(super) fn member_of_function(&mut self, function: NodeId, attribute: NodeId) -> Type<'db> {
+        let shown = self.tree.text(function, self.text);
+        let wanted = self.tree.text(attribute, self.text);
+        let message = format!("`{shown}` is a function, which has no `{wanted}`");
+        let hint = format!("call it for the value it makes, as in `{shown}().{wanted}`");
+        self.lowerer
+            .error(function, &message, "a function, not called", Some(&hint))
+    }
+
     /// `Class.name` on a class that is not an enum: an error when `name` is one of the class's
     /// methods or functions, which version 0 cannot pass as a value (decision 0026), one of its
     /// fields, which only a value of the class has, or not defined there at all. So is any name
@@ -209,6 +221,9 @@ impl<'db> Body<'db> {
                 return self.lowerer.unknown();
             }
             let shown = self.tree.child(node, Role::Value).unwrap_or(node);
+            if kind.is_some_and(|entry| matches!(entry.kind, Kind::Function)) {
+                return self.member_of_function(shown, attribute);
+            }
             let shown = self.tree.text(shown, self.text);
             let message = format!("`{shown}` has no attribute `{wanted}`");
             return self

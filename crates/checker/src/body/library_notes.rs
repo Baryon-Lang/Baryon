@@ -5,6 +5,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::outline::{Kind, outline};
 use crate::{astropy_names, matplotlib_names, pillow_names};
 use database::{File, library_module};
 use types::{Nominal, Parameter, Type, TypeKind};
@@ -101,6 +102,67 @@ impl<'db> Body<'db> {
             }
         }
         refused
+    }
+
+    /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
+    /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV` for
+    /// `kev`, or the light year for `ly`. `None` when there is none, or for another module.
+    pub(super) fn near_unit(&self, module: &str, wanted: &str) -> Option<String> {
+        if module != "astrobaryon.units" {
+            return None;
+        }
+        let file = database::modules(self.db, self.lowerer.package).library(module)?;
+        let wanted = match wanted {
+            "ly" => "lyr".to_owned(),
+            _ => wanted.to_lowercase(),
+        };
+        let single = wanted.strip_suffix('s').unwrap_or(&wanted);
+        let alike = |name: &&str| [single, &wanted].contains(&name.to_lowercase().as_str());
+        let outline = outline(self.db, file);
+        let (tree, text) = (self.db.parse(file).tree(), file.source(self.db).text());
+        let near: Vec<String> = outline
+            .entries()
+            .iter()
+            .filter(|entry| matches!(entry.kind, Kind::Constant))
+            .map(|entry| tree.text(entry.name, text))
+            .filter(alike)
+            .map(|name| format!("`u.{name}`"))
+            .collect();
+        (!near.is_empty()).then(|| format!("the unit is {}", near.join(" or ")))
+    }
+
+    /// What to write when an operator joins an angle or a time of `AstroBaryon`'s and a value of
+    /// no unit or of the wrong one, `separation < 5.0` or `start + 5.0`, which `AstroPy` refuses
+    /// too. `None` for any other pair.
+    pub(super) fn unitless_note(&self, left: Type<'db>, right: Type<'db>) -> Option<&'static str> {
+        let (class, other) = match (self.astronomy_class(left), self.astronomy_class(right)) {
+            (Some(class), None) => (class, right),
+            (None, Some(class)) => (class, left),
+            _ => return None,
+        };
+        let number = matches!(other.kind(self.db), TypeKind::Primitive(_));
+        match class {
+            "Angle" | "Latitude" | "Longitude" if number => Some(
+                "give the number its unit, `5.0 * u.arcsec`, or take the angle's, `.arcsec` or \
+                 `.deg`",
+            ),
+            "Time" | "TimeDelta" if number || self.quantity_parts(other).is_some() => {
+                Some("a time takes a length of time, such as `5.0 * u.day` or `30.0 * u.min`")
+            }
+            _ => None,
+        }
+    }
+
+    /// The name of the class of `AstroBaryon`'s angles or times that `ty` is; `None` for any other
+    /// type.
+    fn astronomy_class(&self, ty: Type<'db>) -> Option<&'db str> {
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        let module = self.module_of(nominal.file)?;
+        let text = nominal.file.source(self.db).text();
+        let class = self.db.parse(nominal.file).tree().text(nominal.name, text);
+        (module.starts_with("astrobaryon") || module.starts_with("coordinates_")).then_some(class)
     }
 
     /// The note for `None` given to `byplot`'s `colorbar`, the method of `file` with the

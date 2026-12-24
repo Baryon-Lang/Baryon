@@ -28,6 +28,7 @@
 //! | [`baryon_rt_chunk_count`], [`baryon_rt_parallel_for`] | Run a `prange` loop on the thread pool, in fixed chunks |
 //! | [`baryon_rt_accumulator_new`], [`baryon_rt_accumulator_slot`], [`baryon_rt_accumulator_table`], [`baryon_rt_accumulator_chunk_done`], [`baryon_rt_accumulator_finish`] | Give each chunk of a `prange` loop private blocks of an array listed in `accumulate=`, and combine them into it in the fixed tree |
 //! | [`baryon_rt_print_i64`], [`baryon_rt_print_u64`], [`baryon_rt_print_f64`], [`baryon_rt_print_f32`], [`baryon_rt_print_bool`], [`baryon_rt_print_str`] | Print one argument of `print` to standard output, or a field of an error that ends `main` to standard error, as Python writes it |
+//! | [`baryon_rt_print_missing_file`] | Say which folder was looked in for a missing file, under the error that ended `main` |
 //! | [`baryon_rt_show_begin`], [`baryon_rt_show_end`] | Stand around a call of a class's `__str__` or `__repr__` that `print` or an f-string makes (decision 0108) |
 //! | [`baryon_rt_text_new`], [`baryon_rt_text_str`], [`baryon_rt_text_i64`], [`baryon_rt_text_u64`], [`baryon_rt_text_f64`], [`baryon_rt_text_f32`], [`baryon_rt_text_bool`], [`baryon_rt_text_captured`], [`baryon_rt_text_finish`] | Build an owned `str` from pieces, each value formatted with a [`FormatSpec`] as Python's `format` writes it: an f-string or a `+` |
 //! | [`baryon_rt_text_copy`] | Copy a `str` into memory of its own, for `copy()` |
@@ -184,9 +185,9 @@ pub use abi::{
     baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_pow_f64x8, baryon_rt_power_complex64,
     baryon_rt_power_complex128, baryon_rt_print_array, baryon_rt_print_bool,
     baryon_rt_print_complex64, baryon_rt_print_complex128, baryon_rt_print_f32,
-    baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_str, baryon_rt_print_str_quoted,
-    baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64,
-    baryon_rt_show_begin, baryon_rt_show_end, baryon_rt_sin_and_cos_f64,
+    baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_missing_file, baryon_rt_print_str,
+    baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64,
+    baryon_rt_round_i64, baryon_rt_show_begin, baryon_rt_show_end, baryon_rt_sin_and_cos_f64,
     baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64, baryon_rt_sin_f64x8,
     baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort, baryon_rt_sort_paths,
     baryon_rt_sort_str, baryon_rt_str_capitalize, baryon_rt_str_code_of, baryon_rt_str_compare,

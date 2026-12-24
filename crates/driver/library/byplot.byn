@@ -22,7 +22,7 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 
 from artist import (
     Artist, Colorbar, Image, Kind, check_alpha, dashes, drawn_size, error_bars, filled,
-    histogram_bars, plot_format, takes_label,
+    histogram_bars, plot_format, takes_label, uneven,
 )
 from axes_base import AxesBase, axes_base
 from cm import get_cmap, listed
@@ -85,7 +85,7 @@ class Axes(Struct):
         `linestyle` is not one of those, and `savefig` panics on a `marker` that is not, where
         matplotlib raises `ValueError`: a mistake in the program, not its data.
         """
-        assert len(x) == len(y), "plot needs x and y of the same length"
+        assert len(x) == len(y), uneven("plot", "y", len(x), len(y))
         check_alpha(alpha)
         style, mark, hue = plot_format(fmt)
         if linestyle is not None:
@@ -167,7 +167,7 @@ class Axes(Struct):
         whose `c` is NaN or infinite is not drawn. Without `c` the last three do nothing.
         Copies `x`, `y` and `c`. Panics as `plot` does, when `c` is not one value a point, and
         when both `c` and `color` are given."""
-        assert len(x) == len(y), "scatter needs x and y of the same length"
+        assert len(x) == len(y), uneven("scatter", "y", len(x), len(y))
         check_alpha(alpha)
         across = x.copy()
         hue = ""
@@ -203,7 +203,7 @@ class Axes(Struct):
         place, height or width is NaN or infinite draws nothing, as in matplotlib. Copies its
         arguments. Panics when `x` and `height` differ in length, `color` is not a color or
         `alpha` is outside 0 to 1."""
-        assert len(x) == len(height), "bar needs x and height of the same length"
+        assert len(x) == len(height), uneven("bar", "height", len(x), len(height))
         check_alpha(alpha)
         self.artists.append(
             Artist(
@@ -260,7 +260,7 @@ class Axes(Struct):
 
         Panics when the lengths differ, or on a `fmt` or color that is not one of those.
         """
-        assert len(x) == len(y), "errorbar needs x and y of the same length"
+        assert len(x) == len(y), uneven("errorbar", "y", len(x), len(y))
         style, marker, named = plot_format("" if fmt == "none" else fmt)
         hue = self._color(color if color != "" else named, True)
         bars = hue.copy() if ecolor == "" else to_hex(ecolor)

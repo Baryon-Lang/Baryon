@@ -197,7 +197,8 @@ impl<'db> Body<'db> {
             return ty;
         }
         let message = format!("`{module}.{member}` is not a value in Baryon");
-        let hint = python_member_note(module, member).unwrap_or_else(|| format!(
+        let hint = python_member_note(module, member).or_else(|| self.near_unit(module, member));
+        let hint = hint.unwrap_or_else(|| format!(
             "only a module's constants, such as `math.pi`, and most functions of `math` are read \
              without a call; the language reference lists what `{module}` has"
         ));

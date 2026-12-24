@@ -24,6 +24,7 @@
 //! yet, and reported where it is written: a unit divided by a number or a quantity.
 
 use super::operator_methods::Operand;
+use super::quantities::equivalencies::measures_light;
 use super::{Body, numbers};
 use crate::units::holds_floats;
 use syntax::{NodeId, Operator};
@@ -347,11 +348,21 @@ impl<'db> Body<'db> {
     /// Reports two units of different kinds at `node`, naming both kinds.
     pub(super) fn different_kinds(&mut self, node: NodeId, unit: &Unit, target: &Unit) {
         let message = format!("`{unit}` and `{target}` are different kinds of unit");
-        let hint = format!(
-            "`{unit}` reduces to `{}` and `{target}` to `{}`",
-            unit.decomposed(),
-            target.decomposed()
-        );
+        let hint = if measures_light(unit) && measures_light(target) {
+            let name = target.to_string();
+            let name = Some(name.as_str()).filter(|name| name.chars().all(char::is_alphabetic));
+            format!(
+                "a wavelength, a frequency and an energy of light convert with \
+                 `.to(u.{}, equivalencies=u.spectral())`",
+                name.unwrap_or("nm")
+            )
+        } else {
+            format!(
+                "`{unit}` reduces to `{}` and `{target}` to `{}`",
+                unit.decomposed(),
+                target.decomposed()
+            )
+        };
         self.lowerer
             .error(node, &message, "cannot be converted", Some(&hint));
     }

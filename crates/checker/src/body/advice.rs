@@ -42,6 +42,19 @@ impl<'db> Body<'db> {
                 }
             });
         }
+        if let Some((number, unit)) = self.quantity_parts(found)
+            && self.quantity_parts(wanted).is_none()
+            && number == wanted
+        {
+            let value = match self.tree.kind(node) {
+                SyntaxKind::BinaryOperation => format!("({value})"),
+                _ => value,
+            };
+            return Some(format!(
+                "`{value}.value` is the number alone, in `{unit}`; `.to_value(...)` gives it in a \
+                 unit you name"
+            ));
+        }
         match (wanted.kind(self.db), found.kind(self.db)) {
             (TypeKind::Array { element, rank: 1 }, TypeKind::List(item)) => {
                 if element == item {

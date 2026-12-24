@@ -1047,6 +1047,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`,
   `Time(..., location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that
   works (roadmap 4.2.19.32).
+- Errors a beginner in astronomy meets first say what to do. A missing file is followed by the folder
+  it was looked for in, or the folder of its path that is not there; `fits.writeto` over an image
+  gives AstroPy's message, with `overwrite=True`; a column a CSV file lacks is answered with those it
+  has; `separation < 5.0`, `start + 5.0`, `BlackBody(temperature=5000.0)` and a plot of quantities
+  with the unit or the `.value` to write; `u.parsecs` with `u.parsec`; `Planck18.age(z)` with
+  `Planck18().age(z)`; and `@dataclass` with `Struct` (roadmap 4.2.19.35).
 
 ### Changed
 

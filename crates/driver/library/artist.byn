@@ -254,6 +254,11 @@ def dashes(style: str, linewidth: f64) -> list[f64]:
     return [length * linewidth for length in pattern]
 
 
+def uneven(call: str, other: str, first: int, second: int) -> str:
+    """What `byplot`'s `call` says when its `x` holds `first` values and `other` holds `second`."""
+    return f"{call} needs x and {other} of the same length: x has {first} and {other} has {second}"
+
+
 def error_bars(
     x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], across: bool, color: str, capsize: f64
 ) -> Artist:
@@ -261,7 +266,8 @@ def error_bars(
     `across` is set and up and down in y otherwise, in `color`, with caps `capsize` points long
     on each side, as matplotlib's `errorbar` draws them: three points a bar, the low end, the
     high end and a NaN to lift the pen. Panics when `error` and `x` differ in length."""
-    assert len(error) == len(x), "errorbar needs an error for each point"
+    count = len(error)
+    assert count == len(x), f"errorbar needs an error for each point: {len(x)}, not {count}"
     ends_x = Array.fill(3 * len(x), nan)
     ends_y = Array.fill(3 * len(x), nan)
     for i in range(len(x)):

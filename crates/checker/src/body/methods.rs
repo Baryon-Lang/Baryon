@@ -333,6 +333,10 @@ impl<'db> Body<'db> {
                     }
                     // A method of a constant's value, `c.to(u.m / u.s)`, is an ordinary call.
                     Some(Kind::Constant) => return None,
+                    Some(Kind::Function) if !subscript => {
+                        self.untyped(arguments);
+                        return Some(self.member_of_function(value, attribute));
+                    }
                     _ if subscript => return None,
                     _ => Vec::new(),
                 };

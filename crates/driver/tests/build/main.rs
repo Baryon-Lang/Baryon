@@ -74,6 +74,7 @@ mod astropy_tutorials;
 mod axes;
 mod background;
 mod base64;
+mod beginner_errors;
 mod beginner_guides;
 mod boolean_targets;
 mod borrowed_fillers;

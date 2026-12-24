@@ -15,7 +15,7 @@ use super::super::Body;
 use super::super::calls::Arguments;
 use super::super::operator_methods::Operand;
 use syntax::NodeId;
-use types::{Call, Callee, Float, Key, Primitive, Type, TypeKind};
+use types::{BaseUnit, Call, Callee, Dimension, Float, Key, Primitive, Type, TypeKind, Unit};
 
 /// The library file that defines `Equivalencies` and `UnitConversionError`.
 const LIBRARY_FILE: &str = "astrobaryon_units_equivalencies";
@@ -142,4 +142,18 @@ impl<'db> Body<'db> {
         };
         one == Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
+}
+
+/// Whether `unit` measures a length, a frequency or an energy, the three that `u.spectral()` joins
+/// for light.
+pub(in crate::body) fn measures_light(unit: &Unit) -> bool {
+    let [metre, second, kilogram] =
+        [BaseUnit::Metre, BaseUnit::Second, BaseUnit::Kilogram].map(Dimension::base);
+    let speed = metre.divide(&second);
+    let frequency = speed.and_then(|speed| speed.divide(&metre));
+    let energy = speed
+        .and_then(|speed| speed.multiply(&speed))
+        .and_then(|square| square.multiply(&kilogram));
+    let found = Some(unit.decomposed().dimension());
+    [Some(metre), frequency, energy].contains(&found)
 }
