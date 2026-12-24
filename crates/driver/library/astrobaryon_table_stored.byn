@@ -34,6 +34,7 @@ def time_cells(format: str) -> str:
     texts = ["iso", "isot", "jyear_str", "byear_str", "yday", "fits", "datetime"]
     numbers = [
         "jd", "mjd", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear", "byear",
+        "galexsec", "stardate",
     ]
     if format in texts:
         return "string"
