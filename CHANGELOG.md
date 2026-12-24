@@ -1019,6 +1019,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.9.2165).
 - `a.min()` and `a.max()` of an array of complex numbers are errors when the program is checked, as
   `min(z, w)` is; they stopped the build (roadmap 1.7.32).
+- A release build's panic could print no backtrace, or miss a caller, when the compiler joined two
+  checks or two calls into one. The check that failed now always has its line, and a caller whose
+  line is lost is listed at an unknown line
+  ([The backtrace](docs/reference/errors.md#the-backtrace), issue #2531, roadmap 1.9.2161).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
