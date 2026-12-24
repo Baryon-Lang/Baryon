@@ -4,15 +4,13 @@
 4.7.13), the method of IRAF's `ellipse` task (Jedrzejewski 1987). It gives the numbers of Photutils
 3.2.0, which corrected many of 3.1.1's ([what changed](#what-changed-from-photutils-311)), under
 its names, which replaced those of 3.1.1 and of Baryon 0.5.0 ([old and new
-names](#names-since-050)). An
-*isophote* is a curve of constant brightness; on a galaxy's image it is close to an ellipse.
-`Ellipse.fit_image` fits a list of them, from a first ellipse outward and then inward to the
-centre, and measures each one's brightness, shape and errors. This page describes the fit, the
-`Isophote` and `IsophoteList` it gives, and the pieces it is built from: the geometry of an
-ellipse, sampling an image along it, and harmonic fits. What is not yet built is listed under
-[Not built yet](#not-built-yet).
-[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
-what Baryon has for it.
+names](#names-since-050)). An *isophote* is a curve of constant brightness; on a galaxy's image it
+is close to an ellipse. `Ellipse.fit_image` fits a list of them, from a first ellipse outward and
+then inward to the centre, and measures each one's brightness, shape and errors. This page
+describes the fit, the `Isophote` and `IsophoteList` it gives, and the pieces it is built from: the
+geometry of an ellipse, sampling an image along it, and harmonic fits. What is still to come is
+listed under [Coming](#coming). [Photutils-Baryon coverage](photutils-coverage.md) lists every
+public name of Photutils and what Baryon has for it.
 
 ```python
 from math import exp
@@ -480,9 +478,9 @@ centres found is right to 0.006 pixel with `"bilinear"`, 0.014 with `"mean"` and
 with `"nearest_neighbor"`. [What the errors mean](#what-the-errors-mean) has the same test of the
 errors.
 
-## Not built yet
+## Coming
 
-Nothing of the fit's results. A table of other columns than the main ones is a `DataFrame` that
+Every result of the fit is built. A table of other columns than the main ones is a `DataFrame` that
 names them, such as `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, where Photutils writes
 `isolist.to_table(columns=["sma", "rms"])`: [Choosing the table's
 columns](photutils-catalog.md#choosing-the-tables-columns).

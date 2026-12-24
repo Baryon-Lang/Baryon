@@ -370,7 +370,7 @@ took 2.5 s, where pandas took 2.0 s.
   with `index=False`, which may be written here too.
 - **`to_csv` needs a path.** In pandas, `df.to_csv()` with no path gives the text back.
 
-## Not built yet
+## Coming
 
 - The keywords of `pandas.read_csv` and of `to_csv` other than those under
   [Keywords](#keywords) (roadmap 3.14.4.2).

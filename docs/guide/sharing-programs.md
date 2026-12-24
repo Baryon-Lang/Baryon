@@ -46,8 +46,9 @@ the job. For a web service that only you run, you give nobody a copy, so there i
 
 Take the files from the release you build with. If you built Baryon from source, the first two are
 in the repository, and `cargo xtask crate-licenses CRATE-LICENSES.md` writes the third. The files of
-0.5.0 and before lack three notices: MINPACK's, which `curve_fit` and `least_squares` need,
-matplotlib's, which `byplot` needs, and Python's, which `argparse`, `base64` and others need. Use the
+0.5.0 and before lack several notices, among them those of LAPACK, which `linalg` needs, the HDF5
+library, which `h5by` needs, MINPACK, which `curve_fit` and `least_squares` need, matplotlib, which
+`byplot` needs, and Python, which `argparse`, `base64` and others need. Use the
 [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) of a later release.
 
 ## If your program has documentation
@@ -61,19 +62,26 @@ Photutils-Baryon, should say:
 
 ## What is in a program
 
-Two things are in every program: the runtime, with parts of LLVM's C library and tables from the
-Unicode Character Database, and your code. The rest comes in with what you import:
+Two things are in every program: the runtime, with parts of LLVM's C library, tables from the
+Unicode Character Database and steps from NumPy, and your code. The rest comes in with what you
+import:
 
 | Your program imports | Notices in `THIRD-PARTY-NOTICES.md` |
 | --- | --- |
-| Nothing, or only `linalg` or `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database) |
+| Nothing, or only `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database), [NumPy](../../THIRD-PARTY-NOTICES.md#numpy) |
+| `linalg` | [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) and [JAMA](../../THIRD-PARTY-NOTICES.md#jama-and-eispack) |
+| Nothing for it, but calls `read_parquet` | [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [Zstandard](../../THIRD-PARTY-NOTICES.md#zstandard) |
+| Nothing for it, but reads or writes `.npz` files | [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
+| `h5by`, `netCDF4` | [The HDF5 library](../../THIRD-PARTY-NOTICES.md#the-hdf5-library), [h5py](../../THIRD-PARTY-NOTICES.md#h5py), [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
+| `zlib`, `gzip`, `bz2`, `lzma`, `compression.zstd` | [zlib](../../THIRD-PARTY-NOTICES.md#zlib), [miniz](../../THIRD-PARTY-NOTICES.md#miniz), [Zstandard](../../THIRD-PARTY-NOTICES.md#zstandard), [bzip2](../../THIRD-PARTY-NOTICES.md#bzip2) and [XZ Utils](../../THIRD-PARTY-NOTICES.md#xz-utils) |
+| `xml.etree.ElementTree` | [Expat](../../THIRD-PARTY-NOTICES.md#expat) |
 | `math`, complex numbers, `argparse`, `base64`, `datetime`, `statistics` or `textwrap` | [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) |
 | `re` | [Python's regular expression parser](../../THIRD-PARTY-NOTICES.md#pythons-regular-expression-parser), whose notice is Secret Labs' and whose license is CNRI's |
-| `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack) and SciPy |
-| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c); for `integrate`, [QUADPACK](../../THIRD-PARTY-NOTICES.md#quadpack) and [ODEPACK](../../THIRD-PARTY-NOTICES.md#odepacks-lsoda-by-way-of-scipy) too |
+| `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack), [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) and SciPy |
+| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c); for `interpolate` and `integrate`, [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) too; for `integrate`, [QUADPACK](../../THIRD-PARTY-NOTICES.md#quadpack) and [ODEPACK](../../THIRD-PARTY-NOTICES.md#odepacks-lsoda-by-way-of-scipy) too |
 | `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers), and for `Random` [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) and [the Mersenne Twister](../../THIRD-PARTY-NOTICES.md#the-mersenne-twister) |
-| `byplot` | [matplotlib](../../THIRD-PARTY-NOTICES.md#matplotlib), with ColorBrewer's colors, and [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
-| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow), and for `images.analysis` [scikit-image](../../THIRD-PARTY-NOTICES.md#scikit-image) and [PyWavelets](../../THIRD-PARTY-NOTICES.md#pywavelets) |
+| `byplot` | [matplotlib](../../THIRD-PARTY-NOTICES.md#matplotlib), with ColorBrewer's colors, [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots, and for the files it saves [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
+| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow), [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz), and for `images.analysis` [scikit-image](../../THIRD-PARTY-NOTICES.md#scikit-image) and [PyWavelets](../../THIRD-PARTY-NOTICES.md#pywavelets) |
 | `astrobaryon`, `erfa` | [ERFA](../../THIRD-PARTY-NOTICES.md#erfa), [AstroPy](../../THIRD-PARTY-NOTICES.md#astropys-time-units-statistics-and-convolution) and the sections after it |
 | `photutils` | [Photutils](../../THIRD-PARTY-NOTICES.md#photutils), and those of AstroPy and SciPy |
 

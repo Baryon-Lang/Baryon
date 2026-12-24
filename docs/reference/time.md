@@ -57,7 +57,7 @@ A line `print` ends is written at once, so it shows before the wait. Text with n
 `print(".", end="")`, is held until the line ends, as in Python; `print(".", end="", flush=True)`
 shows it.
 
-## What is not built yet
+## Coming
 
 The rest of Python's `time` module is not built: the `_ns` forms such as
 `perf_counter_ns`, `process_time`, and the calendar functions such as `localtime` and `strftime`.

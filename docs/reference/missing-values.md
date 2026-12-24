@@ -464,7 +464,7 @@ def main():
   without missing values: `print((quotes, 1))` writes `(`, the table, then `, 1)`.
 - **Cost:** one text for each element or row shown.
 
-## What is not built
+## Coming
 
 Each of these is a compile error that names what an array with missing values has today:
 

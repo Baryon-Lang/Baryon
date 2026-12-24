@@ -86,8 +86,8 @@ measuring them, so their cost grows with how many they find.
 | `tree.query_ball_point(x, r)` | Always sorted | SciPy leaves a single point's list unsorted unless `return_sorted=True` |
 | `tree.query_pairs(r)` giving a set | A sorted list of tuples | `output_type="ndarray"` is not needed: the list is in rising order |
 | Equal distances | The same distances | Points at exactly the same distance may come in another order: inside a leaf SciPy keeps the order its C++ library's partition left, which Baryon does not copy (the chief designer, 2026-12-14) |
-| `query_ball_point(..., return_length=True)`, `workers=` | Not yet | `len()` of each list; one thread |
-| `KDTree(data, boxsize=...)`, `count_neighbors`, `query_ball_tree`, `sparse_distance_matrix` | Not yet | Roadmap 3.22 |
+| `query_ball_point(..., return_length=True)`, `workers=` | Coming | `len()` of each list; one thread |
+| `KDTree(data, boxsize=...)`, `count_neighbors`, `query_ball_tree`, `sparse_distance_matrix` | Coming | Roadmap 3.22 |
 | `scipy.spatial.distance`, `Delaunay`, `ConvexHull`, `Voronoi` | The same | [Triangles, hulls and distances](spatial-triangles.md) |
 
 ## Validation

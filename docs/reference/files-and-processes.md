@@ -585,7 +585,7 @@ NumPy's text mode, `sep=`, is not in Baryon: an array file is binary, and text i
 `.npy` format, which records the shape and the type, is [`Array.save` and
 `Array.load`](data-files.md#npy-files).
 
-## What is not built yet
+## Coming
 
 Every part of decision 0036 now builds. A name the decision leaves for later is reported by
 name: `` `sys.path` is not in Baryon yet ``. Idea I.39 lists what comes later,

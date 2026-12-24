@@ -182,7 +182,7 @@ few tenths of an arcsecond. `"warn"` gives the same values, with an
 | `iers.conf.iers_degraded_accuracy = "warn"` | `table.iers_degraded_accuracy = "warn"` | A field of the table, not a global setting, or the same key in the settings file |
 | `IERSRangeError` | `IERSRangeError` | Baryon's message names the table's dates and the file to read |
 
-## What is not built yet
+## Coming
 
 Arrays of times in one call;
 `IERS_B` and the EOP C04 file; `IERS_Auto` and downloading, which wait for networking (roadmap

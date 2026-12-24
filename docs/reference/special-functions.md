@@ -229,7 +229,7 @@ for those working on the library. A panic inside a function names the file it is
 A new function goes in the file of its family, and a name of `special` gets its line in
 `special.byn`. A family file kept under about 500 lines is split again by responsibility.
 
-## Not built yet
+## Coming
 
 The rest of `scipy.special` comes in the sub-rows of roadmap 3.18, Bessel functions of a complex
 argument (3.18.6) among them. The hypergeometric functions and Carlson's integrals of complex

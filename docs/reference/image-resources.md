@@ -92,6 +92,10 @@ pixels a second; the format names no speed, so this is Baryon's own.
 Not read are brushes that choose by several things at once or by the tilt of the pen, 2 of the 31
 GIH files that come with GIMP 2.10. All its GBR files are read.
 
+Two kinds of brush files are left out. VBR has only the settings of a round brush, in units that its
+description does not state: make a [`Brush`](image-brushes.md) instead. ABR is Photoshop's, and Adobe
+publishes no description of it.
+
 ## Errors
 
 | What went wrong | Error |
@@ -101,8 +105,6 @@ GIH files that come with GIMP 2.10. All its GBR files are read.
 | A gradient with a piece, or a brush with a choice, that is not built | `ValueError`, which says so |
 | A `foreground` or `background` that is no colour | `ValueError` |
 
-## Not built yet
+## Coming
 
-Saving. Two kinds of brush files are left out. VBR has only the settings of a round brush, in units
-that its description does not state: make a [`Brush`](image-brushes.md) instead. ABR is Photoshop's,
-and Adobe publishes no description of it.
+Saving.

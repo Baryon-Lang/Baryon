@@ -142,7 +142,7 @@ shorter tail, a few hundred terms for numbers in the thousands.
 The tests that use these distributions, from `ttest_ind` to `shapiro`, are in
 [Statistical tests](statistical-tests.md).
 
-## What is not built yet
+## Coming
 
 The other distributions of `scipy.stats`; arrays for the parameters; `fit` of the distributions with
 parameters of their own; `entropy`, `moment`, `expect`, `support` and `stats(moments=...)`; `rvs` of
