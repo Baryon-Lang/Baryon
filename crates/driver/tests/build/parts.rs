@@ -1,6 +1,6 @@
 //! Parallel code generation (roadmap 2.6): a program with enough code is written as several
 //! LLVM modules, one `clang` each, and the results do not change. A release build is split too
-//! once it is large, with what its functions know of each other kept (roadmap 2.30).
+//! once it is large, with what its functions know of each other kept (roadmap 2.32).
 
 use super::{BARYON, baryon_build, build_runtime, package, stderr};
 use driver::{Profile, Session};

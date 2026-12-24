@@ -95,7 +95,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   28, one with nine Photutils measurements in 13 s where it took 40, and one with AstroBaryon's
   coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
   the machine code does not depend on the machine's cores
-  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.30).
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.32).
 - `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
   part, in generic functions too. A struct that defines `copy` is copied by it wherever it is held;
   a value that holds a file, or a struct with `__del__` and no `copy`, has no copy, an error

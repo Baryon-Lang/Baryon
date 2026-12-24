@@ -109,7 +109,7 @@ impl Session {
     /// modules that `clang` can compile at once and link together. A small package comes back as
     /// one module. In a debug build each module holds about 200 KB or more (roadmap 2.6,
     /// [`llvm_backend::Module::finish_parts`]); in a release build 4 MB or more, with copies of the
-    /// small functions it calls in the others, which `clang` inlines (roadmap 2.30,
+    /// small functions it calls in the others, which `clang` inlines (roadmap 2.32,
     /// [`llvm_backend::Module::finish_optimized_parts`]).
     ///
     /// ```

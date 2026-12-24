@@ -464,7 +464,7 @@ const RELEASE_PARTS: usize = 8;
 /// A debug build gets one per core the operating system lets this process use, so each gets a
 /// `clang` of its own, or one when that is unknown (roadmap 2.6). A release build gets as many as
 /// its size asks for, up to [`RELEASE_PARTS`], on every machine, so that the same program becomes
-/// the same machine code whatever the machine's cores (roadmap 2.30).
+/// the same machine code whatever the machine's cores (roadmap 2.32).
 fn parts(profile: Profile) -> usize {
     match profile {
         Profile::Debug => std::thread::available_parallelism().map_or(1, usize::from),

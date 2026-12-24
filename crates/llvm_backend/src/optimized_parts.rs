@@ -1,5 +1,5 @@
 //! Splitting a program that `clang` optimizes into modules it can compile at once, without making
-//! the program slower (roadmap 2.30).
+//! the program slower (roadmap 2.32).
 //!
 //! `clang -O2` works on one module, on one core. A program that opens and saves a picture holds
 //! the readers and writers of 20 file formats, 31 MB of LLVM IR, and took 28 s to build that way
@@ -283,7 +283,7 @@ fn declaration(text: &str) -> Option<String> {
     let line = line.strip_prefix("define ")?;
     let line = line.strip_prefix("weak_odr hidden ").unwrap_or(line);
     let end = line.rfind(')')?;
-    let signature = match line[end..].strip_prefix(") uwtable !dbg ") {
+    let signature = match line[end..].strip_prefix(") uwtable ") {
         Some(_) => &line[..=end],
         None => line,
     };
@@ -379,6 +379,7 @@ mod tests {
             format!("define {read} {{\nstart:"),
             format!("define {read} uwtable !dbg !3 {{\nstart:"),
             format!("define weak_odr hidden {read} uwtable !dbg !3 {{\nstart:"),
+            format!("define {read} uwtable \"probe-stack\"=\"inline-asm\" !dbg !3 {{\nstart:"),
         ] {
             assert_eq!(
                 declaration(&text),
