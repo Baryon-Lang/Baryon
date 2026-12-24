@@ -146,9 +146,38 @@ print(u.Quantity(Array([1, 2]), unit=u.m))      # [1. 2.] m: whole numbers becom
 print(u.Quantity(3.0 * u.km, u.m))              # 3000.0 m, as (3.0 * u.km).to(u.m)
 ```
 
-An array is copied. With no unit, a number has the unit one, and a quantity keeps its own. Units
-are part of the type, so text such as `"15 m / s"` is a compile error, and so is a list: make it
-an `Array`.
+An array is copied. With no unit, a number has the unit one, and a quantity keeps its own. A list
+is a compile error: make it an `Array`.
+
+### Units written as text
+
+A unit may be written as text, as in AstroPy, wherever the text is in the program itself:
+
+```python
+v = 5.0 * u.km / u.s
+print(v.to("m / s"), v.to_value("cm/s"))        # 5000.0 m / s 500000.0
+print(5 * u.Unit("erg / (s cm2)"))              # 5.0 erg / (s cm2)
+print(u.Quantity("3 km / s", "m / s"))          # 3000.0 m / s
+print(2.0 * u.Unit("1e-17 erg / (s cm2 AA)"))   # 2.0 1e-17 erg / (Angstrom s cm2)
+```
+
+The text is read while the program is compiled, so `u.Unit("km / s")` is `u.km / u.s`: the same
+type, checked the same way, at no cost when the program runs. A name that is no unit's, or a unit
+of another kind, is a compile error at the text. The same text works in a type,
+`Quantity[u.Unit("km / s")]`, and in a constant, `REST: Final = u.Quantity("21.1 cm")`.
+
+| Written | Means |
+| --- | --- |
+| `"kg m"`, `"kg*m"`, `"kg.m"` | A product |
+| `"J / kg K"` | `u.J / (u.kg * u.K)`: `/` divides by the whole product after it |
+| `"m2"`, `"s-1"`, `"m**2"`, `"m^2"`, `"Hz(1/2)"`, `"Hz(0.5)"` | A power |
+| `"erg / (s cm2)"` | Parentheses hold a product, with no `/` inside |
+| `"1000 m"`, `"1e-17 erg"`, `"10**-17 erg"` | A scaled unit, which only text and `def_unit` write |
+
+The names are those of [`astrobaryon.units`](astrobaryon-units.md), and AstroPy's `%`, `µm`, `Å` and
+`kΩ`. Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
+part of the type (roadmap 4.2.3). Also not built: `format=`, functions such as `mag(AB)`, and a
+name defined with `def_unit`, which the text cannot see.
 
 ## Defining units
 

@@ -187,6 +187,15 @@ approves it:
    needed, and a property named `quantity` in a program's own class, such as how many of an item
    were ordered, need not be what `to` should convert. It can be widened to programs' classes
    later without breaking one, since `x.to(unit)` on such a class is a compile error today.
+8. **Text written in the program is a unit** (added 2026-12-24 with roadmap 3.35.9). The chief
+   designer chose "Yes, for text written in the program" on card 299. Option 4 above left
+   `u.Unit("km / s")` to the run-time unit of row 4.2.3, but AstroPy code writes units as text and
+   the compiler can read a text that stands in the program. So `q.to("km / s")`,
+   `q.to_value("m")`, `5 * u.Unit("erg / (s cm2)")` and `u.Quantity("3 m/s")` are read while
+   compiling, in AstroPy's usual notation, with the types and the speed of the `u.` form. A name
+   that is no unit's and a unit of another kind are compile errors at the text. Text that only the
+   running program knows stays an error that says so. Not covered: `format=`, structured units and
+   an empty text. `Quantity["km / s"]` in a type stays refused.
 
 ## Consequences
 

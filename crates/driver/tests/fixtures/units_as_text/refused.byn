@@ -1,0 +1,18 @@
+from astrobaryon import units as u
+
+
+def main():
+    speed = 5.0 * u.km / u.s
+    name = "m / s"
+    print(speed.to("KM / s"))
+    print(speed.to("m"))
+    print(speed.to(name))
+    print(u.Unit(name))
+    print(u.Unit(""))
+    print(u.Unit("m, s"))
+    print(u.Unit("mag(AB)"))
+    print(u.Unit("km("))
+    print(u.Unit("km", format="cds"))
+    print(u.Quantity("km"))
+    print(u.Quantity(name))
+    print(u.km.to(name))

@@ -500,6 +500,7 @@ mod unions;
 mod unit_functions;
 mod unit_scales;
 mod units;
+mod units_as_text;
 mod units_close;
 mod univariate_splines;
 mod unused_names;

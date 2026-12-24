@@ -11,6 +11,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **Units written as text in the program**, as AstroPy code writes them: `q.to("km / s")`,
+  `q.to_value("m")`, `5 * u.Unit("erg / (s cm2)")` and `u.Quantity("3 m/s")` are read while the
+  program is compiled, with the types and the speed of `u.km / u.s`, and a misspelled unit is an
+  error at the text ([Units written as text](docs/reference/units.md#units-written-as-text),
+  roadmap 3.35.9). `u.Quantity(21.1, u.cm)` may be a module-level constant.
 - **`u.Quantity(value, unit)`, `u.def_unit` inside a function, and AstroPy's imperial units**:
   `u.imperial.mile`, `lb`, `gallon`, `psi` and the other 56 names, with `u.temperature()` to and
   from degrees Fahrenheit. `u.Quantity[u.km]` in an annotation works as in AstroPy

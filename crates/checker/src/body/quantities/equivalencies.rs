@@ -55,7 +55,7 @@ impl<'db> Body<'db> {
             arguments.positional.as_slice(),
             arguments.keywords.is_empty(),
         ) {
-            Some((unit, self.expression(unit, None)))
+            Some((unit, self.unit_or_text(unit)))
         } else {
             self.untyped(arguments);
             None
@@ -78,7 +78,7 @@ impl<'db> Body<'db> {
         let Some((number, _)) = self.quantity_parts(value.1) else {
             return self.lowerer.unknown();
         };
-        let target = self.expression(unit, None);
+        let target = self.unit_or_text(unit);
         let expected = self.library_class_in(LIBRARY_FILE, "Equivalencies");
         let error = self.library_class_in(LIBRARY_FILE, "UnitConversionError");
         let found = self.expression(given, expected);
@@ -86,6 +86,9 @@ impl<'db> Body<'db> {
             let message = "`Equivalencies` is missing from the standard library";
             return self.lowerer.error(node, message, "cannot be typed", None);
         };
+        if matches!(target.kind(self.db), TypeKind::Unknown) {
+            return target;
+        }
         let TypeKind::Unit(target_unit) = target.kind(self.db) else {
             let message = format!("`{name}` takes the unit to convert to");
             let hint = format!("for example `frequency.{name}(u.nm, equivalencies=u.spectral())`");

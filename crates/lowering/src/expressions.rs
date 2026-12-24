@@ -128,11 +128,12 @@ impl<'db> Builder<'db> {
     /// The value of `node` as an operand: a constant, a copy or move of the place it names, or
     /// a temporary it is computed into. A value that does not copy moves.
     pub(crate) fn operand(&mut self, node: NodeId) -> Operand<'db> {
-        if self.is_literal(node) {
-            return self.literal_operand(node);
-        }
+        // Before the literals, since a unit may be written as text, `q.to("km / s")`.
         if let Some(one) = self.unit_constant(node) {
             return one;
+        }
+        if self.is_literal(node) {
+            return self.literal_operand(node);
         }
         if let Some(constant) = self.named_constant(node) {
             return Operand::Constant(constant);
