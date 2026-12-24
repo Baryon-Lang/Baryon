@@ -1,0 +1,450 @@
+"""Photutils-Baryon's adaptive moments (roadmap 4.7.80): the elliptical Gaussian that fits a source
+best, found by weighing the source with a Gaussian, moving the Gaussian to the weighted centre and
+shape, and repeating until it stands still, as Photutils 3.2.0's `batch_adaptive_moments`,
+`batch_adaptive_flux` and `batch_adaptive_masked_fraction`. Internal to
+`photutils.segmentation`.
+
+The method is that of Bernstein and Jarvis (2002, AJ 123, 583) and Hirata and Seljak (2003, MNRAS
+343, 459); its limits are those of GalSim's `FindAdaptiveMom`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, ceil, cos, exp, floor, isfinite, isnan, nan, sin, sqrt
+
+from photutils_apsegment import CORRECTED, NONE, classify
+from photutils_catmeasure import Inputs
+from photutils_catpass import error_at
+
+CONVERGED: Final = 0  # the fit converged
+AT_THE_EDGE: Final = 1  # it converged, but its window runs off the image
+TOO_MANY_STEPS: Final = 2  # it did not converge within the steps allowed
+DRIFTED: Final = 3  # its centre moved too far from where it started
+TOO_LARGE: Final = 4  # a second moment passed the limit
+NO_FLUX: Final = 5  # no pixel to use, or a weighted flux that is not above 0
+SINGULAR: Final = 6  # the shape is no ellipse, or too small
+SKIPPED: Final = 7  # the starting centre is not finite
+
+CONVERGENCE: Final = 1.0e-6  # the largest step, relative to the size, that ends the fit
+REACH: Final = 32.23619130191664  # rho squared where the weight is a tenth of `CONVERGENCE`
+LARGEST_STEP: Final = 0.25  # the most one step may change, relative to the size
+SMALLEST_MOMENT: Final = 1.0e-8  # the least second moment and determinant, square pixels
+THREE_SIGMA: Final = 9.0  # rho squared of the ellipse that `masked_fraction` counts in
+MONOMIALS: Final = 15  # the products of x and y offsets of degree 4 or less
+
+
+class Limits(Struct, Copy):
+    """When a fit gives up."""
+
+    steps: int  # the most steps
+    drift: f64  # the furthest the centre may move along x or y, pixels
+    moment: f64  # the largest second moment, square pixels
+
+
+class Fit(Struct, Copy):
+    """The Gaussian fitted to one source; NaN but for `status` and `steps` where the fit failed."""
+
+    x: f64  # the centre, pixels
+    y: f64
+    xx: f64  # the variance along x, square pixels
+    yy: f64  # the variance along y
+    xy: f64  # the covariance of x and y
+    rho4: f64  # the weighted radial fourth moment, 2 for a Gaussian
+    status: int  # `CONVERGED` to `SKIPPED`
+    steps: int  # how many steps were completed
+
+
+class _Window(Struct, Copy):
+    """The pixels whose centres have `rho**2 <= reach` for one Gaussian, not cut to the image."""
+
+    valid: bool  # whether the Gaussian's shape is an ellipse
+    x: f64  # the centre
+    y: f64
+    inverse_xx: f64  # the inverse covariance: rho squared is xx dx^2 + twice_xy dx dy + yy dy^2
+    twice_xy: f64
+    inverse_yy: f64
+    half_over_xx: f64  # half of 1 / `inverse_xx`
+    reach: f64  # the largest rho squared
+    x0: f64  # the bounding box, last ones excluded
+    x1: f64
+    y0: f64
+    y1: f64
+
+
+class _Row(Struct, Copy):
+    """The columns of one row of a window: rho squared at the offset dx is
+    `constant + linear * dx + inverse_xx * dx**2`."""
+
+    linear: f64
+    constant: f64
+    first: f64  # the first column, a whole number
+    last: f64  # the last column; below `first` for a row without a pixel
+
+
+class Sums(Struct, Copy):
+    """The sums of weight times value over one window, offsets from its centre."""
+
+    pixels: int  # how many pixels count
+    clipped: bool  # whether the window's box runs off the image
+    flux: f64  # the sum of weight times value
+    x: f64  # the same times the x offset
+    y: f64
+    xx: f64  # the same times the x offset squared
+    xy: f64
+    yy: f64
+    rho4: f64  # the same times rho to the fourth
+
+
+def fitted(
+    inputs: Inputs, method: int, label: int, background: f64, x0: f64, y0: f64, sigma: f64,
+    limits: Limits,
+) -> Fit:
+    """The Gaussian of source `label`, starting from a circle of `sigma` at (`x0`, `y0`), over the
+    local `background`. With the masking method `CORRECT` a neighbour's pixels are mirrored about
+    the starting centre in every step. Cost: a pass over 5.7 sigma around the source a step, about
+    20 steps for a star."""
+    if not (isfinite(x0) and isfinite(y0)):
+        return _failed(SKIPPED, 0)
+    x = x0
+    y = y0
+    xx = sigma * sigma
+    yy = xx
+    xy = 0.0
+    first_size = 0.0
+    mirror = (mirror_pixel(x0, inputs.data.shape[1]), mirror_pixel(y0, inputs.data.shape[0]))
+    steps = 0
+    while True:
+        if not (xx * yy - xy * xy > 0.0 and xx > 0.0 and yy > 0.0):
+            return _failed(SINGULAR, steps)
+        sums = summed(inputs, method, label, background, (x, y, xx, xy, yy), REACH, mirror)
+        flux = sums.flux
+        if sums.pixels == 0 or not (isfinite(flux) and flux > 0.0):
+            return _failed(NO_FLUX, steps)
+        # The variance along the minor axis sets the scale of a step.
+        turn = atan2(2.0 * xy, xx - yy)
+        major = 0.5 * ((xx + yy) + (xx - yy) * cos(turn)) + xy * sin(turn)
+        minor = xx + yy - major
+        if minor <= 0.0:
+            return _failed(SINGULAR, steps)
+        size = sqrt(minor)
+        if steps == 0:
+            first_size = size
+        dx = _bounded(2.0 * sums.x / (flux * size))
+        dy = _bounded(2.0 * sums.y / (flux * size))
+        dxx = _bounded(4.0 * (sums.xx / flux - 0.5 * xx) / minor)
+        dxy = _bounded(4.0 * (sums.xy / flux - 0.5 * xy) / minor)
+        dyy = _bounded(4.0 * (sums.yy / flux - 0.5 * yy) / minor)
+        change = max(abs(dx), abs(dy), abs(dxx), abs(dxy), abs(dyy))
+        if size < first_size:
+            change *= first_size / size
+        x += dx * size
+        y += dy * size
+        xx += dxx * minor
+        xy += dxy * minor
+        yy += dyy * minor
+        if abs(xx) > limits.moment or abs(xy) > limits.moment or abs(yy) > limits.moment:
+            return _failed(TOO_LARGE, steps)
+        if abs(x - x0) > limits.drift or abs(y - y0) > limits.drift:
+            return _failed(DRIFTED, steps)
+        small = abs(xx) < SMALLEST_MOMENT or abs(yy) < SMALLEST_MOMENT
+        # A NaN in any step makes this sum NaN.
+        if small or xx * yy - xy * xy < SMALLEST_MOMENT or isnan(x + y + xx + xy + yy):
+            return _failed(SINGULAR, steps)
+        steps += 1
+        if change <= CONVERGENCE:
+            return Fit(
+                x=x, y=y, xx=xx, yy=yy, xy=xy, rho4=sums.rho4 / flux,
+                status=AT_THE_EDGE if sums.clipped else CONVERGED, steps=steps,
+            )
+        if steps >= limits.steps:
+            return _failed(TOO_MANY_STEPS, steps)
+
+
+def masked_fraction(inputs: Inputs, method: int, label: int, fit: Fit, x0: f64, y0: f64) -> f64:
+    """The share of the pixels within 3 sigma of `fit` that do not count: off the image, masked, or
+    a neighbour's that `method` leaves out. NaN where the fit failed. (`x0`, `y0`) is where the fit
+    started."""
+    if not (isfinite(fit.x) and isfinite(x0) and isfinite(y0)):
+        return nan
+    window = _window((fit.x, fit.y, fit.xx, fit.xy, fit.yy), THREE_SIGMA)
+    if not window.valid:
+        return nan
+    total = 0.0
+    row = window.y0
+    while row < window.y1:
+        span = _row(window, row - window.y)
+        if span.first <= span.last:
+            total += span.last - span.first + 1.0
+        row += 1.0
+    if total <= 0.0:
+        return nan
+    mirror = (mirror_pixel(x0, inputs.data.shape[1]), mirror_pixel(y0, inputs.data.shape[0]))
+    used = summed(
+        inputs, method, label, 0.0, (fit.x, fit.y, fit.xx, fit.xy, fit.yy), THREE_SIGMA, mirror,
+    ).pixels
+    return 1.0 - float(used) / total
+
+
+def mirror_pixel(centre: f64, size: int) -> int:
+    """The pixel that a neighbour's pixels are mirrored about: `centre` rounded, halves up, after it
+    is brought within one pixel of an image of `size` pixels, beyond which no mirror pixel is on
+    the image."""
+    return int(floor(max(-1.0, min(float(size), centre)) + 0.5))
+
+
+def summed(
+    inputs: Inputs, method: int, label: int, background: f64, shape: tuple[f64, f64, f64, f64, f64],
+    reach: f64, mirror: tuple[int, int],
+) -> Sums:
+    """The sums over the pixels with `rho**2 <= reach` of the Gaussian `shape`, its centre and
+    covariance `(x, y, xx, xy, yy)`, each value less `background`. A neighbour's pixel is mirrored
+    about `mirror`, within the box of the fit's window whatever `reach` is, so that a smaller
+    window sees the same values. The sums are 0 for a shape that is no ellipse."""
+    window = _window(shape, reach)
+    columns = inputs.data.shape[1]
+    rows = inputs.data.shape[0]
+    clipped = window.valid and (
+        window.x0 < 0.0 or window.x1 > float(columns) or window.y0 < 0.0
+        or window.y1 > float(rows)
+    )
+    sums = Sums(
+        pixels=0, clipped=clipped, flux=0.0, x=0.0, y=0.0, xx=0.0, xy=0.0, yy=0.0, rho4=0.0,
+    )
+    if not _reaches(window, rows, columns):
+        return sums
+    bounds = _mirror_box(shape, rows, columns)
+    # First the weights of the whole window, which are found several at once, then the sums.
+    top = int(max(0.0, window.y0))
+    height = int(min(float(rows), window.y1)) - top
+    left = int(max(0.0, window.x0))
+    width = int(min(float(columns), window.x1)) - left
+    starts: Array[int, 1] = Array.zeros(height)
+    ends: Array[int, 1] = Array.zeros(height)  # each row's end among the window's pixels
+    rho2: Array[f64, 1] = Array.zeros(height * width)
+    count = 0
+    for i in range(height):
+        span = _row(window, float(top + i) - window.y)
+        first = int(max(0.0, span.first))
+        here = max(int(min(float(columns) - 1.0, span.last)) + 1 - first, 0)
+        starts[i] = first
+        _measure(rho2[count:count + here], first, span, window)
+        count += here
+        ends[i] = count
+    weights: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        weights[k] = exp(-0.5 * rho2[k])
+    at = 0
+    for i in range(height):
+        if ends[i] == at:
+            continue
+        iy = top + i
+        start = starts[i]
+        end = start + ends[i] - at
+        sums = _row_added(
+            sums, inputs, method, label, background, bounds, mirror, iy, start,
+            inputs.data[iy, start:end], inputs.masked[iy, start:end], inputs.segm[iy, start:end],
+            rho2[at:ends[i]], weights[at:ends[i]], window.x, float(iy) - window.y,
+        )
+        at = ends[i]
+    return sums
+
+
+def _measure(rho2: InOut[Array[f64, 1]], start: int, row: _Row, window: _Window):
+    """Fills in rho squared of each pixel of `row` from column `start`."""
+    linear = row.linear
+    constant = row.constant
+    inverse_xx = window.inverse_xx
+    x = window.x
+    for k in range(rho2.shape[0]):
+        dx = float(start + k) - x
+        rho2[k] = constant + linear * dx + inverse_xx * dx * dx
+
+
+def _row_added(
+    before: Sums, inputs: Inputs, method: int, label: int, background: f64,
+    bounds: tuple[int, int, int, int], mirror: tuple[int, int], iy: int, start: int,
+    values: Array[f64, 1], left_out: Array[bool, 1], owners: Array[int, 1], rho2: Array[f64, 1],
+    weights: Array[f64, 1], x: f64, dy: f64,
+) -> Sums:
+    """`before` with the pixels of row `iy` from column `start` added, left to right. The slices are
+    the row's data, mask and labels, so that no pixel's place needs a check of its bounds."""
+    pixels = before.pixels
+    flux = before.flux
+    sum_x = before.x
+    sum_y = before.y
+    sum_xx = before.xx
+    sum_xy = before.xy
+    sum_yy = before.yy
+    rho4 = before.rho4
+    for k in range(values.shape[0]):
+        if left_out[k]:
+            continue
+        light = values[k]
+        other = owners[k]
+        if method != NONE and other != 0 and other != label:
+            outcome, sx, sy = classify(
+                inputs.segm, inputs.masked, method, label, start + k, iy, bounds, mirror[0],
+                mirror[1],
+            )
+            if outcome != CORRECTED:
+                continue
+            light = inputs.data[sy, sx]
+        dx = float(start + k) - x
+        value = weights[k] * (light - background)
+        value_x = value * dx
+        value_y = value * dy
+        flux += value
+        sum_x += value_x
+        sum_y += value_y
+        sum_xx += value_x * dx
+        sum_xy += value_x * dy
+        sum_yy += value_y * dy
+        rho4 += value * rho2[k] * rho2[k]
+        pixels += 1
+    return Sums(
+        pixels=pixels, clipped=before.clipped, flux=flux, x=sum_x, y=sum_y, xx=sum_xx, xy=sum_xy,
+        yy=sum_yy, rho4=rho4,
+    )
+
+
+class ErrorSums(Struct):
+    """The sums over a fit's window that its flux and errors come from. Each array holds the 15
+    products `dx**p * dy**q` of degree 4 or less in the order 1, x, y, xx, xy, yy, xxx, ..."""
+
+    pixels: int  # how many pixels count
+    values: Array[f64, 1]  # the sums of weight times value
+    errors: Array[f64, 1]  # the sums of weight squared times error squared
+
+
+def error_sums(
+    inputs: Inputs, method: int, label: int, background: f64, fit: Fit, x0: f64, y0: f64,
+) -> ErrorSums:
+    """The sums over the window of `fit`, which started at (`x0`, `y0`) and must not have failed,
+    with the pixels and mirrors of the fit. The errors are 0 without an error image."""
+    shape = (fit.x, fit.y, fit.xx, fit.xy, fit.yy)
+    window = _window(shape, REACH)
+    columns = inputs.data.shape[1]
+    rows = inputs.data.shape[0]
+    out = ErrorSums(pixels=0, values=Array.zeros(MONOMIALS), errors=Array.zeros(MONOMIALS))
+    if not _reaches(window, rows, columns):
+        return out
+    bounds = _mirror_box(shape, rows, columns)
+    ccx = mirror_pixel(x0, columns)
+    ccy = mirror_pixel(y0, rows)
+    power: Fixed[f64, (15,)] = Fixed[f64, (15,)].zeros()
+    for iy in range(int(max(0.0, window.y0)), int(min(float(rows), window.y1))):
+        dy = float(iy) - window.y
+        span = _row(window, dy)
+        first = max(0.0, span.first)
+        last = min(float(columns) - 1.0, span.last)
+        if first > last:
+            continue
+        for ix in range(int(first), int(last) + 1):
+            if inputs.masked[iy, ix]:
+                continue
+            sx = ix
+            sy = iy
+            other = inputs.segm[iy, ix]
+            if method != NONE and other != 0 and other != label:
+                outcome, sx, sy = classify(
+                    inputs.segm, inputs.masked, method, label, ix, iy, bounds, ccx, ccy,
+                )
+                if outcome != CORRECTED:
+                    continue
+            dx = float(ix) - window.x
+            rho2 = span.constant + span.linear * dx + window.inverse_xx * dx * dx
+            weight = exp(-0.5 * rho2)
+            value = weight * (inputs.data[sy, sx] - background)
+            error = 0.0
+            if inputs.error is not None:
+                error = weight * error_at(inputs.error, sy, sx)
+            power[0] = 1.0
+            power[1] = dx
+            power[2] = dy
+            power[3] = dx * dx
+            power[4] = dx * dy
+            power[5] = dy * dy
+            power[6] = power[3] * dx
+            power[7] = power[3] * dy
+            power[8] = power[4] * dy
+            power[9] = power[5] * dy
+            power[10] = power[3] * power[3]
+            power[11] = power[3] * power[4]
+            power[12] = power[3] * power[5]
+            power[13] = power[4] * power[5]
+            power[14] = power[5] * power[5]
+            for k in range(MONOMIALS):
+                out.values[k] += value * power[k]
+                out.errors[k] += error * error * power[k]
+            out.pixels += 1
+    return out
+
+
+def _failed(status: int, steps: int) -> Fit:
+    """A fit that ended with `status` after `steps` steps."""
+    return Fit(x=nan, y=nan, xx=nan, yy=nan, xy=nan, rho4=nan, status=status, steps=steps)
+
+
+def _bounded(step: f64) -> f64:
+    """`step` brought within `LARGEST_STEP` of 0; NaN stays NaN."""
+    if step > LARGEST_STEP:
+        return LARGEST_STEP
+    if step < -LARGEST_STEP:
+        return -LARGEST_STEP
+    return step
+
+
+def _window(shape: tuple[f64, f64, f64, f64, f64], reach: f64) -> _Window:
+    """The window of the Gaussian with the centre and covariance `(x, y, xx, xy, yy)`."""
+    x, y, xx, xy, yy = shape
+    determinant = xx * yy - xy * xy
+    if not (determinant > 0.0 and xx > 0.0 and yy > 0.0):
+        return _Window(
+            valid=False, x=x, y=y, inverse_xx=nan, twice_xy=nan, inverse_yy=nan,
+            half_over_xx=nan, reach=reach, x0=0.0, x1=0.0, y0=0.0, y1=0.0,
+        )
+    half_x = sqrt(reach * xx)
+    half_y = sqrt(reach * yy)
+    inverse_xx = yy / determinant
+    return _Window(
+        valid=True, x=x, y=y, inverse_xx=inverse_xx, twice_xy=-2.0 * xy / determinant,
+        inverse_yy=xx / determinant, half_over_xx=0.5 / inverse_xx, reach=reach,
+        x0=float(ceil(x - half_x)), x1=float(floor(x + half_x)) + 1.0,
+        y0=float(ceil(y - half_y)), y1=float(floor(y + half_y)) + 1.0,
+    )
+
+
+def _reaches(window: _Window, rows: int, columns: int) -> bool:
+    """Whether the window's box has a pixel on the image."""
+    across = max(0.0, window.x0) < min(float(columns), window.x1)
+    return window.valid and across and max(0.0, window.y0) < min(float(rows), window.y1)
+
+
+def _row(window: _Window, dy: f64) -> _Row:
+    """The columns of the row at the offset `dy` from the window's centre: the whole numbers between
+    the roots of `rho**2 = reach`."""
+    linear = window.twice_xy * dy
+    constant = window.inverse_yy * dy * dy
+    inside = linear * linear - 4.0 * window.inverse_xx * (constant - window.reach)
+    if inside < 0.0:
+        return _Row(linear=linear, constant=constant, first=1.0, last=0.0)
+    root = sqrt(inside)
+    first = float(ceil(window.half_over_xx * (-linear - root) + window.x))
+    last = float(floor(window.half_over_xx * (-linear + root) + window.x))
+    return _Row(
+        linear=linear, constant=constant, first=max(window.x0, first),
+        last=min(window.x1 - 1.0, last),
+    )
+
+
+def _mirror_box(
+    shape: tuple[f64, f64, f64, f64, f64], rows: int, columns: int,
+) -> tuple[int, int, int, int]:
+    """The box on the image, `(x0, x1, y0, y1)`, that a mirror pixel must lie in: that of the fit's
+    window."""
+    box = _window(shape, REACH)
+    return (
+        int(max(0.0, box.x0)), int(min(float(columns), box.x1)), int(max(0.0, box.y0)),
+        int(min(float(rows), box.y1)),
+    )

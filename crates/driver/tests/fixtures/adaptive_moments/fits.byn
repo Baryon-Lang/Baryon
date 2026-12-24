@@ -1,0 +1,93 @@
+"""The adaptive moments of `photutils_adaptive.byn` and their errors from `photutils_adapterr.byn`
+against Photutils 3.2.0's in `fits.txt` (see `record.py`): the fit, its status and steps, its flux
+and the masked fraction to the last bit, the errors within 1e-10 of themselves. Prints each fit
+that differs, how many agree, how many ended with each status, and the statuses of a source whose
+background is far above it and of one without a centre."""
+
+from math import isnan, nan, sqrt
+
+from photutils_adapterr import fit_errors
+from photutils_adaptive import Limits, error_sums, fitted, masked_fraction
+from photutils_catmeasure import Inputs
+
+
+def _numbers(text: str) -> Raises[list[f64], ValueError]:
+    """The floats of one line."""
+    return [float(part) for part in text.split(" ")]
+
+
+def _inputs() -> Raises[Inputs, ValueError | OSError]:
+    """The images of `image.txt`, as a catalog holds them."""
+    with open("image.txt") as file:
+        lines = file.read().splitlines()
+    data: Array[f64, 2] = Array.zeros((60, 90))
+    error: Array[f64, 2] = Array.zeros((60, 90))
+    segm: Array[int, 2] = Array.zeros((60, 90))
+    masked: Array[bool, 2] = Array.zeros((60, 90)) != 0.0
+    for i in range(60):
+        values = _numbers(lines[i])
+        errors = _numbers(lines[60 + i])
+        marks = _numbers(lines[120 + i])
+        labels = _numbers(lines[180 + i])
+        for j in range(90):
+            data[i, j] = values[j]
+            error[i, j] = errors[j]
+            masked[i, j] = marks[j] != 0.0
+            segm[i, j] = int(labels[j])
+    return Inputs(data=data, error=error, segm=segm, masked=masked)
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether the two are one number, or both NaN."""
+    return got == want or (isnan(got) and isnan(want))
+
+
+def _near(got: f64, want: f64, scale: f64) -> bool:
+    """Whether the two agree within 1e-10 of `scale`, or are both NaN."""
+    return abs(got - want) <= 1e-10 * scale or (isnan(got) and isnan(want))
+
+
+def _agrees(inputs: Inputs, given: list[f64], ended: InOut[list[int]]) -> bool:
+    """Whether one line's fit is Photutils'; counts its status in `ended`."""
+    method = int(given[0])
+    label = int(given[1])
+    limits = Limits(steps=int(given[6]), drift=given[7], moment=given[8])
+    fit = fitted(inputs, method, label, given[2], given[3], given[4], given[5], limits)
+    ended[fit.status] += 1
+    same = float(fit.status) == given[15] and float(fit.steps) == given[16]
+    got = [fit.x, fit.y, fit.xx, fit.yy, fit.xy, fit.rho4]
+    for k in range(6):
+        same = same and _same(got[k], given[9 + k])
+    masked = masked_fraction(inputs, method, label, fit, given[3], given[4])
+    same = same and _same(masked, given[18])
+    if fit.status > 1:
+        return same and isnan(given[17])
+    sums = error_sums(inputs, method, label, given[2], fit, given[3], given[4])
+    same = same and 2.0 * sums.values[0] == given[17]
+    errors = fit_errors(sums, fit)
+    same = same and _near(errors.flux, given[19], given[19])
+    for i in range(5):
+        for j in range(5):
+            scale = sqrt(given[20 + 6 * i] * given[20 + 6 * j])
+            same = same and _near(errors.covariance[i, j], given[20 + 5 * i + j], scale)
+    return same
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    """Fits every line."""
+    inputs = _inputs()
+    with open("fits.txt") as file:
+        lines = file.read().splitlines()
+    ended = [0 for _ in range(8)]
+    agree = 0
+    for number in range(len(lines)):
+        if _agrees(inputs, _numbers(lines[number]), ended):
+            agree += 1
+        else:
+            print(f"fit {number} differs")
+    print(f"{agree} of {len(lines)}")
+    print(ended)
+    limits = Limits(steps=400, drift=15.0, moment=8000.0)
+    dark = fitted(inputs, 1, 1, 1e6, 40.0, 30.0, 2.0, limits)
+    lost = fitted(inputs, 1, 1, 0.0, nan, 30.0, 2.0, limits)
+    print(dark.status, lost.status, isnan(dark.x), isnan(lost.x))

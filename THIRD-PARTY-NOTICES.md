@@ -1830,6 +1830,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_apcutout.byn`](crates/driver/library/photutils_apcutout.byn) | `ApertureStats`' cutouts and their masks, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apmeasure.byn`](crates/driver/library/photutils_apmeasure.byn) | `AperturePhotometry`'s measuring, from `aperture/photometry.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |
 | [`crates/driver/library/photutils_appixels.byn`](crates/driver/library/photutils_appixels.byn) | Each aperture's pixel gathering and sigma clipping, from `aperture/_batch_stats.pyx` |
+| [`crates/driver/library/photutils_adapterr.byn`](crates/driver/library/photutils_adapterr.byn) | The errors of the adaptive moments, from 3.2.0's `segmentation/_batch_catalog.pyx` and `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_adaptive.byn`](crates/driver/library/photutils_adaptive.byn) | The fit of the adaptive moments, from 3.2.0's `segmentation/_batch_catalog.pyx` |
 | [`crates/driver/library/photutils_apsegment.byn`](crates/driver/library/photutils_apsegment.byn) | The segmentation masking of one aperture pixel, from `aperture/_batch_overlap.pxd`'s `_classify_seg_pixel` |
 | [`crates/driver/library/photutils_apselect.byn`](crates/driver/library/photutils_apselect.byn) | `ApertureStats.select_ids`, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apshape.byn`](crates/driver/library/photutils_apshape.byn) | `ApertureStats`' checks and quality flags, from `aperture/stats.py`, and the covariance, its floor and eigenvalues, from `utils/_moments.py` |
@@ -1984,6 +1986,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_skysizes.byn`](crates/driver/library/photutils_skysizes.byn) | The checks and the pixel sizes the sky apertures share, from `aperture/attributes.py` and `aperture/core.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/library/photutils_windows.byn`](crates/driver/library/photutils_windows.byn) | The five windows, from `psf_matching/windows.py` |
+| [`crates/driver/tests/fixtures/adaptive_moments/`](crates/driver/tests/fixtures/adaptive_moments/) | The adaptive moments, fluxes and errors recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/catalog/`](crates/driver/tests/fixtures/catalog/) | The source catalogs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |

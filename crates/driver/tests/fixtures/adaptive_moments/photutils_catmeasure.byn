@@ -1,0 +1,11 @@
+"""The part of the library's `photutils_catmeasure` that the adaptive moments read, so that the test
+can compile them on their own."""
+
+
+class Inputs(Struct):
+    """The images a catalog measures."""
+
+    data: Array[f64, 2]  # the image
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error
+    segm: Array[int, 2]  # the label of every pixel, 0 for none
+    masked: Array[bool, 2]  # the pixels left out

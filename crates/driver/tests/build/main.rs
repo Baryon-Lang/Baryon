@@ -420,6 +420,7 @@ mod paths;
 mod photo_editor;
 mod photo_editor_filters;
 mod photutils;
+mod photutils_adaptive;
 mod photutils_depth;
 mod photutils_epsf;
 mod photutils_indexing;
