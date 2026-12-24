@@ -872,6 +872,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`fits.FITSDiff`** tells what differs between two FITS files, with AstroPy's options and its report
   letter for letter, and `fits.HDUDiff`, `fits.HeaderDiff` and `fits.printdiff` with it
   ([reference](docs/reference/fits-compare.md), roadmap 4.2.19.9).
+- **FITS headers edited as in AstroPy**: `header.set("GAIN", 1.5, after="EXPTIME")`,
+  `header.pop("LATPOLE")`, `header.extend(cards)`, `header.clear()`, `del header["OBSERVER"]`,
+  `for keyword in header:`, the wildcards of `places: fits.Header = header["CR*"]`, and `notes:
+  list[str] = header["HISTORY"]` ([reference](docs/reference/fits-headers.md#methods), roadmap
+  4.2.19.10).
+- **Stacks of images** in `sigma_clip` and `SigmaClip`, and `sigma_clipped_stats(stack, axis=0)`,
+  which combines exposures without their cosmic rays, with AstroPy's bits
+  ([reference](docs/reference/astrobaryon-stats.md#combining-images), roadmap 4.2.19.10).
+- `from astrobaryon.modeling import models, fitting`: a module of a standard package is imported
+  from the package, as in Python.
+- [Five AstroPy data programs in Baryon](docs/reference/astropy-data-programs.md), each beside the
+  AstroPy program that prints the same text.
 
 ### Changed
 

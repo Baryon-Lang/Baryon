@@ -373,7 +373,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_constants/`](crates/driver/tests/fixtures/astrobaryon_constants/) | The script that generates the constants, and the program that checks them against AstroPy, with its output |
 | [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py`, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
-| [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_axis.byn`](crates/driver/library/astrobaryon_stats_axis.byn) | `sigma_clip` of stacks and `sigma_clipped_stats` along an axis, of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip` and `sigma_clip` of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_summary.byn`](crates/driver/library/astrobaryon_stats_summary.byn) | `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_grow.byn`](crates/driver/library/astrobaryon_stats_grow.byn) | Clipping that grows, `_sigmaclip_withaxis` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_biweight.byn`](crates/driver/library/astrobaryon_stats_biweight.byn) | `median_absolute_deviation` and `mad_std` of `astropy/stats/funcs.py`, and the biweight statistics of `astropy/stats/biweight.py` |
 | [`crates/driver/library/astrobaryon_stats_circular.byn`](crates/driver/library/astrobaryon_stats_circular.byn) | The circular statistics, tests and von Mises fit of `astropy/stats/circstats.py` |
@@ -858,6 +860,7 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_card_format.byn`](crates/driver/library/fits_card_format.byn) | A card written: keywords, values, `_words_group` and the long-string cards |
 | [`crates/driver/library/fits_card_verify.byn`](crates/driver/library/fits_card_verify.byn) | A card checked and fixed, with AstroPy's messages |
 | [`crates/driver/library/fits_header_edit.byn`](crates/driver/library/fits_header_edit.byn) | Cards found, placed, set and removed among a header's records |
+| [`crates/driver/library/fits_header_moves.byn`](crates/driver/library/fits_header_moves.byn) | `Header`'s `set`, `extend` and `del`, and its wildcards |
 | [`crates/driver/library/fits_header_ops.byn`](crates/driver/library/fits_header_ops.byn) | `Header`'s methods: append, insert, remove, rename, count, index and text |
 | [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
 | [`crates/driver/library/fits_files.byn`](crates/driver/library/fits_files.byn) | `setval` and `delval` of `convenience.py`, with `Header.set` |
@@ -872,6 +875,7 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_diff_print.byn`](crates/driver/library/fits_diff_print.byn) | `printdiff` of `convenience.py` |
 | [`crates/driver/tests/fixtures/fits_diff/`](crates/driver/tests/fixtures/fits_diff/) | The script that records AstroPy's reports, the files it compares and the programs that check `fits.FITSDiff` against them |
 | [`crates/driver/tests/fixtures/fits_files/`](crates/driver/tests/fixtures/fits_files/) | The script that records AstroPy's changed files, and the programs that compare them |
+| [`crates/driver/tests/fixtures/fits_header_place/`](crates/driver/tests/fixtures/fits_header_place/) | The script that records AstroPy's results of random edits of a header, and its output |
 | [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
 | [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |
 | [`crates/driver/library/fits_checksum.byn`](crates/driver/library/fits_checksum.byn) | The checksum cards `CompImageHDU.writeto` writes |

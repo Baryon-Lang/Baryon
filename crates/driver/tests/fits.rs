@@ -64,6 +64,61 @@ def main() -> Raises[None, OSError | KeyError]:
     );
 }
 
+/// `header.pop` is typed by where its value goes and `header.set` by its value, and a read of a
+/// header is one of a card's types, a `Header` or a `list[str]`.
+#[test]
+fn a_popped_value_needs_a_type() {
+    let program = r#"
+import fits
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    header = fits.getheader("in.fits")
+    print(header.pop("EXPTIME"))
+    header.pop("FILTER", [1])
+    header.set("AXES", [1, 2])
+    header.set("GAIN", 1.5, below="EXPTIME")
+    counts: list[int] = header["HISTORY"]
+    exposure: float = header.pop("EXPTIME")
+    notes: list[str] = header["HISTORY"]
+    places: fits.Header = header["CR*"]
+    print(exposure, notes, len(places), counts)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: the type of a header value comes from where it goes
+ --> main.byn:5:11
+  |
+5 |     print(header.pop("EXPTIME"))
+  |           ^^^^^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header.pop("EXPTIME")`; to only take the card out, write `del header["EXPTIME"]`
+
+error: a header value is a `str`, an `int`, a `float` or a `bool`, found `list[i64]`
+ --> main.byn:6:26
+  |
+6 |     header.pop("FILTER", [1])
+  |                          ^^^ not a card's type
+
+error: a header value is a `str`, an `int`, a `float` or a `bool`, found `list[i64]`
+ --> main.byn:7:24
+  |
+7 |     header.set("AXES", [1, 2])
+  |                        ^^^^^^ not a card's type
+
+error: `Header.set` has no parameter `below`
+ --> main.byn:8:29
+  |
+8 |     header.set("GAIN", 1.5, below="EXPTIME")
+  |                             ^^^^^ unknown parameter
+
+error: the type of a header value comes from where it goes
+ --> main.byn:9:25
+  |
+9 |     counts: list[int] = header["HISTORY"]
+  |                         ^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header["EXPTIME"]`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)"#
+    );
+}
+
 /// An image type FITS cannot hold, an untyped header value, a value of a type no card holds,
 /// `AstroPy`'s keywords that are not built, a function that is not built, and an unhandled
 /// `KeyError`.

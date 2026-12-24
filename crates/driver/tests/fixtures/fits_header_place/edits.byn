@@ -1,0 +1,112 @@
+"""Makes the edits of `ops.txt`, which `record.py` describes, and prints what AstroPy's run of them
+recorded in `edits.txt`."""
+
+import warnings
+
+import fits
+
+
+def text(field: str) -> str | None:
+    """A field of an edit, None for `~`."""
+    if field == "~":
+        return None
+    return field.copy()
+
+
+def put(header: InOut[fits.Header], f: list[str]) -> Raises[None, KeyError | ValueError]:
+    """`header.set` of the kind of value the edit names."""
+    comment = text(f[4])
+    before = text(f[5])
+    after = text(f[6])
+    if f[2] == "s":
+        header.set(f[1], f[3], comment, before, after)
+    elif f[2] == "i":
+        header.set(f[1], int(f[3]), comment, before, after)
+    elif f[2] == "f":
+        header.set(f[1], value=float(f[3]), comment=comment, before=before, after=after)
+    elif f[2] == "b":
+        header.set(f[1], f[3] == "T", comment, before, after)
+    else:
+        header.set(f[1], comment=comment, before=before, after=after)
+
+
+def popped(header: InOut[fits.Header], f: list[str]) -> Raises[str, KeyError]:
+    """`header.pop` of a `str`, or of an `int` with a default; `wrong` for a card of another
+    type."""
+    if f[0] == "pop":
+        if f[1] in header:
+            try:
+                there: str = header[f[1]]
+            except KeyError:
+                return "wrong"
+        value: str = header.pop(f[1])
+        return value
+    if f[1] in header:
+        try:
+            number: int = header[f[1]]
+        except KeyError:
+            return "wrong"
+    taken = header.pop(f[1], 7)
+    return f"{taken}"
+
+
+def edit(
+    header: InOut[fits.Header], other: InOut[fits.Header], f: list[str]
+) -> Raises[str, KeyError | ValueError | IndexError]:
+    """Makes one edit and gives its result as text."""
+    if f[0] == "set":
+        put(header, f)
+    elif f[0] == "oset":
+        put(other, f)
+    elif f[0] == "pop" or f[0] == "popd":
+        return popped(header, f)
+    elif f[0] == "del":
+        del header[f[1]]
+    elif f[0] == "deli":
+        del header[int(f[1])]
+    elif f[0] == "wild":
+        found: fits.Header = header[f[1]]
+        return ",".join(found.keys())
+    elif f[0] == "ext":
+        on = [one == "T" for one in f[1]]
+        header.extend(other, on[0], on[1], on[2], on[3], on[4], on[5], on[6])
+    elif f[0] == "hist":
+        notes: list[str] = header["HISTORY"]
+        return ",".join(notes)
+    elif f[0] == "clear":
+        other.clear()
+    else:
+        header.add_blank()
+    return ""
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    warnings.simplefilter("ignore")
+    header = fits.Header()
+    other = fits.Header()
+    count = 0
+    with open("ops.txt") as file:
+        for raw in file:
+            line = raw.replace("\n", "")
+            if line == "new":
+                header.clear()
+                other.clear()
+                continue
+            result = ""
+            try:
+                result = edit(header, other, line.split("|"))
+            except KeyError as error:
+                result = f"KeyError {error.message}"
+            except IndexError as error:
+                result = f"IndexError {error.message}"
+            except ValueError as error:
+                result = f"ValueError {error.message}"
+            print(f"{line} -> {result}")
+            keywords: list[str] = []
+            for keyword in header:
+                keywords.append(keyword.copy())
+            print(",".join(keywords))
+            count += 1
+            if count % 10 == 0:
+                for card in header.tostring(sep="\n", endcard=False, padding=False).split("\n"):
+                    print(card.rstrip())
