@@ -99,6 +99,36 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// Reports the call `node` of `target`, named `callee`, whose `arguments` give more values by
+    /// position than its `count` parameters. When it takes some of those by name only, the note
+    /// says which.
+    pub(super) fn too_many_arguments(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        target: &Callee<'db>,
+        count: usize,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let message = format!(
+            "`{callee}` takes {count} argument{}, found {}",
+            if count == 1 { "" } else { "s" },
+            arguments.positional.len() + arguments.keywords.len()
+        );
+        self.untyped(arguments);
+        let named = match *target {
+            Callee::Function(item) | Callee::Method(item) => {
+                let ways = one_way(self.db, item);
+                let taken = count.saturating_sub(ways.count_by_name());
+                too_many_by_position(taken, ways.names_by_name())
+            }
+            _ => None,
+        };
+        let advice = named.or_else(|| self.fieldless_note(callee, target).map(str::to_owned));
+        self.lowerer
+            .error(node, &message, "too many arguments", advice.as_deref())
+    }
+
     /// Reports the function `item`, read as a value at `node`, when it needs a parameter passed by
     /// name only: the arguments of a value's call have no names, so no call could give it. One
     /// with a default is left out by every such call. The type to use in its place, when it was
@@ -120,6 +150,34 @@ impl<'db> Body<'db> {
             ),
         ))
     }
+}
+
+/// The note for a call with more arguments by position than the first `taken` parameters of the
+/// function, which are all it takes that way: the names it takes the others by, `by_name`. `None`
+/// when there are no others.
+///
+/// `SciPy`'s order may hold an argument that the function leaves out, as `map_coordinates(image,
+/// places, None, 3)` has `output` third, so no value can be matched with its name here.
+pub(super) fn too_many_by_position<'a>(
+    taken: usize,
+    by_name: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in by_name {
+        let shown = format!("`{name}=`");
+        if !names.contains(&shown) {
+            names.push(shown);
+        }
+    }
+    let names = match names.split_last()? {
+        (last, []) => last.clone(),
+        (last, rest) => format!("{} and {last}", rest.join(", ")),
+    };
+    Some(match taken {
+        0 => format!("it takes every value by name: {names}"),
+        1 => format!("it takes one value by position, and any other by name: {names}"),
+        _ => format!("it takes {taken} values by position, and any other by name: {names}"),
+    })
 }
 
 /// The names beside `unnamed`, as a sentence lists them: `` `a`, `b` and `c` ``.

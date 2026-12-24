@@ -2273,6 +2273,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `fits.CompImageHDU(data, compression_type="HCOMPRESS_1")` writes AstroPy's bytes. One that asks
   to be smoothed on reading is still an error
   ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.4).
+- A call in SciPy's own order, `ndimage.map_coordinates(image, places, None, 3)`, is told which
+  arguments go by name, and `ax.scatter(x, y, c="crimson")` is told to write `color="crimson"`
+  (roadmap 1.7.150).
 
 ### Fixed
 
