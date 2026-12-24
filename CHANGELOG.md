@@ -1977,6 +1977,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Some 130 names of SciPy that are not in Baryon say what to write instead: `fmin` is
   `minimize(f, x0, method="Nelder-Mead").x`, `Bounds` a tuple of two arrays, `ShortTimeFFT` is `stft`,
   and `options={...}` arguments of their own (roadmap 3.20.16).
+- Plots of values over a plane: `quiver` draws arrows, `pcolormesh` colored cells of any sizes, and
+  `contour` and `contourf` take the grids `Array.meshgrid` makes, `Z` alone and a number of levels,
+  `ax.contourf(X, Y, V, 20)`. `ax.colorbar()` shows the bands of `contourf`
+  ([Plotting values over a plane](docs/reference/plot-fields.md), roadmap 3.15.13).
 
 ### Fixed
 
