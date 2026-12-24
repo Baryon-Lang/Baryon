@@ -20,8 +20,8 @@
 //! A loop over device arrays runs on a GPU (decision 0099): it gets an error edge, as a call that
 //! can raise does, for the `DeviceError` it can fail with. A device runs each iteration on its own,
 //! so the body of such a loop runs the one its first parameter names and has no chunk.
-//! So does the body of a loop that has a long loop in a long loop of its own, which gains nothing from the
-//! chunk's loop around them (roadmap 2.39).
+//! So does the body of a loop that has a long loop in a long loop of its own, which gains nothing
+//! from the chunk's loop around them (roadmap 2.39).
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
