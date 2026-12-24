@@ -12,6 +12,8 @@ Current limits:
   their units and properties; `to_string` and `wrap_at` are built for one angle only.
 """
 
+from math import cos, sin, tan
+
 from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
 from astrobaryon.units import hourangle as _hourangle, mas as _mas, one as _one, rad as _rad
 from astrobaryon.units import uas as _uas
@@ -418,6 +420,37 @@ class Angle[V](Struct):
         """The place of the smallest angle, the first of equal ones or the first NaN. Panics when
         there are none."""
         return self.value.argmin()
+
+    def _sin(self: Angle[f64]) -> f64:
+        """The sine, which `math.sin` of an angle reads."""
+        return sin(self.radian)
+
+    def _cos(self: Angle[f64]) -> f64:
+        """The cosine, which `math.cos` of an angle reads."""
+        return cos(self.radian)
+
+    def _tan(self: Angle[f64]) -> f64:
+        """The tangent, which `math.tan` of an angle reads."""
+        return tan(self.radian)
+
+    def _sin(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Angle[Array[f64, 1]]) -> Angle[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Angle(self, 0)
+        middle.value = self.value.mean()
+        return middle
 
     def max(self: Angle[Array[f64, 1]]) -> Angle[f64]:
         """The largest angle, NaN when one is. Panics when there are none."""
@@ -1362,6 +1395,37 @@ class Longitude[V](Struct):
         """The place of the smallest longitude, the first of equal ones or the first NaN. Panics
         when there are none."""
         return self.value.argmin()
+
+    def _sin(self: Longitude[f64]) -> f64:
+        """The sine, which `math.sin` of a longitude reads."""
+        return sin(self.radian)
+
+    def _cos(self: Longitude[f64]) -> f64:
+        """The cosine, which `math.cos` of a longitude reads."""
+        return cos(self.radian)
+
+    def _tan(self: Longitude[f64]) -> f64:
+        """The tangent, which `math.tan` of a longitude reads."""
+        return tan(self.radian)
+
+    def _sin(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The sine of each, which `math.sin` of many reads."""
+        return sin(self.radian)
+
+    def _cos(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The cosine of each, which `math.cos` of many reads."""
+        return cos(self.radian)
+
+    def _tan(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The tangent of each, which `math.tan` of many reads."""
+        return tan(self.radian)
+
+    def mean(self: Longitude[Array[f64, 1]]) -> Longitude[f64]:
+        """The mean of the numbers, as AstroPy gives it: 180° for 359° and 1°, where the mean
+        direction is 0°. Panics when there are none."""
+        middle = Longitude(self, 0)
+        middle.value = self.value.mean()
+        return middle
 
     def max(self: Longitude[Array[f64, 1]]) -> Longitude[f64]:
         """The largest longitude, NaN when one is. Panics when there are none."""
