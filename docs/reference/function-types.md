@@ -85,7 +85,9 @@ declares the error in its `Raises[...]` and the caller handles it as one the cal
 ## Parameters passed only by position or only by name
 
 As in Python, a `/` in the parameter list ends the parameters that are passed by position only, and
-a `*` starts those that are passed by name only. Any other may be passed either way:
+a `*` starts those that are passed by name only
+([decision 0109](../decisions/0109-parameters-passed-in-one-way.md)). Any other may be passed either
+way:
 
 ```python
 def resized(image: Array[f64, 1], /, width: i64, *, smooth: bool = False) -> Array[f64, 1]:

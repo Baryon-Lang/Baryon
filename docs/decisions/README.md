@@ -137,3 +137,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0103. The maths functions of GPU loops are one library file, written in Baryon](0103-maths-functions-for-gpu-loops.md) | Accepted |
 | [0105. A program that builds with 1.0.0 keeps building through every 1.x release](0105-what-1-0-0-promises.md) | Accepted |
 | [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |
+| [0109. A call follows `/` and `*` in a function's parameters](0109-parameters-passed-in-one-way.md) | Accepted |

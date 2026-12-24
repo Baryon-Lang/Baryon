@@ -1,5 +1,5 @@
 //! Parameters a call may pass in only one way: by position alone, those written before `/`, and by
-//! name alone, those written after `*`.
+//! name alone, those written after `*` (decision 0109).
 //!
 //! A signature holds only what a parameter is, as every stage after the checker needs, so the
 //! two marks are read from the definition where a call or a trait is checked against it.
