@@ -103,7 +103,7 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
         match (name, types) {
-            ("str", [value]) => self.text_of(all[0], *value),
+            ("str" | "repr", [value]) => self.text_of(all[0], *value),
             ("print", _) => {
                 for (&argument, &ty) in all.iter().zip(types) {
                     self.shown(argument, ty);
@@ -145,7 +145,7 @@ impl<'db> Body<'db> {
     /// `None` where the built-in needs a value: a number conversion, `len`, `abs`, `round`,
     /// `min`, `max`, `sum`, `any`, `all` and `sorted` (roadmap 1.9.152). Returns whether any
     /// was reported.
-    /// `print` and `str` show `None`, so they take one.
+    /// `print`, `str` and `repr` show `None`, so they take one.
     fn needs_present(&mut self, name: &str, arguments: &Arguments, types: &[Type<'db>]) -> bool {
         let needs = Primitive::from_name(name).is_some()
             || matches!(

@@ -1706,6 +1706,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.7.121.1).
 - `del xs[i]` and `del xs[i:j]` take elements out of a list
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
+- `repr(x)` is the text `f"{x!r}"` writes, and
+  [`len` of a tuple](docs/reference/built-in-functions.md#len-of-a-tuple) is the number of items its
+  type gives (roadmap 1.7.121.4).
 
 ### Fixed
 
