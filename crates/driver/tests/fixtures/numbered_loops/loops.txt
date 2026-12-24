@@ -1,0 +1,22 @@
+0 argon 39.948
+1 helium 4.0026
+2 neon 20.18
+1 argon
+3 neon
+2 -1
+0 a 28
+1 b 5
+2 c 54
+2 argon,39.9
+['name,mass\n', 'argon,39.9\n']
+0 ['name', 'mass']
+1 ['argon', '39.9']
+2 ['neon', '20.2']
+['1 argon', '2 neon']
+{'argon': 0, 'helium': 1, 'neon': 2}
+10 a 11 b 12 c 
+[0, 0, 4, 4]
+0 1 p argon 39.948
+1 2 q helium 4.0026
+1 Vega
+2 Rigel

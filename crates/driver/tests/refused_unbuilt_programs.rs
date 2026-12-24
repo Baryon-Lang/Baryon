@@ -369,7 +369,8 @@ class A[T](Struct):
 
 /// `enumerate`, `zip` and `reversed` read a sequence by position, and `list` copies one, so a
 /// `dict`, a file or an iterator class is refused with what to write; the check passed and the
-/// build stopped (roadmap 1.9.2074, issue #2033).
+/// build stopped (roadmap 1.9.2074, issue #2033). A loop that takes the count and the value of
+/// `enumerate` apart does go over these (roadmap 1.7.105), so the loops here keep the pair whole.
 #[test]
 fn what_has_no_positions_is_refused_where_a_sequence_is_walked() {
     let program = r#"class Down(Struct):
@@ -384,18 +385,18 @@ fn what_has_no_positions_is_refused_where_a_sequence_is_walked() {
 
 def main() -> Raises[None, OSError]:
     d = {"a": 1, "b": 2}
-    for i, (k, v) in enumerate(d.items()):
-        print(i, k, v)
+    for pair in enumerate(d.items()):
+        print(pair[0])
     for k, n in zip(d, [1, 2]):
         print(k, n)
     for v in reversed(d.values()):
         print(v)
     print(list(d))
-    for i, n in enumerate(Down(3)):
-        print(i, n)
+    for pair in enumerate(Down(3)):
+        print(pair[1])
     with open("notes.txt") as file:
-        for i, line in enumerate(file):
-            print(i, line)
+        for pair in enumerate(file):
+            print(pair[1])
     names = [key.copy() for key in d]
     for i, name in enumerate(names):
         print(i, name)
@@ -403,11 +404,11 @@ def main() -> Raises[None, OSError]:
     assert_eq!(check_one(program),
         "\
 error: `enumerate` of a `dict` is not built yet
-  --> main.byn:13:32
+  --> main.byn:13:27
    |
-13 |     for i, (k, v) in enumerate(d.items()):
-   |                                ^^^^^^^^^ not built yet
-   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
+13 |     for pair in enumerate(d.items()):
+   |                           ^^^^^^^^^ not built yet
+   = note: a loop goes over it with a count when its target takes the two apart, `for i, x in enumerate(...):`, and `start` is a number or a variable
 
 error: `zip` of a `dict` is not built yet
   --> main.byn:15:21
@@ -426,15 +427,15 @@ error: `reversed` of a `dict` is not built yet
 error: `enumerate` of an iterator class is not built yet
   --> main.byn:20:27
    |
-20 |     for i, n in enumerate(Down(3)):
+20 |     for pair in enumerate(Down(3)):
    |                           ^^^^^^^ not built yet
-   = note: loop over it alone, and count in a variable: `i += 1`
+   = note: a loop goes over it with a count when its target takes the two apart, `for i, x in enumerate(...):`, and `start` is a number or a variable
 
 error: `enumerate` of a file is not built yet
-  --> main.byn:23:34
+  --> main.byn:23:31
    |
-23 |         for i, line in enumerate(file):
-   |                                  ^^^^ not built yet
-   = note: loop over it alone, and count in a variable: `i += 1`"
+23 |         for pair in enumerate(file):
+   |                               ^^^^ not built yet
+   = note: a loop goes over it with a count when its target takes the two apart, `for i, x in enumerate(...):`, and `start` is a number or a variable"
     );
 }

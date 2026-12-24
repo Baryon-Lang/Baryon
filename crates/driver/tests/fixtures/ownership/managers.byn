@@ -253,6 +253,30 @@ def comprehension_iterator():
         print(error.what)
 
 
+# site: numbered_loop
+# `enumerate` over an iterator, whose value the loop drops each time, and over a `dict`, whose
+# values it borrows, left by `continue`, `break` and `return`.
+def numbered_loop_first(stop: int) -> ITEM:
+    for i, v in enumerate(ForIteratorMaker(0, stop)):
+        if i == 1:
+            return v
+    return make(9)
+
+
+def numbered_loop():
+    for i, v in enumerate(ForIteratorMaker(0, 4)):
+        if i == 0:
+            continue
+        show(v)
+        if i == 2:
+            break
+    show(numbered_loop_first(3))
+    held = {"a": make(1), "b": make(2)}
+    for i, (key, v) in enumerate(held.items(), start=5):
+        print(i, key)
+        show(v)
+
+
 # site: for_iterable
 # A loop over an iterable whose `__iter__` makes a new iterator holding a value, which the loop
 # drops at its end, at `continue` and at an error.
