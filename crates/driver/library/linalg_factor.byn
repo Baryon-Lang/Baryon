@@ -1,13 +1,12 @@
 """Internal file of `linalg` (decision 0040): solving and factoring, `lu_factor`, `lu_solve`,
-`solve`, `det`, `inv`, `cholesky` and `qr`. `linalg` re-exports each (decision 0062); a program
+`solve`, `det`, `inv` and `cholesky`. `linalg` re-exports each (decision 0062); a program
 cannot import this file. The `complex128` overloads call their bodies in `linalg_complex`.
 """
 
-from math import copysign, fabs, hypot, sqrt
 from linalg_blocks import SMALL, factor_columns, factor_panel, factor_small, factor_symmetric
 from linalg_blocks import solve_lower, solve_upper
-from linalg_common import LinAlgError, reflection_power, split_exponent, times_power_of_two
-from linalg_complex import complex_cholesky, complex_det, complex_inv, complex_lu_factor, complex_qr
+from linalg_common import LinAlgError, split_exponent, times_power_of_two
+from linalg_complex import complex_cholesky, complex_det, complex_inv, complex_lu_factor
 from linalg_complex import complex_lu_solve_matrix, complex_lu_solve_vector
 
 
@@ -272,97 +271,3 @@ def cholesky(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgErro
     with `l @ lᴴ == a`, its diagonal real. Raises `LinAlgError` when `a` is not positive definite.
     """
     return complex_cholesky(a)
-
-
-def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
-    """The factors `q` and `r` of an m × n matrix `a` with `q @ r == a`, as
-    `numpy.linalg.qr(a)`: `q` is m × k with orthonormal columns and `r` is k × n upper
-    triangular, for k = min(m, n).
-
-    Householder reflections in LAPACK's unblocked `geqr2` and `org2r` order, with LAPACK's signs,
-    so `q` and `r` match NumPy's and not only up to sign: about 2mn² - 2n³/3 multiply-adds for
-    the factors and as many again for `q`. Never fails.
-    """
-    m = a.shape[0]
-    n = a.shape[1]
-    k = min(m, n)
-    work = a.copy()
-    tau = Array.zeros(k, T)
-    for i in range(k):
-        alpha = work[i, i]
-        below = _norm_below(work, i)
-        if below == 0.0:
-            continue
-        beta = -copysign(hypot(alpha, below), alpha)
-        power = reflection_power(beta)
-        if power != 0:
-            for row in range(i, m):
-                work[row, i] = times_power_of_two(work[row, i], -power)
-            alpha = work[i, i]
-            beta = -copysign(hypot(alpha, _norm_below(work, i)), alpha)
-        tau[i] = (beta - alpha) / beta
-        scale = 1.0 / (alpha - beta)
-        for row in range(i + 1, m):
-            work[row, i] *= scale
-        work[i, i] = 1.0
-        _reflect(work, tau[i], i, i + 1, n)
-        work[i, i] = times_power_of_two(beta, power)
-    r = Array.zeros((k, n), T)
-    for row in range(k):
-        for column in range(row, n):
-            r[row, column] = work[row, column]
-    q = Array.zeros((m, k), T)
-    for row in range(m):
-        for column in range(k):
-            q[row, column] = work[row, column]
-    for i in range(k - 1, -1, -1):
-        if i < k - 1:
-            q[i, i] = 1.0
-            _reflect(q, tau[i], i, i + 1, k)
-        for row in range(i + 1, m):
-            q[row, i] *= -tau[i]
-        q[i, i] = 1.0 - tau[i]
-        for row in range(i):
-            q[row, i] = 0.0
-    return q, r
-
-
-def qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[complex128, 2]]:
-    """`qr` of a `complex128` matrix: `q` with orthonormal columns, `qᴴ @ q` the identity, and
-    upper triangular `r` with a real diagonal, with LAPACK's phases so they match NumPy's.
-    """
-    return complex_qr(a)
-
-
-def _reflect[T: Float](matrix: InOut[Array[T, 2]], tau: T, i: int, start: int, stop: int):
-    """Applies the reflection `I - tau v vᵀ` from the left to columns `start` to `stop` of
-    `matrix`, rows `i` on, where `v` is column `i` from row `i` down: LAPACK's `larf`.
-    """
-    if tau == 0.0:
-        return
-    m = matrix.shape[0]
-    for column in range(start, stop):
-        total: T = 0.0
-        for row in range(i, m):
-            total += matrix[row, i] * matrix[row, column]
-        total *= tau
-        for row in range(i, m):
-            matrix[row, column] -= total * matrix[row, i]
-
-
-def _norm_below[T: Float](work: Array[T, 2], i: int) -> T:
-    """The length of column `i` of `work` below the diagonal, as LAPACK's `dnrm2`: each entry is
-    scaled by the power of two that brings the largest to [1, 2) before it is squared, so the
-    sum neither overflows past 1e154 nor underflows below 1e-162 (1e19 and 1e-23 in `f32`).
-    Scaling by a power of two is exact, so where the plain sum of squares stays in range the
-    result has its bits.
-    """
-    largest: T = 0.0
-    for row in range(i + 1, work.shape[0]):
-        largest = max(largest, fabs(work[row, i]))
-    _, power = split_exponent(largest)
-    squares: T = 0.0
-    for row in range(i + 1, work.shape[0]):
-        scaled = times_power_of_two(work[row, i], -power)
-        squares += scaled * scaled
-    return times_power_of_two(sqrt(squares), power)
