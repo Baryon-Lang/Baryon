@@ -510,6 +510,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and its centroid's with a `centroid_func`
   ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
   roadmap 4.7.49).
+- **Plots take matplotlib's color names**: `color="red"` and the other 147 names of CSS, `"#abc"`, grays
+  such as `"0.75"`, and `"C10"` on, where only letters, `tab:` names and `"#rrggbb"` were known.
+  `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
+  ([Colors](docs/reference/plotting.md#colors-and-line-styles),
+  [PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
 
 ### Changed
 
