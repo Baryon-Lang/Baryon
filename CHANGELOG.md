@@ -2114,6 +2114,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `df.groupby("key")["a"].transform("sum")`, `cumsum`, `shift`, `rank` and the rest, and
   `df.groupby("key").cumcount()`, give a column for `df.assign`
   ([Windows, ranks and steps of a column](docs/reference/column-methods.md), roadmap 3.13.46).
+- **`ax.annotate` labels a point with an arrow**, and `bbox=` puts a text in a box, with matplotlib's
+  styles: `ax.annotate("peak", (3, 2), (6, 4), arrowprops=plt.FancyArrowPatch("->"))`. A dict,
+  matplotlib's form, is an error that writes its keys the new way. A `"\n"` in `ax.text` starts a
+  new line, where it drew an empty box
+  ([Text with an arrow or a box](docs/reference/plot-annotations.md), roadmap 3.15.17).
 
 ### Fixed
 

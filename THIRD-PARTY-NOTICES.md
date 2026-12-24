@@ -920,15 +920,16 @@ Credits: Mattia Verga
 
 ## matplotlib
 
-`byplot` places ticks, writes their labels, fits a figure's labels and colors images as matplotlib
-3.11.2 does (decision [0046](docs/decisions/0046-plotting.md)). The files below follow its steps, or
-carry its colors. The rest of `byplot` draws in its own way and shares only matplotlib's names,
+`byplot` places ticks, writes their labels, fits a figure's labels, draws annotations and colors
+images as matplotlib 3.11.2 does (decision [0046](docs/decisions/0046-plotting.md)). The files below
+follow its steps, or carry its colors. The rest of `byplot` draws in its own way and shares only matplotlib's names,
 defaults and messages.
 
 What changed: the steps are written anew in Baryon, with fixed types, for the cases `byplot` has, so
 options it lacks are left out. Ticks are placed on linear and logarithmic axes only. The place of
-a legend is scored against points and boxes that `byplot` finds itself. The colormaps are tables of
-256 colors as bytes.
+a legend is scored against points and boxes that `byplot` finds itself. An arrow is cut off at the
+upright rectangle of its text, and a rounded corner is drawn with eight sides. The colormaps are
+tables of 256 colors as bytes.
 
 | File | Holds |
 | --- | --- |
@@ -939,6 +940,9 @@ a legend is scored against points and boxes that `byplot` finds itself. The colo
 | [`crates/driver/library/legend.byn`](crates/driver/library/legend.byn) | How the place `"best"` is scored, from `_find_best_position` of `legend.py` |
 | [`crates/driver/library/contour.byn`](crates/driver/library/contour.byn) | `contour_levels`, from `_autolev` of `contour.py` |
 | [`crates/driver/library/backend_agg.byn`](crates/driver/library/backend_agg.byn) | `_snap`, the rule of the C++ class `PathSnapper` |
+| [`crates/driver/library/annotation.byn`](crates/driver/library/annotation.byn) | Where an annotation and the ends of its arrow go, from `text.py`, and the box styles `square` and `round`, from `patches.py` |
+| [`crates/driver/library/arrows.byn`](crates/driver/library/arrows.byn) | The connection style `arc3` and the arrow styles, from `patches.py` and `bezier.py` |
+| [`crates/driver/library/text_box.byn`](crates/driver/library/text_box.byn) | Where the lines of a text go, from `Text._get_layout` of `text.py` |
 | [`crates/driver/library/cm.byn`](crates/driver/library/cm.byn) | The colors of nine colormaps, recorded from matplotlib |
 
 matplotlib's license, and the one its older parts are under:
