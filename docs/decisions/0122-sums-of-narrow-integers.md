@@ -1,6 +1,6 @@
 # 0122. The sum of integers narrower than 64 bits is a 64-bit integer
 
-Status: Proposed
+Status: Accepted (chief designer, 2026-12-24)
 Date: 2026-12-24
 Roadmap: 1.14.53
 

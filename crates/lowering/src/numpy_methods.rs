@@ -40,8 +40,8 @@ impl<'db> Builder<'db> {
         let mut given = [positional.first().copied(), positional.get(1).copied()];
         for (name, value) in keywords {
             match name {
-                "min" => given[0] = Some(value),
-                "max" => given[1] = Some(value),
+                "min" | "lower" => given[0] = Some(value),
+                "max" | "upper" => given[1] = Some(value),
                 _ => {}
             }
         }

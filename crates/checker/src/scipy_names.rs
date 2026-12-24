@@ -140,14 +140,13 @@ fn signal_note(member: &str) -> Option<&'static str> {
         "ShortTimeFFT" => {
             "write `f, t, Z = stft(x, fs, nperseg=256)`, and `istft(Z, fs)` for the way back"
         }
-        "TransferFunction" | "ZerosPolesGain" | "StateSpace" | "lti" | "dlti" | "bode"
-        | "freqresp" => {
-            "a filter is the arrays `b` and `a`: `freqs(b, a)` gives an analog filter's response \
-             and `freqz(b, a)` a digital one's"
+        "ZerosPolesGain" | "StateSpace" | "lti" => {
+            "a system is `TransferFunction(num, den)`; `num, den = zpk2tf(z, p, k)` makes the two \
+             from zeros and poles"
         }
-        "step" | "impulse" | "lsim" => {
-            "write the system's equations as a function and solve them with `solve_ivp` of \
-             `integrate`"
+        "dlti" | "dstep" | "dimpulse" | "dlsim" | "dbode" | "dfreqresp" => {
+            "a system that steps in time is the arrays `b` and `a`: `lfilter(b, a, x)` runs it and \
+             `freqz(b, a)` gives its response"
         }
         "sosfreqz" => "it has a new name: `freqz_sos`",
         "medfilt2d" => "write `median_filter(picture, size=3, mode=\"constant\")`, from `ndimage`",

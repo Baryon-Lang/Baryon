@@ -33,6 +33,11 @@ names it adds where Python has no spelling.
 - Imports name modules from the package root: `from physics.nbody import step`. Relative imports,
   `from . import x` and `from .nbody import step`, are not supported, so a module's imports read
   the same wherever the file sits.
+- Importing a name its module does not have is an error at the import, whether or not the program
+  uses the name, for the standard library's modules and the program's own. The error shows the
+  nearest name, so `from math import sqtr` answers "did you mean `sqrt`?". A name that Python's
+  module has and Baryon's does not yet says so, with what to write instead where there is
+  something.
 - A name starting with `_` is private to its module: importing it, or reading it as
   `module._name`, is an error.
 - A name a module imports can be imported from that module in turn, as in Python. The standard

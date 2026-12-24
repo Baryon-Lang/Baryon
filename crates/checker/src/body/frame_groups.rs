@@ -53,7 +53,7 @@ impl<'db> Body<'db> {
         frame: NodeId,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        let base = self.expression(frame, None);
+        let base = self.check_early(frame, None);
         let TypeKind::DataFrame { .. } = base.kind(self.db) else {
             return None;
         };
@@ -373,7 +373,9 @@ impl<'db> Body<'db> {
             "sum" if unsigned => primitive(Primitive::Integer(Integer::U64)),
             "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
             "sum" | "min" | "max" | "first" | "last" => read.element,
-            _ if single => read.element,
+            // As in pandas, whose grouped median of such a column is a `float64` only where an
+            // `f32` cannot hold it.
+            "median" | "var" | "std" if single => read.element,
             _ => primitive(Primitive::Float(Float::F64)),
         })
     }

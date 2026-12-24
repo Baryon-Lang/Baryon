@@ -22,7 +22,10 @@ from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
 
 def close_to(value: f64, target: f64) -> bool:
     """Whether `value` is `target` as NumPy's `masked_values` decides: `numpy.isclose` with its
-    default tolerances, `|value - target| <= 1e-8 + 1e-5 * |target|`, or equal."""
+    default tolerances, `|value - target| <= 1e-8 + 1e-5 * |target|`, or equal. Nothing but
+    itself is close to an infinity."""
+    if not isfinite(target):
+        return value == target
     return value == target or abs(value - target) <= 1e-8 + 1e-5 * abs(target)
 
 

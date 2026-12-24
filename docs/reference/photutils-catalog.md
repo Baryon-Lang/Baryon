@@ -93,7 +93,7 @@ one source. The names are Photutils':
 | Centroids | `centroid`, `x_centroid`, `y_centroid`, `cutout_centroid`, `centroid_err`, `x_centroid_err`, `y_centroid_err` |
 | Windowed centroids | `centroid_win`, `x_centroid_win`, `y_centroid_win`, `cutout_centroid_win`, `centroid_win_err`, `x_centroid_win_err`, `y_centroid_win_err`, `centroid_win_fallback` |
 | Quadratic centroids | `centroid_quad`, `x_centroid_quad`, `y_centroid_quad`, `cutout_centroid_quad`, `centroid_quad_err`, `x_centroid_quad_err`, `y_centroid_quad_err`, `centroid_quad_fallback` |
-| Moments | `moments`, `moments_central` (4 x 4 per source) |
+| Moments | `moments`, `moments_central` (4 x 4 per source; NaN without one good pixel) |
 | Values | `min_value`, `max_value`, `min_value_index`, `max_value_index` and their `x`, `y` and `cutout_` forms |
 | Fluxes | `segment_flux`, `segment_flux_err`, `kron_flux`, `kron_flux_err` |
 | Background | `background_sum`, `background_mean`, `background_centroid`, `local_background` |

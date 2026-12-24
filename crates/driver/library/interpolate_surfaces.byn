@@ -301,8 +301,9 @@ class LSQBivariateSpline(Struct):
         eps: f64 = 1e-16,
     ):
         """Fits the surface. `bbox` is the rectangle `[xb, xe, yb, ye]`, or `[]` for that of the
-        points. Panics as `SmoothBivariateSpline` does, and where SciPy only warns that a knot is
-        outside the rectangle or the knots do not increase."""
+        points, which SciPy widens where 0 or a knot lies outside. Panics as `SmoothBivariateSpline`
+        does, and where SciPy only warns that a knot is outside the rectangle or the knots do not
+        increase."""
         inner = (tx.copy(), ty.copy())
         self.surface = FittedSurface(x, y, z, w, inner, bbox, kx, ky, 0.0, eps)
 
