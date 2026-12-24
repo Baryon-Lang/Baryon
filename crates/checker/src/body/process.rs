@@ -213,7 +213,10 @@ impl<'db> Body<'db> {
     pub(super) fn not_built(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
         let message = format!("`{module}.{member}` is not in Baryon yet");
         let built = match module {
-            "subprocess" => "`subprocess` has `run` and `CompletedProcess` (decision 0036)",
+            "subprocess" => {
+                "`subprocess` has `run`, `check_output`, `check_call`, `CompletedProcess` and \
+                 `CalledProcessError` (decision 0036)"
+            }
             "os.path" => {
                 "`os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, \
                  `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` \
