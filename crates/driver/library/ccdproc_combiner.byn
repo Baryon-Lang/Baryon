@@ -1,0 +1,221 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): `Combiner`, and the checks it shares with
+`combine`. A program cannot import this file.
+
+Ported from `ccdproc` 2.5.1's `combiner.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isfinite, isnan
+
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from ccdproc_pixels import Method, Recipe, Rejection
+from ccdproc_pixels import combine_cube, nothing_rejected, reject_cube
+
+
+class FrameStack(Struct):
+    """The values of a `Combiner`'s frames, its `data_arr`. The first axis counts the frames."""
+
+    data: Array[f64, 3]  # the values, those thrown out included
+    mask: Array[bool, 3]  # true for each value that is masked or was thrown out
+
+
+class Combiner(Struct):
+    """Combines frames held in memory to one, as ccdproc's `Combiner`: first throw out the values
+    far from the rest at each pixel, with none, one or more of the clipping methods, then combine
+    those left by their average, median or sum.
+
+    ```
+    from astrobaryon.nddata import CCDData
+    from ccdproc import Combiner
+
+
+    def main() -> Raises[None, ValueError]:
+        frames: list[CCDData] = []
+        for level in [10.0, 11.0, 12.0, 500.0]:
+            frames.append(CCDData(Array.fill((2, 2), level), unit="adu"))
+        combiner = Combiner(frames)
+        combiner.minmax_clipping(max_clip=100.0)
+        print(combiner.average_combine().data[0, 0])
+    ```
+
+    It holds a copy of every frame as `f64`, and a byte more for each pixel. For more frames than
+    memory holds, use `combine` with the files' names.
+
+    Set `weights` to weigh the frames in an average or a sum, and `scaling` to multiply each by a
+    number before they are combined, not before they are clipped.
+    """
+
+    data_arr: FrameStack  # the frames' values, and which are masked
+    unit: str  # AstroPy's text of the frames' unit
+    weights: Array[f64, 1] | None  # one for each frame, or None for equal ones
+    scaling: Array[f64, 1] | None  # one for each frame, or None for 1
+
+    def __init__(self, ccd_iter: list[CCDData]) -> Raises[None, ValueError]:
+        """A combiner of the frames `ccd_iter`, with their masks. Raises `ValueError` when there are
+        none, or they differ in shape or unit, where ccdproc raises `TypeError`."""
+        if len(ccd_iter) == 0:
+            raise ValueError("there are no frames to combine")
+        rows, columns = ccd_iter[0].data.shape
+        data: Array[f64, 3] = Array.zeros((len(ccd_iter), rows, columns))
+        mask: Array[bool, 3] = Array.fill((len(ccd_iter), rows, columns), False)
+        for k in range(len(ccd_iter)):
+            checked_frame(ccd_iter[k], ccd_iter[0])
+            data[k, :, :] = ccd_iter[k].data
+            _put_mask(mask, k, ccd_iter[k].mask)
+        for k in prange(len(ccd_iter)):
+            for row in range(rows):
+                for column in range(columns):
+                    if isnan(data[k, row, column]):
+                        mask[k, row, column] = True
+        self.data_arr = FrameStack(data, mask)
+        self.unit = ccd_iter[0].unit.copy()
+        self.weights = None
+        self.scaling = None
+
+    def clip_extrema(self: InOut[Self], nlow: int = 0, nhigh: int = 0) -> Raises[None, ValueError]:
+        """Throws out the `nlow` lowest and the `nhigh` highest values at each pixel. A masked value
+        that is one of them counts as one, as in ccdproc. Raises `ValueError` for a number below
+        0."""
+        rejection = nothing_rejected()
+        set_extrema(rejection, nlow, nhigh)
+        reject_cube(self.data_arr.data, self.data_arr.mask, rejection)
+
+    def minmax_clipping(
+        self: InOut[Self], min_clip: f64 | None = None, max_clip: f64 | None = None
+    ) -> None:
+        """Throws out every value below `min_clip` or above `max_clip`."""
+        rejection = nothing_rejected()
+        rejection.least = -inf if min_clip is None else min_clip
+        rejection.most = inf if max_clip is None else max_clip
+        reject_cube(self.data_arr.data, self.data_arr.mask, rejection)
+
+    def sigma_clipping(
+        self: InOut[Self], low_thresh: f64 = 3.0, high_thresh: f64 = 3.0, func: str = "mean",
+        dev_func: str = "std", *, maxiters: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Throws out the values at each pixel that are more than `low_thresh` deviations below the
+        centre of the values there, or `high_thresh` above it.
+
+        `func` names the centre, `"mean"` or `"median"`, and `dev_func` the deviation, `"std"` or
+        `"mad_std"`, the spread told from the median, which one value far off hardly changes. **With
+        `"std"` one value far off is kept among 10 frames or fewer**: it widens the deviation it is
+        measured by. One pass is made unless `maxiters` says more.
+
+        # Errors
+
+        `ValueError` for a threshold that is not finite and above 0, another name, or `maxiters`
+        below 1.
+        """
+        rejection = nothing_rejected()
+        set_sigma(rejection, low_thresh, high_thresh, func, dev_func, maxiters)
+        reject_cube(self.data_arr.data, self.data_arr.mask, rejection)
+
+    def average_combine(self, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
+        """The average of the values left at each pixel, by `weights` when they are set. Its
+        uncertainty is their standard deviation over the root of how many there are, without the
+        weights, as in ccdproc. Its mask is true where none is left, and `NCOMBINE` in its `meta` is
+        the number of frames. `scale_to` multiplies every frame, in place of `scaling`.
+
+        Raises `ValueError` when `weights` or `scaling` is not one finite number for each frame."""
+        return self._combined(Method.AVERAGE, scale_to)
+
+    def median_combine(self, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
+        """The median of the values left at each pixel, which `weights` do not change. Its
+        uncertainty is 1.4826 times their median absolute deviation, over the root of how many there
+        are. The rest is as for `average_combine`."""
+        return self._combined(Method.MEDIAN, scale_to)
+
+    def sum_combine(self, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
+        """The sum of the values left at each pixel. **A pixel with a value thrown out has a smaller
+        sum**: multiply an average by the number of frames where that matters. The rest is as for
+        `average_combine`."""
+        return self._combined(Method.SUM, scale_to)
+
+    def _combined(self, method: Method, scale_to: f64 | None) -> Raises[CCDData, ValueError]:
+        """What the three methods above have in common."""
+        count = self.data_arr.data.shape[0]
+        recipe = recipe_of(count, method, self.weights, self.scaling)
+        if scale_to is not None:
+            recipe.scales = Array.fill(count, scale_to)
+        data, mask, error = combine_cube(self.data_arr.data, self.data_arr.mask, recipe)
+        out = filled_frame(data, mask, error, self.unit)
+        out.meta["NCOMBINE"] = count
+        return out
+
+
+def _put_mask(masks: InOut[Array[bool, 3]], k: int, mask: Array[bool, 2] | None) -> None:
+    """Puts the mask of frame `k`, when it has one, in `masks`."""
+    if mask is not None:
+        masks[k, :, :] = mask
+
+
+def filled_frame(
+    data: Owned[Array[f64, 2]], mask: Owned[Array[bool, 2]], error: Owned[Array[f64, 2]], unit: str
+) -> Raises[CCDData, ValueError]:
+    """A frame in the unit `unit` that holds the arrays given, with no copy of them."""
+    out = CCDData(Array.zeros((1, 1)), unit=unit)
+    out.uncertainty = StdDevUncertainty(error, unit)
+    out.data = data
+    out.mask = mask
+    return out
+
+
+def checked_frame(frame: CCDData, first: CCDData) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `frame` has another shape or unit than `first`."""
+    if frame.data.shape[0] != first.data.shape[0] or frame.data.shape[1] != first.data.shape[1]:
+        raise ValueError("CCDData objects are not the same size.")
+    if frame.unit != first.unit:
+        raise ValueError("CCDData objects don't have the same unit.")
+
+
+def recipe_of(
+    count: int, method: Method, weights: Array[f64, 1] | None, scales: Array[f64, 1] | None
+) -> Raises[Recipe, ValueError]:
+    """How `count` frames are combined, checked."""
+    recipe = Recipe(Array.fill(count, 1.0), Array.fill(count, 1.0), method, False)
+    if scales is not None:
+        if len(scales) != count:
+            raise ValueError(
+                "scaling must be a function or an array the same length as the number of images."
+            )
+        if not isfinite(scales).all():
+            raise ValueError("scaling must be finite")
+        recipe.scales = scales.copy()
+    if weights is not None:
+        if len(weights) != count:
+            raise ValueError("Length of weights not compatible with specified axis.")
+        if not isfinite(weights).all():
+            raise ValueError("weights must be finite")
+        recipe.weights = weights.copy()
+        recipe.weighted = True
+    return recipe
+
+
+def set_extrema(
+    rejection: InOut[Rejection], nlow: int, nhigh: int
+) -> Raises[None, ValueError]:
+    """Sets how many of the lowest and highest values are thrown out."""
+    if nlow < 0 or nhigh < 0:
+        raise ValueError("nlow and nhigh must be >= 0")
+    rejection.nlow = nlow
+    rejection.nhigh = nhigh
+
+
+def set_sigma(
+    rejection: InOut[Rejection], low: f64, high: f64, func: str, dev_func: str, maxiters: int
+) -> Raises[None, ValueError]:
+    """Sets the sigma clip that `Combiner.sigma_clipping` describes."""
+    if not (low > 0.0 and high > 0.0 and isfinite(low) and isfinite(high)):
+        raise ValueError("the thresholds of a sigma clip must be finite and > 0")
+    if func != "mean" and func != "median":
+        raise ValueError(f"the centre of a sigma clip is 'mean' or 'median', not '{func}'")
+    if dev_func != "std" and dev_func != "mad_std":
+        raise ValueError(f"the deviation of a sigma clip is 'std' or 'mad_std', not '{dev_func}'")
+    if maxiters < 1:
+        raise ValueError("maxiters must be >= 1")
+    rejection.sigma = True
+    rejection.clipping.sigma_lower = low
+    rejection.clipping.sigma_upper = high
+    rejection.clipping.use_median = func == "median"
+    rejection.clipping.use_mad_std = dev_func == "mad_std"
+    rejection.clipping.maxiters = maxiters

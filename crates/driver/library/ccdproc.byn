@@ -1,0 +1,44 @@
+"""Reduces the frames of a telescope's camera, with the names, the arguments and the numbers of the
+AstroPy project's ccdproc 2.5.1 (roadmap 4.2.15.8, decision 0116): takes away the overscan, the
+bias and the dark current, divides by a flat, carries an uncertainty for each pixel, combines
+many frames to one, and marks cosmic rays and bad pixels.
+
+Two results differ from ccdproc's. A weighted average is divided by the weights of the values used,
+where ccdproc divides by those of all the frames, so that a masked or thrown out value pulled the
+average to 0. And a sigma clip leaves the masked and NaN values out of the centre and the
+deviation, where ccdproc lets them in and may then throw out nothing.
+
+```
+from astrobaryon import units as u
+from astrobaryon.nddata import CCDData
+import ccdproc
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    raw = CCDData.read("star.fits", unit="adu")
+    dark = CCDData.read("combined-dark.fits")
+    flat = CCDData.read("combined-flat.fits")
+    ccd = ccdproc.subtract_overscan(raw, overscan=raw[:, 2055:], median=True)
+    ccd = ccdproc.trim_image(ccd[:, :2048])
+    ccd = ccdproc.subtract_dark(ccd, dark, exposure_time="exptime")
+    ccd = ccdproc.flat_correct(ccd, flat)
+    ccd = ccdproc.gain_correct(ccd, 1.5 * u.electron / u.adu)
+    ccdproc.cosmicray_lacosmic(ccd, readnoise=10).write("star-reduced.fits")
+```
+
+Not in 1.0.0 are `ImageFileCollection`, `Keyword` and `wcs_project`.
+"""
+
+from ccdproc_combine import combine as combine
+from ccdproc_combiner import Combiner as Combiner
+from ccdproc_cosmic import ccdmask as ccdmask
+from ccdproc_cosmic import cosmicray_lacosmic as cosmicray_lacosmic
+from ccdproc_cosmic import cosmicray_median as cosmicray_median
+from ccdproc_steps import ccd_process as ccd_process
+from ccdproc_steps import create_deviation as create_deviation
+from ccdproc_steps import flat_correct as flat_correct
+from ccdproc_steps import gain_correct as gain_correct
+from ccdproc_steps import subtract_bias as subtract_bias
+from ccdproc_steps import subtract_dark as subtract_dark
+from ccdproc_steps import subtract_overscan as subtract_overscan
+from ccdproc_steps import trim_image as trim_image
