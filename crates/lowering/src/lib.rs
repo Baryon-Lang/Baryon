@@ -362,6 +362,7 @@ mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
 mod frame_joins;
+mod frame_lists;
 mod frame_members;
 mod frame_missing;
 mod frame_outer;
