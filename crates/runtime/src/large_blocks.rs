@@ -122,7 +122,7 @@ mod linux {
 
     /// The power of two that divides the size of an array with small pages: 1 MiB. A 512 by 256
     /// array of `f64` is the smallest that has it.
-    const SCATTERED: usize = 1 << 20;
+    pub(super) const SCATTERED: usize = 1 << 20;
 
     /// The longest array that has large pages whatever divides its size: 32 MiB, a 2048 by 2048
     /// image of `f64` (roadmap 2.46).

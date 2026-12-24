@@ -13,21 +13,29 @@
 //! | First use of the pages | Adding | Writing | `Background2D` |
 //! | --- | --- | --- | --- |
 //! | By the loop | 502 | 14 | 1,750 |
-//! | Here, one write to each | 40 | 35 | 790 |
+//! | Here, one write to each, on every core | 20 | 17 | 600 |
+//! | The same on one core | 40 | 35 | 790 |
 //! | By zeros written everywhere, as in 0.5.0 | 42 | 39 | 840 |
 //!
 //! With large pages these loops are faster still, but loops down the columns of such an array then
 //! slow down, which is why it has small ones. The price is that the array takes all its memory
 //! when it is made.
 
-use super::linux::{PAGE, scattered};
+use super::linux::{PAGE, SCATTERED, scattered};
+use crate::parallel::run;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicPtr, Ordering};
+
+/// The bytes that one core clears at a time: 1 MiB, which divides the size of every such array.
+/// Pages far from each other are handed out without waiting.
+const SHARE: usize = SCATTERED;
 
 /// Writes a zero into each page of the array of zeros of `size` bytes at `array` when it is a long
 /// one with small pages, so that a loop finds pages of its own there. The array may hold single
 /// bytes too.
 ///
-/// Cost: 25 ms for 128 MiB, nearly all of it the system's, which clears each page.
+/// Cost: 9 ms for 128 MiB on four cores and 30 on one, nearly all of it the system's, which clears
+/// each page. Inside a `prange` loop the calling thread does it alone.
 ///
 /// # Safety
 ///
@@ -37,11 +45,19 @@ pub(crate) unsafe fn touch(array: NonNull<u8>, size: usize) {
     if !scattered(size) {
         return;
     }
-    for place in (0..size).step_by(PAGE) {
-        // SAFETY: `place` is less than `size`, and the caller guarantees that many bytes. The write
-        // is volatile because the compiler may know that the byte is zero already.
-        unsafe { array.as_ptr().wrapping_add(place).write_volatile(0) }
-    }
+    let start = AtomicPtr::new(array.as_ptr());
+    run(i64::try_from(size / SHARE).unwrap_or(i64::MAX), &|chunk| {
+        let start = start.load(Ordering::Relaxed);
+        for share in chunk.start..chunk.end {
+            let first = usize::try_from(share).unwrap_or(0) * SHARE;
+            for place in (first..first + SHARE).step_by(PAGE) {
+                // SAFETY: `place` is less than `size`, and the caller guarantees that many bytes,
+                // which no other chunk writes. The write is volatile because the compiler may know
+                // that the byte is zero already.
+                unsafe { start.wrapping_add(place).write_volatile(0) }
+            }
+        }
+    });
 }
 
 #[cfg(test)]

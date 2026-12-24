@@ -86,7 +86,7 @@ a processor wait.
 `Array.zeros` of more than 2.5 MiB always asks the system for new memory, which it clears only where
 the program writes. A smaller one is filled with zeros at once, since several threads that first
 write its small pages would wait for each other. So is one of more than 32 MiB whose size 1 MiB
-divides, such as 4096 by 4096 `f64`, which takes about 25 ms: it has small pages too, since with
+divides, such as 4096 by 4096 `f64`, which takes 9 ms on four cores: it has small pages too, since with
 large ones a loop down its columns is slower.
 
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
