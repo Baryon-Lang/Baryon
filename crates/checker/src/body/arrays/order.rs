@@ -109,7 +109,8 @@ impl<'db> Body<'db> {
     /// array's type and `element` its elements'.
     ///
     /// The library's functions take numbers, so `bool`s, which a rank-1 array's methods count as 0
-    /// and 1, are asked to be converted first.
+    /// and 1, are asked to be converted first. Integers narrower than 64 bits have functions of
+    /// their own, which give the 64-bit type `summed` names (decision 0122).
     pub(super) fn walked_along(
         &mut self,
         node: NodeId,
@@ -159,7 +160,17 @@ impl<'db> Body<'db> {
             positional,
             keywords: arguments.keywords.clone(),
         };
-        let function = format!("{name}_{kind}");
+        let wide = match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() < 64 => {
+                if integer.is_signed() {
+                    "_signed"
+                } else {
+                    "_unsigned"
+                }
+            }
+            _ => "",
+        };
+        let function = format!("{name}_{kind}{wide}");
         self.array_library_in(node, ("arrays_axes", &function), name, &arguments)
     }
 }

@@ -365,7 +365,7 @@ impl<'db> Body<'db> {
         );
         Some(match how {
             "count" => primitive(Primitive::Integer(Integer::I64)),
-            "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
+            "sum" if !float => self.summed(read.element),
             "sum" | "min" | "max" | "first" | "last" => read.element,
             _ if single => read.element,
             _ => primitive(Primitive::Float(Float::F64)),

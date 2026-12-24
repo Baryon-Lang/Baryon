@@ -109,7 +109,7 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 
 | Reduction | The value for a group | Its type |
 | --- | --- | --- |
-| `"sum"` | The sum of the values | `i64` for integers and `bool`; the column's type for floats |
+| `"sum"` | The sum of the values | `i64` for integers and `bool`, `u64` for unsigned integers, as in pandas; the column's type for floats |
 | `"min"`, `"max"` | The least and the greatest value | The column's type |
 | `"first"`, `"last"` | The first and the last value, in the frame's order | The column's type |
 | `"count"` | How many values there are | `i64` |

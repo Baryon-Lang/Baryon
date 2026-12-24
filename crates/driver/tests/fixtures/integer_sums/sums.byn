@@ -1,0 +1,73 @@
+"""Sums and products of integers narrower than 64 bits, each compared with NumPy's: `record.py`
+turns this file into Python and writes what NumPy prints into `sums.txt` (decision 0122)."""
+
+
+def image_of_bytes() -> Array[u8, 2]:
+    """An image of 300 by 40 bytes, near the type's largest value."""
+    pixels = Array.zeros((300, 40), u8)
+    for i in range(300):
+        for j in range(40):
+            pixels[i, j] = u8(200 + (i * 7 + j * 3) % 56)
+    return pixels
+
+
+def image_of_counts() -> Array[u16, 2]:
+    """An image of 300 by 40 counts of a 16-bit camera, near saturation."""
+    pixels = Array.zeros((300, 40), u16)
+    for i in range(300):
+        for j in range(40):
+            pixels[i, j] = u16(60000 + (i * 131 + j * 17) % 5536)
+    return pixels
+
+
+def image_of_differences() -> Array[i16, 2]:
+    """An image of 300 by 40 signed counts, near the type's smallest value."""
+    pixels = Array.zeros((300, 40), i16)
+    for i in range(300):
+        for j in range(40):
+            pixels[i, j] = i16(-32000 + (i * 13 + j) % 100)
+    return pixels
+
+
+def image_of_wholes() -> Array[i32, 2]:
+    """An image of 300 by 40 numbers near the largest `i32`."""
+    pixels = Array.zeros((300, 40), i32)
+    for i in range(300):
+        for j in range(40):
+            pixels[i, j] = i32(2147483000 + (i + j) % 600)
+    return pixels
+
+
+def main():
+    bytes = image_of_bytes()
+    print(bytes.sum(), bytes.mean(), bytes[3, :].sum(), bytes[:, ::3].sum())
+    print(bytes.sum(axis=0))
+    print(bytes[:4, :].sum(axis=1), bytes.sum(axis=(0, 1)))
+    print(bytes[:4, :].sum(axis=1, keepdims=True))
+    print(bytes[:7, 0].prod(), bytes[:3, :4].prod(axis=0))
+    print(bytes[0, :].cumsum())
+    print(bytes[:7, 0].cumprod())
+    print(bytes[:5, :3].cumsum(axis=0))
+    print(bytes[:3, :5].cumsum(axis=1))
+    print(bytes[:3, :5].cumsum())
+    print(bytes[:3, :5].cumprod(axis=1))
+    counts = image_of_counts()
+    print(counts.sum(), counts.mean(), counts[3, :].sum(), counts[:, ::3].sum())
+    print(counts.sum(axis=0)[:6])
+    print(counts[:4, :].sum(axis=1), counts[:3, :2].prod(axis=1))
+    print(counts[0, :].cumsum()[34:])
+    print(counts[:5, :3].cumsum(axis=0))
+    print(counts[counts > 65000].sum(), (counts - counts // 2).sum())
+    print((counts // 2 + counts // 3).sum(axis=0)[:3])
+    signed = image_of_differences()
+    print(signed.sum(), signed.mean(), signed[3, :].sum())
+    print(signed.sum(axis=0)[:6])
+    print(signed[:4, :].sum(axis=1), signed[:3, :2].prod(axis=1))
+    print(signed[0, :].cumsum()[34:], signed[:3, 0].cumprod())
+    print(signed[:5, :3].cumsum(axis=0))
+    wholes = image_of_wholes()
+    print(wholes.sum(), wholes.mean(), wholes[3, :].sum())
+    print(wholes.sum(axis=0)[:3], wholes[:1, :2].prod())
+    print(wholes[0, :4].cumsum(axis=0), wholes[:2, 0].cumprod(axis=0))
+    empty: Array[u16, 1] = Array.zeros(0, u16)
+    print(empty.sum(), empty.prod(), empty.cumsum())

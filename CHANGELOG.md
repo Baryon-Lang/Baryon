@@ -24,6 +24,19 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `HCRS().obstime` and the `obstime` of the FK4 and ecliptic frames are a `Time` when none is given,
   where they were `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat` are quantities, in the ecliptic and offset frames only (roadmap 4.2.18.39).
+- **The sum of 8-, 16- and 32-bit integers is a 64-bit integer**, an `int`, or a `u64` for unsigned
+  ones, as in NumPy: `sum`, `prod`, `cumsum` and `cumprod`, whole or along an axis, and the built-in
+  `sum`. The sum of a 16-bit image wrapped round in a `--release` build with no error, so a number
+  that 0.5.0 gave may have been wrong. A program that keeps the sum in the elements' type converts
+  it, and a generic function that returned `values.sum()` as its own number type adds in a loop when
+  it is called with such integers. The sums of a table's unsigned columns, by group or over the
+  whole table, are `u64`s too, where they were `int`s, as in pandas
+  ([Sums of integers](docs/reference/array-methods.md#sums-of-integers), roadmap 1.14.53).
+
+  ```python
+  total: u16 = counts.sum()    # 0.5.0
+  total = u16(counts.sum())    # now: panics when the sum does not fit 16 bits
+  ```
 
 ### Added
 

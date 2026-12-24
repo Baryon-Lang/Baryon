@@ -183,7 +183,8 @@ This prints `2 3`, then `4.0 2.0 1.5 2.5`.
 - **A mask of `bool`s has `sum()`, `any()` and `all()`**, which skip `None` too: see
   [Comparing missing values](missing-comparisons.md#the-rules).
 - **Each gives what the method gives `bids.dropna()`**, bit for bit: a float sum adds in the
-  same [pairwise order](array-methods.md#the-order-sum-adds-in), `mean()` of integers is an `f64`,
+  same [pairwise order](array-methods.md#the-order-sum-adds-in), integers add
+  [in 64 bits](array-methods.md#sums-of-integers), `mean()` of integers is an `f64`,
   and a `NaN` that is there makes `min()` and `max()` `NaN`, since `NaN` is a number and not
   a gap.
 - **`var()` and `std()` take floats and `ddof=`**, as they do on

@@ -242,6 +242,7 @@ mod independent_loops;
 mod inflate;
 mod initializers;
 mod integer_edges;
+mod integer_sums;
 mod integrate;
 mod integrate_multi;
 mod integrate_validation;
