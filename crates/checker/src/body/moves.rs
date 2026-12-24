@@ -85,15 +85,15 @@ impl<'db> Body<'db> {
         if self.tree.kind(node) == SyntaxKind::Name && self.is_loop_character(node) {
             return;
         }
+        // `Array.arange(6).reshape(2, 3)` is the new array itself (decision 0074).
+        if self.reshapes_new_array(node) {
+            return;
+        }
         self.claimed.push((node, false));
         match self.tree.kind(node) {
             // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
             SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
-                let hint = format!(
-                    "a view can be passed to a call or assigned to, \
-                     but to keep it, copy it: `{}.copy()`",
-                    self.tree.text(node, self.text)
-                );
+                let hint = self.kept_view_advice(node);
                 self.lowerer.error(
                     node,
                     "a view of an array cannot be kept",

@@ -79,6 +79,39 @@ impl<'db> Builder<'db> {
         Some(base.project(Projection::Reshape(lengths)))
     }
 
+    /// The value of the `reshape` call `node`, whose view is `place`, when the array it reshapes
+    /// was made in the same expression: that array, moved into its new shape, with nothing
+    /// copied (decision 0074, amended 2026-12-24). `None` for a view of an array that something
+    /// else holds, whose elements a value must copy.
+    pub(crate) fn reshaped_array(&mut self, node: NodeId, place: &Place) -> Option<Operand<'db>> {
+        let [Projection::Reshape(lengths)] = place.projections.as_slice() else {
+            return None;
+        };
+        let (array, _) = self.view_parts(node)?;
+        let made = matches!(
+            self.tree.kind(array),
+            SyntaxKind::Call
+                | SyntaxKind::BinaryOperation
+                | SyntaxKind::UnaryOperation
+                | SyntaxKind::Compare
+        ) && !self.is_array_view(array)
+            && matches!(self.ty(array).kind(self.db), TypeKind::Array { .. });
+        if !made || self.body.lent.contains(&place.local) {
+            return None;
+        }
+        let ty = self.ty(node);
+        let mut operands = vec![Operand::Move(Place::from(place.local))];
+        operands.extend(
+            lengths
+                .iter()
+                .map(|&length| Operand::Copy(Place::from(length))),
+        );
+        let kept = self.temporary(ty, node);
+        self.assign(Place::from(kept), Rvalue::Reshaped(ty, operands), node);
+        self.drop_later(kept);
+        Some(Operand::Move(Place::from(kept)))
+    }
+
     /// The length expressions of the `reshape` call `node`: its arguments, or the items of its one
     /// tuple written out.
     fn written_lengths(&self, node: NodeId) -> Option<Vec<NodeId>> {
