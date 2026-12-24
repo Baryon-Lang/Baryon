@@ -437,6 +437,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
 - `break` or `continue` outside every loop is an error, as in Python. 0.5.0 passed over it and ran
   the rest of the function: take the line out.
+- **What an isophote could not measure is NaN, not None**, as in Photutils 3.2.0: the central
+  pixel's `rms`, areas and fluxes, and the errors and deviations of a fit that failed. Write
+  `isnan(iso.rms)` for `iso.rms is None`, which is now always false. In an `IsophoteList`, `n_data`,
+  `n_discarded`, `n_iter` and `stop_code` are whole numbers and `valid` is booleans, so
+  `isolist.sma[isolist.valid]` works; they were floats, and `.astype(f64)` gives those
+  ([Isophotes](docs/reference/photutils-isophote.md#isophote-and-isophotelist), roadmap 1.14.62).
+- **`SourceCatalog`'s errors on the sky are named for longitude and latitude**, as in Photutils
+  3.2.0, because a frame may be galactic: `sky_centroid_lon_err` and `sky_centroid_lat_err` were
+  `sky_centroid_ra_err` and `sky_centroid_dec_err`, and the same for `sky_centroid_win_` and
+  `sky_centroid_quad_`. An old name is an error that shows the new one (roadmap 1.14.62).
 
 ### Added
 
