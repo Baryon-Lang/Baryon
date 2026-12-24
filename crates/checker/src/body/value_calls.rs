@@ -23,6 +23,7 @@ impl<'db> Body<'db> {
             item,
             type_arguments,
             callable,
+            ..
         } = ty.kind(self.db)
         {
             let defaults = relations::defaulted(self.db, (*item, type_arguments, *callable));
