@@ -107,10 +107,10 @@ it needs UT1 − UTC, read from an [Earth orientation table](earth-orientation.m
 reads it, to the last bit. There are two ways (card 168):
 
 - `t.ut1` reads the default table, `earth_orientation_table()`, at each use: the release's
-  table, or the file the [settings file](astrobaryon-settings.md) names. That costs a few
-  milliseconds a time. A date past the table's end raises `IERSRangeError`, whose message gives
-  the table's dates and how to get a newer file. A table that cannot be read raises `OSError` or
-  `ValueError`.
+  table, or the file the [settings file](astrobaryon-settings.md) names. That costs about
+  0.5 ms a time for the release's table and some milliseconds for a file. A date past the table's
+  end raises `IERSRangeError`, whose message gives the table's dates and how to get a newer file.
+  A table that cannot be read raises `OSError` or `ValueError`.
 - `t.to_scale("ut1", table)` takes a table the program read once, `IERS_A.open()` or
   `IERS_A.read(path)`, and raises `IERSRangeError` past its end. Use it in a loop.
 
@@ -244,9 +244,10 @@ def main() -> Raises[None, ValueError]:
 
 Cost: a `Time` of many holds two arrays of 8 bytes per time, and each change of scale makes
 two new ones. For 1,000,000 times built with `baryon build --release`, on 4 cores, making them
-from Julian dates takes 0.013 s, UTC to TT 0.06 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
-0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.20 and 15.1 s. TDB is
-ERFA's `dtdb` series for every time.
+from Julian dates takes 0.013 s, UTC to TT 0.03 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
+0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.10 and 15.1 s. TDB is
+ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.12 s, 0.42 on one
+core, and the times less one of them 0.06 s, 0.21 on one core; AstroPy takes 0.43 and 0.19.
 
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.

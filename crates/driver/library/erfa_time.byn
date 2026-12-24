@@ -143,6 +143,13 @@ def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
     j, dat0 = dat_status(iy, im, id, 0.0)
     if j < 0:
         return (j, 0.0, 0.0)
+    if j == 0 and iy >= 1972 and id < 28:
+        # Within a month of whole leap seconds the day has 86,400 s, so ERFA's corrections are 0.
+        _, z1, z2 = cal2jd_status(iy, im, id)
+        a2 = z1 - u1
+        a2 += z2
+        a2 += fd + dat0 / DAYSEC
+        return (0, u1, a2) if big1 else (0, a2, u1)
     j, dat12 = dat_status(iy, im, id, 0.5)
     if j < 0:
         return (j, 0.0, 0.0)

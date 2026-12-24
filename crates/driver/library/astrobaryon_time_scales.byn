@@ -217,6 +217,21 @@ def along(
     return day_frac(a, b)
 
 
+def utc_to_tai(jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], ErfaError]:
+    """The UTC date `jd1 + jd2` in TAI, with the bits and the warning of `convert`, whose path it
+    knows without a list: a sum of times and intervals takes this step for every row."""
+    a, b, mark = _marked("utctai", UTCTAI, utctai_status(jd1, jd2))
+    notices(mark)
+    return day_frac(a, b)
+
+
+def tai_to_utc(jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], ErfaError]:
+    """The TAI date `jd1 + jd2` in UTC, as `utc_to_tai`."""
+    a, b, mark = _marked("taiutc", TAIUTC, taiutc_status(jd1, jd2))
+    notices(mark)
+    return day_frac(a, b)
+
+
 def convert(
     table: Array[f64, 1], jd1: f64, jd2: f64, source: str, target: str, dut1: f64, elong: f64,
     u: f64, v: f64,
