@@ -39,7 +39,7 @@ fn inputs(text: &str) -> Inputs {
 fn keep(programs: &Programs, text: &str, size: usize, hours: u64) {
     let built = programs.folder.with_extension("built");
     fs::write(&built, vec![0; size]).unwrap();
-    programs.keep(&inputs(text), &built);
+    programs.keep(&inputs(text), &built, stamp(&built).as_deref());
     let listed = programs.place(&inputs(text)).join(INPUTS);
     if let Ok(file) = File::open(listed) {
         let ago = Duration::from_hours(hours);
@@ -99,6 +99,28 @@ fn a_lock_is_taken_on_a_file_open_for_writing() {
     assert!(lock_alone(&path).is_err(), "it is held");
     drop(held);
     assert!(lock_alone(&path).is_ok());
+}
+
+/// A program runs while it is copied, and `os.replace("other", sys.argv[0])` puts another file in
+/// its place.
+#[test]
+fn a_file_put_in_the_place_of_the_program_is_not_kept() {
+    let programs = Programs::within(&cache("replaced"), 1 << 20).unwrap();
+    let (built, other) = (
+        programs.folder.with_extension("built"),
+        programs.folder.with_extension("other"),
+    );
+    fs::write(&built, "program").unwrap();
+    fs::write(&other, "another").unwrap();
+    let as_built = stamp(&built);
+    fs::rename(&other, &built).unwrap();
+    programs.keep(&inputs("a"), &built, as_built.as_deref());
+    assert!(programs.find(&inputs("a")).is_none());
+    assert_eq!(fs::read_dir(&programs.folder).unwrap().count(), 0);
+    programs.keep(&inputs("a"), &built, None);
+    assert!(programs.find(&inputs("a")).is_none());
+    programs.keep(&inputs("a"), &built, stamp(&built).as_deref());
+    assert!(programs.find(&inputs("a")).is_some());
 }
 
 #[test]

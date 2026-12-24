@@ -10,7 +10,7 @@ use super::{BARYON, Scratch, build_runtime, package};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 
 /// A package with its own cache folder.
@@ -157,6 +157,34 @@ def main() -> Raises[None, OSError]:
     assert_eq!(second.stdout, first.stdout);
     assert_eq!(second.status, first.status);
     assert_eq!(String::from_utf8_lossy(&second.stderr), told);
+    Ok(())
+}
+
+/// A program is kept while it runs, not after: one that is stopped with Ctrl-C is kept too.
+#[test]
+fn a_program_is_kept_while_it_runs() -> io::Result<()> {
+    let text = "\
+import sys
+
+
+def main() -> Raises[None, OSError]:
+    print(\"built\", len(sys.stdin.read()))
+";
+    let run = Run::new("kept-running", text)?;
+    let mut child = run
+        .command(&[])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let started = Instant::now();
+    let whole = |place: &PathBuf| !place.to_string_lossy().contains("writing-");
+    while !(run.cache.join("baryon/run").exists() && run.kept()?.iter().any(whole)) {
+        assert!(started.elapsed() < Duration::from_mins(1), "never kept");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(child.try_wait()?.is_none(), "it waits for its input");
+    drop(child.stdin.take());
+    assert_eq!(child.wait_with_output()?.stdout, b"built 0\n");
     Ok(())
 }
 
