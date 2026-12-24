@@ -26,7 +26,19 @@ for star in data["stars"]:
 print(json.dumps(data, indent=2))
 ```
 
-## Decision
+## What the chief designer decided
+
+On 2026-12-24 the chief designer chose **both** ways to read JSON, for release 1.1:
+
+- **A value like Python's.** `json.loads(text)` gives one value that holds whatever the text holds,
+  and `data["bands"][0]["mag"]` reads from it.
+- **Reading into a program's own structs.** A program that knows what the text holds declares it, and
+  gets fields with types, checked once when the text is read.
+
+## Proposed details, still open
+
+The answer did not settle what follows. Each point is a proposal, to be put to the chief designer
+after 1.0.0. No code is written before.
 
 1. **`json.loads(text)` and `json.load(file)` give a `json.Value`**, one class that holds any JSON
    value. `v["key"]` and `v[0]` read a part without copying it, `len(v)`, `"key" in v` and `for x in
@@ -52,11 +64,26 @@ print(json.dumps(data, indent=2))
    large for 64 bits raises `ValueError`, where Python has integers of any size. `NaN` and
    `Infinity` are read and written as Python does.
 
-Reading into a struct, `star: Star = json.loads(text)`, is left for a later release. It can be added
-beside this without changing a program.
+7. **How a program asks for a struct.** Two forms are possible:
+   - `star = json.loads(text, Star)` names the class in the call, as `argparse.parse_args(Options)`
+     does ([decision 0096](0096-fields-trait-and-options-structs.md)). A reader sees at the call what
+     comes back. This is the form proposed.
+   - `star: Star = json.loads(text)` takes it from the annotation. The same call would then give a
+     `Value` or a `Star` by what stands to its left, and it reads in Python as if `loads` made a
+     `Star`, which it does not.
+8. **What a struct may hold:** numbers, `str`, `bool`, `T | None`, `list[T]`, `dict[str, T]` and
+   structs of these. A `list[Star]` or a `dict[str, Star]` is read the same way.
+9. **What does not fit the struct:** a missing name takes the field's default, or raises `ValueError`
+   with its place when the field has none; a value of another type raises with its place,
+   `stars[3].mag: expected a number, found a text`. A name the struct does not have is ignored, since
+   files gain names over time.
+10. **Writing a struct.** `json.dumps(star)` writes its fields as an object in the order they are
+    declared, where Python needs `dataclasses.asdict(star)` first.
 
 ## Alternatives
 
+- **Only a value like Python's.** The shortest to build, but a file of 200,000 records then takes
+  seven times the memory of structs, and a misspelled name shows only when the program runs.
 - **Only reading into declared types**, as Rust's `serde` does. It is the fastest and finds every
   mistake at once, but the most common Python line, `data["name"]`, would not exist, and a program
   that needs one field would describe the whole file.
@@ -70,6 +97,8 @@ beside this without changing a program.
 
 - Python programs run unchanged where they convert what they read. Where they do not, the error
   shows the conversion, which Python accepts too.
+- There are two ways to read JSON, so the documentation says when each fits: a value for a few
+  settings or a text of unknown shape, structs for many records of one shape.
 - A `Value` costs more than a struct. Making 200,000 records of a name and six numbers took a rough
   prototype 0.2 s and 200 MB as `Value`s, and 0.07 s and 27 MB as structs; Python's `json.loads` of
   the same records takes 0.26 s, reading included, and 83 MB. A large array of numbers belongs in
