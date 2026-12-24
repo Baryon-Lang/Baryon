@@ -84,6 +84,12 @@ def taken_gaps[T: Copy](column: Array[T, 1], rows: Array[i64, 1], filler: T) -> 
     return result
 
 
+def no_rows(count: int) -> Array[i64, 1]:
+    """-1 for each of `count` rows: the rows of a frame that lacks a column `concat` gives, which
+    `taken_gaps` fills with a value that stands for none."""
+    return Array.fill((count,), -1)
+
+
 def text_taken_gaps(column: Array[str, 1], rows: Array[i64, 1]) -> Array[str, 1]:
     """`taken_gaps` for a column of `str`, with an empty text where a row is -1. Cost: one
     copy of each element taken, in a list, before the array is built from the list."""
