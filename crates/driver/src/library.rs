@@ -535,6 +535,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_spalde",
     "interpolate_splrep",
     "interpolate_univariate",
+    "itertools",
+    "itertools_choices",
     "jpeg_codes",
     "jpeg_pixels",
     "jpeg_read",
