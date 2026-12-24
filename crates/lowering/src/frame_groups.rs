@@ -13,8 +13,8 @@
 //! rows: a few passes for the keys, a sort of the different keys when they are texts, floats or
 //! far apart, and one pass for each new column. A column of `str` reduced by `agg` is read as the
 //! integers the library's `text_numbers` gives for its text. A row whose
-//! key is `None` is in no group, and a column that may hold `None` is reduced by the values that are there
-//! ([`Builder::group_optional`]).
+//! key is `None` is in no group, and a column that may hold `None` is reduced by the values that are
+//! there ([`Builder::group_optional`]).
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -148,23 +148,33 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Groups> {
         let positions = self.positions_type();
-        let key = self.group_key(keys, unsorted, node)?;
+        let (key, known) = self.group_key(keys, unsorted, node)?;
+        let floats = self.sorted_floats(keys, node)?;
+        // Each function that gives an order has another that takes the one that is known first.
+        let after = |known: &Option<Place>, arguments: Vec<Place>| {
+            known.iter().cloned().chain(arguments).collect::<Vec<_>>()
+        };
+        let chosen = |plain, with_known| if known.is_some() { with_known } else { plain };
         let mut order = if unsorted {
-            let read = vec![key.clone()];
-            self.frame_call("group_firsts", Vec::new(), read, positions, node)?
+            let function = chosen("group_firsts", "known_firsts");
+            let read = after(&known, vec![key.clone(), floats.clone()]);
+            self.frame_call(function, Vec::new(), read, positions, node)?
         } else {
-            let start = vec![Place::from(count)];
-            self.frame_call("row_positions", Vec::new(), start, positions, node)?
+            let function = chosen("row_positions", "known_rows");
+            let start = after(&known, vec![Place::from(count)]);
+            self.frame_call(function, Vec::new(), start, positions, node)?
         };
         self.drop_later(order);
-        for key in keys {
+        // The library has left out the rows with no float for the key already.
+        let left_out =
+            unsorted && matches!(keys, [(_, column)] if self.is_float_key(column.element));
+        for key in keys.iter().filter(|_| !left_out) {
             order = self.keyed_rows(order, key, node)?;
         }
         if !unsorted {
-            let int = self.int_type();
-            let rising = Place::from(self.held_flag(true, node));
-            let arguments = vec![key.clone(), Place::from(order), rising];
-            order = self.frame_call("ordered", vec![int], arguments, positions, node)?;
+            let function = chosen("key_order", "known_order");
+            let arguments = after(&known, vec![key.clone(), Place::from(order), floats]);
+            order = self.frame_call(function, Vec::new(), arguments, positions, node)?;
             self.drop_later(order);
         }
         // The rows of one key lie together, so the library finds where each run ends without

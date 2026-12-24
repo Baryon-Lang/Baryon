@@ -16,7 +16,7 @@ the exact sum of its values rounded once, so the result is the same bits on any 
 """
 
 from frame_groups import SHORT, exact_sum, group_floats, group_integers
-from frame_keys import close_numbers, distinct_rows
+from frame_keys import close_numbers, distinct_rows, key_order, most_firsts
 from frame_order import ordered_integers, run_starts
 from math import isfinite, nan, sqrt
 
@@ -51,11 +51,18 @@ def key_span(key: Array[i64, 1]) -> KeySpan:
     return KeySpan(low, high - low + 1, True)
 
 
-def far_firsts(key: Array[i64, 1], order: Array[i64, 1], span: KeySpan) -> bool:
+def far_firsts(
+    key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1], span: KeySpan
+) -> bool:
     """Whether `order`, what `group_firsts` gave for `key`, holds only the first row of each group
     though the keys, whose range is `span`, lie far apart. A reduction then goes by the numbers
-    `close_numbers` of `<std>/frame_keys.byn` gives the keys."""
-    return not span.dense and len(order) < len(key)
+    `close_numbers` of `<std>/frame_keys.byn` gives the keys. Rows sorted by their keys, which it
+    gives else, are also fewer than `key` when some have no key. They are more than
+    `distinct_rows` gives, or a group of `starts`, what `run_starts` gave, has several of them, or
+    each is the first of its group either way."""
+    if span.dense or len(order) == len(key):
+        return False
+    return len(order) <= most_firsts(len(key)) and len(starts) - 1 == len(order)
 
 
 def key_parts(rows: int, width: int) -> int:
@@ -73,22 +80,34 @@ def _first_rows(key: Array[i64, 1], low: int, begin: int, end: int, first: InOut
         first[key[row] - low] = row
 
 
-def group_firsts(key: Array[i64, 1]) -> Array[i64, 1]:
+def group_firsts(key: Array[i64, 1], floats: Array[f64, 1]) -> Array[i64, 1]:
     """The first row of each group of the rows grouped by `key`, the groups in the order of their
     keys, when the keys lie in a range no wider than the number of rows and 1024 more or few are
     different (`distinct_rows` of `<std>/frame_keys.byn`). Otherwise every row, sorted by `key`, as
-    `ordered_integers` sorts them. `run_starts` finds the groups in either. Cost: two passes over
-    the rows, in parallel, or a pass through a hash table, or that sort."""
+    `key_order` of that file sorts them. When `floats` is not empty it holds the floats that the
+    keys stand for, and the rows where it is NaN are in no group. `run_starts` finds the groups in
+    either. Cost: two passes over the rows, in parallel, or a pass through a hash table, or that
+    sort."""
     rows = len(key)
     span = key_span(key)
-    if not span.dense:
-        firsts = distinct_rows(key)
-        if len(firsts) > 0:
-            return firsts
-        order = Array.fill((rows,), 0)
-        for row in range(rows):
-            order[row] = row
-        return ordered_integers(key, order, True)
+    if span.dense:
+        return _with_keys(_slot_firsts(key, span), floats)
+    firsts = distinct_rows(key)
+    if len(firsts) > 0:
+        return _with_keys(firsts, floats)
+    return key_order(key, _with_keys(Array([row for row in range(rows)]), floats), floats)
+
+
+def _with_keys(rows: Array[i64, 1], floats: Array[f64, 1]) -> Array[i64, 1]:
+    """The rows `rows` without those where `floats`, unless it is empty, is NaN."""
+    if len(floats) == 0:
+        return rows.copy()
+    return Array([row for row in rows if floats[row] == floats[row]])
+
+
+def _slot_firsts(key: Array[i64, 1], span: KeySpan) -> Array[i64, 1]:
+    """`group_firsts` for keys whose range `span` has a slot for each."""
+    rows = len(key)
     parts = key_parts(rows, span.width)
     first = Array.fill((parts, span.width), rows)
     for part in prange(parts):
@@ -235,8 +254,8 @@ def keyed_sums(
     range and each part."""
     every = firsts or len(order) == len(key)
     span = key_span(key) if every else KeySpan(0, 0, False)
-    if firsts and far_firsts(key, order, span):
-        return keyed_sums(column, close_numbers(key), order, starts, firsts, how)
+    if firsts and far_firsts(key, order, starts, span):
+        return keyed_sums(column, close_numbers(key, False), order, starts, firsts, how)
     if not span.dense:
         return group_floats(column, order, starts, how)
     slots = _slot_sums(column, key, span)
@@ -283,8 +302,8 @@ def keyed_spreads(
     Cost: two passes over the rows and one that writes the squares, in parallel, with an array of
     one number for each row."""
     span = key_span(key)
-    if far_firsts(key, order, span):
-        return keyed_spreads(column, close_numbers(key), order, starts, how)
+    if far_firsts(key, order, starts, span):
+        return keyed_spreads(column, close_numbers(key, False), order, starts, how)
     if not span.dense:
         return group_floats(column, order, starts, how)
     slots = _slot_sums(column, key, span)
@@ -397,8 +416,8 @@ def keyed_floats(
     `run_starts` gives for that. Cost: one pass over the rows, in parallel, and two arrays of one
     element for each key of the range and each part."""
     span = key_span(key)
-    if far_firsts(key, order, span):
-        return keyed_floats(column, close_numbers(key), order, starts, how)
+    if far_firsts(key, order, starts, span):
+        return keyed_floats(column, close_numbers(key, False), order, starts, how)
     if not span.dense:
         return group_floats(column, order, starts, how)
     values, counts = taken_slots(column, key, _keys_of(key, order), span, how, nan)
@@ -416,8 +435,8 @@ def keyed_integers(
     joined, so a debug build may find an overflow in other rows than it would in one pass; a
     release build wraps to the same bits either way."""
     span = key_span(key)
-    if far_firsts(key, order, span):
-        return keyed_integers(column, close_numbers(key), order, starts, how)
+    if far_firsts(key, order, starts, span):
+        return keyed_integers(column, close_numbers(key, False), order, starts, how)
     if not span.dense:
         return group_integers(column, order, starts, how)
     values, counts = taken_slots(column, key, _keys_of(key, order), span, how, 0)

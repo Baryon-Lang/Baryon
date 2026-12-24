@@ -179,6 +179,25 @@ one row in 64 brings a new one: a `sum` over 100 of them takes 16 ms on one core
 four, against 12 for pandas. With more it still sorts the rows: 69 ms, from 78, for 100,000 of them,
 and 30 on four cores, against 59.
 
+A hash table does not pay when many of the keys are different. A sample of 4,096 rows says so at
+the start, from about one different key in 12 rows, and the rows are then sorted as before. A
+million rows by the number of different values of the first key, before (`main` without roadmap
+3.13.45) and now, in milliseconds, the fastest over two runs of the program:
+
+| | 20,000 | 60,000 | 110,000 | 300,000 | 1,000,000 |
+| --- | --- | --- | --- | --- | --- |
+| `mean` by a float, 4 cores | 27, 15 | 28, 24 | 28, 33 | 38, 37 | 43, 53 |
+| `mean` by a float, 1 core | 60, 21 | 57, 26 | 80, 88 | 91, 81 | 113, 122 |
+| `mean` by a float with a `None` in 13 rows, 4 cores | 28, 17 | 30, 26 | 35, 34 | 41, 40 | 45, 50 |
+| `sum` by two integers, 4 cores | 39, 25 | 47, 45 | 63, 50 | 66, 52 | 72, 55 |
+| `sum` by a float and an integer, 4 cores | 48, 41 | 58, 80 | 60, 78 | 61, 83 | 63, 93 |
+| `sum` by a float and an integer, 1 core | 104, 45 | 120, 134 | 136, 167 | 138, 186 | 139, 169 |
+| `drop_duplicates` of a float, 4 cores | 30, 12 | 28, 24 | 32, 32 | 40, 39 | 43, 46 |
+
+One case stays slower: a float with another key, of which many pairs are different. The rows are
+sorted by both keys once, as before, and then numbered, which the other reductions of several keys
+read and this one could do without.
+
 ### Columns that may hold `None` without a sort, 2026-12-24
 
 A million rows in a thousand groups, one element in 20 missing, in milliseconds, best of 12 runs.

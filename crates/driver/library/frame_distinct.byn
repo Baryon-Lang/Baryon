@@ -51,7 +51,7 @@ def first_integers(column: Array[i64, 1]) -> Array[i64, 1]:
             return rows
         if max(column.max(), -(column.min() + 1)) < 9007199254740992:
             return _sorted_firsts(Array([f64(value) for value in column]))
-        return first_rows(close_numbers(column))
+        return first_rows(close_numbers(column, False))
     seen = Array.fill((width,), False)
     found: list[int] = []
     for at in range(len(column)):

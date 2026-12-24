@@ -456,6 +456,7 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_order.byn`, `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`,
     /// `<std>/frame_groups.byn`, `<std>/frame_info.byn`, `<std>/frame_members.byn`,
     /// `<std>/frame_middles.byn`, `<std>/frame_reshape.byn`, `<std>/frame_gaps.byn`,
+    /// `<std>/frame_pairs.byn`,
     /// `<std>/frame_keys.byn`, `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of
     /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
@@ -512,6 +513,7 @@ impl<'db> Builder<'db> {
             "frame_middles",
             "frame_reshape",
             "frame_gaps",
+            "frame_pairs",
             "frame_keys",
             "frame_sums",
             "frame_whole",
