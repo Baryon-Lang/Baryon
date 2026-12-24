@@ -9,9 +9,10 @@ Usage, from the repository root, on Linux, with Photutils 3.1.1 installed:
 Each case runs in its own process for each run and is timed inside it, around the work alone. The
 fastest of `--runs` counts. Photutils runs as it comes, and Baryon once on one core and once on
 every core, chosen with `taskset`. The run fails if the two sides' checksums differ by more than
-one part in 10^9, with two exceptions: 10^6 for the grouped fits, where Photutils estimates the
-derivatives, and 10^4 for the background, where boxes at equal distances from a rejected one tie for
-a place among the ten that fill it and the two sides may take different ones.
+one part in 10^9, with two exceptions: 2 in 10^6 for the grouped fits, where Photutils estimates the
+derivatives and 3.1.1 counts a pixel shared by two stars twice (3.2.0 and Baryon count it once, and
+agree to 1 in 10^6), and 1 in 10^4 for the background, where boxes at equal distances from a
+rejected one tie for a place among the ten that fill it and the two sides may take different ones.
 """
 
 import argparse
@@ -37,7 +38,7 @@ CASES = {
     "rectangles": 1e-9,
     "polygons": 1e-9,
     "psf_alone": 1e-9,
-    "psf_groups": 1e-6,
+    "psf_groups": 2e-6,
 }
 
 
