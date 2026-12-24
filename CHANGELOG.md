@@ -800,6 +800,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `new`, `split`, `merge`, `blend`, `point`, `filter`, `histogram`, `getbbox`, `getpixel`,
   `putpixel` and `format`. `save` takes a format, `resize` a box and `paste` a colour. A module's
   submodule can be imported by name, `from images import filters` (roadmap 4.8.38, 4.8.39).
+- A guide, [Coming from Pillow](docs/guide/coming-from-pillow.md), and errors that say what to write
+  for some 50 names of Pillow's that `images` does another way, such as `Image.Transpose` and
+  `ImageDraw`. `Image.open_all` lists every picture of an animation or a TIFF file (roadmap 4.8.40,
+  4.8.41).
 
 ### Changed
 

@@ -8,7 +8,7 @@ use super::exclusive::Passed;
 use crate::embed::{self, Lookup, Own};
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
-use database::Definition;
+use database::{Definition, library_module};
 use syntax::{NodeId, Role};
 use types::{Callee, Declaration, Item, Key, Nominal, Type, TypeKind};
 
@@ -452,11 +452,27 @@ impl<'db> Body<'db> {
             Lookup::Missing => {
                 let message = format!("`{}` has no field or method `{wanted}`", self.show(base));
                 let package = self.lowerer.package;
-                let why = crate::receivers::missing_note(self.db, package, nominal, wanted);
+                let why = crate::receivers::missing_note(self.db, package, nominal, wanted)
+                    .or_else(|| self.pillow_note(nominal, wanted));
                 self.lowerer
                     .error(node, &message, "not defined on this struct", why.as_deref());
                 None
             }
         }
+    }
+
+    /// What `images` has in place of `wanted`, a member of Pillow's class of the same name as
+    /// `nominal`, when that is a class of `images` ([`crate::pillow_names`]).
+    fn pillow_note(&self, nominal: &Nominal<'db>, wanted: &str) -> Option<String> {
+        let source = nominal.file.source(self.db);
+        if library_module(source.name()) != Some("images") {
+            return None;
+        }
+        let class = self
+            .db
+            .parse(nominal.file)
+            .tree()
+            .text(nominal.name, source.text());
+        crate::pillow_names::member_note(class, wanted).map(str::to_owned)
     }
 }

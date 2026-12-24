@@ -134,6 +134,8 @@ L at 95: True, smaller True
 RGB at 75: True, smaller True
 RGB at 95: True, smaller True
 pages: (3, 2) (5, 4)
+all: [(3, 2), (5, 4)]
+TIFF file: it is 5 by 4, more than the limit of 14 pixels
 it has 2 pages, counted from 0, and page 2 was asked for
 it has 2 pages, counted from 0, and page -1 was asked for
 (30, 20) PNG file: it is 30 by 20, more than the limit of 599 pixels
