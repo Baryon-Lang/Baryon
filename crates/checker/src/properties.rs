@@ -12,16 +12,16 @@ use crate::classes::Classes;
 use crate::outline::{Base, Entry, Kind, outline};
 use database::{Db, File};
 use diagnostics::Diagnostic;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, TypeDb};
 
-/// The `Name` nodes of the methods `file` marks `@property`. Cached until the file's tree
+/// The methods `file` marks `@property`, each found by its `Name` node. Cached until the file's tree
 /// changes.
 ///
 /// Cost: one pass over the file's classes and their methods.
 #[salsa::tracked(returns(ref))]
-pub(crate) fn properties(db: &dyn Db, file: File) -> BTreeSet<NodeId> {
+pub(crate) fn properties(db: &dyn Db, file: File) -> BTreeMap<NodeId, NodeId> {
     let tree = db.parse(file).tree();
     let text = file.source(db).text();
     outline(db, file)
@@ -30,13 +30,29 @@ pub(crate) fn properties(db: &dyn Db, file: File) -> BTreeSet<NodeId> {
         .filter(|entry| matches!(entry.kind, Kind::Class(_)))
         .flat_map(|entry| tree.children_with(entry.statement, Role::Body))
         .filter(|&method| marked(tree, text, method).is_some())
-        .filter_map(|method| tree.child(method, Role::Name))
+        .filter_map(|method| Some((tree.child(method, Role::Name)?, method)))
         .collect()
 }
 
 /// Whether the method `item` is a property.
 pub(crate) fn is_property(db: &dyn TypeDb, item: Item<'_>) -> bool {
-    properties(db, item.file(db)).contains(&item.name(db))
+    properties(db, item.file(db)).contains_key(&item.name(db))
+}
+
+/// The field a property gives a copy of: `meta` for the method `item` when it is a property whose
+/// body ends in `return self.meta.copy()`. `None` for one that computes its value, and for a field
+/// that starts with `_`, which a program does not name.
+pub(crate) fn copied_field<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Option<&'db str> {
+    let file = item.file(db);
+    let tree = db.parse(file).tree();
+    let &method = properties(db, file).get(&item.name(db))?;
+    let last = tree.children_with(method, Role::Body).last()?;
+    let given = tree.text(last, file.source(db).text());
+    let field = given
+        .strip_prefix("return self.")?
+        .strip_suffix(".copy()")?;
+    let named = field.chars().all(|c| c.is_alphanumeric() || c == '_');
+    (named && !field.starts_with('_')).then_some(field)
 }
 
 /// Whether the definition `method` is marked `@property`.
