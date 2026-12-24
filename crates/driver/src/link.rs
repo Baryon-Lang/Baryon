@@ -97,6 +97,14 @@ const OPTIMIZE: &[&str] = &[
     "-hints-allow-reordering=false",
 ];
 
+/// The option an older `clang` compiles a module with again after it failed on it: without the
+/// pass that puts neighbouring operations of straight-line code into one instruction. Ubuntu's
+/// `clang` 15.0.7 reads memory it has freed on some of what that pass makes of a sine and a cosine
+/// computed together, as in `LombScargle` (issue #2586, roadmap 1.9.1446). Loops are still
+/// vectorized, and the results are the same to the bit. `clang` ends with 1 for a crash as for a
+/// module it refuses, so either gets the second try, and the first message is the one reported.
+const WITHOUT_SLP: &str = "-fno-slp-vectorize";
+
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
 /// code about five times sooner, and the program runs up to an order of magnitude slower
 /// (decision 0048). A 4,706-line program's object file took 9.0 s at `-O2` and 1.8 s at `-O0`.
@@ -317,30 +325,34 @@ fn compile_objects(
         } else {
             written(&source, without_masks(module).as_bytes())?;
         }
-        let child = Command::new(clang)
+        let mut command = Command::new(clang);
+        command
             .args(if optimize { OPTIMIZE } else { DEBUG })
             .args(["-g", "-Wno-override-module", "-c"])
             .arg(&source)
             .arg("-o")
             .arg(object)
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| format!("{clang}: {error}"));
-        running.push(child);
+            .stderr(Stdio::piped());
+        let child = command.spawn().map_err(|error| format!("{clang}: {error}"));
+        running.push((command, child));
     }
     let count = running.len();
     // Every started `clang` is waited for, even after one fails, so none outlives the scratch
     // directory it writes into.
     let finished: Vec<Result<(), String>> = running
         .into_iter()
-        .map(|child| {
-            child.and_then(|child| {
-                child
-                    .wait_with_output()
-                    .map_err(|error| format!("{clang}: {error}"))
-                    .and_then(|finished| clang_failure(clang, &finished))
-            })
+        .map(|(mut command, child)| {
+            let finished = child?
+                .wait_with_output()
+                .map_err(|error| format!("{clang}: {error}"))?;
+            if !masks && optimize && !finished.status.success() {
+                let again = command.arg(WITHOUT_SLP).output();
+                if again.is_ok_and(|again| again.status.success()) {
+                    return Ok(());
+                }
+            }
+            clang_failure(clang, &finished)
         })
         .collect();
     finished.into_iter().collect::<Result<(), String>>()?;
@@ -395,7 +407,8 @@ const INSTALL_CLANG: &str = "Install it with `xcode-select --install` on macOS, 
 struct Clang {
     /// The name it is run by, such as `clang` or `clang-15`.
     name: String,
-    /// Whether it is at least version [`CLANG_WITH_MASKS`].
+    /// Whether it is at least version [`CLANG_WITH_MASKS`]. An older one also gets a second try
+    /// at a module it failed on, [`WITHOUT_SLP`].
     masks: bool,
 }
 
