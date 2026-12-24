@@ -157,8 +157,8 @@ accepted. Class inheritance will not come: it is left out by design (see the tab
 
 `math`, `random`, `sys`, `os` and `subprocess` are this language's standard library modules, not
 CPython's. They follow Python's names where Python has the function, so `from math import sqrt`
-reads as expected, but `random` provides counter-based generators such as `Philox` that Python's
-module does not. Running a program under CPython therefore needs a small shim library; roadmap
+reads as expected, but `random` provides NumPy's `default_rng` and the counter-based `Philox`, which
+Python's module does not. Running a program under CPython therefore needs a small shim library; roadmap
 idea I.11 proposes one, to use CPython as a reference for checking the compiler's output.
 
 A Python name Baryon does without is an error that names its replacement: `import numpy` says that

@@ -96,7 +96,7 @@ error: `random.random` is not in Baryon yet
   |
 6 |     print(random.random())
   |           ^^^^^^^^^^^^^^^ not built
-  = note: every random number comes from a generator you make with its seed: `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next number from 0 up to 1
+  = note: every random number comes from a generator you make with its seed: `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is the next number from 0 up to 1
 
 error: `byplot.xlabel` is not in Baryon yet
  --> main.byn:7:5
@@ -113,13 +113,13 @@ fn the_advice_passes_the_check() {
     let program = r#"
 import byplot as plt
 from os import ErrorKind
-from random import Philox
+from random import default_rng
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    rng = Philox(42)
+    rng = default_rng(42)
     ax = plt.axes()
-    ax.plot(Array([1.0, 2.0]), Array([rng.uniform(), rng.uniform()]))
+    ax.plot(Array([1.0, 2.0]), rng.random(2))
     ax.set_xlabel("time")
     try:
         with open("notes.txt") as file:

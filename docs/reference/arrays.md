@@ -23,7 +23,7 @@ for documentation, not a package. Its arrays are built into the language and nee
 `Array`, `Fixed`, slicing, broadcasting, `@` and the array methods in this chapter. Its libraries
 are ordinary standard-library modules, imported under their own names, never under `numbaryon`:
 
-- `math` and `random` for numbers ([random numbers](array-functions.md#random-numbers));
+- `math` and `random` for numbers ([random numbers](random-numbers.md));
 - `stats` for statistics ([Statistics](statistics.md));
 - `linalg` and `fft` for linear algebra and Fourier transforms
   ([Linear algebra and FFT](linear-algebra.md)).
