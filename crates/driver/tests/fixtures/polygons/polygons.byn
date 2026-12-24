@@ -1,8 +1,8 @@
 """Every way to make a polygon aperture against what Photutils 3.1.1 gave in `polygons.txt` (see
 `record.py`): `from_vertices`, `from_regular_polygon` with its measures, `to_polygon`,
-`area_overlap` and `BoundingBox.from_float`, in pixels and on the sky. Prints each case that is
-out of bounds, then how many were right, then how far the overlap of each of the seven shapes with
-an image that holds it is from its area.
+`area_overlap`, `BoundingBox.from_float` and the weights of combs, in pixels and on the sky. Prints
+each case that is out of bounds, then how many were right, then how far the overlap of each of the
+seven shapes with an image that holds it is from its area.
 
 Each number must be within 1e-14 of the largest number of its case. The offsets of
 `sky_vertices`, tens of arcseconds, are what is left of angles up to 360 degrees whose last bit is
@@ -38,6 +38,16 @@ def _place(given: list[f64]) -> Raises[SkyCoord, ValueError]:
     return SkyCoord(ra=given[0] * u.deg, dec=given[1] * u.deg)
 
 
+def _comb(teeth: int, width: f64) -> list[tuple[f64, f64]]:
+    """The corners of `record.py`'s `comb`."""
+    corners: list[tuple[f64, f64]] = []
+    for k in range(2 * teeth):
+        corners.append((-3.0 + width * float(k) / float(2 * teeth), 2.3 if k % 2 == 0 else -2.1))
+    corners.append((3.0, 3.5))
+    corners.append((-3.5, 3.5))
+    return corners
+
+
 def _pixels(kind: str, given: list[f64]) -> Raises[list[f64], ValueError]:
     """What `kind`'s aperture in pixels gives for `given`."""
     got: list[f64] = []
@@ -50,7 +60,11 @@ def _pixels(kind: str, given: list[f64]) -> Raises[list[f64], ValueError]:
         box = BoundingBox.from_float(given[0], given[1], given[2], given[3])
         return [float(box.ixmin), float(box.ixmax), float(box.iymin), float(box.iymax)]
     where = (given[0], given[1])
-    if kind == "regular":
+    if kind == "teeth":
+        for weights in PolygonAperture(where, _comb(int(given[2]), given[3])).to_mask():
+            for weight in weights.data.flatten():
+                got.append(weight)
+    elif kind == "regular":
         polygon = PolygonAperture.from_regular_polygon(
             where, int(given[2]), given[3], theta=given[4],
         )
