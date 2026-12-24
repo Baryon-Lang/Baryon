@@ -58,6 +58,7 @@ mod astrobaryon_visualization;
 mod astronomy_edges;
 mod astronomy_tables;
 mod astropy_coverage;
+mod astropy_table_programs;
 mod axes;
 mod background;
 mod base64;

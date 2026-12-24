@@ -313,3 +313,71 @@ fn a_column_of_datetimes_is_printed() -> io::Result<()> {
     assert_eq!(printed, DATETIMES_PRINTED);
     Ok(())
 }
+
+/// Makes times from a column of texts, orders them, and takes the first and last of each group.
+/// Two of the times differ by less than one `f64` of days shows, and two are the same.
+const GROUPED: &str = r#"
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Entry(Struct):
+    kind: str
+    date: str
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    entries = DataFrame([
+        Entry("b", "2024-01-03T00:00:00.000000002"), Entry("a", "2024-01-05T12:00:00"),
+        Entry("b", "2024-01-03T00:00:00.000000001"), Entry("a", "2024-01-02T12:00:00"),
+        Entry("b", "2024-01-03T00:00:00.000000002"), Entry("a", "2024-01-04T18:00:00"),
+    ])
+    times = Time(entries.date, scale="tt", precision=9)
+    print(times.argsort(), times.argmin(), times.argmax())
+    print(times.min().isot, times.max().isot, times.mean().isot)
+    print(times.sort().isot[2:5])
+    shots = entries.assign(seen=times)
+    print(shots.groupby("kind").agg(first=("seen", "min"), last=("seen", "max")))
+    ends = shots.groupby("kind").agg(end=("seen", "last"), n=("seen", "count"), m=("seen", "size"))
+    print(ends)
+    found = shots.groupby("kind", sort=False).agg(one=("seen", "first"), last=("seen", "max"))
+    print(found.kind, found.one.isot, found.one.scale, found.last.isot)
+    none = shots[shots.kind == "c"].groupby("kind").agg(first=("seen", "min"))
+    print(len(none), none.first.scale)
+    try:
+        Time(Array(["2024-01-03", "soon"]), format="iso")
+    except ValueError as error:
+        print(error.message)
+    try:
+        plain: DataFrame[Entry] = Table.read("log.csv")
+        print(plain)
+    except ValueError as error:
+        print(error.message)
+"#;
+
+/// What [`GROUPED`] prints.
+const GROUPED_PRINTED: &str = r"[3 2 0 4 5 1] 3 1
+2024-01-02T12:00:00.000000000 2024-01-05T12:00:00.000000000 2024-01-03T15:00:00.000000001
+['2024-01-03T00:00:00.000000002' '2024-01-03T00:00:00.000000002'
+ '2024-01-04T18:00:00.000000000']
+  kind                         first                          last
+0    a 2024-01-02T12:00:00.000000000 2024-01-05T12:00:00.000000000
+1    b 2024-01-03T00:00:00.000000001 2024-01-03T00:00:00.000000002
+  kind                           end  n  m
+0    a 2024-01-04T18:00:00.000000000  3  3
+1    b 2024-01-03T00:00:00.000000002  3  3
+['b' 'a'] ['2024-01-03T00:00:00.000000002' '2024-01-05T12:00:00.000000000'] tt ['2024-01-03T00:00:00.000000002' '2024-01-05T12:00:00.000000000']
+0 tt
+Input values did not match the format class iso:
+ValueError: Time soon does not match iso format
+log.csv: a CSV file says nothing of units; read it with `DataFrame.read_csv`, then add them
+";
+
+/// `min`, `max`, `sort` and the reductions of `agg` choose times by all the digits they hold, as
+/// `AstroPy`'s methods do.
+#[test]
+fn the_first_and_last_time_of_a_group_are_found() -> io::Result<()> {
+    let (printed, _) = run("times-grouped", GROUPED, &[], &[])?;
+    assert_eq!(printed, GROUPED_PRINTED);
+    Ok(())
+}

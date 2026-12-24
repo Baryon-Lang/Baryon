@@ -32,6 +32,8 @@ class VotableSystem(Struct):
     """The frame of a `COOSYS`, its `system`, or the scale of a `TIMESYS`, its `timescale`."""
     start: str
     """The `equinox` of a `COOSYS`, or the `timeorigin` of a `TIMESYS`; empty for none."""
+    epoch: str
+    """The `epoch` of a `COOSYS`, the date its positions are of; empty for none."""
 
 
 class VotableObjects(Struct):
@@ -65,7 +67,7 @@ def _time_system(
     and the unit of the column. Raises `ValueError`, which starts with `where`, for a format that
     the standard does not have."""
     words = kind.split(" ")
-    system = VotableSystem(f"{name}_scale", True, words[1].upper(), "")
+    system = VotableSystem(f"{name}_scale", True, words[1].upper(), "", "")
     if words[0] == "jd" or words[0] == "mjd":
         system.start = "JD-origin" if words[0] == "jd" else "MJD-origin"
         return (system, "float64", "d")
@@ -99,7 +101,7 @@ def _frame_system(
     if kind.frame not in systems:
         message = f"{where} holds positions in the frame '{kind.frame}', which a VOTable does not"
         raise ValueError(message + " have; transform them first, with `place.icrs`")
-    system = VotableSystem(f"{name}_frame", False, systems[kind.frame].copy(), "")
+    system = VotableSystem(f"{name}_frame", False, systems[kind.frame].copy(), "", "")
     if kind.equinox != "" and (kind.frame == "fk5" or kind.frame == "fk4"):
         first, second = two_parts(kind.equinox)
         if kind.frame == "fk4":
@@ -239,18 +241,49 @@ def _frame_read(system: VotableSystem) -> Raises[tuple[str, str], ValueError]:
     frame = frames[name].copy()
     if frame != "fk5" and frame != "fk4":
         return (frame, "")
-    year = system.start.strip()
-    besselian = frame == "fk4"
-    if year.startswith("J") or year.startswith("B"):
-        besselian = year.startswith("B")
-        year = year[1:].copy()
-    if year == "":
-        year = "1950" if besselian else "2000"
+    first = "B1950" if frame == "fk4" else "J2000"
+    year = first if system.start == "" else system.start.copy()
+    date = _year_read(year, frame == "fk4")
+    return (frame, date)
+
+
+def _year_read(text: str, besselian: bool) -> Raises[str, ValueError]:
+    """The two-part Julian date of the year `text`, `J2016.0`, `B1950` or `2016.0`, which without
+    a letter is a Besselian year when `besselian`. Raises `ValueError` when it is not a year of at
+    most four digits."""
+    year = text.copy()
+    old = besselian
+    if text.startswith("J") or text.startswith("B"):
+        old = text.startswith("B")
+        year = text[1:].copy()
     count = float(year)
     if not abs(count) < 10000.0:
-        raise ValueError(f"the equinox '{system.start}' is not a year")
-    first, second = epb2jd(count) if besselian else epj2jd(count)
-    return (frame, f"{first} {second}")
+        raise ValueError(f"'{text}' is not a year")
+    first, second = epb2jd(count) if old else epj2jd(count)
+    return f"{first} {second}"
+
+
+def _frame_text(system: VotableSystem) -> str:
+    """What a message calls the `COOSYS` `system`: its frame, and its equinox when it has one."""
+    return f"'{system.name}'" + (f" of {system.start}" if system.start != "" else "")
+
+
+def _one_frame(
+    where: str, header: TableColumns, name: str, parts: list[str], references: list[str],
+    systems: list[VotableSystem],
+) -> Raises[None, ValueError]:
+    """Checks that the columns `parts` of the positions `name` are all in the frame of the first.
+    Raises `ValueError`, which starts with `where` and names the two, for one in another."""
+    lon = _place(header.names, f"{name}.{parts[0]}")
+    main = _system_of(systems, references[lon], False)
+    for part in parts:
+        at = _system_of(systems, references[_place(header.names, f"{name}.{part}")], False)
+        if at < 0:
+            continue  # it names no frame, so it says nothing against the first's
+        if systems[at].name != systems[main].name or systems[at].start != systems[main].start:
+            message = f"{where} is in two frames: '{name}.{parts[0]}' in "
+            message += f"{_frame_text(systems[main])} and '{name}.{part}' in {_frame_text(systems[at])}"
+            raise ValueError(message)
 
 
 def _mark_position(
@@ -285,7 +318,14 @@ def _mark_position(
         for part in frame_parts(kind.frame):
             if f"{name}.{part}" in header.names:
                 kind.parts.append(part.copy())
+        _one_frame(where, header, name, kind.parts, references, systems)
         date = _place(header.names, f"{name}.obstime")
+        if date < 0 and systems[system].epoch != "":
+            kind.time = "jyear_str tt 3"
+            try:
+                kind.obstime = _year_read(systems[system].epoch, False)
+            except ValueError:
+                raise ValueError(f"{where} has the epoch '{systems[system].epoch}', not a year")
         if date >= 0:
             clock = _system_of(systems, references[date], True)
             if clock >= 0:

@@ -128,6 +128,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of an
   archive's times, Gaia's `TCB` days from 2455197.5 included
   ([reference](docs/reference/votable-files.md#times-and-positions), roadmap 4.2.6.18).
+- **Times from a column and in order**: `Time(log.date_obs)` takes a column of texts, a `Time` of many
+  has `min`, `max`, `mean`, `sort`, `argsort`, `argmin` and `argmax`, and
+  `agg(first=("start", "min"))` finds the earliest time of each group
+  ([three whole programs](docs/reference/astropy-table-programs.md), roadmap 4.2.6.19).
 - **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
   field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
   A unit, a time's scale or a position's frame that would be lost is an error
