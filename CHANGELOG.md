@@ -952,6 +952,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   | --- | --- |
   | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
   | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
+- Faster: `ndimage`'s `median_filter`, `rank_filter` and `percentile_filter` of a line under a wide
+  window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
+  where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.6).
 
 ### Fixed
 
