@@ -136,6 +136,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
   ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in
   `Fixed` arrays stored once on the card instead of in every iteration.
+- `Array.zeros` of less than 4 MiB writes its zeros at once again, so that the threads of a `prange`
+  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
+  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
 
 ### What may need a change in your program
 
