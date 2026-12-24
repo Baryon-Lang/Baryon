@@ -1768,9 +1768,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   so nothing is copied, `m[0] = 7.0` writes the row, and keeping one needs `.copy()`. `m[i][j]`
   compiles to the same code as `m[i, j]` ([Indexing](docs/reference/arrays.md#indexing), roadmap
   1.14.39).
-- `list`, `sorted`, `min`, `max` and the `join` of a `str` take a generator,
-  `", ".join(str(n) for n in ns)` ([Generators](docs/reference/built-in-functions.md#generators),
-  roadmap 1.7.121.1).
 - `del xs[i]` and `del xs[i:j]` take elements out of a list
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.121.2).
 - `repr(x)` is the text `f"{x!r}"` writes, and
@@ -1865,6 +1862,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.132).
 - **`subprocess.check_output`**, `check_call`, `check_returncode` and `CalledProcessError`
   ([reference](docs/reference/subprocess.md#a-program-that-must-succeed), roadmap 1.7.132).
+- `list`, `sorted`, `min`, `max`, `dict`, `Counter` and the `join` of a `str` take a generator,
+  `", ".join(str(n) for n in ns)`
+  ([Generators](docs/reference/built-in-functions.md#generators), roadmap 1.7.121.1 and 1.7.133).
 
 ### Fixed
 
