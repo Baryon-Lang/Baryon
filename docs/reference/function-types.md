@@ -208,9 +208,17 @@ def main() -> Raises[None, ValueError | IntegrationError]:
   lambda into the loop that calls it. A lambda that reads variables is passed them by reference; one
   that reads none is passed nothing.
 
+A lambda may read a variable that holds a function, so a function turns the one it was given into
+the shape another call wants. The call of `model` below is as direct as the rest:
+
+```python
+def misfit(model: Callable[[f64, f64], f64], xs: list[f64], ys: list[f64], slope: f64) -> f64:
+    return total(xs, ys, lambda x, y: (model(x, slope) - y) ** 2)
+```
+
 Not built yet, each an error that says so: a lambda inside a `prange` or `simd` loop, one that reads
-a variable holding a function or the struct an `__init__` is building, one that is itself given a
-function, and one in the default of a parameter or a field.
+the struct an `__init__` is building or a tuple of functions, one that is itself given a function,
+and one in the default of a parameter or a field.
 
 ### A function with defaulted extra parameters
 
