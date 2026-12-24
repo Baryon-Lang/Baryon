@@ -36,7 +36,16 @@ impl Body<'_> {
     pub(super) fn lend_to_builtin(&mut self, name: &str, arguments: &[NodeId]) {
         if matches!(
             name,
-            "len" | "list" | "sorted" | "sum" | "any" | "all" | "min" | "max" | "str" | "repr"
+            "len"
+                | "list"
+                | "sorted"
+                | "sum"
+                | "any"
+                | "all"
+                | "min"
+                | "max"
+                | "str"
+                | "repr"
                 | "print"
         ) {
             for &argument in arguments {

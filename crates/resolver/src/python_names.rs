@@ -142,6 +142,15 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "super" => {
             "a class inherits from no other class (reference, \"Structs, enums and unions\")"
         }
+        "dataclass" => "a class with the base `Struct` is a dataclass, with no decorator",
+        "ClassVar" => {
+            "a class has no variables of its own: a value every instance shares is a constant \
+             above the class, `KIND: Final = \"star\"`"
+        }
+        "iter" => {
+            "a `for` loop goes over a value, and a class with `__next__` gives its own values \
+             (reference, \"Iterators\")"
+        }
         "map" => "write a list comprehension: `[f(x) for x in values]`",
         "filter" => "write a list comprehension: `[x for x in values if keep(x)]`",
         "format" => "write it in an f-string: `f\"{value:.2f}\"`",

@@ -162,6 +162,7 @@ mod places;
 mod private_warnings;
 mod process;
 mod properties;
+mod python_notes;
 mod quantities;
 mod raised_classes;
 mod random;

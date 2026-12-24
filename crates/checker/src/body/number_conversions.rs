@@ -102,7 +102,11 @@ mod tests {
             ("-Infinity", f64::NEG_INFINITY),
             ("1e400", f64::INFINITY),
         ] {
-            assert_eq!(float(text), Some(Value::Float(f64::to_bits(number))), "{text}");
+            assert_eq!(
+                float(text),
+                Some(Value::Float(f64::to_bits(number))),
+                "{text}"
+            );
         }
         assert!(matches!(float("NaN"), Some(Value::Float(bits)) if f64::from_bits(bits).is_nan()));
         for text in ["", "abc", " 1.5", "1_000.5", ".", "1e"] {

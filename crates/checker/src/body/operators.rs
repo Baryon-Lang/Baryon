@@ -290,9 +290,13 @@ impl<'db> Body<'db> {
                 operator.symbol(),
                 self.show(operand)
             );
+            let advice = (operator == Operator::Not)
+                .then(|| self.tree.child(node, Role::Value))
+                .flatten()
+                .and_then(|value| self.negation_note(value, operand));
             return self
                 .lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", advice.as_deref());
         }
         if self.is_scalar(operand) {
             operand
@@ -318,12 +322,9 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "not a `bool`",
-                    Some("compare explicitly, such as `n != 0` or `x is not None`"),
-                );
+                let advice = self.operand_note(item, found, !and);
+                self.lowerer
+                    .error(item, &message, "not a `bool`", Some(&advice));
             }
         }
         self.state.narrowed = entry;

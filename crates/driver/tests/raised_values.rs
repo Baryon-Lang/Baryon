@@ -289,7 +289,9 @@ def f(n: int) -> Raises[int, Coded]:
         raise Coded
     raise Point
 "#;
-    assert_eq!(check_one(program), r#"error: `Coded` is missing the argument `code`
+    assert_eq!(
+        check_one(program),
+        r#"error: `Coded` is missing the argument `code`
   --> main.byn:11:15
    |
 11 |         raise Coded
@@ -300,5 +302,6 @@ error: the class `Point` cannot be used as a value yet
    |
 12 |     raise Point
    |           ^^^^^ a class, not called
-   = note: call it to build a value: `Point(...)`"#);
+   = note: call it to build a value: `Point(...)`"#
+    );
 }
