@@ -140,6 +140,32 @@ error: `words` cannot be changed while `first` borrows part of `words`
     assert_eq!(check_one(program), expected.trim_start());
 }
 
+/// The first items one case names and the last ones another does are apart in a long list, so
+/// these cases miss `[True, False, False]`.
+#[test]
+fn both_ends_of_a_list_are_told_apart() {
+    let program = r#"
+def f(flags: list[bool]):
+    match flags:
+        case []:
+            print("none")
+        case [_]:
+            print("one")
+        case [*_, True, _]:
+            print("last but one")
+        case [False, *_, _]:
+            print("first")
+"#;
+    let expected = r"
+error: this `match` does not handle `[True, *_, False, True]`
+ --> main.byn:3:11
+  |
+3 |     match flags:
+  |           ^^^^^ not every value is handled
+  = note: add `case [True, *_, False, True]:`, or `case _:` for every value not matched yet; a `case` with an `if` guard may not match, so it does not count";
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
 /// A `*rest` named as the matched variable would free the list the pattern and the later cases
 /// still read; a subject that is a value of its own, such as `xs.copy()`, is not in the way.
 #[test]

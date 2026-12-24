@@ -15,9 +15,10 @@
 //! - When every row has a wildcard in the column, no shape can make a difference, so it drops
 //!   the column without trying them, whatever its type.
 //!
-//! A list has a shape for each length up to one more than its cases tell apart: every longer list
-//! matches the same cases as one of that length does, since a pattern with a `*rest` looks at the
-//! first and the last items only (roadmap 1.7.121.8).
+//! A list has a shape for each length its cases tell apart, and one for every longer list: a
+//! pattern with a `*rest` looks at the first and the last items only. That last shape has room for
+//! the most first items any case names and the most last ones side by side, so that no item is
+//! both, as in `case [False, *_, _]:` beside `case [*_, True, _]:` (roadmap 1.7.121.8).
 //!
 //! A case with an `if` guard may not match, so it is left out of the matrix. The cost grows with
 //! the product of the shapes of the parts that some case takes apart, which is small for the
@@ -100,8 +101,8 @@ enum Shape {
     Some,
     /// A tuple.
     Tuple,
-    /// A list of this many items, or of more when the flag is set.
-    List(usize, bool),
+    /// A list of this many items, or of more when it says where the `*_` for them stands.
+    List(usize, Option<usize>),
     /// The union member with this position.
     Variant(usize),
     /// A struct.
@@ -217,16 +218,23 @@ fn shapes(space: &Space, rows: &[Vec<Pattern>]) -> Option<Vec<Shape>> {
         Space::Optional(_) => Some(vec![Shape::None, Shape::Some]),
         Space::Tuple(_) => Some(vec![Shape::Tuple]),
         Space::List(_) => {
-            let longest = rows.iter().map(|row| match &row[0] {
-                Pattern::List { front, back: None } => front.len() + 1,
-                Pattern::List {
-                    front,
-                    back: Some(back),
-                } => front.len() + back.len(),
-                _ => 0,
-            });
-            let longest = longest.max().unwrap_or(0);
-            let shape = |length| Shape::List(length, length == longest);
+            let (mut exact, mut first, mut last) = (0, 0, 0);
+            for row in rows {
+                if let Pattern::List { front, back } = &row[0] {
+                    if let Some(back) = back {
+                        first = first.max(front.len());
+                        last = last.max(back.len());
+                    } else {
+                        exact = exact.max(front.len() + 1);
+                    }
+                }
+            }
+            // The first items of one case and the last of another must not share a place.
+            let longest = exact.max(first + last);
+            let shape = |length| {
+                let star = (length == longest).then_some(length - last.min(length));
+                Shape::List(length, star)
+            };
             Some((0..=longest).map(shape).collect())
         }
         Space::Union(members) => Some((0..members.len()).map(Shape::Variant).collect()),
@@ -294,9 +302,9 @@ fn render(space: &Space, shape: Shape, mut parts: Vec<String>) -> String {
                 format!("{name}({})", parts.join(", "))
             }
         }
-        (_, Shape::List(_, longer)) => {
-            if longer {
-                parts.push("*_".to_owned());
+        (_, Shape::List(_, star)) => {
+            if let Some(place) = star {
+                parts.insert(place, "*_".to_owned());
             }
             format!("[{}]", parts.join(", "))
         }
@@ -426,7 +434,15 @@ mod tests {
             open(std::slice::from_ref(&yes), &[]),
             open(&[], std::slice::from_ref(&no)),
         ];
-        assert_eq!(missed(&ends).as_deref(), Some("[False, True, *_]"));
+        assert_eq!(missed(&ends).as_deref(), Some("[False, *_, True]"));
+        // The first item of one case is not the last but one of another.
+        let apart = [
+            exact(&[]),
+            exact(one),
+            open(&[], &[yes, any.clone()]),
+            open(std::slice::from_ref(&no), one),
+        ];
+        assert_eq!(missed(&apart).as_deref(), Some("[True, *_, False, True]"));
     }
 
     /// A type without values is covered by no case at all, alone or in a tuple.
