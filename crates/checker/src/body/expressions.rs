@@ -419,10 +419,12 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `a[i, j]` or `a[i, :]` on an array of `rank` dimensions: one index or slice per
+    /// `a[i, j]` or `a[i, :]` on an array of `rank` dimensions: at most one index or slice per
     /// dimension (language reference, "Arrays", "Indexing"). All indices give the element; each
     /// slice keeps its dimension in the view the subscript gives, and each `None` adds a
-    /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9).
+    /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9). The
+    /// dimensions left out at the end are read whole, `m[0]` as `m[0, :]` (roadmap 1.14.39);
+    /// a `DeviceArray` needs every one written.
     pub(super) fn array_index(
         &mut self,
         node: NodeId,
@@ -436,12 +438,14 @@ impl<'db> Body<'db> {
             .iter()
             .filter(|index| kind(index) == SyntaxKind::None)
             .count();
-        if indices.len() - new_axes != rank {
+        let taken = indices.len() - new_axes;
+        let device = matches!(base.kind(self.db), TypeKind::DeviceArray { .. });
+        if taken > rank || (device && taken < rank) {
             let message = format!(
                 "`{}` takes {rank} ind{}, found {}",
                 self.show(base),
                 if rank == 1 { "ex" } else { "ices" },
-                indices.len() - new_axes
+                taken
             );
             return self.lowerer.error(
                 node,
@@ -454,7 +458,7 @@ impl<'db> Body<'db> {
             .iter()
             .filter(|&&index| self.takes_range(index))
             .count();
-        match u32::try_from(slices + new_axes) {
+        match u32::try_from(slices + new_axes + rank - taken) {
             Ok(0) => element,
             Ok(rank) => Type::new(self.db, TypeKind::Array { element, rank }),
             Err(_) => self.lowerer.unknown(),

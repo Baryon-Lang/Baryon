@@ -24,6 +24,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`m[0]` is the first row of a matrix, and `c[0]` the first image of a stack**, as in NumPy: the
+  dimensions a subscript leaves out are read whole, `m[1:3]` and `x[None]` included. They are views,
+  so nothing is copied, `m[0] = 7.0` writes the row, and keeping one needs `.copy()`. `m[i][j]`
+  compiles to the same code as `m[i, j]` ([Indexing](docs/reference/arrays.md#indexing), roadmap
+  1.14.39).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

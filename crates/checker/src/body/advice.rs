@@ -145,8 +145,9 @@ impl<'db> Body<'db> {
         text.to_owned()
     }
 
-    /// How to index an array of `rank` dimensions that `node` indexes with too few or too many
-    /// of `indices`, `new_axes` of them `None`: `a[0]` on a grid is its first row, `a[0, :]`.
+    /// How to index an array of `rank` dimensions that `node` indexes with too many of `indices`,
+    /// `new_axes` of them `None`, or a `DeviceArray` indexed with too few, whose rows are views
+    /// only when written `d[0:2, :]` (roadmap 1.14.39).
     pub(super) fn missing_slices(
         &self,
         node: NodeId,
@@ -160,7 +161,11 @@ impl<'db> Body<'db> {
                 .to_owned();
         }
         let array = self.tree.child(node, Role::Value);
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
         match array {
+            Some(_) if indices.len() < rank && !sliced => format!(
+                "a loop on a GPU reads and writes one element at a time: write all {rank} indices"
+            ),
             Some(array) if indices.len() < rank => {
                 let mut written: Vec<String> =
                     indices.iter().map(|&index| self.quoted(index)).collect();

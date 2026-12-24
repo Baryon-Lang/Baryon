@@ -184,7 +184,7 @@ error: a loop over an array of rank 2 or more is not built yet
   |
 6 |     for row in Array([[1.0, 2.0]]):
   |                ^^^^^^^^^^^^^^^^^^^ its rows
-  = note: count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"
+  = note: count the rows: `for i in range(a.shape[0])`, and read `a[i]`"
     );
 }
 

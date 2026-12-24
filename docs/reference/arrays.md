@@ -222,7 +222,7 @@ A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`. So 
 `x, y = positions[0, :]`: its elements are read and the array stays usable. Its length is checked
 when the line runs, and another length panics with both counts, `too many values to unpack
 (expected 2, got 3)`, where NumPy raises `ValueError`. An array of rank 2 does not unpack into
-its rows, since a name cannot hold a view: write `first = grid[0, :].copy()`.
+its rows, since a name cannot hold a view: write `first = grid[0].copy()`.
 
 ## Shape
 
@@ -238,6 +238,32 @@ compile-time values.
 `a[i, j, k]` takes one integer index per dimension and gives the element, by copy. Assigning to it,
 `a[i, j, k] = 1.0`, changes the element, which requires that `a` can be changed: a local variable or
 an `InOut` parameter.
+
+**Dimensions left out at the end are read whole**, as in NumPy: `m[0]` is `m[0, :]`, the first row
+of a matrix, `c[0]` the first image of a stack, and `m[1:3]` the rows 1 and 2. What they give is a
+view, as a [slice](#slicing) is, so nothing is copied, writing to it changes the array, and keeping
+it under a name needs `.copy()`:
+
+```python
+def main():
+    m = Array.arange(6.0).reshape(2, 3)
+    print(m[0], m[1].sum(), len(m[0]))
+    m[0] = 7.0
+    m[1] += m[0]
+    m[1][2] = -1.0
+    first = m[0].copy()
+    print(m, first)
+```
+
+```text
+[0. 1. 2.] 12.0 3
+[[ 7.  7.  7.]
+ [10. 11. -1.]] [7. 7. 7.]
+```
+
+`m[i][j]` is the element `m[i, j]`, compiled to the same code, so neither is faster. A
+[`DeviceArray`](gpu.md) on a GPU needs every index written. A loop over the rows, `for row in m`,
+is not built yet: write `for i in range(len(m))` and read `m[i]`.
 
 Indices count from 0. A negative literal counts from the end, as in Python: `a[-1]` is the last
 element, and `a[:-1]` all but the last; `-0` is 0, the first. So does any negative constant, a
@@ -302,7 +328,8 @@ is treated as the bug it usually is. Negative literals and constants count from 
 indices.
 
 `None` among the indices adds a dimension of length 1 to the view, for
-[broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
+[broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column, and
+`x[None]` as a row.
 
 A view, a frame's column `df["a"]`, the elements an array chooses, `a[a < 0.0]`, or an element
 of an array with missing values is not yet a target of unpacking or of a `for` loop, as in

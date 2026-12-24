@@ -183,11 +183,12 @@ names, imported from `math` rather than called as `np.sin`
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
 | `a[i, j]`, `a[-1]` | the same | A negative index works only as a literal. A negative index computed at run time panics |
+| `m[0]`, `m[1:3]`, `m[i][j]` on a matrix, `c[0]` on a stack of images | the same | The first two and `c[0]` are views, as in NumPy; `m[i][j]` is as fast as `m[i, j]` |
 | `a[i]` past the end | panics with the index and the length | NumPy raises `IndexError`; both stop |
 | `a[1:5]` past the end | panics | NumPy shortens the slice silently |
 | `np.array(rows)`, `rows` a list of lists | `Array(rows)` | A ragged `rows` panics where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives `(0,)` |
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
-| `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
+| `x[:, None] - x[None, :]` | the same | `x[None]` works too |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |

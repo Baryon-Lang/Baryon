@@ -337,6 +337,7 @@ mod panic_order;
 mod parallel;
 mod parallel_targets;
 mod parameter_copies;
+mod partial_index;
 mod parts;
 mod paths;
 mod photutils;

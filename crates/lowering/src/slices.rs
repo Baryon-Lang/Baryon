@@ -52,7 +52,7 @@ pub(crate) struct Bounds {
 
 impl<'db> Builder<'db> {
     /// The view `node` names, `value[indices]` with at least one index a slice or `None`, a new
-    /// axis of length 1 (roadmap 3.9): the array's place followed by a
+    /// axis of length 1 (roadmap 3.9), or fewer indices than dimensions: the array's place followed by a
     /// [`Slice`](Projection::Slice) step, after the checks of every index and range: an index
     /// is not checked when `unchecked`, written `value.unchecked[...]`, as for an element
     /// (decision 0010), and a range is clamped either way. `None` after an error.
@@ -81,6 +81,10 @@ impl<'db> Builder<'db> {
             if dimensions.last().is_some_and(SliceIndex::of_base) {
                 dimension += 1;
             }
+        }
+        // Dimensions left out at the end are read whole, `m[0]` as `m[0, :]` (roadmap 1.14.39).
+        for dimension in dimension..self.rank(ty) {
+            dimensions.push(self.whole_dimension(&base, ty, dimension, node));
         }
         Some(base.project(Projection::Slice(dimensions)))
     }
