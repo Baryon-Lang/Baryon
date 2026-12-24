@@ -113,7 +113,11 @@ const METHODS: &Notes = &[
          `df.groupby(\"month\")[\"a\"].max()`",
     ),
     (
-        &["pivot_table", "pivot", "stack", "unstack"],
+        &["stack", "wide_to_long"],
+        "to turn columns into rows, write `df.melt(id_vars=[\"a\"], value_vars=[\"b\", \"c\"])`",
+    ),
+    (
+        &["unstack"],
         "group by both keys, which gives one row for each pair: \
          `df.groupby([\"a\", \"b\"])[\"c\"].mean()`",
     ),
