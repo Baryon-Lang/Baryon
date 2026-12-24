@@ -172,10 +172,13 @@ type of the elements and the start, as `+` mixes them. A list sums as CPython 3.
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
 which keeps the rounding error of each addition and adds it back once at the end, so
 `sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0` (the one exception is a running total
-of exactly the largest `f64`, which may lose the kept errors). An array sums as
+of exactly the largest `f64`, which may lose the kept errors); and complex numbers, or any numbers
+with a complex start, as CPython 3.14 sums them, with that compensation in the real and in the
+imaginary part, where CPython 3.13 adds them one plain `+` at a time. An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
-matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
-an [array](array-methods.md#methods).
+matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is; an
+array of complex numbers is not summed yet. `min` and `max` of an empty list panic, and a NaN anywhere makes
+them NaN, as for an [array](array-methods.md#methods).
 
 `list(values)` is a new list of whatever a `for` loop over `values` goes over: the keys of a
 `dict`, `d.values()` and `d.items()`, `range`, `enumerate`, `zip` and `reversed`, the characters of

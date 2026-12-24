@@ -11,6 +11,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `sum` of complex numbers, in a list or from a generator, and of any numbers with a complex start,
+  such as `sum(signal)` or `sum(a * b for a, b in pairs)`. It rounds as CPython 3.14 does, which
+  keeps the rounding errors of each part and adds them back at the end
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.101).
 - **Generic functions compare and order their values.** `==`, `!=`, `in`, `xs.index(x)` and
   `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
   `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says

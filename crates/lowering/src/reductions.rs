@@ -13,6 +13,8 @@
 //!   of each `+`, and is added once at the end when it is not zero and is finite, so it cannot
 //!   turn an infinite sum into a NaN. With an integer start, or none, the first element is
 //!   added to the start without compensation, as CPython adds it before its float loop starts.
+//! - Complex numbers, and any numbers with a complex start, add as CPython 3.14 adds them, each
+//!   part compensated (the `complex_sums` module).
 //!
 //! An array sums as `a.sum()` does, in `NumPy`'s pairwise order, so array code matches `NumPy`,
 //! and a start is added to that sum.
@@ -92,14 +94,21 @@ impl<'db> Builder<'db> {
             _ => return self.unsupported(node, "`sum` of this value"),
         };
         let float = self.is_float(element) || self.is_float_parameter(element);
-        if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_))
-            || self.is_complex(element)
-        {
-            return self.unsupported(node, "`sum` of a list of complex numbers");
+        if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+            return self.unsupported(node, "`sum` of a list whose elements are not numbers");
         }
         let result = self.ty(node);
         let list = self.borrow(sequence);
         let length = self.length(&list, ty, 0, node);
+        if self.is_complex(result) {
+            let sum = self.complex_sum(result, start, node);
+            self.index_loop((0, length), node, &mut |builder, index| {
+                let at = list.clone().project(Projection::Index(vec![index]));
+                let term = builder.as_summand(at, element, node);
+                builder.add_to_complex_sum(sum, (term, builder.summand(element)), node);
+            });
+            return self.finish_complex_sum(&place, sum, node);
+        }
         let total = self.temporary(result, node);
         let initial = match start {
             Some(start) => self.operand_as(start, result),
