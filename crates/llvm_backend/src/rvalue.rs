@@ -29,6 +29,7 @@ impl<'db> Function<'_, '_, 'db> {
             Rvalue::Aggregate(_, operands) => self.aggregate(ty, operands)?,
             Rvalue::NewArray(ty, lengths) => self.new_array(*ty, lengths, false)?,
             Rvalue::ZeroedArray(ty, lengths) => self.new_array(*ty, lengths, true)?,
+            Rvalue::Reshaped(ty, operands) => self.reshaped(*ty, operands)?,
             Rvalue::Length(place, dimension) => self.length(place, *dimension)?,
             Rvalue::Stride(place, dimension) => self.stride(place, *dimension)?,
             Rvalue::Elementwise(_) => return Err(Unsupported::new("whole-array operations")),
