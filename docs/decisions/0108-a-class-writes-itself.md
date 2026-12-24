@@ -34,7 +34,7 @@ a question for each.
 2. **Inside a tuple, a list, a dict or a field of another class** it is `__repr__`. A class with
    only `__str__` is written there as its fields.
 3. **`f"{x!r}"` and `f"{x=}"`** write what `__repr__` returns. The report of an error that ends the
-   program does too.
+   program follows point 9.
 4. **A class with neither** is written as its fields, exactly as before.
 5. **Each takes only `self`, borrowed, and returns a `str`.** `__format__` takes the specification
    too, a `str`. None can raise: `print` would then raise, and so would every line that shows a
@@ -43,6 +43,17 @@ a question for each.
    For a class without `__format__` it is a compile error, where Python raises `TypeError`.
 7. **A method that shows its own value**, `f"{self}"` inside `__str__`, ends the program with a
    message after 1000 calls inside one another, which is where Python raises `RecursionError`.
+
+8. **An error is written as its message**, `print(error)`, `str(error)` and `f"{error}"`, as in
+   Python: `except ValueError as error: print(error)` prints `no such mass`. Of an error class of a
+   program or a library, its `__str__` comes first, then a field `message: str`, then the fields
+   as for any class; other fields beside a `message` are not shown. The built-in errors are written
+   as Python 3.14 writes them, `KeyError` with its quotes and `OSError` with its number and path,
+   and `f"{error!r}"` of one is `ValueError('no such mass')`.
+9. **The report of an error that ends the program** is `error: ValueError: no such mass`, the class
+   and the text, as the last line of Python's. An error whose class has more than a `message` and
+   no `__str__` is reported with all its fields, `error: DeviceError(kind=..., message='...')`, so
+   the report leaves nothing out.
 
 The type of every value is known when the program is compiled, so the call is a direct one. It is
 made in the backend, where a value is written, as the call of `__del__` is where one is dropped
@@ -55,6 +66,7 @@ f-string stands, since only there is a specification.
 - A library class prints as its Python original does once it defines the method.
 - A program that already defines `__str__` or `__repr__` prints different text, and one whose method
   has another signature gets a compile error. Both were unused by `print` until now.
+- Programs that print a caught error print other text than under 0.5.0, the text Python prints.
 - A class with neither method costs nothing more. One with a method costs its call and the text it
   returns.
 - A generic class can define one method for each type of itself, `self: Box[f64]`, as any other

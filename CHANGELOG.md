@@ -1143,11 +1143,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   a noisy image and what is measured on it equal Python's to the digit. A program that uses them
   prints other numbers than with 0.5.0, of the same distribution
   ([Photutils' data sets](docs/reference/photutils-datasets.md), roadmap 4.7.57).
-- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
-  the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
-  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
-  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
-  4.2.14.12).
 - **`_` holds nothing, and reading it is an error.** A program that reads it, as `print(_)` in
   `for _ in range(3):` or `_ += 1` do, no longer builds: write a name such as `value` in place of
   `_`. In return each `_` may be given a value of any type, so `for _ in range(3):` and
@@ -1179,6 +1174,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `RadialProfile` and the curves of growth are 2.5 times as fast in a large image, with the same
   results: 300 profiles in a 2048 by 2048 image take 1.7 s, where they took 4.3 s
   ([Profiles](docs/reference/photutils-profiles.md), roadmap 4.7.58).
+- **A caught error prints its message**, as in Python: `print(error)`, `str(error)` and `f"{error}"` of
+  a `ValueError("no such mass")` write `no such mass`, where they wrote
+  `ValueError(message='no such mass')`. `KeyError` and `OSError` are written as Python writes them,
+  and `f"{error!r}"` as `ValueError('no such mass')`. A class of the program with a `message` prints
+  it alone, without its other fields, unless it defines `__str__`. An error that ends the program
+  is reported as `error: ValueError: no such mass`
+  ([reference](docs/reference/errors.md#what-an-error-prints), roadmap 4.2.18.27).
+- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
+  the bit: one star's light curve from a TESS sector takes 1.91 s on one core against 3.16 s, where
+  Baryon was 1.25 times slower ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap
+  4.2.14.9 and 4.2.14.10).
 
 ### Fixed
 

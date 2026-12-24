@@ -1,0 +1,17 @@
+no good
+no good|ValueError('no good')|no good|error=ValueError('no good')
+['no good'] ('no good', 1)
+'x' KeyError('x')
+i a it's
+  | EOFError()
+[Errno 2] No such file or directory: 'x.txt' OSError(2, 'No such file or directory')
+bad file
+[Errno 5] Input/output error
+own code 4 p Plain(message='p')
+Bare()
+(ValueError('in a tuple'), 1)
+[ValueError('in a list'), ValueError("it's")]
+Report(error=ValueError('in a field'), line=3)
+error: Boom(code=3) [Boom(code=3)]  "it's" |
+error: invalid literal for int() with base 10: 'zz'
+x.fits: cut short

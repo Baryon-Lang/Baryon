@@ -143,15 +143,15 @@ more than half of one number
 5 7.0
 5 7.0
 5 7.0
-ValueError(message='sigma must be > 0')
-ValueError(message='sigma must be > 0')
-ValueError(message='sigma must be > 0')
-ValueError(message='sigma must be > 0')
-ValueError(message='sigma_lower must be > 0')
-ValueError(message='sigma_lower must be > 0')
-ValueError(message='sigma_upper must be > 0')
-ValueError(message='sigma_upper must be > 0')
-ValueError(message='sigma_upper must be > 0')
+sigma must be > 0
+sigma must be > 0
+sigma must be > 0
+sigma must be > 0
+sigma_lower must be > 0
+sigma_lower must be > 0
+sigma_upper must be > 0
+sigma_upper must be > 0
+sigma_upper must be > 0
 a sky that goes up and down from frame to frame
 9 5.022222222222222
 ";

@@ -1,0 +1,102 @@
+"""Errors written by `print`, f-strings and `str`, and the reports of those that end `main`: the
+command line's word chooses one. The built-in ones are written as Python 3.14 writes them."""
+
+from os import ErrorKind
+import sys
+
+
+class Bad(Exception):
+    """A message and another field."""
+
+    message: str
+    code: int
+
+
+class Told(Exception):
+    """A class with its own text."""
+
+    code: int
+
+    def __str__(self) -> str:
+        """The code."""
+        return f"code {self.code}"
+
+
+class Bare(Exception):
+    """No fields."""
+
+
+class Boom(Exception):
+    """A field that is no message."""
+
+    code: int
+
+
+class Plain(Exception):
+    """A message alone."""
+
+    message: str
+
+
+class Report(Struct):
+    """An error in a field."""
+
+    error: ValueError
+    line: int
+
+
+def written() -> None:
+    """Each error by itself and inside other values."""
+    try:
+        raise ValueError("no good")
+    except ValueError as error:
+        print(error)
+        print(f"{error}|{error!r}|{str(error)}|{error=}")
+        print([str(error)], (error.message, 1))
+    k = KeyError("x")
+    print(k, f"{k!r}")
+    print(IndexError("i"), AttributeError("a"), RuntimeError("it's"))
+    print(EOFError(), StopIteration(), "|", f"{EOFError()!r}")
+    f = OSError(ErrorKind.FILE_NOT_FOUND, i32(2), "No such file or directory", "x.txt")
+    print(f, f"{f!r}")
+    print(OSError(ErrorKind.INVALID_DATA, i32(0), "bad file", ""))
+    print(OSError(ErrorKind.INVALID_DATA, i32(5), "Input/output error", ""))
+    print(Bad("own", 3), Told(4), Plain("p"), f"{Plain("p")!r}")
+    print(Bare())
+    held: tuple[ValueError, int] = (ValueError("in a tuple"), 1)
+    print(held)
+    print([ValueError("in a list"), ValueError("it's")])
+    print(Report(ValueError("in a field"), 3))
+    print("error:", Boom(3), [Boom(3)], ValueError(""), KeyError("it's"), "|")
+    try:
+        print(int("zz"))
+    except ValueError as error:
+        print("error:", error)
+    print(OSError(ErrorKind.INVALID_DATA, i32(0), "x.fits: cut short", "x.fits"))
+
+
+def main() -> Raises[
+    None, ValueError | KeyError | OSError | EOFError | Bad | Told | Bare | Plain,
+]:
+    """Writes the errors, or raises the one named."""
+    word = sys.argv[1].copy() if len(sys.argv) > 1 else ""
+    if word == "":
+        written()
+    elif word == "value":
+        raise ValueError("no good")
+    elif word == "empty":
+        raise ValueError("")
+    elif word == "key":
+        raise KeyError("x")
+    elif word == "file":
+        raise OSError(ErrorKind.FILE_NOT_FOUND, i32(2), "No such file or directory", "x.txt")
+    elif word == "end":
+        raise EOFError()
+    elif word == "bad":
+        raise Bad("own", 3)
+    elif word == "told":
+        raise Told(4)
+    elif word == "bare":
+        raise Bare()
+    else:
+        raise Plain("the end")
