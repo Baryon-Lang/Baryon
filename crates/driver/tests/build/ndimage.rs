@@ -50,6 +50,17 @@ fn images_and_lines_have_the_same_extremes() -> io::Result<()> {
     )
 }
 
+/// A rank filter of a line under a wide window gives the value of that rank in each window sorted
+/// alone, with ties, NaN and lines shorter than the window (roadmap 3.22.6).
+#[test]
+fn wide_windows_give_the_rank_of_each_window() -> io::Result<()> {
+    prints(
+        "ndimage-wide-windows",
+        include_str!("../fixtures/ndimage/wide_windows.byn"),
+        "68724 values compared, 0 differ\n",
+    )
+}
+
 /// The linear, rank and generic filters give `SciPy`'s values in 240 cases: lines and images
 /// with NaN, infinite values and signed zeros, every boundary mode, random origins and
 /// windows wider than the image.
