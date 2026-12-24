@@ -144,6 +144,8 @@ rydberg
 u.pc.to(u.m)
 u.h.to(u.s, 2.0)
 u.h.to(u.s, Array([1, 2, 5]))
+u.m.to(u.m, Array([1, 2, 5]))
+(u.bar * u.percent * u.H).to_string(fraction=False)
 u.m.is_equivalent(u.pc)
 u.m.is_equivalent(u.s)
 u.m.physical_type

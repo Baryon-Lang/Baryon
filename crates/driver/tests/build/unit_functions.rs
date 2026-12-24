@@ -8,7 +8,7 @@
 use super::examples::prints;
 use std::io;
 
-/// Each of the fixture's 148 lines, an expression valid in both languages, prints what `AstroPy`
+/// Each of the fixture's 150 lines, an expression valid in both languages, prints what `AstroPy`
 /// prints.
 #[test]
 fn functions_of_quantities_print_what_astropy_prints() -> io::Result<()> {

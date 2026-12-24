@@ -138,6 +138,12 @@ impl<'db> Body<'db> {
                 .error(inner, &message, "not a float type", Some(hint));
         }
         self.unit_read(node, inner, factor);
+        // Whole numbers become floats by the multiplication, so they have one by 1 too.
+        if found.is_some_and(|found| found != ty)
+            && let Some(step) = self.typed.units.get_mut(&Key(node))
+        {
+            step.factor = Some(factor.to_bits());
+        }
         ty
     }
 

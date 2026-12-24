@@ -126,6 +126,10 @@ fn a_quantity_of_the_wrong_kind_is_named() {
         ),
         ("divmod(d, t)", "`s` and `km` are different kinds of unit"),
         (
+            "divmod(xs, d)",
+            "`divmod` takes two single quantities, not arrays of them",
+        ),
+        (
             "d % 3.0",
             "`%` does not combine `Quantity[f64, km]` and `f64`",
         ),

@@ -78,7 +78,12 @@ impl Style {
             scale.push_str(self.space);
         }
         let mut factors: Vec<&(String, Exponent)> = unit.factors().iter().collect();
-        factors.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+        // `AstroPy` sorts `%` by its name in full.
+        let name = |factor: &(String, Exponent)| factor.0.replace('%', "percent");
+        factors.sort_by(|left, right| {
+            let powers = right.1.cmp(&left.1);
+            powers.then_with(|| name(left).cmp(&name(right)))
+        });
         let (above, below): (Vec<_>, Vec<_>) =
             factors.iter().partition(|(_, power)| power.is_positive());
         if fraction == Fraction::None || below.is_empty() {

@@ -105,6 +105,17 @@ impl<'db> Body<'db> {
             (Side::Quantity(_, unit), Side::Quantity(..)) => unit,
             _ => Unit::number(),
         };
+        if !matches!(
+            value.kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        ) {
+            return Some(self.lowerer.error(
+                node,
+                "`divmod` takes two single quantities, not arrays of them",
+                "of arrays",
+                Some("write `a // b` and `a % b`"),
+            ));
+        }
         let rest = self.quantity(value, rest);
         Some(Type::new(self.db, TypeKind::Tuple(vec![whole, rest])))
     }

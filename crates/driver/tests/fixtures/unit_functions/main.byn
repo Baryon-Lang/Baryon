@@ -125,6 +125,8 @@ def main():
     print(u.pc.to(u.m))
     print(u.h.to(u.s, 2.0))
     print(u.h.to(u.s, Array([1, 2, 5])))
+    print(u.m.to(u.m, Array([1, 2, 5])))
+    print((u.bar * u.percent * u.H).to_string(fraction=False))
     print(u.m.is_equivalent(u.pc))
     print(u.m.is_equivalent(u.s))
     print(u.m.physical_type)

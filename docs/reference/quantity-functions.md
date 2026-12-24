@@ -119,8 +119,11 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
 - **`min` and `max` of quantities in two units** give the first one's unit. Python's functions give
   back the winner as it was written, `max(5.0 * u.m, 1.0 * u.km)` in `km`, which a compiled program
   cannot know before it runs. The values are equal.
+- **`sum(values, start)`** is in the unit of the values, where Python starts from `start` and keeps
+  its unit: `sum(lengths, 0.0 * u.m)` of kilometres is in `km`.
 - **The last digit of a factor to CGS** can differ: of 925 products of up to four random units, 183
-  factors to CGS did, by one unit in the last place, and none to SI.
+  factors to CGS did, by one unit in the last place, or up to four with a unit cubed, and none to
+  SI.
 - **Which of several equally short forms** `.si` and `.cgs` pick can differ for products of four
   unusual units, 3 of the 925. For a few, such as `u.Gy / u.K`, AstroPy's own answer changes from
   one run to the next.
@@ -136,5 +139,5 @@ The text of a unit is made when compiling, so writing one costs nothing but the 
 - The formats `fits`, `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
   an array as LaTeX.
 
-The tests run the program above and 148 more lines, whose results AstroPy 8.0.3 gave, and compare
+The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare
 every digit.
