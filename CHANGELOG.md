@@ -834,6 +834,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `earth_rotation_angle`, `strftime`, `strptime`, `isclose` and `abs(t1 - t2)`, each as AstroPy's, and
   `Time([60310.5, 60311.5], format="mjd")` takes a list
   ([reference](docs/reference/astrobaryon-time.md#sidereal-time-and-patterns), roadmap 4.2.18.26).
+- **`DataFrame.read_csv(path, columns={"date": "date.utc"})`** reads a column whose name in the file
+  cannot be a field's, such as `date.utc`, `B-V` or `Total (kg)`, into the field named
+  ([Keywords](docs/reference/csv-files.md#keywords), roadmap 3.13.39).
 
 ### Changed
 
