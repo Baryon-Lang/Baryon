@@ -32,10 +32,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
   magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
-- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
-  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
-  took 0.48. `mean`, `var` and `std` gain with them
-  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54).
 - **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
   `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
   `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
@@ -137,6 +133,24 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `ndimage.binary_dilation`, and the erosion, opening and closing built on it, look at a row of the
   image at a time: growing a 1024 by 1024 mask twice takes 15 ms on four cores and 17 on one, where
   it took 17 and 26. Results are the same (roadmap 3.22.10).
+- **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
+  ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in
+  `Fixed` arrays stored once on the card instead of in every iteration.
+- `Array.zeros` of less than 4 MiB writes its zeros at once again, so that the threads of a `prange`
+  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
+  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
+  time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
+  one core. `sobel` can differ by one level where a result lay in the middle between two, and
+  `dilate` and `erode` where two neighbours are equally light.
+- **Faster grey, resizing and wide brushes.** On a photo of 24 megapixels, `convert("L")` takes a
+  sixth of the time, `resize` and `thumbnail` of an 8-bit picture between half and three quarters,
+  and a stroke of a round brush 600 pixels wide about half on one core. `paste` through a mask uses
+  all the cores. The pixels are the same.
+- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
+  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
+  took 0.48. `mean`, `var` and `std` gain with them
+  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54).
 
 ### What may need a change in your program
 
@@ -179,14 +193,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The errors of isophotes grow, and the isophotes move a little.** `photutils.isophote` gives the
   numbers of Photutils 3.2.0 instead of 3.1.1's, which were wrong. Neighbouring samples along an
   ellipse read some of the same pixels, and 0.5.0 counted them as independent, so the errors of
-  the default `integrmode="bilinear"` were about 20% too small, and more for ellipses a few pixels
-  across. With `"nearest_neighbor"` the centres were half a pixel off. Fits also reach farther out,
+  the default `integration_mode="bilinear"` were about 20% too small, and more for ellipses a few
+  pixels across. With `"nearest_neighbor"` the centres were half a pixel off. Fits also reach farther out,
   so a list may have more isophotes. What else to look for in a program:
 
   - `stop_code` is no longer -1; an ellipse that diverged has 5.
   - A mistake in the arguments of `fit_image` raises `ValueError`, never `IndexError`.
-  - `fix_center`, `fix_pa`, `fix_eps` and `linear` hold for one `fit_image`, not for the next too.
-  - `EllipseSample(x0=0.0)` means 0, not the image's centre.
+  - `fix_center`, `fix_orientation`, `fix_ellipticity` and `linear_growth` hold for one `fit_image`,
+    not for the next too.
+  - `EllipseSample(x_center=0.0)` means 0, not the image's centre.
   - `find_center` has a default `threshold` of 1.0, not 0.1.
 
   All changes are [on the page](docs/reference/photutils-isophote.md#what-changed-from-photutils-311)
@@ -244,6 +259,38 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The mean of an `f32` column in a `groupby`** is an `f64`, as in pandas, where it was an `f32` and
   dropped digits. A declared frame type that names such a column as `f32` needs `f64` (roadmap
   1.9.2217).
+- **The sum of a table's unsigned column is a `u64`**, by group or over the whole table, as in
+  pandas; it was an `int` ([reductions](docs/reference/dataframe-operations.md#grouping), roadmap
+  3.13.52). Convert where the program needs an `int`:
+
+  ```python
+  counts: Array[int, 1] = table.groupby("star").sum().counts.copy()              # 0.5.0
+  counts: Array[int, 1] = table.groupby("star").sum().counts.astype(int)         # now
+  ```
+- **Isophotes have the names of Photutils 3.2.0**, which renamed most of them and will drop the old
+  ones in 4.0. An old name is an error that shows the new one. The numbers are the same, except that
+  a position angle, `pa`, is now `orientation`, an angle with a unit instead of a number of radians
+  ([old and new names](docs/reference/photutils-isophote.md#names-since-050), roadmap 1.14.56).
+
+  ```python
+  start = EllipseGeometry(x0=60.0, y0=60.0, sma=10.0, eps=0.2, pa=0.5)       # 0.5.0
+  start = EllipseGeometry(x_center=60.0, y_center=60.0, sma=10.0, ellipticity=0.2,
+                          orientation=0.5 * u.rad)                           # now
+  rings = Ellipse(image, start).fit_image(sma0=10.0, maxsma=40.0)            # 0.5.0
+  rings = Ellipse(image, start).fit_image(sma_start=10.0, max_sma=40.0)      # now
+  print(rings.intens, rings.eps, rings.pa)                                   # 0.5.0
+  print(rings.intensity, rings.ellipticity, rings.orientation.to(u.rad))     # now
+  ```
+- **`rng=` instead of `seed=`** in `make_random_cmap`, `ImageDepth`, `SourceGrouper`'s `plot` and a
+  `SegmentationImage`'s `make_cmap` and `reset_cmap`, and **`border=` instead of `border_width=`**
+  in `find_peaks` and `remove_border_labels`: Photutils 3.2.0's names. The old ones are errors that
+  show the new (roadmap 1.14.56).
+- **Arguments with names of Baryon's own have the original's**: `params_table` of `make_model_image`
+  and `params_table_to_models` was `params`, `IsophoteList`'s `iso_list` was `isophotes`, and
+  `EPSFStars`' `stars_list` was `stars`; in `xml.etree.ElementTree`, `ElementTree(element)` was
+  `root`, `parse` and `iterparse` take `source`, `tree.write` takes `file_or_filename`, each of
+  which was `path`, and `fromstring` of bytes takes `text`, which was `data`. Only calls that write
+  the name change; the field `tree.root` stays (roadmap 1.14.58).
 
 ### Added
 
@@ -482,7 +529,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
   apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
   them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
-  that GIMP opens (roadmap 4.8.12, 4.8.18).
+  that GIMP opens. Saved channels come back as selections and GIMP's paths as `Path` values, both
+  ways (roadmap 4.8.12, 4.8.18).
 - More of `astropy.nddata` and `astropy.convolution` (roadmap 4.2.15.6): `block_reduce`,
   `block_replicate`, `reshape_as_blocks`, `add_array`, `subpixel_indices`, `interpret_bit_flags`,
   `bitfield_to_boolean_mask`, `fits_ccddata_reader` and `fits_ccddata_writer` in
@@ -702,10 +750,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   whose names and forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3,
   4.8.19, 4.8.58).
 - Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
-  and the same errors. Ten million rows, 424 MB, take 0.65 s on 4 cores where they took 2.37 s, and
-  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file under
-  128 KiB takes up to 8% longer: 13 microseconds for 3 kB, where it took 12
-  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
+  and the same errors. Ten million rows, 424 MB, take 0.59 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file
+  under 128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for
+  long ones. A million orders of eight columns, three of them of text, take 0.12 s
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5 and 3.14.8).
 - Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
   took 0.15 s (roadmap 3.14.4.5).
 - Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
@@ -2166,6 +2215,59 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The
   errors for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
   `datetime.fromisoformat` takes half the time (roadmap 1.7.141).
+- **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops
+  over it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
+- **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
+  `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
+  `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
+  `"*"`, and contour `levels` in a list
+  ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
+- `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a `prange`
+  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
+  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- Faster on Linux: loops that make arrays of 32 KiB to 2.5 MiB on each pass. A new array gets the
+  memory of a freed one, where the system often had to find and clear its pages again.
+  `b = a + 1.0`, `c = b * a` and `d = c - b` together take 0.4 of the time for 100 by 100 numbers, a
+  third for 300 by 300 and two thirds for 500 by 500, and a list that grows to 200,000 numbers takes
+  a third. Memory that no array uses goes back to the system when arrays take 64 MiB less than they
+  once did ([Layout](docs/reference/arrays.md#layout), roadmap 2.51).
+- **Short `prange` loops, and library calls on small inputs, no longer pay for waking the other
+  cores.** A loop that took one core less than 20 microseconds starts on one core the next time,
+  and a loop that had only tiny iterations hands them out several at a time. On four cores `label` of a
+  32 by 32 image takes 7 microseconds where it took 51, `fft2` of it 10 where it took 36, and 1,000
+  square roots in a `prange` 5 where they took 116, and `affine_transform` of 256 by 256 pixels always
+  2.5 ms where it took 2.5 or 4.1. Results are the same
+  ([reference](docs/reference/parallel-loops.md#prange), roadmap 2.48).
+- `image.arc`, `image.chord`, `image.pieslice` and `image.polygon`, which cover the same pixels as
+  Pillow's `ImageDraw` and take the same colours as `ellipse`. Angles are in degrees, clockwise
+  from the right (roadmap 4.8.62).
+- `levels(photo, gamma=1.2, channel="B")` and `curves(photo, points, channel="B")` change one
+  channel; `selection.bounds()` gives the box that `image.crop` takes; and `Selection.rectangle`
+  and `ellipse` take whole numbers from variables, as in `(60, 20, photo.width - 60, 300)` (roadmap 4.8.63).
+- **Logarithmic colors, and markers with their own sizes and edges**: `norm="log"` in `imshow`,
+  `pcolormesh`, `hist2d` and `scatter`, with the values on the colorbar;
+  `ax.scatter(x, y, s=areas, edgecolors="k", facecolors="none")`. `WCSAxes.scatter_coord` takes the
+  edges too, for a ring on a finder chart. The colorbar of an image drawn with `imshow_norm` shows
+  the image's values, where it showed 0 to 1. A plain `scatter` marker's edge is 1 point wide, as
+  matplotlib's is, where it was 1.5
+  ([Logarithmic colors](docs/reference/plot-fields.md#logarithmic-colors),
+  [Sizes and edges](docs/reference/plotting.md#sizes-and-edges), roadmap 3.15.19).
+- Faster: `df.to_parquet` works on every core and writes the same file. A million orders of eight
+  columns take 0.20 s where they took 0.40 ([Cost](docs/reference/parquet-files.md#cost), roadmap
+  3.14.9).
+- Release builds of small programs with tables or FITS files take less time on four cores, and the
+  programs run as fast as before: one that prints a CSV file builds in 0.6 s where it took 1.4, one
+  that groups it in 1.5 s where it took 3.5, and one that prints a FITS header in 0.9 s where it took
+  2.6
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.53).
+- Faster: `DataFrame.read_parquet` reads the columns at once, each on a core of its own. A million
+  orders of eight columns are read in 0.040 s on 4 cores where they took 0.110. It needs room for
+  one more column on each core besides the frame, where it needed one in all
+  ([Cost](docs/reference/parquet-files.md#cost), roadmap 3.14.10).
+- `Array([1, 2.5])` holds floats, as in NumPy: a whole number written before a float used to be an
+  error, though `Array([2.5, 1])` worked. Rows mix too, `Array([[1, 2.5], [3, 4]])`. A whole number
+  that no `f64` holds exactly stays an error there, and so does a plain list `[1, 2.5]`
+  ([From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.59).
 
 ### Fixed
 
@@ -2455,6 +2557,77 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as `Array.ones((100, 100))`. Some were far from orthogonal and from length 1, with no error; the
   eigenvalues were right. In `f32` it happened from about 30 rows on. Other matrices keep every bit
   ([#3084](https://github.com/Baryon-Lang/Baryon/issues/3084), found by Claude, roadmap 1.9.2219).
+- `Path.from_svg` reads an arc with a radius of almost nothing, or almost infinite, as a straight
+  line, where it stopped the program
+  ([#3091](https://github.com/Baryon-Lang/Baryon/issues/3091), found by Claude, roadmap 4.8.64).
+- The error for a value after a comparison and `or`, `x in [1, 2] or 5`, no longer tells to write
+  `x in 5`, and for `x == 1 or y == 2 or 3` it writes the nearest question, `y == 3` (roadmap
+  1.7.148).
+- A font size past 1e9 pixels raises `ValueError`; `Font.default(1e19).getbbox("Ag")` stopped the
+  program ([#3068](https://github.com/Baryon-Lang/Baryon/issues/3068), found by Claude, roadmap
+  1.9.2216).
+- `Ellipse(image)` without a `geometry` starts from the middle of the image at 0 degrees, as in
+  Photutils 3.2.0, not half a pixel off at 90 degrees, so a noisy image can give other isophotes
+  (issue #3104, roadmap 1.9.2222).
+- `baryon run`, `baryon test` and `baryon build` work in a temporary folder that is always new and
+  that nobody else may open. On a computer with several users, another user could make the folder
+  first and have their own program started in your name
+  ([#3110](https://github.com/Baryon-Lang/Baryon/issues/3110), found by Claude, roadmap 1.9.2224).
+- **Endless recursion says so.** A function that never stopped calling itself ended the program with a
+  segmentation fault. It now stops with a message that names the function and lists the calls, in a
+  parallel loop too, and a long list of the same call is shortened in every panic
+  ([Too many nested calls](docs/reference/errors.md#too-many-nested-calls), issue #2678, roadmap
+  1.9.2178).
+- A function with more than 4 KB of local arrays, called deep in a parallel loop, could write past
+  the end of its thread's stack into another thread's. Every function now touches its part of the
+  stack in order, so the program stops at the end (memory safety, issue #2677, roadmap 1.9.2177).
+- NaN, infinities and wrong parameters no longer give believable numbers in the SciPy modules:
+  `stats` gives NaN for `trim_mean` and `moment` of data that hold a NaN and for the mean and
+  variance of a distribution whose `scale`, `mu` or `loc` is wrong, `truncnorm` and `f` have their
+  far tails, and `jensenshannon` gives NaN for a row that sums to 0. `lfilter` and `filtfilt` with
+  one number in `a` keep a NaN of the signal to the values it reaches, `deconvolve` refuses a
+  divisor that starts with 0, and `find_simplex` finds a place at 1e200 outside
+  ([#3100](https://github.com/Baryon-Lang/Baryon/issues/3100), found by Claude, roadmap 1.9.2221).
+- `signal.ellip` with `rs` not above `rp` stops with the reason, where it ran for ever, and
+  `griddata(method="nearest")` and `NearestNDInterpolator` give NaN for no points and for places
+  past 1e154, where they stopped the program
+  ([#3101](https://github.com/Baryon-Lang/Baryon/issues/3101), found by Claude, roadmap 1.9.2221).
+- A project from elsewhere can no longer hang `baryon check`, `build`, `run` or the editor through
+  links that lead back to their own folder, a pipe or a device named like a source file, and
+  messages show the control characters of a file they quote instead of sending them to the terminal
+  ([#3120](https://github.com/Baryon-Lang/Baryon/issues/3120), found by Claude, roadmap 1.9.2225).
+- A FITS or NetCDF file that is written again keeps its owner and group where the system allows it,
+  never the bits that run a file as its owner, and `shutil.copy`, `copy2`, `copytree` and `move`
+  keep the copy of a private file private while it is written
+  ([#3122](https://github.com/Baryon-Lang/Baryon/issues/3122), found by Claude, roadmap 1.9.2227).
+- Plots on a logarithmic axis reach 0 as matplotlib's do. Bars and histograms show their real range,
+  where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
+  an error bar longer than its value shows its upper half, where it was left out
+  ([#3113](https://github.com/Baryon-Lang/Baryon/issues/3113)); an image's cells lie at their values
+  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer
+  stops the program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by
+  Claude, roadmap 3.15.20.
+- An infinite pixel in `imshow` and `pcolormesh` is left clear, as NaN is
+  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a
+  line whose values differ in their last digits alone gets ticks that can be read, and an error
+  below 0 in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
+- Assigning to what is looked up in a file is a compile error that shows how to write it.
+  `ds.variables["temp"] = v`, `ds.dimensions["time"] = d` and `f["run1/temp"] = d` of a NetCDF or
+  HDF5 file **read memory that was never set**; the same by unpacking, `ds.variables["temp"][:] +=
+  1.0`, `f["temp"][...] += 1.0`, `header.comments["EXPTIME"] += " (s)"` and
+  `Array.load("run.npz")["temp"], n = x, 1` did nothing at all. The forms that write a file have not
+  changed ([#3118](https://github.com/Baryon-Lang/Baryon/issues/3118), found by Claude, roadmap
+  1.9.2226).
+- A release build on x86-64 no longer gives NaN from some call on when a program uses only some of
+  the three or more floats that a function returns, as `airy(x)[0]` in a loop could. Earlier
+  releases have this fault too: build such a program again. A debug build and arm64 do not have it
+  ([#3127](https://github.com/Baryon-Lang/Baryon/issues/3127), found by Claude, roadmap 1.9.2228).
+- The marker `"D"` is the square of its size turned by 45 degrees, as matplotlib draws it, where it had
+  half that area ([#3131](https://github.com/Baryon-Lang/Baryon/issues/3131)). Found by Claude, roadmap
+  3.15.21.
+- A package whose folders link to each other so often that they are reached over 10,000 times again is
+  an error that names the folder; `baryon check` and the editor hung
+  ([#3133](https://github.com/Baryon-Lang/Baryon/issues/3133), found by Claude, roadmap 1.9.2229).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

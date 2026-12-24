@@ -3,6 +3,7 @@
 //! together, and keeps each sum exactly as two floats while it can; this pins that every
 //! way through gives the bits the slower way gave.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::process::Command;
 
@@ -313,4 +314,29 @@ Index: []
 ";
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
     Ok(())
+}
+
+/// The sums of columns by group and over the whole frame are `u64`s for an unsigned column and
+/// `int`s for a signed one, as pandas 3.1.2's are.
+#[test]
+fn sums_of_unsigned_columns_are_u64() -> std::io::Result<()> {
+    let program = r#"
+def main() -> Raises[None, ValueError]:
+    counts = Array([60000, 7, 60000]).astype(u16)
+    signed = Array([100, 7, 100]).astype(i8)
+    seen: Array[u8 | None, 1] = Array([u8(200), None, u8(100)])
+    frame = DataFrame({
+        "key": Array([1, 2, 1]), "counts": counts, "signed": signed, "seen": seen
+    })
+    grouped = frame.groupby("key").sum()
+    unsigned: Array[u64, 1] = grouped.counts.copy()
+    there: Array[u64, 1] = grouped.seen.copy()
+    whole: Array[int, 1] = grouped.signed.copy()
+    print(unsigned, there, whole)
+    row = frame.sum()
+    total: u64 = row.counts[0]
+    print(total, row.signed[0], row.seen[0])
+"#;
+    let expected = "[120000      7] [300   0] [200   7]\n120007 207 300\n";
+    prints("frame-unsigned-sums", program, expected)
 }

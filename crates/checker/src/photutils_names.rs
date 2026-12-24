@@ -1,8 +1,8 @@
 //! What to write instead of a name of `Photutils`' that `photutils` does not take (roadmap 4.7.70).
 //!
 //! `Photutils` 3 renamed many members, columns and parameters, and still takes the old names with a
-//! warning, so most programs and tutorials have those. `Photutils-Baryon` has the new ones, but for
-//! isophotes, which keep the names of 3.1.1. A note names another spelling only where the class,
+//! warning, so most programs and tutorials have those. `Photutils-Baryon` has the new ones, those of
+//! 3.2.0 for isophotes too (roadmap 1.14.56). A note names another spelling only where the class,
 //! the table or the call at hand has it, so no list of classes is kept here.
 
 /// Names that a name of `Photutils`' may have in Baryon, the likeliest first.
@@ -63,13 +63,52 @@ fn other_names(wanted: &str) -> &'static [&'static str] {
         "get_ids" => &["select_ids"],
         "get_label" => &["select_label"],
         "get_labels" => &["select_labels"],
-        "pa" => &["orientation"],
-        "intensity" => &["intens"],
-        "intensity_err" => &["int_err", "intens_err"],
-        "ellipticity" => &["eps"],
-        "ellipticity_err" => &["ellip_err"],
-        "x_center" => &["x0"],
-        "y_center" => &["y0"],
+        "seed" => &["rng"],
+        _ => isophote_names(wanted),
+    }
+}
+
+/// [`other_names`] of the isophote classes, their tables and the settings of their fit.
+fn isophote_names(wanted: &str) -> &'static [&'static str] {
+    match wanted {
+        "intens" | "mean" => &["intensity"],
+        "int_err" | "intens_err" => &["intensity_err"],
+        "eps" => &["ellipticity"],
+        "ellip_err" => &["ellipticity_err"],
+        "pa" | "position_angle" => &["orientation"],
+        "pa_err" => &["orientation_err"],
+        "x0" => &["x_center"],
+        "y0" => &["y_center"],
+        "x0_err" => &["x_center_err"],
+        "y0_err" => &["y_center_err"],
+        "grad" => &["gradient"],
+        "grad_error" | "gradient_error" => &["gradient_err"],
+        "grad_r_error" | "grad_rerror" | "gradient_relative_error" => &["gradient_rel_err"],
+        "pix_stddev" => &["pixel_stddev"],
+        "sarea" => &["sector_area"],
+        "ndata" => &["n_data"],
+        "nflag" | "n_flag" => &["n_discarded"],
+        "niter" => &["n_iter"],
+        "tflux_e" => &["total_flux_ellipse"],
+        "tflux_c" => &["total_flux_circle"],
+        "npix_e" => &["n_pixels_ellipse"],
+        "npix_c" => &["n_pixels_circle"],
+        "actual_points" => &["n_valid"],
+        "total_points" => &["n_total"],
+        "astep" => &["step"],
+        "integrmode" => &["integration_mode"],
+        "sma0" => &["sma_start"],
+        "minsma" => &["min_sma"],
+        "maxsma" => &["max_sma"],
+        "conver" => &["convergence"],
+        "minit" => &["miniters"],
+        "maxit" => &["maxiters"],
+        "fflag" => &["min_valid_fraction"],
+        "maxgerr" => &["max_gradient_rel_err"],
+        "linear" => &["linear_growth"],
+        "maxrit" => &["max_iterative_sma"],
+        "fix_pa" => &["fix_orientation"],
+        "fix_eps" => &["fix_ellipticity"],
         _ => &[],
     }
 }
@@ -81,6 +120,18 @@ pub(crate) fn renamed_note(wanted: &str, has: impl Fn(&str) -> bool) -> Option<S
     Some(format!(
         "write `{name}`: Photutils has both names, and Baryon one"
     ))
+}
+
+/// [`renamed_note`] for a member or a parameter. Photutils' older name of an isophote's angle is a
+/// number of radians, so it says that the new one has a unit.
+pub(crate) fn renamed_value_note(wanted: &str, has: impl Fn(&str) -> bool) -> Option<String> {
+    let note = renamed_note(wanted, has)?;
+    Some(match wanted {
+        "pa" | "pa_err" | "position_angle" => {
+            format!("{note}; it is an angle with a unit, and `{wanted}` a number of radians")
+        }
+        _ => note,
+    })
 }
 
 /// The note for a class of `photutils` that has no field or method `wanted`, when `Photutils`' has
@@ -98,8 +149,19 @@ pub(crate) fn member_note(wanted: &str) -> Option<&'static str> {
 /// The note for a function or class of `photutils` that has no parameter `wanted`, when
 /// `Photutils`' has one. `has` says whether it has a parameter of a name.
 pub(crate) fn parameter_note(wanted: &str, has: impl Fn(&str) -> bool) -> Option<String> {
-    renamed_note(wanted, has).or_else(|| {
+    // What 0.5.0 called an argument that `Photutils` has always had under one name (1.14.58).
+    let own = match wanted {
+        "params" => "params_table",
+        "isophotes" => "iso_list",
+        "stars" => "stars_list",
+        _ => "",
+    };
+    if !own.is_empty() && has(own) {
+        return Some(format!("write `{own}`, its name in Photutils"));
+    }
+    renamed_value_note(wanted, has).or_else(|| {
         let note = match wanted {
+            "maxgerr" | "going_inwards" => "leave it out: Photutils takes it and does not use it",
             "progress_bar" => "leave it out: no progress is shown",
             "nproc" | "n_processes" | "n_jobs" | "n_threads" => "leave it out: every core is used",
             _ => return None,

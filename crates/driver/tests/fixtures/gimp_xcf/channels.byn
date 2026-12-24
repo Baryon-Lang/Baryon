@@ -46,3 +46,9 @@ def main() -> Raises[None, OSError | ValueError]:
     limited("vast.xcf", 178_956_970)
     limited("layers.xcf", 70 * 66 - 1)
     limited("layers.xcf", 70 * 66)
+    # The pointer to the second channel becomes that to the first.
+    twice = Array.fromfile("channels-rgb-u8.xcf", u8)
+    for at in range(746, 754):
+        twice[at] = twice[at - 8]
+    twice.tofile("twice.xcf")
+    print(", ".join([name.copy() for name in open_layers("twice.xcf").channels]))

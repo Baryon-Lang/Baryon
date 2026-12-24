@@ -299,6 +299,8 @@ def check_size(size: f64) -> Raises[None, ValueError]:
     """`ValueError` when `size` is no size of a font."""
     if not isfinite(size) or size <= 0.0:
         raise ValueError(f"size must be above 0, not {size}")
+    if size > FARTHEST:
+        raise ValueError(f"size must be at most 1e9, not {size}")
 
 
 def set_down(

@@ -1,6 +1,6 @@
 //! The functions compiled code calls for what a program learns from, and gives back to, the
 //! process that runs it (decision 0036): its command-line arguments, its environment and its exit
-//! status.
+//! status; and the call that starts a program.
 //!
 //! Arguments and environment come from Rust's standard library, which reads them on Linux and
 //! macOS without help from the C `main`. Both may hold bytes that are not UTF-8; decision 0036
@@ -8,6 +8,7 @@
 //! `os.environ` cannot raise. Each call returns a new owned `str`, which compiled code frees as
 //! it frees any other.
 
+use crate::deep_calls;
 use std::ffi::OsString;
 use std::sync::OnceLock;
 
@@ -16,6 +17,21 @@ use super::text::{OwnedText, owned};
 use crate::location::Location;
 use crate::panic::{Failure, panic};
 use crate::print;
+
+/// Has calls that go too deep reported on the main thread: the C `main` calls it before the
+/// program's own `main`. A program that overflows its stack then ends with a message, the calls
+/// that led there and status 101 in place of a segmentation fault.
+///
+/// # Example
+///
+/// ```
+/// runtime::baryon_rt_start();
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub extern "C" fn baryon_rt_start() {
+    deep_calls::watch();
+}
 
 /// The program's command-line arguments, read once: Rust's standard library builds a new list of
 /// all of them each time it is asked, and compiled code asks for them one at a time, so without
@@ -53,8 +69,10 @@ pub extern "C" fn baryon_rt_argument_count() -> i64 {
 ///
 /// let program = baryon_rt_argument(0);
 /// assert!(program.length > 0);
+/// // The two top bits of a length word are flags.
+/// let length = program.length & !(3 << 62);
 /// // SAFETY: freed once, with its length, as an owned `str` is.
-/// unsafe { baryon_rt_deallocate(program.bytes, program.length as usize, 1) };
+/// unsafe { baryon_rt_deallocate(program.bytes, length as usize, 1) };
 /// ```
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
@@ -158,7 +176,9 @@ fn environment_entries() -> Vec<String> {
 ///     assert_eq!(entries.length % 2, 0);
 ///     for index in 0..entries.length as usize {
 ///         let text: &OwnedText = &*entries.elements.add(index);
-///         baryon_rt_deallocate(text.bytes, text.length as usize, 1);
+///         // The two top bits of a length word are flags.
+///         let length = text.length & !(3 << 62);
+///         baryon_rt_deallocate(text.bytes, length as usize, 1);
 ///     }
 ///     let size = entries.capacity as usize * size_of::<OwnedText>();
 ///     baryon_rt_deallocate(entries.elements.cast(), size, 8);

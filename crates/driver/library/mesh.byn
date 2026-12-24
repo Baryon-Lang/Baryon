@@ -20,7 +20,7 @@ FAR: Final = 1e6  # points past the axes, for an edge that a logarithmic axis ca
 
 def mesh_image(
     x: Array[f64, 1], y: Array[f64, 1], c: Array[f64, 2], cmap: str, vmin: f64 | None,
-    vmax: f64 | None, alpha: f64,
+    vmax: f64 | None, alpha: f64, norm: str = "linear",
 ) -> Image:
     """The `Image` of the cells of `c`, whose columns lie across at `x` and whose rows lie up at
     `y`: the edges of the cells, one more than there are cells, or their middles, as many, and then
@@ -36,7 +36,7 @@ def mesh_image(
     )
     across = _edges(x, middles)
     up = _edges(y, middles)
-    whole = make_image(c, get_cmap(cmap), vmin, vmax, "lower", None, alpha)
+    whole = make_image(c, get_cmap(cmap), vmin, vmax, "lower", None, alpha, norm)
     if rows == 0 or columns == 0:
         return whole
     left = min(across[0], across[columns])
@@ -47,6 +47,21 @@ def mesh_image(
     whole.across = across
     whole.up = up
     return whole
+
+
+def draw_warped[R: RendererBase](image: Image, view: View, renderer: InOut[R]) -> None:
+    """Draws `image`, from `imshow`, where an axis is logarithmic and its cells are not of one size
+    on the page: as the mesh of them. The values of a scatter, which have no extent, draw nothing.
+    Copies `image`."""
+    left, right, bottom, top = image.extent
+    if isnan(left):
+        return
+    mesh = image.copy()
+    first = top if image.upper else bottom
+    last = bottom if image.upper else top
+    mesh.across = Array.linspace(left, right, image.data.shape[1] + 1)
+    mesh.up = Array.linspace(first, last, image.data.shape[0] + 1)
+    draw_mesh(mesh, view, renderer)
 
 
 def draw_mesh[R: RendererBase](mesh: Image, view: View, renderer: InOut[R]) -> None:

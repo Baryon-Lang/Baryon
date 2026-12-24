@@ -138,10 +138,10 @@ print(seen.shape)
 
 | Function | Gives |
 | --- | --- |
-| `make_model_image(shape, model, params)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box, and where boxes overlap [the mean of theirs](photutils-coverage.md#faults-fixed-in-photutils-320) |
+| `make_model_image(shape, model, params_table)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box, and where boxes overlap [the mean of theirs](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` pixels, one number or `(rows, columns)`, from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
 | `make_random_models_table(n_sources, param_ranges)` | A table of values drawn evenly between the limits of each name, places included |
-| `params_table_to_models(params, model)` | A list with a copy of the model for each source |
+| `params_table_to_models(params_table, model)` | A list with a copy of the model for each source |
 
 `discretize_method` says what a pixel is: the model at its centre (`"center"`), the mean at its
 four corners (`"interp"`), the mean over `discretize_oversample` points along each side, 10
@@ -159,7 +159,7 @@ against 0.6 s for `"oversample"`. Photutils integrates one pixel after another t
 
 | Form | The box |
 | --- | --- |
-| `make_model_image(shape, model, params)` | Each source's own bounding box, from its own widths: `Gaussian2D`, `Box2D`, the models of [`photutils.psf`](photutils-psf.md) and any model of yours with the trait `Bounded2DModel` |
+| `make_model_image(shape, model, params_table)` | Each source's own bounding box, from its own widths: `Gaussian2D`, `Box2D`, the models of [`photutils.psf`](photutils-psf.md) and any model of yours with the trait `Bounded2DModel` |
 | `make_model_image(..., bbox_factor=3.0)` | The bounding box out to 3 standard deviations, 5.5 unless given: `Gaussian2D`, and models with the trait `Scaled2DModel` |
 | `make_model_image(..., model_shape=(25, 25))` | One box, `(rows, columns)`, for every source |
 | `make_model_image(..., model_shapes=[(25, 25), (9, 11)])` | A box for each source, in the order of the table |
@@ -222,11 +222,11 @@ When no more sources fit, the table has fewer than asked, with an `AstropyUserWa
 | `apply_poisson_noise(data, seed=1)` | The same | The same counts for a seed; `data` is an `Array[f64, 2]` |
 | `make_wcs(shape, galactic=False)` | The same | None |
 | `QTable({"x_0": x, "flux": flux})` for the functions below | `{"x_0": x, "flux": flux}` | A `dict` of arrays, without units; tables made at random have no `id` column |
-| `make_model_image(shape, model, table)` | `make_model_image(shape, model, params)`, with `model_shape=` or `bbox_factor=` as in Photutils | `model_shape` is a pair; `bbox_factor` with a model whose box takes none is a compile error, where Photutils ignores it; no `progress_bar` |
+| `make_model_image(shape, model, table)` | `make_model_image(shape, model, params_table)`, with `model_shape=` or `bbox_factor=` as in Photutils | `model_shape` is a pair; `bbox_factor` with a model whose box takes none is a compile error, where Photutils ignores it; no `progress_bar` |
 | A column `model_shape` in the table | `model_shapes=[(25, 25), (9, 11)]` | A `dict` of numbers cannot hold pairs |
 | `make_model_params(shape, n, flux=(100, 500))` | `make_model_params(shape, n, {"flux": (100.0, 500.0)})` | The ranges in a `dict`; the same sources for a seed |
 | `make_random_models_table(n, ranges)` | The same | None: the same numbers for a seed |
-| `params_table_to_models(table, model)` | `params_table_to_models(params, model)` | A `name` column is not read |
+| `params_table_to_models(table, model)` | `params_table_to_models(params_table, model)` | A `name` column is not read |
 | `make_psf_model_image(shape, model, n, flux=(100, 500))` of `photutils.psf` | `make_psf_model_image(shape, model, n, {"flux": (100.0, 500.0)})` | As for `make_model_params` |
 | `load_spitzer_image`, `load_star_image` and the other loaders, `get_path` | Not provided | They download files whose licences do not allow copying; use the generated images |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |

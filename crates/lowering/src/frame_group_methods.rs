@@ -197,8 +197,11 @@ impl<'db> Builder<'db> {
             whole.push((numbers, floats));
         }
         let (folded, known) = self.paired_columns(whole, false, node)?;
+        if known.is_some() {
+            return Some((folded, known));
+        }
         let numbers = self.numbered_keys("few_numbers", (folded, false), node)?;
-        Some((numbers, known))
+        Some((numbers, None))
     }
 
     /// One column of whole numbers for the columns `keys` of a grouping's key, each the place of
@@ -207,7 +210,8 @@ impl<'db> Builder<'db> {
     /// the order of the numbers, when the floats are too different to be numbered without a sort.
     /// The columns are then folded from the last to the first, so that each step keeps the order of
     /// those before. With `close` the numbers lie in a range no wider than about the number of
-    /// rows. `None` after a report.
+    /// rows, and else those of keys with floats are as the library's `few_numbers` gives them.
+    /// `None` after a report.
     pub(crate) fn paired_columns(
         &mut self,
         keys: Vec<(Place, Option<Place>)>,
@@ -228,6 +232,7 @@ impl<'db> Builder<'db> {
         let last = keys.len().saturating_sub(1);
         for (at, (key, floats)) in keys.enumerate() {
             let closed = Place::from(self.held_flag(close && at == last, node));
+            let few = Place::from(self.held_flag(!close && at == last, node));
             let floats = [floats, whole_floats.take()];
             let floats = floats.map(|floats| floats.unwrap_or_else(|| nothing.clone()));
             for function in ["pair_rows", "pair_numbers"] {
@@ -235,7 +240,7 @@ impl<'db> Builder<'db> {
                 arguments.extend(floats.iter().cloned());
                 arguments.push(known.clone());
                 if function == "pair_numbers" {
-                    arguments.push(closed.clone());
+                    arguments.extend([closed.clone(), few.clone()]);
                 }
                 let made = self.frame_call(function, Vec::new(), arguments, positions, node)?;
                 self.drop_later(made);

@@ -86,6 +86,7 @@ mod link;
 mod lsp;
 mod package;
 mod runner;
+mod scratch;
 mod timings;
 mod usage;
 mod watch;
@@ -180,7 +181,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(message) => {
             // Nothing more can be reported if standard error itself fails.
-            let _ = writeln!(io::stderr(), "baryon: {message}");
+            let _ = writeln!(io::stderr(), "baryon: {}", diagnostics::printable(&message));
             ExitCode::from(2)
         }
     }
@@ -221,8 +222,7 @@ fn load(root: &Path) -> Result<(Session, usize, usize), String> {
     let mut session = Session::new();
     let mut lines = 0;
     for path in &paths {
-        let text =
-            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let text = package::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         lines += text.lines().count();
         session
             .add_file(package::module_path(root, path), text)
@@ -297,8 +297,7 @@ fn run(
     (arguments, warnings): (&[String], Option<&str>),
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-run-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("run")?;
     let program = scratch.join("program");
     let built = compile(root, &program, options, |session, directory| {
         session
@@ -334,8 +333,7 @@ fn test(
     warnings: Option<&str>,
 ) -> Result<ExitCode, String> {
     let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-test-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    let scratch = scratch::create("test")?;
     let program = scratch.join("tests");
     let built = compile(root, &program, options, |session, directory| {
         session.compile_tests_parts(directory, profile, parts(profile))

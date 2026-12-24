@@ -128,7 +128,7 @@ from special import erfc, ndtr, ndtri
 
 
 def main():
-    print(erfc(10.0))       # 2.088487583762545e-45, where 1 - erf(10.0) is 0
+    print(erfc(10.0))       # 2.0884875837625452e-45, where 1 - erf(10.0) is 0
     print(ndtr(1.96))       # 0.9750021048517795
     print(ndtri(0.975))     # 1.9599639845400538
 ```
@@ -192,10 +192,10 @@ from special import betainc, gammainc, gammaincc, gammaincinv
 
 
 def main():
-    print(gammainc(2.0, 1.0))           # 0.2642411176571153, which is 1 − 2/e
-    print(gammaincc(100.0, 200.0))      # 1.8438936497115686e-15, where 1 − P would be 0
-    print(gammaincinv(2.0, 0.5))        # 1.6783469900166605, the median
-    print(betainc(2.0, 3.0, 0.4))       # 0.5247999999999999
+    print(gammainc(2.0, 1.0))           # 0.26424111765711533, which is 1 − 2/e
+    print(gammaincc(100.0, 200.0))      # 1.843893649711569e-15, where 1 − P would be 0
+    print(gammaincinv(2.0, 0.5))        # 1.6783469900166608, the median
+    print(betainc(2.0, 3.0, 0.4))       # 0.5248000000000004
 ```
 
 How each is computed:
@@ -283,9 +283,9 @@ from special import bdtr, chdtri, stdtrit
 
 
 def main():
-    print(bdtr(3, 10, 0.5))     # 0.171875, the chance of at most 3 heads in 10 tosses
-    print(chdtri(3.0, 0.05))    # 7.814727903251179, the 5% critical value with 3 degrees
-    print(stdtrit(3.0, 0.975))  # 3.182446305283708, the two-sided 95% t value
+    print(bdtr(3, 10, 0.5))     # 0.17187500000000003, the chance of at most 3 heads in 10 tosses
+    print(chdtri(3.0, 0.05))    # 7.814727903251178, the 5% critical value with 3 degrees
+    print(stdtrit(3.0, 0.975))  # 3.1824463052837078, the two-sided 95% t value
 ```
 
 Each complement is computed from its own side, never as 1 minus the function, so a p-value of

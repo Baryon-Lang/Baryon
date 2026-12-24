@@ -112,8 +112,9 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(written)
     }
 
-    /// Writes `destination = function(arguments…)` for a function of `math` whose exact result
-    /// every device computes. Vulkan lets devices disagree about the others, such as `sin`.
+    /// Writes `destination = function(arguments…)` for a function of `math`: with the device's own
+    /// instructions where every device computes the exact result, and with the program's function
+    /// where Vulkan lets devices disagree, as about `sin`.
     fn math(
         &mut self,
         function: MathFunction,
@@ -146,12 +147,27 @@ impl<'db> Function<'_, '_, 'db> {
             let signed = self.copy_sign(bits, *x, *y);
             return self.write(destination, signed);
         }
+        if number == Number::Float(64)
+            && let Some(item) = (self.kernel.program.math)(function)
+        {
+            let written = self.instance((item, Vec::new()))?;
+            let operands: Vec<Id> = [written.id].into_iter().chain(values).collect();
+            let result = self.emit(Opcode::FunctionCall, written.returns, &operands);
+            if written.fails {
+                self.stop_if_stopped();
+            }
+            return self.write(destination, result);
+        }
         let extended = match (function, number) {
             (MathFunction::Fabs, Number::Float(_)) => Extended::FAbs,
             (MathFunction::Floor, Number::Float(_)) => Extended::Floor,
             (MathFunction::Ceil, Number::Float(_)) => Extended::Ceil,
             (MathFunction::Truncate, Number::Float(_)) => Extended::Trunc,
             (MathFunction::RoundEven, Number::Float(_)) => Extended::RoundEven,
+            (_, Number::Float(32)) if (self.kernel.program.math)(function).is_some() => {
+                let name = function.name();
+                return Err(Unsupported::new(format!("`{name}` of an `f32`")));
+            }
             _ => {
                 return Err(Unsupported::new(format!("`{}`", function.name())));
             }
