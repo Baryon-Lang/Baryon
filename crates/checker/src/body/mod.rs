@@ -364,6 +364,9 @@ struct Body<'db> {
     mistyped_captures: BTreeSet<NodeId>,
     /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
     listed_tuples: BTreeSet<NodeId>,
+    /// The generator expressions whose value the program keeps: those `next` is given (the
+    /// `generators` module). `sum`, `any` and `all` only read theirs.
+    taken_generators: BTreeSet<NodeId>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is

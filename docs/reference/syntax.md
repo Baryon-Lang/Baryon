@@ -243,7 +243,9 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   `next(rows, None)` skips a header that may be missing. It is computed whether it is used or not,
   as every argument is. With a default, `it` may be a
   [generator](built-in-functions.md#generators-in-sum-any-all-and-next), which finds the first value
-  that passes a test: `next((s.name for s in stars if s.flux < 0), "none")`.
+  that passes a test: `next((s.name.copy() for s in stars if s.flux < 0), "none")`. The
+  value is the program's to keep, so text or an array that a list still owns is copied, as in a
+  list comprehension; a number needs no copy.
 
 ### `else` on a loop
 
