@@ -221,3 +221,32 @@ error: `Image` has no field or method `show`
   = note: save it and open the file in a viewer: `image.save("look.png")`"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
+
+/// A parameter that a method of Pillow's `Image` has and Baryon's has not says what to write.
+#[test]
+fn a_parameter_of_pillow_says_what_to_write() {
+    let program = r#"
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image = Image.new("RGB", (9, 9))
+    image.save("a.jpg", optimize=True, quality=80)
+    image.save("a.gif", save_all=True)
+"#;
+    let expected = r#"
+error: `save` has no parameter `optimize`
+ --> main.byn:6:25
+  |
+6 |     image.save("a.jpg", optimize=True, quality=80)
+  |                         ^^^^^^^^ unknown parameter
+  = note: leave it out: the picture is the same without it. `quality` sets the size of a JPEG file, and `compress_level` that of a PNG or TIFF file
+
+error: `save` has no parameter `save_all`
+ --> main.byn:7:25
+  |
+7 |     image.save("a.gif", save_all=True)
+  |                         ^^^^^^^^ unknown parameter
+  = note: `Image.save_all(path, frames, duration=100, loop=0)` writes a list of pictures as an animation"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}

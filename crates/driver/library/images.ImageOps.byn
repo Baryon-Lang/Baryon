@@ -151,10 +151,10 @@ def invert(image: Image) -> Raises[Image, ValueError]:
     """The negative of the picture, in its own number type. The alpha stays."""
     if image.mode.endswith("16"):
         words = 65535 - image.to_array(u16)
-        return _with_alpha_of(Image.fromarray(words), image)
+        return _with_alpha_of(Image._of(words), image)
     if image.mode.endswith("F"):
         floats = f32(1) - image.to_array(f32)
-        return _with_alpha_of(Image.fromarray(floats), image)
+        return _with_alpha_of(Image._of(floats), image)
     return _by_value(image, [255 - i for i in range(256)])
 
 
@@ -296,7 +296,7 @@ def _framed(
 
 def _colors_of(image: Image) -> Raises[Image, ValueError]:
     """The colours of a picture in mode `"P"`."""
-    return Image.fromarray(image.to_array(u8))
+    return Image._of(image.to_array(u8))
 
 
 def _with_alpha_of(changed: Owned[Image], image: Image) -> Raises[Image, ValueError]:
@@ -323,15 +323,16 @@ def _by_value(image: Image, values: list[int]) -> Raises[Image, ValueError]:
     """`image` with each sample but the alpha replaced by its entry in `values`: 256 for all
     channels, or 256 for each."""
     _check_bytes(image)
-    samples = image.to_array(u8)
-    channels = samples.shape[2]
+    if image.mode == "P":
+        return _by_value(_colors_of(image), values)
+    channels = image._bytes.shape[2]
     colors = channels - 1 if channels % 2 == 0 else channels
     table = Array.zeros(channels * 256, u8)
     for channel in range(channels):
         first = channel * 256 if len(values) > 256 else 0
         for i in range(256):
             table[channel * 256 + i] = u8(values[first + i]) if channel < colors else u8(i)
-    return Image.fromarray(looked_up_each(samples, table))
+    return Image._of(looked_up_each(image._bytes, table))
 
 
 def _stretched(counts: Owned[list[int]], low: f64, high: f64) -> list[int]:
