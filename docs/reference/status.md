@@ -106,6 +106,7 @@ checks what it prints.
 | [`string`](python-modules.md#string): the named sets of characters and `capwords` | `Template`, `Formatter` |
 | [`functools.reduce`](python-modules.md#functools) | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
 | [`shutil`](python-modules.md#shutil): `copyfile`, `copy`, `copy2`, `copytree`, `move` and `rmtree`; `os.rmdir` | `disk_usage`, `which`, archives |
+| [`textwrap`](python-modules.md#textwrap): `wrap`, `fill`, `shorten`, `dedent`, `indent` and `TextWrapper` with every option | Nothing |
 | [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |
 
 Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics
