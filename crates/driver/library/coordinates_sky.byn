@@ -37,11 +37,13 @@ from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, BarycentricTrueEcliptic, ECLIPTIC_FRAME, FK4_FRAME,
     FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME,
     GEO_TRUE_FRAME, Galactic, HADEC_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS,
-    ICRS_FRAME, ITRS_FRAME, OFFSET_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME, Supergalactic,
-    TRUE_ECLIPTIC_FRAME, default_equinox, frame_code, is_cartesian,
+    ICRS_FRAME, ITRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME,
+    SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME, default_equinox, frame_code,
+    is_cartesian,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_frames_galactocentric import Galactocentric
+from coordinates_frames_lsr import LSR, LSRD, LSRK
 from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
 from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
@@ -94,6 +96,7 @@ UndatedFrame = (
     ICRS | FK5 | Galactic | BarycentricMeanEcliptic | Supergalactic | BarycentricTrueEcliptic
     | FK4 | FK4NoETerms | HCRS | HeliocentricMeanEcliptic | HeliocentricTrueEcliptic
     | GeocentricMeanEcliptic | GeocentricTrueEcliptic | PrecessedGeocentric | Galactocentric
+    | LSRK | LSRD | LSR
 )
 
 
@@ -115,7 +118,7 @@ class SkyCoord[V](Struct, Copy):
     obstime: Time[V] | None  # when the position was observed, AstroPy's `obstime`
     rows: Rows[V] | None  # for positions in a frame at many times, each time's values
     attributes: Attributes  # its dated frame, the place and air it carries, what is set
-    moved: bool  # whether the coordinate came from a transform, which drops the velocity
+    moved: bool  # whether a transform dropped the velocity, one not built for it
 
     def __init__(
         self: SkyCoord[f64],
@@ -708,22 +711,23 @@ class SkyCoord[V](Struct, Copy):
         self: SkyCoord[f64], name: str, frames: list[int], value: f64,
     ) -> Quantity[u.mas / u.yr]:
         """A proper motion component by `name`, which only `frames` have, NaN when the
-        coordinate has none. A transform's result has none: its velocity is not carried yet."""
+        coordinate has none. A transform turns it with the position, but one through FK4 or into
+        or out of a frame of a time or Galactocentric drops it: that is not built yet."""
         assert self.frame_code in frames, no_attribute(name)
-        assert not self.moved, "proper motions are not transformed between frames yet"
+        assert not self.moved, "proper motions are not carried through this transform yet"
         return value * (u.mas / u.yr)
 
     @property
     def pm_ra_cosdec(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
-        """The proper motion in right ascension times cos(dec), in ICRS, FK5 and FK4."""
-        frames = [ICRS_FRAME, FK5_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
-        return self._motion("pm_ra_cosdec", frames, self.pm_lon_coslat)
+        """The proper motion in right ascension times cos(dec), in the frames that have a
+        right ascension."""
+        return self._motion("pm_ra_cosdec", equatorial_frames(), self.pm_lon_coslat)
 
     @property
     def pm_dec(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
-        """The proper motion in declination, in ICRS, FK5 and FK4."""
-        frames = [ICRS_FRAME, FK5_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
-        return self._motion("pm_dec", frames, self.pm_lat)
+        """The proper motion in declination, in the frames that have a right
+        ascension."""
+        return self._motion("pm_dec", equatorial_frames(), self.pm_lat)
 
     @property
     def pm_l_cosb(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
@@ -748,7 +752,7 @@ class SkyCoord[V](Struct, Copy):
     @property
     def radial_velocity(self: SkyCoord[f64]) -> Quantity[u.km / u.s]:
         """The radial velocity, NaN km/s when the coordinate has none."""
-        assert not self.moved, "radial velocities are not transformed between frames yet"
+        assert not self.moved, "radial velocities are not carried through this transform yet"
         return self.radial_velocity_km_s * (u.km / u.s)
 
     # Transforms.
@@ -885,6 +889,24 @@ class SkyCoord[V](Struct, Copy):
         only a position with a distance can move there."""
         return sky_centre_to(self, frame.centre)
 
+    def transform_to(self: SkyCoord[f64], frame: LSRK) -> SkyCoord[f64]:
+        """The coordinate in the kinematic local standard of rest: the same
+        place, with the Sun's velocity among the stars near it added to its own. Stops the
+        program for a direction and for part of a velocity, as AstroPy raises."""
+        return self._as(LSRK_FRAME)
+
+    def transform_to(self: SkyCoord[f64], frame: LSRD) -> SkyCoord[f64]:
+        """The coordinate in the dynamical local standard of rest of 1965: the same
+        place, with the Sun's velocity among the stars near it added to its own. Stops the
+        program for a direction and for part of a velocity, as AstroPy raises."""
+        return self._as(LSRD_FRAME)
+
+    def transform_to(self: SkyCoord[f64], frame: LSR) -> SkyCoord[f64]:
+        """The coordinate in the local standard of rest, AstroPy's `LSR` at its default: the same
+        place, with the Sun's velocity among the stars near it added to its own. Stops the
+        program for a direction and for part of a velocity, as AstroPy raises."""
+        return self._as(LSR_FRAME)
+
     def transform_to(self: SkyCoord[f64], frame: SkyOffsetFrame) -> SkyCoord[f64]:
         """The coordinate as offsets from the origin of `frame`, in its `lon` and `lat`."""
         return sky_offset_to(self, frame.origin, frame.offset)
@@ -982,6 +1004,12 @@ class SkyCoord[V](Struct, Copy):
                 return sky_start(self, PRECESSED_FRAME, erfa_astrom).transform_to(precessed)
             case Galactocentric() as centre:
                 return sky_start(self, GALACTOCENTRIC_FRAME, erfa_astrom).transform_to(centre)
+            case LSRK() as kinematic:
+                return sky_start(self, LSRK_FRAME, erfa_astrom).transform_to(kinematic)
+            case LSRD() as dynamical:
+                return sky_start(self, LSRD_FRAME, erfa_astrom).transform_to(dynamical)
+            case LSR() as rest:
+                return sky_start(self, LSR_FRAME, erfa_astrom).transform_to(rest)
 
     def transform_to(
         self: SkyCoord[f64], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
@@ -1060,6 +1088,21 @@ class SkyCoord[V](Struct, Copy):
     def precessedgeocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
         """The coordinate in the precessed GCRS of its equinox and `obstime`."""
         return self._as(PRECESSED_FRAME)
+
+    @property
+    def lsrk(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `LSRK`, as `transform_to(LSRK())` gives it."""
+        return self._as(LSRK_FRAME)
+
+    @property
+    def lsrd(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `LSRD`, as `transform_to(LSRD())` gives it."""
+        return self._as(LSRD_FRAME)
+
+    @property
+    def lsr(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `LSR`, as `transform_to(LSR())` gives it."""
+        return self._as(LSR_FRAME)
 
     @property
     def galactocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
@@ -1866,6 +1909,51 @@ class SkyCoord[V](Struct, Copy):
         assert has_dec, "no dec here"
         return many_latitudes(self.position)
 
+    def _motions(
+        self: SkyCoord[Array[f64, 1]], name: str, frames: list[int], values: Array[f64, 1],
+    ) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in one direction by `name`, as one position's `_motion`."""
+        assert self.frame_code in frames, no_attribute(name)
+        assert not self.moved, "proper motions are not carried through this transform yet"
+        return values.copy() * (u.mas / u.yr)
+
+    @property
+    def pm_ra_cosdec(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in right ascension times cos(dec), in the frames that have a
+        right ascension."""
+        return self._motions("pm_ra_cosdec", equatorial_frames(), self.pm_lon_coslat)
+
+    @property
+    def pm_dec(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in declination, in the frames that have a right ascension."""
+        return self._motions("pm_dec", equatorial_frames(), self.pm_lat)
+
+    @property
+    def pm_l_cosb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in Galactic longitude times cos(b)."""
+        return self._motions("pm_l_cosb", [GALACTIC_FRAME], self.pm_lon_coslat)
+
+    @property
+    def pm_b(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in Galactic latitude."""
+        return self._motions("pm_b", [GALACTIC_FRAME], self.pm_lat)
+
+    @property
+    def pm_sgl_cossgb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in supergalactic longitude times cos(sgb)."""
+        return self._motions("pm_sgl_cossgb", [SUPERGALACTIC_FRAME], self.pm_lon_coslat)
+
+    @property
+    def pm_sgb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in supergalactic latitude."""
+        return self._motions("pm_sgb", [SUPERGALACTIC_FRAME], self.pm_lat)
+
+    @property
+    def radial_velocity(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.km / u.s]:
+        """The radial velocities, NaN km/s where a position has none."""
+        assert not self.moved, "radial velocities are not carried through this transform yet"
+        return self.radial_velocity_km_s.copy() * (u.km / u.s)
+
     @property
     def ha(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
         """The hour angles, in `HADec`."""
@@ -2091,6 +2179,18 @@ class SkyCoord[V](Struct, Copy):
         """The positions in the Galactocentric `frame`, as for one."""
         return many_centre_to(self, frame.centre)
 
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: LSRK) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the kinematic local standard of rest."""
+        return self._as(LSRK_FRAME)
+
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: LSRD) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the dynamical local standard of rest of 1965."""
+        return self._as(LSRD_FRAME)
+
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: LSR) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the local standard of rest, AstroPy's `LSR` at its default."""
+        return self._as(LSR_FRAME)
+
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: SkyOffsetFrame,
     ) -> SkyCoord[Array[f64, 1]]:
@@ -2253,6 +2353,12 @@ class SkyCoord[V](Struct, Copy):
                 return many_start(self, PRECESSED_FRAME, erfa_astrom).transform_to(precessed)
             case Galactocentric() as centre:
                 return many_start(self, GALACTOCENTRIC_FRAME, erfa_astrom).transform_to(centre)
+            case LSRK() as kinematic:
+                return many_start(self, LSRK_FRAME, erfa_astrom).transform_to(kinematic)
+            case LSRD() as dynamical:
+                return many_start(self, LSRD_FRAME, erfa_astrom).transform_to(dynamical)
+            case LSR() as rest:
+                return many_start(self, LSR_FRAME, erfa_astrom).transform_to(rest)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
@@ -2329,6 +2435,21 @@ class SkyCoord[V](Struct, Copy):
     def precessedgeocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
         """The positions in the precessed GCRS of their equinox and `obstime`."""
         return self._as(PRECESSED_FRAME)
+
+    @property
+    def lsrk(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `LSRK`, as `transform_to(LSRK())` gives them."""
+        return self._as(LSRK_FRAME)
+
+    @property
+    def lsrd(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `LSRD`, as `transform_to(LSRD())` gives them."""
+        return self._as(LSRD_FRAME)
+
+    @property
+    def lsr(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `LSR`, as `transform_to(LSR())` gives them."""
+        return self._as(LSR_FRAME)
 
     @property
     def galactocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:

@@ -563,6 +563,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   its own unit; units of different kinds are a compile error
   ([reference](docs/reference/astrobaryon-units.md#comparing-within-a-tolerance), roadmap
   4.2.18.13).
+- **Proper motions and radial velocities go through a transform** between ICRS, FK5, Galactic,
+  Supergalactic, the barycentric ecliptics and offset frames, `star.galactic.pm_l_cosb`, and many
+  positions have `pm_ra_cosdec`, `pm_dec` and the rest and `radial_velocity` to read
+  ([reference](docs/reference/sky-coordinates.md#reading-a-position), roadmap 4.2.18.14). Reading
+  one stopped the program before.
+- **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
+  ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
 
 ### Changed
 
