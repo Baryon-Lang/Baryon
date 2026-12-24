@@ -28,6 +28,22 @@ Changes merged since 0.5.0. They become the notes of the next release.
   less than their errors. Stars fitted alone keep every digit
   ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
 
+- **The errors of isophotes grow, and the isophotes move a little.** `photutils.isophote` gives the
+  numbers of Photutils 3.2.0 instead of 3.1.1's, which were wrong. Neighbouring samples along an
+  ellipse read some of the same pixels, and 0.5.0 counted them as independent, so the errors of
+  the default `integrmode="bilinear"` were about 20% too small, and more for ellipses a few pixels
+  across. With `"nearest_neighbor"` the centres were half a pixel off. Fits also reach farther out,
+  so a list may have more isophotes. What else to look for in a program:
+
+  - `stop_code` is no longer -1; an ellipse that diverged has 5.
+  - A mistake in the arguments of `fit_image` raises `ValueError`, never `IndexError`.
+  - `fix_center`, `fix_pa`, `fix_eps` and `linear` hold for one `fit_image`, not for the next too.
+  - `EllipseSample(x0=0.0)` means 0, not the image's centre.
+  - `find_center` has a default `threshold` of 1.0, not 0.1.
+
+  All changes are [on the page](docs/reference/photutils-isophote.md#what-changed-from-photutils-311)
+  (roadmap 4.7.65).
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
@@ -208,7 +224,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.7.43).
 - A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
   and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
-  All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
+  The isophotes take 0.16 s on one core where Photutils 3.2.0 takes 3.1
   ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
 - [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
   know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
@@ -1590,6 +1606,29 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
   percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
   4.7.64).
+- Isophotes fitted with `integrmode="nearest_neighbor"`, and `EllipseGeometry.find_center`, are no
+  longer half a pixel off
+  ([#2945](https://github.com/Baryon-Lang/Baryon/issues/2945), found by Claude,
+  roadmap 4.7.65).
+- The errors of isophotes no longer count samples that share pixels as independent, which made
+  them too small
+  ([#2946](https://github.com/Baryon-Lang/Baryon/issues/2946), found by Claude,
+  roadmap 4.7.65).
+- `Ellipse.fit_image` ends after two uncertain gradients in a row, not one, fits faint galaxies it
+  gave up on, and leaves a fixed ellipticity of 0 alone
+  ([#2947](https://github.com/Baryon-Lang/Baryon/issues/2947), found by Claude,
+  roadmap 4.7.65).
+- `fix_center`, `fix_pa`, `fix_eps` and `linear` of one `fit_image` no longer hold for the next
+  ([#2948](https://github.com/Baryon-Lang/Baryon/issues/2948), found by Claude,
+  roadmap 4.7.65).
+- `Ellipse` leaves out pixels of NaN and infinity, and a masked central pixel gives an isophote of
+  NaN instead of `IndexError`
+  ([#2949](https://github.com/Baryon-Lang/Baryon/issues/2949), found by Claude,
+  roadmap 4.7.65).
+- `build_ellipse_model` no longer swings round where the position angle passes 0 or 180 degrees,
+  draws the last isophote, and raises `ValueError` for too few isophotes instead of a panic
+  ([#2950](https://github.com/Baryon-Lang/Baryon/issues/2950), found by Claude,
+  roadmap 4.7.65).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
