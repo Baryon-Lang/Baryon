@@ -83,13 +83,14 @@ with open("matplotlib_colormaps.txt", "w") as f:
 
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
-`saddles.svg`, `patches.svg` and `ticks.svg` are Baryon's own
+`saddles.svg`, `patches.svg`, `ticks.svg` and `twins.svg` are Baryon's own
 output, checked by eye against matplotlib's drawing of the same data and stored so any change to
 how a plot is drawn shows up as a difference. When a change to drawing is intended, write them
 again from the programs in `plotting.rs`, `plotting_images.rs`, which draws `grid.svg`,
 `saddle.svg` and `auto.svg`, `plotting_log.rs`, which draws `logaxes.svg` and `lognarrow.svg`,
 `plotting_figures.rs`, which draws `figures.svg` and `ticks.svg`, `plotting_contour.rs`, which draws
-`contours.svg` and `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and look
+`contours.svg` and `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and from
+`twins.byn`, which writes `twins.svg` as `plot.svg`, and look
 at them before committing.
 `figures.svg` was also compared with matplotlib 3.11.2's SVG of the same figure, drawn with
 `font.family` set to DejaVu Sans: its text is placed within a thousandth of a point of
@@ -100,7 +101,10 @@ and `shapes.svg` were written again when dashed lines took matplotlib's `"butt"`
 `patches.svg` was compared with matplotlib's drawing of the same patches: the shapes, colors,
 opacity and axis ranges agree; matplotlib draws the circle and the ellipse as Bézier curves,
 Baryon as 128 sides. `ticks.svg` was compared with matplotlib's drawing of the same figure: the
-ticks, their labels and the ranges agree.
+ticks, their labels and the ranges agree. `twins.svg` was compared with matplotlib's drawing of the
+same six plots, made with `twiny()` and `twinx()`: the shared ranges, the ticks and labels on the far
+sides, the grids, the legend and the titles agree, and a few y axes have fewer or more ticks, since
+matplotlib measures its own text for how many fit.
 
 `tutorial` holds ten programs of the kinds matplotlib's beginner tutorials draw, `simple.byn` to
 `scatter.byn`, each with the SVG file it writes, for

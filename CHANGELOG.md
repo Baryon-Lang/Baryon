@@ -1079,6 +1079,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`Path.with_name`, `Path.with_stem` and `Path.with_suffix`**, as in
   `Path("m31.fits").with_suffix(".png")`, with Python's `ValueError`s
   ([Paths](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.128).
+- **A second x or y axis on a plot**: draw `top = plt.axes()`, then `ax.twiny(top)` puts its x axis
+  along the top of `ax`, and `ax.twinx(right)` a y axis along the right, drawn as matplotlib draws
+  them ([Second axes](docs/reference/plot-second-axes.md), roadmap 4.2.19.27).
 
 ### Changed
 
