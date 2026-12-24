@@ -180,13 +180,12 @@ def main() -> Raises[None, ValueError]:
     circles = SkyCircularAperture(stars, r=1.6 * u.arcsec)
     rings = SkyCircularAnnulus(stars, r_in=3.0 * u.arcsec, r_out=5.0 * u.arcsec)
     table = aperture_photometry(image, circles, wcs=wcs)
-    light = table.aperture_sum
     ring_stats = ApertureStats(image, rings, wcs=wcs)
     sky = ring_stats.median
     on_image = circles.to_pixel(wcs)
     area = on_image.area
     for k in range(2):
-        flux = light[k] - sky[k] * area
+        flux = table.aperture_sum[k] - sky[k] * area
         magnitude = 25.0 - 2.5 * log10(flux)
         print(f"pixel ({x[k]:.2f}, {y[k]:.2f})  sky {sky[k]:.2f}  flux {flux:.1f}  "
               f"mag {magnitude:.3f}")

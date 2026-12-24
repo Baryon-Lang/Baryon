@@ -640,6 +640,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`Array.sort(a)`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`**, the last with
   `return_index=`, `return_inverse=` and `return_counts=`, as in NumPy
   ([Sorting, searching and distinct elements](docs/reference/array-order.md), roadmap 1.14.29).
+- **Photutils' everyday arguments as they come**: every pixel aperture and profile takes the centre
+  that `centroid_2dg` gives, the profiles take whole-number radii, `Array.arange(26)`, and
+  `extract_stars` takes `size=25` and the whole-pixel places of `find_peaks`
+  ([profiles](docs/reference/photutils-profiles.md#what-every-profile-shares), roadmap 4.7.53).
 
 ### Changed
 
@@ -888,6 +892,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
 - `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
   does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
+- **`aperture_photometry` returns a data frame**, as Photutils returns a table: `print(table)`,
+  `table["aperture_sum"]` and `table.assign(flux=...)` work. A program written for 0.5.0 changes
+  these lines, and the compiler names each but the first
+  ([reference](docs/reference/photutils-aperture.md#aperture_photometry), roadmap 4.7.53):
 
 ### Fixed
 
