@@ -244,6 +244,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |
 | [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
+| [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh` and arrows with `quiver`, over 1-D axes or a grid, and their colorbars |
 | [Second axes](plot-second-axes.md) | A second x or y axis on a plot with `ax.twiny(top)` and `ax.twinx(right)`, what the two axes share, and how they differ from matplotlib's |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
