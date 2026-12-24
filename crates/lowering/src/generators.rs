@@ -181,7 +181,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The constant `value`.
-    fn truth(&self, value: bool) -> Operand<'db> {
+    pub(crate) fn truth(&self, value: bool) -> Operand<'db> {
         Operand::Constant(Constant {
             ty: self.boolean_type(),
             value: ConstantValue::Bool(value),
