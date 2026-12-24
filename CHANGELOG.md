@@ -1106,6 +1106,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Not built yet](docs/guide/numpy.md#5-not-built-yet), roadmap 1.14.36).
 - A guide page sets each line of NumPy's quickstart beside what you write in Baryon
   ([NumPy's quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
+- `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
+  errors that hold a message may leave it out
+  ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
 
 ### Changed
 

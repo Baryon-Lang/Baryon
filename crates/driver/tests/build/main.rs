@@ -381,6 +381,7 @@ mod programs;
 mod quad;
 mod quad_weight;
 mod quickstart_names;
+mod raised_classes;
 mod random;
 mod rbf;
 mod rect_bivariate_spline;
