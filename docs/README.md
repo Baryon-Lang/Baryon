@@ -36,7 +36,8 @@ each as written, so every program in them builds and prints what the page shows.
    `math`, exact sums, random numbers, `linalg`, `fft` and `stats`.
 7. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
    and lists what NumPy does that Baryon does not do yet, with what to write instead.
-   [NumPy's and pandas's beginner guides, line by line](guide/beginner-guides.md) is for looking
+   [NumPy's quickstart](guide/numpy-quickstart.md) and
+   [NumPy's and pandas's beginner guides](guide/beginner-guides.md), line by line, are for looking
    one line up.
 8. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
    text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot`.

@@ -313,6 +313,7 @@ mod number_built_ins;
 mod number_constants;
 mod numbered_loops;
 mod numpy_methods;
+mod numpy_quickstart;
 mod one_pass;
 mod one_way_arguments;
 mod openngc;
