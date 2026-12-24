@@ -156,3 +156,66 @@ fn an_axis_or_side_that_is_not_one_panics() {
         assert_eq!(errors.lines().next(), Some(expected.as_str()), "{call}");
     }
 }
+
+/// A generic function, where the compiler knows a column's type only in each instance, puts an
+/// array in the same order as a function that names the type (roadmap 1.14.43): each type, at the
+/// lengths where the sorts change their method, with ties, NaN, infinities and both zeros, and
+/// integers past 2**53 and 2**62.
+#[test]
+fn generic_functions_sort_as_named_types_do() {
+    let program = "\
+from math import inf, nan
+from random import Philox
+
+
+def positions[T: Number](a: Array[T, 1]) -> Array[i64, 1]:
+    return a.argsort()
+
+
+def differ(one: Array[i64, 1], other: Array[i64, 1]) -> int:
+    return sum((one != other).astype(i64))
+
+
+def main() -> None:
+    draws = Philox(43)
+    for count in [0, 1, 2, 5, 32, 33, 300, 4096, 4097, 100001]:
+        floats = Array.zeros(count)
+        for at in range(count):
+            draw = draws.uniform() * 40.0 - 20.0
+            floats[at] = draw if at % 3 > 0 else f64(int(draw))
+            if at % 11 == 4:
+                floats[at] = nan
+            elif at % 97 == 31:
+                floats[at] = inf if at % 2 == 0 else -inf
+        singles = floats.astype(f32)
+        near = Array.zeros(count, i64)
+        for at in range(count):
+            near[at] = int(draws.uniform() * 50.0)
+        wide = near * 1000003 - 20000000
+        far = near * 180000000000000007 - 4500000000000000000
+        big = near.astype(u64) * u64(360000000000000007)
+        wrong = (
+            differ(positions(floats), floats.argsort())
+            + differ(positions(singles), singles.argsort())
+            + differ(positions(near), near.argsort())
+            + differ(positions(wide), wide.argsort())
+            + differ(positions(far), far.argsort())
+            + differ(positions(big), big.argsort())
+        )
+        kept = 0
+        for order in [positions(floats), positions(near), positions(wide), positions(far)]:
+            kept += len(Array.unique(order))
+        steps = 0
+        order = positions(far)
+        for at in range(1, count):
+            before = far[order[at - 1]]
+            value = far[order[at]]
+            if before > value or before == value and order[at - 1] > order[at]:
+                steps += 1
+        print(count, wrong, kept == 4 * count, steps)
+";
+    let expected: String = [0, 1, 2, 5, 32, 33, 300, 4096, 4097, 100_001]
+        .map(|count| format!("{count} 0 True 0\n"))
+        .concat();
+    prints("generic-order", program, &expected).unwrap();
+}

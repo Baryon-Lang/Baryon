@@ -1062,6 +1062,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
   2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
   groups 42 ms, where it took 128 ms (roadmap 3.22.5).
+- Faster: `Array.sort`, `Array.unique` and `argsort` in a generic function, with the same results. A
+  million `f64`s sort in 49 ms on one core and 19 on four, where they took 117, and a million small
+  `i64`s in 9, where they took 85. `argsort` of a short array is faster too, five floats in a third
+  of the time ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.43).
 - Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
   seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
   counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by

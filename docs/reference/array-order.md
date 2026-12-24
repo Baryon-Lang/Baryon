@@ -53,8 +53,11 @@ def main() -> None:
   ([Sorting positions](array-methods.md#sorting-positions)).
 - `a` holds whole numbers or floats and has rank 1 or 2. An array of `str` is sorted by its
   positions, `words[words.argsort()]`. NumPy's `kind=` and `order=` are not built.
-- **Cost:** that of `a.argsort()` and one more pass: a million random `f64`s take 34 ms on four
-  cores, where NumPy takes 15.
+- **Cost:** that of `a.argsort()` and one more pass: a million random `f64`s take 19 ms on four
+  cores and 49 on one, where NumPy takes 6 with AVX-512, and a million `i64`s below 1,000 take 9,
+  where it takes 3. An array of another
+  type, such as `f32`, takes about `n log n` comparisons, 0.13 s for a million;
+  `a[a.argsort()]` gives the same array and converts it first, which is faster for a long one.
 
 ## Reversing
 
