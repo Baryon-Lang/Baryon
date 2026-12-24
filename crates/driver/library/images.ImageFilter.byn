@@ -16,6 +16,8 @@ of the file, and on each channel by itself, alpha too. `images.filters` has GIMP
 light and leave the alpha.
 """
 
+from math import isfinite
+
 from images import Filter, Image
 from images_box_passes import box_blurred, box_radius
 from images_each_sample import sharpened
@@ -42,7 +44,8 @@ class Kernel(Struct, Filter):
     the weights unless it is given, and `offset` is added, on the scale of 0 to 255. The pixels at
     the edge that lack a neighbour stay as they are.
 
-    `filter` raises `ValueError` for another size, another number of weights, or a scale of 0."""
+    `filter` raises `ValueError` for another size, another number of weights, a scale of 0, or
+    numbers that are not finite or whose sums would not be."""
 
     size: tuple[int, int]
     kernel: list[f64]
@@ -60,6 +63,12 @@ class Kernel(Struct, Filter):
         if scale == 0.0:
             raise ValueError("the weights add up to 0: give a scale, such as 1")
         weights = weights_of(self.size[0], self.kernel, scale, self.offset)
+        # The largest result there can be, of samples of 16 bits.
+        largest = abs(f64(weights.offset)) * 257.0
+        for weight in weights.values:
+            largest += abs(f64(weight)) * 65535.0
+        if not isfinite(f64(f32(largest))):
+            raise ValueError("the weights and the offset must be finite, and not too large")
         depth = depth_in(solid_mode(image))
         if depth == 8:
             return Image.fromarray(convolved(image.to_array(u8), weights))

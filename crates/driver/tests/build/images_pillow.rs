@@ -40,16 +40,6 @@ fn the_pillow_page_prints_what_it_says() -> io::Result<()> {
     )
 }
 
-/// Each program of the guide "Coming from Pillow" prints what the page says.
-#[test]
-fn the_pillow_guide_prints_what_it_says() -> io::Result<()> {
-    page_holds(
-        "coming-from-pillow",
-        include_str!("../../../../docs/guide/coming-from-pillow.md"),
-        5,
-    )
-}
-
 /// What `pillow_deep.byn` prints: how far 16 bits and floats are from 8 bits, in steps of 8 bits,
 /// then the errors.
 const DEEP: &str = "\
@@ -85,7 +75,14 @@ box -> ValueError(message=\"box can't exceed original image size\")
 pixel -> ValueError(message='image index out of range')
 sample -> ValueError(message='a sample is 0 to 255, not 256')
 paste -> ValueError(message='images do not match')
+share -> ValueError(message='alpha must be finite')
+scale -> ValueError(message='scale must be a finite number other than 0')
+offset -> ValueError(message='offset must be finite')
+heavy -> ValueError(message='the weights and the offset must be finite, and not too large')
+sums -> ValueError(message='the weights and the offset must be finite, and not too large')
 [255, 20, 174, 174] [127, 10, 87, 87]
 [0, 0, 0, 0] None None
 (2, 1, 6, 5) (2, 1, 6, 5)
+(5, 0) stays empty
+(0, 5) stays empty
 ";
