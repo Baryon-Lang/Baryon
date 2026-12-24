@@ -124,6 +124,8 @@ def kolmogi(p: f64) -> f64:
         y = sqrt(-0.5 * log(0.5 * p))
     else:
         y = pi / sqrt(-8.0 * log(complement * 0.4))
+        for _ in range(2):
+            y = pi / sqrt(-8.0 * log(complement * y / SQRT_TWO_PI))
     for _ in range(100):
         lower, upper = _kolmogorov_parts(y)
         if p <= 0.5:
@@ -148,6 +150,9 @@ def kolmogi(p: f64) -> f64:
             step = log(value / target) / (sign * density / value)
             if y - step > low and y - step < high:
                 following = y - step
+                if abs(step) <= 3.0e-9 * y:
+                    # Newton's method squares the error: the next step would be below an ULP.
+                    return following
         if abs(following - y) <= 4.0e-16 * y:
             return following
         y = following

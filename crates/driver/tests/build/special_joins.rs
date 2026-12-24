@@ -1,6 +1,6 @@
 //! `special` where the fitted formulas of roadmap 3.18.47 meet, on both sides of each point where
-//! one takes over from the next, against mpmath's values at 60 digits. `special_fitted.rs` holds
-//! the formulas fitted before.
+//! one takes over from the next, and the inverse functions whose search roadmap 3.18.48 shortened,
+//! against mpmath's values at 60 digits. `special_fitted.rs` holds the formulas fitted before.
 
 use super::special_ranges::corners_hold;
 use std::io;
@@ -207,6 +207,46 @@ fn integrals() -> io::Result<()> {
             ("kl_div(0.5001, 1.0)", 0.153_357_105_001_304_76, 4e-15),
             ("kl_div(0.999999, 1.0)", 5.000_001_666_955_057e-13, 4e-15),
             ("kl_div(1.4999, 1.0)", 0.108_157_118_984_843_18, 4e-15),
+        ],
+    )
+}
+
+/// The inverse functions in the middle of their ranges and in the tails, where a search that starts
+/// or stops in the wrong place gives a wrong answer: `stdtrit(3.25, 1.5e-272)` is −4.8e83.
+#[test]
+fn inverse_functions() -> io::Result<()> {
+    corners_hold(
+        "special-joins-inverse",
+        &[
+            ("stdtrit(5.0, 0.04)", -2.190_958_257_181_185, 1.2e-14),
+            ("stdtrit(5.0, 0.05)", -2.015_048_373_333_024_2, 1.2e-14),
+            ("stdtrit(2.9, 0.3)", -0.586_596_608_670_371, 1.1e-14),
+            ("stdtrit(3.0, 0.3)", -0.584_389_727_439_818_7, 1.1e-14),
+            ("stdtrit(1e6, 0.01)", -2.326_351_603_120_805_6, 1.3e-14),
+            ("stdtrit(3.25, 1.5e-272)", -4.812_685_828_96e83, 1.4e-12),
+            ("stdtrit(3.4, 1e-297)", -2.593_428_957_875_653_2e87, 1.4e-12),
+            (
+                "gammaincinv(0.01, 0.3)",
+                2.917_417_191_745_868_7e-53,
+                4.4e-11,
+            ),
+            (
+                "gammaincinv(3.7, 1e-300)",
+                1.738_239_587_645_207_4e-81,
+                6.7e-13,
+            ),
+            ("gammaincinv(1e6, 0.5)", 999_999.666_666_686_4, 5.3e-14),
+            ("betaincinv(2.5, 3.5, 0.5)", 0.406_844_940_893_193_9, 7e-14),
+            (
+                "betaincinv(60.0, 20.0, 0.01)",
+                0.629_875_130_902_993_2,
+                7e-14,
+            ),
+            ("betaincinv(0.4, 2.0, 0.9)", 0.478_532_570_556_751_47, 7e-14),
+            ("kolmogi(0.5)", 0.827_573_555_189_907_7, 7e-15),
+            ("kolmogi(0.5001)", 0.827_509_964_645_464, 7e-15),
+            ("kolmogi(0.9999)", 0.331_392_659_217_289_83, 7e-15),
+            ("kolmogi(1e-12)", 3.763_254_462_329_679_8, 7e-15),
         ],
     )
 }
