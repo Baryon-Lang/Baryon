@@ -25,7 +25,7 @@ for path in sorted(here.glob("*.byn")):
     # AstroPy raises errors of its own for a wrong unit, `ValueError`s among them but not all.
     text = text.replace("except ValueError", "except (ValueError, units.UnitsError, TypeError)")
     text = re.sub(r"-> Raises\[.*\]:", ":", text)
-    names = {"Array": np.array, "units": units}
+    names = {"Array": np.array, "f64": float, "units": units}
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         exec(compile(text + "\nmain()\n", path.name, "exec"), names)

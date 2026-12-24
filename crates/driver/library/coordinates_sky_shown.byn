@@ -22,6 +22,7 @@ from coordinates_frames import (
     GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HADEC_FRAME, HCRS_FRAME,
     HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME,
     SUPERGALACTIC_FRAME, TEME_FRAME, TETE_FRAME, frame_has_equinox, frame_name, is_cartesian,
+    is_fk4,
 )
 from coordinates_sky import SkyCoord
 from coordinates_sky_parts import equatorial_frames
@@ -68,7 +69,7 @@ def _air_text(air: Air) -> str:
 def _time_text(c: SkyCoord[f64]) -> str:
     """The attribute `obstime` of the frame of `c`. The default is J2000, or the equinox in FK4."""
     if c.attributes.given & OBSTIME == 0:
-        return f"{c.equinox}" if c.frame_code == FK4_FRAME else "J2000.000"
+        return f"{c.equinox}" if is_fk4(c.frame_code) else "J2000.000"
     dated = c.attributes.dated
     if dated is not None:
         return f"{dated.obstime}"

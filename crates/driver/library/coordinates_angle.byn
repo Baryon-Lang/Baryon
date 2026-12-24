@@ -17,7 +17,7 @@ from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
 from coordinates_angle_many import angles_to, angles_wrap
 from coordinates_angle_parts import angle_shown, angles_shown, checked_unit, made_angle
 from coordinates_angle_parts import precision_digits, quantities_named, made_angles
-from coordinates_angle_parts import wrap_or_full, wrapped_at
+from coordinates_angle_parts import texts_read, wrap_or_full, wrapped_at
 from coordinates_angle_text import angle_parse, longitude_text
 from coordinates_angles import angle_string, angle_to, angle_wrap
 from coordinates_latitude import Latitude as Latitude
@@ -54,6 +54,11 @@ class Angle[V](Struct):
         parsed = angle_parse(text, unit)
         self.unit = checked_unit(parsed[1])
         self.value = parsed[0]
+
+    def __init__(self: Angle[f64], angle: Angle[f64]):
+        """The same angle as another, `Angle(Angle("10d30m"))`."""
+        self.value = angle.value
+        self.unit = angle.unit.copy()
 
     def __init__(self: Angle[f64], angle: Quantity[_deg]):
         """The angle of a quantity in degrees, `Angle(10.5 * u.deg)`, kept in degrees."""
@@ -116,6 +121,29 @@ class Angle[V](Struct):
         return one_signed_dms(self.value, self.unit)
 
     # Many angles, `Angle[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Angle[Array[f64, 1]]):
+        """A copy of many angles."""
+        self.value = angles.value.copy()
+        self.unit = angles.unit.copy()
+
+    def __init__(
+        self: Angle[Array[f64, 1]], values: list[f64], unit: str,
+    ) -> Raises[None, ValueError]:
+        """Many angles from a list, `Angle([1, 2, 3], unit="deg")` (roadmap 4.2.18.32). Raises
+        `ValueError` for a unit that is not an angle unit."""
+        self.unit = checked_unit(unit)
+        self.value = Array(values)
+
+    def __init__(
+        self: Angle[Array[f64, 1]], texts: list[str], unit: str = "",
+    ) -> Raises[None, ValueError]:
+        """The angles a list of texts writes, each read as `Angle(text, unit)` reads one,
+        `Angle(["10d30m", "-20d"])`, in `unit` or in the first one's (roadmap 4.2.18.32). Raises
+        `ValueError` as that does, and for no texts and no unit."""
+        read = texts_read(texts, unit)
+        self.value = read.value.copy()
+        self.unit = read.unit.copy()
 
     def __init__(
         self: Angle[Array[f64, 1]], values: Array[f64, 1], unit: str,
@@ -674,6 +702,15 @@ class Longitude[V](Struct):
         self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
 
     def __init__(
+        self: Longitude[f64], angle: Angle[f64], wrap_angle: Angle[f64] | None = None,
+    ):
+        """The angle as a longitude, `Longitude(Angle("-10d"))`, wrapped."""
+        wrapped = wrapped_at(angle, wrap_angle)
+        self.value = wrapped[0].value
+        self.unit = wrapped[0].unit.copy()
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
+
+    def __init__(
         self: Longitude[f64], longitude: Quantity[_deg], wrap_angle: Angle[f64] | None = None,
     ):
         """The longitude of a quantity in degrees, `Longitude(-10.0 * u.deg)`."""
@@ -739,6 +776,41 @@ class Longitude[V](Struct):
         return one_signed_dms(self.value, self.unit)
 
     # Many longitudes, `Longitude[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], angles: Angle[Array[f64, 1]],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many angles as longitudes, each wrapped."""
+        wrap = wrap_or_full(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, angles.unit)
+        self.value = angles_wrap(angles.value, angles.unit, at)
+        self.unit = angles.unit.copy()
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], values: list[f64], unit: str,
+        wrap_angle: Angle[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many longitudes from a list, `Longitude([1, 2, 3], unit="deg")` (roadmap 4.2.18.32).
+        Raises `ValueError` for a unit that is not an angle unit."""
+        made = Longitude(Angle(values, unit), wrap_angle)
+        self.value = made.value.copy()
+        self.unit = made.unit.copy()
+        self.wrap_angle = wrap_or_full(wrap_angle)
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], texts: list[str], unit: str = "",
+        wrap_angle: Angle[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The longitudes a list of texts writes, as `Angle(texts, unit)` reads them, wrapped.
+        Raises `ValueError` as that does and for text that ends in `N` or `S`."""
+        for text in texts:
+            longitude_text(text)
+        made = Longitude(texts_read(texts, unit), wrap_angle)
+        self.value = made.value.copy()
+        self.unit = made.unit.copy()
+        self.wrap_angle = wrap_or_full(wrap_angle)
 
     def __init__(
         self: Longitude[Array[f64, 1]], values: Array[f64, 1], unit: str,

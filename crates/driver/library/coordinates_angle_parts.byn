@@ -6,7 +6,7 @@ of `coordinates_angle` so each of its methods is a short call (card 181).
 
 from astrobaryon.units import deg as _deg
 from coordinates_angle import Angle
-from coordinates_angles import angle_string, angle_units
+from coordinates_angles import angle_string, angle_to, angle_units
 from math import nan
 from shown_numbers import shown_numbers, shown_places, shown_words
 
@@ -50,6 +50,22 @@ def made_angles(values: Array[f64, 1], unit: str) -> Angle[Array[f64, 1]]:
         return Angle(values, unit)
     except ValueError:
         return Angle(values * nan * _deg)
+
+
+def texts_read(texts: list[str], unit: str) -> Raises[Angle[Array[f64, 1]], ValueError]:
+    """The angles `texts` write, each read as `Angle(text, unit)` reads one, in `unit` or, without
+    one, in the unit of the first. Raises `ValueError` for text that is no angle or has no unit,
+    and for no texts and no unit."""
+    held = unit.copy()
+    values = Array.zeros(len(texts))
+    for i in range(len(texts)):
+        angle = Angle(texts[i], unit)
+        if held == "":
+            held = angle.unit.copy()
+        values[i] = angle_to(angle.value, angle.unit, held)
+    if held == "":
+        raise ValueError("No unit specified")
+    return Angle(values, held)
 
 
 def wrap_or_full(wrap_angle: Angle[f64] | None) -> Angle[f64]:
