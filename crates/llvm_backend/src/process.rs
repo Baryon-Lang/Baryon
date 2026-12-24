@@ -1,6 +1,6 @@
 //! What a program reads from, and gives back to, the process that runs it (decision 0036): the
-//! command-line arguments, an environment variable, the exit status and the clocks of `time`
-//! (roadmap 1.13.19), each a call of the runtime.
+//! command-line arguments, an environment variable, the exit status, and the clocks and `sleep` of
+//! `time` (roadmap 1.13.19 and 1.7.92), each a call of the runtime.
 //!
 //! | Built-in | Runtime call |
 //! | --- | --- |
@@ -11,6 +11,7 @@
 //! | [`Exit`](mir::Builtin::Exit) | `baryon_rt_exit(status, location)`, which never returns |
 //! | [`MonotonicClock`](mir::Builtin::MonotonicClock) | `baryon_rt_monotonic_clock()`, an `f64` |
 //! | [`WallClock`](mir::Builtin::WallClock) | `baryon_rt_wall_clock()`, an `f64` |
+//! | [`Sleep`](mir::Builtin::Sleep) | `baryon_rt_sleep(seconds, location)` |
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
@@ -39,6 +40,28 @@ impl<'db> Function<'_, '_, 'db> {
         let seconds = self.emit(&format!("call double @{name}()"));
         let (address, _) = self.place(destination)?;
         self.line(&format!("store double {seconds}, ptr {address}"));
+        self.line(&format!("br label %{}", block_label(target)));
+        Ok(())
+    }
+
+    /// Writes `time.sleep(seconds)` and goes to `target`.
+    pub(crate) fn sleep(
+        &mut self,
+        arguments: &[Argument<'db>],
+        target: BlockId,
+    ) -> Result<(), Unsupported> {
+        let [Argument::Owned(seconds)] = arguments else {
+            return Err(Unsupported::new("`time.sleep` with these arguments"));
+        };
+        let (seconds, _) = self.value(seconds)?;
+        let location = self.constants.location(self.span);
+        self.declare(
+            "baryon_rt_sleep",
+            "declare void @baryon_rt_sleep(double, ptr) nounwind",
+        );
+        self.line(&format!(
+            "call void @baryon_rt_sleep(double {seconds}, ptr {location})"
+        ));
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
     }
