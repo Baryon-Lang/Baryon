@@ -27,6 +27,48 @@ def sign_whole(x: int) -> int:
 
 
 @elementwise
+def sign_i8(x: i8) -> i8:
+    """`sign` of an `i8`, which is one too."""
+    return i8(1) if x > i8(0) else (i8(-1) if x < i8(0) else i8(0))
+
+
+@elementwise
+def sign_i16(x: i16) -> i16:
+    """`sign` of an `i16`, which is one too."""
+    return i16(1) if x > i16(0) else (i16(-1) if x < i16(0) else i16(0))
+
+
+@elementwise
+def sign_i32(x: i32) -> i32:
+    """`sign` of an `i32`, which is one too."""
+    return i32(1) if x > i32(0) else (i32(-1) if x < i32(0) else i32(0))
+
+
+@elementwise
+def sign_u8(x: u8) -> u8:
+    """`sign` of a `u8`, which is one too."""
+    return u8(1) if x > u8(0) else u8(0)
+
+
+@elementwise
+def sign_u16(x: u16) -> u16:
+    """`sign` of a `u16`, which is one too."""
+    return u16(1) if x > u16(0) else u16(0)
+
+
+@elementwise
+def sign_u32(x: u32) -> u32:
+    """`sign` of a `u32`, which is one too."""
+    return u32(1) if x > u32(0) else u32(0)
+
+
+@elementwise
+def sign_u64(x: u64) -> u64:
+    """`sign` of a `u64`, which is one too."""
+    return u64(1) if x > u64(0) else u64(0)
+
+
+@elementwise
 def sign_single(x: f32) -> f32:
     """`sign` of an `f32`, which is one too."""
     return f32(sign(f64(x)))

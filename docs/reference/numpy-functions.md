@@ -8,7 +8,7 @@ pass over it, unless the table says otherwise. `T` is any type of number, `compl
 | Call | Result |
 | --- | --- |
 | `Array.eye(N, M, k, dtype=T)`, `Array.identity(n)` | Ones on diagonal `k` and zeros elsewhere, `f64` unless `dtype` says otherwise |
-| `Array.zeros_like(a)`, `Array.ones_like(a)`, `Array.full_like(a, value)` | An array of the shape and the type of `a`, of one to three dimensions; the first two take `dtype=` |
+| `Array.zeros_like(a)`, `Array.ones_like(a)`, `Array.full_like(a, value)` | An array of the shape and the type of `a`, of one to three dimensions; the first two take `dtype=`, and `dtype=bool` makes a mask |
 | `Array.diag(v, k)` | The matrix with `v` on its diagonal `k` |
 | `Array.diag(m, k)`, `Array.trace(m)` | The diagonal `k` of a matrix, and the sum of its diagonal |
 | `Array.fill_diagonal(m, value)` | Nothing: writes `value` on the diagonal of `m` itself |
@@ -89,6 +89,8 @@ def main() -> None:
 - `Array.roots` always gives complex numbers, since a type is known before the program runs; NumPy
   gives floats when every root is real. `Array.roots(p).real` gives those. The roots can come in
   another order, as the [eigenvalues](linear-algebra.md) they are found as can.
+- `Array.sinc` of an `f32` is worked out in 64 bits and rounded once, so it is right to the last
+  digit, where NumPy's can be off by one.
 - `Array.diag(m)` is a new array, where NumPy's is a view that cannot be written to.
 - `Array.isclose` compares two arrays of one shape, or an array and a number, of `f64` and of one
   or two dimensions. [`math.isclose`](array-functions.md#nearly-equal-numbers) is Python's, with

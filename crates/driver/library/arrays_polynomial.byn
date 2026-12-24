@@ -158,9 +158,9 @@ def polyval(p: Array[f64, 1], x: f64) -> f64:
 def roots(p: Array[f64, 1]) -> Raises[Array[complex128, 1], LinAlgError]:
     """`Array.roots(p)`: the numbers at which the polynomial with the coefficients `p`, highest
     power first, is 0, as `numpy.roots` finds them: the eigenvalues of the polynomial's companion
-    matrix, then a 0 for each coefficient of 0 at the end. They are complex numbers, also when all are real,
-    where NumPy then gives floats; `.real` gives those. Their order can differ from NumPy's, as the
-    order of `linalg.eigvals` can. None for a polynomial that is a number.
+    matrix, then a 0 for each coefficient of 0 at the end. They are complex numbers, also when all
+    are real, where NumPy then gives floats; `.real` gives those. Their order can differ from
+    NumPy's, as the order of `linalg.eigvals` can. None for a polynomial that is a number.
 
     Raises `LinAlgError` for a coefficient that is infinite or NaN. Cost: about `10 * len(p)**3`.
     """
