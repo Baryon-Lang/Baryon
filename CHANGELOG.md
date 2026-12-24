@@ -703,6 +703,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   a loop takes time in proportion to its length; each addition copied the whole text before. Fifty
   thousand additions take under 1 ms, where they took 1,026
   ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
+- **`argmax` and `argmin` of images**, whole or with `axis=`, `Array.unravel_index` for the row and
+  the column, and `Array.where(condition, x, y)`, with NumPy's results
+  ([positions](docs/reference/array-methods.md#positions-in-an-image),
+  [choosing](docs/reference/array-methods.md#choosing-between-two-arrays), roadmap 4.2.18.21).
 
 ### Changed
 
