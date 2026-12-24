@@ -23,8 +23,11 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `sizes.txt` | What Pillow makes of 619 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
+| `arcs.txt` | 821 arcs, chords, slices of a pie and polygons and the CRC-32 of the picture Pillow 13.0.0 draws of each, by `record_arcs.py` |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
+| `arcs.byn` | The program that draws those of `arcs.txt` and compares, and tries each kind of colour and the errors |
+| `photo_jobs.byn` | The program that changes one channel with `levels` and `curves` in every kind of mode, selects by whole numbers and prints bounds |
 | `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
@@ -39,6 +42,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `pillow_methods_deep.byn` | The program that tries the same on 16 bits, floats and palettes, and each error |
 | `pillow_methods_deep.txt` | What it prints, worked out by hand |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
+| `record_arcs.py` | The script that writes `arcs.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
@@ -104,6 +108,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `text.byn`, `text.txt` | The program that checks `Image.text`: where the letters lie, their colours in each mode, text over an edge, and every error; and what it prints |
 | `text_boxes.byn`, `text_boxes.txt` | The program that prints the box of `Font.getbbox` for each anchor, alignment and stroke, and Pillow's boxes |
 | `record_text.py` | The script that writes `text_boxes.txt` with Pillow |
+| `memory.byn`, `memory.txt` | The program that writes pictures to files in memory and reads them back, with every error, and what it prints |
 | `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
 | `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
@@ -128,6 +133,7 @@ python3 record.py
 python3 record_files.py
 python3 record_sizes.py
 python3 record_shapes.py
+python3 record_arcs.py
 python3 clean.py
 python3 noise.py
 python3 select.py

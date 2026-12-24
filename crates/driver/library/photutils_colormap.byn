@@ -1,7 +1,7 @@
 """Photutils-Baryon's `make_random_cmap` (roadmap 4.7.14), from Photutils 3.1.1's
 `utils/colormaps.py`. Internal to `photutils.utils`, which re-exports it.
 
-The colours are drawn from NumPy's `default_rng(seed)`, as Photutils draws them, so a seed gives
+The colours are drawn from NumPy's `default_rng(rng)`, as Photutils draws them, so a seed gives
 Photutils' colours, bit for bit.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
@@ -12,7 +12,7 @@ from random import default_rng
 
 
 def make_random_cmap(
-    n_colors: int = 256, seed: int | None = None,
+    n_colors: int = 256, rng: int | None = None,
 ) -> Raises[Array[f64, 2], ValueError]:
     """`n_colors` random colours as rows of red, green, blue and alpha from 0 to 1, as the
     table of Photutils' `make_random_cmap`: hues uniform in [0, 1), saturations in [0.2, 0.7)
@@ -23,16 +23,16 @@ def make_random_cmap(
     ```
     from photutils.utils import make_random_cmap
 
-    colors = make_random_cmap(4, seed=0)
+    colors = make_random_cmap(4, rng=0)
     print(colors.shape)
     ```
     """
     if n_colors < 1:
         raise ValueError("n_colors must be at least 1")
-    rng = default_rng(seed)
-    hues = rng.uniform(0.0, 1.0, n_colors)
-    saturations = rng.uniform(0.2, 0.7, n_colors)
-    values = rng.uniform(0.5, 1.0, n_colors)
+    draws = default_rng(rng)
+    hues = draws.uniform(0.0, 1.0, n_colors)
+    saturations = draws.uniform(0.2, 0.7, n_colors)
+    values = draws.uniform(0.5, 1.0, n_colors)
     found: Array[f64, 2] = Array.zeros((n_colors, 4))
     for k in range(n_colors):
         red, green, blue = hsv_to_rgb(hues[k], saturations[k], values[k])

@@ -7,7 +7,7 @@ class shifts and scales them. An internal file: a program imports `weibull_min` 
 from math import exp, expm1, gamma, inf, isnan, log, log1p, nan, sqrt
 from random import Generator
 
-from stats_densities import log_of, positive
+from stats_densities import log_of, positive, squared_scale
 from stats_draws import open_uniforms
 
 
@@ -239,7 +239,7 @@ class weibull_min(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, as `scipy.stats.weibull_min.mean`."""
-        return self.loc + self.scale * _moment(self.c, 1.0)
+        return self.loc + positive(self.scale) * _moment(self.c, 1.0)
 
     def mean(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The mean with the parameters given in the call."""
@@ -247,7 +247,7 @@ class weibull_min(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, as `scipy.stats.weibull_min.var`."""
-        return positive(self.scale) * self.scale * _variance(self.c)
+        return squared_scale(self.loc, self.scale) * _variance(self.c)
 
     def var(c: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""

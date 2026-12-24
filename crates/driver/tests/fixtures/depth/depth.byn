@@ -83,7 +83,7 @@ def _cmap(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     seed = reader.whole()
     reader.at += 1
     want = reader.floats(4 * count)
-    colors = make_random_cmap(count, seed=seed)
+    colors = make_random_cmap(count, rng=seed)
     for k in range(count):
         for c in range(4):
             if not _same(colors[k, c], want[4 * k + c], reader.bound):
@@ -100,16 +100,16 @@ def _depth_of(
     if clip == "default":
         return ImageDepth(
             radius, n_sigma=n_sigma, mask_pad=pad, n_apertures=apertures, n_iters=iterations,
-            overlap=overlap, seed=seed, zeropoint=zeropoint,
+            overlap=overlap, rng=seed, zeropoint=zeropoint,
         )
     if clip == "none":
         return ImageDepth(
             radius, None, n_sigma=n_sigma, mask_pad=pad, n_apertures=apertures,
-            n_iters=iterations, overlap=overlap, seed=seed, zeropoint=zeropoint,
+            n_iters=iterations, overlap=overlap, rng=seed, zeropoint=zeropoint,
         )
     return ImageDepth(
         radius, SigmaClip(float(clip)), n_sigma=n_sigma, mask_pad=pad, n_apertures=apertures,
-        n_iters=iterations, overlap=overlap, seed=seed, zeropoint=zeropoint,
+        n_iters=iterations, overlap=overlap, rng=seed, zeropoint=zeropoint,
     )
 
 

@@ -1,0 +1,20 @@
+"""The chapter on special functions of SciPy's user guide, line by line."""
+
+from math import cos, pi
+from special import jn, jn_zeros
+
+
+def drumhead_height(n: int, k: int, distance: f64, angle: f64, t: f64) -> f64:
+    kth_zero = jn_zeros(n, k)[-1]
+    return cos(t) * cos(n * angle) * jn(n, distance * kth_zero)
+
+
+def main():
+    theta = Array.linspace(0, 2 * pi, 50)
+    radius = Array.linspace(0, 1, 50)
+    z = Array.zeros((50, 50))
+    for i, r in enumerate(radius):
+        for j, angle in enumerate(theta):
+            z[i, j] = drumhead_height(1, 1, r, angle, 0.5)
+    print(z[::10, 7])
+    print(z.max(), z.min())

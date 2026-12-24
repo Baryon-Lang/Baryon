@@ -101,7 +101,7 @@ error: `Array[i64, 1]` has no method `dropna` taking these arguments
    |
 20 |     i = lots.dropna()
    |         ^^^^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `cumsum`, `cumprod`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique` and `sort`, and of floats `isna`, `notna`, `dropna` and `fillna`"#;
+   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `cumsum`, `cumprod`, `nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `sort`, for floats `isna`, `notna`, `dropna` and `fillna`, and for numbers `rolling`, `shift`, `diff`, `pct_change`, `rank`, `median`, `quantile`, `cummax`, `cummin`, `between`, `ffill`, `bfill`, `interpolate`, `abs` and `tolist`"#;
 
 /// A value of the wrong type or unit, a column that has nothing to fill, a grid and a line of
 /// whole numbers are each reported, and one number fills every column of floats but one with a

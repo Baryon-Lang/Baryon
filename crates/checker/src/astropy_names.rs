@@ -70,6 +70,7 @@ pub(crate) fn module_note(module: &str, member: &str) -> Option<&'static str> {
         ("astrobaryon.table", "hstack") => "write `concat([a, b], axis=1)`, which is built in",
         ("astrobaryon.table", "join") => "write `a.merge(b, on=\"name\")`",
         ("astrobaryon.table", "unique") => "write `t.drop_duplicates(subset=\"name\")`",
+        ("astrobaryon.units", "ly") => "the unit is `u.lyr`",
         ("astrobaryon.timeseries", "BinnedTimeSeries") => {
             "`aggregate_downsample` gives the bins of a light curve"
         }

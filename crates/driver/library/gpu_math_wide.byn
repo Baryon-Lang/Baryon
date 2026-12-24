@@ -1,0 +1,185 @@
+"""Internal file of `math` for loops on a GPU (decision 0103): numbers of 128 bits, for the few
+arguments whose result the fast step of a function leaves undecided. A program cannot import this
+file.
+
+It is the runtime's `rounded::wide` with each 128-bit whole number as two of 64 bits, which is
+what a GPU has. The upper bits of a sum or product are dropped on purpose: whole numbers wrap in
+this file in every build.
+"""
+
+
+class Whole(Struct, Copy):
+    """The whole number `high * 2**64 + low`."""
+
+    high: u64
+    low: u64
+
+
+class Wide(Struct, Copy):
+    """The number `(high * 2**64 + low) * 2**exponent`, below zero when `negative`. The highest
+    bit of `high` is set, but for zero, whose fields are all zero.
+    """
+
+    negative: bool
+    exponent: int
+    high: u64
+    low: u64
+
+
+def joined(high: u64, low: u64) -> u64:
+    """The number whose upper 32 bits are `high` and whose lower 32 are `low`."""
+    return (high << 32) | low
+
+
+def top_bit() -> u64:
+    """`2**63`, the highest of the 64 bits: the sign of an `f64`, or half a unit."""
+    return joined(0x80000000, 0)
+
+
+def full_product(a: u64, b: u64) -> Whole:
+    """The whole product `a * b`, from the products of their halves."""
+    lower: u64 = 0xFFFFFFFF
+    a_high = a >> 32
+    a_low = a & lower
+    b_high = b >> 32
+    b_low = b & lower
+    cross = a_high * b_low
+    middle = a_low * b_high + ((a_low * b_low) >> 32) + (cross & lower)
+    return Whole(a_high * b_high + (cross >> 32) + (middle >> 32), a * b)
+
+
+def add(a: Whole, b: Whole) -> Whole:
+    """`a + b`, less `2**128` when it does not fit."""
+    low = a.low + b.low
+    carry: u64 = 1 if low < a.low else 0
+    return Whole(a.high + b.high + carry, low)
+
+
+def subtract(a: Whole, b: Whole) -> Whole:
+    """`a - b`, for `b` up to `a`."""
+    borrow: u64 = 1 if a.low < b.low else 0
+    return Whole(a.high - b.high - borrow, a.low - b.low)
+
+
+def high_product(a: Whole, b: Whole) -> Whole:
+    """The upper 128 bits of the 256-bit product `a * b`."""
+    first = full_product(a.high, b.low)
+    second = full_product(a.low, b.high)
+    below = full_product(a.low, b.low)
+    middle = add(Whole(0, below.high), Whole(0, first.low))
+    middle = add(middle, Whole(0, second.low))
+    top = add(full_product(a.high, b.high), Whole(0, first.high))
+    top = add(top, Whole(0, second.high))
+    return add(top, Whole(0, middle.high))
+
+
+def leading_zeros(value: u64) -> int:
+    """How many bits of `value`, which is not 0, lie above its highest set bit."""
+    count = 0
+    left = value
+    size = 32
+    while size > 0:
+        if left >> u64(64 - size) == 0:
+            count += size
+            left = left << u64(size)
+        size = size // 2
+    return count
+
+
+def shifted_up(a: Whole, shift: int) -> Whole:
+    """`a << shift`, for a `shift` from 0 to 127."""
+    if shift == 0:
+        return a
+    if shift >= 64:
+        return Whole(a.low << u64(shift - 64), 0)
+    return Whole((a.high << u64(shift)) | (a.low >> u64(64 - shift)), a.low << u64(shift))
+
+
+def shifted_down(a: Whole, shift: int) -> Whole:
+    """`a >> shift`, for a `shift` of 0 or more; 0 from 128 on."""
+    if shift == 0:
+        return a
+    if shift >= 128:
+        return Whole(0, 0)
+    if shift >= 64:
+        return Whole(0, a.high >> u64(shift - 64))
+    return Whole(a.high >> u64(shift), (a.low >> u64(shift)) | (a.high << u64(64 - shift)))
+
+
+def normalized(negative: bool, exponent: int, size: Whole) -> Wide:
+    """`size * 2**exponent`, below zero when `negative`."""
+    if size.high == 0 and size.low == 0:
+        return Wide(False, 0, 0, 0)
+    shift = leading_zeros(size.high) if size.high != 0 else 64 + leading_zeros(size.low)
+    moved = shifted_up(size, shift)
+    return Wide(negative, exponent - shift, moved.high, moved.low)
+
+
+def exponent_field(x: f64) -> int:
+    """The 11 bits of `x` that hold its exponent: 1023 for 1.0, 0 for a subnormal number and 2047
+    for an infinity or NaN.
+    """
+    return int((x._bits() >> 52) & 0x7FF)
+
+
+def from_float(x: f64) -> Wide:
+    """The finite `x`, exactly."""
+    bits = x._bits()
+    negative = bits >> 63 == 1
+    fraction = bits & 0xFFFFFFFFFFFFF
+    field = exponent_field(x)
+    if field == 0:
+        return normalized(negative, -1074, Whole(0, fraction))
+    return normalized(negative, field - 1075, Whole(0, fraction | 0x10000000000000))
+
+
+def plus(a: Wide, b: Wide) -> Wide:
+    """`a + b`, off by at most two units in the last of its 128 bits."""
+    if a.high == 0:
+        return b
+    if b.high == 0:
+        return a
+    a_first = a.exponent > b.exponent or (
+        a.exponent == b.exponent and (a.high > b.high or (a.high == b.high and a.low >= b.low))
+    )
+    large = a if a_first else b
+    small = b if a_first else a
+    size = Whole(large.high, large.low)
+    other = shifted_down(Whole(small.high, small.low), large.exponent - small.exponent)
+    if large.negative != small.negative:
+        return normalized(large.negative, large.exponent, subtract(size, other))
+    total = add(size, other)
+    carried = total.high < size.high or (total.high == size.high and total.low < size.low)
+    if not carried:
+        return Wide(large.negative, large.exponent, total.high, total.low)
+    half = shifted_down(total, 1)
+    return Wide(large.negative, large.exponent + 1, half.high | top_bit(), half.low)
+
+
+def times(a: Wide, b: Wide) -> Wide:
+    """`a * b`, off by at most two units in the last of its 128 bits."""
+    size = high_product(Whole(a.high, a.low), Whole(b.high, b.low))
+    return normalized(a.negative != b.negative, a.exponent + b.exponent + 128, size)
+
+
+def to_float(x: Wide) -> f64:
+    """The `f64` nearest `x`, the even one of two as near. It is made from its bits, because a GPU
+    may turn a subnormal result of arithmetic into 0.
+    """
+    if x.high == 0:
+        return 0.0
+    sign: u64 = top_bit() if x.negative else 0
+    dropped = max(75, -1074 - x.exponent)
+    if dropped > 128:
+        return sign._float()
+    if dropped == 128:
+        above_half = x.high > top_bit() or x.low != 0
+        return (sign | (1 if above_half else 0))._float()
+    kept = x.high >> u64(dropped - 64)
+    below = x.high << u64(128 - dropped)
+    up = below > top_bit() or (below == top_bit() and (x.low != 0 or kept & 1 == 1))
+    field = x.exponent + dropped + 1074
+    if field > 2045:
+        return (sign | 0x7FF0000000000000)._float()
+    rise: u64 = 1 if up else 0
+    return (sign | ((u64(field) << 52) + kept + rise))._float()

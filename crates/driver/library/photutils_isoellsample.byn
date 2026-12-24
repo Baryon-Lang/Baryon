@@ -8,6 +8,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, sin
 
+from astrobaryon.units import rad as _rad
 from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
 from photutils_isosample import Sampling, extract, fresh, sampling, update
 
@@ -18,9 +19,9 @@ class EllipseSample(Struct):
     semimajor axis.
 
     ```
-    sample = EllipseSample(image, 20.0, eps=0.3, position_angle=0.5)
+    sample = EllipseSample(image, 20.0, ellipticity=0.3, orientation=30.0 * u.deg)
     sample.update()
-    print(sample.mean, sample.gradient)
+    print(sample.intensity, sample.gradient)
     ```
     """
 
@@ -30,19 +31,20 @@ class EllipseSample(Struct):
     masked: bool  # whether `mask` applies
 
     def __init__(
-        self, image: Array[f64, 2], sma: f64, x0: f64 | None = None, y0: f64 | None = None,
-        astep: f64 = 0.1, eps: f64 = 0.2, position_angle: f64 = 0.0, sclip: f64 = 3.0,
-        n_clip: int = 0, linear_growth: bool = False, integrmode: str = "bilinear",
+        self, image: Array[f64, 2], sma: f64, x_center: f64 | None = None,
+        y_center: f64 | None = None, step: f64 = 0.1, ellipticity: f64 = 0.2,
+        orientation: Quantity[_rad] = 0.0 * _rad, sclip: f64 = 3.0, n_clip: int = 0,
+        linear_growth: bool = False, integration_mode: str = "bilinear",
         geometry: EllipseGeometry | None = None, mask: Array[bool, 2] | None = None,
     ) -> Raises[None, ValueError]:
         """`image` sampled along the ellipse of semimajor axis `sma`: a copy of `geometry` with
-        that axis when given, else the ellipse about (`x0`, `y0`), half the image's columns and
-        half its rows where missing, of ellipticity `eps` and position angle
-        `position_angle` radians. `mask` marks pixels to leave out, as a masked array's mask
-        does in Photutils. `ValueError` for an unknown `integrmode`, a mask of another shape,
-        a `sma` that is not above 0, or an ellipse that cannot be sampled: one whose numbers
-        are not finite, or whose `eps` is 1 or more."""
-        _check(image, integrmode, mask)
+        that axis when given, else the ellipse about (`x_center`, `y_center`), half the image's
+        columns and half its rows where missing, of the given `ellipticity` and `orientation`, an
+        angle in any unit. `mask` marks pixels to leave out, as a masked array's mask does in
+        Photutils. `ValueError` for an unknown `integration_mode`, a mask of another shape, a `sma`
+        that is not above 0, or an ellipse that cannot be sampled: one whose numbers are not finite,
+        or whose `ellipticity` is 1 or more."""
+        _check(image, integration_mode, mask)
         if not sma > 0.0:
             raise ValueError(f"sma must be above 0, got {sma}")
         self.image = image.copy()
@@ -55,13 +57,13 @@ class EllipseSample(Struct):
             copied = duplicate(geometry)
             copied.sma = sma
             copied._reset_sma_dependent()
-            self.state = sampling(copied, sclip, n_clip, integrmode)
+            self.state = sampling(copied, sclip, n_clip, integration_mode)
         else:
-            cx = f64(image.shape[1]) / 2.0 if x0 is None else x0
-            cy = f64(image.shape[0]) / 2.0 if y0 is None else y0
+            cx = f64(image.shape[1]) / 2.0 if x_center is None else x_center
+            cy = f64(image.shape[0]) / 2.0 if y_center is None else y_center
             self.state = fresh(
-                cx, cy, sma, eps, position_angle, astep, linear_growth, sclip, n_clip,
-                integrmode,
+                cx, cy, sma, ellipticity, orientation.value, step, linear_growth, sclip, n_clip,
+                integration_mode,
             )
         check_usable(self.state.geometry)
 
@@ -76,8 +78,8 @@ class EllipseSample(Struct):
 
     def update(self: InOut[Self], fixed_parameters: list[bool] | None = None) -> None:
         """Takes the samples if not yet taken and measures their mean and the gradient;
-        `fixed_parameters` says which of x0, y0, pa and eps a fit holds, those of the geometry
-        by default."""
+        `fixed_parameters` says which of x, y, orientation and ellipticity a fit holds, those of
+        the geometry by default."""
         if self.masked:
             update(self.state, self.image, self.mask, fixed_parameters)
         else:
@@ -88,12 +90,12 @@ class EllipseSample(Struct):
         count = len(self.state.points.angles)
         xs: Array[f64, 1] = Array.zeros(count)
         ys: Array[f64, 1] = Array.zeros(count)
-        pa = self.state.geometry.pa
+        pa = self.state.geometry._angle
         for k in range(count):
             radius = self.state.points.radii[k]
             angle = self.state.points.angles[k] + pa
-            xs[k] = radius * cos(angle) + self.state.geometry.x0
-            ys[k] = radius * sin(angle) + self.state.geometry.y0
+            xs[k] = radius * cos(angle) + self.state.geometry.x_center
+            ys[k] = radius * sin(angle) + self.state.geometry.y_center
         return (xs, ys)
 
     @property
@@ -114,9 +116,9 @@ class EllipseSample(Struct):
         return duplicate(self.state.geometry)
 
     @property
-    def mean(self) -> f64:
+    def intensity(self) -> f64:
         """The samples' mean, after `update`; NaN with no samples."""
-        return self.state.mean
+        return self.state.intensity
 
     @property
     def gradient(self) -> f64 | None:
@@ -140,14 +142,14 @@ class EllipseSample(Struct):
         return self.state.sector_area
 
     @property
-    def total_points(self) -> int:
+    def n_total(self) -> int:
         """How many samples were tried."""
-        return self.state.total_points
+        return self.state.n_total
 
     @property
-    def actual_points(self) -> int:
+    def n_valid(self) -> int:
         """How many samples were kept: on the image, not masked and not clipped."""
-        return self.state.actual_points
+        return self.state.n_valid
 
     @property
     def sclip(self) -> f64:
@@ -160,20 +162,20 @@ class EllipseSample(Struct):
         return self.state.n_clip
 
     @property
-    def integrmode(self) -> str:
+    def integration_mode(self) -> str:
         """The integrator's name."""
-        return self.state.integrmode.copy()
+        return self.state.integration_mode.copy()
 
 
 def _check(
-    image: Array[f64, 2], integrmode: str, mask: Array[bool, 2] | None,
+    image: Array[f64, 2], integration_mode: str, mask: Array[bool, 2] | None,
 ) -> Raises[None, ValueError]:
     """`ValueError` for an unknown integrator or a mask whose shape is not the image's."""
-    known = integrmode == "bilinear" or integrmode == "nearest_neighbor"
-    if not known and integrmode != "mean" and integrmode != "median":
+    known = integration_mode == "bilinear" or integration_mode == "nearest_neighbor"
+    if not known and integration_mode != "mean" and integration_mode != "median":
         raise ValueError(
-            f"integrmode must be one of 'bilinear', 'nearest_neighbor', 'mean' or 'median', "
-            + f"got '{integrmode}'"
+            f"integration_mode must be one of 'bilinear', 'nearest_neighbor', 'mean' or 'median', "
+            + f"got '{integration_mode}'"
         )
     if mask is not None:
         if mask.shape[0] != image.shape[0] or mask.shape[1] != image.shape[1]:

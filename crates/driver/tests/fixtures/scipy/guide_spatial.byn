@@ -1,0 +1,21 @@
+"""The chapter on spatial data of SciPy's user guide, line by line."""
+
+from spatial import ConvexHull, Delaunay, KDTree, Voronoi
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array([[0.0, 0.0], [0.0, 1.1], [1.0, 0.0], [1.0, 1.0]])
+    tri = Delaunay(points)
+    print(tri.simplices.sum())
+    print(len(tri.simplices), len(tri.neighbors))
+    nine = Array([
+        [0.0, 0.0], [0.0, 1.0], [0.0, 2.0], [1.0, 0.0], [1.0, 1.0], [1.0, 2.0], [2.0, 0.0],
+        [2.0, 1.0], [2.0, 2.0]
+    ])
+    hull = ConvexHull(nine)
+    print(hull.volume, hull.area)
+    tree = KDTree(nine)
+    distance, nearest = tree.query(Array([[0.1, 0.1]]))
+    print(distance, nearest)
+    vor = Voronoi(nine)
+    print(vor.vertices.sum(axis=0), len(vor.ridge_points), len(vor.ridge_vertices))

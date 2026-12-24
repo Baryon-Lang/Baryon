@@ -33,6 +33,8 @@ def main() -> Raises[None, ValueError]:
   and `dec=`, or `l=` and `b=` in `"galactic"`, too. `SkyCoord(["0h42m44.3s +41d16m09s", "1h33m50.9s
   +30d39m37s"])` reads a list of positions, and `SkyCoord(ras, decs, unit="hourangle,deg")` two
   lists of texts, each as one position's text is read. `obstime` is one `Time` for all of them.
+  The columns of a table do as the lists: `SkyCoord(stars.ra, stars.dec, unit=(u.hourangle, u.deg))`
+  where they hold `"18:36:56.34"` and `"+38:47:01.3"`.
 - **From a table of two columns**: `SkyCoord(table, unit="deg")` takes an array with a row for each
   position and its two angles in the columns, such as an image's corners,
   `SkyCoord(w.calc_footprint(), unit="deg")`. Another number of columns raises `ValueError`; with

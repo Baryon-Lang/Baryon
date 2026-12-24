@@ -6,9 +6,11 @@ implementation notes for the way from the ends of an arc to its middle. A quarte
 less is one cubic curve, whose handles put its middle on the ellipse.
 """
 
-from math import atan2, ceil, cos, hypot, isfinite, pi, radians, sin, sqrt, tan
+from math import atan2, ceil, cos, hypot, inf, isfinite, pi, radians, sin, sqrt, tan
 
 from images_paths_curves import Curve, Node, join_ends, pieces_of
+
+FLATTEST: Final = 1e-300  # the least share of its radii an arc may span and still be worked out
 
 
 class _Reader(Struct):
@@ -190,13 +192,14 @@ def _read_arc(
     half_x, half_y = 0.5 * (last[0] - end[0]), 0.5 * (last[1] - end[1])
     x, y = (c * half_x + s * half_y) / across, (c * half_y - s * half_x) / down
     reach = hypot(x, y)
+    if not (reach > FLATTEST and reach < inf):
+        # A radius too large or too small for the way between the places: as good as a line.
+        curve.nodes.append(Node(end, end, end))
+        return end
     if reach > 1.0:
         # Too small to join the two places: as large as it must be.
         across, down = across * reach, down * reach
         x, y, reach = x / reach, y / reach, 1.0
-    if reach == 0.0:
-        curve.nodes.append(Node(end, end, end))
-        return end
     off = sqrt(max(1.0 - reach * reach, 0.0)) / reach
     if large == rising:
         off = -off

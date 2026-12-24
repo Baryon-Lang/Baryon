@@ -9,6 +9,7 @@ from images import Image
 from images_checks import check_finite, check_share, check_signed, check_three
 from images_colors import encoded, linear
 from images_each import light_changed, numbers_changed, samples_changed
+from images_solid import solid_mode
 from images_tones import Curve, average, curve_through, hsl_lightness, is_between, luminance, mixed
 from images_tones import brightness_contrast as _brightened
 from images_tones import exposure as _exposed
@@ -36,10 +37,14 @@ def levels(
     gamma: f64 = 1.0,
     low_output: f64 = 0.0,
     high_output: f64 = 1.0,
+    channel: str | None = None,
 ) -> Raises[Image, ValueError]:
     """The picture with its samples from `low_input` to `high_input` stretched over `low_output` to
     `high_output`, all from 0, black, to 1, white. A `gamma` above 1 brightens the middle, and one
     below 1 darkens it. Works on sRGB numbers, as GIMP's Levels does by default.
+
+    `channel` limits it to one: `"R"`, `"G"` or `"B"` of a picture in colour, `"L"` of a grey one, or
+    `"A"`, the alpha, which stays as it is otherwise.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
@@ -48,7 +53,8 @@ def levels(
 
     # Errors
 
-    `ValueError` when the two inputs are equal, `gamma` is not above 0, or a setting is not finite.
+    `ValueError` when the two inputs are equal, `gamma` is not above 0, a setting is not finite, or
+    the picture has no such `channel`.
     """
     for setting in [low_input, high_input, gamma, low_output, high_output]:
         check_finite(setting)
@@ -56,13 +62,21 @@ def levels(
         raise ValueError("low_input and high_input must differ")
     if gamma <= 0.0:
         raise ValueError("gamma must be > 0")
-    return samples_changed(image, (low_input, high_input, gamma, low_output, high_output), _level)
+    settings = (low_input, high_input, gamma, low_output, high_output)
+    if channel is not None:
+        bands, place = _bands(image, channel)
+        bands[place] = samples_changed(bands[place], settings, _level)
+        return Image.merge(solid_mode(image), bands)
+    return samples_changed(image, settings, _level)
 
 
-def curves(image: Image, points: list[tuple[f64, f64]]) -> Raises[Image, ValueError]:
+def curves(
+    image: Image, points: list[tuple[f64, f64]], channel: str | None = None
+) -> Raises[Image, ValueError]:
     """The picture with its samples changed by a smooth curve through `points`, each a number from 0
     to 1 and what it becomes. The points go from dark to light. Before the first and after the last
     the curve is level, and it never leaves 0 to 1. Works on sRGB numbers, as GIMP's Curves does.
+    `channel` limits it to one, as for `levels`.
 
     This makes the dark parts darker and the light ones lighter, an S curve:
 
@@ -74,7 +88,8 @@ def curves(image: Image, points: list[tuple[f64, f64]]) -> Raises[Image, ValueEr
 
     # Errors
 
-    `ValueError` when there is no point, their first numbers do not increase, or one is not finite.
+    `ValueError` when there is no point, their first numbers do not increase, one is not finite, or
+    the picture has no such `channel`.
     """
     if len(points) == 0:
         raise ValueError("a curve needs a point")
@@ -83,6 +98,10 @@ def curves(image: Image, points: list[tuple[f64, f64]]) -> Raises[Image, ValueEr
         check_finite(points[i][1])
         if i > 0 and points[i][0] <= points[i - 1][0]:
             raise ValueError("the points of a curve must go from dark to light")
+    if channel is not None:
+        bands, place = _bands(image, channel)
+        bands[place] = samples_changed(bands[place], curve_through(points), _curve)
+        return Image.merge(solid_mode(image), bands)
     return samples_changed(image, curve_through(points), _curve)
 
 
@@ -312,6 +331,18 @@ def lightness_of(numbers: _Numbers, grey: Grey) -> f64:
 
 # The functions below put one sample or one pixel through the maths, with the settings in the order
 # that the filter above packs them in.
+
+
+def _bands(image: Image, channel: str) -> Raises[tuple[list[Image], int], ValueError]:
+    """The channels of `image` as grey pictures, and the place of the one called `channel`."""
+    bands = image.split()
+    names = ["L", "A"] if len(bands) < 3 else ["R", "G", "B", "A"]
+    held = ""
+    for i in range(len(bands)):
+        if names[i] == channel:
+            return (bands, i)
+        held += f"{', ' if i > 0 else ''}\"{names[i]}\""
+    raise ValueError(f"a picture in mode {image.mode} has no channel \"{channel}\", only {held}")
 
 
 def _level(value: f64, settings: tuple[f64, f64, f64, f64, f64]) -> f64:
