@@ -108,6 +108,7 @@ sorts a list whose order Python's sort takes advantage of.
 
 | Python | Baryon | Why |
 | --- | --- | --- |
+| `variance` past the largest float raises `OverflowError` | It is `inf`, as for a sum of floats that large | An infinity in a result shows |
 | `mean([1, 2, 3])` is the `int` `2` | It is `2.0`, and so are `median` and `variance` | A function's result has one type |
 | `StatisticsError` for a list too short | A panic with the same message | As `max([])` panics |
 | `mean` of `Fraction`s or `Decimal`s | Numbers only | Baryon has neither type |
@@ -158,6 +159,47 @@ what they do, and are as fast; `reduce` is for the rest. It costs one direct cal
 | `@lru_cache`, `@cache` | Keep a `dict` and pass it to the function | A program has no variables that every call shares |
 | `partial(f, 2)` | `lambda x: f(2, x)`, written in the call that takes it | A function value holds no arguments |
 | `cmp_to_key(f)` | `key=` with a tuple | A key is compared as a value |
+
+## `textwrap`
+
+Paragraphs broken into lines, and indentation added or taken off (roadmap 1.7.115):
+
+```python
+from textwrap import dedent, fill, indent, shorten
+
+
+def main():
+    note = "The comet brightened by two magnitudes overnight, so tonight's exposures are shorter."
+    print(fill(note, width=40, initial_indent="* ", subsequent_indent="  "))
+    print(shorten(note, width=40))    # The comet brightened by two [...]
+    print(indent("a\nb", "> "))
+```
+
+```text
+* The comet brightened by two magnitudes
+  overnight, so tonight's exposures are
+  shorter.
+The comet brightened by two [...]
+> a
+> b
+```
+
+| Function | What it gives |
+| --- | --- |
+| `wrap(text, width=70)` | The lines of the paragraph `text`, each at most `width` characters, as a list |
+| `fill(text, width=70)` | The same lines joined with line ends |
+| `shorten(text, width, placeholder=" [...]")` | One line, cut after the last word that fits |
+| `dedent(text)` | `text` without the spaces every line starts with, for a text written inside indented code |
+| `indent(text, prefix, predicate=None)` | `prefix` before every line that is not blank, or that `predicate` picks |
+| `TextWrapper(width=70, ...)` | The settings of `wrap`, kept for many paragraphs: `wrapper.fill(text)` |
+
+`wrap`, `fill` and `TextWrapper` take Python's options by name: `initial_indent`,
+`subsequent_indent`, `expand_tabs`, `tabsize`, `replace_whitespace`, `fix_sentence_endings`,
+`break_long_words`, `drop_whitespace`, `break_on_hyphens`, `max_lines` and `placeholder`. Lines
+break where Python breaks them, at hyphens and dashes too. A width counts characters, so a line of
+Chinese, whose characters are twice as wide, looks longer. A `width` of 0 or below, and a
+placeholder that does not fit after the indent of the last line, panic where Python raises
+`ValueError`.
 
 ## `shutil`
 

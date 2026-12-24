@@ -780,6 +780,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "text_lines",
     "text_columns",
     "text_repeats",
+    "textwrap",
     "tga_read",
     "tga_write",
     "ticker",
