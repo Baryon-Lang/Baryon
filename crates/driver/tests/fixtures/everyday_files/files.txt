@@ -1,0 +1,30 @@
+play/a/uno.txt a/uno.txt uno.txt .
+play/eins.txt 2
+3 9
+play/a play/a/b play/a/b/two.txt play/eins.txt play/new play/raw
+False True a/b
+[Errno 2] No such file or directory: 'play/none'
+[Errno 17] File exists: 'play/new'
+'play' is not in the subpath of 'ply'
+'play' is not in the subpath of '/play'
+'play' is not in the subpath of 'play/one'
+a/b b
+play/a play/a/b
+play ['a', 'a-b', 'link'] ['.hidden', 'broken', 'f.txt']
+play/a ['b'] ['g.txt']
+play/a/b ['deep'] []
+play/a/b/deep [] ['h.txt']
+play/a-b [] []
+play/a/ ['b'] ['g.txt']
+play/a/b ['deep'] []
+play/a/b/deep [] ['h.txt']
+play/a/b/deep [] ['h.txt']
+play/a/b ['deep'] []
+play/a ['b'] ['g.txt']
+play/a-b [] []
+play ['a', 'a-b', 'link'] ['.hidden', 'broken', 'f.txt']
+play/a/b/deep [] ['h.txt']
+play/a/b ['deep'] []
+play/a/ ['b'] ['g.txt']
+5 True
+False
