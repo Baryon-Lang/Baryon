@@ -51,6 +51,14 @@ def _factor(unit: str, to: str) -> f64:
     return ratio
 
 
+def _quotient(unit: str, by: str) -> f64:
+    """The plain number that one `unit` over one `by` is, with the last digit AstroPy gives it: it
+    multiplies by the inverse of the second unit, where `_factor` divides."""
+    if unit == by:
+        return 1.0
+    return _factor(unit, "m") * (1.0 / _factor(by, "m"))
+
+
 def _checked(unit: str) -> Raises[str, ValueError]:
     """`unit`, once it is known to be a length, with AstroPy's `AU` for either of its names."""
     _metres(unit)
@@ -869,11 +877,11 @@ class Distance[V](Struct):
 
     def __truediv__(self: Distance[f64], other: Distance[f64]) -> Quantity[_one]:
         """How many times a `Distance` goes into the distance, a plain number."""
-        return (self.value / other.value * _factor(other.unit, self.unit)) * _one
+        return (self.value / other.value * _quotient(self.unit, other.unit)) * _one
 
     def __truediv__(self: Distance[f64], other: Quantity[u.pc]) -> Quantity[_one]:
         """How many times a quantity in any unit of length goes into the distance."""
-        return (self.value / other.value * _factor("pc", self.unit)) * _one
+        return (self.value / other.value * _quotient(self.unit, "pc")) * _one
 
     def __mul__(self: Distance[Array[f64, 1]], other: f64) -> Distance[Array[f64, 1]]:
         """Each distance times a number."""
@@ -899,13 +907,13 @@ class Distance[V](Struct):
         self: Distance[Array[f64, 1]], other: Distance[f64],
     ) -> Quantity[Array[f64, 1], _one]:
         """How many times a `Distance` goes into each distance, a plain number."""
-        return (self.value / other.value * _factor(other.unit, self.unit)) * _one
+        return (self.value / other.value * _quotient(self.unit, other.unit)) * _one
 
     def __truediv__(
         self: Distance[Array[f64, 1]], other: Quantity[u.pc],
     ) -> Quantity[Array[f64, 1], _one]:
         """How many times a quantity in any unit of length goes into each distance."""
-        return (self.value / other.value * _factor("pc", self.unit)) * _one
+        return (self.value / other.value * _quotient(self.unit, "pc")) * _one
 
     def __lt__(self: Distance[f64], other: Distance[f64]) -> bool:
         """Whether the distance is less than another."""
