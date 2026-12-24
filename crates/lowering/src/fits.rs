@@ -239,6 +239,7 @@ impl<'db> Builder<'db> {
                             | "netCDF4.write"
                             | "h5by.read"
                             | "h5by.set_array"
+                            | "Unit.physical_type"
                     )
                 }
                 _ => false,
