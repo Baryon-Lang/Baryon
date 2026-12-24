@@ -267,12 +267,13 @@ impl Given<'_> {
     /// too, as a call of a function with one definition takes it: `-1` for an `f64 | None`
     /// (roadmap 1.9.2163). Overloads are matched with these only when none fits without, so a
     /// call never moves from the overload it ran before.
-    pub(super) fn climbing(given: Vec<(Option<String>, Self)>) -> Vec<(Option<String>, Self)> {
+    pub(super) fn climbing(given: &[(Option<String>, Self)]) -> Vec<(Option<String>, Self)> {
         given
-            .into_iter()
+            .iter()
             .map(|(keyword, argument)| {
-                let climbs = true;
-                (keyword, Self { climbs, ..argument })
+                let mut argument = argument.clone();
+                argument.climbs = true;
+                (keyword.clone(), argument)
             })
             .collect()
     }
