@@ -81,6 +81,36 @@ def classic_in(data: Array[u8, 1], max_pixels: int) -> Raises[Samples | None, OS
     return None
 
 
+def classic_name(data: Array[u8, 1]) -> str:
+    """The name, Pillow's where it has one, of the format of `data`, a file that `classic_in` opens,
+    or `""`."""
+    if is_farbfeld(data):
+        return "FARBFELD"
+    if is_hdr(data):
+        return "HDR"
+    if is_dds(data):
+        return "DDS"
+    if is_pnm(data):
+        return "PPM"
+    if is_sgi(data):
+        return "SGI"
+    if is_bmp(data):
+        return "BMP"
+    if is_qoi(data):
+        return "QOI"
+    if is_sun(data):
+        return "SUN"
+    if is_xpm(data):
+        return "XPM"
+    if is_xbm(data):
+        return "XBM"
+    if is_icon(data):
+        return "CUR" if data[2] == 2 else "ICO"
+    if is_pcx(data):
+        return "PCX"
+    return "TGA" if is_tga(data) else ""
+
+
 def classic_format(extension: str) -> str:
     """The name of the format that `extension`, in small letters, stands for, or `""` when it is
     none that is written here."""

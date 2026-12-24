@@ -30,6 +30,7 @@ from os import ErrorKind
 from pathlib import Path
 
 from gif_write import GifFrame, save_gif
+from images_counts import box_of, counted
 from images_depth import (
     from_byte,
     from_float,
@@ -41,20 +42,38 @@ from images_depth import (
     to_floats,
     to_words,
 )
-from images_files import file_of, samples_in
+from images_each_sample import blended, looked_up_each, rounded
+from images_files import file_of, format_in, samples_in
 from images_index import check_indexes, chosen, looked_up
+from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
 from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, picked
 from images_modes import regrouped, with_alpha
 from images_named import color_of
 from images_palette import paletted
-from images_paste import cut, put, put_through
+from images_paste import cut, put, put_channel, put_through, repeated
 from images_resample import Resampling as Resampling
-from images_resample import fitted, resized
+from images_resample import fitted, part_of, resized, whole_of
 from images_shapes import Span, check_box, check_ellipse, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
 from images_turn import Pivot, moved, rotated, turned
+
+
+class Filter(Protocol):
+    """What `image.filter` takes: a class with a method `filter` that gives a changed picture. The
+    ones of Pillow are in `images.ImageFilter`, and a program can write its own:
+
+    ```python
+    class Negative(Struct, Filter):
+        def filter(self, image: Image) -> Raises[Image, ValueError]:
+            return Image.fromarray(255 - image.to_array(u8))
+    ```
+    """
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """The picture that this filter makes of `image`, which stays as it is."""
+        ...
 
 
 class Image(Struct):
@@ -73,6 +92,128 @@ class Image(Struct):
     _floats: Array[f32, 3]  # those of a float image; the arrays of the other two types are empty
     _palette: Array[u8, 2]  # colours by channels, when the bytes are indexes into it, or empty
     _depth: int  # bits a sample, 8, 16 or 32, which says which array holds the samples
+    _format: str = ""  # the kind of the file it was opened from, or empty
+
+    def new(
+        mode: str, size: tuple[int, int], color: str | None = None
+    ) -> Raises[Image, ValueError]:
+        """A picture of one colour in `mode`, `size[0]` pixels wide and `size[1]` high. `color` is
+        text as `line` takes it, changed to the mode. Without one the picture is black, and
+        transparent when it has alpha.
+
+        # Errors
+
+        `ValueError` for an unknown mode, a palette mode, a side below 0, or a colour that cannot be
+        read.
+        """
+        width, height = size
+        if width < 0 or height < 0:
+            raise ValueError("Width and height must be >= 0")
+        depth = depth_in(mode)
+        if depth == 0:
+            raise ValueError("image has wrong mode")
+        if color is None:
+            return _black(depth, (height, width, channels_in(mode)))
+        pixel = _black(depth, (1, 1, channels_in(mode)))
+        pixel.paste(color, (0, 0, 1, 1))
+        return pixel._repeated(height, width)
+
+    def new(mode: str, size: tuple[int, int], color: int) -> Raises[Image, ValueError]:
+        """The same with the one sample that each pixel of a grey picture gets.
+
+        # Errors
+
+        `ValueError` as above, for another number of samples than the mode has, for one outside 0
+        to 255, or 65535 in 16 bits, and for a mode of floats.
+        """
+        return Image._of_color(mode, size, [color])
+
+    def new(
+        mode: str, size: tuple[int, int], color: tuple[int, int, int]
+    ) -> Raises[Image, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        values = [color[0], color[1], color[2]]
+        if channels_in(mode) == 4:
+            values.append(255 if depth_in(mode) == 8 else 65535)
+        return Image._of_color(mode, size, values)
+
+    def new(
+        mode: str, size: tuple[int, int], color: tuple[int, int, int, int]
+    ) -> Raises[Image, ValueError]:
+        """The same with red, green, blue and alpha."""
+        return Image._of_color(mode, size, [color[0], color[1], color[2], color[3]])
+
+    def _of_color(
+        mode: str, size: tuple[int, int], values: list[int]
+    ) -> Raises[Image, ValueError]:
+        """A picture in `mode` whose every pixel has the samples `values`."""
+        if size[0] < 0 or size[1] < 0:
+            raise ValueError("Width and height must be >= 0")
+        pixel = Image.new(mode, (1, 1))
+        pixel.putpixel((0, 0), values)
+        return pixel._repeated(size[1], size[0])
+
+    def _repeated(self, height: int, width: int) -> Image:
+        """A picture of this one's first pixel alone."""
+        if self._depth == 8:
+            return _of_bytes(repeated(self._bytes, height, width))
+        if self._depth == 16:
+            return _of_words(repeated(self._words, height, width))
+        return _of_floats(repeated(self._floats, height, width))
+
+    def merge(mode: str, bands: list[Image]) -> Raises[Image, ValueError]:
+        """The picture in `mode` whose channels are `bands`, one grey picture each, in the order the
+        mode names them. `split` is the way back.
+
+        # Errors
+
+        `ValueError` for an unknown mode, another number of bands than it has channels, and bands
+        that are not grey, differ in size, or have samples of another type than the mode.
+        """
+        depth = depth_in(mode)
+        if depth == 0:
+            raise ValueError("image has wrong mode")
+        if len(bands) != channels_in(mode):
+            raise ValueError("wrong number of bands")
+        for band in bands:
+            if band.mode != mode_name(depth, 1):
+                raise ValueError("mode mismatch")
+            if band.width != bands[0].width or band.height != bands[0].height:
+                raise ValueError("size mismatch")
+        made = _black(depth, (bands[0].height, bands[0].width, len(bands)))
+        for i in range(len(bands)):
+            if depth == 8:
+                put_channel(made._bytes, bands[i]._bytes, i)
+            elif depth == 16:
+                put_channel(made._words, bands[i]._words, i)
+            else:
+                put_channel(made._floats, bands[i]._floats, i)
+        return made
+
+    def merge(mode: str, bands: tuple[Image, Image, Image]) -> Raises[Image, ValueError]:
+        """The same with three `bands` in a tuple, as `(b, g, r)`."""
+        return Image.merge(mode, [bands[0].copy(), bands[1].copy(), bands[2].copy()])
+
+    def blend(im1: Image, im2: Image, alpha: f64) -> Raises[Image, ValueError]:
+        """The two pictures mixed, `im1 * (1 - alpha) + im2 * alpha`, on the samples as they are.
+        An `alpha` below 0 or above 1 goes on past `im1` or `im2`, and what leaves the range of
+        8-bit or 16-bit samples is clipped. 8-bit results are Pillow's exactly.
+
+        # Errors
+
+        `ValueError` for pictures of two modes or sizes, or an `alpha` that is not finite as `f32`.
+        """
+        _check_alike(im1, im2)
+        share = f32(alpha)
+        if not isfinite(f64(share)):
+            raise ValueError("alpha must be finite")
+        if im1._has_palette():
+            return Image.blend(im1._colored(), im2._colored(), alpha)
+        if im1._depth == 8:
+            return _of_bytes(blended(im1._bytes, im2._bytes, share))
+        if im1._depth == 16:
+            return _of_words(blended(im1._words, im2._words, share))
+        return _of_floats(blended(im1._floats, im2._floats, share))
 
     def open(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
@@ -95,7 +236,8 @@ class Image(Struct):
         data = Array.fromfile(fp, u8)
         try:
             held = samples_in(data, upright, max_pixels, page)
-            return Image(held.bytes, held.words, held.floats, held.palette, held.depth)
+            format = format_in(data)
+            return Image(held.bytes, held.words, held.floats, held.palette, held.depth, format)
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 
@@ -170,6 +312,20 @@ class Image(Struct):
         if self._has_palette():
             return "P"
         return mode_name(self._depth, self._shape()[2])
+
+    @property
+    def format(self) -> str | None:
+        """The kind of file the picture was opened from, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"` or an
+        older one, and `None` for one that a program made, copies and changed ones included."""
+        return None if self._format == "" else self._format.copy()
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """The picture itself, so that `with Image.open(path) as image:` reads as in Pillow. The
+        file is closed already, since `open` reads all of it."""
+        return self
+
+    def __exit__(self) -> None:
+        """Nothing: there is no file to close."""
 
     def indexes(self) -> Raises[Array[u8, 2], ValueError]:
         """The number of the colour of each pixel, height by width, of a picture in mode `"P"`.
@@ -293,6 +449,183 @@ class Image(Struct):
             return _of_words(picked(self._words, index))
         return _of_floats(picked(self._floats, index))
 
+    def split(self) -> list[Image]:
+        """The channels as grey pictures of the same depth, in the order of the mode:
+        `r, g, b = image.split()`. A picture in mode `"P"` gives the channels of its colours."""
+        if self._has_palette():
+            return self._colored().split()
+        bands: list[Image] = []
+        for i in range(self._shape()[2]):
+            if self._depth == 8:
+                bands.append(_of_bytes(picked(self._bytes, i)))
+            elif self._depth == 16:
+                bands.append(_of_words(picked(self._words, i)))
+            else:
+                bands.append(_of_floats(picked(self._floats, i)))
+        return bands
+
+    def getpixel(self, xy: tuple[int, int]) -> Raises[list[int], ValueError]:
+        """The samples of the pixel at column `xy[0]` and row `xy[1]`, one for each channel, so
+        that `r, g, b = image.getpixel((x, y))` reads a colour. A negative place counts from the
+        right or the bottom. In mode `"P"` these are the colour's.
+
+        For more than a few pixels `to_array` is much faster.
+
+        # Errors
+
+        `ValueError` for a place outside the picture, or a float picture: `to_array(f32)` has those.
+        """
+        row, column = self._place(xy)
+        if self._has_palette():
+            return [int(v) for v in self._palette[int(self._bytes[row, column, 0]), :]]
+        if self._depth == 8:
+            return [int(v) for v in self._bytes[row, column, :]]
+        return [int(v) for v in self._words[row, column, :]]
+
+    def putpixel(
+        self: InOut[Self], xy: tuple[int, int], value: list[int]
+    ) -> Raises[None, ValueError]:
+        """Gives the pixel at `xy`, counted as in `getpixel`, the samples `value`, one for each
+        channel, changing the picture. One in mode `"P"` becomes colours.
+
+        # Errors
+
+        `ValueError` as for `getpixel`, for another number of samples, and for one outside 0 to 255,
+        or 65535 in 16 bits.
+        """
+        row, column = self._place(xy)
+        self._drop_palette()
+        if len(value) != self._shape()[2]:
+            raise ValueError(f"mode {self.mode} has {self._shape()[2]} samples a pixel")
+        top = 255 if self._depth == 8 else 65535
+        for sample in value:
+            if sample < 0 or sample > top:
+                raise ValueError(f"a sample is 0 to {top}, not {sample}")
+        for i in range(len(value)):
+            if self._depth == 8:
+                self._bytes[row, column, i] = u8(value[i])
+            else:
+                self._words[row, column, i] = u16(value[i])
+
+    def putpixel(self: InOut[Self], xy: tuple[int, int], value: int) -> Raises[None, ValueError]:
+        """The same for a picture of one channel."""
+        self.putpixel(xy, [value])
+
+    def putpixel(
+        self: InOut[Self], xy: tuple[int, int], value: tuple[int, int, int]
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue in a tuple."""
+        self.putpixel(xy, [value[0], value[1], value[2]])
+
+    def putpixel(
+        self: InOut[Self], xy: tuple[int, int], value: tuple[int, int, int, int]
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha in a tuple."""
+        self.putpixel(xy, [value[0], value[1], value[2], value[3]])
+
+    def point(self, function: Callable[[int], int]) -> Raises[Image, ValueError]:
+        """The picture with every sample put through `function`, alpha too, and what leaves the
+        range of the samples clipped. `function` is called once for each value a sample can have,
+        256 or 65,536 times, and the samples are looked up. A picture in mode `"P"` becomes colours.
+
+        # Errors
+
+        `ValueError` for a float picture: change the array of `to_array(f32)` instead.
+        """
+        if self._depth == 32:
+            raise ValueError("point operation not supported for this mode")
+        if self._has_palette():
+            return self._colored().point(function)
+        if self._depth == 8:
+            bytes = Array.zeros(256, u8)
+            for i in range(256):
+                bytes[i] = u8(min(max(function(i), 0), 255))
+            return _of_bytes(looked_up_each(self._bytes, bytes))
+        words = Array.zeros(65536, u16)
+        for i in range(65536):
+            words[i] = u16(min(max(function(i), 0), 65535))
+        return _of_words(looked_up_each(self._words, words))
+
+    def point(self, function: Callable[[int], f64]) -> Raises[Image, ValueError]:
+        """The same for a function that gives a float, which goes to the nearest whole number, and
+        one halfway to the even one."""
+        if self._depth == 32:
+            raise ValueError("point operation not supported for this mode")
+        if self._has_palette():
+            return self._colored().point(function)
+        if self._depth == 8:
+            bytes = Array.zeros(256, u8)
+            for i in range(256):
+                bytes[i] = u8(rounded(function(i), 255))
+            return _of_bytes(looked_up_each(self._bytes, bytes))
+        words = Array.zeros(65536, u16)
+        for i in range(65536):
+            words[i] = u16(rounded(function(i), 65535))
+        return _of_words(looked_up_each(self._words, words))
+
+    def filter(self, filter: str) -> Raises[Image, ValueError]:
+        """The picture through one of Pillow's ready-made filters: `ImageFilter.DETAIL` or another
+        constant of `images.ImageFilter`.
+
+        # Errors
+
+        `ValueError` for another text.
+        """
+        if self._has_palette():
+            return self._colored().filter(filter)
+        kernel = kernel_named(filter)
+        if self._depth == 8:
+            return _of_bytes(convolved(self._bytes, kernel))
+        if self._depth == 16:
+            return _of_words(convolved(self._words, kernel))
+        return _of_floats(convolved(self._floats, kernel))
+
+    def filter[F: Filter](self, filter: F) -> Raises[Image, ValueError]:
+        """The picture through a filter with settings, such as `ImageFilter.GaussianBlur(2)`, or one
+        of the program's own: a class with the trait `Filter`.
+
+        # Errors
+
+        `ValueError` for settings that the filter refuses.
+        """
+        return filter.filter(self)
+
+    def histogram(self, mask: Image | None = None) -> Raises[list[int], ValueError]:
+        """How many pixels have each value, 256 counts for each channel or 65,536 in 16 bits, the
+        first channel's first. With `mask`, a grey picture of the same size, only the pixels count
+        where it is not black. In mode `"P"` the colours are counted.
+
+        # Errors
+
+        `ValueError` for a float picture, or a mask of another size or mode.
+        """
+        if self._depth == 32:
+            raise ValueError("image has wrong mode")
+        if self._has_palette():
+            return self._colored().histogram(mask)
+        shares: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+        if mask is not None:
+            if mask._has_palette() or mask._shape()[2] != 1:
+                raise ValueError("bad transparency mask")
+            if mask.width != self.width or mask.height != self.height:
+                raise ValueError("images do not match")
+            shares = mask.to_array(u8)
+        if self._depth == 8:
+            return counted(self._bytes, shares)
+        return counted(self._words, shares)
+
+    def getbbox(self, alpha_only: bool = True) -> tuple[int, int, int, int] | None:
+        """The smallest box, as `crop` takes it, that holds every pixel which is not 0, or `None`
+        when all are. A picture with alpha is measured by its alpha alone, unless `alpha_only` is
+        `False`. In mode `"P"` the colours count."""
+        if self._has_palette():
+            return self._colored().getbbox(alpha_only)
+        if self._depth == 8:
+            return box_of(self._bytes, alpha_only)
+        if self._depth == 16:
+            return box_of(self._words, alpha_only)
+        return box_of(self._floats, alpha_only)
+
     def putalpha(self: InOut[Self], alpha: Image) -> Raises[None, ValueError]:
         """Makes `alpha`, a grey image of the same size, this image's alpha: white is opaque and
         black clear. An image without alpha gets it, and its mode changes; one in
@@ -314,6 +647,14 @@ class Image(Struct):
         else:
             self._floats = with_alpha(self._floats, alpha.to_array(f32))
 
+    def putalpha(self: InOut[Self], alpha: int) -> Raises[None, ValueError]:
+        """The same with one alpha for every pixel, 0 for clear to 255 for opaque."""
+        if alpha < 0 or alpha > 255:
+            raise ValueError(f"alpha is 0 to 255, not {alpha}")
+        plane: Array[u8, 2] = Array.zeros((self.height, self.width), u8)
+        plane.fill(u8(alpha))
+        self.putalpha(Image.fromarray(plane))
+
     def quantize(self, colors: int = 256) -> Raises[Image, ValueError]:
         """The picture in mode `"P"`, with a palette of at most `colors`. A picture with no more
         keeps its own; for another, those that leave the least error are chosen, and each pixel gets
@@ -332,10 +673,12 @@ class Image(Struct):
         return _of_indexes(indexes, palette)
 
     def resize(
-        self, size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
+        self, size: tuple[int, int], resample: Resampling = Resampling.BICUBIC,
+        box: tuple[f64, f64, f64, f64] | None = None,
     ) -> Raises[Image, ValueError]:
         """The picture made `size`, a width and a height, larger or smaller, by the filter
-        `resample`. The two sides need not keep their proportion.
+        `resample`. The two sides need not keep their proportion. `box`, a left, upper, right and
+        lower edge as in `crop`, takes only that part, and its edges may lie inside a pixel.
 
         8-bit results are Pillow's exactly. Samples are weighed as they are, sRGB ones included, and
         with alpha each colour counts by how opaque it is. Mode `"P"` stays with `NEAREST` and
@@ -344,20 +687,24 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` when a side is less than 1, or when this image has no pixels.
+        `ValueError` when a side is less than 1, when this image has no pixels, or for a `box` that
+        is empty or reaches outside it.
         """
         width, height = size
         if width < 1 or height < 1:
             raise ValueError("height and width must be > 0")
         if self.width == 0 or self.height == 0:
             raise ValueError("cannot resize empty image")
+        part = whole_of(self.width, self.height)
+        if box is not None:
+            part = part_of(box, self.width, self.height)
         if self._has_palette() and resample != Resampling.NEAREST:
-            return self._colored().resize(size, resample)
+            return self._colored().resize(size, resample, box)
         if self._depth == 8:
-            return self._alike(resized(self._bytes, height, width, resample))
+            return self._alike(resized(self._bytes, height, width, resample, part))
         if self._depth == 16:
-            return _of_words(resized(self._words, height, width, resample))
-        return _of_floats(resized(self._floats, height, width, resample))
+            return _of_words(resized(self._words, height, width, resample, part))
+        return _of_floats(resized(self._floats, height, width, resample, part))
 
     def thumbnail(
         self: InOut[Self], size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
@@ -467,11 +814,12 @@ class Image(Struct):
         return _of_floats(cut(self._floats, left, upper, right, lower))
 
     def paste(
-        self: InOut[Self], im: Image, box: tuple[int, int] = (0, 0), mask: Image | None = None
+        self: InOut[Self], im: Image, box: tuple[int, int] | None = None, mask: Image | None = None
     ) -> Raises[None, ValueError]:
         """Puts `im` into this image, changing it, with the upper left corner of `im` at `box`, a
-        column and a row. What falls outside is left out. `im` is converted to this image's mode
-        first, and an image in mode `"P"` becomes colours, as it does when it is drawn on.
+        column and a row, or at the upper left. What falls outside is left out. `im` is converted
+        to this image's mode first, and an image in mode `"P"` becomes colours, as it does when it
+        is drawn on.
 
         `mask`, of the size of `im`, says how much of it to take at each pixel: white all, black
         none, and grey a mix. A mask with alpha counts by its alpha, so `paste(im, box, im)` puts
@@ -481,7 +829,7 @@ class Image(Struct):
 
         `ValueError` for a mask of another size, or one of colour without alpha.
         """
-        left, top = box
+        left, top = (0, 0) if box is None else box
         self._drop_palette()
         added = im.convert(self.mode)
         if mask is None:
@@ -492,25 +840,48 @@ class Image(Struct):
             else:
                 put(self._floats, added._floats, left, top)
             return
-        if mask.width != im.width or mask.height != im.height:
+        self._put_through(added, mask, left, top, False)
+
+    def paste(
+        self: InOut[Self], im: Image, box: tuple[int, int, int, int], mask: Image | None = None
+    ) -> Raises[None, ValueError]:
+        """The same with all four edges of the place, as `crop` takes them, which must be as far
+        apart as `im` is large.
+
+        # Errors
+
+        `ValueError` as above, and for a box of another size than `im`.
+        """
+        if box[2] - box[0] != im.width or box[3] - box[1] != im.height:
             raise ValueError("images do not match")
-        if mask.to_array(u8).shape[2] == 3 if mask._has_palette() else mask._shape()[2] == 3:
-            raise ValueError("bad transparency mask")
-        if self._depth == 8:
-            put_through(
-                self._bytes, added._bytes, mask.to_array(u8), left, top, 255.0, from_byte,
-                nearest_byte,
-            )
-        elif self._depth == 16:
-            put_through(
-                self._words, added._words, mask.to_array(u16), left, top, 65535.0, from_word,
-                nearest_word,
-            )
-        else:
-            put_through(
-                self._floats, added._floats, mask.to_array(f32), left, top, 1.0, from_float,
-                to_float,
-            )
+        self.paste(im, (box[0], box[1]), mask)
+
+    def paste(
+        self: InOut[Self], color: str, box: tuple[int, int, int, int], mask: Image | None = None
+    ) -> Raises[None, ValueError]:
+        """Fills the rectangle `box`, its edges as `crop` takes them, with `color`, text as `line`
+        takes it. `mask`, of the size of the box, says how much of it to take at each pixel.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read, a box with its edges the wrong way round, or
+        a mask as above.
+        """
+        left, upper, right, lower = box
+        if right < left or lower < upper:
+            raise ValueError("images do not match")
+        if mask is not None:
+            self._drop_palette()
+            colored = _black(self._depth, (lower - upper, right - left, self._shape()[2]))
+            colored.paste(color, (0, 0, right - left, lower - upper))
+            self._put_through(colored, mask, left, upper, True)
+            return
+        spans: list[Span] = []
+        first, last = max(left, 0), min(right, self.width) - 1
+        for row in range(max(upper, 0), min(lower, self.height)):
+            if first <= last:
+                spans.append((row, first, last))
+        self._draw(spans, color)
 
     def line(
         self: InOut[Self], xy: list[tuple[int, int]], fill: str = "white", width: int = 1
@@ -559,11 +930,12 @@ class Image(Struct):
         self._draw_box(xy, fill, outline, width, ellipse_spans)
 
     def save(
-        self, fp: str, compress_level: int = 6, quality: int = 75
+        self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75
     ) -> Raises[None, OSError | ValueError]:
-        """Writes the image to a file at `fp`, replacing one already there. The end of the name says
-        what kind, in capitals or not: `.png`, `.jpg` or `.jpeg`, `.tif` or `.tiff`, or `.gif` for
-        one picture as `save_all` writes them.
+        """Writes the image to a file at `fp`, replacing one already there. `format`, `"PNG"` or
+        `"JPEG"` as `image.format` has them, says what kind. Without it the end of the name does, in
+        capitals or not: `.png`, `.jpg` or `.jpeg`, `.tif` or `.tiff`, `.gif` for one picture as
+        `save_all` writes them, or that of an older format.
 
         PNG and TIFF keep every sample. `compress_level` is `zlib`'s for them, from 0, which only
         stores, to 9, the smallest; the picture is the same at each. JPEG makes a photograph much
@@ -576,7 +948,7 @@ class Image(Struct):
         an image with no pixels. `OSError` for a mode the format cannot hold, floats in PNG and
         alpha, 16 bits or floats in JPEG, or when the file cannot be written.
         """
-        extension = Path(fp).suffix.lower()
+        extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
         if extension == ".gif":
             save_gif(fp, [self._gif_frame(0)], self.size, None)
             return
@@ -615,6 +987,42 @@ class Image(Struct):
                 raise ValueError("images do not match")
             held.append(frame._gif_frame(duration // 10))
         save_gif(fp, held, size, loop)
+
+    def _put_through(
+        self: InOut[Self], added: Image, mask: Image, left: int, top: int, is_fill: bool
+    ) -> Raises[None, ValueError]:
+        """`paste` through `mask` of a picture in this one's mode, or with `is_fill` of a colour,
+        which a clear pixel takes whole."""
+        if mask.width != added.width or mask.height != added.height:
+            raise ValueError("images do not match")
+        if mask.to_array(u8).shape[2] == 3 if mask._has_palette() else mask._shape()[2] == 3:
+            raise ValueError("bad transparency mask")
+        if self._depth == 8:
+            put_through(
+                self._bytes, added._bytes, mask.to_array(u8), left, top, 255.0, from_byte,
+                nearest_byte, is_fill,
+            )
+        elif self._depth == 16:
+            put_through(
+                self._words, added._words, mask.to_array(u16), left, top, 65535.0, from_word,
+                nearest_word, is_fill,
+            )
+        else:
+            put_through(
+                self._floats, added._floats, mask.to_array(f32), left, top, 1.0, from_float,
+                to_float, is_fill,
+            )
+
+    def _place(self, xy: tuple[int, int]) -> Raises[tuple[int, int], ValueError]:
+        """The row and the column of the pixel at column `xy[0]` and row `xy[1]`, negative ones
+        counted from the end, for `getpixel` and `putpixel`, which take no float picture."""
+        if self._depth == 32:
+            raise ValueError("a float picture's pixels come from image.to_array(f32)")
+        column = xy[0] + self.width if xy[0] < 0 else xy[0]
+        row = xy[1] + self.height if xy[1] < 0 else xy[1]
+        if column < 0 or column >= self.width or row < 0 or row >= self.height:
+            raise ValueError("image index out of range")
+        return (row, column)
 
     def _gif_frame(self, delay: int) -> Raises[GifFrame, ValueError]:
         """The picture in at most 256 colours, shown for `delay` hundredths of a second."""
@@ -689,6 +1097,21 @@ class Image(Struct):
         if self._depth == 16:
             return self._words.shape
         return self._floats.shape
+
+
+def _black(depth: int, shape: tuple[int, int, int]) -> Image:
+    """The picture of `depth` bits and `shape`, height by width by channels, with every sample 0."""
+    if depth == 8:
+        return _of_bytes(Array.zeros((shape[0], shape[1], shape[2]), u8))
+    if depth == 16:
+        return _of_words(Array.zeros((shape[0], shape[1], shape[2]), u16))
+    return _of_floats(Array.zeros((shape[0], shape[1], shape[2]), f32))
+
+
+def _check_alike(im1: Image, im2: Image) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless the two pictures have one size and one mode."""
+    if im1.mode != im2.mode or im1.width != im2.width or im1.height != im2.height:
+        raise ValueError("images do not match")
 
 
 def _of_bytes(samples: Owned[Array[u8, 3]]) -> Image:
