@@ -475,6 +475,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_kelvin",
     "special_kolmogorov",
     "special_lambertw",
+    "special_legendre",
     "special_loggamma",
     "special_mathieu",
     "special_mathieu_radial",

@@ -55,7 +55,7 @@
 ///
 /// The hypergeometric functions are held to the size their case records: the largest of |f| and
 /// |t ∂f/∂t| for each argument t, the error that rounding the arguments alone would make. `hyp0f1`
-/// is held to 16 ULP of it, `hyp1f1` to 64 and `hyp2f1` to 128; the worst are 13, 55 and 68.
+/// is held to 16 ULP of it, `hyp1f1` to 64 and `hyp2f1` to 128; the worst are 13, 55 and 103.
 /// `hyperu` is held to 512: for b below about −30 and |a| below 1 the series it is summed from
 /// cancel by up to 64 times, and the worst is 385 ULP there, at b = −146.
 ///

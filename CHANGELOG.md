@@ -270,6 +270,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`special.eval_legendre` is 2.4 times as fast** up to degree 160 on [−1, 1], faster than SciPy's
+  now, and closer to the true value near ±1. `hyp2f1` is 1.3 times faster, and `ellipk` and `ellipe`
+  1.2 times. Last bits differ from 0.5.0's
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap
+  3.18.43).
 - **`special.betainc` and `stdtr` are twice as fast, and `gammainc` 1.7 times**, all three now
   faster than SciPy's, and with them the binomial, Poisson, chi-squared and F distributions. Their
   continued fractions no longer divide at every step. Last bits differ from 0.5.0's; the worst
