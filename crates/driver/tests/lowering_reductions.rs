@@ -105,65 +105,87 @@ fn(_1: InOut[Array[i64, 1]], _2: Array[i64, 1]) -> None {
     }
 }
 
-body0: fn(_1: Owned[i64], _2: Array[i64, 1], _3: InOut[Array[i64, 1]]) -> None {
+body0: fn(_1: Owned[i64], _2: Array[i64, 1], _3: InOut[Array[i64, 1]], _4: Owned[i64]) -> None {
     let _0: None; // return
     let _1: i64; // parameter iteration
     let _2: Array[i64, 1]; // parameter values
     let _3: Array[i64, 1]; // parameter bins
-    let _4: i64; // i
-    let _5: i64;
+    let _4: i64; // parameter last
+    let _5: i64; // i
     let _6: i64;
-    let _7: i64;
+    let _7: bool;
     let _8: i64;
-    let _9: bool;
-    let _10: bool;
-    let _11: bool;
+    let _9: i64;
+    let _10: i64;
+    let _11: i64;
     let _12: bool;
     let _13: bool;
     let _14: bool;
-    let _15: i64;
-    let _16: i64;
+    let _15: bool;
+    let _16: bool;
     let _17: bool;
-    let _18: bool;
-    let _19: bool;
+    let _18: i64;
+    let _19: i64;
+    let _20: bool;
+    let _21: bool;
+    let _22: bool;
 
     bb0: {
-        _4 = copy _1;
-        _5 = len(_3, 0);
-        _7 = len(_2, 0);
-        _8 = copy _4;
-        _9 = GreaterEqual(copy _8, 0_i64);
-        _10 = Less(copy _8, copy _7);
-        _11 = BitAnd(copy _9, copy _10);
-        assert(copy _11, index in bounds in dimension 0: copy _8 < copy _7) -> bb2;
+        _6 = copy _1;
+        goto -> bb1;
     }
 
     bb1: {
+        _7 = Less(copy _6, copy _4);
+        branch copy _7 -> [true: bb2, false: bb4];
+    }
+
+    bb2: {
+        _5 = copy _6;
+        _8 = len(_3, 0);
+        _10 = len(_2, 0);
+        _11 = copy _5;
+        _12 = GreaterEqual(copy _11, 0_i64);
+        _13 = Less(copy _11, copy _10);
+        _14 = BitAnd(copy _12, copy _13);
+        assert(copy _14, index in bounds in dimension 0: copy _11 < copy _10) -> bb6;
+    }
+
+    bb3: {
+        _6 = Add(copy _6, 1_i64);
+        goto -> bb1;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
 
-    bb2: {
-        _6 = copy _2[_8];
-        _12 = GreaterEqual(copy _6, 0_i64);
-        _13 = Less(copy _6, copy _5);
-        _14 = BitAnd(copy _12, copy _13);
-        assert(copy _14, index in bounds in dimension 0: copy _6 < copy _5) -> bb3;
+    bb5: {
+        goto -> bb3;
     }
 
-    bb3: {
-        accumulate _3[_6] += 1_i64;
-        _15 = len(_3, 0);
-        _16 = 0_i64;
-        _17 = GreaterEqual(copy _16, 0_i64);
-        _18 = Less(copy _16, copy _15);
-        _19 = BitAnd(copy _17, copy _18);
-        assert(copy _19, index in bounds in dimension 0: copy _16 < copy _15) -> bb4;
+    bb6: {
+        _9 = copy _2[_11];
+        _15 = GreaterEqual(copy _9, 0_i64);
+        _16 = Less(copy _9, copy _8);
+        _17 = BitAnd(copy _15, copy _16);
+        assert(copy _17, index in bounds in dimension 0: copy _9 < copy _8) -> bb7;
     }
 
-    bb4: {
-        accumulate _3[_16] -= 1_i64;
-        goto -> bb1;
+    bb7: {
+        accumulate _3[_9] += 1_i64;
+        _18 = len(_3, 0);
+        _19 = 0_i64;
+        _20 = GreaterEqual(copy _19, 0_i64);
+        _21 = Less(copy _19, copy _18);
+        _22 = BitAnd(copy _20, copy _21);
+        assert(copy _22, index in bounds in dimension 0: copy _19 < copy _18) -> bb8;
+    }
+
+    bb8: {
+        accumulate _3[_19] -= 1_i64;
+        goto -> bb5;
     }
 }
 ";
@@ -246,36 +268,58 @@ fn(_1: InOut[Atoms], _2: i64) -> None {
     }
 }
 
-body0: fn(_1: Owned[i64], _2: Atoms, _3: InOut[Array[f64, 1]]) -> None {
+body0: fn(_1: Owned[i64], _2: Atoms, _3: InOut[Array[f64, 1]], _4: Owned[i64]) -> None {
     let _0: None; // return
     let _1: i64; // parameter iteration
     let _2: Atoms; // parameter atoms
     let _3: Array[f64, 1]; // parameter atoms.forces
-    let _4: i64; // i
-    let _5: i64;
+    let _4: i64; // parameter last
+    let _5: i64; // i
     let _6: i64;
     let _7: bool;
-    let _8: bool;
-    let _9: bool;
+    let _8: i64;
+    let _9: i64;
+    let _10: bool;
+    let _11: bool;
+    let _12: bool;
 
     bb0: {
-        _4 = copy _1;
-        _5 = len(_2.0, 0);
-        _6 = 0_i64;
-        _7 = GreaterEqual(copy _6, 0_i64);
-        _8 = Less(copy _6, copy _5);
-        _9 = BitAnd(copy _7, copy _8);
-        assert(copy _9, index in bounds in dimension 0: copy _6 < copy _5) -> bb2;
+        _6 = copy _1;
+        goto -> bb1;
     }
 
     bb1: {
+        _7 = Less(copy _6, copy _4);
+        branch copy _7 -> [true: bb2, false: bb4];
+    }
+
+    bb2: {
+        _5 = copy _6;
+        _8 = len(_2.0, 0);
+        _9 = 0_i64;
+        _10 = GreaterEqual(copy _9, 0_i64);
+        _11 = Less(copy _9, copy _8);
+        _12 = BitAnd(copy _10, copy _11);
+        assert(copy _12, index in bounds in dimension 0: copy _9 < copy _8) -> bb6;
+    }
+
+    bb3: {
+        _6 = Add(copy _6, 1_i64);
+        goto -> bb1;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
 
-    bb2: {
-        accumulate _3[_6] += 1.0_f64;
-        goto -> bb1;
+    bb5: {
+        goto -> bb3;
+    }
+
+    bb6: {
+        accumulate _3[_9] += 1.0_f64;
+        goto -> bb5;
     }
 }
 ";
@@ -377,51 +421,73 @@ fn(_1: Array[f64, 1]) -> f64 {
     }
 }
 
-body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[f64]) -> None {
+body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[f64], _4: Owned[i64]) -> None {
     let _0: None; // return
     let _1: i64; // parameter iteration
     let _2: Array[f64, 1]; // parameter xs
     let _3: f64; // parameter low
-    let _4: i64; // i
-    let _5: f64;
-    let _6: f64;
-    let _7: i64;
-    let _8: i64;
-    let _9: bool;
-    let _10: bool;
-    let _11: bool;
+    let _4: i64; // parameter last
+    let _5: i64; // i
+    let _6: i64;
+    let _7: bool;
+    let _8: f64;
+    let _9: f64;
+    let _10: i64;
+    let _11: i64;
     let _12: bool;
+    let _13: bool;
+    let _14: bool;
+    let _15: bool;
 
     bb0: {
-        _4 = copy _1;
-        _5 = copy _3;
-        _7 = len(_2, 0);
-        _8 = copy _4;
-        _9 = GreaterEqual(copy _8, 0_i64);
-        _10 = Less(copy _8, copy _7);
-        _11 = BitAnd(copy _9, copy _10);
-        assert(copy _11, index in bounds in dimension 0: copy _8 < copy _7) -> bb2;
+        _6 = copy _1;
+        goto -> bb1;
     }
 
     bb1: {
+        _7 = Less(copy _6, copy _4);
+        branch copy _7 -> [true: bb2, false: bb4];
+    }
+
+    bb2: {
+        _5 = copy _6;
+        _8 = copy _3;
+        _10 = len(_2, 0);
+        _11 = copy _5;
+        _12 = GreaterEqual(copy _11, 0_i64);
+        _13 = Less(copy _11, copy _10);
+        _14 = BitAnd(copy _12, copy _13);
+        assert(copy _14, index in bounds in dimension 0: copy _11 < copy _10) -> bb6;
+    }
+
+    bb3: {
+        _6 = Add(copy _6, 1_i64);
+        goto -> bb1;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
 
-    bb2: {
-        _6 = copy _2[_8];
-        _12 = Less(copy _6, copy _5);
-        branch copy _12 -> [true: bb3, false: bb4];
+    bb5: {
+        goto -> bb3;
     }
 
-    bb3: {
-        _5 = copy _6;
-        goto -> bb4;
+    bb6: {
+        _9 = copy _2[_11];
+        _15 = Less(copy _9, copy _8);
+        branch copy _15 -> [true: bb7, false: bb8];
     }
 
-    bb4: {
-        _3 = copy _5;
-        goto -> bb1;
+    bb7: {
+        _8 = copy _9;
+        goto -> bb8;
+    }
+
+    bb8: {
+        _3 = copy _8;
+        goto -> bb5;
     }
 }
 ";
