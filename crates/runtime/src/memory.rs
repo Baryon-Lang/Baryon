@@ -70,7 +70,7 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     if layout.size() == 0 {
         return Ok(dangling(layout));
     }
-    let pointer = if layout.size() < large_blocks::MAPPED {
+    let pointer = if layout.size() < large_blocks::SMALL {
         // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
         unsafe {
@@ -105,15 +105,20 @@ fn again(
     }
 }
 
-/// [`allocate`] for a layout of at least `large_blocks::MAPPED` bytes. Null when the system
+/// [`allocate`] for a layout of at least `large_blocks::SMALL` bytes. Null when the system
 /// allocator returns null.
 #[cold]
 #[inline(never)]
 fn allocate_large(layout: Layout) -> *mut u8 {
     large_blocks::raise();
+    if layout.size() < large_blocks::MAPPED {
+        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        return unsafe { System.alloc(layout) };
+    }
     match large_blocks::whole(layout) {
         Some(whole) => large_blocks::allocate(whole, layout, false),
-        // SAFETY: the caller's layout has at least `MAPPED` bytes, so its size is not zero.
+        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
         #[allow(unsafe_code, reason = "calls the system allocator")]
         None => large_blocks::plain(unsafe { System.alloc(large_blocks::apart(layout)) }, layout),
     }

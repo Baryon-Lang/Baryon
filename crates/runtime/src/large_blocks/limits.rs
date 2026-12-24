@@ -8,7 +8,10 @@
 //! that block and to twice that size, but arrays of a similar size to it still pass the second:
 //! `a @ b` of 250 by 250 took 0.28 or 0.36 ms, by which small block happened to lie at the end.
 //!
-//! So the first array of 128 KiB or more lets glibc raise them at once, to [`KEPT`] and twice that,
+//! Arrays below 128 KiB pass the second too, several together: a loop over four of 100 by 100 took
+//! 12 us a pass, and 5 once a larger array had been made and freed.
+//!
+//! So the first array of 16 KiB or more lets glibc raise them at once, to [`KEPT`] and twice that,
 //! by freeing one block of that size, whose pages are never touched. The cost is two calls of the
 //! system, once.
 //!

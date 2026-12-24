@@ -47,8 +47,8 @@
 //! of their size (`large_blocks/kept.rs`), since new pages take long to fill, unless it is one
 //! of zeros.
 //!
-//! Arrays of 128 KiB to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised
-//! for it (`large_blocks/limits.rs`).
+//! Arrays of up to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised for it
+//! by the first of 16 KiB or more (`large_blocks/limits.rs`).
 //!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
@@ -69,9 +69,12 @@ pub(crate) use limits::{apart, freed, raise};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{allocate, deallocate, plain, whole};
 
-/// The size from which glibc asks Linux for a block of its own, until [`raise`] is called. The
-/// `memory` module compares with it before it calls anything here, so a small allocation pays one
-/// comparison.
+/// The size from which an allocation calls [`raise`]: 16 KiB, so that a loop over eight or more
+/// arrays of that size, or over four of 100 by 100 `f64`, keeps their memory. The `memory` module
+/// compares with it before it calls anything here, so a smaller allocation pays one comparison.
+pub(crate) const SMALL: usize = 16 << 10;
+
+/// The size from which glibc asks Linux for a block of its own, until [`raise`] is called.
 pub(crate) const MAPPED: usize = 128 << 10;
 
 /// The size of the largest array that gets the memory of a freed one from glibc: 2.5 MiB, which

@@ -5,7 +5,7 @@ use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
 
-/// Prints, for arrays of three sizes, how many new pages 20 passes of a loop asked for once the
+/// Prints, for arrays of four sizes, how many new pages 20 passes of a loop asked for once the
 /// first pass had filled its own, then the megabytes the program holds after it freed 200
 /// arrays of 1.5 MB with a small one left between each two.
 const PROGRAM: &str = r#"
@@ -34,7 +34,7 @@ def work(side: i64) -> f64:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    for side in [160, 250, 300]:
+    for side in [110, 160, 250, 300]:
         total = work(side)
         before = pages()
         for _ in range(20):
@@ -64,7 +64,7 @@ fn arrays_use_the_memory_of_freed_ones() -> io::Result<()> {
     let [pages @ .., held, 200] = numbers.as_slice() else {
         panic!("{printed}");
     };
-    // Without the kept memory: about 490, 1,200 and 1,700 pages.
+    // Without the kept memory: about 310, 490, 1,200 and 1,700 pages.
     assert!(pages.iter().all(|&new| new < 250), "{printed}");
     // Without giving memory back: 300 megabytes.
     assert!(*held < 150, "{printed}");
