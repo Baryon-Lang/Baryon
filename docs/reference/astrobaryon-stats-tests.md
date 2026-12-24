@@ -124,6 +124,8 @@ This prints:
   2e-12 relative (8.2e-13 seen over 30 cases). AstroPy fails with "math domain error" for no counts
   or no background; Baryon takes 0⁰ as 1 there and gives the paper's interval, [0, −ln(1 − CL)] for
   no counts. The counts, background and confidence level are single numbers here, not arrays.
+- **The Kraft, Burrows and Nousek interval of one number** is the two ends, `[1.2, 9.8]`, as the other
+  intervals give them. AstroPy gives this one alone as two rows of one number each.
 - **`bootstrap`** draws from Baryon's `Philox` generator, which `seed=` sets, where AstroPy
   draws from NumPy's global generator: the samples are as random, not the same numbers.
   `bootfunc` gives one number, and the data are one-dimensional.

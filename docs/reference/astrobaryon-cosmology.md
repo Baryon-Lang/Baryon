@@ -195,6 +195,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **A flat model with `Om0` above 1 and no radiation gives real distances.** AstroPy's closed form
   gives complex numbers there; Baryon gives their real part. Past the redshift where such a
   model stops growing, below 0, both keep the distance and age of that moment.
+- **Without neutrinos, `m_nu` is an empty array**, where AstroPy gives None: a model with `Tcmb0` 0.
 - **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
   for every species keeps the place after `Neff`.
 

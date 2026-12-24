@@ -238,3 +238,23 @@ def main() -> Raises[None, OSError | ValueError]:
         Some("make `NAMES` in the function that uses it, or pass it in")
     );
 }
+
+/// An argument whose place is another one's in `AstroPy` or matplotlib is given by name alone, so a
+/// moved program cannot set the wrong one in silence (roadmap 4.2.19.28).
+#[test]
+fn arguments_with_another_place_in_astropy_are_named() {
+    let program = r#"
+import byplot as plt
+from astrobaryon.convolution import convolve_fft
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    x = Array([1.0, 2.0, 3.0])
+    smooth = convolve_fft(x, x, "fill", 0.0, "interpolate", True, 1e-8, False, None, True, False)
+    ax = plt.axes()
+    ax.errorbar(x, x, x, x, "o", "red")
+"#;
+    let report = check_one(program);
+    assert_eq!(report.matches("error:").count(), 2, "{report}");
+    assert!(report.contains("give the arguments by name"), "{report}");
+}
