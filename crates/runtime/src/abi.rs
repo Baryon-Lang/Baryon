@@ -83,7 +83,10 @@ pub use hdf5::{
 pub use lanes::{
     baryon_rt_cos_f64x8, baryon_rt_exp_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
 };
-pub use memory::{baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_deallocate};
+pub use memory::{
+    baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_allocate_zeroed_array,
+    baryon_rt_deallocate,
+};
 pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
     baryon_rt_netcdf_write,

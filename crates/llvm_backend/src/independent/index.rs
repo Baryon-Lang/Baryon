@@ -458,9 +458,9 @@ fn replaced(statement: &Statement<'_>, local: Local) -> bool {
                 Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {
                     moved(left) || moved(right)
                 }
-                Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
-                    operands.iter().any(moved)
-                }
+                Rvalue::Aggregate(_, operands)
+                | Rvalue::NewArray(_, operands)
+                | Rvalue::ZeroedArray(_, operands) => operands.iter().any(moved),
                 _ => false,
             }
         }
