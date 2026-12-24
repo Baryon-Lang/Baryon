@@ -297,6 +297,8 @@ impl<'db> Builder<'db> {
     /// The sort `ordered` of a column of integers or of floats is called as `ordered_integers`
     /// or `ordered_floats`, which sort `i64` and `f64` in about `n` steps (roadmap 3.13.12), with
     /// the column converted first when it is of a shorter type ([`Builder::sorted_as`]).
+    /// `text_taken`, `text_masked`, `text_present` and `text_filled` name no function: compiled
+    /// code copies the bytes ([`Builder::text_choice`]).
     /// The functions called this way take every parameter borrowed and raise nothing. `None`
     /// after reporting that the library's file or the function is missing, which happens only
     /// when the library's files were left out of the package.
@@ -308,6 +310,12 @@ impl<'db> Builder<'db> {
         returns: Type<'db>,
         node: NodeId,
     ) -> Option<Local> {
+        if matches!(
+            name,
+            "text_taken" | "text_masked" | "text_present" | "text_filled"
+        ) {
+            return self.text_choice(name, &arguments, returns, node);
+        }
         let mut call = (name, type_arguments, arguments);
         if let ("ordered", [element]) = (name, call.1.as_slice()) {
             let (element, wide) = (*element, self.sorted_as(*element));

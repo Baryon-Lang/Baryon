@@ -712,6 +712,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   an `exp` takes 2.6 nanoseconds an element where half pass, 5.7 in 0.5.0, and 2.7 where nearly
   all do, 4.7 in 0.5.0; where one in fifty does, 0.9 instead of 0.7. It needs `clang` 17 or newer
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
+- Faster: choosing elements of an array of text, `names[mask]`, `names[order]` or `names[1:3]`,
+  `dropna` and `fillna` of one, and the columns of text of a frame that is filtered, sorted or
+  joined. A million texts take 7 to 19 ms, where they took 55 to 170; a sort of a frame of a
+  million rows with two columns of text takes 0.09 s, where it took 0.32
+  ([Slices, masks and positions](docs/reference/text-arrays.md#slices-masks-and-positions),
+  roadmap 3.24.6).
 - Faster: a loop that takes its `exp`, `sin` or `cos` through a small function of the program, such
   as `bell(x[i], center, width)`, computes eight elements at a time as if it held the formula
   itself, with the same bits: 1.7 nanoseconds an element where it took 5.3

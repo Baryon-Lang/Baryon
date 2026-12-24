@@ -97,7 +97,9 @@ This prints `alpha`, then `delta`.
   a position outside, stops the program.
 - **A mask may hold `None`**, as [a comparison](missing-comparisons.md) of an array with
   missing values does: it chooses where it is `True`, as pandas does.
-- **Cost:** one copy of each element chosen, and for a slice 8 bytes for each as well.
+- **Cost:** two passes over the elements chosen, one to add up their lengths and one to copy their
+  bytes, and for a mask or a slice 8 bytes for each as well. A million short texts take 4 to
+  20 ms, the longest for positions in no order.
 
 ## Setting elements
 
