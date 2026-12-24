@@ -15,6 +15,7 @@ make these two, so a program that calls neither does not pay for them.
 from annotation import Annotation, draw_annotation
 from artist import Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or
 from axes_base import GridLines
+from axes_extras import Steps, StyledTicks
 from axes_role import First, Second
 from aspect import widened
 from axis import XAxis, YAxis, is_shown, names_of
@@ -26,7 +27,9 @@ from legend import draw_legend
 from math import isfinite, log10
 from mesh import draw_mesh
 from quiver import Arrows, draw_arrows
+from steps import draw_steps
 from text_box import draw_lines, text_box
+from tick_marks import draw_tick_marks
 from transforms import autoscale
 
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
@@ -253,7 +256,8 @@ def _draw_one[R: RendererBase](
                 if not (isfinite(px[i]) and isfinite(width) and isfinite(height)):
                     continue  # a bar with a NaN or infinite side draws nothing, as in matplotlib
                 renderer.draw_rectangle(
-                    px[i], py[i], width, height, artist.color, artist.alpha, "none", 0.0, True
+                    px[i], py[i], width, height, artist.color, artist.alpha, artist.edge,
+                    artist.linewidth, True,
                 )
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
             marker, size, edge = pixel_or(artist.marker, artist.markersize, 1.5)
@@ -271,10 +275,18 @@ def _draw_one[R: RendererBase](
         match extra:
             case Arrows() as arrows:
                 draw_arrows(arrows, ax.images, view, renderer)
+            case Steps() as steps:
+                draw_steps(ax.artists[steps.place], view, renderer)
             case _:
                 pass
-    xaxis = XAxis(x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x)
-    yaxis = YAxis(y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y)
+    xaxis = XAxis(
+        x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x,
+        ax._outward[0],
+    )
+    yaxis = YAxis(
+        y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y,
+        ax._outward[1],
+    )
     if _keeps(ax, True) and not ax._hidden:
         for tick in xaxis.get_majorticklocs():
             if is_shown(tick, x0, x1, view.log_x):
@@ -320,13 +332,15 @@ def _draw_one[R: RendererBase](
         match extra:
             case Text() as text:
                 _draw_text(text, view, renderer)
+            case StyledTicks() as ticks:
+                if not ax._hidden:
+                    draw_tick_marks((ticks.x, ticks.y), xaxis, yaxis, view, renderer)
             case Annotation() as note:
                 draw_annotation(note, view, renderer)
             case _:
                 pass
-    if ax._legend_loc != "":
-        layout = (ax._legend_title.copy(), ax._legend_ncols)
-        draw_legend(ax.artists, ax._legend_loc, layout, view, renderer)
+    if ax._legend.loc != "":
+        draw_legend(ax.artists, ax._legend, view, renderer)
     if len(ax._colorbars) > 0:
         cell_left, cell_top, cell_right, cell_bottom = cell
         slot = cell_right - 0.15 * (cell_right - cell_left)
