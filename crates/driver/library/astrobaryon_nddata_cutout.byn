@@ -20,6 +20,7 @@ from astrobaryon_wcs_convert import skycoord_to_pixel
 from astrobaryon_wcs_prm import copied
 from astrobaryon_wcs_scales import proj_plane_pixel_scales
 from astrobaryon_wcs_sip import moved_sip
+from astrobaryon_wcs_tables import moved_tables
 from astrobaryon_wcs_solve import NoConvergence
 from astrobaryon_wcs_wcs import WCS
 
@@ -386,6 +387,7 @@ def moved_wcs(wcs: WCS, x: f64, y: f64) -> Raises[WCS, ValueError]:
     out.wcs.crpix[0] = out.wcs.crpix[0] - x
     out.wcs.crpix[1] = out.wcs.crpix[1] - y
     out.sip = moved_sip(wcs.sip, x, y)
+    out._tables = moved_tables(wcs._tables, x, y)
     return out
 
 
