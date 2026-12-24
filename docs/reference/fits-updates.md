@@ -77,10 +77,11 @@ half of each.
 
 - **A new file needs room** for a second copy on the same disk, and the right to make files in the
   folder. In a shared folder such as `/tmp`, where only its owner may replace a file, saving another
-  user's file this way raises `OSError`. The new file keeps the old one's permissions and belongs to
-  the user who runs the program, so root who adds a card can become the owner. A symbolic link is
-  followed. A file with a second hard link is parted from it when a new file is written, and not when
-  it is changed in place.
+  user's file this way raises `OSError`. The new file keeps the old one's permissions, and its owner
+  and group where the system allows it: root's program leaves a user's file theirs, and another
+  user's file becomes the property of whoever saves it. When its group cannot be kept, the new one
+  may do no more than everybody could. A symbolic link is followed. A file with a second hard link
+  is parted from it when a new file is written, and not when it is changed in place.
 - **A file that others changed.** When the HDUs of the file are no longer where they were at
   `fits.open`, as after another program wrote it, a save raises `OSError` and leaves it alone.
 - **Errors.** `flush` raises `OSError`, and `fits.VerifyError` where `hdul.writeto` does, as for a
