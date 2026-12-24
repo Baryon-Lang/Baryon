@@ -409,9 +409,9 @@ impl<'db> Body<'db> {
     }
 
     /// The rank at which each argument, or each item of a display with a number literal in it
-    /// (the `display_overloads` module), fits its parameter of `signature`, a function of `file`, in the order given, or
-    /// `None` when one does not fit, a keyword names no parameter, or a parameter without a
-    /// default is left out.
+    /// (the `display_overloads` module), fits its parameter of `signature`, a function of `file`,
+    /// in the order given, or `None` when one does not fit, a keyword names no parameter, or a
+    /// parameter without a default is left out.
     fn ranks(
         &self,
         (file, signature): (File, &Signature<'db>),

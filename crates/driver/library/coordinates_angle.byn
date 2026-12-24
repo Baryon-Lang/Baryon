@@ -15,11 +15,11 @@ Current limits:
 from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
 from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
 from coordinates_angle_many import angles_to, angles_wrap
-from coordinates_angle_parts import angle_shown, angles_shown, checked_unit, made_angle
+from coordinates_angle_parts import angle_shown, angles_shown, made_angle
 from coordinates_angle_parts import precision_digits, quantities_named, made_angles
 from coordinates_angle_parts import texts_read, wrap_or_full, wrapped_at
 from coordinates_angle_text import angle_parse, longitude_text
-from coordinates_angles import angle_string, angle_to, angle_wrap
+from coordinates_angles import angle_string, angle_to, angle_unit, angle_wrap
 from coordinates_latitude import Latitude as Latitude
 from coordinates_sexagesimal import dms_tuple, hms_tuple, many_dms, many_hms, many_signed_dms
 from coordinates_sexagesimal import one_dms, one_hms, one_signed_dms, signed_dms_tuple
@@ -37,7 +37,7 @@ class Angle[V](Struct):
     def __init__(self: Angle[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The angle `value` in `unit`: `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or
         `"radian"`). Raises `ValueError` for another unit."""
-        self.unit = checked_unit(unit)
+        self.unit = angle_unit(unit)
         self.value = value
 
     def __init__(self: Angle[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
@@ -52,7 +52,7 @@ class Angle[V](Struct):
         angle unit.
         """
         parsed = angle_parse(text, unit)
-        self.unit = checked_unit(parsed[1])
+        self.unit = angle_unit(parsed[1])
         self.value = parsed[0]
 
     def __init__(self: Angle[f64], angle: Angle[f64]):
@@ -132,7 +132,7 @@ class Angle[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many angles from a list, `Angle([1, 2, 3], unit="deg")` (roadmap 4.2.18.32). Raises
         `ValueError` for a unit that is not an angle unit."""
-        self.unit = checked_unit(unit)
+        self.unit = angle_unit(unit)
         self.value = Array(values)
 
     def __init__(
@@ -150,7 +150,7 @@ class Angle[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many angles, `values` in `unit`, as AstroPy's `Angle(array, unit)`; the array is
         copied. Raises `ValueError` for a unit that is not an angle unit."""
-        self.unit = checked_unit(unit)
+        self.unit = angle_unit(unit)
         self.value = values.copy()
 
     def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _deg]):
@@ -818,7 +818,7 @@ class Longitude[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many longitudes, `values` in `unit`, each wrapped at `wrap_angle`, or at 360° when
         it is `None`. Raises `ValueError` for a unit that is not an angle unit."""
-        unit_checked = checked_unit(unit)
+        unit_checked = angle_unit(unit)
         wrap = wrap_or_full(wrap_angle)
         at = angle_to(wrap.value, wrap.unit, unit_checked)
         self.value = angles_wrap(values, unit_checked, at)

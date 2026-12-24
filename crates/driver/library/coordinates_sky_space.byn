@@ -32,7 +32,8 @@ def distances_checked(here: bool, there: bool) -> Raises[None, ValueError]:
 
 def in_frame_alone(c: SkyCoord[f64]) -> SkyCoord[f64]:
     """`c` as its frame alone holds it, with no attribute of its own set. `separation_3d` moves the
-    frame and not the `SkyCoord`, so a turn keeps x, y and z, as in AstroPy, and rounds once less."""
+    frame and not the `SkyCoord`, so a turn keeps x, y and z, as in AstroPy, and rounds once
+    less."""
     out = c
     out.attributes.given = 0
     return out

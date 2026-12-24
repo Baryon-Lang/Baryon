@@ -1,4 +1,5 @@
-"""The equinox and time that FK4 positions print, and a position made of another (roadmap 4.2.18.31)."""
+"""The equinox and time that FK4 positions print, and a position made of another (roadmap
+4.2.18.31)."""
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import FK4, FK5, FK4NoETerms, SkyCoord
@@ -20,7 +21,8 @@ def main() -> Raises[None, ValueError]:
     print(SkyCoord(x, y, frame="fk4", equinox="B1960").fk4noeterms)
     print(SkyCoord(x, y, frame="fk4", equinox="B1960").fk4)
     print(SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk4", equinox="B1960").fk4)
-    print(SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk4noeterms", equinox="B1960").fk4noeterms)
+    stars = SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk4noeterms", equinox="B1960")
+    print(stars.fk4noeterms)
     print(SkyCoord(x, y, frame="fk4noeterms", equinox="B1960").fk4noeterms)
     print(SkyCoord(x, y, frame="fk5", equinox="J1960").fk5)
     print(SkyCoord([1, 2] * u.deg, [1, 2] * u.deg, frame="fk5", equinox="J1960").fk5)

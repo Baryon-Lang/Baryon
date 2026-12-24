@@ -13,10 +13,10 @@ from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
 from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
 from coordinates_angle import Angle
 from coordinates_angle_many import angles_to, latitudes_check
-from coordinates_angle_parts import angle_shown, angles_shown, checked_latitude, checked_unit
+from coordinates_angle_parts import angle_shown, angles_shown, checked_latitude
 from coordinates_angle_parts import made_angle, made_angles, quantities_named, texts_read
 from coordinates_angle_text import latitude_text
-from coordinates_angles import angle_to
+from coordinates_angles import angle_to, angle_unit
 from coordinates_sexagesimal import dms_tuple, hms_tuple, many_dms, many_hms, many_signed_dms
 from coordinates_sexagesimal import one_dms, one_hms, one_signed_dms, signed_dms_tuple
 from shown_numbers import shown_number, unit_text, units_text
@@ -141,7 +141,7 @@ class Latitude[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many latitudes, `values` in `unit`. Raises `ValueError` for a unit that is not an
         angle unit and for any latitude past ±90°, with AstroPy's message."""
-        unit_checked = checked_unit(unit)
+        unit_checked = angle_unit(unit)
         latitudes_check(values, unit_checked)
         self.value = values.copy()
         self.unit = unit_checked

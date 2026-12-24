@@ -402,10 +402,10 @@ def moved_many(
     radial_velocity_km_s: Array[f64, 1], start: Time[Array[f64, 1]] | None,
     end: Time[Array[f64, 1]], moved: bool, code: int,
 ) -> Raises[tuple[HeldMany, Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
-    """Every position of `h` moved by its own proper motion, radial velocity and distance from
-    its own time in `start` to its own in `end`, or the one time there, with each motion then, as AstroPy's
-    `apply_space_motion` moves an array of them: each element has the bits `moved_place` gives
-    one position. The times go to TDB once, as arrays, so each position costs one `pmsafe`.
+    """Every position of `h` moved by its own proper motion, radial velocity and distance from its
+    own time in `start` to its own in `end`, or the one time there, with each motion then, as
+    AstroPy's `apply_space_motion` moves an array of them: each element has the bits `moved_place`
+    gives one position. The times go to TDB once, as arrays, so each position costs one `pmsafe`.
 
     Raises the `ValueError` one position raises: for no `start`, a transform that `moved` the
     positions, a frame other than ICRS, and the first position with no proper motion or whose

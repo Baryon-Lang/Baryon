@@ -2946,8 +2946,8 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def fk4noeterms(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
-        """The positions in FK4NoETerms at their equinox, B1950 unless given one. Those in it already
-        are returned as they are, as in AstroPy."""
+        """The positions in FK4NoETerms at their equinox, B1950 unless given one. Those in it
+        already are returned as they are, as in AstroPy."""
         if self._frame_code == FK4_NO_E_FRAME:
             return SkyCoord(self)
         return self._as(FK4_NO_E_FRAME)

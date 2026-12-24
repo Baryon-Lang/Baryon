@@ -16,8 +16,8 @@ impl<'db> Body<'db> {
     /// The types of `left op right` when one side is a list written out and the other a unit read
     /// by its names, `[1, 2] * u.deg`: the list is checked as one of `f64`s. Beside another name,
     /// `[1] * n`, it takes the type `expected` of the result, as in `operands`. `None`, with
-    /// nothing checked, for any other two operands. Reading a unit's names runs no code, so its side can
-    /// be checked first.
+    /// nothing checked, for any other two operands. Reading a unit's names runs no code, so its
+    /// side can be checked first.
     pub(super) fn listed_operands(
         &mut self,
         operator: Operator,
@@ -120,8 +120,9 @@ impl<'db> Body<'db> {
         listed(depth)
     }
 
-    /// The type of `left op right` at `node` when it is a list times or divided by a unit, or a unit
-    /// times a list: the array of the numbers with the unit. `None` for any other two operands.
+    /// The type of `left op right` at `node` when it is a list times or divided by a unit, or a
+    /// unit times a list: the array of the numbers with the unit. `None` for any other two
+    /// operands.
     pub(super) fn listed_quantity(
         &mut self,
         node: NodeId,

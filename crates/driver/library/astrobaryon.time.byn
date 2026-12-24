@@ -219,10 +219,10 @@ class Time[V](Struct, Copy):
         self: Time[f64], val: Time[f64], format: str | None = None, scale: str | None = None,
         precision: int | None = None,
     ) -> Raises[None, ValueError]:
-        """The instant of another time, `Time(t, format="mjd", scale="tt")`, in the format, the scale
-        and the precision named, and in `val`'s where none is. Raises `ValueError` for an unknown
-        format or scale and a precision outside 0 to 9, and when UT1 is asked for and the Earth
-        orientation table cannot be read or ends before the date."""
+        """The instant of another time, `Time(t, format="mjd", scale="tt")`, in the format, the
+        scale and the precision named, and in `val`'s where none is. Raises `ValueError` for an
+        unknown format or scale and a precision outside 0 to 9, and when UT1 is asked for and the
+        Earth orientation table cannot be read or ends before the date."""
         code = val._format_code if format is None else _named_format(format)
         digits = val.precision if precision is None else _checked_precision(precision)
         moved = val if scale is None else _named_scale(val, scale)
