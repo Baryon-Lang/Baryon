@@ -204,7 +204,7 @@ error: `images.ImageDraw` is not in Baryon yet
   |
 1 | from images import Image, ImageDraw
   |                           ^^^^^^^^^ not defined there
-  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle`, `ellipse` and `text`; `images.paths` has polygons and curves
+  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and `text`
 
 error: `Image` has no field or method `Transpose`
  --> main.byn:6:21
