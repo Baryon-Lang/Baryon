@@ -490,21 +490,21 @@ def joined(first: str, second: str) -> str:
     return first + second
 
 
-def run(path: str) -> Raises[None, OSError]:
-    with open(path) as a, open(joined(a.name, a.readline())) as b:
-        print(b.read())
+def run(names: InOut[list[str]]) -> Raises[None, OSError]:
+    with open(names[0]) as a, open(joined(names[0], names.pop())) as b:
+        print(a.read(), b.read())
 ";
     assert_eq!(
         check_one(same),
-        r"error: `a` is changed by a call in this statement and is also used in it
- --> main.byn:6:39
+        r"error: `names` is changed by a call in this statement and is also used in it
+ --> main.byn:6:43
   |
-6 |     with open(path) as a, open(joined(a.name, a.readline())) as b:
-  |                                       ^^^^^^ `a.name` is used here
- ::: main.byn:6:47
+6 |     with open(names[0]) as a, open(joined(names[0], names.pop())) as b:
+  |                                           ^^^^^^^^ `names[0]` is used here
+ ::: main.byn:6:53
   |
-6 |     with open(path) as a, open(joined(a.name, a.readline())) as b:
-  |                                               ------------ this call changes `a`
-  = note: the rest of the statement may see `a` before or after the call; compute one of them in a statement of its own: `value = a.readline()`"
+6 |     with open(names[0]) as a, open(joined(names[0], names.pop())) as b:
+  |                                                     ----------- this call changes `names`
+  = note: the rest of the statement may see `names` before or after the call; compute one of them in a statement of its own: `value = names.pop()`"
     );
 }
