@@ -316,6 +316,7 @@ mod none_checks;
 mod none_narrowing;
 mod none_values;
 mod npy;
+mod npz;
 mod number_built_ins;
 mod number_constants;
 mod numbered_loops;

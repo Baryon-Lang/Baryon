@@ -149,10 +149,57 @@ This prints `(64, 64) 1.0`, and `numpy.load("heat.npy")` gives the same 64 by 64
 - **Files NumPy writes are read**: format versions 1.0, 2.0 and 3.0, little-endian, in row-major
   order. A file in Fortran order, of big-endian numbers, of records or of Python objects raises
   `OSError` with the kind `INVALID_DATA`; `numpy.ascontiguousarray(a).astype("<f8")` makes one
-  Baryon reads. `.npz` archives, which hold several arrays zipped, are not read yet.
+  Baryon reads. An archive of several arrays is [a `.npz` file](#npz-archives).
 - **Cost.** One pass over the bytes, straight into or out of the array's memory, as
   [`Array.fromfile`](files-and-processes.md#array-files) reads and `a.tofile` writes. The header
   is 128 bytes for most arrays.
+
+## `.npz` archives
+
+A `.npz` archive is a zip file of `.npy` files: NumPy's way to keep several arrays in one file,
+each under a name. `Array.savez` writes one, `Array.savez_compressed` writes one with each array
+compressed, and `Array.load(file)["x"]` reads the array called `x`.
+
+```python
+def main() -> Raises[None, OSError | KeyError]:
+    time = Array.arange(5) * 0.1
+    grid = Array.ones((2, 3), f32)
+    Array.savez("run.npz", time=time, grid=grid)
+    again = Array.load("run.npz")["time"]
+    cells: Array[f32, 2] = Array.load("run.npz")["grid"]
+    print(again, cells.shape)
+```
+
+This prints `[0.  0.1 0.2 0.3 0.4] (2, 3)`, and `numpy.load("run.npz")["grid"]` gives the same 2
+by 3 array of `float32`.
+
+| Call | Gives | Does |
+| --- | --- | --- |
+| `Array.savez(file, *arrays, **named)` | `None` | writes the arrays given by keyword under their keywords, then those given by position under `arr_0`, `arr_1` and so on; adds `.npz` to a path without it |
+| `Array.savez_compressed(file, *arrays, **named)` | `None` | the same, each array compressed as `zlib` compresses it |
+| `Array.load(file)[name]` | `Array[T, rank]` | reads the array `name` into a new array |
+
+- **The name is any `str`**, a variable too. NumPy also takes the member's whole name, `"x.npy"`,
+  and so does Baryon. A name the archive lacks raises `KeyError`, `x is not a file in the archive`.
+- **The element type and rank come from the context**, and are checked, as for a
+  [`.npy` file](#npy-files).
+- **`data = Array.load("run.npz")` is a compile error** that shows the `["x"]` form. An archive has
+  no type of its own yet, so NumPy's `data.files`, `"x" in data` and `with numpy.load(...) as data`
+  have no Baryon form.
+- **Each `["x"]` opens the file again.** It reads the list of arrays at the end of the file and
+  then the one array, not the others, so reading every array of an archive costs one more small
+  read for each of them than NumPy's open archive does. A compressed array is unpacked each time
+  it is asked for: keep the array, not the expression, in a loop.
+- **Files go both ways.** `Array.savez` writes the bytes NumPy writes for the same C-ordered
+  arrays. The compressed bytes differ, since Baryon has its own compressor, and hold the same
+  arrays. Archives that other programs compress with LZMA or bzip2, or encrypt, raise `OSError`.
+- **A damaged archive raises `OSError`** with the kind `INVALID_DATA`: one cut off, with sizes that
+  cannot be true, or whose checksum does not match. A small file can unpack to 1,032 times its
+  size, so Baryon unpacks only as many bytes as the array's own header says it has.
+- **Memory.** Reading holds the array and its bytes in the file, and for a compressed one the
+  unpacked bytes too. Writing puts the whole archive together in memory first, so it takes about
+  twice the arrays' size on top of the arrays. For arrays that fill half the memory, save each with
+  `Array.save`.
 
 ## FITS files
 

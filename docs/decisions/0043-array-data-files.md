@@ -2,7 +2,7 @@
 
 Status: Accepted
 Date: 2026-11-11
-Roadmap: 3.14.1, 3.14.2
+Roadmap: 3.14.1, 3.14.2, 1.9.2200
 
 ## Context
 
@@ -58,7 +58,7 @@ Two homes were considered:
    does, defaulting to `f64`, and raises `OSError` with the kind `INVALID_DATA` when the file
    holds another type or rank, where NumPy would return whatever the file holds. It reads files
    NumPy writes in version 1.0, 2.0 and 3.0, little-endian, in row-major order; anything else
-   (Fortran order, big-endian, object arrays, `.npz`) raises the same `OSError`, saying what it
+   (Fortran order, big-endian, object arrays) raises the same `OSError`, saying what it
    found. It is the error `Array.fromfile` raises for a file too short for what was asked
    (chief designer, 2026-11-11).
 6. **Written in Baryon where Baryon can say it.** `loadtxt` and `savetxt` are Baryon source in
@@ -80,3 +80,20 @@ Two homes were considered:
   costs about 2n numbers of memory for a moment; reading a `.npy` file costs the array alone.
 - `Array` grows four more functions; nothing new is imported, and no name is taken from the
   program.
+
+## Amendment, 2026-12-24: `.npz` archives
+
+Point 5 left `.npz` archives out. They are read and written with NumPy's names, and need no new one:
+`Array.savez(path, x=x)`, `Array.savez_compressed(path, x=x)` and `Array.load(path)["x"]`, whose
+element type and rank come from the context as those of a `.npy` file do.
+
+- **The subscript belongs to the call.** `Array.load(path)["x"]` is one read, checked and lowered as
+  one, so no value stands for the open archive, and each such line opens the file again.
+- **`Array.load("run.npz")` alone is a compile error.** What it should give, and what an archive's
+  type is called, is left open: a program that builds with 1.0 keeps its meaning through 1.x
+  ([decision 0105](0105-what-1-0-0-promises.md)), so a guess could not be taken back.
+- **The zip file is read and written in Baryon** (point 6), on the standard library's own deflate
+  ([decision 0049](0049-compression.md)). The runtime turns the member's bytes into the array
+  with the checks it makes of a `.npy` file.
+- **An archive is not trusted.** Its sizes are checked against the file, its checksums against the
+  bytes, and no more is unpacked than the array's header asks for.
