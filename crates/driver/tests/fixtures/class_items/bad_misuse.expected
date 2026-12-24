@@ -3,7 +3,7 @@ error: `g` is a read-only parameter, so it cannot be changed
    |
 54 |     g[0] = 1
    |     ^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = g.copy()`
+   = note: to change the caller's value, declare `g: InOut[Good]`; to change a copy, start with `work = g.copy()`
 
 error: `Book` defines no `__setitem__`
   --> main.byn:59:5
@@ -138,7 +138,7 @@ error: `g.xs` cannot be changed while a loop goes over it
    |
 76 |     for v in g.xs:
    |              ---- the loop goes over `g.xs` here
-   = note: loop over the indices instead: `for i in range(len(g.xs)):`
+   = note: loop over a copy instead: `for v in g.xs.copy():`
 
 error: `None` in the index of a class is not built yet
   --> main.byn:78:7

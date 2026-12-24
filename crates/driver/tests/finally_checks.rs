@@ -135,7 +135,7 @@ error: `words` was moved
   |
 5 |             return words
   |                    ----- `words` moved here
-  = note: to keep both, move a copy: `words.copy()`",
+  = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `return words.copy()`",
     );
 }
 
@@ -222,7 +222,7 @@ error: `words` was moved
    |
 19 |             eat(words)
    |                 ----- `words` moved here
-   = note: to keep both, move a copy: `words.copy()`
+   = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `eat(words.copy())`
 
 error: `words` was moved
   --> main.byn:31:15
@@ -233,7 +233,7 @@ error: `words` was moved
    |
 30 |             eat(words)
    |                 ----- `words` moved here
-   = note: to keep both, move a copy: `words.copy()`",
+   = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `eat(words.copy())`",
     );
 }
 
@@ -396,7 +396,7 @@ error: `words` was moved
    |
 18 |         kept = words
    |                ----- `words` moved here
-   = note: to keep both, move a copy: `words.copy()`
+   = note: a value has one owner, so once it is moved `words` no longer holds it; to keep both, move a copy: `kept = words.copy()`
 
 error: `ends` can reach its end without returning a value
   --> main.byn:23:5

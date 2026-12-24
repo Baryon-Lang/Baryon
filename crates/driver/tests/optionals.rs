@@ -275,9 +275,9 @@ def shown(star: Star) -> float:
   |
 7 |     name = star.name
   |            ^^^^^^^^^ moved here
-  = note: read it where it is, with `match star.name:`, `case None:` and `case value:`, and copy it there with `value.copy()`, or take the parameter as `Owned[...]`
+  = note: a call only lends its values, so the function cannot store or return one; read it where it is, with `match star.name:`, `case None:` and `case value:`, and copy it there with `value.copy()`, or take it over with `star: Owned[Star]`
 
-error: a value cannot be moved out of an element
+error: `stars[0].name` belongs to `stars`, so it cannot be moved out
  --> main.byn:8:13
   |
 8 |     other = stars[0].name

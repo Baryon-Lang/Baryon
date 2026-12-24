@@ -129,6 +129,7 @@ mod integrate;
 mod item_equality;
 mod iterable_lists;
 mod joining;
+mod kept_copies;
 mod keys;
 mod keyword_overloads;
 mod lambda_overloads;
