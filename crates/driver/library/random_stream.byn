@@ -1,0 +1,212 @@
+"""Internal file of `random` (decision 0062): the random bits behind `default_rng`, as NumPy's
+`PCG64` gives them (decision 0028, amendment of 2026-12-24). A program cannot import this file.
+
+A seed goes through NumPy's `SeedSequence`, which spreads its bits over 256 bits of state. The
+generator is PCG64, O'Neill's XSL-RR 128/64: a 128-bit linear congruential generator whose state
+is folded and turned into 64 bits. Both are ported from NumPy 2.5.5, whose licenses are in
+THIRD-PARTY-NOTICES.md.
+
+A sum or a product past an integer's range panics in a debug build. So 128-bit numbers are held in
+two `u64`s, products are taken in halves of 32 bits, and `_add` adds modulo 2^64.
+"""
+
+_LOW: Final[u64] = 0xffffffff  # the low 32 bits
+_REST: Final[u64] = 0x7fffffffffffffff  # every bit but the top one
+_WORD: Final[u64] = 0x100000000  # 2^32, added before a subtraction modulo 2^32
+_POOL: Final = 4  # the 32-bit words `SeedSequence` keeps its entropy in
+
+# The constants of `SeedSequence`'s hash.
+_FIRST_A: Final[u64] = 0x43b0d7e5
+_TIMES_A: Final[u64] = 0x931e8875
+_FIRST_B: Final[u64] = 0x8b51f9dd
+_TIMES_B: Final[u64] = 0x58f38ded
+_MIX_LEFT: Final[u64] = 0xca01f9dd
+_MIX_RIGHT: Final[u64] = 0x4973f715
+
+# PCG64's 128-bit multiplier: its high 64 bits, and the two halves of its low 64.
+_TIMES_HIGH: Final[u64] = 2549297995355413924
+_TIMES_LOW: Final[u64] = 4865540595714422341
+_TIMES_LOW_TOP: Final[u64] = 0x4385df64
+_TIMES_LOW_REST: Final[u64] = 0x9fccf645
+
+_UNIT: Final = 1.1102230246251565e-16  # 2^-53, the step between two uniform draws
+
+
+def _add(a: u64, b: u64) -> u64:
+    """`a + b` modulo 2^64: the top bits are added apart, as their sum alone can overflow."""
+    return ((a & _REST) + (b & _REST)) ^ ((a ^ b) & ~_REST)
+
+
+def _times(a: u64, b: u64) -> u64:
+    """`a * b` modulo 2^64."""
+    low = (a & _LOW) * (b & _LOW)
+    top = (low >> u64(32)) + ((a >> u64(32)) * (b & _LOW) & _LOW) + (
+        (a & _LOW) * (b >> u64(32)) & _LOW
+    )
+    return top << u64(32) | low & _LOW
+
+
+def _high(a: u64, b: u64) -> u64:
+    """The high 64 bits of the 128-bit product of `a` and `b`."""
+    low = (a & _LOW) * (b & _LOW)
+    first = (a >> u64(32)) * (b & _LOW) + (low >> u64(32))
+    second = (a & _LOW) * (b >> u64(32)) + (first & _LOW)
+    return (a >> u64(32)) * (b >> u64(32)) + (first >> u64(32)) + (second >> u64(32))
+
+
+class _Hash(Struct):
+    """The multiplier of `SeedSequence`'s hash, which changes with every word it hashes."""
+
+    factor: u64
+
+    def word(self: InOut[Self], value: u64, times: u64) -> u64:
+        """The hash of the 32-bit `value`, moving the multiplier on by `times`."""
+        mixed = value ^ self.factor
+        self.factor = self.factor * times & _LOW
+        mixed = mixed * self.factor & _LOW
+        return mixed ^ mixed >> u64(16)
+
+
+def _mix(x: u64, y: u64) -> u64:
+    """Two 32-bit words made into one, as `SeedSequence` mixes them."""
+    mixed = (_MIX_LEFT * x & _LOW) + _WORD - (_MIX_RIGHT * y & _LOW) & _LOW
+    return mixed ^ mixed >> u64(16)
+
+
+def _pool(entropy: list[u64]) -> list[u64]:
+    """The four 32-bit words `SeedSequence` makes of the 32-bit words of a seed."""
+    hashed = _Hash(_FIRST_A)
+    pool = [
+        hashed.word(entropy[k] if k < len(entropy) else u64(0), _TIMES_A) for k in range(_POOL)
+    ]
+    for source in range(_POOL):
+        for target in range(_POOL):
+            if source != target:
+                pool[target] = _mix(pool[target], hashed.word(pool[source], _TIMES_A))
+    for source in range(_POOL, len(entropy)):
+        for target in range(_POOL):
+            pool[target] = _mix(pool[target], hashed.word(entropy[source], _TIMES_A))
+    return pool
+
+
+class Stream(Struct):
+    """PCG64's state, and the half of a 64-bit draw that waits for the next 32-bit one."""
+
+    high: u64  # the state's high 64 bits
+    low: u64  # and its low 64
+    step_high: u64  # the odd number each step adds: its high 64 bits
+    step_low: u64  # and its low 64
+    waiting: bool  # whether `half` is still to be given out
+    half: u64  # the high 32 bits of the last draw taken for a 32-bit number
+
+    def advance(self: InOut[Self]):
+        """One step: the state times the multiplier, plus the step, modulo 2^128."""
+        low = _times(self.low, _TIMES_LOW)
+        high = _add(
+            _high(self.low, _TIMES_LOW),
+            _add(_times(self.high, _TIMES_LOW), _times(self.low, _TIMES_HIGH)),
+        )
+        self.low = _add(low, self.step_low)
+        self.high = _add(_add(high, self.step_high), u64(1) if self.low < low else u64(0))
+
+    def bits(self: InOut[Self]) -> u64:
+        """The next 64 random bits."""
+        self.advance()
+        folded = self.high ^ self.low
+        turn = self.high >> u64(58)
+        return folded >> turn | folded << (u64(64) - turn & u64(63))
+
+    def half_bits(self: InOut[Self]) -> u64:
+        """The next 32 random bits: the low half of a draw, and next time its high half."""
+        if self.waiting:
+            self.waiting = False
+            return self.half
+        drawn = self.bits()
+        self.waiting = True
+        self.half = drawn >> u64(32)
+        return drawn & _LOW
+
+    def uniform(self: InOut[Self]) -> f64:
+        """The next number from 0 up to 1, a whole multiple of 2^-53."""
+        return f64(self.bits() >> u64(11)) * _UNIT
+
+    def below(self: InOut[Self], largest: u64) -> u64:
+        """A whole number from 0 to `largest`, each as likely, by Lemire's method (2019,
+        https://arxiv.org/abs/1805.10941): the high half of a draw times the count, drawn again
+        where the low half shows a number that would come up once too often."""
+        if largest == u64(0):
+            return u64(0)
+        if largest == _LOW:
+            return self.half_bits()
+        if largest < _LOW:
+            count = largest + u64(1)
+            product = self.half_bits() * count
+            if product & _LOW < count:
+                limit = (_LOW - largest) % count
+                while product & _LOW < limit:
+                    product = self.half_bits() * count
+            return product >> u64(32)
+        if largest == ~u64(0):
+            return self.bits()
+        count = largest + u64(1)
+        drawn = self.bits()
+        if _times(drawn, count) < count:
+            limit = ~largest % count
+            while _times(drawn, count) < limit:
+                drawn = self.bits()
+        return _high(drawn, count)
+
+    def masked(self: InOut[Self], largest: u64) -> u64:
+        """A whole number from 0 to `largest`, each as likely: draws cut to the bits of
+        `largest`, until one is not past it. NumPy shuffles this way, and picks by `below`."""
+        if largest == u64(0):
+            return u64(0)
+        mask = largest | largest >> u64(1)
+        mask = mask | mask >> u64(2)
+        mask = mask | mask >> u64(4)
+        mask = mask | mask >> u64(8)
+        mask = mask | mask >> u64(16)
+        mask = mask | mask >> u64(32)
+        while True:
+            drawn = self.half_bits() & mask if largest <= _LOW else self.bits() & mask
+            if drawn <= largest:
+                return drawn
+
+    def between(self: InOut[Self], low: int, high: int) -> int:
+        """A whole number from `low` to `high`, both included, each as likely."""
+        start = _unsigned(low)
+        largest = _add(_unsigned(high), _add(~start, u64(1)))
+        return _signed(_add(start, self.below(largest)))
+
+
+def _unsigned(value: int) -> u64:
+    """The `u64` with the bits of `value`."""
+    rest = u64(value & 0x7fffffffffffffff)
+    return rest | u64(1) << u64(63) if value < 0 else rest
+
+
+def _signed(value: u64) -> int:
+    """The `int` with the bits of `value`."""
+    rest = int(value & _REST)
+    return rest | -9223372036854775807 - 1 if value > _REST else rest
+
+
+def stream(entropy: list[u64]) -> Stream:
+    """The generator whose seed has the 32-bit words `entropy`, the lowest first."""
+    pool = _pool(entropy)
+    hashed = _Hash(_FIRST_B)
+    words = [hashed.word(pool[k % _POOL], _TIMES_B) for k in range(2 * _POOL)]
+    seed_high = words[0] | words[1] << u64(32)
+    seed_low = words[2] | words[3] << u64(32)
+    step_high = words[4] | words[5] << u64(32)
+    step_low = words[6] | words[7] << u64(32)
+    made = Stream(
+        u64(0), u64(0), step_high << u64(1) | step_low >> u64(63), step_low << u64(1) | u64(1),
+        False, u64(0),
+    )
+    made.advance()
+    low = _add(made.low, seed_low)
+    made.high = _add(_add(made.high, seed_high), u64(1) if low < seed_low else u64(0))
+    made.low = low
+    made.advance()
+    return made

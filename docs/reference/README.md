@@ -76,6 +76,7 @@ of its page. The promise and its limits are
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons that give masks, and choosing elements with a mask or positions |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var` and `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `a.tobytes()`, how `print` writes an array, the math functions, exact sums, `Array.interp` and random numbers |
+| [Random numbers](random-numbers.md) | `default_rng(seed)` with NumPy's numbers for a seed: uniform, normal, exponential and Poisson numbers, whole numbers, orders and picks; and `Philox`, one stream for each chunk of a parallel loop |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |

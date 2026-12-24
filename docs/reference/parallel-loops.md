@@ -290,7 +290,9 @@ blocks it makes and combines cost as much as the pair arithmetic it saves.
 A shared random number generator would be a shared variable written by every iteration, which rule
 3 rejects. Use a counter-based generator with one stream per iteration or chunk instead, as in the
 [Monte Carlo example](../examples/monte_carlo_pi.byn): `Philox(SEED, stream=chunk)`. The results are
-then reproducible from one seed, whatever the thread count.
+then reproducible from one seed, whatever the thread count. A generator from
+[`default_rng`](random-numbers.md#default_rng) draws one number after another, so draw
+from it before the loop.
 
 ## `simd`
 

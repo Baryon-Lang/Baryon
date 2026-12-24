@@ -1,0 +1,176 @@
+"""Internal file of `random` (decision 0062): orders and picks for `Generator.permutation` and
+`Generator.choice`, as NumPy draws them. A program cannot import this file.
+
+The methods follow NumPy 2.5.5's `_generator.pyx`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import isnan
+from random_stream import Stream
+
+_SUM_ERROR: Final = 1.4901161193847656e-08  # how far from 1 NumPy lets probabilities sum
+
+
+def mixed(stream: InOut[Stream], order: InOut[Array[int, 1]], first: int):
+    """Puts the elements of `order` from the last down to `first` in random places, by Fisher
+    and Yates' method: each is swapped with one at or before it."""
+    for at in range(len(order) - 1, first - 1, -1):
+        other = int(stream.below(u64(at)))
+        held = order[other]
+        order[other] = order[at]
+        order[at] = held
+
+
+def permuted(stream: InOut[Stream], count: int) -> Array[int, 1]:
+    """The numbers from 0 to `count - 1` in a random order, with the draws of `shuffle`."""
+    order = Array.arange(count)
+    for at in range(count - 1, 0, -1):
+        other = int(stream.masked(u64(at)))
+        held = order[other]
+        order[other] = order[at]
+        order[at] = held
+    return order
+
+
+def picked(
+    stream: InOut[Stream], count: int, size: int, replace: bool, p: Array[f64, 1] | None,
+    shuffle: bool,
+) -> Raises[Array[int, 1], ValueError]:
+    """`size` whole numbers from 0 to `count - 1`: each as likely, or as likely as `p` says;
+    each once at most without `replace`, then in a random order only with `shuffle`."""
+    if count <= 0 and size != 0:
+        raise ValueError("a must be a positive integer unless no samples are taken")
+    if not replace and size > count:
+        raise ValueError(
+            "Cannot take a larger sample than population when replace is False"
+        )
+    match p:
+        case None:
+            if replace:
+                out = Array.zeros(size, int)
+                for k in range(size):
+                    out[k] = int(stream.below(u64(count - 1)))
+                return out
+            return _distinct(stream, count, size, shuffle)
+        case weights:
+            _checked(weights, count)
+            if replace:
+                return _places(_climbing(weights), _uniforms(stream, size))
+            return _weighted(stream, weights, size)
+
+
+def _distinct(stream: InOut[Stream], count: int, size: int, shuffle: bool) -> Array[int, 1]:
+    """`size` different numbers below `count`. A large share of many comes from the end of a
+    shuffled range; any other sample is Floyd's method, which draws `size` numbers and holds
+    only those, in a table of at least 1.2 times as many places."""
+    if count > 10000 and size > count // (50 if shuffle else 20):
+        order = Array.arange(count)
+        mixed(stream, order, max(count - size, 1))
+        return order[count - size :].copy()
+    mask = int(1.2 * f64(size))
+    for shift in [1, 2, 4, 8, 16, 32]:
+        mask = mask | mask >> shift
+    table = Array.fill(mask + 1, -1)
+    out = Array.zeros(size, int)
+    for k in range(size):
+        top = count - size + k
+        drawn = int(stream.below(u64(top)))
+        if table[_slot(table, drawn)] == drawn:
+            drawn = top
+        table[_slot(table, drawn)] = drawn
+        out[k] = drawn
+    if shuffle:
+        mixed(stream, out, 1)
+    return out
+
+
+def _slot(table: Array[int, 1], value: int) -> int:
+    """The place of `value` in the hash `table`, a power of two long: where it is, or the first
+    empty place, -1, after where it belongs."""
+    mask = len(table) - 1
+    at = value & mask
+    while table[at] != -1 and table[at] != value:
+        at = at + 1 & mask
+    return at
+
+
+def _checked(p: Array[f64, 1], count: int) -> Raises[None, ValueError]:
+    """`ValueError` in NumPy's words where `p` is not `count` probabilities that sum to 1."""
+    if len(p) != count:
+        raise ValueError("a and p must have same size")
+    total = p[0]
+    missed = 0.0
+    for value in p[1:]:
+        # Kahan's sum, which carries on what each addition rounds away.
+        term = value - missed
+        next = total + term
+        missed = next - total - term
+        total = next
+    if isnan(total):
+        raise ValueError("Probabilities contain NaN")
+    for value in p:
+        if value < 0.0:
+            raise ValueError("Probabilities are not non-negative")
+    if abs(total - 1.0) > _SUM_ERROR:
+        raise ValueError("Probabilities do not sum to 1. See Notes section of docstring for "
+            "more information.")
+
+
+def _climbing(p: Array[f64, 1]) -> Array[f64, 1]:
+    """The running sums of `p`, divided by the last."""
+    sums = p.cumsum()
+    last = sums[-1]
+    for k in range(len(sums)):
+        sums[k] /= last
+    return sums
+
+
+def _uniforms(stream: InOut[Stream], size: int) -> Array[f64, 1]:
+    """`size` numbers from 0 up to 1."""
+    out = Array.zeros(size)
+    for k in range(size):
+        out[k] = stream.uniform()
+    return out
+
+
+def _places(sums: Array[f64, 1], draws: Array[f64, 1]) -> Array[int, 1]:
+    """For each draw, how many of the climbing `sums` are not past it."""
+    out = Array.zeros(len(draws), int)
+    for k in range(len(draws)):
+        low = 0
+        high = len(sums)
+        while low < high:
+            middle = (low + high) // 2
+            if sums[middle] <= draws[k]:
+                low = middle + 1
+            else:
+                high = middle
+        out[k] = low
+    return out
+
+
+def _weighted(
+    stream: InOut[Stream], p: Array[f64, 1], size: int
+) -> Raises[Array[int, 1], ValueError]:
+    """`size` different numbers, as likely as `p` says: rounds of draws, each keeping the numbers
+    not seen before and taking them out of `p`."""
+    possible = 0
+    for value in p:
+        possible += 1 if value > 0.0 else 0
+    if possible < size:
+        raise ValueError("Fewer non-zero entries in p than size")
+    left = p.copy()
+    out = Array.zeros(size, int)
+    found = 0
+    while found < size:
+        draws = _uniforms(stream, size - found)
+        for k in range(found):
+            left[out[k]] = 0.0
+        start = found
+        for place in _places(_climbing(left), draws):
+            seen = False
+            for k in range(start, found):
+                seen = seen or out[k] == place
+            if not seen:
+                out[found] = place
+                found += 1
+    return out
