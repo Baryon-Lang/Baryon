@@ -2022,6 +2022,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   on many points, with the same results: three parameters fitted to 100,000 points take 15 ms
   instead of 22. `Array.diff` of a large array takes four fifths of the time (roadmap 3.20.19 and
   1.14.50).
+- **A `lambda` may read a variable that holds a function**: `each(xs, lambda x: -f(x))`, where `f`
+  is a parameter of the function around it. The call of `f` is direct
+  ([reference](docs/reference/function-types.md#a-lambda), roadmap 1.7.136).
 
 ### Fixed
 
