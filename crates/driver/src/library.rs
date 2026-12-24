@@ -769,6 +769,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_ttest",
     "stats_uniform",
     "stats_weibull_min",
+    "string",
     "subprocess",
     "sun_files",
     "text_lines",
