@@ -274,7 +274,7 @@ impl<'db> Builder<'db> {
 
     /// `names[mask]`, `names[positions]` or `names[i:j:k]`, the subscript `node` of the
     /// text array `value` with the index `index`, into `place`: a new text array holding a
-    /// copy of each element chosen, made by the library's `text_masked` or `text_taken`.
+    /// copy of each element chosen, `text_masked` or `text_taken` ([`Builder::text_choice`]).
     ///
     /// A slice of an array of numbers is a view; this one is a copy, since the elements of a
     /// text array lie end to end and cannot be assigned through a view anyway. A slice

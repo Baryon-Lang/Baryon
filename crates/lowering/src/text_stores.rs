@@ -9,7 +9,7 @@
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{Local, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{Operand, Place, Projection};
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
@@ -109,7 +109,9 @@ impl Builder<'_> {
         let made = self.temporary(texts, target);
         let whole = Place::from(made);
         self.text_array_by(&whole, length, texts, target, &mut |builder, at| {
-            builder.picked_text((&values, &items), (picks, at), target)
+            builder.text_or(&values, (picks, at), target, &mut |builder, pick| {
+                builder.text_array_element(&items, pick, target)
+            })
         });
         self.replace(values, Operand::Move(Place::from(made)), target);
         if let (true, Some(item)) = (missing, item) {
@@ -117,29 +119,5 @@ impl Builder<'_> {
             let read = vec![Place::from(picks), item];
             self.frame_update("picked_bits", Vec::new(), (vec![bits], read), target);
         }
-    }
-    /// The text that element `at` holds after the store: the one of `items` that `picks` names,
-    /// or, where it says -1, its own in `values`. A `str` that borrows the bytes of either.
-    fn picked_text(
-        &mut self,
-        (values, items): (&Place, &Place),
-        (picks, at): (Local, Local),
-        node: NodeId,
-    ) -> Place {
-        let text = Place::from(self.temporary(Type::new(self.db, TypeKind::Str), node));
-        let pick = self.temporary(self.int_type(), node);
-        let read = Place::from(picks).project(Projection::Index(vec![at]));
-        self.assign(Place::from(pick), Rvalue::Use(Operand::Copy(read)), node);
-        let (new, same, join) = (self.new_block(), self.new_block(), self.new_block());
-        let picked = self.at_least_zero(pick, node);
-        self.branch(picked, (new, same), node);
-        for (block, array, index) in [(new, items, pick), (same, values, at)] {
-            self.start(block);
-            let element = self.text_array_element(array, index, node);
-            self.assign(text.clone(), Rvalue::Use(Operand::Copy(element)), node);
-            self.terminate(TerminatorKind::Goto(join), node);
-        }
-        self.start(join);
-        text
     }
 }
