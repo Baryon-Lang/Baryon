@@ -14,6 +14,7 @@ use std::sync::{Mutex, Once, PoisonError};
 
 mod angles;
 mod argparse;
+mod array_axes;
 mod array_bytes;
 mod array_choice_stores;
 mod array_files;

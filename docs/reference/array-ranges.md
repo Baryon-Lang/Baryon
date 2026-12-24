@@ -127,7 +127,8 @@ def main() -> None:
 `Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
 rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, and `axis=`
 chooses the axis, the first when it is not given. `Array.vstack` and `Array.hstack` are the same by
-NumPy's other names (roadmap 1.14.30), and take no axis.
+NumPy's other names (roadmap 1.14.30), and take no axis; so is `Array.column_stack`, and
+`Array([a, b])` of arrays written out is `Array.stack([a, b])` (roadmap 1.14.32).
 
 | Call | Result |
 | --- | --- |
@@ -137,6 +138,8 @@ NumPy's other names (roadmap 1.14.30), and take no axis.
 | `Array.stack([a, b], axis=1)` | The same with the new axis second: for rank-1 arrays, a matrix with them as its columns |
 | `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0 |
 | `Array.hstack((a, b))` | `a` beside `b`: rank-1 arrays join end to end, others along axis 1 |
+| `Array.column_stack((a, b))` | `a` beside `b`: rank-1 arrays become the columns of a matrix, others join along axis 1 |
+| `Array((a, b))`, `Array([a, b])` | The same as `Array.stack([a, b])` |
 
 ```python
 def main() -> None:
@@ -153,6 +156,8 @@ def main() -> None:
     print(pairs[0, :])  # [ 1.5 -1. ]
     print(Array.vstack((morning, evening)).shape)  # (2, 3)
     print(Array.hstack((morning, evening)).shape)  # (6,)
+    print(Array.column_stack((morning, evening)).shape)  # (3, 2)
+    print(Array((morning, evening)).shape)  # (2, 3)
 ```
 
 - **The arrays are only read.** The list or tuple is not built, so no array moves into it and each

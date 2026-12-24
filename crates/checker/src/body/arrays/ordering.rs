@@ -285,13 +285,22 @@ impl<'db> Body<'db> {
     /// the chosen function's call checks it again; or `None` when it has an error of its own,
     /// which is reported here.
     fn argument_type(&mut self, node: NodeId) -> Option<Type<'db>> {
+        let found = self.trial_type(node);
+        if found.is_none() {
+            self.expression(node, None);
+        }
+        found
+    }
+
+    /// The type of the expression `node`, checked as a trial that leaves nothing changed, or
+    /// `None` when it has an error, which the caller's own check of it reports.
+    pub(super) fn trial_type(&mut self, node: NodeId) -> Option<Type<'db>> {
         let alone = Arguments {
             positional: vec![node],
             keywords: Vec::new(),
         };
         let (given, failed) = self.given(&alone);
         if failed {
-            self.expression(node, None);
             return None;
         }
         given.first().map(|(_, given)| given.ty)

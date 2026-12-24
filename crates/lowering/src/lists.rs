@@ -17,6 +17,10 @@ impl<'db> Builder<'db> {
     /// The tuple display `node`, of type `ty`, into `place`, each item converted to its place's
     /// type.
     pub(crate) fn tuple_display(&mut self, place: Place, ty: Type<'db>, node: NodeId) {
+        // The checker types a tuple display as a list inside `Array(...)` (roadmap 1.14.32).
+        if matches!(ty.kind(self.db), TypeKind::List(_)) {
+            return self.list_display(place, node);
+        }
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
         // is converted to its place's type, as a list's items are. A tuple that splices

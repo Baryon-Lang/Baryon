@@ -80,7 +80,7 @@ view can skip elements or pick a column without copying.
 | `Array.zeros(shape)` | Every element zero |
 | `Array.ones(shape)` | Every element one |
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
-| `Array(values)` | A rank-1 array with the elements of the list `values` |
+| `Array(values)` | A rank-1 array with the elements of the list `values`, or of a tuple written out, `Array((2, 3, 4))` |
 | `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
 | `a.copy()` | A new contiguous array with `a`'s elements; one move of memory, or one a row for a part cut out, unless `a` skips elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
@@ -162,6 +162,16 @@ weights: Array[f64, 2] = Array([[1, 2], [3, 4]])  # whole numbers written, float
 The element type follows the rules of a rank-1 `Array(values)`: the type the lists hold, or the
 type the context needs. The lists are never built: the array is allocated at its shape and each
 element is written into place, one allocation in all.
+
+A tuple written out is read as a list, at any level, so rows may be written `(1.5, 2, 3)`. Arrays
+written out are stacked as the rows of a new array, `Array((a, b))`, the same as
+[`Array.stack([a, b])`](array-ranges.md#joining-arrays) (roadmap 1.14.32):
+
+```python
+grid = Array([(1.5, 2, 3), (4, 5, 6)])  # Array[f64, 2], shape (2, 3)
+first = Array((1.0, 2.0))
+both = Array((first, first * 2.0))  # shape (2, 2); `first` is only read
+```
 
 Every list at one depth must have the same length. NumPy raises `ValueError` for a ragged list
 when the program runs; Baryon checks the shape when it compiles:
