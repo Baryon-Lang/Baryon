@@ -2064,6 +2064,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`argparse.parse_args(Options, args)`** reads a list of arguments instead of the command line, as
   Python's does, so a tool can have several commands
   ([Command-line tools](docs/reference/command-line-tools.md), roadmap 1.7.142).
+- `stats.histogram` takes NumPy's `range=`, `density=True`, `weights=` and edges as `bins`, and
+  `integrate.trapezoid` a matrix with `axis=`
+  ([reference](docs/reference/statistics.md#histogram), roadmap 3.23.5).
 
 ### Fixed
 

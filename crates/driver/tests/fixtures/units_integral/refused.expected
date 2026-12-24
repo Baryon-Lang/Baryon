@@ -5,22 +5,17 @@ error: `m / s` and `m` are different kinds of unit
   |                               ^^^^^^^^^^^^^^^^ cannot be converted
   = note: `m / s` reduces to `m / s` and `m` to `m`
 
-error: `dx` has type `f64`, found `Unit[s]`
- --> main.byn:8:32
+error: no overload of `trapezoid` takes these arguments
+ --> main.byn:8:12
   |
 8 |     late = trapezoid(speed, dx=u.s)
-  |                                ^^^ type `Unit[s]`
-
-error: `y` has type `Array[f64, 1]`, found `Array[f64, 2]`
- --> main.byn:9:23
-  |
-9 |     image = trapezoid(Array.zeros((2, 2)) * u.m, dx=1.0 * u.s)
-  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^ type `Array[f64, 2]`
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+  = note: the overloads are `def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -> f64`, `def trapezoid(y: Array[f64, 2], x: Array[f64, 1] | None = None, dx: f64 = 1.0, axis: int = -1 ) -> Array[f64, 1]`
 
 error: `y` has type `Array[f64, 1]`, found `Quantity[Array[f64, 1], m / s]`
-  --> main.byn:10:22
-   |
-10 |     smooth = simpson(speed)
-   |                      ^^^^^ type `Quantity[Array[f64, 1], m / s]`
-   = note: `speed.value` is the number alone, in `m / s`; `.to_value(...)` gives it in a unit you name
+ --> main.byn:9:22
+  |
+9 |     smooth = simpson(speed)
+  |                      ^^^^^ type `Quantity[Array[f64, 1], m / s]`
+  = note: `speed.value` is the number alone, in `m / s`; `.to_value(...)` gives it in a unit you name
 
