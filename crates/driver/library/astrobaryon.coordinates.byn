@@ -47,6 +47,9 @@ from coordinates_frames import FK5 as FK5, Galactic as Galactic, ICRS as ICRS
 from coordinates_frames import Supergalactic as Supergalactic
 from coordinates_frames_fk4 import FK4 as FK4, FK4NoETerms as FK4NoETerms
 from coordinates_frames_galactocentric import Galactocentric as Galactocentric
+from coordinates_frames_lsr import LSR as LSR
+from coordinates_frames_lsr import LSRD as LSRD
+from coordinates_frames_lsr import LSRK as LSRK
 from coordinates_frames_solar import GeocentricMeanEcliptic as GeocentricMeanEcliptic
 from coordinates_frames_solar import GeocentricTrueEcliptic as GeocentricTrueEcliptic
 from coordinates_frames_solar import HCRS as HCRS
