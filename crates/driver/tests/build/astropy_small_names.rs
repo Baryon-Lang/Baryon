@@ -10,7 +10,7 @@ use std::{fs, io};
 
 /// The program, whose `matrix` prints seven digits of a covariance, since `AstroPy` solves through
 /// LAPACK.
-const PROGRAM: &str = r##"import astrobaryon.units as u
+const PROGRAM: &str = r#"import astrobaryon.units as u
 import fits
 from astrobaryon.coordinates import Angle, Latitude, Longitude, SkyCoord
 from astrobaryon.cosmology import (
@@ -88,10 +88,10 @@ def main() -> Raises[None, KeyError | ValueError | LinAlgError]:
     found(fitter)
     fitter(Linear1D(), x[:2], y[:2])
     found(fitter)
-"##;
+"#;
 
 /// What `AstroPy` prints for the same calls.
-const EXPECTED: &str = r##"FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), Om0=0.30966, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.   0.06] eV, Ob0=0.04897)
+const EXPECTED: &str = r#"FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), Om0=0.30966, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.   0.06] eV, Ob0=0.04897)
 FlatLambdaCDM(name='Planck18', H0=<Quantity 67.66 km / (Mpc s)>, Om0=0.30966, Tcmb0=<Quantity 2.7255 K>, Neff=3.046, m_nu=<Quantity [0.  , 0.  , 0.06] eV>, Ob0=0.04897)
 FlatLambdaCDM(name="WMAP9", H0=69.32 km / (Mpc s), Om0=0.2865, Tcmb0=2.725 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.04628)
 FlatLambdaCDM(name='WMAP9', H0=<Quantity 69.32 km / (Mpc s)>, Om0=0.2865, Tcmb0=<Quantity 2.725 K>, Neff=3.04, m_nu=<Quantity [0., 0., 0.] eV>, Ob0=0.04628)
@@ -157,7 +157,7 @@ True
 -3.770451e+00
 3.988577e+00
 None
-"##;
+"#;
 
 /// Every name gives what `AstroPy`'s gives.
 #[test]
