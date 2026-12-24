@@ -34,7 +34,7 @@ class RectangularAperture(Struct, PixelAperture):
     positions: Array[f64, 2]  # one row `(x, y)` per rectangle
     w: f64  # the full width, pixels, along x before turning
     h: f64  # the full height, pixels
-    theta: f64  # the counterclockwise turn from the x axis, radians
+    theta: Quantity[_rad]  # the counterclockwise turn from the x axis
 
     def __init__(
         self, positions: Array[f64, 2], w: f64, h: f64, theta: f64 = 0.0,
@@ -45,7 +45,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(positions)
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], w: f64, h: f64, theta: f64 = 0.0,
@@ -54,7 +54,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], w: f64, h: f64, theta: f64 = 0.0,
@@ -63,7 +63,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], w: f64, h: f64, theta: f64 = 0.0,
@@ -72,7 +72,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(listed_positions(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 2], w: f64, h: f64, theta: Quantity[_rad],
@@ -81,7 +81,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(positions)
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], w: f64, h: f64, theta: Quantity[_rad],
@@ -90,7 +90,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], w: f64, h: f64, theta: Quantity[_rad],
@@ -99,7 +99,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(one_position(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], w: f64, h: f64, theta: Quantity[_rad],
@@ -108,7 +108,7 @@ class RectangularAperture(Struct, PixelAperture):
         self.positions = checked_positions(listed_positions(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(self, other: RectangularAperture, at: Array[int, 1]):
         """The rectangles of `other` at the places `at`. Internal: indexing makes one."""
@@ -172,7 +172,7 @@ class RectangularAperture(Struct, PixelAperture):
         """The rectangles on the sky through `wcs`, the size carried to the sky at the first
         position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
         axes or its Jacobian is not finite."""
-        return rectangle_to_sky(self.positions, self.w, self.h, self.theta, wcs)
+        return rectangle_to_sky(self.positions, self.w, self.h, self.theta.value, wcs)
 
     def area_overlap(
         self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
@@ -185,7 +185,7 @@ class RectangularAperture(Struct, PixelAperture):
 
     def to_polygon(self) -> Raises[PolygonAperture, ValueError]:
         """The rectangles as polygons with the same four corners."""
-        corners = rectangle_corners(0.5 * self.w, 0.5 * self.h, self.theta)
+        corners = rectangle_corners(0.5 * self.w, 0.5 * self.h, self.theta.value)
         polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
         return PolygonAperture(self.positions, polygon)
 
@@ -195,11 +195,11 @@ class RectangularAperture(Struct, PixelAperture):
 
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
-        return rectangle_shape(0.0, 0.0, self.w, self.h, self.theta)
+        return rectangle_shape(0.0, 0.0, self.w, self.h, self.theta.value)
 
     def _words(self) -> list[tuple[str, str]]:
         """The sizes that are printed, and their texts."""
-        return [("w", f"{self.w}"), ("h", f"{self.h}"), ("theta", f"{self.theta} rad")]
+        return [("w", f"{self.w}"), ("h", f"{self.h}"), ("theta", f"{self.theta.value} rad")]
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
@@ -219,7 +219,7 @@ class RectangularAnnulus(Struct, PixelAperture):
     w_out: f64  # the outer full width, pixels
     h_in: f64  # the inner full height, pixels
     h_out: f64  # the outer full height, pixels
-    theta: f64  # the counterclockwise turn from the x axis, radians
+    theta: Quantity[_rad]  # the counterclockwise turn from the x axis
 
     def __init__(
         self, positions: Array[f64, 2], w_in: f64, w_out: f64, h_out: f64,
@@ -235,7 +235,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], w_in: f64, w_out: f64, h_out: f64,
@@ -247,7 +247,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], w_in: f64, w_out: f64, h_out: f64,
@@ -259,7 +259,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], w_in: f64, w_out: f64, h_out: f64,
@@ -271,7 +271,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta)
+        self.theta = finite_theta(theta) * _rad
 
     def __init__(
         self, positions: Array[f64, 2], w_in: f64, w_out: f64, h_out: f64,
@@ -283,7 +283,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: tuple[f64, f64], w_in: f64, w_out: f64, h_out: f64,
@@ -295,7 +295,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: Array[f64, 1], w_in: f64, w_out: f64, h_out: f64,
@@ -307,7 +307,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(
         self, positions: list[tuple[f64, f64]], w_in: f64, w_out: f64, h_out: f64,
@@ -319,7 +319,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = finite_theta(theta.value)
+        self.theta = finite_theta(theta.value) * _rad
 
     def __init__(self, other: RectangularAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
@@ -386,7 +386,7 @@ class RectangularAnnulus(Struct, PixelAperture):
         position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
         axes or its Jacobian is not finite."""
         return rectangular_annulus_to_sky(
-            self.positions, self.w_in, self.w_out, self.h_in, self.h_out, self.theta, wcs,
+            self.positions, self.w_in, self.w_out, self.h_in, self.h_out, self.theta.value, wcs,
         )
 
     def area_overlap(
@@ -404,7 +404,7 @@ class RectangularAnnulus(Struct, PixelAperture):
 
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
-        return rectangle_shape(self.w_in, self.h_in, self.w_out, self.h_out, self.theta)
+        return rectangle_shape(self.w_in, self.h_in, self.w_out, self.h_out, self.theta.value)
 
     def _words(self) -> list[tuple[str, str]]:
         """The sizes that are printed, and their texts."""
@@ -413,7 +413,7 @@ class RectangularAnnulus(Struct, PixelAperture):
             ("w_out", f"{self.w_out}"),
             ("h_in", f"{self.h_in}"),
             ("h_out", f"{self.h_out}"),
-            ("theta", f"{self.theta} rad"),
+            ("theta", f"{self.theta.value} rad"),
         ]
 
     def __str__(self) -> str:
