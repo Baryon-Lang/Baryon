@@ -356,8 +356,8 @@ format of telescopes and archives, with units and columns of times (roadmap 4.2.
 ## VOTable files
 
 `Table.read("stars.vot")` and `Table.write(stars, "stars.vot")` read and write the format of the Gaia
-archive and VizieR, units included (roadmap 4.2.6.6). [VOTable files](votable-files.md) says what is
-read and written.
+archive and VizieR, units included (roadmap 4.2.6.6), and columns of times and positions, which AstroPy
+does not write there (roadmap 4.2.6.18). [VOTable files](votable-files.md) says what is read and written.
 
 ## IPAC and fixed-width tables
 
@@ -450,8 +450,7 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 ## Not built yet
 
-- Columns of times or positions in VOTable files and in tables of text at fixed places. Each is an
-  error that says so.
+- Columns of times or positions in tables of text at fixed places. Each is an error that says so.
 - In a table of the CDS, columns whose unit is a logarithm, such as `[cm/s2]`.
 - Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
