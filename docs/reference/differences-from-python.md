@@ -148,8 +148,8 @@ library modules that keep a Python module's name.
 
 Nested functions, a `lambda` kept in a variable rather than [given to a
 call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
-other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, generator expressions but in [the calls that go over one
+other than `del d[k]`, `del xs[i]` and `del xs[i:j]`, `*args` in a definition, `*` on anything but
+a tuple in a call, `**kwargs`, star assignment, `:=`, generator expressions but in [the calls that go over one
 once](built-in-functions.md#generators), `try` with
 `else`, `raise ... from`, `with` other than `with unsafe:`, files and [context
 managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
