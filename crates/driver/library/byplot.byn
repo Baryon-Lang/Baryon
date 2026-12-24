@@ -250,8 +250,8 @@ class Axes(Struct):
         legend shows them together. `alpha` is the opacity of them all, from 0 to 1. An error left
         out, or empty, draws no bars, where matplotlib takes `None`. Copies its arguments.
 
-        Panics when the lengths differ or `alpha` is outside 0 to 1, or on a `fmt` or color that
-        is not one of those.
+        Panics when the lengths differ, an error is below 0 or `alpha` is outside 0 to 1, or on a
+        `fmt` or color that is not one of those.
         """
         assert len(x) == len(y), uneven("errorbar", "y", len(x), len(y))
         check_alpha(alpha)

@@ -2097,6 +2097,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- Plots on a logarithmic axis reach 0 as matplotlib's do. Bars and histograms show their real range,
+  where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
+  an error bar longer than its value shows its upper half, where it was left out
+  ([#3113](https://github.com/Baryon-Lang/Baryon/issues/3113)); an image's cells lie at their values
+  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer stops the
+  program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by Claude, roadmap 3.15.20.
+- An infinite pixel in `imshow` and `pcolormesh` is left clear, as NaN is
+  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a line
+  whose values differ in their last digits alone gets ticks that can be read, and an error below 0
+  in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
