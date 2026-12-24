@@ -27,6 +27,18 @@ fn reduce_combines_as_pythons() {
     .unwrap();
 }
 
+/// `textwrap` over a paragraph with every option at seven widths, and over 150 lines of words,
+/// hyphens, tabs and marks from a fixed sequence (roadmap 1.7.115).
+#[test]
+fn textwrap_breaks_lines_where_python_does() {
+    prints(
+        "module-textwrap",
+        include_str!("../fixtures/everyday_modules/textwrap.byn"),
+        include_str!("../fixtures/everyday_modules/textwrap.txt"),
+    )
+    .unwrap();
+}
+
 /// The functions of whole numbers of `math`, at 0, with negative numbers and at the largest
 /// results an `int` holds, and `prod` (roadmap 1.7.122).
 #[test]

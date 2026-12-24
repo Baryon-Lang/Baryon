@@ -591,6 +591,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "sun_files",
     "text_lines",
     "text_repeats",
+    "textwrap",
     "tga_read",
     "tga_write",
     "ticker",

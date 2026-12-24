@@ -1,0 +1,350 @@
+"""The `textwrap` module: paragraphs broken into lines no longer than a width, and indentation
+added or taken off, with Python's names and answers.
+
+`fill(text, width=60)` is what a program prints, and `wrap` gives the same lines as a list. Both
+take the text for one paragraph: line ends in it count as spaces. A width counts characters.
+"""
+
+# The marks after which a dash of two or more hyphens starts a new piece, besides letters.
+_BEFORE_DASH: Final[str] = "!\"'&.,?"
+_SPACES: Final[str] = "\t\n\x0b\x0c\r "
+
+
+def _is_word(c: str) -> bool:
+    """Whether `c` is part of a word: a letter, a digit or `_`."""
+    return c.isalnum() or c == "_"
+
+
+def _is_letter(c: str) -> bool:
+    """Whether `c` is part of a word and no digit."""
+    return _is_word(c) and not c.isdecimal()
+
+
+def _dash_end(letters: list[str], start: int) -> int:
+    """The end of the hyphens at `start`, when they are a dash between words, `word--word`; else
+    `start`."""
+    if start == 0 or not (_is_word(letters[start - 1]) or letters[start - 1] in _BEFORE_DASH):
+        return start
+    end = start
+    while end < len(letters) and letters[end] == "-":
+        end += 1
+    return end if end - start >= 2 and end < len(letters) and _is_word(letters[end]) else start
+
+
+def _breaks_after(letters: list[str], hyphen: int) -> bool:
+    """Whether a line may end after the hyphen at `hyphen`: it stands between two words, each of
+    two letters or more, or letters with hyphens of their own, `x-y-ray`."""
+    after = hyphen + 1
+    if after + 1 >= len(letters) or not _is_letter(letters[after]):
+        return False
+    second = after + 1
+    if letters[second] == "-":
+        second += 1
+    if second >= len(letters) or not _is_letter(letters[second]):
+        return False
+    if hyphen < 2 or not _is_letter(letters[hyphen - 1]):
+        return False
+    if letters[hyphen - 2] == "-":
+        return hyphen >= 3 and _is_letter(letters[hyphen - 3])
+    return _is_letter(letters[hyphen - 2])
+
+
+def _piece_end(letters: list[str], start: int, hyphens: bool) -> int:
+    """The end of the piece at `start` that stays on one line: a run of spaces, a dash, or a word
+    as far as the first place a line may end in it."""
+    n = len(letters)
+    end = start
+    if letters[start] in _SPACES:
+        while end < n and letters[end] in _SPACES:
+            end += 1
+        return end
+    if hyphens:
+        dash = _dash_end(letters, start)
+        if dash > start:
+            return dash
+    end += 1
+    while end < n and letters[end] not in _SPACES:
+        if hyphens and letters[end] == "-":
+            if _breaks_after(letters, end):
+                return end + 1
+            if _dash_end(letters, end) > end:
+                return end
+        end += 1
+    return end
+
+
+def _pieces(text: str, hyphens: bool) -> list[str]:
+    """`text` cut into the pieces a line is made of."""
+    letters = list(text)
+    pieces: list[str] = []
+    start = 0
+    while start < len(letters):
+        end = _piece_end(letters, start, hyphens)
+        pieces.append("".join(letters[start:end]))
+        start = end
+    return pieces
+
+
+def _expanded(text: str, size: int) -> str:
+    """`text` with each tab made the spaces that reach the next column that `size` divides."""
+    parts: list[str] = []
+    column = 0
+    for c in text:
+        if c == "\t":
+            spaces = size - column % size if size > 0 else 0
+            parts.append(" " * spaces)
+            column += spaces
+        else:
+            parts.append(c.copy())
+            column = 0 if c == "\n" or c == "\r" else column + 1
+    return "".join(parts)
+
+
+def _ends_sentence(piece: str) -> bool:
+    """Whether `piece` ends as a sentence does: a small letter, a mark, and perhaps a quote."""
+    letters = list(piece)
+    last = len(letters) - 1
+    if last >= 0 and letters[last] in "\"'":
+        last -= 1
+    return last >= 1 and letters[last] in ".!?" and "a" <= letters[last - 1] <= "z"
+
+
+class TextWrapper(Struct):
+    """The settings of `wrap` and `fill`, to use for many paragraphs:
+    `TextWrapper(width=60, initial_indent="* ")`."""
+
+    # The most characters in a line, its indent among them.
+    width: int = 70
+    # What stands before the first line.
+    initial_indent: str = ""
+    # What stands before every other line.
+    subsequent_indent: str = ""
+    # Whether a tab becomes spaces, up to the next multiple of `tabsize`.
+    expand_tabs: bool = True
+    # Whether every space, tab and line end becomes one space.
+    replace_whitespace: bool = True
+    # Whether a sentence is followed by two spaces.
+    fix_sentence_endings: bool = False
+    # Whether a word longer than a line is cut.
+    break_long_words: bool = True
+    # Whether spaces at the ends of a line go.
+    drop_whitespace: bool = True
+    # Whether a line may end after a hyphen in a word.
+    break_on_hyphens: bool = True
+    tabsize: int = 8
+    # The most lines, `None` for no limit; the last ends with `placeholder` when text is left out.
+    max_lines: int | None = None
+    placeholder: str = " [...]"
+
+    def wrap(self, text: str) -> list[str]:
+        """The lines of the paragraph `text`, without line ends; none for an empty one. Panics when
+        `width` is not above zero."""
+        spaced = _expanded(text, self.tabsize) if self.expand_tabs else text.copy()
+        if self.replace_whitespace:
+            for space in _SPACES:
+                spaced = spaced.replace(space, " ")
+        pieces = _pieces(spaced, self.break_on_hyphens)
+        if self.fix_sentence_endings:
+            for i in range(len(pieces) - 1):
+                if pieces[i + 1] == " " and _ends_sentence(pieces[i]):
+                    pieces[i + 1] = "  "
+        return self._lines(pieces)
+
+    def fill(self, text: str) -> str:
+        """The lines of the paragraph `text`, in one `str`."""
+        return "\n".join(self.wrap(text))
+
+    def _lines(self, pieces: list[str]) -> list[str]:
+        """`pieces` put on lines."""
+        assert self.width > 0, "invalid width: it must be above 0"
+        lines: list[str] = []
+        rest = pieces.copy()
+        rest.reverse()
+        while len(rest) > 0:
+            indent = self._indent(len(lines))
+            room = self.width - len(indent)
+            if self.drop_whitespace and len(lines) > 0 and rest[-1].strip() == "":
+                rest.pop()
+            line: list[str] = []
+            length = 0
+            while len(rest) > 0 and length + len(rest[-1]) <= room:
+                length += len(rest[-1])
+                line.append(rest.pop())
+            if len(rest) > 0 and len(rest[-1]) > room:
+                self._long_word(rest, line, room - length if room >= 1 else 1)
+                length = sum([len(piece) for piece in line])
+            if self.drop_whitespace and len(line) > 0 and line[-1].strip() == "":
+                length -= len(line[-1])
+                line.pop()
+            if len(line) == 0:
+                continue
+            if self._fits(len(lines), rest, length <= room):
+                lines.append(indent + "".join(line))
+                continue
+            self._cut(lines, line, length, room)
+            break
+        return lines
+
+    def _indent(self, count: int) -> str:
+        """What stands before the line that `count` others come before."""
+        return self.subsequent_indent.copy() if count > 0 else self.initial_indent.copy()
+
+    def _long_word(self, rest: InOut[list[str]], line: InOut[list[str]], left: int) -> None:
+        """Puts on `line`, which has room for `left` characters, what fits of the word on top of
+        `rest`, longer than any line."""
+        if self.break_long_words and left > 0:
+            word = list(rest[-1])
+            end = left
+            if self.break_on_hyphens and len(word) > left:
+                hyphen = left - 1
+                while hyphen > 0 and word[hyphen] != "-":
+                    hyphen -= 1
+                if hyphen > 0 and any([c != "-" for c in word[:hyphen]]):
+                    end = hyphen + 1
+            line.append("".join(word[:end]))
+            rest[-1] = "".join(word[end:])
+        elif len(line) == 0:
+            line.append(rest.pop())
+
+    def _fits(self, count: int, rest: list[str], fits: bool) -> bool:
+        """Whether a line after `count` others may stand as it is: `max_lines` allows more, or it is
+        the last and nothing but spaces is left."""
+        most = self.max_lines
+        if most is None or count + 1 < most:
+            return True
+        if not fits:
+            return False
+        return len(rest) == 0 or self.drop_whitespace and len(rest) == 1 and rest[0].strip() == ""
+
+    def _cut(self, lines: InOut[list[str]], line: list[str], length: int, room: int) -> None:
+        """Ends `lines` with what of `line` leaves room for the placeholder, at the last line when
+        `line` has none."""
+        kept = line.copy()
+        used = length
+        while len(kept) > 0:
+            if kept[-1].strip() != "" and used + len(self.placeholder) <= room:
+                indent = self._indent(len(lines))
+                lines.append(indent + "".join(kept) + self.placeholder)
+                return
+            used -= len(kept[-1])
+            kept.pop()
+        if len(lines) > 0:
+            last = lines[-1].rstrip()
+            if len(last) + len(self.placeholder) <= self.width:
+                lines[-1] = last + self.placeholder
+                return
+        indent = self._indent(len(lines))
+        lines.append(indent + self.placeholder.lstrip())
+
+
+def wrap(
+    text: str,
+    width: int = 70,
+    *,
+    initial_indent: str = "",
+    subsequent_indent: str = "",
+    expand_tabs: bool = True,
+    replace_whitespace: bool = True,
+    fix_sentence_endings: bool = False,
+    break_long_words: bool = True,
+    drop_whitespace: bool = True,
+    break_on_hyphens: bool = True,
+    tabsize: int = 8,
+    max_lines: int | None = None,
+    placeholder: str = " [...]",
+) -> list[str]:
+    """The lines of the paragraph `text`, each at most `width` characters. The settings are those of
+    `TextWrapper`."""
+    wrapper = TextWrapper(
+        width,
+        initial_indent.copy(),
+        subsequent_indent.copy(),
+        expand_tabs,
+        replace_whitespace,
+        fix_sentence_endings,
+        break_long_words,
+        drop_whitespace,
+        break_on_hyphens,
+        tabsize,
+        max_lines,
+        placeholder.copy(),
+    )
+    return wrapper.wrap(text)
+
+
+def fill(
+    text: str,
+    width: int = 70,
+    *,
+    initial_indent: str = "",
+    subsequent_indent: str = "",
+    expand_tabs: bool = True,
+    replace_whitespace: bool = True,
+    fix_sentence_endings: bool = False,
+    break_long_words: bool = True,
+    drop_whitespace: bool = True,
+    break_on_hyphens: bool = True,
+    tabsize: int = 8,
+    max_lines: int | None = None,
+    placeholder: str = " [...]",
+) -> str:
+    """The lines `wrap` gives, in one `str`."""
+    lines = wrap(
+        text,
+        width,
+        initial_indent=initial_indent,
+        subsequent_indent=subsequent_indent,
+        expand_tabs=expand_tabs,
+        replace_whitespace=replace_whitespace,
+        fix_sentence_endings=fix_sentence_endings,
+        break_long_words=break_long_words,
+        drop_whitespace=drop_whitespace,
+        break_on_hyphens=break_on_hyphens,
+        tabsize=tabsize,
+        max_lines=max_lines,
+        placeholder=placeholder,
+    )
+    return "\n".join(lines)
+
+
+def shorten(text: str, width: int, *, placeholder: str = " [...]") -> str:
+    """`text` with one space between its words, cut after the last word that leaves room for
+    `placeholder` when it is longer than `width`. Panics when the placeholder alone is longer."""
+    assert len(placeholder.lstrip()) <= width, "placeholder too large for max width"
+    return fill(" ".join(text.split()), width, max_lines=1, placeholder=placeholder)
+
+
+def dedent(text: str) -> str:
+    """`text` without the spaces and tabs that every line starts with, so that a `\"\"\"` text can
+    be indented as the code around it. A line of spaces alone becomes empty and does not count."""
+    lines = text.split("\n")
+    margin: str | None = None
+    for line in lines:
+        if line.strip() == "":
+            continue
+        own = line[: len(line) - len(line.lstrip(" \t"))]
+        if margin is None:
+            margin = own
+        else:
+            shared = 0
+            while shared < min(len(own), len(margin)) and own[shared] == margin[shared]:
+                shared += 1
+            margin = own[:shared]
+    cut = 0 if margin is None else len(margin)
+    return "\n".join(["" if line.strip() == "" else line[cut:] for line in lines])
+
+
+def indent(text: str, prefix: str) -> str:
+    """`text` with `prefix` before every line that is not all spaces."""
+    return indent(text, prefix, lambda line: line.strip() != "")
+
+
+def indent(text: str, prefix: str, predicate: Callable[[str], bool]) -> str:
+    """`text` with `prefix` before every line, its line end included, for which `predicate` is
+    true."""
+    parts: list[str] = []
+    for line in text.splitlines(True):
+        if predicate(line):
+            parts.append(prefix.copy())
+        parts.append(line.copy())
+    return "".join(parts)
