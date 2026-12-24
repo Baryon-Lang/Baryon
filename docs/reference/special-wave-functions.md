@@ -29,7 +29,7 @@ def main():
     print(hyp0f1(1.5, -2.25))       # 0.04704000268662233, sin(3)/3
     print(hyp1f1(1.0, 2.0, 1.0))    # 1.7182818284590455, e − 1
     print(hyperu(1.0, 1.0, 1.0))    # 0.5963473623231939, e E₁(1)
-    print(hyp2f1(1.0, 1.0, 2.0, -3.0))  # 0.4620981203732966, log(4)/3
+    print(hyp2f1(1.0, 1.0, 2.0, -3.0))  # 0.46209812037329684, log(4)/3
 ```
 
 **How they work.** No one method holds over the whole plane of a, b and x, so each value takes
@@ -154,8 +154,8 @@ from special import pbdv, pbvv, pbwa
 
 def main():
     d, slope = pbdv(1.0, 2.0)
-    print(d)                    # 0.7357588823428848, 2/e
-    print(slope)                # -0.3678794411714422, −1/e
+    print(d)                    # 0.7357588823428847, 2/e
+    print(slope)                # -0.36787944117144233, −1/e
     print(pbvv(0.5, 1.0)[0])    # 0.22003508652565454
     print(pbwa(1.0, 0.5)[0])    # 0.4679105355315861
 ```
@@ -424,7 +424,7 @@ from special import obl_rad2, pro_rad1
 def main():
     value, slope = pro_rad1(1.0, 2.0, 2.5, 1.5)
     print(value)    # 0.31149518137922233
-    print(slope)    # 0.07075345545840275
+    print(slope)    # 0.07075345545840264
     value, slope = obl_rad2(1.0, 2.0, 2.5, 0.5)
     print(value)    # -0.5863137687362597
     print(slope)    # 0.859163447108363
