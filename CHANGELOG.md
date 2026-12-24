@@ -157,6 +157,20 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
   AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
   cameras have one. `WCS(header, hdul)` reads the tables (roadmap 4.2.18.51 and 4.2.18.57).
+- **`orientation` and `sky_orientation` carry the unit `deg`** in `SourceCatalog`, `ApertureStats`
+  and what `data_properties` gives, as in Photutils. They were plain numbers of degrees, which an
+  aperture's `theta` took for radians, so `theta=catalog.orientation[0]` measured another ellipse
+  without an error. Now it is right as written. **`cos(catalog.orientation[0] * pi / 180)` still
+  builds and gives another number**, since `cos` turns degrees into radians itself. Where a
+  plain number is needed the compiler says so: add `.value`. The columns of `to_table()` stay plain
+  degrees ([page](docs/reference/photutils-catalog.md#an-aperture-of-a-sources-shape), roadmap
+  4.7.69).
+
+  ```python
+  angle = catalog.orientation[0] * pi / 180.0         # 0.5.0
+  angle = catalog.orientation[0].to(u.rad).value      # now
+  angle = catalog.orientation[0]                      # for an aperture, `sin` and `cos`
+  ```
 
 ### Added
 
