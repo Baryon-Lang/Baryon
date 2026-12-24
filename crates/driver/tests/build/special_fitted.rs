@@ -238,3 +238,65 @@ def main():
         ],
     )
 }
+
+/// The error functions on both sides of the points where one fitted formula takes over from the
+/// next (roadmap 3.18.41).
+#[test]
+fn error_functions_where_their_formulas_meet() -> io::Result<()> {
+    let program = "\
+from special import erf, erfc, erfcx
+
+
+def main():
+    print(erf(1e-10))
+    print(erf(0.9999))
+    print(erf(1.0))
+    print(erf(2.9999))
+    print(erf(3.0))
+    print(erf(5.999))
+    print(erf(-0.9999))
+    print(erf(-3.0))
+    print(erfc(0.4999))
+    print(erfc(0.5))
+    print(erfc(3.9999))
+    print(erfc(4.0))
+    print(erfc(26.5))
+    print(erfc(-0.9999))
+    print(erfc(-1.0))
+    print(erfc(-2.9999))
+    print(erfc(-3.0))
+    print(erfcx(0.5))
+    print(erfcx(3.9999))
+    print(erfcx(4.0))
+    print(erfcx(1000.0))
+    print(erfcx(-2.0))
+";
+    matches(
+        "special-fitted-error",
+        program,
+        &[
+            (1.128_379_167_095_512_6e-10, 5e-15),
+            (0.842_659_278_048_759_5, 5e-15),
+            (0.842_700_792_949_714_9, 5e-15),
+            (0.999_977_895_573_517_8, 5e-15),
+            (0.999_977_909_503_001_4, 5e-15),
+            (1.0, 5e-15),
+            (-0.842_659_278_048_759_5, 5e-15),
+            (-0.999_977_909_503_001_4, 5e-15),
+            (0.479_588_004_838_613_4, 5e-15),
+            (0.479_500_122_186_953_5, 5e-15),
+            (1.542_996_121_555_817_6e-8, 5e-15),
+            (1.541_725_790_028_002e-8, 5e-15),
+            (2.210_907_664_263_734_3e-307, 5e-15),
+            (1.842_659_278_048_759_4, 5e-15),
+            (1.842_700_792_949_714_8, 5e-15),
+            (1.999_977_895_573_518, 5e-15),
+            (1.999_977_909_503_001_5, 5e-15),
+            (0.615_690_344_192_925_9, 5e-15),
+            (0.137_002_696_050_326_92, 5e-15),
+            (0.136_999_457_625_061_38, 5e-15),
+            (0.000_564_189_301_453_387_6, 5e-15),
+            (108.940_904_389_977_97, 5e-15),
+        ],
+    )
+}
