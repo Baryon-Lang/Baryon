@@ -222,6 +222,10 @@ impl<'db> Body<'db> {
             Some(copy) => format!("{lead}: `{copy}`"),
             None => {
                 let ty = self.typed.expressions.get(&Key(node)).copied();
+                if ty.is_some_and(|ty| self.held_optional(ty)) {
+                    let text = self.tree.text(node, self.text);
+                    return format!("{}, and copy it there with `value.copy()`", matched(text));
+                }
                 let name =
                     ty.map_or_else(String::new, |ty| format!(" of `{}`", ty.display(self.db)));
                 if ty.is_some_and(|ty| self.holds_pack(ty)) {
@@ -246,7 +250,8 @@ impl<'db> Body<'db> {
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83). `None` when the copy is not
-    /// built, as of a union, or the value has none, as a file.
+    /// built, as of a union, the value has none, as a file, or it takes a `match`, as a
+    /// `T | None` in a field or an element.
     pub(super) fn copy_of(&self, node: NodeId) -> Option<String> {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
@@ -281,10 +286,18 @@ impl<'db> Body<'db> {
                 "{} if {text} is not None else None",
                 self.copy_expression(text, *value, true)?
             )),
-            TypeKind::Optional(value) if !self.copy_built(*value) => None,
+            // Only a name is narrowed by a test, so no one expression copies any other.
+            TypeKind::Optional(value) if self.moves(*value) => None,
             _ if !self.copy_built(ty) => None,
             _ => Some(format!("{text}.copy()")),
         }
+    }
+
+    /// Whether `ty` is a `T | None` whose `T` owns memory and can be copied: in a field or an
+    /// element, it is read in place by a `match`, since a name for it would take it out.
+    pub(super) fn held_optional(&self, ty: Type<'db>) -> bool {
+        matches!(ty.kind(self.db), TypeKind::Optional(value)
+            if self.moves(*value) && self.copy_built(*value))
     }
 
     /// Whether `.copy()` can be written on a value of `ty`, as far as a hint needs to know: a
@@ -470,4 +483,9 @@ impl<'db> Body<'db> {
             .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
     }
+}
+
+/// The words for reading the `T | None` that `place` writes where it is.
+pub(super) fn matched(place: &str) -> String {
+    format!("read it where it is, with `match {place}:`, `case None:` and `case value:`")
 }
