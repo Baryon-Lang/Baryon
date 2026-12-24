@@ -137,8 +137,8 @@ pub(crate) fn chunk_function(
         "  br label %test\n\
          test:\n  %iteration = phi i64 [ %first, %entry ], [ %next, %step ]\n  \
          %more = icmp slt i64 %iteration, %last\n  br i1 %more, label %step, label %done\n\
-         step:\n  call void {}(i64 %iteration{handed}){body_called}\n  %next = add i64 %iteration, 1\n  \
-         br label %test\n\
+         step:\n  call void {}(i64 %iteration{handed}){body_called}\n  \
+         %next = add i64 %iteration, 1\n  br label %test\n\
          done:\n",
         global(body),
     );
