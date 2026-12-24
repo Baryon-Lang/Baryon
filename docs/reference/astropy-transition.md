@@ -89,7 +89,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
 | `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
 | `astropy.coordinates`: functions of angles and points, `get_constellation`, `match_coordinates_3d` | The same | [Angles and points on the sky](sky-functions.md#for-astropy-users) |
-| `astropy.coordinates`: `LSRK`, `LSRD`, `LSR` | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
+| `astropy.coordinates`: `LSRK`, `LSRD`, `LSR`, `GalacticLSR` | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
 | `astropy.coordinates`: velocities in another frame, `radial_velocity_correction` | The same | [Velocities of stars](sky-velocities.md#for-astropy-users) |
 | `astropy.coordinates`: `SkyOffsetFrame`, `spherical_offsets_to`, `directional_offset_by` | The same | [Offsets from a target](sky-offsets.md#for-astropy-users) |
 | `astropy.coordinates`: `HADec`, `SkyCoord(az=..., alt=..., frame=AltAz(...))` | The same | [Hour angles and pointing directions](sky-pointing.md#for-astropy-users) |

@@ -108,14 +108,14 @@ where.
 | `GCRS` | Mapped | [`GCRS`](sky-coordinates.md) |
 | `GRS80GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `Galactic` | Mapped | [`Galactic`](sky-coordinates.md) |
-| `GalacticLSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `GalacticLSR` | Mapped | [`GalacticLSR`](sky-frames.md#at-rest-among-the-stars) |
 | `Galactocentric` | Mapped | [`Galactocentric`](sky-frames.md) |
 | `GenericFrame` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `GeocentricMeanEcliptic` | Mapped | [`GeocentricMeanEcliptic`](sky-frames.md) |
 | `GeocentricTrueEcliptic` | Mapped | [`GeocentricTrueEcliptic`](sky-frames.md) |
 | `HADec` | Mapped | [`HADec`](sky-pointing.md) |
 | `HCRS` | Mapped | [`HCRS`](sky-frames.md) |
-| `HeliocentricEclipticIAU76` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `HeliocentricEclipticIAU76` | Mapped | [`HeliocentricEclipticIAU76`](sky-frames.md) |
 | `HeliocentricMeanEcliptic` | Mapped | [`HeliocentricMeanEcliptic`](sky-frames.md) |
 | `HeliocentricTrueEcliptic` | Mapped | [`HeliocentricTrueEcliptic`](sky-frames.md) |
 | `ICRS` | Mapped | [`ICRS`](sky-coordinates.md) |

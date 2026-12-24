@@ -47,6 +47,8 @@ TEME_FRAME: Final = 22  # the true equator and mean equinox of a time, x, y and 
 LSRK_FRAME: Final = 23  # ICRS at rest among the stars near the Sun, `coordinates_frames_lsr`
 LSRD_FRAME: Final = 24  # the same by the velocity of 1965
 LSR_FRAME: Final = 25  # the same by the velocity of 2010
+HELIO_IAU76_FRAME: Final = 26  # ICRS at the Sun, turned by the IAU 1980 obliquity of J2000
+GALACTIC_LSR_FRAME: Final = 27  # Galactic at rest by the velocity of 2010
 
 
 def frame_names() -> list[str]:
@@ -54,9 +56,10 @@ def frame_names() -> list[str]:
     alphabetical order, as AstroPy lists them."""
     return [
         "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
-        "galactic", "galactocentric", "geocentricmeanecliptic", "geocentrictrueecliptic",
-        "hcrs", "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
-        "lsr", "lsrd", "lsrk", "precessedgeocentric", "supergalactic",
+        "galactic", "galacticlsr", "galactocentric", "geocentricmeanecliptic",
+        "geocentrictrueecliptic", "hcrs", "heliocentriceclipticiau76",
+        "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs", "lsr", "lsrd", "lsrk",
+        "precessedgeocentric", "supergalactic",
     ]
 
 
@@ -64,9 +67,9 @@ def _named_codes() -> list[int]:
     """The codes of the frames `frame_names` names, in its order."""
     return [
         ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
-        GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME,
-        HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS_FRAME, LSR_FRAME, LSRD_FRAME, LSRK_FRAME,
-        PRECESSED_FRAME, SUPERGALACTIC_FRAME,
+        GALACTIC_FRAME, GALACTIC_LSR_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME,
+        GEO_TRUE_FRAME, HCRS_FRAME, HELIO_IAU76_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME,
+        ICRS_FRAME, LSR_FRAME, LSRD_FRAME, LSRK_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME,
     ]
 
 
@@ -138,7 +141,7 @@ def is_cartesian(code: int) -> bool:
 def is_heliocentric(code: int) -> bool:
     """Whether the frame numbered `code` is HCRS or a heliocentric ecliptic, which AstroPy
     reaches from ICRS by moving the origin to the Sun's centre."""
-    return code == HCRS_FRAME or code == HELIO_MEAN_FRAME or code == HELIO_TRUE_FRAME
+    return code in [HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, HELIO_IAU76_FRAME]
 
 
 def is_geocentric(code: int) -> bool:
@@ -148,8 +151,15 @@ def is_geocentric(code: int) -> bool:
 
 
 def is_rest(code: int) -> bool:
-    """Whether the frame numbered `code` is a local standard of rest, `LSRK`, `LSRD` or `LSR`."""
-    return code == LSRK_FRAME or code == LSRD_FRAME or code == LSR_FRAME
+    """Whether the frame numbered `code` is a local standard of rest, `LSRK`, `LSRD`, `LSR`
+    or `GalacticLSR`."""
+    return code in [LSRK_FRAME, LSRD_FRAME, LSR_FRAME, GALACTIC_LSR_FRAME]
+
+
+def is_galactic(code: int) -> bool:
+    """Whether the frame numbered `code` has Galactic axes, whose angles AstroPy calls `l` and `b`:
+    `Galactic` or `GalacticLSR`."""
+    return code == GALACTIC_FRAME or code == GALACTIC_LSR_FRAME
 
 
 def is_fk4(code: int) -> bool:
