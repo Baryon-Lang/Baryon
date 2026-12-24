@@ -83,7 +83,7 @@
 //!   `complex` module).
 //!
 //! - **A `str` is its bytes and a length** (decision 0022). A literal's bytes are a constant
-//!   that is never copied; the top bit of its length says so, and a drop frees only a string
+//!   that is never copied; the top bit of its length word says so, and a drop frees only a string
 //!   whose bit is clear.
 //!
 //! The backend so far (roadmap 1.10.1 to 1.10.10, and 1.10.13) covers numbers, complex numbers
@@ -201,6 +201,7 @@ mod parallel;
 mod parallel_chunk;
 mod parts;
 mod paths;
+mod plain_text;
 mod print;
 mod print_array;
 mod print_collections;

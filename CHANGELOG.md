@@ -925,6 +925,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.8.44, 4.8.46, 4.8.47, 4.8.49 and 4.8.52). The minimum, maximum and grey morphology of `ndimage`
   over a footprint that is not a square use every core and take several pixels at a time, with the
   same results.
+- `text[i]`, `text[i:j]` and `len(text)` take the same time wherever they are in ASCII text, where
+  each searched the text from its start: counting the pieces of a sequence of a million letters
+  takes 0.36 s, where it took over 10 ([Strings](docs/reference/types.md#strings), roadmap 1.13.39).
 
 ### Changed
 

@@ -25,6 +25,7 @@ use super::strings::text;
 use crate::files::fits::{self, CHUNK, Pixel};
 use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
+use crate::length_word::byte_count;
 use crate::memory;
 use crate::panic::{Failure, panic};
 use std::io::{self, Write};
@@ -357,7 +358,7 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
     let cards: Vec<String> = cards
         .iter()
         .map(|card| {
-            let length = usize::try_from(card.word & !(1 << 63)).unwrap_or(0);
+            let length = byte_count(card.word);
             // SAFETY: the caller guarantees each card points to `length` readable bytes of
             // UTF-8.
             unsafe { text(card.bytes, length) }.to_owned()

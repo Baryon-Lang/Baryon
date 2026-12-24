@@ -1,6 +1,7 @@
 //! Reading, hashing and comparing a key the way its [`KeyPart`]s describe it.
 
 use super::{KeyPart, STR_PART, offset};
+use crate::length_word::byte_count;
 
 /// The fixed seed every hash starts from (the fractional part of the golden ratio), so hashes,
 /// and therefore probe sequences, are the same on every run.
@@ -97,8 +98,7 @@ impl<'a> Key<'a> {
         };
         let mut word = [0; 8];
         word.copy_from_slice(&header[8..]);
-        // The top bit flags a literal's bytes as not owned (decision 0022).
-        let length = offset(u64::from_ne_bytes(word) & (u64::MAX >> 1));
+        let length = byte_count(u64::from_ne_bytes(word));
         if length == 0 {
             return &[];
         }

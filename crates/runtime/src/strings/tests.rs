@@ -14,6 +14,7 @@ fn take_counts_characters() {
     assert_eq!(take("Ångström", 1, 3, 1), "ngs");
     assert_eq!(take("abcdef", 0, 3, 2), "ace");
     assert_eq!(take("abcdef", 5, 6, -1), "fedcba");
+    assert_eq!(take("Ångström", 7, 4, -2), "mrsn");
     assert_eq!(take("abc", 0, 0, 1), "");
     assert_eq!(take("abc", 2, 5, 1), "c");
 }
