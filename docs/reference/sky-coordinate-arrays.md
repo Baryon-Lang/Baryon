@@ -44,7 +44,8 @@ def main() -> Raises[None, ValueError]:
 - **Moving them and their airmass**: `apply_space_motion(new_obstime)` moves every position to
   one new time, each from its own `obstime` or all from one, as one position moves; the
   result's `obstime` is `new_obstime` for every element. A start time shared by every element
-  is put on the TDB scale once. `secz` of positions in `AltAz` is an array of airmasses. Both
+  is put on the TDB scale once. `apply_space_motion(dt=...)` moves each for a span of time from its
+  own `obstime`. `secz` of positions in `AltAz` is an array of airmasses. Both
   hold AstroPy's bits.
 - **Transforming them**: `transform_to` takes every frame one position takes, and `icrs`,
   `fk5`, `galactic` and `barycentricmeanecliptic` are there too. Every element runs the
@@ -115,6 +116,8 @@ toward = center.position_angle(stars)          # the direction from the center t
 pairs = stars.separation(seen_again)           # star i of one set and star i of the other
 ```
 
+- **`separation_3d`, `==` and `!=`** take the same sides: `stars.separation_3d(center)` is a
+  `Distance` that holds an array, and `stars == center` a mask.
 - **The second side goes into the first's frame**, as for two positions. In a frame of many times
   the other position goes into each time's frame: from `night` above, `night.separation(center)`
   compares each star with the center where it stood at that star's time.

@@ -18,7 +18,7 @@ steps behind each method live in `coordinates_sky_parts`, `coordinates_sky_many`
 """
 
 from astrobaryon import units as u
-from astrobaryon.time import Time
+from astrobaryon.time import Time, TimeDelta
 from astrobaryon.utils.iers import IERSRangeError
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
@@ -59,8 +59,9 @@ from coordinates_sky_apart import as_many, compared, frame_time, in_degrees
 from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, sky_at, sky_each
 from coordinates_sky_chosen import times_chosen
 from coordinates_sky_chosen import times_repeated
+from coordinates_sky_equal import equal_many, equal_one
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
-from coordinates_sky_match import matched, one_held, pairs_within
+from coordinates_sky_match import matched, one_held, pairs_within, parsecs_between
 from coordinates_sky_motion import SkyMotion, velocity_along, velocity_vector
 from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, each_directed
 from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
@@ -81,13 +82,16 @@ from coordinates_sky_observed import many_observed_between, many_observed_made
 from coordinates_sky_observed import many_observed_to, observed_frame, observed_made
 from coordinates_sky_shown import skies_shown, sky_shown
 from coordinates_sky_text import SkyText, sky_text, sky_texts
+from coordinates_sky_space import distances_checked, has_distances, in_frame_alone
+from coordinates_sky_space import skies_moved
+from coordinates_sky_space import skies_moved_for, sky_moved_for, spaces
 from coordinates_sky_steps import many_offset_to, sky_offset_to
 from coordinates_space_match import space_matched, space_pairs
 from coordinates_dated_many import HeldMany
 from coordinates_sky_many import degrees_many
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
-from coordinates_sky_many import many_times, moved_many, secz_many, times_copy
+from coordinates_sky_many import many_times, secz_many, times_copy
 from coordinates_sky_many import latitudes_given, longitudes_given, times_filled
 from coordinates_galactocentric import centre_made
 from coordinates_sky_interpolated import many_interpolated_to, many_start, rows_interpolated_to
@@ -1268,24 +1272,74 @@ class SkyCoord[V](Struct, Copy):
         apart, lat1, lat2 = self._sides(other)
         return Angle(bearing(apart, lat1, lat2) * u.rad)
 
+    def _brought(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> HeldMany:
+        """The positions `other`, brought into this one's frame."""
+        offset = self.attributes.offset
+        if offset is not None:
+            return held_copy(many_offset_to(other, self, offset).position)
+        frame = self.attributes.dated
+        if frame is not None:
+            return held_copy(other._dated_to(frame).position)
+        there = other._to(self.frame_code, self.equinox1, self.equinox2, self.obstime)
+        return held_copy(there.position)
+
     def _pairs(
         self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]], direction: bool,
     ) -> Array[f64, 1]:
         """`compared` of this position with each of `other`, brought into its frame."""
         alone = held_repeated(self.position, 1)
-        offset = self.attributes.offset
-        if offset is not None:
-            seen = many_offset_to(other, self, offset)
-            return compared(alone, seen.position, len(other), direction, True)
-        frame = self.attributes.dated
-        if frame is not None:
-            return compared(alone, other._dated_to(frame).position, len(other), direction, False)
-        there = other._to(self.frame_code, self.equinox1, self.equinox2, self.obstime)
-        return compared(alone, there.position, len(other), direction, False)
+        offset = self.frame_code == OFFSET_FRAME
+        return compared(alone, self._brought(other), len(other), direction, offset)
 
     def separation(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
         """The angle between this position and each of `other`, in degrees, as for two."""
         return Angle(in_degrees(self._pairs(other, False)) * u.deg)
+
+    def separation_3d(
+        self: SkyCoord[f64], other: SkyCoord[f64],
+    ) -> Raises[Distance[f64], ValueError]:
+        """The distance in space between this position and `other`, AstroPy's `separation_3d`,
+        in parsecs, `other` first brought into this coordinate's frame. Raises `ValueError` with
+        AstroPy's message when either has no distance."""
+        distances_checked(self.has_distance, other.has_distance)
+        there = in_frame_alone(other)._in_frame_of(self)
+        return Distance(parsecs_between(self.position, there.position), "pc")
+
+    def separation_3d(
+        self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]],
+    ) -> Raises[Distance[Array[f64, 1]], ValueError]:
+        """The distance in space between this position and each of `other`, as for two; NaN for one
+        of `other` with no distance, when some have one."""
+        distances_checked(self.has_distance, has_distances(other.position))
+        alone = held_repeated(self.position, 1)
+        there = self._brought(in_frame_alone(other))
+        return Distance(spaces(alone, there, len(other)), "pc")
+
+    # Whether two coordinates are the same to the bit, each a short call into
+    # `coordinates_sky_equal` (roadmap 4.2.18.30).
+
+    def __eq__(self: SkyCoord[f64], other: SkyCoord[f64]) -> Raises[bool, ValueError]:
+        """Whether the two positions are the same to the last bit, motions included, AstroPy's
+        `==`; `a.separation(b)` says how close they are. Raises `ValueError` with AstroPy's
+        message for two in different frames or observed at different times, and for one with a
+        distance or a motion beside one without."""
+        return equal_one(self, other)
+
+    def __ne__(self: SkyCoord[f64], other: SkyCoord[f64]) -> Raises[bool, ValueError]:
+        """Whether any number of the two positions differs. Raises as `==` does."""
+        return not equal_one(self, other)
+
+    def __eq__(
+        self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether each of `other` is this position, as for two."""
+        return equal_many(SkyCoord(self, 1), other)
+
+    def __ne__(
+        self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether each of `other` differs from this position, as for two."""
+        return ~equal_many(SkyCoord(self, 1), other)
 
     def position_angle(
         self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]
@@ -1343,6 +1397,26 @@ class SkyCoord[V](Struct, Copy):
         """The position `separation` away in the direction `position_angle`, east of north, in
         this one's frame, AstroPy's `directional_offset_by`, without its distance or motion."""
         return directed(self, position_angle.value, separation.value)
+
+    def directional_offset_by(
+        self: SkyCoord[f64], position_angle: Angle[f64], separation: Angle[f64],
+    ) -> SkyCoord[f64]:
+        """The position in the direction `a.position_angle(b)` gives, at the angle
+        `a.separation(b)`, or a part of it, gives: `a.directional_offset_by(pa, sep / 2)` is the
+        point halfway to `b`."""
+        return directed(self, position_angle.degree, separation.degree)
+
+    def directional_offset_by(
+        self: SkyCoord[f64], position_angle: Angle[f64], separation: Quantity[u.deg],
+    ) -> SkyCoord[f64]:
+        """The position `separation` away in the direction `a.position_angle(b)` gives."""
+        return directed(self, position_angle.degree, separation.value)
+
+    def directional_offset_by(
+        self: SkyCoord[f64], position_angle: Quantity[u.deg], separation: Angle[f64],
+    ) -> SkyCoord[f64]:
+        """The position in the direction `position_angle`, as far as `a.separation(b)` gives."""
+        return directed(self, position_angle.value, separation.degree)
 
     def directional_offset_by(
         self: SkyCoord[f64], position_angle: Quantity[Array[f64, 1], u.deg],
@@ -1445,6 +1519,19 @@ class SkyCoord[V](Struct, Copy):
         `new_obstime`, as in AstroPy (roadmap 1.9.459).
         """
         return sky_space_moved(self, new_obstime)
+
+    def apply_space_motion(
+        self: SkyCoord[f64], *, dt: Quantity[u.s],
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The position after `dt`, `star.apply_space_motion(dt=10.0 * u.yr)`, or before for a
+        negative one, for a star with no `obstime` too. Raises `ValueError` as with a time."""
+        return sky_moved_for(self, TimeDelta(dt))
+
+    def apply_space_motion(
+        self: SkyCoord[f64], *, dt: TimeDelta,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The position after the interval `dt`, as with a quantity."""
+        return sky_moved_for(self, dt)
 
     def radial_velocity_correction(
         self: SkyCoord[f64], kind: str = "barycentric", obstime: Time[f64] | None = None,
@@ -2741,16 +2828,20 @@ class SkyCoord[V](Struct, Copy):
 
     # Comparing positions, pair by pair, by `coordinates_sky_apart` (roadmap 4.2.6.13).
 
+    def _brought(self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64]) -> HeldMany:
+        """The position `other` once, brought into these positions' frame, or in a frame at many
+        times once for each."""
+        if self.rows is not None:
+            return one_at_each(other, self)
+        return held_repeated(other._beside(self).position, 1)
+
     def _pairs(
         self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64], direction: bool,
     ) -> Array[f64, 1]:
         """`compared` of each position with `other`, brought into their frame, and in a frame at
         many times into each one's."""
-        if self.rows is not None:
-            return compared(self.position, one_at_each(other, self), len(self), direction, False)
-        there = held_repeated(other._beside(self).position, 1)
         offset = self.frame_code == OFFSET_FRAME
-        return compared(self.position, there, len(self), direction, offset)
+        return compared(self.position, self._brought(other), len(self), direction, offset)
 
     def separation(self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64]) -> Angle[Array[f64, 1]]:
         """The angle between each position and `other`, in degrees, as for two: a search of a
@@ -2773,6 +2864,50 @@ class SkyCoord[V](Struct, Copy):
         offset = self.frame_code == OFFSET_FRAME
         apart = compared(self.position, there, len(self), False, offset)
         return Angle(in_degrees(apart) * u.deg)
+
+    def separation_3d(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64],
+    ) -> Raises[Distance[Array[f64, 1]], ValueError]:
+        """The distance in space between each position and `other`, as for two; NaN for a position
+        with no distance, when some have one."""
+        distances_checked(has_distances(self.position), other.has_distance)
+        there = self._brought(in_frame_alone(other))
+        return Distance(spaces(self.position, there, len(self)), "pc")
+
+    def separation_3d(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]],
+    ) -> Raises[Distance[Array[f64, 1]], ValueError]:
+        """The distance in space between each position and the one of `other` at its place, as for
+        two. Raises `ValueError` as that does, and when the counts differ."""
+        as_many(len(self), len(other))
+        distances_checked(has_distances(self.position), has_distances(other.position))
+        there = in_frame_alone(other)._beside(self)
+        return Distance(spaces(self.position, there.position, len(self)), "pc")
+
+    def __eq__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether each position is `other`, as for two: a mask."""
+        return equal_many(self, SkyCoord(other, 1))
+
+    def __ne__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether each position differs from `other`, as for two: a mask."""
+        return ~equal_many(self, SkyCoord(other, 1))
+
+    def __eq__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether each position is the one of `other` at its place, as for two: a mask. Raises
+        `ValueError` as that does, and when the counts differ."""
+        return equal_many(self, other)
+
+    def __ne__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]],
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """Whether each position differs from the one of `other` at its place: a mask."""
+        return ~equal_many(self, other)
 
     def position_angle(
         self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]
@@ -2954,17 +3089,19 @@ class SkyCoord[V](Struct, Copy):
         distances where they have them, each from its own `obstime` to `new_obstime`, as AstroPy's
         `apply_space_motion` moves an array; each holds one position's bits. Raises
         the `ValueError` one position raises, for the first that fails."""
-        moved = moved_many(self.position, self.pm_lon_coslat, self.pm_lat,
-                           self.radial_velocity_km_s, self.obstime, new_obstime, self.moved,
-                           self.frame_code)
-        position, across, up, velocity = moved
-        out = SkyCoord(self, position)
-        out.pm_lon_coslat = across
-        out.pm_lat = up
-        out.radial_velocity_km_s = velocity
-        out.obstime = times_filled(new_obstime, self.position.lon.shape[0])
-        out.rows = None
-        return out
+        return skies_moved(self, self.obstime, times_filled(new_obstime, 1))
+
+    def apply_space_motion(
+        self: SkyCoord[Array[f64, 1]], *, dt: Quantity[u.s],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions after `dt`, each from its own `obstime`, as one position is moved."""
+        return skies_moved_for(self, TimeDelta(dt))
+
+    def apply_space_motion(
+        self: SkyCoord[Array[f64, 1]], *, dt: TimeDelta,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions after the interval `dt`, as with a quantity."""
+        return skies_moved_for(self, dt)
 
     def radial_velocity_correction(
         self: SkyCoord[Array[f64, 1]], kind: str = "barycentric",

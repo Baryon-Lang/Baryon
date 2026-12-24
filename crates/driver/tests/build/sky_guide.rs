@@ -16,3 +16,15 @@ fn a_unit_given_by_itself_is_taken_as_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/units.txt"));
     Ok(())
 }
+
+/// Distances in space across every pair of frames, `==` and `!=` with what each refuses, a star
+/// moved for a span of time, and the point halfway between two (roadmap 4.2.18.30).
+#[test]
+fn positions_are_compared_and_moved_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-compared",
+        include_str!("../fixtures/sky_guide/compared.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/compared.txt"));
+    Ok(())
+}

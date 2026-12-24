@@ -405,6 +405,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord("00 42 44 +41 16 09", unit=(u.hourangle, u.deg))`. The names, `"deg"` and
   `"hourangle,deg"`, work as before
   ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.28).
+- **`SkyCoord` compares and moves as AstroPy's does**: `a.separation_3d(b)`, `a == b` and `a != b`,
+  one or many, `star.apply_space_motion(dt=10.0 * u.yr)`, and `directional_offset_by` with the
+  angles `position_angle` and `separation` give
+  ([reference](docs/reference/sky-coordinates.md#comparing-two-positions), roadmap 4.2.18.30).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).
