@@ -293,7 +293,8 @@ Read it from the bottom: the error, then the line that raised it, then who calle
 goes to standard error, so what the program prints to a file stays clean.
 
 - The last call is where the error was raised first, also when an `except` block raises it again
-  with a bare `raise` or `raise error`. A new error raised there starts at its own `raise`.
+  with a bare `raise` or `raise error`. A new error raised there starts at its own `raise`, and so
+  does an error that was kept in a list or a field and is raised later.
 - The calls are listed as [a panic's are](#the-backtrace). A thread remembers the last 256 steps of
   its errors; of a longer way the list keeps both ends and says how many calls it leaves out.
 - **Only a debug build lists the calls**, which `baryon run` and `baryon test` make. A program built
