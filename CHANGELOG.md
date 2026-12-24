@@ -1119,6 +1119,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `max(d, key=f)`, `sum(range(n))`, `min(text)`. So do `list` and `sorted` of an iterator class;
   `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics when the lengths
   differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123).
+- **`itertools`**, with Python's names and answers: `combinations`, `permutations`, `product`,
+  `pairwise`, `accumulate`, `groupby`, `chain`, `zip_longest` and eleven more
+  ([Python's everyday modules](docs/reference/python-modules.md#itertools), roadmap 1.7.111).
 
 ### Changed
 

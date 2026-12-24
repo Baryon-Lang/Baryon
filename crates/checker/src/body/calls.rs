@@ -175,6 +175,7 @@ impl<'db> Body<'db> {
         if let Some(error) = self.frame_given_position(node, callee, (file, name), arguments) {
             return error;
         }
+        let (file, name) = self.sized_choices((file, name), arguments);
         match self.ode_method(file, name, arguments) {
             Ok(item) => self.call_in_one_unit(node, callee, item, arguments),
             Err(error) => error,
@@ -205,6 +206,7 @@ impl<'db> Body<'db> {
         name: NodeId,
         arguments: &Arguments,
     ) -> Type<'db> {
+        self.take_iterables((file, name), arguments);
         let overloads = self.overloads(file, name);
         let name = if overloads.is_empty() {
             if library_module(file.source(self.db).name()).is_some()
