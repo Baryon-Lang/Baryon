@@ -102,6 +102,115 @@ error: `Array[i64, 2]` cannot be indexed by `Array[i64, 2]`
     );
 }
 
+/// Every note of `program`, in order.
+fn notes(program: &str) -> Vec<String> {
+    check_one(program)
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("= note: "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A store through arrays of positions is a loop, since a choice along the first axis is a new
+/// array, which a store would leave the matrix without.
+#[test]
+fn stores() {
+    let program = r"
+def main() -> None:
+    a = Array([[0, 1, 2], [3, 4, 5]])
+    v = Array.arange(6)
+    i = Array([0, 1])
+    j = Array([2, 1])
+    keep = Array([True, False])
+    table = Array([[1, 0], [0, 1]])
+    a[i, j] = 7
+    a[i, j] += 1
+    a[:, j] = 0
+    a[i, 2] = 0
+    a[keep, 1:3] = 0
+    a[table] = 3
+    v[table] = 3
+    a[i, j], n = 1, 2
+    a[i, :] = 4
+    a[[0, 1], j] = 4
+";
+    let pairs = "store in a loop, `for r, c in zip(i, j):`, with `a[r, c]` as the target";
+    assert_eq!(
+        notes(program),
+        [
+            pairs,
+            pairs,
+            "store in a loop, `for c in j:`, with `a[:, c]` as the target",
+            "store in a loop, `for r in i:`, with `a[r, 2]` as the target",
+            "store in a loop, `for r in keep.nonzero()[0]:`, with `a[r, 1:3]` as the target",
+            "store in a loop, `for k in table.flatten():`, with `a[k, :]` as the target",
+            "store in a loop, `for k in table.flatten():`, with `v[k]` as the target",
+            pairs,
+            "rows are chosen with one index: `a[i]`",
+            "store in a loop, `for r, c in zip([0, 1], j):`, with `a[r, c]` as the target",
+        ]
+    );
+}
+
+/// A calculation keeps its parentheses in the note, and an index no form does the work of gets
+/// the general one.
+#[test]
+fn calculations() {
+    let program = r"
+def main() -> None:
+    a = Array([[0, 1, 2], [3, 4, 5]])
+    i = Array([0, 1])
+    table = Array([[1, 0], [0, 1]])
+    print((a + a)[:, i], (a + a)[i, 1:3], (-a)[i, i], a[table + 0], a[i > 0, i])
+    print((a + a)[0], a[i, table], a[i, None])
+    c = Array.zeros((2, 3, 4))
+    print(c[..., ...])
+";
+    let general = "an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or \
+                   a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`";
+    assert_eq!(
+        notes(program),
+        [
+            "columns are the rows of the transpose: `(a + a).T[i].T`",
+            "choose the rows first: `(a + a)[i][:, 1:3]`",
+            "read one element for each pair: `Array([(-a)[r, c] for r, c in zip(i, i)])`",
+            "choose with the positions in one row, then give the result its shape: \
+             `a[(table + 0).flatten()].copy().reshape(...)`",
+            "read one element for each pair: \
+             `Array([a[r, c] for r, c in zip((i > 0).nonzero()[0], i)])`",
+            "take a row or column with a slice: `(a + a)[0, :]`",
+            general,
+            general,
+            "take a row or column with a slice, such as `a[i, :]`",
+        ]
+    );
+}
+
+/// `Array` given more than one value suggests a list of them only where they belong in one.
+#[test]
+fn several_values() {
+    let program = r#"
+def main() -> None:
+    row = Array([1.0, 2.0])
+    print(Array([1.0, 2.0], f32), Array([1, 2], float), Array(1, 2.5))
+    print(Array(row, row), Array([1, 2], [3, 4]), Array("a", 2), Array([1, 2], 3), Array())
+"#;
+    let example = "for example `Array(values)` with `values: list[f64]`";
+    assert_eq!(
+        notes(program),
+        [
+            "convert the array it makes, `Array([1.0, 2.0]).astype(f32)`",
+            "convert the array it makes, `Array([1, 2]).astype(float)`",
+            "write the values as one list: `Array([1, 2.5])`",
+            "write the values as one list: `Array([row, row])`",
+            "write the values as one list: `Array([[1, 2], [3, 4]])`",
+            example,
+            example,
+            example,
+        ]
+    );
+}
+
 /// `...`, several numbers, `NumPy`'s makers of arrays, and names Python and `NumPy` have.
 #[test]
 fn names() {

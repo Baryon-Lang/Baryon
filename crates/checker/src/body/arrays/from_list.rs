@@ -55,17 +55,7 @@ impl<'db> Body<'db> {
         };
         let [values] = arguments.positional.as_slice() else {
             self.untyped(arguments);
-            let written: Vec<&str> = arguments
-                .positional
-                .iter()
-                .map(|&value| self.tree.text(value, self.text))
-                .collect();
-            let hint = match written.join(", ") {
-                values if !values.is_empty() && values.len() < 40 => {
-                    format!("write the values as one list: `Array([{values}])`")
-                }
-                _ => "for example `Array(values)` with `values: list[f64]`".to_owned(),
-            };
+            let hint = self.one_list_note(&arguments.positional);
             return self.lowerer.error(
                 node,
                 "`Array(...)` takes one list",
@@ -120,6 +110,39 @@ impl<'db> Body<'db> {
                 self.lowerer.error(*values, &message, "not a list", hint)
             }
         }
+    }
+
+    /// What to write for `Array(...)` with `arguments`, other than one of them: numbers, lists or
+    /// arrays of one type go in one list, and a type at the end, the `dtype` of `NumPy`'s
+    /// `np.array(values, dtype)`, converts the array.
+    fn one_list_note(&mut self, arguments: &[NodeId]) -> String {
+        if let &[values, dtype] = arguments
+            && self.names_type(dtype)
+        {
+            return format!(
+                "convert the array it makes, `Array({}).astype({})`",
+                self.quoted(values),
+                self.quoted(dtype)
+            );
+        }
+        let types: Option<Vec<_>> = arguments
+            .iter()
+            .map(|&value| self.recorded(value))
+            .collect();
+        let types = types.unwrap_or_default();
+        let numbers = types.iter().all(|&ty| self.is_arithmetic_number(ty));
+        let rows = types.iter().all(|&ty| {
+            ty == types[0] && matches!(ty.kind(self.db), TypeKind::Array { .. } | TypeKind::List(_))
+        });
+        let written: Vec<&str> = arguments
+            .iter()
+            .map(|&value| self.tree.text(value, self.text))
+            .collect();
+        let values = written.join(", ");
+        if !types.is_empty() && (numbers || rows) && values.len() < 40 {
+            return format!("write the values as one list: `Array([{values}])`");
+        }
+        "for example `Array(values)` with `values: list[f64]`".to_owned()
     }
 
     /// Marks the tuple display `node`, and those among its items, or among the items of the list
