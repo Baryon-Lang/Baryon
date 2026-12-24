@@ -18,6 +18,7 @@ mod instances;
 mod kernels;
 mod members;
 mod queries;
+mod sorts;
 
 use crate::{Database, Profile, Session};
 use diagnostics::{Diagnostic, Severity};
