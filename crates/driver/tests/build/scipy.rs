@@ -24,7 +24,12 @@ fn words(line: &str) -> Vec<&str> {
 /// # Panics
 ///
 /// When a line differs by more than that.
-fn matches_scipy(name: &str, program: &str, expected: &str, bound: f64) -> io::Result<()> {
+pub(super) fn matches_scipy(
+    name: &str,
+    program: &str,
+    expected: &str,
+    bound: f64,
+) -> io::Result<()> {
     let directory = package(&format!("scipy-{name}"), &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -142,7 +147,7 @@ fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
 /// # Errors
 ///
 /// When writing a package or starting `baryon` or a program fails.
-fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
+pub(super) fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
     let blocks = |fence: &str| -> Vec<String> {
         let shown = page.split(fence).skip(1);
         shown
