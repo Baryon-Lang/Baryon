@@ -216,7 +216,7 @@ Two cases stay slower. A `groupby` by a float with another key, of which many pa
 takes up to 1.3 times as long on four cores: the rows are sorted, as before, and each row then gets
 its pair's number, which some reductions read. The sort marks where each pair begins, so that
 nothing compares the keys a second time. Tables of 1,000 to 50,000 rows with many different pairs
-take up to 1.6 times as long, up to half a millisecond more, for the sample and the numbers.
+take up to 1.6 times as long, up to 0.8 ms more, for the sample and the numbers.
 
 ### Columns that may hold `None` without a sort, 2026-12-24
 
