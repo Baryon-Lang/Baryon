@@ -350,8 +350,9 @@ impl<'db> Body<'db> {
                 "`{callee}` is missing the argument{plural} {}",
                 missing.join(", ")
             );
+            let hint = self.missing_hint(callee, parameters);
             self.lowerer
-                .error(node, &message, "missing arguments", None);
+                .error(node, &message, "missing arguments", hint);
         }
     }
 

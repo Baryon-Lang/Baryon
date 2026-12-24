@@ -238,3 +238,37 @@ def main() -> Raises[None, OSError | ValueError]:
         Some("make `NAMES` in the function that uses it, or pass it in")
     );
 }
+
+/// matplotlib's `top = ax.twiny()` cannot be, since a value has one owner, so the error writes the
+/// form Baryon has, for `twinx` too, and the axes cannot be used once they are attached
+/// (decision 0046).
+#[test]
+fn matplotlibs_twin_axes_show_how_to_attach_them() {
+    let program = r"
+import byplot as plt
+
+
+def main():
+    ax = plt.axes()
+    top = ax.twiny()
+    right = ax.twinx()
+";
+    assert_eq!(
+        notes(program),
+        [
+            "draw the second axes, then attach them: `top = plt.axes()`, `top.plot(x, y)`, then `ax.twiny(top)`",
+            "draw the second axes, then attach them: `right = plt.axes()`, `right.plot(x, y)`, then `ax.twinx(right)`",
+        ]
+    );
+    let late = r#"
+import byplot as plt
+
+
+def main():
+    ax = plt.axes()
+    top = plt.axes()
+    ax.twiny(top)
+    top.set_xlabel("late")
+"#;
+    assert_eq!(notes(late), ["to keep both, move a copy: `top.copy()`"]);
+}

@@ -662,6 +662,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Plots colored by values**: `scatter(x, y, c=values)` with `cmap`, `vmin` and `vmax`, and
   `hist2d`, which counts points on a grid; `colorbar` shows either one's values
   ([Plotting](docs/reference/plotting.md#markers-colored-by-a-value), roadmap 4.2.19.22).
+- **A second x or y axis on a plot**: draw `top = plt.axes()`, then `ax.twiny(top)` puts its x axis
+  along the top of `ax`, and `ax.twinx(right)` a y axis along the right, drawn as matplotlib draws
+  them ([Second axes](docs/reference/plot-second-axes.md), roadmap 4.2.19.27).
 - **`stats.histogram2d` and `Array.logspace`**, as NumPy's
   ([`histogram2d`](docs/reference/statistics.md#histogram2d),
   [Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
