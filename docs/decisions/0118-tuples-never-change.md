@@ -27,9 +27,9 @@ Option 1.
 | An item, assigned or changed in place | `t[0] = 8`, `t[0] += 1` | An error |
 | An item in an unpacking or a swap | `t[0], n = 5, 6`, `t[0], t[1] = t[1], t[0]` | An error |
 | An item of a tuple held elsewhere | `rows[0][1] = 3` with `rows: list[tuple[int, int]]` | An error |
-| A number, `bool`, text, enum member, `None` or tuple given as `InOut` | `double(t[1])` | An error: the function could only put another value in its place, which a Python function cannot do |
+| A number, with a unit or without, `bool`, text, enum member, `None`, function or tuple given as `InOut`, or a `T \| None` or union of only these, or a value of a type parameter `T` | `double(t[1])` | An error: the function could only put another value in its place, which a Python function cannot do |
 | What an item holds | `t[1].append(3)`, `t[1][0] = 9`, `t[2].mass = 2.0` | Allowed, as in Python |
-| A list, dict, array or struct given as `InOut` | `grow(t[1])` | Allowed: the function changes what is inside it |
+| A list, dict, array or struct given as `InOut`, or a `T \| None` or union with one of them | `grow(t[1])` | Allowed: the function changes what is inside it |
 | The whole tuple | `t = (8, t[1])`, `rows[0] = (3, 4)` | Allowed |
 
 The error's note writes the new tuple. When every item is copied, that is one statement,
