@@ -40,12 +40,12 @@
 <text x="236.160" y="336.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">weight (N)</text>
 <text transform="translate(31.478 174.528) rotate(-90)" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">stretch (cm)</text>
 <rect x="62.600" y="46.472" width="133.800" height="33.000" fill="#ffffff" fill-opacity="0.8" stroke="#cccccc" stroke-width="1.0" stroke-linejoin="miter"/>
-<path d="M76.600 60.472L76.600 50.472" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round"/>
-<defs><path id="marker40" d="M3.000 0H-3.000" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
-<g><use href="#marker40" x="76.600" y="60.472"/><use href="#marker40" x="76.600" y="50.472"/></g>
-<defs><path id="marker42" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
-<g><use href="#marker42" x="76.600" y="55.472"/></g>
-<text x="94.600" y="58.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">measured</text>
-<path d="M66.600 70.472L86.600 70.472" fill="none" stroke="#ff7f0e" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="5.550,2.400"/>
-<text x="94.600" y="73.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">2.02 cm per newton</text>
+<path d="M66.600 55.472L86.600 55.472" fill="none" stroke="#ff7f0e" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="5.550,2.400"/>
+<text x="94.600" y="58.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">2.02 cm per newton</text>
+<path d="M76.600 75.472L76.600 65.472" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round"/>
+<defs><path id="marker42" d="M3.000 0H-3.000" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
+<g><use href="#marker42" x="76.600" y="75.472"/><use href="#marker42" x="76.600" y="65.472"/></g>
+<defs><path id="marker44" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
+<g><use href="#marker44" x="76.600" y="70.472"/></g>
+<text x="94.600" y="73.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">measured</text>
 </svg>

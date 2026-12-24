@@ -2,17 +2,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="460.8pt" height="345.6pt" viewBox="0 0 460.8 345.6" version="1.1">
 <rect width="460.8" height="345.6" fill="#ffffff"/>
 <clipPath id="axes"><rect x="57.600" y="41.472" width="357.120" height="266.112"/></clipPath>
-<defs><path id="marker1" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.5"/></defs>
+<defs><path id="marker1" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker1" x="73.833" y="295.488"/></g>
-<defs><path id="marker3" d="M-1.500 0A1.500 1.500 0 1 0 1.500 0A1.500 1.500 0 1 0 -1.500 0Z" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="1.5"/></defs>
+<defs><path id="marker3" d="M-1.500 0A1.500 1.500 0 1 0 1.500 0A1.500 1.500 0 1 0 -1.500 0Z" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker3" x="120.212" y="198.720"/></g>
-<defs><path id="marker5" d="M-3.000 -3.000H3.000V3.000H-3.000Z" fill="#2ca02c" stroke="#2ca02c" stroke-width="1.5"/></defs>
+<defs><path id="marker5" d="M-3.000 -3.000H3.000V3.000H-3.000Z" fill="#2ca02c" stroke="#2ca02c" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker5" x="166.591" y="101.952"/></g>
-<defs><path id="marker7" d="M0 -3.000L3.000 3.000H-3.000Z" fill="#d62728" stroke="#d62728" stroke-width="1.5"/></defs>
+<defs><path id="marker7" d="M0 -3.000L3.000 3.000H-3.000Z" fill="#d62728" stroke="#d62728" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker7" x="212.970" y="295.488"/></g>
-<defs><path id="marker9" d="M0 3.000L3.000 -3.000H-3.000Z" fill="#9467bd" stroke="#9467bd" stroke-width="1.5"/></defs>
+<defs><path id="marker9" d="M0 3.000L3.000 -3.000H-3.000Z" fill="#9467bd" stroke="#9467bd" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker9" x="259.350" y="198.720"/></g>
-<defs><path id="marker11" d="M0 -3.000L3.000 0L0 3.000L-3.000 0Z" fill="#8c564b" stroke="#8c564b" stroke-width="1.5"/></defs>
+<defs><path id="marker11" d="M0 -3.000L3.000 0L0 3.000L-3.000 0Z" fill="#8c564b" stroke="#8c564b" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes)"><use href="#marker11" x="305.729" y="101.952"/></g>
 <defs><path id="marker13" d="M-3.000 0H3.000M0 -3.000V3.000" fill="#e377c2" stroke="#e377c2" stroke-width="1.5"/></defs>
 <g clip-path="url(#axes)"><use href="#marker13" x="352.108" y="295.488"/></g>

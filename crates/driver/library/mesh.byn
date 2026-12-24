@@ -20,7 +20,7 @@ FAR: Final = 1e6  # points past the axes, for an edge that a logarithmic axis ca
 
 def mesh_image(
     x: Array[f64, 1], y: Array[f64, 1], c: Array[f64, 2], cmap: str, vmin: f64 | None,
-    vmax: f64 | None, alpha: f64,
+    vmax: f64 | None, alpha: f64, norm: str = "linear",
 ) -> Image:
     """The `Image` of the cells of `c`, whose columns lie across at `x` and whose rows lie up at
     `y`: the edges of the cells, one more than there are cells, or their middles, as many, and then
@@ -36,7 +36,7 @@ def mesh_image(
     )
     across = _edges(x, middles)
     up = _edges(y, middles)
-    whole = make_image(c, get_cmap(cmap), vmin, vmax, "lower", None, alpha)
+    whole = make_image(c, get_cmap(cmap), vmin, vmax, "lower", None, alpha, norm)
     if rows == 0 or columns == 0:
         return whole
     left = min(across[0], across[columns])
