@@ -1930,6 +1930,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Planck18().age(z)`; and `@dataclass` with `Struct` (roadmap 4.2.19.37).
 - `centroid_sources(data, 120.0, 88.0)` takes single numbers for the place of one source, as
   Photutils' does ([reference](docs/reference/photutils-centroids.md#the-centroids), roadmap 4.7.67).
+- `sys.exit` ends its path as `return` does: after `if value is None: sys.exit(1)` the value is not
+  `None`, and after `except OSError: sys.exit(1)` what the `try` gave is there. `sys.exit(message)`
+  writes the message to standard error and ends with status 1
+  ([Exit status](docs/reference/files-and-processes.md#exit-status), roadmap 1.7.135).
 
 ### Fixed
 
