@@ -54,3 +54,8 @@ def decode_psf_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError
     for k in range(flags.shape[0]):
         decoded.append(decode_psf_flags(flags[k]))
     return decoded
+
+
+def decode_psf_flags(flags: list[int]) -> Raises[list[list[str]], ValueError]:
+    """The same for a list."""
+    return decode_psf_flags(Array(flags))
