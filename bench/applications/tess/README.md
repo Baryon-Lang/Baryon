@@ -2,7 +2,7 @@
 
 A search of real light curves from NASA's TESS satellite for waves and for planets, written in
 Baryon and in AstroPy, timed on the same files and held against the truth. **Both find the same
-planets, and Baryon takes 61% of the time** on four cores ([results](#results),
+planets, and Baryon takes 56% of the time** on four cores ([results](#results),
 [accuracy](#accuracy)). It is part of the 1.0.0 release demo;
 [the plan](../../../docs/design/tess-period-search-demo.md) says why it looks the way it does and
 what each step computes.
@@ -59,36 +59,36 @@ and its search tries about 3,150 waves and 33,000 transit periods by 7 lengths.
 
 ## Results
 
-Measured on 2026-12-23 with release builds on a 4-core virtual machine, an Intel Xeon at 2.1 GHz
+Measured on 2026-12-24 with release builds on a 4-core virtual machine, an Intel Xeon at 2.1 GHz
 shared with others, against AstroPy 8.0.3, SciPy 1.18.1 and NumPy 2.5.5. The Baryon library is the
-one with [#2480](https://github.com/Baryon-Lang/Baryon/pull/2480) and
-[#2510](https://github.com/Baryon-Lang/Baryon/pull/2510).
+one with [#2639](https://github.com/Baryon-Lang/Baryon/pull/2639) and
+[#2665](https://github.com/Baryon-Lang/Baryon/pull/2665).
 
 | 1,000 stars | AstroPy, 4 processes | Baryon, 4 cores | AstroPy, 1 core | Baryon, 1 core |
 | --- | --- | --- | --- | --- |
-| **Whole run** | **1,020 s** | **625 s** | **4,070 s** | **2,228 s** |
-| Per star | 1.02 s | 0.63 s | 4.07 s | 2.23 s |
-| Read the files | 10.4 s | 3.9 s | 10.4 s | 3.3 s |
-| Clean and flatten | 2.7 s | 5.8 s | 2.7 s | 5.2 s |
-| Wave search | 78.6 s | 39.9 s | 75.0 s | 35.5 s |
-| Transit search | 3,982 s | 2,447 s | 3,981 s | 2,184 s |
+| **Whole run** | **999 s** | **558 s** | **3,693 s** | **2,137 s** |
+| Per star | 1.00 s | 0.56 s | 3.69 s | 2.14 s |
+| Read the files | 9.9 s | 3.5 s | 9.8 s | 3.8 s |
+| Clean and flatten | 2.7 s | 2.7 s | 2.5 s | 2.7 s |
+| Wave search | 75.7 s | 46.5 s | 71.3 s | 36.5 s |
+| Transit search | 3,902 s | 2,177 s | 3,610 s | 2,094 s |
 
-The steps are summed over the cores, so on four cores they add up to about four times the run.
-Each column is the fastest of its runs: two for AstroPy on four processes, three for Baryon on
-four cores, one each on one core. The machine is shared, and its speed moved by about a tenth
-between runs. During both one-core runs its other cores did other work.
+The steps are summed over the cores, so on four cores they add up to about four times the run. On
+four cores the two programs ran in turn, twice each, and the faster run of each counts; the slower
+ones took 1,040 s and 579 s. A Baryon run an hour earlier took 500 s, but with no AstroPy run beside
+it: the machine's speed drifts, so it does not count. On one core each ran once, both at the same
+time on cores of their own, while a third and fourth core did other work for part of it.
 
-- **On four cores Baryon takes 61% of the time** that AstroPy takes on four processes, which is how
-  an astronomer would run 20,000 independent stars. On one core it takes 55%. Against the AstroPy
-  program as first written, on one core, Baryon on four cores is 6.5 times faster.
+- **On four cores Baryon takes 56% of the time** that AstroPy takes on four processes, which is how
+  an astronomer would run 20,000 independent stars. On one core it takes 58%. Against the AstroPy
+  program as first written, on one core, Baryon on four cores is 6.6 times faster.
 - **AstroPy's transit search is compiled C,** not Python, and it is 97% of the run. The lead is
   Baryon over C.
 - **What limits it now** is adding each point to its bin at each trial period, in the order that
   keeps AstroPy's bits, and one division for each point and period.
-- **Cleaning is slower than SciPy's.** The running median, 721 points wide, moves many values for
-  each new point, where SciPy keeps two heaps. It costs about half a second of the run.
-  [#2639](https://github.com/Baryon-Lang/Baryon/pull/2639), after these timings, takes a star's
-  median from 3.4 ms to 1.6, against SciPy's 1.2.
+- **Cleaning takes about as long as in Python.** It took twice as long until #2639 made the running
+  median, 721 points wide, faster. The median by itself is still behind SciPy's, 1.6 ms a star
+  against 1.2.
 
 ## Accuracy
 
