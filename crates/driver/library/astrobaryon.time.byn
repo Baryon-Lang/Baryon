@@ -37,9 +37,13 @@ from astrobaryon_time_delta import (
 from astrobaryon_time_deltas import from_sec as _from_sec
 from astrobaryon_time_formats import to_iso as _to_iso, to_jd as _to_jd, to_mjd as _to_mjd
 from astrobaryon_time_many import (
-    at_geocentre_many as _convert_many, datetimes as _datetimes, moved_many as _moved_many,
+    at_geocentre_many as _convert_many, moved_many as _moved_many,
     numbers_in as _numbers_in, numbers_written as _numbers_written, texts_in as _texts_in,
     texts_written as _texts_written,
+)
+from astrobaryon_time_moments import (
+    check_format as _check_format, from_moment as _from_moment, from_moments as _from_moments,
+    to_moment as _to_moment, to_moments as _to_moments,
 )
 from astrobaryon_time_order import (
     first_of as _first_of, in_order as _in_order, last_of as _last_of, mean_of as _mean_of,
@@ -65,10 +69,11 @@ from coordinates_earth import EarthLocation
 from coordinates_light_time import seconds_at_times, seconds_through, seconds_toward
 from coordinates_light_time import seconds_toward_many
 from coordinates_sky import SkyCoord
+from datetime import datetime as _Moment, timezone as _Zone
 from time import time as _clock
 from astrobaryon_time_texts import (
     AstropyDatetimeLeapSecondWarning as AstropyDatetimeLeapSecondWarning,
-    to_datetime as _to_datetime, to_fits as _to_fits, to_yday as _to_yday,
+    to_fits as _to_fits, to_yday as _to_yday,
 )
 
 
@@ -236,6 +241,23 @@ class Time[V](Struct, Copy):
         self._format_code = code
         self.precision = digits
 
+    def __init__(
+        self: Time[f64], val: _Moment, format: str | None = None, scale: str | None = None,
+        precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """The time a `datetime` shows, `Time(datetime(2026, 12, 24, 18, 30))`, in UTC unless
+        `scale` says otherwise; one with a `tzinfo` is read as the instant it names, on a UTC
+        clock. Its format is `datetime`. Raises `ValueError` for another format, an unknown scale
+        and a precision outside 0 to 9."""
+        _check_format(format)
+        code = _scale_code("utc" if scale is None else scale)
+        jd1, jd2 = _from_moment(val, _scale_name(code))
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self._scale_code = code
+        self._format_code = _DATETIME
+        self.precision = _checked_precision(precision)
+
     def now() -> Time[f64]:
         """The moment the call runs, in UTC by the system's clock, AstroPy's `Time.now()` (roadmap
         4.2.18.10): `Time.now().iso`. Its format is `datetime`, as AstroPy's is, and it is good to
@@ -348,18 +370,22 @@ class Time[V](Struct, Copy):
         return _to_fits(self.jd1, self.jd2, self.scale, self.precision)
 
     @property
-    def datetime(self: Time[f64]) -> Raises[str, ValueError]:
-        """The text Python's `str` writes for AstroPy's `t.datetime`,
-        `"2025-01-15 08:00:00.500000"`. Raises `ValueError` with AstroPy's message for a time
-        in a leap second and a year outside 1 to 9999, which `to_datetime` can move on from."""
-        return _to_datetime(self.jd1, self.jd2, self.scale, "raise")
+    def datetime(self: Time[f64]) -> Raises[_Moment, ValueError]:
+        """The time as a `datetime` of the `datetime` module, rounded to the microsecond, on a
+        clock in the time's own scale: `t.datetime.year`. Raises `ValueError` with AstroPy's
+        message for a time in a leap second and a year outside 1 to 9999; `to_datetime` can move
+        on from the first."""
+        return _to_moment(self.jd1, self.jd2, self.scale, None, "raise")
 
-    def to_datetime(self: Time[f64], leap_second_strict: str = "raise") -> Raises[str, ValueError]:
-        """`datetime` text, as AstroPy's `t.to_datetime()`: a time in a leap second raises
-        `ValueError` for `"raise"` and moves to the next second for `"silent"` and `"warn"`,
-        which gives an `AstropyDatetimeLeapSecondWarning`. Raises `ValueError` for a year
-        outside 1 to 9999 too."""
-        return _to_datetime(self.jd1, self.jd2, self.scale, leap_second_strict)
+    def to_datetime(
+        self: Time[f64], timezone: _Zone | None = None, leap_second_strict: str = "raise",
+    ) -> Raises[_Moment, ValueError]:
+        """`datetime`, on the clock of `timezone` when one is given, which only a UTC time takes:
+        `t.to_datetime(timezone(timedelta(hours=-7)))`. A time in a leap second raises `ValueError`
+        for `"raise"` and moves to the next second for `"silent"` and `"warn"`, which gives an
+        `AstropyDatetimeLeapSecondWarning`. Raises `ValueError` for a year outside 1 to 9999
+        too."""
+        return _to_moment(self.jd1, self.jd2, self.scale, timezone, leap_second_strict)
 
     def copy(self: Time[f64]) -> Time[f64]:
         """The same time again, as AstroPy's `t.copy()`."""
@@ -753,6 +779,21 @@ class Time[V](Struct, Copy):
         self.precision = digits
 
     def __init__(
+        self: Time[Array[f64, 1]], val: list[_Moment], format: str | None = None,
+        scale: str | None = None, precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """The times that `datetime`s show, `Time([start, end])`, each as one's. Raises as that
+        does."""
+        _check_format(format)
+        code = _scale_code("utc" if scale is None else scale)
+        jd1, jd2 = _from_moments(val, _scale_name(code))
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self._scale_code = code
+        self._format_code = _DATETIME
+        self.precision = _checked_precision(precision)
+
+    def __init__(
         self: Time[Array[f64, 1]], val: list[Time[f64]], scale: str | None = None,
         precision: int = 3,
     ) -> Raises[None, ValueError]:
@@ -879,17 +920,18 @@ class Time[V](Struct, Copy):
         return _texts_written(self.jd1, self.jd2, self._scale_code, self.precision, _FITS)
 
     @property
-    def datetime(self: Time[Array[f64, 1]]) -> Raises[Array[str, 1], ValueError]:
-        """`datetime` text of each time. Raises one time's `ValueError` for the first time that
-        has none."""
-        return _datetimes(self.jd1, self.jd2, self._scale_code, "raise")
+    def datetime(self: Time[Array[f64, 1]]) -> Raises[list[_Moment], ValueError]:
+        """The `datetime` of each time, in a list. Raises one time's `ValueError` for the first
+        time that has none."""
+        return _to_moments(self.jd1, self.jd2, self._scale_code, None, "raise")
 
     def to_datetime(
-        self: Time[Array[f64, 1]], leap_second_strict: str = "raise",
-    ) -> Raises[Array[str, 1], ValueError]:
-        """`datetime` text of each time, as one time's `to_datetime`. Raises its `ValueError`
-        for the first time that raises."""
-        return _datetimes(self.jd1, self.jd2, self._scale_code, leap_second_strict)
+        self: Time[Array[f64, 1]], timezone: _Zone | None = None,
+        leap_second_strict: str = "raise",
+    ) -> Raises[list[_Moment], ValueError]:
+        """The `datetime` of each time, as one time's `to_datetime`. Raises its `ValueError` for
+        the first time that raises."""
+        return _to_moments(self.jd1, self.jd2, self._scale_code, timezone, leap_second_strict)
 
     def __str__(self: Time[Array[f64, 1]]) -> str:
         """What `print` writes for many, AstroPy's text: `['2025-01-15 08:00:00.000' ...]`, or
