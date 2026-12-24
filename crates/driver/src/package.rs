@@ -4,6 +4,7 @@
 //! the [`Session`](driver::Session) is its path relative to that root, which decides its module
 //! name, so both commands must name files the same way.
 
+use crate::usage;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,21 @@ pub(crate) fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
     collect(root, &mut paths)?;
     paths.sort();
     Ok(paths)
+}
+
+/// [`files`], with the message a command prints when `root` is a file or cannot be listed.
+///
+/// # Errors
+///
+/// Fails with that message: for a file it says to name the folder that holds it.
+pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
+    files(root).map_err(|error| {
+        if root.is_file() {
+            usage::not_a_directory(root)
+        } else {
+            format!("{}: {error}", root.display())
+        }
+    })
 }
 
 /// Appends every `.byn` file under `directory`, at any depth, to `paths`.

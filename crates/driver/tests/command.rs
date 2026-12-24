@@ -24,8 +24,50 @@ fn version_and_help_print_and_succeed() {
     let help = Command::new(BARYON).arg("--help").output().unwrap();
     assert!(help.status.success());
     assert!(String::from_utf8_lossy(&help.stdout).starts_with("usage: baryon check"));
+    let reference = include_str!("../../../docs/reference/commands.md");
+    assert!(reference.contains(&*String::from_utf8_lossy(&help.stdout)));
     let wrong = Command::new(BARYON).arg("--bogus").output().unwrap();
     assert_eq!(wrong.status.code(), Some(2));
+}
+
+/// A newcomer's first wrong calls each say what to write: Python takes a file, so `run` is given
+/// one, the command is left out, or the folder is (roadmap 1.7.88). Before, each printed every
+/// command on one line of 487 characters, or `main.byn: Not a directory (os error 20)`.
+#[test]
+fn wrong_calls_say_what_to_write() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wrong-calls");
+    fs::create_dir_all(directory.join("hello")).unwrap();
+    fs::write(
+        directory.join("hello/main.byn"),
+        "def main():\n    print(1)\n",
+    )
+    .unwrap();
+    let said = |arguments: &[&str], folder: &str| {
+        let output = Command::new(BARYON)
+            .args(arguments)
+            .current_dir(directory.join(folder))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    assert_eq!(
+        said(&["run", "main.byn"], "hello"),
+        "baryon: main.byn is a file; name the folder that holds it instead: `.`\n"
+    );
+    assert_eq!(
+        said(&["check", "hello/main.byn"], ""),
+        "baryon: hello/main.byn is a file; name the folder that holds it instead: `hello`\n"
+    );
+    assert_eq!(
+        said(&["hello"], ""),
+        "baryon: there is no command `hello`; to run a program, write `baryon run hello`\n"
+    );
+    assert_eq!(
+        said(&["run"], ""),
+        "baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>\n"
+    );
+    assert!(said(&["repl"], "").starts_with("baryon: there is no command `repl`\nusage: "));
 }
 
 /// A `baryon` with no `libruntime.a` beside it says where the archive must be and what to do
