@@ -740,6 +740,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`, `isfile`
   and `isdir`, each taking a `str` or a `Path`
   ([`os.path`](docs/reference/files-and-processes.md#ospath), roadmap 1.7.92).
+- **`csv.reader` and `csv.DictReader`**, with Python's quoting, over a file or a list of lines, and
+  **`next(rows)`** and **comprehensions over iterators**, `[row for row in rows]`. `text.split(",")`
+  and every other `split` at one character searches up to five times faster
+  ([Rows as text](docs/reference/csv-files.md#rows-as-text-the-csv-module), roadmap 1.7.93).
 
 ### Changed
 

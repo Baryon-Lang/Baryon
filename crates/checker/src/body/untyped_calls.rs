@@ -228,8 +228,8 @@ impl<'db> Body<'db> {
 }
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
-/// Baryon does another way: `random`'s functions on a generator nobody named, and pyplot's
-/// functions on the current axes. `None` for any other member.
+/// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
+/// on the current axes, and `csv`'s writers. `None` for any other member.
 fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
@@ -253,6 +253,11 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
         ("byplot", "savefig" | "show") => Some(
             "write it on the axes, and look at the file: `ax = plt.axes()`, then \
              `ax.savefig(\"plot.png\")`"
+                .to_owned(),
+        ),
+        ("csv", "writer" | "DictWriter") => Some(
+            "write each row's text: `f.write(\",\".join(cells) + \"\\n\")`, or a whole table with \
+             `df.to_csv(path)`"
                 .to_owned(),
         ),
         _ => None,

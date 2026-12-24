@@ -8,6 +8,19 @@ use super::examples::prints;
 use super::{BARYON, build_runtime, package, stderr};
 use std::process::Command;
 
+/// `next(it)` on a variable and on a temporary, its `StopIteration` caught and passed on, and
+/// comprehensions over iterators and iterables: with a condition, nested, of a dict, inside
+/// another, and in a function that passes on the iterator's own error.
+#[test]
+fn next_and_comprehensions_take_an_iterators_values() {
+    prints(
+        "user-iterator-values",
+        include_str!("../fixtures/user_iterators/values.byn"),
+        include_str!("../fixtures/user_iterators/values.txt"),
+    )
+    .unwrap();
+}
+
 /// An iterator over a temporary and over a variable, a `break` and a second loop that goes on
 /// where it stopped, a `return` from inside the loop, tuple targets and an error other than
 /// `StopIteration`, an iterable whose `__iter__` copies its list, and the last value kept
