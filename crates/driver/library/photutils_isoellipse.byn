@@ -253,7 +253,7 @@ def _fit_one(
     `sma`."""
     geometry = start
     geometry.sma = sma
-    geometry.reset_sma_dependent()
+    geometry._reset_sma_dependent()
     if noniterate or (_positive(maxrit) and _above_limit(sma, maxrit)):
         fixed = geometry.fix.copy()
         state = sampling(geometry, sclip, n_clip, integrmode)

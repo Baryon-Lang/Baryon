@@ -83,7 +83,7 @@ class EllipseGeometry(Struct):
             self.initial_polar_angle = dependent[2]
             self.initial_polar_radius = dependent[3]
 
-    def reset_sma_dependent(self: InOut[Self]) -> None:
+    def _reset_sma_dependent(self: InOut[Self]) -> None:
         """Sets what depends on `sma`, Photutils' `_reset_sma_dependent_attributes`: the area
         factor, and for `sma` above 0 the first sector's width, angle and radius."""
         dependent = _sma_dependent(self.sma, self.eps, self.astep, self.linear_growth)
