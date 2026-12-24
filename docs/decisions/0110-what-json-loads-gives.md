@@ -70,6 +70,8 @@ beside this without changing a program.
 
 - Python programs run unchanged where they convert what they read. Where they do not, the error
   shows the conversion, which Python accepts too.
-- A `Value` costs memory for each number and text, as Python's objects do. A large array of numbers
-  belongs in FITS, HDF5 or Parquet.
+- A `Value` costs more than a struct. Making 200,000 records of a name and six numbers took a rough
+  prototype 0.2 s and 200 MB as `Value`s, and 0.07 s and 27 MB as structs; Python's `json.loads` of
+  the same records takes 0.26 s, reading included, and 83 MB. A large array of numbers belongs in
+  FITS, HDF5 or Parquet.
 - Programs that do not import `json` are compiled as before.
