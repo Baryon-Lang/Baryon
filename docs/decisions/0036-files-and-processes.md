@@ -362,3 +362,20 @@ ra = Array.frombuffer(rows, f64, count=n, offset=8, stride=20, byteorder=">")
   they are. No element type holds a byte order: `">f8"` as a type of its own was the option
   not chosen, since every array operation would then have to know about it.
 - Positional, they follow `count` and `offset`, as `stride` and `byteorder`.
+
+## Amendment, 2026-12-24: finding files and making directories through a `Path`
+
+Whole programs written for AstroPy start by going over a folder:
+`for path in sorted(Path("raw").glob("*.fits")):`, after `out.mkdir(parents=True, exist_ok=True)`.
+None of the three built, so each such program stopped at its first lines (roadmap 1.7.107).
+
+- `path.glob(pattern)` matches what Python 3.13's does, wildcards, `**`, hidden files and
+  symbolic links included, and gives a `list[Path]`, as `iterdir()` does. It is a
+  `Raises[list[Path], OSError]`, though only a path that is not UTF-8 raises: Python treats a
+  directory it cannot read as empty, and so does this.
+- **It gives the paths sorted**, and each once. Python gives the order the system lists files in,
+  so the same program stacks images in another order on another machine. Sorting costs little
+  beside reading the directories.
+- `path.mkdir(parents=False, exist_ok=False)` is Python's without `mode`.
+- `sorted` and `sort` order a list of paths part by part, as Python orders two paths. `<` between
+  two paths is not built.

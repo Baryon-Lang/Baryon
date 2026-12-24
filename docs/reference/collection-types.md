@@ -86,7 +86,10 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   a list of images unasked could take gigabytes. To read part of a list, loop over the positions,
   `for i in range(1, len(stars))`, which copies nothing. A list that no variable holds gives its
   elements up, so `rows += [[1, 2]]` needs no copy, and a grid is
-  `[[0] * width for _ in range(height)]`, as it should be in Python too.
+  `[[0] * width for _ in range(height)]`, as it should be in Python too. A struct whose fields are
+  all numbers, or other types that copy, can say that its copies need no asking:
+  `class Pixel(Struct, Copy)` ([copy types](copy-types.md)), and a list of them is sliced as a list
+  of numbers is. The error says so where it applies. A `Path` is copied as the text it is.
 - **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
   end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
   range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
