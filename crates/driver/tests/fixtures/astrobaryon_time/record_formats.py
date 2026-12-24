@@ -106,9 +106,9 @@ def number_refused(val: f64, format: str, message: str):
 
 
 def datetime_refused(t: Time, strict: str, message: str):
-    """Checks that `t.to_datetime(strict)` raises `ValueError` with `message`."""
+    """Checks that `t.to_datetime(leap_second_strict=strict)` raises `ValueError` with `message`."""
     try:
-        t.to_datetime(strict)
+        t.to_datetime(leap_second_strict=strict)
         print(f"{t.jd1} {t.jd2}: no error")
     except ValueError as error:
         text(error.message, message, "to_datetime")
@@ -129,7 +129,8 @@ def checked(t, what):
              f"numbers(t, {values}, {quoted(what)})",
              f"texts(t, {shown}, {quoted(what)})"]
     try:
-        lines.append(f"text(t.datetime, {quoted(str(t.datetime))}, {quoted(what + ' datetime')})")
+        shown = quoted(str(t.datetime))
+        lines.append(f"text(str(t.datetime), {shown}, {quoted(what + ' datetime')})")
     except ValueError:
         pass
     return lines
@@ -286,7 +287,8 @@ def refused():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             shown = str(Time("2016-12-31 23:59:60.5").to_datetime(leap_second_strict=strict))
-        lines.append(f"text(Time(\"2016-12-31 23:59:60.5\").to_datetime({quoted(strict)}), "
+        lines.append("text(str(Time(\"2016-12-31 23:59:60.5\").to_datetime("
+                     f"leap_second_strict={quoted(strict)})), "
                      f"{quoted(shown)}, {quoted('leap ' + strict)})")
     return lines
 

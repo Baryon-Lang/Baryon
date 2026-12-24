@@ -10,6 +10,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon.time import Time
 from astrobaryon_time_delta import TimeDelta
+from astrobaryon_time_texts import datetime_text
 from shown_numbers import SHOWN_WHOLE, shown_fields, shown_places, shown_words
 
 
@@ -17,7 +18,7 @@ def _datetime_text(t: Time[f64]) -> str:
     """The time as `str` of a `datetime`. A `datetime` cannot hold a leap second or a year outside
     1 to 9999, where AstroPy's `print` raises: such a time is written as ISO text."""
     try:
-        return t.to_datetime()
+        return datetime_text(t.jd1, t.jd2, t.scale)
     except ValueError:
         return t.iso
 

@@ -60,6 +60,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### What may need a change in your program
 
+- **`t.datetime` and `t.to_datetime()` of a `Time` give a real
+  [`datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime)**, as in AstroPy, and a list
+  of them for many times. They gave its text. `print` and f-strings write the same as before; where
+  the text itself is needed, write `str(t.datetime)`. `t.to_datetime("silent")` becomes
+  `t.to_datetime(leap_second_strict="silent")`, since AstroPy's first argument is a time zone
+  (roadmap 4.2.18.61).
 - `pixel_to_skycoord(xs, ys, w)` gives one `SkyCoord` that holds every pixel's position, as
   AstroPy's does, where it gave a list of them. Loops, `positions[0]` and `len(positions)` work as
   before; where the type is written, `positions: list[SkyCoord]`, call `.each()` for the list
@@ -1850,6 +1856,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
   `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
   4.2.18.50).
+- **A `Time` made from a `datetime`**, or from a list of them, as in AstroPy:
+  `Time(datetime(2025, 1, 15, 8))`, with or without a `tzinfo`; and `t.to_datetime(timezone)`, the
+  time on that zone's clock
+  ([To and from `datetime`](docs/reference/astrobaryon-time.md#to-and-from-datetime), roadmap
+  4.2.18.61).
 - **What an observer's first scripts write**, as in AstroPy: `sin`, `cos` and `tan` of an `Angle`, a
   `Longitude` or a `Latitude`, and `mean()` of many
   ([Sines and cosines](docs/reference/angles-and-locations.md#sines-and-cosines)); a site from

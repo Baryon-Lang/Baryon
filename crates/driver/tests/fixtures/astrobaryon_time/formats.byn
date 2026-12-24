@@ -70,9 +70,9 @@ def number_refused(val: f64, format: str, message: str):
 
 
 def datetime_refused(t: Time, strict: str, message: str):
-    """Checks that `t.to_datetime(strict)` raises `ValueError` with `message`."""
+    """Checks that `t.to_datetime(leap_second_strict=strict)` raises `ValueError` with `message`."""
     try:
-        t.to_datetime(strict)
+        t.to_datetime(leap_second_strict=strict)
         print(f"{t.jd1} {t.jd2}: no error")
     except ValueError as error:
         text(error.message, message, "to_datetime")
@@ -88,14 +88,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1818.49998452", "B1818.49738537", "1818:182:14:51:51.42403202",
         "1818-07-01T14:51:51.42403202", "random 0 tai",
     )
-    text(t.datetime, "1818-07-01 14:51:51.424032", "random 0 tai datetime")
+    text(str(t.datetime), "1818-07-01 14:51:51.424032", "random 0 tai datetime")
     t = Time(2385252.0, 0.11882005367091403, format="jd", scale="tcb", precision=1)
     numbers(
         t, -4780976888.575968, -4780976888.575968, -5096941707.575968, -5664589656.391968,
         1818.4975858083662, 1818.499983080229, 1818.497383929628, "random 0 tcb",
     )
     texts(t, "J1818.5", "B1818.5", "1818:182:14:51:06.1", "1818-07-01T14:51:06.1", "random 0 tcb")
-    text(t.datetime, "1818-07-01 14:51:06.052637", "random 0 tcb datetime")
+    text(str(t.datetime), "1818-07-01 14:51:06.052637", "random 0 tcb datetime")
     t = Time(2385252.0, 0.11967733867601596, format="jd", scale="tcg", precision=4)
     numbers(
         t, -4780976888.575968, -4780976888.575968, -5096941707.575968, -5664589656.391968,
@@ -105,7 +105,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1818.5000", "B1818.4974", "1818:182:14:52:20.1221", "1818-07-01T14:52:20.1221",
         "random 0 tcg",
     )
-    text(t.datetime, "1818-07-01 14:52:20.122062", "random 0 tcg datetime")
+    text(str(t.datetime), "1818-07-01 14:52:20.122062", "random 0 tcg datetime")
     t = Time(2385252.0, 0.11971768573294884, format="jd", scale="tdb", precision=7)
     numbers(
         t, -4780976888.575968, -4780976888.575968, -5096941707.575968, -5664589656.391968,
@@ -115,14 +115,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1818.4999855", "B1818.4973864", "1818:182:14:52:23.6080473",
         "1818-07-01T14:52:23.6080473", "random 0 tdb",
     )
-    text(t.datetime, "1818-07-01 14:52:23.608047", "random 0 tdb datetime")
+    text(str(t.datetime), "1818-07-01 14:52:23.608047", "random 0 tdb datetime")
     t = Time(2385252.0, 0.11971768555577722, format="jd", scale="tt", precision=0)
     numbers(
         t, -4780976888.575968, -4780976888.575968, -5096941707.575968, -5664589656.391968,
         1818.4975882676317, 1818.4999855378112, 1818.4973863872626, "random 0 tt",
     )
     texts(t, "J1818", "B1818", "1818:182:14:52:24", "1818-07-01T14:52:24", "random 0 tt")
-    text(t.datetime, "1818-07-01 14:52:23.608032", "random 0 tt datetime")
+    text(str(t.datetime), "1818-07-01 14:52:23.608032", "random 0 tt datetime")
     t = Time(2385252.0, 0.11934518555577722, format="jd", scale="utc", precision=3)
     numbers(
         t, -4780976888.575968, -4780976888.575968, -5096941707.575968, -5664589656.391968,
@@ -132,7 +132,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1818.500", "B1818.497", "1818:182:14:51:51.424", "1818-07-01T14:51:51.424",
         "random 0 utc",
     )
-    text(t.datetime, "1818-07-01 14:51:51.424032", "random 0 utc datetime")
+    text(str(t.datetime), "1818-07-01 14:51:51.424032", "random 0 utc datetime")
     t = Time(2420436.0, 0.1631122915926595, format="jd", scale="tai", precision=8)
     numbers(
         t, -1741075507.0980065, -1741075507.0980065, -2057040326.0980065, -2624688274.914006,
@@ -142,14 +142,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1914.82864644", "B1914.82810478", "1914:303:15:54:52.90199361",
         "1914-10-30T15:54:52.90199361", "random 1 tai",
     )
-    text(t.datetime, "1914-10-30 15:54:52.901994", "random 1 tai datetime")
+    text(str(t.datetime), "1914-10-30 15:54:52.901994", "random 1 tai datetime")
     t = Time(2420436.0, 0.1631326775655531, format="jd", scale="tcb", precision=1)
     numbers(
         t, -1741075507.0980065, -1741075507.0980065, -2057040326.0980065, -2624688274.914006,
         1914.8292140621304, 1914.8286464960372, 1914.8281048322265, "random 1 tcb",
     )
     texts(t, "J1914.8", "B1914.8", "1914:303:15:54:54.7", "1914-10-30T15:54:54.7", "random 1 tcb")
-    text(t.datetime, "1914-10-30 15:54:54.663342", "random 1 tcb datetime")
+    text(str(t.datetime), "1914-10-30 15:54:54.663342", "random 1 tcb datetime")
     t = Time(2420436.0, 0.16346896549382536, format="jd", scale="tcg", precision=4)
     numbers(
         t, -1741075507.0980065, -1741075507.0980065, -2057040326.0980065, -2624688274.914006,
@@ -159,7 +159,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1914.8286", "B1914.8281", "1914:303:15:55:23.7186", "1914-10-30T15:55:23.7186",
         "random 1 tcg",
     )
-    text(t.datetime, "1914-10-30 15:55:23.718619", "random 1 tcg datetime")
+    text(str(t.datetime), "1914-10-30 15:55:23.718619", "random 1 tcg datetime")
     t = Time(2420436.0, 0.1634847740653388, format="jd", scale="tdb", precision=7)
     numbers(
         t, -1741075507.0980065, -1741075507.0980065, -2057040326.0980065, -2624688274.914006,
@@ -169,14 +169,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1914.8286475", "B1914.8281058", "1914:303:15:55:25.0844792",
         "1914-10-30T15:55:25.0844792", "random 1 tdb",
     )
-    text(t.datetime, "1914-10-30 15:55:25.084479", "random 1 tdb datetime")
+    text(str(t.datetime), "1914-10-30 15:55:25.084479", "random 1 tdb datetime")
     t = Time(2420436.0, 0.1634847915926595, format="jd", scale="tt", precision=0)
     numbers(
         t, -1741075507.0980065, -1741075507.0980065, -2057040326.0980065, -2624688274.914006,
         1914.8292150268262, 1914.8286474600727, 1914.8281057962827, "random 1 tt",
     )
     texts(t, "J1915", "B1915", "1914:303:15:55:25", "1914-10-30T15:55:25", "random 1 tt")
-    text(t.datetime, "1914-10-30 15:55:25.085994", "random 1 tt datetime")
+    text(str(t.datetime), "1914-10-30 15:55:25.085994", "random 1 tt datetime")
     t = Time(2420436.0, 0.1631122915926595, format="jd", scale="utc", precision=3)
     numbers(
         t, -1741075507.0980065, -1741075507.0980065, -2057040326.0980065, -2624688274.914006,
@@ -186,7 +186,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1914.829", "B1914.828", "1914:303:15:54:52.902", "1914-10-30T15:54:52.902",
         "random 1 utc",
     )
-    text(t.datetime, "1914-10-30 15:54:52.901994", "random 1 utc datetime")
+    text(str(t.datetime), "1914-10-30 15:54:52.901994", "random 1 utc datetime")
     t = Time(2523129.0, -0.39599501856378627, format="jd", scale="tai", precision=8)
     numbers(
         t, 7131551349.030396, 7131551386.030396, 6815586567.030396, 6247938618.214396,
@@ -196,14 +196,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2195.98522657", "B2195.99069014", "2195:362:02:29:46.03039609",
         "2195-12-28T02:29:46.03039609", "random 2 tai",
     )
-    text(t.datetime, "2195-12-28 02:29:46.030396", "random 2 tai datetime")
+    text(str(t.datetime), "2195-12-28 02:29:46.030396", "random 2 tai datetime")
     t = Time(2523129.0, -0.39438235156808776, format="jd", scale="tcb", precision=1)
     numbers(
         t, 7131551349.030396, 7131551386.030396, 6815586567.030396, 6247938618.214396,
         2195.9893304593106, 2195.9852309860325, 2195.9906945540824, "random 2 tcb",
     )
     texts(t, "J2196.0", "B2196.0", "2195:362:02:32:05.4", "2195-12-28T02:32:05.4", "random 2 tcb")
-    text(t.datetime, "2195-12-28 02:32:05.364825", "random 2 tcb datetime")
+    text(str(t.datetime), "2195-12-28 02:32:05.364825", "random 2 tcb datetime")
     t = Time(2523129.0, -0.39556677532105555, format="jd", scale="tcg", precision=4)
     numbers(
         t, 7131551349.030396, 7131551386.030396, 6815586567.030396, 6247938618.214396,
@@ -213,7 +213,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2195.9852", "B2195.9907", "2195:362:02:30:23.0306", "2195-12-28T02:30:23.0306",
         "random 2 tcg",
     )
-    text(t.datetime, "2195-12-28 02:30:23.030612", "random 2 tcg datetime")
+    text(str(t.datetime), "2195-12-28 02:30:23.030612", "random 2 tcg datetime")
     t = Time(2523129.0, -0.3956225216892736, format="jd", scale="tdb", precision=7)
     numbers(
         t, 7131551349.030396, 7131551386.030396, 6815586567.030396, 6247938618.214396,
@@ -223,14 +223,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2195.9852276", "B2195.9906912", "2195:362:02:30:18.2141260",
         "2195-12-28T02:30:18.2141260", "random 2 tdb",
     )
-    text(t.datetime, "2195-12-28 02:30:18.214126", "random 2 tdb datetime")
+    text(str(t.datetime), "2195-12-28 02:30:18.214126", "random 2 tdb datetime")
     t = Time(2523129.0, -0.3956225185637863, format="jd", scale="tt", precision=0)
     numbers(
         t, 7131551349.030396, 7131551386.030396, 6815586567.030396, 6247938618.214396,
         2195.989327061593, 2195.9852275906405, 2195.9906911586177, "random 2 tt",
     )
     texts(t, "J2196", "B2196", "2195:362:02:30:18", "2195-12-28T02:30:18", "random 2 tt")
-    text(t.datetime, "2195-12-28 02:30:18.214396", "random 2 tt datetime")
+    text(str(t.datetime), "2195-12-28 02:30:18.214396", "random 2 tt datetime")
     t = Time(2523129.0, -0.39642325930452704, format="jd", scale="utc", precision=3)
     numbers(
         t, 7131551349.030396, 7131551386.030396, 6815586567.030396, 6247938618.214396,
@@ -240,7 +240,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2195.985", "B2195.991", "2195:362:02:29:09.030", "2195-12-28T02:29:09.030",
         "random 2 utc",
     )
-    text(t.datetime, "2195-12-28 02:29:09.030396", "random 2 utc datetime")
+    text(str(t.datetime), "2195-12-28 02:29:09.030396", "random 2 utc datetime")
     t = Time(2396393.0, 0.2378327215841045, format="jd", scale="tai", precision=8)
     numbers(
         t, -3818384251.2528553, -3818384251.2528553, -4134349070.2528553, -4701997019.068855,
@@ -250,14 +250,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1849.00270454", "B1849.00075690", "1848:366:17:42:28.74714487",
         "1848-12-31T17:42:28.74714487", "random 3 tai",
     )
-    text(t.datetime, "1848-12-31 17:42:28.747145", "random 3 tai datetime")
+    text(str(t.datetime), "1848-12-31 17:42:28.747145", "random 3 tai datetime")
     t = Time(2396393.0, 0.23748033481942948, format="jd", scale="tcb", precision=1)
     numbers(
         t, -3818384251.2528553, -3818384251.2528553, -4134349070.2528553, -4701997019.068855,
         1848.9992827331553, 1849.002703573812, 1849.0007559317262, "random 3 tcb",
     )
     texts(t, "J1849.0", "B1849.0", "1848:366:17:41:58.3", "1848-12-31T17:41:58.3", "random 3 tcb")
-    text(t.datetime, "1848-12-31 17:41:58.300928", "random 3 tcb datetime")
+    text(str(t.datetime), "1848-12-31 17:41:58.300928", "random 3 tcb datetime")
     t = Time(2396393.0, 0.23817263927306437, format="jd", scale="tcg", precision=4)
     numbers(
         t, -3818384251.2528553, -3818384251.2528553, -4134349070.2528553, -4701997019.068855,
@@ -267,7 +267,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1849.0027", "B1849.0008", "1848:366:17:42:58.1160", "1848-12-31T17:42:58.1160",
         "random 3 tcg",
     )
-    text(t.datetime, "1848-12-31 17:42:58.116033", "random 3 tcg datetime")
+    text(str(t.datetime), "1848-12-31 17:42:58.116033", "random 3 tcg datetime")
     t = Time(2396393.0, 0.2382052216342603, format="jd", scale="tdb", precision=7)
     numbers(
         t, -3818384251.2528553, -3818384251.2528553, -4134349070.2528553, -4701997019.068855,
@@ -277,14 +277,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1849.0027056", "B1849.0007579", "1848:366:17:43:00.9311492",
         "1848-12-31T17:43:00.9311492", "random 3 tdb",
     )
-    text(t.datetime, "1848-12-31 17:43:00.931149", "random 3 tdb datetime")
+    text(str(t.datetime), "1848-12-31 17:43:00.931149", "random 3 tdb datetime")
     t = Time(2396393.0, 0.2382052215841045, format="jd", scale="tt", precision=0)
     numbers(
         t, -3818384251.2528553, -3818384251.2528553, -4134349070.2528553, -4701997019.068855,
         1848.9992847137203, 1849.0027055584437, 1849.0007579164005, "random 3 tt",
     )
     texts(t, "J1849", "B1849", "1848:366:17:43:01", "1848-12-31T17:43:01", "random 3 tt")
-    text(t.datetime, "1848-12-31 17:43:00.931145", "random 3 tt datetime")
+    text(str(t.datetime), "1848-12-31 17:43:00.931145", "random 3 tt datetime")
     t = Time(2396393.0, 0.2378327215841045, format="jd", scale="utc", precision=3)
     numbers(
         t, -3818384251.2528553, -3818384251.2528553, -4134349070.2528553, -4701997019.068855,
@@ -294,7 +294,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1849.003", "B1849.001", "1848:366:17:42:28.747", "1848-12-31T17:42:28.747",
         "random 3 utc",
     )
-    text(t.datetime, "1848-12-31 17:42:28.747145", "random 3 utc datetime")
+    text(str(t.datetime), "1848-12-31 17:42:28.747145", "random 3 utc datetime")
     t = Time(2459499.0, 0.08352243448171814, format="jd", scale="tai", precision=8)
     numbers(
         t, 1633960779.3383393, 1633960816.3383393, 1317995997.3383393, 750348048.5223392,
@@ -304,14 +304,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.77709383", "B2021.77883648", "2021:284:14:00:16.33833922",
         "2021-10-11T14:00:16.33833922", "random 4 tai",
     )
-    text(t.datetime, "2021-10-11 14:00:16.338339", "random 4 tai datetime")
+    text(str(t.datetime), "2021-10-11 14:00:16.338339", "random 4 tai datetime")
     t = Time(2459499.0, 0.08414849694627574, format="jd", scale="tcb", precision=1)
     numbers(
         t, 1633960779.3383393, 1633960816.3383393, 1317995997.3383393, 750348048.5223392,
         2021.7769428725944, 2021.7770955468773, 2021.7788381981748, "random 4 tcb",
     )
     texts(t, "J2021.8", "B2021.8", "2021:284:14:01:10.4", "2021-10-11T14:01:10.4", "random 4 tcb")
-    text(t.datetime, "2021-10-11 14:01:10.430136", "random 4 tcb datetime")
+    text(str(t.datetime), "2021-10-11 14:01:10.430136", "random 4 tcb datetime")
     t = Time(2459499.0, 0.08390633246548494, format="jd", scale="tcg", precision=4)
     numbers(
         t, 1633960779.3383393, 1633960816.3383393, 1317995997.3383393, 750348048.5223392,
@@ -321,7 +321,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.7771", "B2021.7788", "2021:284:14:00:49.5071", "2021-10-11T14:00:49.5071",
         "random 4 tcg",
     )
-    text(t.datetime, "2021-10-11 14:00:49.507125", "random 4 tcg datetime")
+    text(str(t.datetime), "2021-10-11 14:00:49.507125", "random 4 tcg datetime")
     t = Time(2459499.0, 0.08389491513375294, format="jd", scale="tdb", precision=7)
     numbers(
         t, 1633960779.3383393, 1633960816.3383393, 1317995997.3383393, 750348048.5223392,
@@ -331,14 +331,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.7770949", "B2021.7788375", "2021:284:14:00:48.5206676",
         "2021-10-11T14:00:48.5206676", "random 4 tdb",
     )
-    text(t.datetime, "2021-10-11 14:00:48.520668", "random 4 tdb datetime")
+    text(str(t.datetime), "2021-10-11 14:00:48.520668", "random 4 tdb datetime")
     t = Time(2459499.0, 0.08389493448171814, format="jd", scale="tt", precision=0)
     numbers(
         t, 1633960779.3383393, 1633960816.3383393, 1317995997.3383393, 750348048.5223392,
         2021.7769421779026, 2021.777094852661, 2021.7788375039436, "random 4 tt",
     )
     texts(t, "J2022", "B2022", "2021:284:14:00:49", "2021-10-11T14:00:49", "random 4 tt")
-    text(t.datetime, "2021-10-11 14:00:48.522339", "random 4 tt datetime")
+    text(str(t.datetime), "2021-10-11 14:00:48.522339", "random 4 tt datetime")
     t = Time(2459499.0, 0.08309419374097737, format="jd", scale="utc", precision=3)
     numbers(
         t, 1633960779.3383393, 1633960816.3383393, 1317995997.3383393, 750348048.5223392,
@@ -348,7 +348,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.777", "B2021.779", "2021:284:13:59:39.338", "2021-10-11T13:59:39.338",
         "random 4 utc",
     )
-    text(t.datetime, "2021-10-11 13:59:39.338339", "random 4 utc datetime")
+    text(str(t.datetime), "2021-10-11 13:59:39.338339", "random 4 utc datetime")
     t = Time(2482649.0, 0.3739830592813361, format="jd", scale="tai", precision=8)
     numbers(
         t, 3634145875.136322, 3634145912.136322, 3318181093.136322, 2750533144.320322,
@@ -358,14 +358,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2085.15913479", "B2085.16223122", "2085:058:20:58:32.13632191",
         "2085-02-27T20:58:32.13632191", "random 5 tai",
     )
-    text(t.datetime, "2085-02-27 20:58:32.136322", "random 5 tai datetime")
+    text(str(t.datetime), "2085-02-27 20:58:32.136322", "random 5 tai datetime")
     t = Time(2482649.0, 0.3749681063528925, format="jd", scale="tcb", precision=1)
     numbers(
         t, 3634145875.136322, 3634145912.136322, 3318181093.136322, 2750533144.320322,
         2085.158561556456, 2085.159137489682, 2085.1622339199007, "random 5 tcb",
     )
     texts(t, "J2085.2", "B2085.2", "2085:058:20:59:57.2", "2085-02-27T20:59:57.2", "random 5 tcb")
-    text(t.datetime, "2085-02-27 20:59:57.244389", "random 5 tcb datetime")
+    text(str(t.datetime), "2085-02-27 20:59:57.244389", "random 5 tcb datetime")
     t = Time(2482649.0, 0.37438309137420483, format="jd", scale="tcg", precision=4)
     numbers(
         t, 3634145875.136322, 3634145912.136322, 3318181093.136322, 2750533144.320322,
@@ -375,7 +375,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2085.1591", "B2085.1622", "2085:058:20:59:06.6991", "2085-02-27T20:59:06.6991",
         "random 5 tcg",
     )
-    text(t.datetime, "2085-02-27 20:59:06.699095", "random 5 tcg datetime")
+    text(str(t.datetime), "2085-02-27 20:59:06.699095", "random 5 tcg datetime")
     t = Time(2482649.0, 0.3743555747048622, format="jd", scale="tdb", precision=7)
     numbers(
         t, 3634145875.136322, 3634145912.136322, 3318181093.136322, 2750533144.320322,
@@ -385,14 +385,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2085.1591358", "B2085.1622322", "2085:058:20:59:04.3216545",
         "2085-02-27T20:59:04.3216545", "random 5 tdb",
     )
-    text(t.datetime, "2085-02-27 20:59:04.321655", "random 5 tdb datetime")
+    text(str(t.datetime), "2085-02-27 20:59:04.321655", "random 5 tdb datetime")
     t = Time(2482649.0, 0.3743555592813361, format="jd", scale="tt", precision=0)
     numbers(
         t, 3634145875.136322, 3634145912.136322, 3318181093.136322, 2750533144.320322,
         2085.1585598782444, 2085.1591358126198, 2085.162232242802, "random 5 tt",
     )
     texts(t, "J2085", "B2085", "2085:058:20:59:04", "2085-02-27T20:59:04", "random 5 tt")
-    text(t.datetime, "2085-02-27 20:59:04.320322", "random 5 tt datetime")
+    text(str(t.datetime), "2085-02-27 20:59:04.320322", "random 5 tt datetime")
     t = Time(2482649.0, 0.37355481854059536, format="jd", scale="utc", precision=3)
     numbers(
         t, 3634145875.136322, 3634145912.136322, 3318181093.136322, 2750533144.320322,
@@ -402,7 +402,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2085.159", "B2085.162", "2085:058:20:57:55.136", "2085-02-27T20:57:55.136",
         "random 5 utc",
     )
-    text(t.datetime, "2085-02-27 20:57:55.136322", "random 5 utc datetime")
+    text(str(t.datetime), "2085-02-27 20:57:55.136322", "random 5 utc datetime")
     t = Time(2506479.0, 0.0413607897598276, format="jd", scale="tai", precision=8)
     numbers(
         t, 5693029136.572235, 5693029173.572235, 5377064354.572235, 4809416405.756235,
@@ -412,14 +412,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2150.40120838", "B2150.40569832", "2150:148:12:59:33.57223525",
         "2150-05-28T12:59:33.57223525", "random 6 tai",
     )
-    text(t.datetime, "2150-05-28 12:59:33.572235", "random 6 tai datetime")
+    text(str(t.datetime), "2150-05-28 12:59:33.572235", "random 6 tai datetime")
     t = Time(2506479.0, 0.0427153171801632, format="jd", scale="tcb", precision=1)
     numbers(
         t, 5693029136.572235, 5693029173.572235, 5377064354.572235, 4809416405.756235,
         2150.4042266173074, 2150.4012120884795, 2150.4057020261125, "random 6 tcb",
     )
     texts(t, "J2150.4", "B2150.4", "2150:148:13:01:30.6", "2150-05-28T13:01:30.6", "random 6 tcb")
-    text(t.datetime, "2150-05-28 13:01:30.603404", "random 6 tcb datetime")
+    text(str(t.datetime), "2150-05-28 13:01:30.603404", "random 6 tcb datetime")
     t = Time(2506479.0, 0.04177742943928307, format="jd", scale="tcg", precision=4)
     numbers(
         t, 5693029136.572235, 5693029173.572235, 5377064354.572235, 4809416405.756235,
@@ -429,7 +429,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2150.4012", "B2150.4057", "2150:148:13:00:09.5699", "2150-05-28T13:00:09.5699",
         "random 6 tcg",
     )
-    text(t.datetime, "2150-05-28 13:00:09.569904", "random 6 tcg datetime")
+    text(str(t.datetime), "2150-05-28 13:00:09.569904", "random 6 tcg datetime")
     t = Time(2506479.0, 0.04173330182306364, format="jd", scale="tdb", precision=7)
     numbers(
         t, 5693029136.572235, 5693029173.572235, 5377064354.572235, 4809416405.756235,
@@ -439,14 +439,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2150.4012094", "B2150.4056993", "2150:148:13:00:05.7572775",
         "2150-05-28T13:00:05.7572775", "random 6 tdb",
     )
-    text(t.datetime, "2150-05-28 13:00:05.757278", "random 6 tdb datetime")
+    text(str(t.datetime), "2150-05-28 13:00:05.757278", "random 6 tdb datetime")
     t = Time(2506479.0, 0.041733289759827596, format="jd", scale="tt", precision=0)
     numbers(
         t, 5693029136.572235, 5693029173.572235, 5377064354.572235, 4809416405.756235,
         2150.4042239268215, 2150.401209399835, 2150.40569933741, "random 6 tt",
     )
     texts(t, "J2150", "B2150", "2150:148:13:00:06", "2150-05-28T13:00:06", "random 6 tt")
-    text(t.datetime, "2150-05-28 13:00:05.756235", "random 6 tt datetime")
+    text(str(t.datetime), "2150-05-28 13:00:05.756235", "random 6 tt datetime")
     t = Time(2506479.0, 0.04093254901908683, format="jd", scale="utc", precision=3)
     numbers(
         t, 5693029136.572235, 5693029173.572235, 5377064354.572235, 4809416405.756235,
@@ -456,7 +456,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2150.401", "B2150.406", "2150:148:12:58:56.572", "2150-05-28T12:58:56.572",
         "random 6 utc",
     )
-    text(t.datetime, "2150-05-28 12:58:56.572235", "random 6 utc datetime")
+    text(str(t.datetime), "2150-05-28 12:58:56.572235", "random 6 utc datetime")
     t = Time(2484432.0, -0.2843305200965056, format="jd", scale="tai", precision=8)
     numbers(
         t, 3788140196.843064, 3788140233.843064, 3472175414.843064, 2904527466.027064,
@@ -466,14 +466,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2090.03892038", "B2090.04212104", "2090:015:05:10:33.84306366",
         "2090-01-15T05:10:33.84306366", "random 7 tai",
     )
-    text(t.datetime, "2090-01-15 05:10:33.843064", "random 7 tai datetime")
+    text(str(t.datetime), "2090-01-15 05:10:33.843064", "random 7 tai datetime")
     t = Time(2484432.0, -0.28331784919818076, format="jd", scale="tcb", precision=1)
     numbers(
         t, 3788140196.843064, 3788140233.843064, 3472175414.843064, 2904527466.027064,
         2090.0389498141117, 2090.038923154417, 2090.042123812123, "random 7 tcb",
     )
     texts(t, "J2090.0", "B2090.0", "2090:015:05:12:01.3", "2090-01-15T05:12:01.3", "random 7 tcb")
-    text(t.datetime, "2090-01-15 05:12:01.337829", "random 7 tcb datetime")
+    text(str(t.datetime), "2090-01-15 05:12:01.337829", "random 7 tcb datetime")
     t = Time(2484432.0, -0.283929245838003, format="jd", scale="tcg", precision=4)
     numbers(
         t, 3788140196.843064, 3788140233.843064, 3472175414.843064, 2904527466.027064,
@@ -483,7 +483,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2090.0389", "B2090.0421", "2090:015:05:11:08.5132", "2090-01-15T05:11:08.5132",
         "random 7 tcg",
     )
-    text(t.datetime, "2090-01-15 05:11:08.513160", "random 7 tcg datetime")
+    text(str(t.datetime), "2090-01-15 05:11:08.513160", "random 7 tcg datetime")
     t = Time(2484432.0, -0.28395801640682067, format="jd", scale="tdb", precision=7)
     numbers(
         t, 3788140196.843064, 3788140233.843064, 3472175414.843064, 2904527466.027064,
@@ -493,14 +493,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2090.0389214", "B2090.0421221", "2090:015:05:11:06.0273825",
         "2090-01-15T05:11:06.0273825", "random 7 tdb",
     )
-    text(t.datetime, "2090-01-15 05:11:06.027382", "random 7 tdb datetime")
+    text(str(t.datetime), "2090-01-15 05:11:06.027382", "random 7 tdb datetime")
     t = Time(2484432.0, -0.2839580200965056, format="jd", scale="tt", precision=0)
     numbers(
         t, 3788140196.843064, 3788140233.843064, 3472175414.843064, 2904527466.027064,
         2090.038948060219, 2090.0389214017246, 2090.042122059393, "random 7 tt",
     )
     texts(t, "J2090", "B2090", "2090:015:05:11:06", "2090-01-15T05:11:06", "random 7 tt")
-    text(t.datetime, "2090-01-15 05:11:06.027064", "random 7 tt datetime")
+    text(str(t.datetime), "2090-01-15 05:11:06.027064", "random 7 tt datetime")
     t = Time(2484432.0, -0.2847587608372464, format="jd", scale="utc", precision=3)
     numbers(
         t, 3788140196.843064, 3788140233.843064, 3472175414.843064, 2904527466.027064,
@@ -510,7 +510,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2090.039", "B2090.042", "2090:015:05:09:56.843", "2090-01-15T05:09:56.843",
         "random 7 utc",
     )
-    text(t.datetime, "2090-01-15 05:09:56.843064", "random 7 utc datetime")
+    text(str(t.datetime), "2090-01-15 05:09:56.843064", "random 7 utc datetime")
     t = Time(2448996.0, -0.19145489383707687, format="jd", scale="tai", precision=8)
     numbers(
         t, 726477831.2971724, 726477858.2971724, 410513039.2971725, -157134909.51882753,
@@ -520,14 +520,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1993.02069417", "B1993.02182261", "1993:008:07:24:18.29717248",
         "1993-01-08T07:24:18.29717248", "random 8 tai",
     )
-    text(t.datetime, "1993-01-08 07:24:18.297172", "random 8 tai datetime")
+    text(str(t.datetime), "1993-01-08 07:24:18.297172", "random 8 tai datetime")
     t = Time(2448996.0, -0.19099166548775218, format="jd", scale="tcb", precision=1)
     numbers(
         t, 726477831.2971724, 726477858.2971724, 410513039.2971725, -157134909.51882753,
         1993.0200246803686, 1993.0206954369187, 1993.0218238794096, "random 8 tcb",
     )
     texts(t, "J1993.0", "B1993.0", "1993:008:07:24:58.3", "1993-01-08T07:24:58.3", "random 8 tcb")
-    text(t.datetime, "1993-01-08 07:24:58.320102", "random 8 tcb datetime")
+    text(str(t.datetime), "1993-01-08 07:24:58.320102", "random 8 tcb datetime")
     t = Time(2448996.0, -0.1910783158903826, format="jd", scale="tcg", precision=4)
     numbers(
         t, 726477831.2971724, 726477858.2971724, 410513039.2971725, -157134909.51882753,
@@ -537,7 +537,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1993.0207", "B1993.0218", "1993:008:07:24:50.8335", "1993-01-08T07:24:50.8335",
         "random 8 tcg",
     )
-    text(t.datetime, "1993-01-08 07:24:50.833507", "random 8 tcg datetime")
+    text(str(t.datetime), "1993-01-08 07:24:50.833507", "random 8 tcg datetime")
     t = Time(2448996.0, -0.19108239194293933, format="jd", scale="tdb", precision=7)
     numbers(
         t, 726477831.2971724, 726477858.2971724, 410513039.2971725, -157134909.51882753,
@@ -547,14 +547,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1993.0206952", "B1993.0218236", "1993:008:07:24:50.4813361",
         "1993-01-08T07:24:50.4813361", "random 8 tdb",
     )
-    text(t.datetime, "1993-01-08 07:24:50.481336", "random 8 tdb datetime")
+    text(str(t.datetime), "1993-01-08 07:24:50.481336", "random 8 tdb datetime")
     t = Time(2448996.0, -0.19108239383707687, format="jd", scale="tt", precision=0)
     numbers(
         t, 726477831.2971724, 726477858.2971724, 410513039.2971725, -157134909.51882753,
         1993.0200244317978, 1993.020695188518, 1993.0218236310036, "random 8 tt",
     )
     texts(t, "J1993", "B1993", "1993:008:07:24:50", "1993-01-08T07:24:50", "random 8 tt")
-    text(t.datetime, "1993-01-08 07:24:50.481172", "random 8 tt datetime")
+    text(str(t.datetime), "1993-01-08 07:24:50.481172", "random 8 tt datetime")
     t = Time(2448996.0, -0.19176739383707686, format="jd", scale="utc", precision=3)
     numbers(
         t, 726477831.2971724, 726477858.2971724, 410513039.2971725, -157134909.51882753,
@@ -564,7 +564,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1993.021", "B1993.022", "1993:008:07:23:51.297", "1993-01-08T07:23:51.297",
         "random 8 utc",
     )
-    text(t.datetime, "1993-01-08 07:23:51.297172", "random 8 utc datetime")
+    text(str(t.datetime), "1993-01-08 07:23:51.297172", "random 8 utc datetime")
     t = Time(2406844.0, 0.3836150914671639, format="jd", scale="tai", precision=8)
     numbers(
         t, -2915405255.6560974, -2915405255.6560974, -3231370074.6560974, -3799018023.4720974,
@@ -574,14 +574,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1877.61638225", "B1877.61504576", "1877:224:21:12:24.34390276",
         "1877-08-12T21:12:24.34390276", "random 9 tai",
     )
-    text(t.datetime, "1877-08-12 21:12:24.343903", "random 9 tai datetime")
+    text(str(t.datetime), "1877-08-12 21:12:24.343903", "random 9 tai datetime")
     t = Time(2406844.0, 0.38342473912923664, format="jd", scale="tcb", precision=1)
     numbers(
         t, -2915405255.6560974, -2915405255.6560974, -3231370074.6560974, -3799018023.4720974,
         1877.6133792458606, 1877.6163817241318, 1877.6150452424497, "random 9 tcb",
     )
     texts(t, "J1877.6", "B1877.6", "1877:224:21:12:07.9", "1877-08-12T21:12:07.9", "random 9 tcb")
-    text(t.datetime, "1877-08-12 21:12:07.897461", "random 9 tcb datetime")
+    text(str(t.datetime), "1877-08-12 21:12:07.897461", "random 9 tcb datetime")
     t = Time(2406844.0, 0.38396229286284783, format="jd", scale="tcg", precision=4)
     numbers(
         t, -2915405255.6560974, -2915405255.6560974, -3231370074.6560974, -3799018023.4720974,
@@ -591,7 +591,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1877.6164", "B1877.6150", "1877:224:21:12:54.3421", "1877-08-12T21:12:54.3421",
         "random 9 tcg",
     )
-    text(t.datetime, "1877-08-12 21:12:54.342103", "random 9 tcg datetime")
+    text(str(t.datetime), "1877-08-12 21:12:54.342103", "random 9 tcg datetime")
     t = Time(2406844.0, 0.38398757886021695, format="jd", scale="tdb", precision=7)
     numbers(
         t, -2915405255.6560974, -2915405255.6560974, -3231370074.6560974, -3799018023.4720974,
@@ -601,14 +601,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1877.6163833", "B1877.6150468", "1877:224:21:12:56.5268135",
         "1877-08-12T21:12:56.5268135", "random 9 tdb",
     )
-    text(t.datetime, "1877-08-12 21:12:56.526814", "random 9 tdb datetime")
+    text(str(t.datetime), "1877-08-12 21:12:56.526814", "random 9 tdb datetime")
     t = Time(2406844.0, 0.3839875914671639, format="jd", scale="tt", precision=0)
     numbers(
         t, -2915405255.6560974, -2915405255.6560974, -3231370074.6560974, -3799018023.4720974,
         1877.6133807879219, 1877.6163832651375, 1877.6150467834884, "random 9 tt",
     )
     texts(t, "J1878", "B1878", "1877:224:21:12:57", "1877-08-12T21:12:57", "random 9 tt")
-    text(t.datetime, "1877-08-12 21:12:56.527903", "random 9 tt datetime")
+    text(str(t.datetime), "1877-08-12 21:12:56.527903", "random 9 tt datetime")
     t = Time(2406844.0, 0.3836150914671639, format="jd", scale="utc", precision=3)
     numbers(
         t, -2915405255.6560974, -2915405255.6560974, -3231370074.6560974, -3799018023.4720974,
@@ -618,7 +618,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1877.616", "B1877.615", "1877:224:21:12:24.344", "1877-08-12T21:12:24.344",
         "random 9 utc",
     )
-    text(t.datetime, "1877-08-12 21:12:24.343903", "random 9 utc datetime")
+    text(str(t.datetime), "1877-08-12 21:12:24.343903", "random 9 utc datetime")
     t = Time(2456100.0, 0.1680399050772422, format="jd", scale="tai", precision=9)
     numbers(
         t, 1340294484.6477988, 1340294518.6477988, 1024329699.6477987, 456681750.8317987,
@@ -628,7 +628,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2012.471370404", "B2012.472914294", "2012:173:16:01:58.647798674",
         "2012-06-21T16:01:58.647798674", "random 10 tai",
     )
-    text(t.datetime, "2012-06-21 16:01:58.647799", "random 10 tai datetime")
+    text(str(t.datetime), "2012-06-21 16:01:58.647799", "random 10 tai datetime")
     t = Time(2456100.0, 0.16861329039621326, format="jd", scale="tcb", precision=2)
     numbers(
         t, 1340294484.6477988, 1340294518.6477988, 1024329699.6477987, 456681750.8317987,
@@ -638,7 +638,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2012.47", "B2012.47", "2012:173:16:02:48.19", "2012-06-21T16:02:48.19",
         "random 10 tcb",
     )
-    text(t.datetime, "2012-06-21 16:02:48.188290", "random 10 tcb datetime")
+    text(str(t.datetime), "2012-06-21 16:02:48.188290", "random 10 tcb datetime")
     t = Time(2456100.0, 0.16842143425819348, format="jd", scale="tcg", precision=5)
     numbers(
         t, 1340294484.6477988, 1340294518.6477988, 1024329699.6477987, 456681750.8317987,
@@ -648,7 +648,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2012.47137", "B2012.47292", "2012:173:16:02:31.61192", "2012-06-21T16:02:31.61192",
         "random 10 tcg",
     )
-    text(t.datetime, "2012-06-21 16:02:31.611920", "random 10 tcg datetime")
+    text(str(t.datetime), "2012-06-21 16:02:31.611920", "random 10 tcg datetime")
     t = Time(2456100.0, 0.16841240944096145, format="jd", scale="tdb", precision=8)
     numbers(
         t, 1340294484.6477988, 1340294518.6477988, 1024329699.6477987, 456681750.8317987,
@@ -658,14 +658,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2012.47137142", "B2012.47291531", "2012:173:16:02:30.83217570",
         "2012-06-21T16:02:30.83217570", "random 10 tdb",
     )
-    text(t.datetime, "2012-06-21 16:02:30.832176", "random 10 tdb datetime")
+    text(str(t.datetime), "2012-06-21 16:02:30.832176", "random 10 tdb datetime")
     t = Time(2456100.0, 0.1684124050772422, format="jd", scale="tt", precision=1)
     numbers(
         t, 1340294484.6477988, 1340294518.6477988, 1024329699.6477987, 456681750.8317987,
         2012.471771618593, 2012.4713714234226, 2012.4729153134813, "random 10 tt",
     )
     texts(t, "J2012.5", "B2012.5", "2012:173:16:02:30.8", "2012-06-21T16:02:30.8", "random 10 tt")
-    text(t.datetime, "2012-06-21 16:02:30.831799", "random 10 tt datetime")
+    text(str(t.datetime), "2012-06-21 16:02:30.831799", "random 10 tt datetime")
     t = Time(2456100.0, 0.16764638655872366, format="jd", scale="utc", precision=4)
     numbers(
         t, 1340294484.6477988, 1340294518.6477988, 1024329699.6477987, 456681750.8317987,
@@ -675,7 +675,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2012.4714", "B2012.4729", "2012:173:16:01:24.6478", "2012-06-21T16:01:24.6478",
         "random 10 utc",
     )
-    text(t.datetime, "2012-06-21 16:01:24.647799", "random 10 utc datetime")
+    text(str(t.datetime), "2012-06-21 16:01:24.647799", "random 10 utc datetime")
     t = Time(2465240.0, -0.12076564248031024, format="jd", scale="tai", precision=9)
     numbers(
         t, 2129965528.8484898, 2129965565.8484898, 1814000746.8484898, 1246352798.0324898,
@@ -685,7 +685,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2037.494535891", "B2037.496614252", "2037:181:09:06:05.848489701",
         "2037-06-30T09:06:05.848489701", "random 11 tai",
     )
-    text(t.datetime, "2037-06-30 09:06:05.848490", "random 11 tai datetime")
+    text(str(t.datetime), "2037-06-30 09:06:05.848490", "random 11 tai datetime")
     t = Time(2465240.0, -0.12005054692449313, format="jd", scale="tcb", precision=2)
     numbers(
         t, 2129965528.8484898, 2129965565.8484898, 1814000746.8484898, 1246352798.0324898,
@@ -695,7 +695,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2037.49", "B2037.50", "2037:181:09:07:07.63", "2037-06-30T09:07:07.63",
         "random 11 tcb",
     )
-    text(t.datetime, "2037-06-30 09:07:07.632746", "random 11 tcb datetime")
+    text(str(t.datetime), "2037-06-30 09:07:07.632746", "random 11 tcb datetime")
     t = Time(2465240.0, -0.12037774356944901, format="jd", scale="tcg", precision=5)
     numbers(
         t, 2129965528.8484898, 2129965565.8484898, 1814000746.8484898, 1246352798.0324898,
@@ -705,7 +705,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2037.49454", "B2037.49662", "2037:181:09:06:39.36296", "2037-06-30T09:06:39.36296",
         "random 11 tcg",
     )
-    text(t.datetime, "2037-06-30 09:06:39.362956", "random 11 tcg datetime")
+    text(str(t.datetime), "2037-06-30 09:06:39.362956", "random 11 tcg datetime")
     t = Time(2465240.0, -0.12039314091075026, format="jd", scale="tdb", precision=8)
     numbers(
         t, 2129965528.8484898, 2129965565.8484898, 1814000746.8484898, 1246352798.0324898,
@@ -715,14 +715,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2037.49453691", "B2037.49661527", "2037:181:09:06:38.03262531",
         "2037-06-30T09:06:38.03262531", "random 11 tdb",
     )
-    text(t.datetime, "2037-06-30 09:06:38.032625", "random 11 tdb datetime")
+    text(str(t.datetime), "2037-06-30 09:06:38.032625", "random 11 tdb datetime")
     t = Time(2465240.0, -0.12039314248031024, format="jd", scale="tt", precision=1)
     numbers(
         t, 2129965528.8484898, 2129965565.8484898, 1814000746.8484898, 1246352798.0324898,
         2037.4941907037191, 2037.4945369113143, 2037.4966152719096, "random 11 tt",
     )
     texts(t, "J2037.5", "B2037.5", "2037:181:09:06:38.0", "2037-06-30T09:06:38.0", "random 11 tt")
-    text(t.datetime, "2037-06-30 09:06:38.032490", "random 11 tt datetime")
+    text(str(t.datetime), "2037-06-30 09:06:38.032490", "random 11 tt datetime")
     t = Time(2465240.0, -0.12119388322105096, format="jd", scale="utc", precision=4)
     numbers(
         t, 2129965528.8484898, 2129965565.8484898, 1814000746.8484898, 1246352798.0324898,
@@ -732,7 +732,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2037.4945", "B2037.4966", "2037:181:09:05:28.8485", "2037-06-30T09:05:28.8485",
         "random 11 utc",
     )
-    text(t.datetime, "2037-06-30 09:05:28.848490", "random 11 utc datetime")
+    text(str(t.datetime), "2037-06-30 09:05:28.848490", "random 11 utc datetime")
     t = Time(2443184.0, 0.3115909296283359, format="jd", scale="tai", precision=9)
     numbers(
         t, 224364505.4563199, 224364521.4563199, -91600297.54368012, -659248246.35968,
@@ -742,7 +742,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.109682658", "B1977.110471257", "1977:040:19:28:41.456319888",
         "1977-02-09T19:28:41.456319888", "random 12 tai",
     )
-    text(t.datetime, "1977-02-09 19:28:41.456320", "random 12 tai datetime")
+    text(str(t.datetime), "1977-02-09 19:28:41.456320", "random 12 tai datetime")
     t = Time(2443184.0, 0.3119640592114693, format="jd", scale="tcb", precision=2)
     numbers(
         t, 224364505.4563199, 224364521.4563199, -91600297.54368012, -659248246.35968,
@@ -752,7 +752,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.11", "B1977.11", "1977:040:19:29:13.69", "1977-02-09T19:29:13.69",
         "random 12 tcb",
     )
-    text(t.datetime, "1977-02-09 19:29:13.694716", "random 12 tcb datetime")
+    text(str(t.datetime), "1977-02-09 19:29:13.694716", "random 12 tcb datetime")
     t = Time(2443184.0, 0.3119634573741887, format="jd", scale="tcg", precision=5)
     numbers(
         t, 224364505.4563199, 224364521.4563199, -91600297.54368012, -659248246.35968,
@@ -762,7 +762,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.10968", "B1977.11047", "1977:040:19:29:13.64272", "1977-02-09T19:29:13.64272",
         "random 12 tcg",
     )
-    text(t.datetime, "1977-02-09 19:29:13.642717", "random 12 tcg datetime")
+    text(str(t.datetime), "1977-02-09 19:29:13.642717", "random 12 tcg datetime")
     t = Time(2443184.0, 0.3119634411667704, format="jd", scale="tdb", precision=8)
     numbers(
         t, 224364505.4563199, 224364521.4563199, -91600297.54368012, -659248246.35968,
@@ -772,14 +772,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.10968368", "B1977.11047228", "1977:040:19:29:13.64131681",
         "1977-02-09T19:29:13.64131681", "random 12 tdb",
     )
-    text(t.datetime, "1977-02-09 19:29:13.641317", "random 12 tdb datetime")
+    text(str(t.datetime), "1977-02-09 19:29:13.641317", "random 12 tdb datetime")
     t = Time(2443184.0, 0.3119634296283359, format="jd", scale="tt", precision=1)
     numbers(
         t, 224364505.4563199, 224364521.4563199, -91600297.54368012, -659248246.35968,
         1977.10907387241, 1977.1096836781098, 1977.110472276827, "random 12 tt",
     )
     texts(t, "J1977.1", "B1977.1", "1977:040:19:29:13.6", "1977-02-09T19:29:13.6", "random 12 tt")
-    text(t.datetime, "1977-02-09 19:29:13.640320", "random 12 tt datetime")
+    text(str(t.datetime), "1977-02-09 19:29:13.640320", "random 12 tt datetime")
     t = Time(2443184.0, 0.3114057444431507, format="jd", scale="utc", precision=4)
     numbers(
         t, 224364505.4563199, 224364521.4563199, -91600297.54368012, -659248246.35968,
@@ -789,7 +789,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.1097", "B1977.1105", "1977:040:19:28:25.4563", "1977-02-09T19:28:25.4563",
         "random 12 utc",
     )
-    text(t.datetime, "1977-02-09 19:28:25.456320", "random 12 utc datetime")
+    text(str(t.datetime), "1977-02-09 19:28:25.456320", "random 12 utc datetime")
     t = Time(2491888.0, -0.1545088212983638, format="jd", scale="tai", precision=9)
     numbers(
         t, 4432349813.4378395, 4432349850.4378395, 4116385031.43784, 3548737082.62184,
@@ -799,7 +799,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2110.452691283", "B2110.456327959", "2110:167:08:17:30.437839821",
         "2110-06-16T08:17:30.437839821", "random 13 tai",
     )
-    text(t.datetime, "2110-06-16 08:17:30.437840", "random 13 tai datetime")
+    text(str(t.datetime), "2110-06-16 08:17:30.437840", "random 13 tai datetime")
     t = Time(2491888.0, -0.1533805388880509, format="jd", scale="tcb", precision=2)
     numbers(
         t, 4432349813.4378395, 4432349850.4378395, 4116385031.43784, 3548737082.62184,
@@ -809,7 +809,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2110.45", "B2110.46", "2110:167:08:19:07.92", "2110-06-16T08:19:07.92",
         "random 13 tcb",
     )
-    text(t.datetime, "2110-06-16 08:19:07.921440", "random 13 tcb datetime")
+    text(str(t.datetime), "2110-06-16 08:19:07.921440", "random 13 tcb datetime")
     t = Time(2491888.0, -0.15410235064665714, format="jd", scale="tcg", precision=5)
     numbers(
         t, 4432349813.4378395, 4432349850.4378395, 4116385031.43784, 3548737082.62184,
@@ -819,7 +819,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2110.45269", "B2110.45633", "2110:167:08:18:05.55690", "2110-06-16T08:18:05.55690",
         "random 13 tcg",
     )
-    text(t.datetime, "2110-06-16 08:18:05.556904", "random 13 tcg datetime")
+    text(str(t.datetime), "2110-06-16 08:18:05.556904", "random 13 tcg datetime")
     t = Time(2491888.0, -0.15413631486529658, format="jd", scale="tdb", precision=8)
     numbers(
         t, 4432349813.4378395, 4432349850.4378395, 4116385031.43784, 3548737082.62184,
@@ -829,14 +829,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2110.45269230", "B2110.45632898", "2110:167:08:18:02.62239564",
         "2110-06-16T08:18:02.62239564", "random 13 tdb",
     )
-    text(t.datetime, "2110-06-16 08:18:02.622396", "random 13 tdb datetime")
+    text(str(t.datetime), "2110-06-16 08:18:02.622396", "random 13 tdb datetime")
     t = Time(2491888.0, -0.1541363212983638, format="jd", scale="tt", precision=1)
     numbers(
         t, 4432349813.4378395, 4432349850.4378395, 4116385031.43784, 3548737082.62184,
         2110.4557420922706, 2110.4526923030216, 2110.456328979031, "random 13 tt",
     )
     texts(t, "J2110.5", "B2110.5", "2110:167:08:18:02.6", "2110-06-16T08:18:02.6", "random 13 tt")
-    text(t.datetime, "2110-06-16 08:18:02.621840", "random 13 tt datetime")
+    text(str(t.datetime), "2110-06-16 08:18:02.621840", "random 13 tt datetime")
     t = Time(2491888.0, -0.1549370620391045, format="jd", scale="utc", precision=4)
     numbers(
         t, 4432349813.4378395, 4432349850.4378395, 4116385031.43784, 3548737082.62184,
@@ -846,7 +846,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2110.4527", "B2110.4563", "2110:167:08:16:53.4378", "2110-06-16T08:16:53.4378",
         "random 13 utc",
     )
-    text(t.datetime, "2110-06-16 08:16:53.437840", "random 13 utc datetime")
+    text(str(t.datetime), "2110-06-16 08:16:53.437840", "random 13 utc datetime")
     t = Time(2468644.0, -0.07533381879037632, format="jd", scale="tai", precision=9)
     numbers(
         t, 2424075054.1580567, 2424075091.1580567, 2108110272.1580565, 1540462323.3420565,
@@ -856,7 +856,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2046.814304356", "B2046.816581778", "2046:298:10:11:31.158056511",
         "2046-10-25T10:11:31.158056511", "random 14 tai",
     )
-    text(t.datetime, "2046-10-25 10:11:31.158057", "random 14 tai datetime")
+    text(str(t.datetime), "2046-10-25 10:11:31.158057", "random 14 tai datetime")
     t = Time(2468644.0, -0.0745659626243634, format="jd", scale="tcb", precision=2)
     numbers(
         t, 2424075054.1580567, 2424075091.1580567, 2108110272.1580565, 1540462323.3420565,
@@ -866,7 +866,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2046.81", "B2046.82", "2046:298:10:12:37.50", "2046-10-25T10:12:37.50",
         "random 14 tcb",
     )
-    text(t.datetime, "2046-10-25 10:12:37.500829", "random 14 tcb datetime")
+    text(str(t.datetime), "2046-10-25 10:12:37.500829", "random 14 tcb datetime")
     t = Time(2468644.0, -0.07494354750148906, format="jd", scale="tcg", precision=5)
     numbers(
         t, 2424075054.1580567, 2424075091.1580567, 2108110272.1580565, 1540462323.3420565,
@@ -876,7 +876,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2046.81431", "B2046.81658", "2046:298:10:12:04.87750", "2046-10-25T10:12:04.87750",
         "random 14 tcg",
     )
-    text(t.datetime, "2046-10-25 10:12:04.877496", "random 14 tcg datetime")
+    text(str(t.datetime), "2046-10-25 10:12:04.877496", "random 14 tcg datetime")
     t = Time(2468644.0, -0.07496133700877072, format="jd", scale="tdb", precision=8)
     numbers(
         t, 2424075054.1580567, 2424075091.1580567, 2108110272.1580565, 1540462323.3420565,
@@ -886,14 +886,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2046.81430538", "B2046.81658280", "2046:298:10:12:03.34048244",
         "2046-10-25T10:12:03.34048244", "random 14 tdb",
     )
-    text(t.datetime, "2046-10-25 10:12:03.340482", "random 14 tdb datetime")
+    text(str(t.datetime), "2046-10-25 10:12:03.340482", "random 14 tdb datetime")
     t = Time(2468644.0, -0.07496131879037632, format="jd", scale="tt", precision=1)
     numbers(
         t, 2424075054.1580567, 2424075091.1580567, 2108110272.1580565, 1540462323.3420565,
         2046.8148631196746, 2046.8143053762662, 2046.8165827980738, "random 14 tt",
     )
     texts(t, "J2046.8", "B2046.8", "2046:298:10:12:03.3", "2046-10-25T10:12:03.3", "random 14 tt")
-    text(t.datetime, "2046-10-25 10:12:03.342057", "random 14 tt datetime")
+    text(str(t.datetime), "2046-10-25 10:12:03.342057", "random 14 tt datetime")
     t = Time(2468644.0, -0.07576205953111703, format="jd", scale="utc", precision=4)
     numbers(
         t, 2424075054.1580567, 2424075091.1580567, 2108110272.1580565, 1540462323.3420565,
@@ -903,7 +903,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2046.8143", "B2046.8166", "2046:298:10:10:54.1581", "2046-10-25T10:10:54.1581",
         "random 14 utc",
     )
-    text(t.datetime, "2046-10-25 10:10:54.158057", "random 14 utc datetime")
+    text(str(t.datetime), "2046-10-25 10:10:54.158057", "random 14 utc datetime")
     t = Time(2510785.0, -0.20390879689069435, format="jd", scale="tai", precision=9)
     numbers(
         t, 6065046345.279948, 6065046382.279948, 5749081563.279948, 5181433614.463948,
@@ -913,7 +913,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2162.189722358", "B2162.194464087", "2162:071:07:06:22.279948644",
         "2162-03-12T07:06:22.279948644", "random 15 tai",
     )
-    text(t.datetime, "2162-03-12 07:06:22.279949", "random 15 tai datetime")
+    text(str(t.datetime), "2162-03-12 07:06:22.279949", "random 15 tai datetime")
     t = Time(2510785.0, -0.2024875023955871, format="jd", scale="tcb", precision=2)
     numbers(
         t, 6065046345.279948, 6065046382.279948, 5749081563.279948, 5181433614.463948,
@@ -923,7 +923,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2162.19", "B2162.19", "2162:071:07:08:25.08", "2162-03-12T07:08:25.08",
         "random 15 tcb",
     )
-    text(t.datetime, "2162-03-12 07:08:25.079793", "random 15 tcb datetime")
+    text(str(t.datetime), "2162-03-12 07:08:25.079793", "random 15 tcb datetime")
     t = Time(2510785.0, -0.2034891564058406, format="jd", scale="tcg", precision=5)
     numbers(
         t, 6065046345.279948, 6065046382.279948, 5749081563.279948, 5181433614.463948,
@@ -933,7 +933,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2162.18972", "B2162.19447", "2162:071:07:06:58.53689", "2162-03-12T07:06:58.53689",
         "random 15 tcg",
     )
-    text(t.datetime, "2162-03-12 07:06:58.536887", "random 15 tcg datetime")
+    text(str(t.datetime), "2162-03-12 07:06:58.536887", "random 15 tcg datetime")
     t = Time(2510785.0, -0.20353627933197857, format="jd", scale="tdb", precision=8)
     numbers(
         t, 6065046345.279948, 6065046382.279948, 5749081563.279948, 5181433614.463948,
@@ -943,14 +943,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2162.18972338", "B2162.19446511", "2162:071:07:06:54.46546572",
         "2162-03-12T07:06:54.46546572", "random 15 tdb",
     )
-    text(t.datetime, "2162-03-12 07:06:54.465466", "random 15 tdb datetime")
+    text(str(t.datetime), "2162-03-12 07:06:54.465466", "random 15 tdb datetime")
     t = Time(2510785.0, -0.20353629689069436, format="jd", scale="tt", precision=1)
     numbers(
         t, 6065046345.279948, 6065046382.279948, 5749081563.279948, 5181433614.463948,
         2162.1925930512416, 2162.189723377695, 2162.1944651064914, "random 15 tt",
     )
     texts(t, "J2162.2", "B2162.2", "2162:071:07:06:54.5", "2162-03-12T07:06:54.5", "random 15 tt")
-    text(t.datetime, "2162-03-12 07:06:54.463949", "random 15 tt datetime")
+    text(str(t.datetime), "2162-03-12 07:06:54.463949", "random 15 tt datetime")
     t = Time(2510785.0, -0.20433703763143507, format="jd", scale="utc", precision=4)
     numbers(
         t, 6065046345.279948, 6065046382.279948, 5749081563.279948, 5181433614.463948,
@@ -960,7 +960,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2162.1897", "B2162.1945", "2162:071:07:05:45.2799", "2162-03-12T07:05:45.2799",
         "random 15 utc",
     )
-    text(t.datetime, "2162-03-12 07:05:45.279949", "random 15 utc datetime")
+    text(str(t.datetime), "2162-03-12 07:05:45.279949", "random 15 utc datetime")
     t = Time(2399317.0, -0.30746900342701855, format="jd", scale="tai", precision=9)
     numbers(
         t, -3565797765.321896, -3565797765.321896, -3881762584.321896, -4449410533.137897,
@@ -970,7 +970,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1857.006687285", "B1857.004910601", "1857:002:04:37:14.678103906",
         "1857-01-02T04:37:14.678103906", "random 16 tai",
     )
-    text(t.datetime, "1857-01-02 04:37:14.678104", "random 16 tai datetime")
+    text(str(t.datetime), "1857-01-02 04:37:14.678104", "random 16 tai datetime")
     t = Time(2399317.0, -0.3077760613387054, format="jd", scale="tcb", precision=2)
     numbers(
         t, -3565797765.321896, -3565797765.321896, -3881762584.321896, -4449410533.137897,
@@ -980,7 +980,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1857.01", "B1857.00", "1857:002:04:36:48.15", "1857-01-02T04:36:48.15",
         "random 16 tcb",
     )
-    text(t.datetime, "1857-01-02 04:36:48.148300", "random 16 tcb datetime")
+    text(str(t.datetime), "1857-01-02 04:36:48.148300", "random 16 tcb datetime")
     t = Time(2399317.0, -0.3071270482976587, format="jd", scale="tcg", precision=5)
     numbers(
         t, -3565797765.321896, -3565797765.321896, -3881762584.321896, -4449410533.137897,
@@ -990,7 +990,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1857.00669", "B1857.00491", "1857:002:04:37:44.22303", "1857-01-02T04:37:44.22303",
         "random 16 tcg",
     )
-    text(t.datetime, "1857-01-02 04:37:44.223027", "random 16 tcg datetime")
+    text(str(t.datetime), "1857-01-02 04:37:44.223027", "random 16 tcg datetime")
     t = Time(2399317.0, -0.3070965032675827, format="jd", scale="tdb", precision=8)
     numbers(
         t, -3565797765.321896, -3565797765.321896, -3881762584.321896, -4449410533.137897,
@@ -1000,14 +1000,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1857.00668831", "B1857.00491162", "1857:002:04:37:46.86211768",
         "1857-01-02T04:37:46.86211768", "random 16 tdb",
     )
-    text(t.datetime, "1857-01-02 04:37:46.862118", "random 16 tdb datetime")
+    text(str(t.datetime), "1857-01-02 04:37:46.862118", "random 16 tdb datetime")
     t = Time(2399317.0, -0.30709650342701855, format="jd", scale="tt", precision=1)
     numbers(
         t, -3565797765.321896, -3565797765.321896, -3881762584.321896, -4449410533.137897,
         1857.0032682287576, 1857.006688305261, 1857.0049116205234, "random 16 tt",
     )
     texts(t, "J1857.0", "B1857.0", "1857:002:04:37:46.9", "1857-01-02T04:37:46.9", "random 16 tt")
-    text(t.datetime, "1857-01-02 04:37:46.862104", "random 16 tt datetime")
+    text(str(t.datetime), "1857-01-02 04:37:46.862104", "random 16 tt datetime")
     t = Time(2399317.0, -0.30746900342701855, format="jd", scale="utc", precision=4)
     numbers(
         t, -3565797765.321896, -3565797765.321896, -3881762584.321896, -4449410533.137897,
@@ -1017,7 +1017,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1857.0067", "B1857.0049", "1857:002:04:37:14.6781", "1857-01-02T04:37:14.6781",
         "random 16 utc",
     )
-    text(t.datetime, "1857-01-02 04:37:14.678104", "random 16 utc datetime")
+    text(str(t.datetime), "1857-01-02 04:37:14.678104", "random 16 utc datetime")
     t = Time(2458710.0, 0.4198899103980518, format="jd", scale="tai", precision=9)
     numbers(
         t, 1565820241.4882584, 1565820278.4882584, 1249855459.4882584, 682207510.6722584,
@@ -1027,7 +1027,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2019.617850486", "B2019.619547018", "2019:226:22:04:38.488258392",
         "2019-08-14T22:04:38.488258392", "random 17 tai",
     )
-    text(t.datetime, "2019-08-14 22:04:38.488258", "random 17 tai datetime")
+    text(str(t.datetime), "2019-08-14 22:04:38.488258", "random 17 tai datetime")
     t = Time(2458710.0, 0.4205037514157189, format="jd", scale="tcb", precision=2)
     numbers(
         t, 1565820241.4882584, 1565820278.4882584, 1249855459.4882584, 682207510.6722584,
@@ -1037,7 +1037,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2019.62", "B2019.62", "2019:226:22:05:31.52", "2019-08-14T22:05:31.52",
         "random 17 tcb",
     )
-    text(t.datetime, "2019-08-14 22:05:31.524122", "random 17 tcb datetime")
+    text(str(t.datetime), "2019-08-14 22:05:31.524122", "random 17 tcb datetime")
     t = Time(2458710.0, 0.42027325873925087, format="jd", scale="tcg", precision=5)
     numbers(
         t, 1565820241.4882584, 1565820278.4882584, 1249855459.4882584, 682207510.6722584,
@@ -1047,7 +1047,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2019.61785", "B2019.61955", "2019:226:22:05:11.60956", "2019-08-14T22:05:11.60956",
         "random 17 tcg",
     )
-    text(t.datetime, "2019-08-14 22:05:11.609555", "random 17 tcg datetime")
+    text(str(t.datetime), "2019-08-14 22:05:11.609555", "random 17 tcg datetime")
     t = Time(2458710.0, 0.4202623979889109, format="jd", scale="tdb", precision=8)
     numbers(
         t, 1565820241.4882584, 1565820278.4882584, 1249855459.4882584, 682207510.6722584,
@@ -1057,14 +1057,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2019.61785151", "B2019.61954804", "2019:226:22:05:10.67118624",
         "2019-08-14T22:05:10.67118624", "random 17 tdb",
     )
-    text(t.datetime, "2019-08-14 22:05:10.671186", "random 17 tdb datetime")
+    text(str(t.datetime), "2019-08-14 22:05:10.671186", "random 17 tdb datetime")
     t = Time(2458710.0, 0.4202624103980518, format="jd", scale="tt", precision=1)
     numbers(
         t, 1565820241.4882584, 1565820278.4882584, 1249855459.4882584, 682207510.6722584,
         2019.6189596230422, 2019.6178515055726, 2019.6195480375122, "random 17 tt",
     )
     texts(t, "J2019.6", "B2019.6", "2019:226:22:05:10.7", "2019-08-14T22:05:10.7", "random 17 tt")
-    text(t.datetime, "2019-08-14 22:05:10.672258", "random 17 tt datetime")
+    text(str(t.datetime), "2019-08-14 22:05:10.672258", "random 17 tt datetime")
     t = Time(2458710.0, 0.419461669657311, format="jd", scale="utc", precision=4)
     numbers(
         t, 1565820241.4882584, 1565820278.4882584, 1249855459.4882584, 682207510.6722584,
@@ -1074,7 +1074,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2019.6178", "B2019.6195", "2019:226:22:04:01.4883", "2019-08-14T22:04:01.4883",
         "random 17 utc",
     )
-    text(t.datetime, "2019-08-14 22:04:01.488258", "random 17 utc datetime")
+    text(str(t.datetime), "2019-08-14 22:04:01.488258", "random 17 utc datetime")
     t = Time(2508916.0, 0.13274716853404567, format="jd", scale="tai", precision=9)
     numbers(
         t, 5903593832.355361, 5903593869.355361, 5587629050.355361, 5019981101.539361,
@@ -1084,7 +1084,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2157.073600950", "B2157.078233404", "2157:028:15:11:09.355361342",
         "2157-01-28T15:11:09.355361342", "random 18 tai",
     )
-    text(t.datetime, "2157-01-28 15:11:09.355361", "random 18 tai datetime")
+    text(str(t.datetime), "2157-01-28 15:11:09.355361", "random 18 tai datetime")
     t = Time(2508916.0, 0.13413947900237247, format="jd", scale="tcb", precision=2)
     numbers(
         t, 5903593832.355361, 5903593869.355361, 5587629050.355361, 5019981101.539361,
@@ -1094,7 +1094,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2157.07", "B2157.08", "2157:028:15:13:09.65", "2157-01-28T15:13:09.65",
         "random 18 tcb",
     )
-    text(t.datetime, "2157-01-28 15:13:09.650986", "random 18 tcb datetime")
+    text(str(t.datetime), "2157-01-28 15:13:09.650986", "random 18 tcb datetime")
     t = Time(2508916.0, 0.1331655066931978, format="jd", scale="tcg", precision=5)
     numbers(
         t, 5903593832.355361, 5903593869.355361, 5587629050.355361, 5019981101.539361,
@@ -1104,7 +1104,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2157.07360", "B2157.07823", "2157:028:15:11:45.49978", "2157-01-28T15:11:45.49978",
         "random 18 tcg",
     )
-    text(t.datetime, "2157-01-28 15:11:45.499778", "random 18 tcg datetime")
+    text(str(t.datetime), "2157-01-28 15:11:45.499778", "random 18 tcg datetime")
     t = Time(2508916.0, 0.13311967606097705, format="jd", scale="tdb", precision=8)
     numbers(
         t, 5903593832.355361, 5903593869.355361, 5587629050.355361, 5019981101.539361,
@@ -1114,14 +1114,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2157.07360197", "B2157.07823442", "2157:028:15:11:41.54001167",
         "2157-01-28T15:11:41.54001167", "random 18 tdb",
     )
-    text(t.datetime, "2157-01-28 15:11:41.540012", "random 18 tdb datetime")
+    text(str(t.datetime), "2157-01-28 15:11:41.540012", "random 18 tdb datetime")
     t = Time(2508916.0, 0.13311966853404567, format="jd", scale="tt", precision=1)
     numbers(
         t, 5903593832.355361, 5903593869.355361, 5587629050.355361, 5019981101.539361,
         2157.075707177174, 2157.073601970345, 2157.078234423752, "random 18 tt",
     )
     texts(t, "J2157.1", "B2157.1", "2157:028:15:11:41.5", "2157-01-28T15:11:41.5", "random 18 tt")
-    text(t.datetime, "2157-01-28 15:11:41.539361", "random 18 tt datetime")
+    text(str(t.datetime), "2157-01-28 15:11:41.539361", "random 18 tt datetime")
     t = Time(2508916.0, 0.1323189277933049, format="jd", scale="utc", precision=4)
     numbers(
         t, 5903593832.355361, 5903593869.355361, 5587629050.355361, 5019981101.539361,
@@ -1131,7 +1131,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2157.0736", "B2157.0782", "2157:028:15:10:32.3554", "2157-01-28T15:10:32.3554",
         "random 18 utc",
     )
-    text(t.datetime, "2157-01-28 15:10:32.355361", "random 18 utc datetime")
+    text(str(t.datetime), "2157-01-28 15:10:32.355361", "random 18 utc datetime")
     t = Time(2417947.0, -0.1278299209787993, format="jd", scale="tai", precision=9)
     numbers(
         t, -1956150244.5051725, -1956150244.5051725, -2272115063.5051727, -2839763012.3211727,
@@ -1141,7 +1141,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.013339275", "B1908.012652043", "1908:006:08:55:55.494827432",
         "1908-01-06T08:55:55.494827432", "random 19 tai",
     )
-    text(t.datetime, "1908-01-06 08:55:55.494827", "random 19 tai datetime")
+    text(str(t.datetime), "1908-01-06 08:55:55.494827", "random 19 tai datetime")
     t = Time(2417947.0, -0.12784811330812343, format="jd", scale="tcb", precision=2)
     numbers(
         t, -1956150244.5051725, -1956150244.5051725, -2272115063.5051727, -2839763012.3211727,
@@ -1151,7 +1151,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.01", "B1908.01", "1908:006:08:55:53.92", "1908-01-06T08:55:53.92",
         "random 19 tcb",
     )
-    text(t.datetime, "1908-01-06 08:55:53.923010", "random 19 tcb datetime")
+    text(str(t.datetime), "1908-01-06 08:55:53.923010", "random 19 tcb datetime")
     t = Time(2417947.0, -0.12747498193671508, format="jd", scale="tcg", precision=5)
     numbers(
         t, -1956150244.5051725, -1956150244.5051725, -2272115063.5051727, -2839763012.3211727,
@@ -1161,7 +1161,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.01334", "B1908.01265", "1908:006:08:56:26.16156", "1908-01-06T08:56:26.16156",
         "random 19 tcg",
     )
-    text(t.datetime, "1908-01-06 08:56:26.161561", "random 19 tcg datetime")
+    text(str(t.datetime), "1908-01-06 08:56:26.161561", "random 19 tcg datetime")
     t = Time(2417947.0, -0.12745741985959752, format="jd", scale="tdb", precision=8)
     numbers(
         t, -1956150244.5051725, -1956150244.5051725, -2272115063.5051727, -2839763012.3211727,
@@ -1171,14 +1171,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.01334029", "B1908.01265306", "1908:006:08:56:27.67892413",
         "1908-01-06T08:56:27.67892413", "random 19 tdb",
     )
-    text(t.datetime, "1908-01-06 08:56:27.678924", "random 19 tdb datetime")
+    text(str(t.datetime), "1908-01-06 08:56:27.678924", "random 19 tdb datetime")
     t = Time(2417947.0, -0.1274574209787993, format="jd", scale="tt", precision=1)
     numbers(
         t, -1956150244.5051725, -1956150244.5051725, -2272115063.5051727, -2839763012.3211727,
         1908.0146790780848, 1908.0133402945353, 1908.0126530623966, "random 19 tt",
     )
     texts(t, "J1908.0", "B1908.0", "1908:006:08:56:27.7", "1908-01-06T08:56:27.7", "random 19 tt")
-    text(t.datetime, "1908-01-06 08:56:27.678827", "random 19 tt datetime")
+    text(str(t.datetime), "1908-01-06 08:56:27.678827", "random 19 tt datetime")
     t = Time(2417947.0, -0.1278299209787993, format="jd", scale="utc", precision=4)
     numbers(
         t, -1956150244.5051725, -1956150244.5051725, -2272115063.5051727, -2839763012.3211727,
@@ -1188,7 +1188,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.0133", "B1908.0127", "1908:006:08:55:55.4948", "1908-01-06T08:55:55.4948",
         "random 19 utc",
     )
-    text(t.datetime, "1908-01-06 08:55:55.494827", "random 19 utc datetime")
+    text(str(t.datetime), "1908-01-06 08:55:55.494827", "random 19 utc datetime")
     t = Time(2415746.0, 0.23243417996877735, format="jd", scale="tai", precision=9)
     numbers(
         t, -2146285517.6868508, -2146285517.6868508, -2462250336.6868505, -3029898285.5028505,
@@ -1198,7 +1198,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1901.988316042", "B1901.987500121", "1901:361:17:34:42.313149302",
         "1901-12-27T17:34:42.313149302", "random 20 tai",
     )
-    text(t.datetime, "1901-12-27 17:34:42.313149", "random 20 tai datetime")
+    text(str(t.datetime), "1901-12-27 17:34:42.313149", "random 20 tai datetime")
     t = Time(2415746.0, 0.23238186302142447, format="jd", scale="tcb", precision=2)
     numbers(
         t, -2146285517.6868508, -2146285517.6868508, -2462250336.6868505, -3029898285.5028505,
@@ -1208,7 +1208,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1901.99", "B1901.99", "1901:361:17:34:37.79", "1901-12-27T17:34:37.79",
         "random 20 tcb",
     )
-    text(t.datetime, "1901-12-27 17:34:37.792965", "random 20 tcb datetime")
+    text(str(t.datetime), "1901-12-27 17:34:37.792965", "random 20 tcb datetime")
     t = Time(2415746.0, 0.23278758532118052, format="jd", scale="tcg", precision=5)
     numbers(
         t, -2146285517.6868508, -2146285517.6868508, -2462250336.6868505, -3029898285.5028505,
@@ -1218,7 +1218,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1901.98832", "B1901.98750", "1901:361:17:35:12.84737", "1901-12-27T17:35:12.84737",
         "random 20 tcg",
     )
-    text(t.datetime, "1901-12-27 17:35:12.847372", "random 20 tcg datetime")
+    text(str(t.datetime), "1901-12-27 17:35:12.847372", "random 20 tcg datetime")
     t = Time(2415746.0, 0.23280667782460704, format="jd", scale="tdb", precision=8)
     numbers(
         t, -2146285517.6868508, -2146285517.6868508, -2462250336.6868505, -3029898285.5028505,
@@ -1228,14 +1228,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1901.98831706", "B1901.98750114", "1901:361:17:35:14.49696405",
         "1901-12-27T17:35:14.49696405", "random 20 tdb",
     )
-    text(t.datetime, "1901-12-27 17:35:14.496964", "random 20 tdb datetime")
+    text(str(t.datetime), "1901-12-27 17:35:14.496964", "random 20 tdb datetime")
     t = Time(2415746.0, 0.23280667996877735, format="jd", scale="tt", precision=1)
     numbers(
         t, -2146285517.6868508, -2146285517.6868508, -2462250336.6868505, -3029898285.5028505,
         1901.9883090593971, 1901.9883170614098, 1901.9875011406205, "random 20 tt",
     )
     texts(t, "J1902.0", "B1902.0", "1901:361:17:35:14.5", "1901-12-27T17:35:14.5", "random 20 tt")
-    text(t.datetime, "1901-12-27 17:35:14.497149", "random 20 tt datetime")
+    text(str(t.datetime), "1901-12-27 17:35:14.497149", "random 20 tt datetime")
     t = Time(2415746.0, 0.23243417996877735, format="jd", scale="utc", precision=4)
     numbers(
         t, -2146285517.6868508, -2146285517.6868508, -2462250336.6868505, -3029898285.5028505,
@@ -1245,7 +1245,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1901.9883", "B1901.9875", "1901:361:17:34:42.3131", "1901-12-27T17:34:42.3131",
         "random 20 utc",
     )
-    text(t.datetime, "1901-12-27 17:34:42.313149", "random 20 utc datetime")
+    text(str(t.datetime), "1901-12-27 17:34:42.313149", "random 20 utc datetime")
     t = Time(2459542.0, 0.12253032689563947, format="jd", scale="tai", precision=9)
     numbers(
         t, 1637679349.6202438, 1637679386.6202438, 1321714567.6202438, 754066618.8042438,
@@ -1255,7 +1255,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.894928214", "B2021.896673383", "2021:327:14:56:26.620243783",
         "2021-11-23T14:56:26.620243783", "random 21 tai",
     )
-    text(t.datetime, "2021-11-23 14:56:26.620244", "random 21 tai datetime")
+    text(str(t.datetime), "2021-11-23 14:56:26.620244", "random 21 tai datetime")
     t = Time(2459542.0, 0.12315706301311045, format="jd", scale="tcb", precision=2)
     numbers(
         t, 1637679349.6202438, 1637679386.6202438, 1321714567.6202438, 754066618.8042438,
@@ -1265,7 +1265,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.89", "B2021.90", "2021:327:14:57:20.77", "2021-11-23T14:57:20.77",
         "random 21 tcb",
     )
-    text(t.datetime, "2021-11-23 14:57:20.770244", "random 21 tcb datetime")
+    text(str(t.datetime), "2021-11-23 14:57:20.770244", "random 21 tcb datetime")
     t = Time(2459542.0, 0.12291425487453961, format="jd", scale="tcg", precision=5)
     numbers(
         t, 1637679349.6202438, 1637679386.6202438, 1321714567.6202438, 754066618.8042438,
@@ -1275,7 +1275,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.89493", "B2021.89667", "2021:327:14:56:59.79162", "2021-11-23T14:56:59.79162",
         "random 21 tcg",
     )
-    text(t.datetime, "2021-11-23 14:56:59.791621", "random 21 tcg datetime")
+    text(str(t.datetime), "2021-11-23 14:56:59.791621", "random 21 tcg datetime")
     t = Time(2459542.0, 0.12290281387225188, format="jd", scale="tdb", precision=8)
     numbers(
         t, 1637679349.6202438, 1637679386.6202438, 1321714567.6202438, 754066618.8042438,
@@ -1285,14 +1285,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.89492923", "B2021.89667440", "2021:327:14:56:58.80311856",
         "2021-11-23T14:56:58.80311856", "random 21 tdb",
     )
-    text(t.datetime, "2021-11-23 14:56:58.803119", "random 21 tdb datetime")
+    text(str(t.datetime), "2021-11-23 14:56:58.803119", "random 21 tdb datetime")
     t = Time(2459542.0, 0.12290282689563947, format="jd", scale="tt", precision=1)
     numbers(
         t, 1637679349.6202438, 1637679386.6202438, 1321714567.6202438, 754066618.8042438,
         2021.894857268019, 2021.8949292342968, 2021.8966744024074, "random 21 tt",
     )
     texts(t, "J2021.9", "B2021.9", "2021:327:14:56:58.8", "2021-11-23T14:56:58.8", "random 21 tt")
-    text(t.datetime, "2021-11-23 14:56:58.804244", "random 21 tt datetime")
+    text(str(t.datetime), "2021-11-23 14:56:58.804244", "random 21 tt datetime")
     t = Time(2459542.0, 0.1221020861548987, format="jd", scale="utc", precision=4)
     numbers(
         t, 1637679349.6202438, 1637679386.6202438, 1321714567.6202438, 754066618.8042438,
@@ -1302,7 +1302,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2021.8949", "B2021.8967", "2021:327:14:55:49.6202", "2021-11-23T14:55:49.6202",
         "random 21 utc",
     )
-    text(t.datetime, "2021-11-23 14:55:49.620244", "random 21 utc datetime")
+    text(str(t.datetime), "2021-11-23 14:55:49.620244", "random 21 utc datetime")
     t = Time(2399011.0, -0.2132930245722815, format="jd", scale="tai", precision=9)
     numbers(
         t, -3592228028.517323, -3592228028.517323, -3908192847.517323, -4475840796.3333235,
@@ -1312,7 +1312,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1856.169162784", "B1856.167368211", "1856:062:06:52:51.482676955",
         "1856-03-02T06:52:51.482676955", "random 22 tai",
     )
-    text(t.datetime, "1856-03-02 06:52:51.482677", "random 22 tai datetime")
+    text(str(t.datetime), "1856-03-02 06:52:51.482677", "random 22 tai datetime")
     t = Time(2399011.0, -0.21360480912962318, format="jd", scale="tcb", precision=2)
     numbers(
         t, -3592228028.517323, -3592228028.517323, -3908192847.517323, -4475840796.3333235,
@@ -1322,7 +1322,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1856.17", "B1856.17", "1856:062:06:52:24.54", "1856-03-02T06:52:24.54",
         "random 22 tcb",
     )
-    text(t.datetime, "1856-03-02 06:52:24.544491", "random 22 tcb datetime")
+    text(str(t.datetime), "1856-03-02 06:52:24.544491", "random 22 tcb datetime")
     t = Time(2399011.0, -0.2129512826375659, format="jd", scale="tcg", precision=5)
     numbers(
         t, -3592228028.517323, -3592228028.517323, -3908192847.517323, -4475840796.3333235,
@@ -1332,7 +1332,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1856.16916", "B1856.16737", "1856:062:06:53:21.00918", "1856-03-02T06:53:21.00918",
         "random 22 tcg",
     )
-    text(t.datetime, "1856-03-02 06:53:21.009180", "random 22 tcg datetime")
+    text(str(t.datetime), "1856-03-02 06:53:21.009180", "random 22 tcg datetime")
     t = Time(2399011.0, -0.21292050792815428, format="jd", scale="tdb", precision=8)
     numbers(
         t, -3592228028.517323, -3592228028.517323, -3908192847.517323, -4475840796.3333235,
@@ -1342,14 +1342,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1856.16916380", "B1856.16736923", "1856:062:06:53:23.66811501",
         "1856-03-02T06:53:23.66811501", "random 22 tdb",
     )
-    text(t.datetime, "1856-03-02 06:53:23.668115", "random 22 tdb datetime")
+    text(str(t.datetime), "1856-03-02 06:53:23.668115", "random 22 tdb datetime")
     t = Time(2399011.0, -0.2129205245722815, format="jd", scale="tt", precision=1)
     numbers(
         t, -3592228028.517323, -3592228028.517323, -3908192847.517323, -4475840796.3333235,
         1856.1674510368182, 1856.1691638041764, 1856.1673692307281, "random 22 tt",
     )
     texts(t, "J1856.2", "B1856.2", "1856:062:06:53:23.7", "1856-03-02T06:53:23.7", "random 22 tt")
-    text(t.datetime, "1856-03-02 06:53:23.666677", "random 22 tt datetime")
+    text(str(t.datetime), "1856-03-02 06:53:23.666677", "random 22 tt datetime")
     t = Time(2399011.0, -0.2132930245722815, format="jd", scale="utc", precision=4)
     numbers(
         t, -3592228028.517323, -3592228028.517323, -3908192847.517323, -4475840796.3333235,
@@ -1359,7 +1359,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1856.1692", "B1856.1674", "1856:062:06:52:51.4827", "1856-03-02T06:52:51.4827",
         "random 22 utc",
     )
-    text(t.datetime, "1856-03-02 06:52:51.482677", "random 22 utc datetime")
+    text(str(t.datetime), "1856-03-02 06:52:51.482677", "random 22 utc datetime")
     t = Time(2492599.0, -0.38567019244871625, format="jd", scale="tai", precision=9)
     numbers(
         t, 4493760241.095372, 4493760278.095372, 4177795459.095372, 3610147510.279372,
@@ -1369,7 +1369,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2112.398670307", "B2112.402348548", "2112:148:02:44:38.095372431",
         "2112-05-27T02:44:38.095372431", "random 23 tai",
     )
-    text(t.datetime, "2112-05-27 02:44:38.095372", "random 23 tai datetime")
+    text(str(t.datetime), "2112-05-27 02:44:38.095372", "random 23 tai datetime")
     t = Time(2492599.0, -0.3845308838886436, format="jd", scale="tcb", precision=2)
     numbers(
         t, 4493760241.095372, 4493760278.095372, 4177795459.095372, 3610147510.279372,
@@ -1379,7 +1379,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2112.40", "B2112.40", "2112:148:02:46:16.53", "2112-05-27T02:46:16.53",
         "random 23 tcb",
     )
-    text(t.datetime, "2112-05-27 02:46:16.531632", "random 23 tcb datetime")
+    text(str(t.datetime), "2112-05-27 02:46:16.531632", "random 23 tcb datetime")
     t = Time(2492599.0, -0.3852632264415838, format="jd", scale="tcg", precision=5)
     numbers(
         t, 4493760241.095372, 4493760278.095372, 4177795459.095372, 3610147510.279372,
@@ -1389,7 +1389,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2112.39867", "B2112.40235", "2112:148:02:45:13.25724", "2112-05-27T02:45:13.25724",
         "random 23 tcg",
     )
-    text(t.datetime, "2112-05-27 02:45:13.257235", "random 23 tcg datetime")
+    text(str(t.datetime), "2112-05-27 02:45:13.257235", "random 23 tcg datetime")
     t = Time(2492599.0, -0.385297680477408, format="jd", scale="tdb", precision=8)
     numbers(
         t, 4493760241.095372, 4493760278.095372, 4177795459.095372, 3610147510.279372,
@@ -1399,14 +1399,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2112.39867133", "B2112.40234957", "2112:148:02:45:10.28040675",
         "2112-05-27T02:45:10.28040675", "random 23 tdb",
     )
-    text(t.datetime, "2112-05-27 02:45:10.280407", "random 23 tdb datetime")
+    text(str(t.datetime), "2112-05-27 02:45:10.280407", "random 23 tdb datetime")
     t = Time(2492599.0, -0.38529769244871626, format="jd", scale="tt", precision=1)
     numbers(
         t, 4493760241.095372, 4493760278.095372, 4177795459.095372, 3610147510.279372,
         2112.4019527385453, 2112.3986713273307, 2112.4023495675638, "random 23 tt",
     )
     texts(t, "J2112.4", "B2112.4", "2112:148:02:45:10.3", "2112-05-27T02:45:10.3", "random 23 tt")
-    text(t.datetime, "2112-05-27 02:45:10.279372", "random 23 tt datetime")
+    text(str(t.datetime), "2112-05-27 02:45:10.279372", "random 23 tt datetime")
     t = Time(2492599.0, -0.386098433189457, format="jd", scale="utc", precision=4)
     numbers(
         t, 4493760241.095372, 4493760278.095372, 4177795459.095372, 3610147510.279372,
@@ -1416,7 +1416,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2112.3987", "B2112.4023", "2112:148:02:44:01.0954", "2112-05-27T02:44:01.0954",
         "random 23 utc",
     )
-    text(t.datetime, "2112-05-27 02:44:01.095372", "random 23 utc datetime")
+    text(str(t.datetime), "2112-05-27 02:44:01.095372", "random 23 utc datetime")
     t = Time(2401995.0, -0.10145847922371642, format="jd", scale="tai", precision=9)
     numbers(
         t, -3334400766.0126047, -3334400766.0126047, -3650365585.0126047, -4218013533.8286047,
@@ -1426,7 +1426,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.339215719", "B1864.337595650", "1864:124:09:33:53.987395071",
         "1864-05-03T09:33:53.987395071", "random 24 tai",
     )
-    text(t.datetime, "1864-05-03 09:33:53.987395", "random 24 tai datetime")
+    text(str(t.datetime), "1864-05-03 09:33:53.987395", "random 24 tai datetime")
     t = Time(2401995.0, -0.1017239948136107, format="jd", scale="tcb", precision=2)
     numbers(
         t, -3334400766.0126047, -3334400766.0126047, -3650365585.0126047, -4218013533.8286047,
@@ -1436,7 +1436,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.34", "B1864.34", "1864:124:09:33:31.05", "1864-05-03T09:33:31.05",
         "random 24 tcb",
     )
-    text(t.datetime, "1864-05-03 09:33:31.046848", "random 24 tcb datetime")
+    text(str(t.datetime), "1864-05-03 09:33:31.046848", "random 24 tcb datetime")
     t = Time(2401995.0, -0.10111465757488268, format="jd", scale="tcg", precision=5)
     numbers(
         t, -3334400766.0126047, -3334400766.0126047, -3650365585.0126047, -4218013533.8286047,
@@ -1446,7 +1446,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.33922", "B1864.33760", "1864:124:09:34:23.69359", "1864-05-03T09:34:23.69359",
         "random 24 tcg",
     )
-    text(t.datetime, "1864-05-03 09:34:23.693586", "random 24 tcg datetime")
+    text(str(t.datetime), "1864-05-03 09:34:23.693586", "random 24 tcg datetime")
     t = Time(2401995.0, -0.10108596285675306, format="jd", scale="tdb", precision=8)
     numbers(
         t, -3334400766.0126047, -3334400766.0126047, -3650365585.0126047, -4218013533.8286047,
@@ -1456,14 +1456,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.33921674", "B1864.33759667", "1864:124:09:34:26.17280918",
         "1864-05-03T09:34:26.17280918", "random 24 tdb",
     )
-    text(t.datetime, "1864-05-03 09:34:26.172809", "random 24 tdb datetime")
+    text(str(t.datetime), "1864-05-03 09:34:26.172809", "random 24 tdb datetime")
     t = Time(2401995.0, -0.10108597922371643, format="jd", scale="tt", precision=1)
     numbers(
         t, -3334400766.0126047, -3334400766.0126047, -3650365585.0126047, -4218013533.8286047,
         1864.337155502789, 1864.3392167392767, 1864.3375966702322, "random 24 tt",
     )
     texts(t, "J1864.3", "B1864.3", "1864:124:09:34:26.2", "1864-05-03T09:34:26.2", "random 24 tt")
-    text(t.datetime, "1864-05-03 09:34:26.171395", "random 24 tt datetime")
+    text(str(t.datetime), "1864-05-03 09:34:26.171395", "random 24 tt datetime")
     t = Time(2401995.0, -0.10145847922371642, format="jd", scale="utc", precision=4)
     numbers(
         t, -3334400766.0126047, -3334400766.0126047, -3650365585.0126047, -4218013533.8286047,
@@ -1473,7 +1473,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.3392", "B1864.3376", "1864:124:09:33:53.9874", "1864-05-03T09:33:53.9874",
         "random 24 utc",
     )
-    text(t.datetime, "1864-05-03 09:33:53.987395", "random 24 utc datetime")
+    text(str(t.datetime), "1864-05-03 09:33:53.987395", "random 24 utc datetime")
     t = Time(2378692.0, 0.2849810357222766, format="jd", scale="tai", precision=9)
     numbers(
         t, -5347746577.638514, -5347746577.638514, -5663711396.638514, -6231359345.454514,
@@ -1483,7 +1483,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1800.540136841", "B1800.537154085", "1800:196:18:50:22.361486405",
         "1800-07-15T18:50:22.361486405", "random 25 tai",
     )
-    text(t.datetime, "1800-07-15 18:50:22.361486", "random 25 tai datetime")
+    text(str(t.datetime), "1800-07-15 18:50:22.361486", "random 25 tai datetime")
     t = Time(2378692.0, 0.2843541876777163, format="jd", scale="tcb", precision=2)
     numbers(
         t, -5347746577.638514, -5347746577.638514, -5663711396.638514, -6231359345.454514,
@@ -1493,7 +1493,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1800.54", "B1800.54", "1800:196:18:49:28.20", "1800-07-15T18:49:28.20",
         "random 25 tcb",
     )
-    text(t.datetime, "1800-07-15 18:49:28.201815", "random 25 tcb datetime")
+    text(str(t.datetime), "1800-07-15 18:49:28.201815", "random 25 tcb datetime")
     t = Time(2378692.0, 0.2853086171036207, format="jd", scale="tcg", precision=5)
     numbers(
         t, -5347746577.638514, -5347746577.638514, -5663711396.638514, -6231359345.454514,
@@ -1503,7 +1503,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1800.54014", "B1800.53715", "1800:196:18:50:50.66452", "1800-07-15T18:50:50.66452",
         "random 25 tcg",
     )
-    text(t.datetime, "1800-07-15 18:50:50.664518", "random 25 tcg datetime")
+    text(str(t.datetime), "1800-07-15 18:50:50.664518", "random 25 tcg datetime")
     t = Time(2378692.0, 0.28535353126989244, format="jd", scale="tdb", precision=8)
     numbers(
         t, -5347746577.638514, -5347746577.638514, -5663711396.638514, -6231359345.454514,
@@ -1513,14 +1513,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1800.54013786", "B1800.53715510", "1800:196:18:50:54.54510172",
         "1800-07-15T18:50:54.54510172", "random 25 tdb",
     )
-    text(t.datetime, "1800-07-15 18:50:54.545102", "random 25 tdb datetime")
+    text(str(t.datetime), "1800-07-15 18:50:54.545102", "random 25 tdb datetime")
     t = Time(2378692.0, 0.2853535357222766, format="jd", scale="tt", precision=1)
     numbers(
         t, -5347746577.638514, -5347746577.638514, -5663711396.638514, -6231359345.454514,
         1800.536398228865, 1800.5401378604674, 1800.5371551049975, "random 25 tt",
     )
     texts(t, "J1800.5", "B1800.5", "1800:196:18:50:54.5", "1800-07-15T18:50:54.5", "random 25 tt")
-    text(t.datetime, "1800-07-15 18:50:54.545486", "random 25 tt datetime")
+    text(str(t.datetime), "1800-07-15 18:50:54.545486", "random 25 tt datetime")
     t = Time(2378692.0, 0.2849810357222766, format="jd", scale="utc", precision=4)
     numbers(
         t, -5347746577.638514, -5347746577.638514, -5663711396.638514, -6231359345.454514,
@@ -1530,7 +1530,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1800.5401", "B1800.5372", "1800:196:18:50:22.3615", "1800-07-15T18:50:22.3615",
         "random 25 utc",
     )
-    text(t.datetime, "1800-07-15 18:50:22.361486", "random 25 utc datetime")
+    text(str(t.datetime), "1800-07-15 18:50:22.361486", "random 25 utc datetime")
     t = Time(2417450.0, -0.06319654952387566, format="jd", scale="tai", precision=9)
     numbers(
         t, -1999085460.1818788, -1999085460.1818788, -2315050279.181879, -2882698227.997879,
@@ -1540,7 +1540,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1906.652804390", "B1906.652088098", "1906:239:10:28:59.818121137",
         "1906-08-27T10:28:59.818121137", "random 26 tai",
     )
-    text(t.datetime, "1906-08-27 10:28:59.818121", "random 26 tai datetime")
+    text(str(t.datetime), "1906-08-27 10:28:59.818121", "random 26 tai datetime")
     t = Time(2417450.0, -0.0632224630413732, format="jd", scale="tcb", precision=2)
     numbers(
         t, -1999085460.1818788, -1999085460.1818788, -2315050279.181879, -2882698227.997879,
@@ -1550,7 +1550,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1906.65", "B1906.65", "1906:239:10:28:57.58", "1906-08-27T10:28:57.58",
         "random 26 tcb",
     )
-    text(t.datetime, "1906-08-27 10:28:57.579193", "random 26 tcb datetime")
+    text(str(t.datetime), "1906-08-27 10:28:57.579193", "random 26 tcb datetime")
     t = Time(2417450.0, -0.06284195681046645, format="jd", scale="tcg", precision=5)
     numbers(
         t, -1999085460.1818788, -1999085460.1818788, -2315050279.181879, -2882698227.997879,
@@ -1560,7 +1560,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1906.65281", "B1906.65209", "1906:239:10:29:30.45493", "1906-08-27T10:29:30.45493",
         "random 26 tcg",
     )
-    text(t.datetime, "1906-08-27 10:29:30.454932", "random 26 tcg datetime")
+    text(str(t.datetime), "1906-08-27 10:29:30.454932", "random 26 tcg datetime")
     t = Time(2417450.0, -0.06282406451163382, format="jd", scale="tdb", precision=8)
     numbers(
         t, -1999085460.1818788, -1999085460.1818788, -2315050279.181879, -2882698227.997879,
@@ -1570,14 +1570,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1906.65280541", "B1906.65208912", "1906:239:10:29:32.00082619",
         "1906-08-27T10:29:32.00082619", "random 26 tdb",
     )
-    text(t.datetime, "1906-08-27 10:29:32.000826", "random 26 tdb datetime")
+    text(str(t.datetime), "1906-08-27 10:29:32.000826", "random 26 tdb datetime")
     t = Time(2417450.0, -0.06282404952387566, format="jd", scale="tt", precision=1)
     numbers(
         t, -1999085460.1818788, -1999085460.1818788, -2315050279.181879, -2882698227.997879,
         1906.6532525368507, 1906.6528054098576, 1906.6520891180137, "random 26 tt",
     )
     texts(t, "J1906.7", "B1906.7", "1906:239:10:29:32.0", "1906-08-27T10:29:32.0", "random 26 tt")
-    text(t.datetime, "1906-08-27 10:29:32.002121", "random 26 tt datetime")
+    text(str(t.datetime), "1906-08-27 10:29:32.002121", "random 26 tt datetime")
     t = Time(2417450.0, -0.06319654952387566, format="jd", scale="utc", precision=4)
     numbers(
         t, -1999085460.1818788, -1999085460.1818788, -2315050279.181879, -2882698227.997879,
@@ -1587,7 +1587,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1906.6528", "B1906.6521", "1906:239:10:28:59.8181", "1906-08-27T10:28:59.8181",
         "random 26 utc",
     )
-    text(t.datetime, "1906-08-27 10:28:59.818121", "random 26 utc datetime")
+    text(str(t.datetime), "1906-08-27 10:28:59.818121", "random 26 utc datetime")
     t = Time(2470096.0, -0.3424909019807437, format="jd", scale="tai", precision=9)
     numbers(
         t, 2549504771.786069, 2549504808.786069, 2233539989.786069, 1665892040.970069,
@@ -1597,7 +1597,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2050.788932263", "B2050.791294579", "2050:289:03:46:48.786068864",
         "2050-10-16T03:46:48.786068864", "random 27 tai",
     )
-    text(t.datetime, "2050-10-16 03:46:48.786069", "random 27 tai datetime")
+    text(str(t.datetime), "2050-10-16 03:46:48.786069", "random 27 tai datetime")
     t = Time(2470096.0, -0.34170053684122337, format="jd", scale="tcb", precision=2)
     numbers(
         t, 2549504771.786069, 2549504808.786069, 2233539989.786069, 1665892040.970069,
@@ -1607,7 +1607,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2050.79", "B2050.79", "2050:289:03:47:57.07", "2050-10-16T03:47:57.07",
         "random 27 tcb",
     )
-    text(t.datetime, "2050-10-16 03:47:57.073617", "random 27 tcb datetime")
+    text(str(t.datetime), "2050-10-16 03:47:57.073617", "random 27 tcb datetime")
     t = Time(2470096.0, -0.3420996189371178, format="jd", scale="tcg", precision=5)
     numbers(
         t, 2549504771.786069, 2549504808.786069, 2233539989.786069, 1665892040.970069,
@@ -1617,7 +1617,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2050.78893", "B2050.79130", "2050:289:03:47:22.59292", "2050-10-16T03:47:22.59292",
         "random 27 tcg",
     )
-    text(t.datetime, "2050-10-16 03:47:22.592924", "random 27 tcg datetime")
+    text(str(t.datetime), "2050-10-16 03:47:22.592924", "random 27 tcg datetime")
     t = Time(2470096.0, -0.3421184206306877, format="jd", scale="tdb", precision=8)
     numbers(
         t, 2549504771.786069, 2549504808.786069, 2233539989.786069, 1665892040.970069,
@@ -1627,14 +1627,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2050.78893328", "B2050.79129560", "2050:289:03:47:20.96845751",
         "2050-10-16T03:47:20.96845751", "random 27 tdb",
     )
-    text(t.datetime, "2050-10-16 03:47:20.968458", "random 27 tdb datetime")
+    text(str(t.datetime), "2050-10-16 03:47:20.968458", "random 27 tdb datetime")
     t = Time(2470096.0, -0.3421184019807437, format="jd", scale="tt", precision=1)
     numbers(
         t, 2549504771.786069, 2549504808.786069, 2233539989.786069, 1665892040.970069,
         2050.789473648214, 2050.7889332829513, 2050.791295598955, "random 27 tt",
     )
     texts(t, "J2050.8", "B2050.8", "2050:289:03:47:21.0", "2050-10-16T03:47:21.0", "random 27 tt")
-    text(t.datetime, "2050-10-16 03:47:20.970069", "random 27 tt datetime")
+    text(str(t.datetime), "2050-10-16 03:47:20.970069", "random 27 tt datetime")
     t = Time(2470096.0, -0.3429191427214845, format="jd", scale="utc", precision=4)
     numbers(
         t, 2549504771.786069, 2549504808.786069, 2233539989.786069, 1665892040.970069,
@@ -1644,7 +1644,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2050.7889", "B2050.7913", "2050:289:03:46:11.7861", "2050-10-16T03:46:11.7861",
         "random 27 utc",
     )
-    text(t.datetime, "2050-10-16 03:46:11.786069", "random 27 utc datetime")
+    text(str(t.datetime), "2050-10-16 03:46:11.786069", "random 27 utc datetime")
     t = Time(2402172.0, -0.4956709201835706, format="jd", scale="tai", precision=9)
     numbers(
         t, -3319142025.967504, -3319142025.967504, -3635106844.967504, -4202754793.783504,
@@ -1654,7 +1654,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.822736014", "B1864.821126272", "1864:301:00:06:14.032496139",
         "1864-10-27T00:06:14.032496139", "random 28 tai",
     )
-    text(t.datetime, "1864-10-27 00:06:14.032496", "random 28 tai datetime")
+    text(str(t.datetime), "1864-10-27 00:06:14.032496", "random 28 tai datetime")
     t = Time(2402172.0, -0.49593373158133164, format="jd", scale="tcb", precision=2)
     numbers(
         t, -3319142025.967504, -3319142025.967504, -3635106844.967504, -4202754793.783504,
@@ -1664,7 +1664,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.82", "B1864.82", "1864:301:00:05:51.33", "1864-10-27T00:05:51.33",
         "random 28 tcb",
     )
-    text(t.datetime, "1864-10-27 00:05:51.325591", "random 28 tcb datetime")
+    text(str(t.datetime), "1864-10-27 00:05:51.325591", "random 28 tcb datetime")
     t = Time(2402172.0, -0.4953269754530395, format="jd", scale="tcg", precision=5)
     numbers(
         t, -3319142025.967504, -3319142025.967504, -3635106844.967504, -4202754793.783504,
@@ -1674,7 +1674,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.82274", "B1864.82113", "1864:301:00:06:43.74932", "1864-10-27T00:06:43.74932",
         "random 28 tcg",
     )
-    text(t.datetime, "1864-10-27 00:06:43.749321", "random 28 tcg datetime")
+    text(str(t.datetime), "1864-10-27 00:06:43.749321", "random 28 tcg datetime")
     t = Time(2402172.0, -0.4952984379321635, format="jd", scale="tdb", precision=8)
     numbers(
         t, -3319142025.967504, -3319142025.967504, -3635106844.967504, -4202754793.783504,
@@ -1684,14 +1684,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.82273703", "B1864.82112729", "1864:301:00:06:46.21496266",
         "1864-10-27T00:06:46.21496266", "random 28 tdb",
     )
-    text(t.datetime, "1864-10-27 00:06:46.214963", "random 28 tdb datetime")
+    text(str(t.datetime), "1864-10-27 00:06:46.214963", "random 28 tdb datetime")
     t = Time(2402172.0, -0.4952984201835706, format="jd", scale="tt", precision=1)
     numbers(
         t, -3319142025.967504, -3319142025.967504, -3635106844.967504, -4202754793.783504,
         1864.819684976994, 1864.8227370337572, 1864.8211272922372, "random 28 tt",
     )
     texts(t, "J1864.8", "B1864.8", "1864:301:00:06:46.2", "1864-10-27T00:06:46.2", "random 28 tt")
-    text(t.datetime, "1864-10-27 00:06:46.216496", "random 28 tt datetime")
+    text(str(t.datetime), "1864-10-27 00:06:46.216496", "random 28 tt datetime")
     t = Time(2402172.0, -0.4956709201835706, format="jd", scale="utc", precision=4)
     numbers(
         t, -3319142025.967504, -3319142025.967504, -3635106844.967504, -4202754793.783504,
@@ -1701,7 +1701,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1864.8227", "B1864.8211", "1864:301:00:06:14.0325", "1864-10-27T00:06:14.0325",
         "random 28 utc",
     )
-    text(t.datetime, "1864-10-27 00:06:14.032496", "random 28 utc datetime")
+    text(str(t.datetime), "1864-10-27 00:06:14.032496", "random 28 utc datetime")
     t = Time(2415012.0, -0.15971795050058657, format="jd", scale="tai", precision=9)
     numbers(
         t, -2209736999.6309233, -2209736999.6309233, -2525701818.6309233, -3093349767.4469233,
@@ -1711,7 +1711,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1899.977659910", "B1899.976801043", "1899:357:08:10:00.369076749",
         "1899-12-23T08:10:00.369076749", "random 29 tai",
     )
-    text(t.datetime, "1899-12-23 08:10:00.369077", "random 29 tai datetime")
+    text(str(t.datetime), "1899-12-23 08:10:00.369077", "random 29 tai datetime")
     t = Time(2415012.0, -0.15978165535943784, format="jd", scale="tcb", precision=2)
     numbers(
         t, -2209736999.6309233, -2209736999.6309233, -2525701818.6309233, -3093349767.4469233,
@@ -1721,7 +1721,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1899.98", "B1899.98", "1899:357:08:09:54.86", "1899-12-23T08:09:54.86",
         "random 29 tcb",
     )
-    text(t.datetime, "1899-12-23 08:09:54.864977", "random 29 tcb datetime")
+    text(str(t.datetime), "1899-12-23 08:09:54.864977", "random 29 tcb datetime")
     t = Time(2415012.0, -0.1593650569673818, format="jd", scale="tcg", precision=5)
     numbers(
         t, -2209736999.6309233, -2209736999.6309233, -2525701818.6309233, -3093349767.4469233,
@@ -1731,7 +1731,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1899.97766", "B1899.97680", "1899:357:08:10:30.85908", "1899-12-23T08:10:30.85908",
         "random 29 tcg",
     )
-    text(t.datetime, "1899-12-23 08:10:30.859078", "random 29 tcg datetime")
+    text(str(t.datetime), "1899-12-23 08:10:30.859078", "random 29 tcg datetime")
     t = Time(2415012.0, -0.15934545366058525, format="jd", scale="tdb", precision=8)
     numbers(
         t, -2209736999.6309233, -2209736999.6309233, -2525701818.6309233, -3093349767.4469233,
@@ -1741,14 +1741,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1899.97766093", "B1899.97680206", "1899:357:08:10:32.55280373",
         "1899-12-23T08:10:32.55280373", "random 29 tdb",
     )
-    text(t.datetime, "1899-12-23 08:10:32.552804", "random 29 tdb datetime")
+    text(str(t.datetime), "1899-12-23 08:10:32.552804", "random 29 tdb datetime")
     t = Time(2415012.0, -0.15934545050058657, format="jd", scale="tt", precision=1)
     numbers(
         t, -2209736999.6309233, -2209736999.6309233, -2525701818.6309233, -3093349767.4469233,
         1899.976275765889, 1899.977660929636, 1899.9768020631823, "random 29 tt",
     )
     texts(t, "J1900.0", "B1900.0", "1899:357:08:10:32.6", "1899-12-23T08:10:32.6", "random 29 tt")
-    text(t.datetime, "1899-12-23 08:10:32.553077", "random 29 tt datetime")
+    text(str(t.datetime), "1899-12-23 08:10:32.553077", "random 29 tt datetime")
     t = Time(2415012.0, -0.15971795050058657, format="jd", scale="utc", precision=4)
     numbers(
         t, -2209736999.6309233, -2209736999.6309233, -2525701818.6309233, -3093349767.4469233,
@@ -1758,7 +1758,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1899.9777", "B1899.9768", "1899:357:08:10:00.3691", "1899-12-23T08:10:00.3691",
         "random 29 utc",
     )
-    text(t.datetime, "1899-12-23 08:10:00.369077", "random 29 utc datetime")
+    text(str(t.datetime), "1899-12-23 08:10:00.369077", "random 29 utc datetime")
     t = Time(2387742.0, -0.3016335860325894, format="jd", scale="tai", precision=9)
     numbers(
         t, -4565877261.141833, -4565877261.141833, -4881842080.141833, -5449490028.957833,
@@ -1768,7 +1768,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1825.316080401", "B1825.313626835", "1825:115:04:45:38.858166784",
         "1825-04-25T04:45:38.858166784", "random 30 tai",
     )
-    text(t.datetime, "1825-04-25 04:45:38.858167", "random 30 tai datetime")
+    text(str(t.datetime), "1825-04-25 04:45:38.858167", "random 30 tai datetime")
     t = Time(2387742.0, -0.3021200992927004, format="jd", scale="tcb", precision=2)
     numbers(
         t, -4565877261.141833, -4565877261.141833, -4881842080.141833, -5449490028.957833,
@@ -1778,7 +1778,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1825.32", "B1825.31", "1825:115:04:44:56.82", "1825-04-25T04:44:56.82",
         "random 30 tcb",
     )
-    text(t.datetime, "1825-04-25 04:44:56.823421", "random 30 tcb datetime")
+    text(str(t.datetime), "1825-04-25 04:44:56.823421", "random 30 tcb datetime")
     t = Time(2387742.0, -0.3012996978524984, format="jd", scale="tcg", precision=5)
     numbers(
         t, -4565877261.141833, -4565877261.141833, -4881842080.141833, -5449490028.957833,
@@ -1788,7 +1788,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1825.31608", "B1825.31363", "1825:115:04:46:07.70611", "1825-04-25T04:46:07.70611",
         "random 30 tcg",
     )
-    text(t.datetime, "1825-04-25 04:46:07.706106", "random 30 tcg datetime")
+    text(str(t.datetime), "1825-04-25 04:46:07.706106", "random 30 tcg datetime")
     t = Time(2387742.0, -0.3012610686461285, format="jd", scale="tdb", precision=8)
     numbers(
         t, -4565877261.141833, -4565877261.141833, -4881842080.141833, -5449490028.957833,
@@ -1798,14 +1798,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1825.31608142", "B1825.31362786", "1825:115:04:46:11.04366897",
         "1825-04-25T04:46:11.04366897", "random 30 tdb",
     )
-    text(t.datetime, "1825-04-25 04:46:11.043669", "random 30 tdb datetime")
+    text(str(t.datetime), "1825-04-25 04:46:11.043669", "random 30 tdb datetime")
     t = Time(2387742.0, -0.3012610860325894, format="jd", scale="tt", precision=1)
     numbers(
         t, -4565877261.141833, -4565877261.141833, -4881842080.141833, -5449490028.957833,
         1825.3128732572986, 1825.316081420709, 1825.3136278553554, "random 30 tt",
     )
     texts(t, "J1825.3", "B1825.3", "1825:115:04:46:11.0", "1825-04-25T04:46:11.0", "random 30 tt")
-    text(t.datetime, "1825-04-25 04:46:11.042167", "random 30 tt datetime")
+    text(str(t.datetime), "1825-04-25 04:46:11.042167", "random 30 tt datetime")
     t = Time(2387742.0, -0.3016335860325894, format="jd", scale="utc", precision=4)
     numbers(
         t, -4565877261.141833, -4565877261.141833, -4881842080.141833, -5449490028.957833,
@@ -1815,7 +1815,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1825.3161", "B1825.3136", "1825:115:04:45:38.8582", "1825-04-25T04:45:38.8582",
         "random 30 utc",
     )
-    text(t.datetime, "1825-04-25 04:45:38.858167", "random 30 utc datetime")
+    text(str(t.datetime), "1825-04-25 04:45:38.858167", "random 30 utc datetime")
     t = Time(2462134.0, -0.27136652735090505, format="jd", scale="tai", precision=9)
     numbers(
         t, 1861594116.9320369, 1861594153.9320369, 1545629334.9320369, 977981386.1160369,
@@ -1825,7 +1825,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2028.990359024", "B2028.992255743", "2028:363:05:29:13.932036882",
         "2028-12-28T05:29:13.932036882", "random 31 tai",
     )
-    text(t.datetime, "2028-12-28 05:29:13.932037", "random 31 tai datetime")
+    text(str(t.datetime), "2028-12-28 05:29:13.932037", "random 31 tai datetime")
     t = Time(2462134.0, -0.27069959677834865, format="jd", scale="tcb", precision=2)
     numbers(
         t, 1861594116.9320369, 1861594153.9320369, 1545629334.9320369, 977981386.1160369,
@@ -1835,7 +1835,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2028.99", "B2028.99", "2028:363:05:30:11.55", "2028-12-28T05:30:11.55",
         "random 31 tcb",
     )
-    text(t.datetime, "2028-12-28 05:30:11.554838", "random 31 tcb datetime")
+    text(str(t.datetime), "2028-12-28 05:30:11.554838", "random 31 tcb datetime")
     t = Time(2462134.0, -0.2709807932065191, format="jd", scale="tcg", precision=5)
     numbers(
         t, 1861594116.9320369, 1861594153.9320369, 1545629334.9320369, 977981386.1160369,
@@ -1845,7 +1845,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2028.99036", "B2028.99226", "2028:363:05:29:47.25947", "2028-12-28T05:29:47.25947",
         "random 31 tcg",
     )
-    text(t.datetime, "2028-12-28 05:29:47.259467", "random 31 tcg datetime")
+    text(str(t.datetime), "2028-12-28 05:29:47.259467", "random 31 tcg datetime")
     t = Time(2462134.0, -0.2709940292847684, format="jd", scale="tdb", precision=8)
     numbers(
         t, 1861594116.9320369, 1861594153.9320369, 1545629334.9320369, 977981386.1160369,
@@ -1855,14 +1855,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2028.99036004", "B2028.99225676", "2028:363:05:29:46.11586980",
         "2028-12-28T05:29:46.11586980", "random 31 tdb",
     )
-    text(t.datetime, "2028-12-28 05:29:46.115870", "random 31 tdb datetime")
+    text(str(t.datetime), "2028-12-28 05:29:46.115870", "random 31 tdb datetime")
     t = Time(2462134.0, -0.27099402735090505, format="jd", scale="tt", precision=1)
     numbers(
         t, 1861594116.9320369, 1861594153.9320369, 1545629334.9320369, 977981386.1160369,
         2028.98969673763, 2028.9903600437308, 2028.9922567633594, "random 31 tt",
     )
     texts(t, "J2029.0", "B2029.0", "2028:363:05:29:46.1", "2028-12-28T05:29:46.1", "random 31 tt")
-    text(t.datetime, "2028-12-28 05:29:46.116037", "random 31 tt datetime")
+    text(str(t.datetime), "2028-12-28 05:29:46.116037", "random 31 tt datetime")
     t = Time(2462134.0, -0.2717947680916458, format="jd", scale="utc", precision=4)
     numbers(
         t, 1861594116.9320369, 1861594153.9320369, 1545629334.9320369, 977981386.1160369,
@@ -1872,7 +1872,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2028.9904", "B2028.9923", "2028:363:05:28:36.9320", "2028-12-28T05:28:36.9320",
         "random 31 utc",
     )
-    text(t.datetime, "2028-12-28 05:28:36.932037", "random 31 utc datetime")
+    text(str(t.datetime), "2028-12-28 05:28:36.932037", "random 31 utc datetime")
     t = Time(2474023.0, -0.22722092077750627, format="jd", scale="tai", precision=9)
     numbers(
         t, 2888807531.112445, 2888807568.112445, 2572842749.112445, 2005194800.296445,
@@ -1882,7 +1882,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2061.540787896", "B2061.543379861", "2061:198:06:32:48.112444823",
         "2061-07-17T06:32:48.112444823", "random 32 tai",
     )
-    text(t.datetime, "2061-07-17 06:32:48.112445", "random 32 tai datetime")
+    text(str(t.datetime), "2061-07-17 06:32:48.112445", "random 32 tai datetime")
     t = Time(2474023.0, -0.22636965001522358, format="jd", scale="tcb", precision=2)
     numbers(
         t, 2888807531.112445, 2888807568.112445, 2572842749.112445, 2005194800.296445,
@@ -1892,7 +1892,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2061.54", "B2061.54", "2061:198:06:34:01.66", "2061-07-17T06:34:01.66",
         "random 32 tcb",
     )
-    text(t.datetime, "2061-07-17 06:34:01.662239", "random 32 tcb datetime")
+    text(str(t.datetime), "2061-07-17 06:34:01.662239", "random 32 tcb datetime")
     t = Time(2474023.0, -0.22682690081330786, format="jd", scale="tcg", precision=5)
     numbers(
         t, 2888807531.112445, 2888807568.112445, 2572842749.112445, 2005194800.296445,
@@ -1902,7 +1902,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2061.54079", "B2061.54338", "2061:198:06:33:22.15577", "2061-07-17T06:33:22.15577",
         "random 32 tcg",
     )
-    text(t.datetime, "2061-07-17 06:33:22.155770", "random 32 tcg datetime")
+    text(str(t.datetime), "2061-07-17 06:33:22.155770", "random 32 tcg datetime")
     t = Time(2474023.0, -0.22684842450420545, format="jd", scale="tdb", precision=8)
     numbers(
         t, 2888807531.112445, 2888807568.112445, 2572842749.112445, 2005194800.296445,
@@ -1912,14 +1912,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2061.54078892", "B2061.54338088", "2061:198:06:33:20.29612284",
         "2061-07-17T06:33:20.29612284", "random 32 tdb",
     )
-    text(t.datetime, "2061-07-17 06:33:20.296123", "random 32 tdb datetime")
+    text(str(t.datetime), "2061-07-17 06:33:20.296123", "random 32 tdb datetime")
     t = Time(2474023.0, -0.22684842077750628, format="jd", scale="tt", precision=1)
     numbers(
         t, 2888807531.112445, 2888807568.112445, 2572842749.112445, 2005194800.296445,
         2061.5404743878885, 2061.540788916028, 2061.543380881236, "random 32 tt",
     )
     texts(t, "J2061.5", "B2061.5", "2061:198:06:33:20.3", "2061-07-17T06:33:20.3", "random 32 tt")
-    text(t.datetime, "2061-07-17 06:33:20.296445", "random 32 tt datetime")
+    text(str(t.datetime), "2061-07-17 06:33:20.296445", "random 32 tt datetime")
     t = Time(2474023.0, -0.227649161518247, format="jd", scale="utc", precision=4)
     numbers(
         t, 2888807531.112445, 2888807568.112445, 2572842749.112445, 2005194800.296445,
@@ -1929,7 +1929,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2061.5408", "B2061.5434", "2061:198:06:32:11.1124", "2061-07-17T06:32:11.1124",
         "random 32 utc",
     )
-    text(t.datetime, "2061-07-17 06:32:11.112445", "random 32 utc datetime")
+    text(str(t.datetime), "2061-07-17 06:32:11.112445", "random 32 utc datetime")
     t = Time(2497357.0, -0.3335194869192155, format="jd", scale="tai", precision=9)
     numbers(
         t, 4904855946.91633, 4904855983.91633, 4588891164.91633, 4021243216.1003304,
@@ -1939,7 +1939,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2125.425507134", "B2125.429463614", "2125:157:03:59:43.916330180",
         "2125-06-06T03:59:43.916330180", "random 33 tai",
     )
-    text(t.datetime, "2125-06-06 03:59:43.916330", "random 33 tai datetime")
+    text(str(t.datetime), "2125-06-06 03:59:43.916330", "random 33 tai datetime")
     t = Time(2497357.0, -0.3323064064165091, format="jd", scale="tcb", precision=2)
     numbers(
         t, 4904855946.91633, 4904855983.91633, 4588891164.91633, 4021243216.1003304,
@@ -1949,7 +1949,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2125.43", "B2125.43", "2125:157:04:01:28.73", "2125-06-06T04:01:28.73",
         "random 33 tcb",
     )
-    text(t.datetime, "2125-06-06 04:01:28.726486", "random 33 tcb datetime")
+    text(str(t.datetime), "2125-06-06 04:01:28.726486", "random 33 tcb datetime")
     t = Time(2497357.0, -0.33310920488748963, format="jd", scale="tcg", precision=5)
     numbers(
         t, 4904855946.91633, 4904855983.91633, 4588891164.91633, 4021243216.1003304,
@@ -1959,7 +1959,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2125.42551", "B2125.42946", "2125:157:04:00:19.36470", "2125-06-06T04:00:19.36470",
         "random 33 tcg",
     )
-    text(t.datetime, "2125-06-06 04:00:19.364698", "random 33 tcg datetime")
+    text(str(t.datetime), "2125-06-06 04:00:19.364698", "random 33 tcg datetime")
     t = Time(2497357.0, -0.33314697754558575, format="jd", scale="tdb", precision=8)
     numbers(
         t, 4904855946.91633, 4904855983.91633, 4588891164.91633, 4021243216.1003304,
@@ -1969,14 +1969,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2125.42550815", "B2125.42946463", "2125:157:04:00:16.10114006",
         "2125-06-06T04:00:16.10114006", "random 33 tdb",
     )
-    text(t.datetime, "2125-06-06 04:00:16.101140", "random 33 tdb datetime")
+    text(str(t.datetime), "2125-06-06 04:00:16.101140", "random 33 tdb datetime")
     t = Time(2497357.0, -0.3331469869192155, format="jd", scale="tt", precision=1)
     numbers(
         t, 4904855946.91633, 4904855983.91633, 4588891164.91633, 4021243216.1003304,
         2125.4278543918167, 2125.4255081533556, 2125.429464634184, "random 33 tt",
     )
     texts(t, "J2125.4", "B2125.4", "2125:157:04:00:16.1", "2125-06-06T04:00:16.1", "random 33 tt")
-    text(t.datetime, "2125-06-06 04:00:16.100330", "random 33 tt datetime")
+    text(str(t.datetime), "2125-06-06 04:00:16.100330", "random 33 tt datetime")
     t = Time(2497357.0, -0.3339477276599563, format="jd", scale="utc", precision=4)
     numbers(
         t, 4904855946.91633, 4904855983.91633, 4588891164.91633, 4021243216.1003304,
@@ -1986,7 +1986,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2125.4255", "B2125.4295", "2125:157:03:59:06.9163", "2125-06-06T03:59:06.9163",
         "random 33 utc",
     )
-    text(t.datetime, "2125-06-06 03:59:06.916330", "random 33 utc datetime")
+    text(str(t.datetime), "2125-06-06 03:59:06.916330", "random 33 utc datetime")
     t = Time(2406585.0, -0.46566972245683724, format="jd", scale="tai", precision=9)
     numbers(
         t, -2937856233.8640203, -2937856233.8640203, -3253821052.8640203, -3821469001.6800203,
@@ -1996,7 +1996,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1876.904953676", "B1876.903601999", "1876:331:00:49:26.135979729",
         "1876-11-26T00:49:26.135979729", "random 34 tai",
     )
-    text(t.datetime, "1876-11-26 00:49:26.135980", "random 34 tai datetime")
+    text(str(t.datetime), "1876-11-26 00:49:26.135980", "random 34 tai datetime")
     t = Time(2406585.0, -0.46586410269817224, format="jd", scale="tcb", precision=2)
     numbers(
         t, -2937856233.8640203, -2937856233.8640203, -3253821052.8640203, -3821469001.6800203,
@@ -2006,7 +2006,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1876.90", "B1876.90", "1876:331:00:49:09.34", "1876-11-26T00:49:09.34",
         "random 34 tcb",
     )
-    text(t.datetime, "1876-11-26 00:49:09.341527", "random 34 tcb datetime")
+    text(str(t.datetime), "1876-11-26 00:49:09.341527", "random 34 tcb datetime")
     t = Time(2406585.0, -0.46532270215765914, format="jd", scale="tcg", precision=5)
     numbers(
         t, -2937856233.8640203, -2937856233.8640203, -3253821052.8640203, -3821469001.6800203,
@@ -2016,7 +2016,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1876.90495", "B1876.90360", "1876:331:00:49:56.11853", "1876-11-26T00:49:56.11853",
         "random 34 tcg",
     )
-    text(t.datetime, "1876-11-26 00:49:56.118534", "random 34 tcg datetime")
+    text(str(t.datetime), "1876-11-26 00:49:56.118534", "random 34 tcg datetime")
     t = Time(2406585.0, -0.4652972339526015, format="jd", scale="tdb", precision=8)
     numbers(
         t, -2937856233.8640203, -2937856233.8640203, -3253821052.8640203, -3821469001.6800203,
@@ -2026,14 +2026,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1876.90495470", "B1876.90360302", "1876:331:00:49:58.31898650",
         "1876-11-26T00:49:58.31898650", "random 34 tdb",
     )
-    text(t.datetime, "1876-11-26 00:49:58.318986", "random 34 tdb datetime")
+    text(str(t.datetime), "1876-11-26 00:49:58.318986", "random 34 tdb datetime")
     t = Time(2406585.0, -0.46529722245683725, format="jd", scale="tt", precision=1)
     numbers(
         t, -2937856233.8640203, -2937856233.8640203, -3253821052.8640203, -3821469001.6800203,
         1876.9017341605943, 1876.904954696174, 1876.9036030191007, "random 34 tt",
     )
     texts(t, "J1876.9", "B1876.9", "1876:331:00:49:58.3", "1876-11-26T00:49:58.3", "random 34 tt")
-    text(t.datetime, "1876-11-26 00:49:58.319980", "random 34 tt datetime")
+    text(str(t.datetime), "1876-11-26 00:49:58.319980", "random 34 tt datetime")
     t = Time(2406585.0, -0.46566972245683724, format="jd", scale="utc", precision=4)
     numbers(
         t, -2937856233.8640203, -2937856233.8640203, -3253821052.8640203, -3821469001.6800203,
@@ -2043,7 +2043,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1876.9050", "B1876.9036", "1876:331:00:49:26.1360", "1876-11-26T00:49:26.1360",
         "random 34 utc",
     )
-    text(t.datetime, "1876-11-26 00:49:26.135980", "random 34 utc datetime")
+    text(str(t.datetime), "1876-11-26 00:49:26.135980", "random 34 utc datetime")
     t = Time(2405993.0, 0.24199901406840818, format="jd", scale="tai", precision=9)
     numbers(
         t, -2988943891.2851844, -2988943891.2851844, -3304908710.2851844, -3872556659.1011844,
@@ -2053,7 +2053,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1875.286083502", "B1875.284697247", "1875:104:17:48:28.714815510",
         "1875-04-14T17:48:28.714815510", "random 35 tai",
     )
-    text(t.datetime, "1875-04-14 17:48:28.714816", "random 35 tai datetime")
+    text(str(t.datetime), "1875-04-14 17:48:28.714816", "random 35 tai datetime")
     t = Time(2405993.0, 0.2417954960217713, format="jd", scale="tcb", precision=2)
     numbers(
         t, -2988943891.2851844, -2988943891.2851844, -3304908710.2851844, -3872556659.1011844,
@@ -2063,7 +2063,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1875.29", "B1875.28", "1875:104:17:48:11.13", "1875-04-14T17:48:11.13",
         "random 35 tcb",
     )
-    text(t.datetime, "1875-04-14 17:48:11.130856", "random 35 tcb datetime")
+    text(str(t.datetime), "1875-04-14 17:48:11.130856", "random 35 tcb datetime")
     t = Time(2405993.0, 0.24234562227880493, format="jd", scale="tcg", precision=5)
     numbers(
         t, -2988943891.2851844, -2988943891.2851844, -3304908710.2851844, -3872556659.1011844,
@@ -2073,7 +2073,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1875.28608", "B1875.28470", "1875:104:17:48:58.66176", "1875-04-14T17:48:58.66176",
         "random 35 tcg",
     )
-    text(t.datetime, "1875-04-14 17:48:58.661765", "random 35 tcg datetime")
+    text(str(t.datetime), "1875-04-14 17:48:58.661765", "random 35 tcg datetime")
     t = Time(2405993.0, 0.2423715328719667, format="jd", scale="tdb", precision=8)
     numbers(
         t, -2988943891.2851844, -2988943891.2851844, -3304908710.2851844, -3872556659.1011844,
@@ -2083,14 +2083,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1875.28608452", "B1875.28469827", "1875:104:17:49:00.90044014",
         "1875-04-14T17:49:00.90044014", "random 35 tdb",
     )
-    text(t.datetime, "1875-04-14 17:49:00.900440", "random 35 tdb datetime")
+    text(str(t.datetime), "1875-04-14 17:49:00.900440", "random 35 tdb datetime")
     t = Time(2405993.0, 0.24237151406840818, format="jd", scale="tt", precision=1)
     numbers(
         t, -2988943891.2851844, -2988943891.2851844, -3304908710.2851844, -3872556659.1011844,
         1875.284225675381, 1875.2860845215992, 1875.2846982670296, "random 35 tt",
     )
     texts(t, "J1875.3", "B1875.3", "1875:104:17:49:00.9", "1875-04-14T17:49:00.9", "random 35 tt")
-    text(t.datetime, "1875-04-14 17:49:00.898816", "random 35 tt datetime")
+    text(str(t.datetime), "1875-04-14 17:49:00.898816", "random 35 tt datetime")
     t = Time(2405993.0, 0.24199901406840818, format="jd", scale="utc", precision=4)
     numbers(
         t, -2988943891.2851844, -2988943891.2851844, -3304908710.2851844, -3872556659.1011844,
@@ -2100,7 +2100,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1875.2861", "B1875.2847", "1875:104:17:48:28.7148", "1875-04-14T17:48:28.7148",
         "random 35 utc",
     )
-    text(t.datetime, "1875-04-14 17:48:28.714816", "random 35 utc datetime")
+    text(str(t.datetime), "1875-04-14 17:48:28.714816", "random 35 utc datetime")
     t = Time(2443291.0, 0.49513113113273854, format="jd", scale="tai", precision=9)
     numbers(
         t, 233625163.32972986, 233625179.32972986, -82339639.67027013, -649987588.4862702,
@@ -2110,7 +2110,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.403135198", "B1977.403930065", "1977:147:23:52:59.329729869",
         "1977-05-27T23:52:59.329729869", "random 36 tai",
     )
-    text(t.datetime, "1977-05-27 23:52:59.329730", "random 36 tai datetime")
+    text(str(t.datetime), "1977-05-27 23:52:59.329730", "random 36 tai datetime")
     t = Time(2443291.0, 0.4955059224764866, format="jd", scale="tcb", precision=2)
     numbers(
         t, 233625163.32972986, 233625179.32972986, -82339639.67027013, -649987588.4862702,
@@ -2120,7 +2120,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.40", "B1977.40", "1977:147:23:53:31.71", "1977-05-27T23:53:31.71",
         "random 36 tcb",
     )
-    text(t.datetime, "1977-05-27 23:53:31.711702", "random 36 tcb datetime")
+    text(str(t.datetime), "1977-05-27 23:53:31.711702", "random 36 tcb datetime")
     t = Time(2443291.0, 0.49550373357791033, format="jd", scale="tcg", precision=5)
     numbers(
         t, 233625163.32972986, 233625179.32972986, -82339639.67027013, -649987588.4862702,
@@ -2130,7 +2130,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.40314", "B1977.40393", "1977:147:23:53:31.52258", "1977-05-27T23:53:31.52258",
         "random 36 tcg",
     )
-    text(t.datetime, "1977-05-27 23:53:31.522581", "random 36 tcg datetime")
+    text(str(t.datetime), "1977-05-27 23:53:31.522581", "random 36 tcg datetime")
     t = Time(2443291.0, 0.495503642529783, format="jd", scale="tdb", precision=8)
     numbers(
         t, 233625163.32972986, 233625179.32972986, -82339639.67027013, -649987588.4862702,
@@ -2140,14 +2140,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.40313622", "B1977.40393108", "1977:147:23:53:31.51471457",
         "1977-05-27T23:53:31.51471457", "random 36 tdb",
     )
-    text(t.datetime, "1977-05-27 23:53:31.514715", "random 36 tdb datetime")
+    text(str(t.datetime), "1977-05-27 23:53:31.514715", "random 36 tdb datetime")
     t = Time(2443291.0, 0.49550363113273854, format="jd", scale="tt", precision=1)
     numbers(
         t, 233625163.32972986, 233625179.32972986, -82339639.67027013, -649987588.4862702,
         1977.4027274072087, 1977.403136218018, 1977.4039310845967, "random 36 tt",
     )
     texts(t, "J1977.4", "B1977.4", "1977:147:23:53:31.5", "1977-05-27T23:53:31.5", "random 36 tt")
-    text(t.datetime, "1977-05-27 23:53:31.513730", "random 36 tt datetime")
+    text(str(t.datetime), "1977-05-27 23:53:31.513730", "random 36 tt datetime")
     t = Time(2443291.0, 0.49494594594755337, format="jd", scale="utc", precision=4)
     numbers(
         t, 233625163.32972986, 233625179.32972986, -82339639.67027013, -649987588.4862702,
@@ -2157,7 +2157,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1977.4031", "B1977.4039", "1977:147:23:52:43.3297", "1977-05-27T23:52:43.3297",
         "random 36 utc",
     )
-    text(t.datetime, "1977-05-27 23:52:43.329730", "random 36 utc datetime")
+    text(str(t.datetime), "1977-05-27 23:52:43.329730", "random 36 utc datetime")
     t = Time(2418295.0, -0.20994012532761974, format="jd", scale="tai", precision=9)
     numbers(
         t, -1926090138.8268282, -1926090138.8268282, -2242054957.8268285, -2809702906.6428285,
@@ -2167,7 +2167,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.965886543", "B1908.965219656", "1908:354:06:57:41.173171694",
         "1908-12-19T06:57:41.173171694", "random 37 tai",
     )
-    text(t.datetime, "1908-12-19 06:57:41.173172", "random 37 tai datetime")
+    text(str(t.datetime), "1908-12-19 06:57:41.173172", "random 37 tai datetime")
     t = Time(2418295.0, -0.20995292876837562, format="jd", scale="tcb", precision=2)
     numbers(
         t, -1926090138.8268282, -1926090138.8268282, -2242054957.8268285, -2809702906.6428285,
@@ -2177,7 +2177,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.97", "B1908.97", "1908:354:06:57:40.07", "1908-12-19T06:57:40.07",
         "random 37 tcb",
     )
-    text(t.datetime, "1908-12-19 06:57:40.066954", "random 37 tcb datetime")
+    text(str(t.datetime), "1908-12-19 06:57:40.066954", "random 37 tcb datetime")
     t = Time(2418295.0, -0.20958494381146367, format="jd", scale="tcg", precision=5)
     numbers(
         t, -1926090138.8268282, -1926090138.8268282, -2242054957.8268285, -2809702906.6428285,
@@ -2187,7 +2187,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.96589", "B1908.96522", "1908:354:06:58:11.86085", "1908-12-19T06:58:11.86085",
         "random 37 tcg",
     )
-    text(t.datetime, "1908-12-19 06:58:11.860855", "random 37 tcg datetime")
+    text(str(t.datetime), "1908-12-19 06:58:11.860855", "random 37 tcg datetime")
     t = Time(2418295.0, -0.20956762985559096, format="jd", scale="tdb", precision=8)
     numbers(
         t, -1926090138.8268282, -1926090138.8268282, -2242054957.8268285, -2809702906.6428285,
@@ -2197,14 +2197,14 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.96588756", "B1908.96522068", "1908:354:06:58:13.35678048",
         "1908-12-19T06:58:13.35678048", "random 37 tdb",
     )
-    text(t.datetime, "1908-12-19 06:58:13.356780", "random 37 tdb datetime")
+    text(str(t.datetime), "1908-12-19 06:58:13.356780", "random 37 tdb datetime")
     t = Time(2418295.0, -0.20956762532761974, format="jd", scale="tt", precision=1)
     numbers(
         t, -1926090138.8268282, -1926090138.8268282, -2242054957.8268285, -2809702906.6428285,
         1908.9652744053953, 1908.9658875629698, 1908.9652206763164, "random 37 tt",
     )
     texts(t, "J1909.0", "B1909.0", "1908:354:06:58:13.4", "1908-12-19T06:58:13.4", "random 37 tt")
-    text(t.datetime, "1908-12-19 06:58:13.357172", "random 37 tt datetime")
+    text(str(t.datetime), "1908-12-19 06:58:13.357172", "random 37 tt datetime")
     t = Time(2418295.0, -0.20994012532761974, format="jd", scale="utc", precision=4)
     numbers(
         t, -1926090138.8268282, -1926090138.8268282, -2242054957.8268285, -2809702906.6428285,
@@ -2214,7 +2214,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1908.9659", "B1908.9652", "1908:354:06:57:41.1732", "1908-12-19T06:57:41.1732",
         "random 37 utc",
     )
-    text(t.datetime, "1908-12-19 06:57:41.173172", "random 37 utc datetime")
+    text(str(t.datetime), "1908-12-19 06:57:41.173172", "random 37 utc datetime")
     t = Time(2501091.0, -0.03528769392982106, format="jd", scale="tai", precision=9)
     numbers(
         t, 5227499314.143245, 5227499351.143245, 4911534532.143245, 4343886583.327245,
@@ -2224,7 +2224,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2135.649458487", "B2135.653633341", "2135:239:11:09:11.143244463",
         "2135-08-27T11:09:11.143244463", "random 38 tai",
     )
-    text(t.datetime, "2135-08-27 11:09:11.143244", "random 38 tai datetime")
+    text(str(t.datetime), "2135-08-27 11:09:11.143244", "random 38 tai datetime")
     t = Time(2501091.0, -0.03401673650320003, format="jd", scale="tcb", precision=2)
     numbers(
         t, 5227499314.143245, 5227499351.143245, 4911534532.143245, 4343886583.327245,
@@ -2234,7 +2234,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2135.65", "B2135.65", "2135:239:11:11:00.95", "2135-08-27T11:11:00.95",
         "random 38 tcb",
     )
-    text(t.datetime, "2135-08-27 11:11:00.953966", "random 38 tcb datetime")
+    text(str(t.datetime), "2135-08-27 11:11:00.953966", "random 38 tcb datetime")
     t = Time(2501091.0, -0.03487480935731095, format="jd", scale="tcg", precision=5)
     numbers(
         t, 5227499314.143245, 5227499351.143245, 4911534532.143245, 4343886583.327245,
@@ -2244,7 +2244,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2135.64946", "B2135.65363", "2135:239:11:09:46.81647", "2135-08-27T11:09:46.81647",
         "random 38 tcg",
     )
-    text(t.datetime, "2135-08-27 11:09:46.816472", "random 38 tcg datetime")
+    text(str(t.datetime), "2135-08-27 11:09:46.816472", "random 38 tcg datetime")
     t = Time(2501091.0, -0.03491520866545409, format="jd", scale="tdb", precision=8)
     numbers(
         t, 5227499314.143245, 5227499351.143245, 4911534532.143245, 4343886583.327245,
@@ -2254,14 +2254,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2135.64945951", "B2135.65363436", "2135:239:11:09:43.32597130",
         "2135-08-27T11:09:43.32597130", "random 38 tdb",
     )
-    text(t.datetime, "2135-08-27 11:09:43.325971", "random 38 tdb datetime")
+    text(str(t.datetime), "2135-08-27 11:09:43.325971", "random 38 tdb datetime")
     t = Time(2501091.0, -0.034915193929821065, format="jd", scale="tt", precision=1)
     numbers(
         t, 5227499314.143245, 5227499351.143245, 4911534532.143245, 4343886583.327245,
         2135.6533289994686, 2135.649459506656, 2135.653634361166, "random 38 tt",
     )
     texts(t, "J2135.6", "B2135.7", "2135:239:11:09:43.3", "2135-08-27T11:09:43.3", "random 38 tt")
-    text(t.datetime, "2135-08-27 11:09:43.327244", "random 38 tt datetime")
+    text(str(t.datetime), "2135-08-27 11:09:43.327244", "random 38 tt datetime")
     t = Time(2501091.0, -0.03571593467056178, format="jd", scale="utc", precision=4)
     numbers(
         t, 5227499314.143245, 5227499351.143245, 4911534532.143245, 4343886583.327245,
@@ -2271,7 +2271,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2135.6495", "B2135.6536", "2135:239:11:08:34.1432", "2135-08-27T11:08:34.1432",
         "random 38 utc",
     )
-    text(t.datetime, "2135-08-27 11:08:34.143244", "random 38 utc datetime")
+    text(str(t.datetime), "2135-08-27 11:08:34.143244", "random 38 utc datetime")
     t = Time(2489518.0, -0.3534292663113029, format="jd", scale="tai", precision=9)
     numbers(
         t, 4227564626.7113905, 4227564663.7113905, 3911599844.7113905, 3343951895.8953905,
@@ -2281,7 +2281,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2103.963440303", "B2103.966938375", "2103:354:03:31:03.711390703",
         "2103-12-20T03:31:03.711390703", "random 39 tai",
     )
-    text(t.datetime, "2103-12-20 03:31:03.711391", "random 39 tai datetime")
+    text(str(t.datetime), "2103-12-20 03:31:03.711391", "random 39 tai datetime")
     t = Time(2489518.0, -0.3523377465236777, format="jd", scale="tcb", precision=2)
     numbers(
         t, 4227564626.7113905, 4227564663.7113905, 3911599844.7113905, 3343951895.8953905,
@@ -2291,7 +2291,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2103.96", "B2103.97", "2103:354:03:32:38.02", "2103-12-20T03:32:38.02",
         "random 39 tcb",
     )
-    text(t.datetime, "2103-12-20 03:32:38.018700", "random 39 tcb datetime")
+    text(str(t.datetime), "2103-12-20 03:32:38.018700", "random 39 tcb datetime")
     t = Time(2489518.0, -0.35302444751999257, format="jd", scale="tcg", precision=5)
     numbers(
         t, 4227564626.7113905, 4227564663.7113905, 3911599844.7113905, 3343951895.8953905,
@@ -2301,7 +2301,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2103.96344", "B2103.96694", "2103:354:03:31:38.68773", "2103-12-20T03:31:38.68773",
         "random 39 tcg",
     )
-    text(t.datetime, "2103-12-20 03:31:38.687734", "random 39 tcg datetime")
+    text(str(t.datetime), "2103-12-20 03:31:38.687734", "random 39 tcg datetime")
     t = Time(2489518.0, -0.353056772097551, format="jd", scale="tdb", precision=8)
     numbers(
         t, 4227564626.7113905, 4227564663.7113905, 3911599844.7113905, 3343951895.8953905,
@@ -2311,14 +2311,14 @@ def main() -> Raises[None, ValueError]:
         t, "J2103.96344132", "B2103.96693939", "2103:354:03:31:35.89489077",
         "2103-12-20T03:31:35.89489077", "random 39 tdb",
     )
-    text(t.datetime, "2103-12-20 03:31:35.894891", "random 39 tdb datetime")
+    text(str(t.datetime), "2103-12-20 03:31:35.894891", "random 39 tdb datetime")
     t = Time(2489518.0, -0.3530567663113029, format="jd", scale="tt", precision=1)
     numbers(
         t, 4227564626.7113905, 4227564663.7113905, 3911599844.7113905, 3343951895.8953905,
         2103.967525871873, 2103.963441323022, 2103.9669393949257, "random 39 tt",
     )
     texts(t, "J2104.0", "B2104.0", "2103:354:03:31:35.9", "2103-12-20T03:31:35.9", "random 39 tt")
-    text(t.datetime, "2103-12-20 03:31:35.895391", "random 39 tt datetime")
+    text(str(t.datetime), "2103-12-20 03:31:35.895391", "random 39 tt datetime")
     t = Time(2489518.0, -0.35385750705204366, format="jd", scale="utc", precision=4)
     numbers(
         t, 4227564626.7113905, 4227564663.7113905, 3911599844.7113905, 3343951895.8953905,
@@ -2328,7 +2328,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2103.9634", "B2103.9669", "2103:354:03:30:26.7114", "2103-12-20T03:30:26.7114",
         "random 39 utc",
     )
-    text(t.datetime, "2103-12-20 03:30:26.711391", "random 39 utc datetime")
+    text(str(t.datetime), "2103-12-20 03:30:26.711391", "random 39 utc datetime")
     t = Time(2437087.0, -0.4999868000694444, format="jd", scale="tai", precision=9)
     numbers(
         t, -302486400.0, -302486398.859526, -618451217.859526, -1186099166.675526,
@@ -2338,7 +2338,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1960.414784430", "B1960.415216442", "1960:153:00:00:01.140474000",
         "1960-06-01T00:00:01.140474000", "1960-06-01 00:00:00 tai",
     )
-    text(t.datetime, "1960-06-01 00:00:01.140474", "1960-06-01 00:00:00 tai datetime")
+    text(str(t.datetime), "1960-06-01 00:00:01.140474", "1960-06-01 00:00:00 tai datetime")
     t = Time(2437087.0, -0.49970821950065936, format="jd", scale="tcb", precision=2)
     numbers(
         t, -302486400.0, -302486398.859526, -618451217.859526, -1186099166.675526,
@@ -2348,7 +2348,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1960.41", "B1960.42", "1960:153:00:00:25.21", "1960-06-01T00:00:25.21",
         "1960-06-01 00:00:00 tcb",
     )
-    text(t.datetime, "1960-06-01 00:00:25.209835", "1960-06-01 00:00:00 tcb datetime")
+    text(str(t.datetime), "1960-06-01 00:00:25.209835", "1960-06-01 00:00:00 tcb datetime")
     t = Time(2437087.0, -0.49961852206540136, format="jd", scale="tcg", precision=5)
     numbers(
         t, -302486400.0, -302486398.859526, -618451217.859526, -1186099166.675526,
@@ -2358,7 +2358,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1960.41479", "B1960.41522", "1960:153:00:00:32.95969", "1960-06-01T00:00:32.95969",
         "1960-06-01 00:00:00 tcg",
     )
-    text(t.datetime, "1960-06-01 00:00:32.959694", "1960-06-01 00:00:00 tcg datetime")
+    text(str(t.datetime), "1960-06-01 00:00:32.959694", "1960-06-01 00:00:00 tcg datetime")
     t = Time(2437087.0, -0.49961428976996414, format="jd", scale="tdb", precision=8)
     numbers(
         t, -302486400.0, -302486398.859526, -618451217.859526, -1186099166.675526,
@@ -2368,7 +2368,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1960.41478545", "B1960.41521746", "1960:153:00:00:33.32536388",
         "1960-06-01T00:00:33.32536388", "1960-06-01 00:00:00 tdb",
     )
-    text(t.datetime, "1960-06-01 00:00:33.325364", "1960-06-01 00:00:00 tdb datetime")
+    text(str(t.datetime), "1960-06-01 00:00:33.325364", "1960-06-01 00:00:00 tdb datetime")
     t = Time(2437087.0, -0.4996143000694444, format="jd", scale="tt", precision=1)
     numbers(
         t, -302486400.0, -302486398.859526, -618451217.859526, -1186099166.675526,
@@ -2378,7 +2378,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1960.4", "B1960.4", "1960:153:00:00:33.3", "1960-06-01T00:00:33.3",
         "1960-06-01 00:00:00 tt",
     )
-    text(t.datetime, "1960-06-01 00:00:33.324474", "1960-06-01 00:00:00 tt datetime")
+    text(str(t.datetime), "1960-06-01 00:00:33.324474", "1960-06-01 00:00:00 tt datetime")
     t = Time(2437086.0, 0.5, format="jd", scale="utc", precision=4)
     numbers(
         t, -302486400.0, -302486398.859526, -618451217.859526, -1186099166.675526,
@@ -2388,7 +2388,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1960.4148", "B1960.4152", "1960:153:00:00:00.0000", "1960-06-01T00:00:00.0000",
         "1960-06-01 00:00:00 utc",
     )
-    text(t.datetime, "1960-06-01 00:00:00", "1960-06-01 00:00:00 utc datetime")
+    text(str(t.datetime), "1960-06-01 00:00:00", "1960-06-01 00:00:00 utc datetime")
     t = Time(2440588.0, -0.4999074064583333, format="jd", scale="tai", precision=9)
     numbers(
         t, 0.0, 8.00008200000164, -315964810.999918, -883612759.815918, 1970.000000253681,
@@ -2398,7 +2398,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1970.000000254", "B1970.000636996", "1970:001:00:00:08.000082000",
         "1970-01-01T00:00:08.000082000", "1970-01-01 00:00:00 tai",
     )
-    text(t.datetime, "1970-01-01 00:00:08.000082", "1970-01-01 00:00:00 tai datetime")
+    text(str(t.datetime), "1970-01-01 00:00:08.000082", "1970-01-01 00:00:00 tai datetime")
     t = Time(2440588.0, -0.49957455308708437, format="jd", scale="tcb", precision=2)
     numbers(
         t, 0.0, 8.00008200000164, -315964810.999918, -883612759.815918, 1970.000001165608,
@@ -2408,7 +2408,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1970.00", "B1970.00", "1970:001:00:00:36.76", "1970-01-01T00:00:36.76",
         "1970-01-01 00:00:00 tcb",
     )
-    text(t.datetime, "1970-01-01 00:00:36.758613", "1970-01-01 00:00:00 tcb datetime")
+    text(str(t.datetime), "1970-01-01 00:00:36.758613", "1970-01-01 00:00:00 tcb datetime")
     t = Time(2440588.0, -0.4995366885057573, format="jd", scale="tcg", precision=5)
     numbers(
         t, 0.0, 8.00008200000164, -315964810.999918, -883612759.815918, 1970.0000012693465,
@@ -2418,7 +2418,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1970.00000", "B1970.00064", "1970:001:00:00:40.03011", "1970-01-01T00:00:40.03011",
         "1970-01-01 00:00:00 tcg",
     )
-    text(t.datetime, "1970-01-01 00:00:40.030113", "1970-01-01 00:00:00 tcg datetime")
+    text(str(t.datetime), "1970-01-01 00:00:40.030113", "1970-01-01 00:00:00 tcg datetime")
     t = Time(2440588.0, -0.49953490705553943, format="jd", scale="tdb", precision=8)
     numbers(
         t, 0.0, 8.00008200000164, -315964810.999918, -883612759.815918, 1970.0000012742273,
@@ -2428,7 +2428,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1970.00000127", "B1970.00063802", "1970:001:00:00:40.18403040",
         "1970-01-01T00:00:40.18403040", "1970-01-01 00:00:00 tdb",
     )
-    text(t.datetime, "1970-01-01 00:00:40.184030", "1970-01-01 00:00:00 tdb datetime")
+    text(str(t.datetime), "1970-01-01 00:00:40.184030", "1970-01-01 00:00:00 tdb datetime")
     t = Time(2440588.0, -0.4995349064583333, format="jd", scale="tt", precision=1)
     numbers(
         t, 0.0, 8.00008200000164, -315964810.999918, -883612759.815918, 1970.000001274229,
@@ -2438,7 +2438,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1970.0", "B1970.0", "1970:001:00:00:40.2", "1970-01-01T00:00:40.2",
         "1970-01-01 00:00:00 tt",
     )
-    text(t.datetime, "1970-01-01 00:00:40.184082", "1970-01-01 00:00:00 tt datetime")
+    text(str(t.datetime), "1970-01-01 00:00:40.184082", "1970-01-01 00:00:00 tt datetime")
     t = Time(2440588.0, -0.5, format="jd", scale="utc", precision=4)
     numbers(
         t, 0.0, 8.00008200000164, -315964810.999918, -883612759.815918, 1970.0, 1970.0,
@@ -2448,7 +2448,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1970.0000", "B1970.0006", "1970:001:00:00:00.0000", "1970-01-01T00:00:00.0000",
         "1970-01-01 00:00:00 utc",
     )
-    text(t.datetime, "1970-01-01 00:00:00", "1970-01-01 00:00:00 utc datetime")
+    text(str(t.datetime), "1970-01-01 00:00:00", "1970-01-01 00:00:00 utc datetime")
     t = Time(2441318.0, -0.4998842592592593, format="jd", scale="tai", precision=9)
     numbers(
         t, 63072000.0, 63072010.0, -252892809.0, -820540757.816, 1972.0000003162315,
@@ -2458,7 +2458,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1971.998631391", "B1971.999310823", "1972:001:00:00:10.000000000",
         "1972-01-01T00:00:10.000000000", "1972-01-01 00:00:00 tai",
     )
-    text(t.datetime, "1972-01-01 00:00:10", "1972-01-01 00:00:00 tai datetime")
+    text(str(t.datetime), "1972-01-01 00:00:10", "1972-01-01 00:00:00 tai datetime")
     t = Time(2441318.0, -0.4995400874486773, format="jd", scale="tcb", precision=2)
     numbers(
         t, 63072000.0, 63072010.0, -252892809.0, -820540757.816, 1972.0000012565918,
@@ -2468,7 +2468,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1972.00", "B1972.00", "1972:001:00:00:39.74", "1972-01-01T00:00:39.74",
         "1972-01-01 00:00:00 tcb",
     )
-    text(t.datetime, "1972-01-01 00:00:39.736444", "1972-01-01 00:00:00 tcb datetime")
+    text(str(t.datetime), "1972-01-01 00:00:39.736444", "1972-01-01 00:00:00 tcb datetime")
     t = Time(2441318.0, -0.499513032548487, format="jd", scale="tcg", precision=5)
     numbers(
         t, 63072000.0, 63072010.0, -252892809.0, -820540757.816, 1972.000001330512,
@@ -2478,7 +2478,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1971.99863", "B1971.99931", "1972:001:00:00:42.07399", "1972-01-01T00:00:42.07399",
         "1972-01-01 00:00:00 tcg",
     )
-    text(t.datetime, "1972-01-01 00:00:42.073988", "1972-01-01 00:00:00 tcg datetime")
+    text(str(t.datetime), "1972-01-01 00:00:42.073988", "1972-01-01 00:00:00 tcg datetime")
     t = Time(2441318.0, -0.49951176021197313, format="jd", scale="tdb", precision=8)
     numbers(
         t, 63072000.0, 63072010.0, -252892809.0, -820540757.816, 1972.0000013339884,
@@ -2488,7 +2488,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1971.99863241", "B1971.99931184", "1972:001:00:00:42.18391769",
         "1972-01-01T00:00:42.18391769", "1972-01-01 00:00:00 tdb",
     )
-    text(t.datetime, "1972-01-01 00:00:42.183918", "1972-01-01 00:00:00 tdb datetime")
+    text(str(t.datetime), "1972-01-01 00:00:42.183918", "1972-01-01 00:00:00 tdb datetime")
     t = Time(2441318.0, -0.4995117592592593, format="jd", scale="tt", precision=1)
     numbers(
         t, 63072000.0, 63072010.0, -252892809.0, -820540757.816, 1972.0000013339911,
@@ -2498,7 +2498,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1972.0", "B1972.0", "1972:001:00:00:42.2", "1972-01-01T00:00:42.2",
         "1972-01-01 00:00:00 tt",
     )
-    text(t.datetime, "1972-01-01 00:00:42.184000", "1972-01-01 00:00:00 tt datetime")
+    text(str(t.datetime), "1972-01-01 00:00:42.184000", "1972-01-01 00:00:00 tt datetime")
     t = Time(2441318.0, -0.5, format="jd", scale="utc", precision=4)
     numbers(
         t, 63072000.0, 63072010.0, -252892809.0, -820540757.816, 1972.0, 1971.9986310746065,
@@ -2508,7 +2508,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1971.9986", "B1971.9993", "1972:001:00:00:00.0000", "1972-01-01T00:00:00.0000",
         "1972-01-01 00:00:00 utc",
     )
-    text(t.datetime, "1972-01-01 00:00:00", "1972-01-01 00:00:00 utc datetime")
+    text(str(t.datetime), "1972-01-01 00:00:00", "1972-01-01 00:00:00 utc datetime")
     t = Time(2444245.0, -0.4997800925925926, format="jd", scale="tai", precision=9)
     numbers(
         t, 315964800.0, 315964819.0, 0.0, -567647948.816, 1980.0136618030258, 1980.0123209306157,
@@ -2518,7 +2518,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1980.012320931", "B1980.013171527", "1980:006:00:00:19.000000000",
         "1980-01-06T00:00:19.000000000", "1980-01-06 00:00:00 tai",
     )
-    text(t.datetime, "1980-01-06 00:00:19", "1980-01-06 00:00:00 tai datetime")
+    text(str(t.datetime), "1980-01-06 00:00:19", "1980-01-06 00:00:00 tai datetime")
     t = Time(2444245.0, -0.49939053513441756, format="jd", scale="tcb", precision=2)
     numbers(
         t, 315964800.0, 315964819.0, -4.796163466380676e-12, -567647948.816, 1980.0136628673904,
@@ -2528,7 +2528,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1980.01", "B1980.01", "1980:006:00:00:52.66", "1980-01-06T00:00:52.66",
         "1980-01-06 00:00:00 tcb",
     )
-    text(t.datetime, "1980-01-06 00:00:52.657764", "1980-01-06 00:00:00 tcb datetime")
+    text(str(t.datetime), "1980-01-06 00:00:52.657764", "1980-01-06 00:00:00 tcb datetime")
     t = Time(2444245.0, -0.4994068259705241, format="jd", scale="tcg", precision=5)
     numbers(
         t, 315964800.0, 315964819.0, -4.796163466380676e-12, -567647948.816, 1980.01366282288,
@@ -2538,7 +2538,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1980.01232", "B1980.01317", "1980:006:00:00:51.25024", "1980-01-06T00:00:51.25024",
         "1980-01-06 00:00:00 tcg",
     )
-    text(t.datetime, "1980-01-06 00:00:51.250236", "1980-01-06 00:00:00 tcg datetime")
+    text(str(t.datetime), "1980-01-06 00:00:51.250236", "1980-01-06 00:00:00 tcg datetime")
     t = Time(2444245.0, -0.49940759161364157, format="jd", scale="tdb", precision=8)
     numbers(
         t, 315964800.0, 315964819.0, 0.0, -567647948.816, 1980.0136628207879, 1980.0123219504678,
@@ -2548,7 +2548,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1980.01232195", "B1980.01317255", "1980:006:00:00:51.18408458",
         "1980-01-06T00:00:51.18408458", "1980-01-06 00:00:00 tdb",
     )
-    text(t.datetime, "1980-01-06 00:00:51.184085", "1980-01-06 00:00:00 tdb datetime")
+    text(str(t.datetime), "1980-01-06 00:00:51.184085", "1980-01-06 00:00:00 tdb datetime")
     t = Time(2444245.0, -0.4994075925925926, format="jd", scale="tt", precision=1)
     numbers(
         t, 315964800.0, 315964819.0, 0.0, -567647948.816, 1980.0136628207852, 1980.012321950465,
@@ -2558,7 +2558,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1980.0", "B1980.0", "1980:006:00:00:51.2", "1980-01-06T00:00:51.2",
         "1980-01-06 00:00:00 tt",
     )
-    text(t.datetime, "1980-01-06 00:00:51.184000", "1980-01-06 00:00:00 tt datetime")
+    text(str(t.datetime), "1980-01-06 00:00:51.184000", "1980-01-06 00:00:00 tt datetime")
     t = Time(2444244.0, 0.5, format="jd", scale="utc", precision=4)
     numbers(
         t, 315964800.0, 315964819.0, 0.0, -567647948.816, 1980.0136612021859, 1980.012320328542,
@@ -2568,7 +2568,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1980.0123", "B1980.0132", "1980:006:00:00:00.0000", "1980-01-06T00:00:00.0000",
         "1980-01-06 00:00:00 utc",
     )
-    text(t.datetime, "1980-01-06 00:00:00", "1980-01-06 00:00:00 utc datetime")
+    text(str(t.datetime), "1980-01-06 00:00:00", "1980-01-06 00:00:00 utc datetime")
     t = Time(2450815.0, -0.4996412037037037, format="jd", scale="tai", precision=9)
     numbers(
         t, 883612800.0, 883612831.0, 567648012.0, 63.18400000000838, 1998.0000009830035,
@@ -2578,7 +2578,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1998.000000982", "B1998.001235778", "1998:001:00:00:31.000000000",
         "1998-01-01T00:00:31.000000000", "1998-01-01 00:00:00 tai",
     )
-    text(t.datetime, "1998-01-01 00:00:31", "1998-01-01 00:00:00 tai datetime")
+    text(str(t.datetime), "1998-01-01 00:00:31", "1998-01-01 00:00:00 tai datetime")
     t = Time(2450815.0, -0.4991497792600238, format="jd", scale="tcb", precision=2)
     numbers(
         t, 883612800.0, 883612831.0, 567648012.0, 63.18399999999383, 1998.000002329372,
@@ -2588,7 +2588,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1998.00", "B1998.00", "1998:001:00:01:13.46", "1998-01-01T00:01:13.46",
         "1998-01-01 00:00:00 tcb",
     )
-    text(t.datetime, "1998-01-01 00:01:13.459072", "1998-01-01 00:00:00 tcb datetime")
+    text(str(t.datetime), "1998-01-01 00:01:13.459072", "1998-01-01 00:00:00 tcb datetime")
     t = Time(2450815.0, -0.4992633582579171, format="jd", scale="tcg", precision=5)
     numbers(
         t, 883612800.0, 883612831.0, 567648012.0, 63.18400000000838, 1998.0000020181965,
@@ -2598,7 +2598,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1998.00000", "B1998.00124", "1998:001:00:01:03.64585", "1998-01-01T00:01:03.64585",
         "1998-01-01 00:00:00 tcg",
     )
-    text(t.datetime, "1998-01-01 00:01:03.645847", "1998-01-01 00:00:00 tcg datetime")
+    text(str(t.datetime), "1998-01-01 00:01:03.645847", "1998-01-01 00:00:00 tcg datetime")
     t = Time(2450815.0, -0.49926870489173836, format="jd", scale="tdb", precision=8)
     numbers(
         t, 883612800.0, 883612831.0, 567648012.0, 63.18400000000838, 1998.0000020035482,
@@ -2608,7 +2608,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1998.00000200", "B1998.00123680", "1998:001:00:01:03.18389735",
         "1998-01-01T00:01:03.18389735", "1998-01-01 00:00:00 tdb",
     )
-    text(t.datetime, "1998-01-01 00:01:03.183897", "1998-01-01 00:00:00 tdb datetime")
+    text(str(t.datetime), "1998-01-01 00:01:03.183897", "1998-01-01 00:00:00 tdb datetime")
     t = Time(2450815.0, -0.4992687037037037, format="jd", scale="tt", precision=1)
     numbers(
         t, 883612800.0, 883612831.0, 567648012.0, 63.18400000000838, 1998.0000020035516,
@@ -2618,7 +2618,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1998.0", "B1998.0", "1998:001:00:01:03.2", "1998-01-01T00:01:03.2",
         "1998-01-01 00:00:00 tt",
     )
-    text(t.datetime, "1998-01-01 00:01:03.184000", "1998-01-01 00:00:00 tt datetime")
+    text(str(t.datetime), "1998-01-01 00:01:03.184000", "1998-01-01 00:00:00 tt datetime")
     t = Time(2450814.0, 0.5, format="jd", scale="utc", precision=4)
     numbers(
         t, 883612800.0, 883612831.0, 567648012.0, 63.18400000000838, 1998.0, 1998.0,
@@ -2628,7 +2628,7 @@ def main() -> Raises[None, ValueError]:
         t, "J1998.0000", "B1998.0012", "1998:001:00:00:00.0000", "1998-01-01T00:00:00.0000",
         "1998-01-01 00:00:00 utc",
     )
-    text(t.datetime, "1998-01-01 00:00:00", "1998-01-01 00:00:00 utc datetime")
+    text(str(t.datetime), "1998-01-01 00:00:00", "1998-01-01 00:00:00 utc datetime")
     t = Time(2451545.0, 0.00037037037037035425, format="jd", scale="tai", precision=9)
     numbers(
         t, 946728000.0, 946728032.0, 630763213.0, 63115264.184, 2000.0013671321594,
@@ -2638,7 +2638,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2000.000001014", "B2000.001278528", "2000:001:12:00:32.000000000",
         "2000-01-01T12:00:32.000000000", "2000-01-01 12:00:00 tai",
     )
-    text(t.datetime, "2000-01-01 12:00:32", "2000-01-01 12:00:00 tai datetime")
+    text(str(t.datetime), "2000-01-01 12:00:32", "2000-01-01 12:00:00 tai datetime")
     t = Time(2451545.0, 0.0008731214002051712, format="jd", scale="tcb", precision=2)
     numbers(
         t, 946728000.0, 946728032.0, 630763213.0, 63115264.184, 2000.001368505796,
@@ -2648,7 +2648,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2000.00", "B2000.00", "2000:001:12:01:15.44", "2000-01-01T12:01:15.44",
         "2000-01-01 12:00:00 tcb",
     )
-    text(t.datetime, "2000-01-01 12:01:15.437689", "2000-01-01 12:00:00 tcb datetime")
+    text(str(t.datetime), "2000-01-01 12:01:15.437689", "2000-01-01 12:00:00 tcb datetime")
     t = Time(2451545.0, 0.000748724922809623, format="jd", scale="tcg", precision=5)
     numbers(
         t, 946728000.0, 946728032.0, 630763213.0, 63115264.184, 2000.001368165915,
@@ -2658,7 +2658,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2000.00000", "B2000.00128", "2000:001:12:01:04.68983", "2000-01-01T12:01:04.68983",
         "2000-01-01 12:00:00 tcg",
     )
-    text(t.datetime, "2000-01-01 12:01:04.689833", "2000-01-01 12:00:00 tcg datetime")
+    text(str(t.datetime), "2000-01-01 12:01:04.689833", "2000-01-01 12:00:00 tcg datetime")
     t = Time(2451545.0, 0.0007428692212302457, format="jd", scale="tdb", precision=8)
     numbers(
         t, 946728000.0, 946728032.0, 630763213.0, 63115264.184, 2000.0013681499158,
@@ -2668,7 +2668,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2000.00000203", "B2000.00127955", "2000:001:12:01:04.18390071",
         "2000-01-01T12:01:04.18390071", "2000-01-01 12:00:00 tdb",
     )
-    text(t.datetime, "2000-01-01 12:01:04.183901", "2000-01-01 12:00:00 tdb datetime")
+    text(str(t.datetime), "2000-01-01 12:01:04.183901", "2000-01-01 12:00:00 tdb datetime")
     t = Time(2451545.0, 0.0007428703703703543, format="jd", scale="tt", precision=1)
     numbers(
         t, 946728000.0, 946728032.0, 630763213.0, 63115264.184, 2000.001368149919,
@@ -2678,7 +2678,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2000.0", "B2000.0", "2000:001:12:01:04.2", "2000-01-01T12:01:04.2",
         "2000-01-01 12:00:00 tt",
     )
-    text(t.datetime, "2000-01-01 12:01:04.184000", "2000-01-01 12:00:00 tt datetime")
+    text(str(t.datetime), "2000-01-01 12:01:04.184000", "2000-01-01 12:00:00 tt datetime")
     t = Time(2451545.0, 0.0, format="jd", scale="utc", precision=4)
     numbers(
         t, 946728000.0, 946728032.0, 630763213.0, 63115264.184, 2000.0013661202186, 2000.0,
@@ -2688,7 +2688,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2000.0000", "B2000.0013", "2000:001:12:00:00.0000", "2000-01-01T12:00:00.0000",
         "2000-01-01 12:00:00 utc",
     )
-    text(t.datetime, "2000-01-01 12:00:00", "2000-01-01 12:00:00 utc datetime")
+    text(str(t.datetime), "2000-01-01 12:00:00", "2000-01-01 12:00:00 utc datetime")
     t = Time(2457755.0, -0.49958622685185183, format="jd", scale="tai", precision=2)
     numbers(
         t, 1483228798.7500145, 1483228835.75, 1167264016.75, 599616067.934, 2017.0000011336251,
@@ -2698,7 +2698,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00", "B2017.00", "2017:001:00:00:35.75", "2017-01-01T00:00:35.75",
         "2016-12-31 23:59:59.75 tai",
     )
-    text(t.datetime, "2017-01-01 00:00:35.750000", "2016-12-31 23:59:59.75 tai datetime")
+    text(str(t.datetime), "2017-01-01 00:00:35.750000", "2016-12-31 23:59:59.75 tai datetime")
     t = Time(2457755.0, -0.49898719571859984, format="jd", scale="tcb", precision=5)
     numbers(
         t, 1483228798.7500145, 1483228835.75, 1167264016.75, 599616067.934, 2017.0000027748063,
@@ -2708,7 +2708,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00069", "B2017.00233", "2017:001:00:01:27.50629", "2017-01-01T00:01:27.50629",
         "2016-12-31 23:59:59.75 tcb",
     )
-    text(t.datetime, "2017-01-01 00:01:27.506290", "2016-12-31 23:59:59.75 tcb datetime")
+    text(str(t.datetime), "2017-01-01 00:01:27.506290", "2016-12-31 23:59:59.75 tcb datetime")
     t = Time(2457755.0, -0.49920354471867057, format="jd", scale="tcg", precision=8)
     numbers(
         t, 1483228798.7500145, 1483228835.75, 1167264016.75, 599616067.934, 2017.0000021820692,
@@ -2718,7 +2718,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00068664", "B2017.00232728", "2017:001:00:01:08.81373631",
         "2017-01-01T00:01:08.81373631", "2016-12-31 23:59:59.75 tcg",
     )
-    text(t.datetime, "2017-01-01 00:01:08.813736", "2016-12-31 23:59:59.75 tcg datetime")
+    text(str(t.datetime), "2017-01-01 00:01:08.813736", "2016-12-31 23:59:59.75 tcg datetime")
     t = Time(2457755.0, -0.49921372742473447, format="jd", scale="tdb", precision=1)
     numbers(
         t, 1483228798.7500145, 1483228835.75, 1167264016.75, 599616067.934, 2017.0000021541714,
@@ -2728,7 +2728,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0", "B2017.0", "2017:001:00:01:07.9", "2017-01-01T00:01:07.9",
         "2016-12-31 23:59:59.75 tdb",
     )
-    text(t.datetime, "2017-01-01 00:01:07.933951", "2016-12-31 23:59:59.75 tdb datetime")
+    text(str(t.datetime), "2017-01-01 00:01:07.933951", "2016-12-31 23:59:59.75 tdb datetime")
     t = Time(2457755.0, -0.49921372685185184, format="jd", scale="tt", precision=4)
     numbers(
         t, 1483228798.7500145, 1483228835.75, 1167264016.75, 599616067.934, 2017.000002154173,
@@ -2738,7 +2738,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0007", "B2017.0023", "2017:001:00:01:07.9340", "2017-01-01T00:01:07.9340",
         "2016-12-31 23:59:59.75 tt",
     )
-    text(t.datetime, "2017-01-01 00:01:07.934000", "2016-12-31 23:59:59.75 tt datetime")
+    text(str(t.datetime), "2017-01-01 00:01:07.934000", "2016-12-31 23:59:59.75 tt datetime")
     t = Time(2457754.0, 0.49998553257485445, format="jd", scale="utc", precision=7)
     numbers(
         t, 1483228798.7500145, 1483228835.75, 1167264016.75, 599616067.934, 2016.9999999604715,
@@ -2748,7 +2748,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0006844", "B2017.0023251", "2016:366:23:59:59.7500000",
         "2016-12-31T23:59:59.7500000", "2016-12-31 23:59:59.75 utc",
     )
-    text(t.datetime, "2016-12-31 23:59:59.750000", "2016-12-31 23:59:59.75 utc datetime")
+    text(str(t.datetime), "2016-12-31 23:59:59.750000", "2016-12-31 23:59:59.75 utc datetime")
     t = Time(2457755.0, -0.4995804398148147, format="jd", scale="tai", precision=2)
     numbers(
         t, 1483228799.2500086, 1483228836.25, 1167264017.25, 599616068.434, 2017.0000011494799,
@@ -2758,7 +2758,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00", "B2017.00", "2017:001:00:00:36.25", "2017-01-01T00:00:36.25",
         "2016-12-31 23:59:60.25 tai",
     )
-    text(t.datetime, "2017-01-01 00:00:36.250000", "2016-12-31 23:59:60.25 tai datetime")
+    text(str(t.datetime), "2017-01-01 00:00:36.250000", "2016-12-31 23:59:60.25 tai datetime")
     t = Time(2457755.0, -0.498981408681471, format="jd", scale="tcb", precision=5)
     numbers(
         t, 1483228799.2500086, 1483228836.25, 1167264017.25, 599616068.434, 2017.0000027906613,
@@ -2768,7 +2768,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00069", "B2017.00233", "2017:001:00:01:28.00629", "2017-01-01T00:01:28.00629",
         "2016-12-31 23:59:60.25 tcb",
     )
-    text(t.datetime, "2017-01-01 00:01:28.006290", "2016-12-31 23:59:60.25 tcb datetime")
+    text(str(t.datetime), "2017-01-01 00:01:28.006290", "2016-12-31 23:59:60.25 tcb datetime")
     t = Time(2457755.0, -0.49919775768162944, format="jd", scale="tcg", precision=8)
     numbers(
         t, 1483228799.2500086, 1483228836.25, 1167264017.25, 599616068.434, 2017.0000021979242,
@@ -2778,7 +2778,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00068666", "B2017.00232729", "2017:001:00:01:09.31373631",
         "2017-01-01T00:01:09.31373631", "2016-12-31 23:59:60.25 tcg",
     )
-    text(t.datetime, "2017-01-01 00:01:09.313736", "2016-12-31 23:59:60.25 tcg datetime")
+    text(str(t.datetime), "2017-01-01 00:01:09.313736", "2016-12-31 23:59:60.25 tcg datetime")
     t = Time(2457755.0, -0.49920794038769534, format="jd", scale="tdb", precision=1)
     numbers(
         t, 1483228799.2500086, 1483228836.25, 1167264017.25, 599616068.434, 2017.0000021700264,
@@ -2788,7 +2788,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0", "B2017.0", "2017:001:00:01:08.4", "2017-01-01T00:01:08.4",
         "2016-12-31 23:59:60.25 tdb",
     )
-    text(t.datetime, "2017-01-01 00:01:08.433951", "2016-12-31 23:59:60.25 tdb datetime")
+    text(str(t.datetime), "2017-01-01 00:01:08.433951", "2016-12-31 23:59:60.25 tdb datetime")
     t = Time(2457755.0, -0.4992079398148147, format="jd", scale="tt", precision=4)
     numbers(
         t, 1483228799.2500086, 1483228836.25, 1167264017.25, 599616068.434, 2017.000002170028,
@@ -2798,7 +2798,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0007", "B2017.0023", "2017:001:00:01:08.4340", "2017-01-01T00:01:08.4340",
         "2016-12-31 23:59:60.25 tt",
     )
-    text(t.datetime, "2017-01-01 00:01:08.434000", "2016-12-31 23:59:60.25 tt datetime")
+    text(str(t.datetime), "2017-01-01 00:01:08.434000", "2016-12-31 23:59:60.25 tt datetime")
     t = Time(2457754.0, 0.4999913195449127, format="jd", scale="utc", precision=7)
     numbers(
         t, 1483228799.2500086, 1483228836.25, 1167264017.25, 599616068.434, 2016.9999999762829,
@@ -2817,7 +2817,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.000685635", "B2017.002326267", "2017:001:00:00:37.000000000",
         "2017-01-01T00:00:37.000000000", "2017-01-01 00:00:00 tai",
     )
-    text(t.datetime, "2017-01-01 00:00:37", "2017-01-01 00:00:00 tai datetime")
+    text(str(t.datetime), "2017-01-01 00:00:37", "2017-01-01 00:00:00 tai datetime")
     t = Time(2457755.0, -0.498972728125778, format="jd", scale="tcb", precision=2)
     numbers(
         t, 1483228800.0, 1483228837.0, 1167264018.0, 599616069.184, 2017.0000028144434,
@@ -2827,7 +2827,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00", "B2017.00", "2017:001:00:01:28.76", "2017-01-01T00:01:28.76",
         "2017-01-01 00:00:00 tcb",
     )
-    text(t.datetime, "2017-01-01 00:01:28.756290", "2017-01-01 00:00:00 tcb datetime")
+    text(str(t.datetime), "2017-01-01 00:01:28.756290", "2017-01-01 00:00:00 tcb datetime")
     t = Time(2457755.0, -0.49918907712606786, format="jd", scale="tcg", precision=5)
     numbers(
         t, 1483228800.0, 1483228837.0, 1167264018.0, 599616069.184, 2017.0000022217066,
@@ -2837,7 +2837,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00069", "B2017.00233", "2017:001:00:01:10.06374", "2017-01-01T00:01:10.06374",
         "2017-01-01 00:00:00 tcg",
     )
-    text(t.datetime, "2017-01-01 00:01:10.063736", "2017-01-01 00:00:00 tcg datetime")
+    text(str(t.datetime), "2017-01-01 00:01:10.063736", "2017-01-01 00:00:00 tcg datetime")
     t = Time(2457755.0, -0.499199259832137, format="jd", scale="tdb", precision=8)
     numbers(
         t, 1483228800.0, 1483228837.0, 1167264018.0, 599616069.184, 2017.0000021938088,
@@ -2847,7 +2847,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.00068666", "B2017.00232729", "2017:001:00:01:09.18395050",
         "2017-01-01T00:01:09.18395050", "2017-01-01 00:00:00 tdb",
     )
-    text(t.datetime, "2017-01-01 00:01:09.183951", "2017-01-01 00:00:00 tdb datetime")
+    text(str(t.datetime), "2017-01-01 00:01:09.183951", "2017-01-01 00:00:00 tdb datetime")
     t = Time(2457755.0, -0.49919925925925923, format="jd", scale="tt", precision=1)
     numbers(
         t, 1483228800.0, 1483228837.0, 1167264018.0, 599616069.184, 2017.0000021938104,
@@ -2857,7 +2857,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0", "B2017.0", "2017:001:00:01:09.2", "2017-01-01T00:01:09.2",
         "2017-01-01 00:00:00 tt",
     )
-    text(t.datetime, "2017-01-01 00:01:09.184000", "2017-01-01 00:00:00 tt datetime")
+    text(str(t.datetime), "2017-01-01 00:01:09.184000", "2017-01-01 00:00:00 tt datetime")
     t = Time(2457754.0, 0.5, format="jd", scale="utc", precision=4)
     numbers(
         t, 1483228800.0, 1483228837.0, 1167264018.0, 599616069.184, 2017.0, 2017.0006844626969,
@@ -2867,7 +2867,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2017.0007", "B2017.0023", "2017:001:00:00:00.0000", "2017-01-01T00:00:00.0000",
         "2017-01-01 00:00:00 utc",
     )
-    text(t.datetime, "2017-01-01 00:00:00", "2017-01-01 00:00:00 utc datetime")
+    text(str(t.datetime), "2017-01-01 00:00:00", "2017-01-01 00:00:00 utc datetime")
     t = Time(2460677.0, -0.4995717708333334, format="jd", scale="tai", precision=3)
     numbers(
         t, 1735689599.999, 1735689636.999, 1419724817.999, 852076869.183, 2025.0000011732307,
@@ -2877,7 +2877,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2025.001", "B2025.002", "2025:001:00:00:36.999", "2025-01-01T00:00:36.999",
         "2024-12-31 23:59:59.999 tai",
     )
-    text(t.datetime, "2025-01-01 00:00:36.999000", "2024-12-31 23:59:59.999 tai datetime")
+    text(str(t.datetime), "2025-01-01 00:00:36.999000", "2024-12-31 23:59:59.999 tai datetime")
     t = Time(2460677.0, -0.4989274339391102, format="jd", scale="tcb", precision=6)
     numbers(
         t, 1735689599.999, 1735689636.999, 1419724817.999, 852076869.183, 2025.0000029385371,
@@ -2887,7 +2887,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2025.000687", "B2025.002499", "2025:001:00:01:32.669708", "2025-01-01T00:01:32.669708",
         "2024-12-31 23:59:59.999 tcb",
     )
-    text(t.datetime, "2025-01-01 00:01:32.669708", "2024-12-31 23:59:59.999 tcb datetime")
+    text(str(t.datetime), "2025-01-01 00:01:32.669708", "2024-12-31 23:59:59.999 tcb datetime")
     t = Time(2460677.0, -0.4991870522735635, format="jd", scale="tcg", precision=9)
     numbers(
         t, 1735689599.999, 1735689636.999, 1419724817.999, 852076869.183, 2025.000002227254,
@@ -2897,7 +2897,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2025.000686688", "B2025.002498193", "2025:001:00:01:10.238683564",
         "2025-01-01T00:01:10.238683564", "2024-12-31 23:59:59.999 tcg",
     )
-    text(t.datetime, "2025-01-01 00:01:10.238684", "2024-12-31 23:59:59.999 tcg datetime")
+    text(str(t.datetime), "2025-01-01 00:01:10.238684", "2024-12-31 23:59:59.999 tcg datetime")
     t = Time(2460677.0, -0.4991992718337924, format="jd", scale="tdb", precision=2)
     numbers(
         t, 1735689599.999, 1735689636.999, 1419724817.999, 852076869.183, 2025.0000021937758,
@@ -2907,7 +2907,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2025.00", "B2025.00", "2025:001:00:01:09.18", "2025-01-01T00:01:09.18",
         "2024-12-31 23:59:59.999 tdb",
     )
-    text(t.datetime, "2025-01-01 00:01:09.182914", "2024-12-31 23:59:59.999 tdb datetime")
+    text(str(t.datetime), "2025-01-01 00:01:09.182914", "2024-12-31 23:59:59.999 tdb datetime")
     t = Time(2460677.0, -0.4991992708333334, format="jd", scale="tt", precision=5)
     numbers(
         t, 1735689599.999, 1735689636.999, 1419724817.999, 852076869.183, 2025.0000021937785,
@@ -2917,7 +2917,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2025.00069", "B2025.00250", "2025:001:00:01:09.18300", "2025-01-01T00:01:09.18300",
         "2024-12-31 23:59:59.999 tt",
     )
-    text(t.datetime, "2025-01-01 00:01:09.183000", "2024-12-31 23:59:59.999 tt datetime")
+    text(str(t.datetime), "2025-01-01 00:01:09.183000", "2024-12-31 23:59:59.999 tt datetime")
     t = Time(2460676.0, 0.49999998842592586, format="jd", scale="utc", precision=8)
     numbers(
         t, 1735689599.999, 1735689636.999, 1419724817.999, 852076869.183, 2024.9999999999684,
@@ -2927,7 +2927,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2025.00068446", "B2025.00249597", "2024:366:23:59:59.99900000",
         "2024-12-31T23:59:59.99900000", "2024-12-31 23:59:59.999 utc",
     )
-    text(t.datetime, "2024-12-31 23:59:59.999000", "2024-12-31 23:59:59.999 utc datetime")
+    text(str(t.datetime), "2024-12-31 23:59:59.999000", "2024-12-31 23:59:59.999 utc datetime")
     t = Time(2460370.0, 0.0004282407407407707, format="jd", scale="tai", precision=9)
     numbers(
         t, 1709208000.0, 1709208037.0, 1393243218.0, 825595269.184, 2024.1625694760676,
@@ -2937,7 +2937,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.161534369", "B2024.163327949", "2024:060:12:00:37.000000000",
         "2024-02-29T12:00:37.000000000", "2024-02-29 12:00:00 tai",
     )
-    text(t.datetime, "2024-02-29 12:00:37", "2024-02-29 12:00:00 tai datetime")
+    text(str(t.datetime), "2024-02-29 12:00:37", "2024-02-29 12:00:00 tai datetime")
     t = Time(2460370.0, 0.0010678419365313158, format="jd", scale="tcb", precision=2)
     numbers(
         t, 1709208000.0, 1709208037.0, 1393243218.0, 825595269.184, 2024.1625712236118,
@@ -2947,7 +2947,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.16", "B2024.16", "2024:060:12:01:32.26", "2024-02-29T12:01:32.26",
         "2024-02-29 12:00:00 tcb",
     )
-    text(t.datetime, "2024-02-29 12:01:32.261543", "2024-02-29 12:00:00 tcb datetime")
+    text(str(t.datetime), "2024-02-29 12:01:32.261543", "2024-02-29 12:00:00 tcb datetime")
     t = Time(2460370.0, 0.0008127456917679124, format="jd", scale="tcg", precision=5)
     numbers(
         t, 1709208000.0, 1709208037.0, 1393243218.0, 825595269.184, 2024.1625705266276,
@@ -2957,7 +2957,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.16154", "B2024.16333", "2024:060:12:01:10.22123", "2024-02-29T12:01:10.22123",
         "2024-02-29 12:00:00 tcg",
     )
-    text(t.datetime, "2024-02-29 12:01:10.221228", "2024-02-29 12:00:00 tcg datetime")
+    text(str(t.datetime), "2024-02-29 12:01:10.221228", "2024-02-29 12:00:00 tcg datetime")
     t = Time(2460370.0, 0.0008007563850112098, format="jd", scale="tdb", precision=8)
     numbers(
         t, 1709208000.0, 1709208037.0, 1393243218.0, 825595269.184, 2024.16257049387,
@@ -2967,7 +2967,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.16153539", "B2024.16332897", "2024:060:12:01:09.18535166",
         "2024-02-29T12:01:09.18535166", "2024-02-29 12:00:00 tdb",
     )
-    text(t.datetime, "2024-02-29 12:01:09.185352", "2024-02-29 12:00:00 tdb datetime")
+    text(str(t.datetime), "2024-02-29 12:01:09.185352", "2024-02-29 12:00:00 tdb datetime")
     t = Time(2460370.0, 0.0008007407407407707, format="jd", scale="tt", precision=1)
     numbers(
         t, 1709208000.0, 1709208037.0, 1393243218.0, 825595269.184, 2024.1625704938272,
@@ -2977,7 +2977,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.2", "B2024.2", "2024:060:12:01:09.2", "2024-02-29T12:01:09.2",
         "2024-02-29 12:00:00 tt",
     )
-    text(t.datetime, "2024-02-29 12:01:09.184000", "2024-02-29 12:00:00 tt datetime")
+    text(str(t.datetime), "2024-02-29 12:01:09.184000", "2024-02-29 12:00:00 tt datetime")
     t = Time(2460370.0, 0.0, format="jd", scale="utc", precision=4)
     numbers(
         t, 1709208000.0, 1709208037.0, 1393243218.0, 825595269.184, 2024.1625683060108,
@@ -2987,7 +2987,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.1615", "B2024.1633", "2024:060:12:00:00.0000", "2024-02-29T12:00:00.0000",
         "2024-02-29 12:00:00 utc",
     )
-    text(t.datetime, "2024-02-29 12:00:00", "2024-02-29 12:00:00 utc datetime")
+    text(str(t.datetime), "2024-02-29 12:00:00", "2024-02-29 12:00:00 utc datetime")
     t = Time(2460311.0, -0.49957754629629636, format="jd", scale="tai", precision=1)
     numbers(
         t, 1704067199.5, 1704067236.5, 1388102417.5, 820454468.684, 2024.0000011542452,
@@ -2997,7 +2997,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024.0", "B2024.0", "2024:001:00:00:36.5", "2024-01-01T00:00:36.5",
         "2023-12-31 23:59:59.5 tai",
     )
-    text(t.datetime, "2024-01-01 00:00:36.500000", "2023-12-31 23:59:59.5 tai datetime")
+    text(str(t.datetime), "2024-01-01 00:00:36.500000", "2023-12-31 23:59:59.5 tai datetime")
     t = Time(2460311.0, -0.49893888468392755, format="jd", scale="tcb", precision=4)
     numbers(
         t, 1704067199.5, 1704067236.5, 1388102417.5, 820454468.684, 2024.0000028992222,
@@ -3007,7 +3007,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2023.9986", "B2024.0004", "2024:001:00:01:31.6804", "2024-01-01T00:01:31.6804",
         "2023-12-31 23:59:59.5 tcb",
     )
-    text(t.datetime, "2024-01-01 00:01:31.680363", "2023-12-31 23:59:59.5 tcb datetime")
+    text(str(t.datetime), "2024-01-01 00:01:31.680363", "2023-12-31 23:59:59.5 tcb datetime")
     t = Time(2460311.0, -0.4991930828125496, format="jd", scale="tcg", precision=7)
     numbers(
         t, 1704067199.5, 1704067236.5, 1388102417.5, 820454468.684, 2024.0000022046918,
@@ -3017,7 +3017,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2023.9986333", "B2024.0004234", "2024:001:00:01:09.7176450",
         "2024-01-01T00:01:09.7176450", "2023-12-31 23:59:59.5 tcg",
     )
-    text(t.datetime, "2024-01-01 00:01:09.717645", "2023-12-31 23:59:59.5 tcg datetime")
+    text(str(t.datetime), "2024-01-01 00:01:09.717645", "2023-12-31 23:59:59.5 tcg datetime")
     t = Time(2460311.0, -0.4992050476760813, format="jd", scale="tdb", precision=0)
     numbers(
         t, 1704067199.5, 1704067236.5, 1388102417.5, 820454468.684, 2024.000002172001,
@@ -3027,7 +3027,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2024", "B2024", "2024:001:00:01:09", "2024-01-01T00:01:09",
         "2023-12-31 23:59:59.5 tdb",
     )
-    text(t.datetime, "2024-01-01 00:01:08.683881", "2023-12-31 23:59:59.5 tdb datetime")
+    text(str(t.datetime), "2024-01-01 00:01:08.683881", "2023-12-31 23:59:59.5 tdb datetime")
     t = Time(2460311.0, -0.49920504629629636, format="jd", scale="tt", precision=3)
     numbers(
         t, 1704067199.5, 1704067236.5, 1388102417.5, 820454468.684, 2024.0000021720045,
@@ -3037,7 +3037,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2023.999", "B2024.000", "2024:001:00:01:08.684", "2024-01-01T00:01:08.684",
         "2023-12-31 23:59:59.5 tt",
     )
-    text(t.datetime, "2024-01-01 00:01:08.684000", "2023-12-31 23:59:59.5 tt datetime")
+    text(str(t.datetime), "2024-01-01 00:01:08.684000", "2023-12-31 23:59:59.5 tt datetime")
     t = Time(2460310.0, 0.499994212962963, format="jd", scale="utc", precision=6)
     numbers(
         t, 1704067199.5, 1704067236.5, 1388102417.5, 820454468.684, 2023.9999999841884,
@@ -3047,7 +3047,7 @@ def main() -> Raises[None, ValueError]:
         t, "J2023.998631", "B2024.000421", "2023:365:23:59:59.500000", "2023-12-31T23:59:59.500000",
         "2023-12-31 23:59:59.5 utc",
     )
-    text(t.datetime, "2023-12-31 23:59:59.500000", "2023-12-31 23:59:59.5 utc datetime")
+    text(str(t.datetime), "2023-12-31 23:59:59.500000", "2023-12-31 23:59:59.5 utc datetime")
     t = Time(1721426.0, -0.5, format="jd", scale="tt", precision=3)
     text(t.fits, "0001-01-01T00:00:00.000", "fits 1721425.5")
     t = Time(1721424.0, 0.5, format="jd", scale="tt", precision=3)
@@ -3965,11 +3965,11 @@ def main() -> Raises[None, ValueError]:
         "leap_second_strict must be 'raise', 'warn', or 'silent', not 'loud'",
     )
     text(
-        Time("2016-12-31 23:59:60.5").to_datetime("warn"), "2017-01-01 00:00:00.500000",
-        "leap warn",
+        str(Time("2016-12-31 23:59:60.5").to_datetime(leap_second_strict="warn")),
+        "2017-01-01 00:00:00.500000", "leap warn",
     )
     text(
-        Time("2016-12-31 23:59:60.5").to_datetime("silent"), "2017-01-01 00:00:00.500000",
-        "leap silent",
+        str(Time("2016-12-31 23:59:60.5").to_datetime(leap_second_strict="silent")),
+        "2017-01-01 00:00:00.500000", "leap silent",
     )
     print("done")
