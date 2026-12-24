@@ -110,13 +110,20 @@ def _at_the_border(
     if mask is not None and (mask.shape[0] != rows or mask.shape[1] != columns):
         raise ValueError("labels and mask should have the same shape")
     touches: Array[bool, 1] = Array.zeros(groups.max() + 1) != 0.0
+    if mask is not None:
+        for i in range(rows):
+            for j in range(columns):
+                if not mask[i, j]:
+                    touches[groups[i, j]] = True
+        return touches
     for i in range(rows):
-        for j in range(columns):
-            outside = min(i, rows - 1 - i) <= buffer_size or min(j, columns - 1 - j) <= buffer_size
-            if mask is not None:
-                outside = not mask[i, j]
-            if outside:
+        if min(i, rows - 1 - i) <= buffer_size:
+            for j in range(columns):
                 touches[groups[i, j]] = True
+            continue
+        for j in range(buffer_size + 1):
+            touches[groups[i, j]] = True
+            touches[groups[i, columns - 1 - j]] = True
     return touches
 
 
@@ -129,19 +136,22 @@ def clear_border(
     for a buffer as large as the picture and a mask of another shape."""
     if labels.shape[0] == 0 or labels.shape[1] == 0:
         return labels.copy()
-    return _cleared(labels, label(labels), buffer_size, bgval, mask)
+    return _cleared(labels, label(labels), buffer_size, bgval, bgval == 0, mask)
 
 
-def _cleared(
-    labels: Array[int, 2], groups: Array[int, 2], buffer_size: int, bgval: int,
+def _cleared[T: Copy](
+    labels: Array[T, 2], groups: Array[int, 2], buffer_size: int, bgval: T, is_ground: bool,
     mask: Array[bool, 2] | None,
-) -> Raises[Array[int, 2], ValueError]:
-    """`labels` with `bgval` in those of its connected `groups` that touch the edge."""
+) -> Raises[Array[T, 2], ValueError]:
+    """`labels` with `bgval`, which `is_ground` when it is what the ground holds, in those of its
+    connected `groups` that touch the edge."""
     touches = _at_the_border(groups, buffer_size, mask)
     result = labels.copy()
-    for i in range(labels.shape[0]):
+    if is_ground:
+        touches[0] = False
+    for i in prange(labels.shape[0]):
         for j in range(labels.shape[1]):
-            if touches[groups[i, j]] and (groups[i, j] != 0 or bgval != 0):
+            if touches[groups[i, j]]:
                 result[i, j] = bgval
     return result
 
@@ -153,7 +163,7 @@ def clear_border(
     """A mask without the objects that touch the picture's edge."""
     if labels.shape[0] == 0 or labels.shape[1] == 0:
         return labels.copy()
-    return _cleared(labels.astype(int), label(labels), buffer_size, 1 if bgval else 0, mask) != 0
+    return _cleared(labels, label(labels), buffer_size, bgval, not bgval, mask)
 
 
 def _sizes(labels: Array[int, 2]) -> Raises[Array[int, 1], ValueError]:

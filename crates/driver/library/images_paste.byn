@@ -1,5 +1,9 @@
 """Internal file of `images` (roadmap 4.6.5.1): cuts a rectangle out of samples, and puts samples
 into others, whole or through a mask. A program cannot import this file.
+
+A loop here goes along a row for one channel after another. Its samples then lie at a fixed
+distance from each other, so the processor moves many at a time, which it does not when the
+innermost loop goes over the channels.
 """
 
 
@@ -15,9 +19,11 @@ def cut[T: Number](
     last = min(width, samples.shape[1] - left)
     channels = samples.shape[2]
     for row in prange(max(-top, 0), min(height, samples.shape[0] - top)):
-        for column in range(first, last):
+        if first < last:
             for channel in range(channels):
-                out[row, column, channel] = samples[top + row, left + column, channel]
+                out[row, first:last, channel] = (
+                    samples[top + row, left + first:left + last, channel]
+                )
     return out
 
 
@@ -30,19 +36,20 @@ def put[T: Number](
     last = min(added.shape[1], samples.shape[1] - left)
     channels = added.shape[2]
     for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
-        for column in range(first, last):
+        if first < last:
             for channel in range(channels):
-                samples[row, left + column, channel] = added[row - top, column, channel]
+                samples[row, left + first:left + last, channel] = (
+                    added[row - top, first:last, channel]
+                )
 
 
 def put_channel[T: Number](
     samples: InOut[Array[T, 3]], plane: Array[T, 3], channel: int
 ) -> None:
     """Writes `plane`, one channel as high and wide as `samples`, over their `channel`."""
-    rows, columns, _ = plane.shape
+    rows, _, _ = plane.shape
     for row in prange(rows):
-        for column in range(columns):
-            samples[row, column, channel] = plane[row, column, 0]
+        samples[row, :, channel] = plane[row, :, 0]
 
 
 def repeated[T: Number](pixel: Array[T, 3], height: int, width: int) -> Array[T, 3]:
@@ -50,9 +57,10 @@ def repeated[T: Number](pixel: Array[T, 3], height: int, width: int) -> Array[T,
     channels = pixel.shape[2]
     out: Array[T, 3] = Array.zeros((height, width, channels), T)
     for row in prange(height):
-        for column in range(width):
-            for channel in range(channels):
-                out[row, column, channel] = pixel[0, 0, channel]
+        for channel in range(channels):
+            sample = pixel[0, 0, channel]
+            for column in range(width):
+                out[row, column, channel] = sample
     return out
 
 

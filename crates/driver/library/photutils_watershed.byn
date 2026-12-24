@@ -21,73 +21,56 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isnan
 
 
-class _Heap(Struct):
-    """Photutils' binary heap of pixels: a value, the order of the push, and the pixel."""
+class _Entry(Struct, Copy):
+    """A pixel that waits in the heap. The three numbers lie together in memory, since every step
+    reads two of them or all."""
 
-    value: Array[f64, 1]  # each entry's key
-    age: Array[int, 1]  # each entry's push count, breaking ties of value
-    index: Array[int, 1]  # each entry's pixel
-    n: int  # how many entries are in use
-
-
-def _less(heap: _Heap, a: int, b: int) -> bool:
-    """Whether entry `a` comes before entry `b`: the smaller value, then the smaller age."""
-    if heap.value[a] != heap.value[b]:
-        return heap.value[a] < heap.value[b]
-    return heap.age[a] < heap.age[b]
+    value: f64  # the key
+    age: int  # how many pixels were pushed before it, breaking ties of value; 0 for a seed
+    index: int  # the pixel
 
 
-def _swap(heap: InOut[_Heap], a: int, b: int) -> None:
-    """Exchanges entries `a` and `b`."""
-    value = heap.value[a]
-    age = heap.age[a]
-    index = heap.index[a]
-    heap.value[a] = heap.value[b]
-    heap.age[a] = heap.age[b]
-    heap.index[a] = heap.index[b]
-    heap.value[b] = value
-    heap.age[b] = age
-    heap.index[b] = index
+def _less(a: _Entry, b: _Entry) -> bool:
+    """Whether `a` comes before `b`: the smaller value, then the smaller age."""
+    if a.value != b.value:
+        return a.value < b.value
+    return a.age < b.age
 
 
-def _push(heap: InOut[_Heap], value: f64, age: int, index: int) -> None:
-    """Adds a pixel and sifts it up."""
-    position = heap.n
-    heap.value[position] = value
-    heap.age[position] = age
-    heap.index[position] = index
-    heap.n += 1
+def _push(heap: InOut[list[_Entry]], entry: _Entry) -> None:
+    """Adds a pixel. Those it comes before move down one after another, and it takes the place left,
+    which ends as Photutils' exchanges do with half the writes."""
+    position = len(heap)
+    heap.append(entry)
     while position > 0:
         parent = (position - 1) // 2
-        if _less(heap, position, parent):
-            _swap(heap, position, parent)
-            position = parent
-        else:
+        if not _less(entry, heap[parent]):
             break
+        heap[position] = heap[parent]
+        position = parent
+    heap[position] = entry
 
 
-def _pop(heap: InOut[_Heap]) -> tuple[int, f64]:
-    """Removes the first pixel and returns it with its value: the last entry moves to the top
-    and sifts down, towards the earlier of its two children."""
-    result = heap.index[0]
-    value = heap.value[0]
-    heap.n -= 1
-    if heap.n > 0:
-        last = heap.n
-        _swap(heap, 0, last)
-        position = 0
-        while True:
-            child = 2 * position + 1
-            if child >= heap.n:
-                break
-            if child + 1 < heap.n and _less(heap, child + 1, child):
-                child += 1
-            if _less(heap, child, position):
-                _swap(heap, position, child)
-                position = child
-            else:
-                break
-    return result, value
+def _pop(heap: InOut[list[_Entry]]) -> _Entry:
+    """Removes the first pixel. The last entry goes to the top and down again, past the earlier of
+    its two children each time that one comes before it."""
+    last = heap.pop()
+    count = len(heap)
+    if count == 0:
+        return last
+    first = heap[0]
+    position = 0
+    child = 1
+    while child < count:
+        if child + 1 < count and _less(heap[child + 1], heap[child]):
+            child += 1
+        if not _less(heap[child], last):
+            break
+        heap[position] = heap[child]
+        position = child
+        child = 2 * position + 1
+    heap[position] = last
+    return first
 
 
 def watershed(
@@ -99,27 +82,19 @@ def watershed(
     unlabelled neighbour, through the 4 edge neighbours or all 8 with `eight`, takes the label
     of the pixel that reaches it first. Pixels outside the mask are never labelled."""
     total = rows * columns
-    capacity = 0
-    for p in range(total):
-        if mask[p]:
-            capacity += 1
-    if capacity == 0:
-        return
     steps_y = [-1, 0, 0, 1, -1, -1, 1, 1]
     steps_x = [0, -1, 1, 0, -1, 1, -1, 1]
     steps = 4
     if eight:
         steps = 8
-    heap = _Heap(
-        value=Array.zeros(capacity), age=Array.zeros(capacity, dtype=int),
-        index=Array.zeros(capacity, dtype=int), n=0,
-    )
+    heap: list[_Entry] = []
     for p in range(total):
         if output[p] != 0 and mask[p]:
-            _push(heap, image[p], 0, p)
+            _push(heap, _Entry(image[p], 0, p))
     age = 0
-    while heap.n > 0:
-        p, popped = _pop(heap)
+    while len(heap) > 0:
+        first = _pop(heap)
+        p = first.index
         y = p // columns
         x = p % columns
         for k in range(steps):
@@ -134,10 +109,10 @@ def watershed(
                 continue
             age += 1
             output[neighbour] = output[p]
-            pushed = image[neighbour]
-            if pushed < popped:
-                pushed = popped
-            _push(heap, pushed, age, neighbour)
+            value = image[neighbour]
+            if value < first.value:
+                value = first.value
+            _push(heap, _Entry(value, age, neighbour))
 
 
 def _fluxes(

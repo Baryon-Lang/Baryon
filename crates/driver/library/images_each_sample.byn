@@ -1,6 +1,9 @@
 """Internal file of `images` (roadmap 4.8.38): changes the samples of a picture one at a time, by a
 table or together with those of another picture, with Pillow's rounding. A program cannot import
 this file. `images_each` does the like for `images.filters`, which keep the alpha.
+
+The loops go along a row for one channel after another, which lets the processor take several
+samples at once.
 """
 
 from math import isnan
@@ -25,11 +28,10 @@ def _looked_up[T: Number](
     step = values if len(table) > values else 0
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        for column in range(columns):
-            for channel in range(channels):
-                out[row, column, channel] = table[
-                    channel * step + place(samples[row, column, channel])
-                ]
+        for channel in range(channels):
+            start = channel * step
+            for column in range(columns):
+                out[row, column, channel] = table[start + place(samples[row, column, channel])]
     return out
 
 
@@ -79,8 +81,8 @@ def _blended[T: Number](
     rows, columns, channels = first.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        for column in range(columns):
-            for channel in range(channels):
+        for channel in range(channels):
+            for column in range(columns):
                 old = load(first[row, column, channel])
                 new = load(second[row, column, channel])
                 out[row, column, channel] = store(old + share * (new - old))
