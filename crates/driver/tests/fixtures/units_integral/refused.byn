@@ -6,5 +6,4 @@ def main() -> None:
     speed = Array([0.0, 2.0, 5.0]) * u.m / u.s
     distance: Quantity[u.m] = trapezoid(speed)
     late = trapezoid(speed, dx=u.s)
-    image = trapezoid(Array.zeros((2, 2)) * u.m, dx=1.0 * u.s)
     smooth = simpson(speed)
