@@ -65,7 +65,8 @@ a frame of numbers: that page lists what.
 Any of those columns may also hold `None`: a field `bid: f64 | None` is a column read as
 an `Array[f64 | None, 1]`, and a field `name: str | None` is text with gaps.
 [Missing values](missing-values.md#in-a-dataframe) says
-what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps.
+what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps. A NaN in a
+column of floats counts as missing to them, as in pandas.
 
 A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
 read as a `Quantity[Array[f64, 1], u.pc]`. [Tables with units](astrobaryon-table.md) says what each
@@ -185,10 +186,10 @@ in pandas.
 **A reduction of a column of plain numbers does not skip NaN.** Such a column is an array, so
 `trades.price.mean()`, `sum()`, `min()`, `max()`, `var()` and `std()` give NaN when the column
 holds one, as NumPy's do, where a pandas `Series` skips it. To leave the NaNs out, reduce the
-frame or choose the rows first:
+frame or drop them first:
 
 ```python
-from math import isnan, nan
+from math import nan
 
 
 class Star(Struct):
@@ -202,7 +203,7 @@ def main():
         "color": Array([0.5, nan, 0.75]),
     })
     print(stars.color.mean())                         # nan
-    print(stars.color[~isnan(stars.color)].mean())    # 0.625
+    print(stars.color.dropna().mean())                # 0.625
     print(stars[["color"]].mean())                    # skips it, as pandas does
 ```
 
@@ -217,8 +218,8 @@ nan
 
 A reduction of a frame, `describe` and the reductions of a
 [`groupby`](dataframe-operations.md#grouping) skip NaN, as pandas's do. The reductions of a
-column whose field is `f64 | None` skip its `None`s, but a NaN in it is a number and is not
-skipped ([missing values](missing-values.md#reductions-skip-none)).
+column whose field is `f64 | None` skip its `None`s and its NaNs
+([missing values](missing-values.md#reductions-skip-none)).
 
 A name the frame does not have is a compile error that lists the names it has:
 

@@ -1,8 +1,8 @@
 # 0045. A `DataFrame` has a schema the compiler checks, columns that are arrays, and pandas's names
 
-Status: Accepted (chief designer, 2026-11-12), amended 2026-11-19
+Status: Accepted (chief designer, 2026-11-12), amended 2026-11-19 and 2026-12-24
 Date: 2026-11-11
-Roadmap: 3.13, 3.13.1 to 3.13.10, 3.13.22 to 3.13.25, 3.14.4, D.21
+Roadmap: 3.13, 3.13.1 to 3.13.10, 3.13.22 to 3.13.25, 3.13.43, 3.14.4, D.21
 
 ## Context
 
@@ -135,7 +135,9 @@ One form serves arrays and tables: an element type `T | None`.
   `price: f64 | None`.
 - Reading an element gives an `f64 | None`, which the language already makes the program check
   before use. Missing data cannot be read as a number by accident.
-- **`NaN` is a number, not a missing value.** `float("nan")` in an `f64` column is the result of
+- **`NaN` is a number, not a missing value** (amended on 2026-12-24 for the methods that deal
+  with missing values: see [the amendment](#amendment-2026-12-24-nan-counts-as-missing)).
+  `float("nan")` in an `f64` column is the result of
   a computation, as IEEE defines it. pandas mixes the two; Arrow and Polars keep them apart.
 - Reductions skip `None`, as pandas's `skipna=True` and NumPy's masked arrays do: `sum`, `mean`,
   `min`, `max`, `count`. Element-wise arithmetic gives `None` where either side is `None`.
@@ -310,3 +312,25 @@ with a reduction, a choice of columns and a reduction, or a `for` loop.
 
 Still out, and not asked for: `transform`, `apply`, `filter`, `get_group`, `head(n)` and
 `ngroups` of a grouping.
+
+## Amendment, 2026-12-24: NaN counts as missing
+
+Part 3 kept `NaN` out of the missing values, so `df.dropna()` left the row of a `NaN` in, where the
+same line of pandas drops it, and gave no sign of the difference. Data read from other tools marks
+gaps with `NaN`, and a [quantity](0100-frames-with-units-times-and-positions.md) that is missing is always one.
+
+The chief designer chose on 2026-12-24 that all the methods for missing values treat `NaN` like
+`None`, "everywhere pandas says so", over leaving part 3 as it was and over a compile error for the
+cases that differ.
+
+- **`isna`, `notna`, `dropna` and `fillna`** take a `NaN` as missing: in an array of floats of rank 1,
+  with or without `None`, in a column with a unit, and, for `dropna` and `fillna`, in a frame.
+- **`count` and the reductions of an array that may hold `None`** skip it: `sum`, `mean`, `min`,
+  `max`, `var` and `std`.
+- **They change together, for arrays of every size,** so `values.count()` is always
+  `values.notna().sum()` and `len(values.dropna())`.
+- **What does not change:** a `None` and a `NaN` are stored apart. Reading one element, arithmetic
+  and comparisons tell them apart, and so do sorting, `unique` and `value_counts(dropna=False)`. A
+  reduction of a plain `Array[f64, 1]` is NumPy's, and one `NaN` makes its sum `NaN`.
+- **The price:** a `NaN` that a mistake made is dropped without notice. The reference shows how to
+  drop only the `None`s: `values[Array([value is not None for value in values])]`.

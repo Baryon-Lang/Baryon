@@ -38,8 +38,8 @@ def main() -> Raises[None, OSError | ValueError]:
     )
     made.to_parquet(\"bits.parquet\")
     back: DataFrame[Row] = DataFrame.read_parquet(\"bits.parquet\")
-    gaps = back[\"gaps\"].fillna(0.0).tobytes()
-    holes = back[\"holes\"].fillna(f32(0.0)).tobytes()
+    gaps = Array([0.0 if value is None else value for value in back[\"gaps\"]]).tobytes()
+    holes = Array([f32(0.0) if value is None else value for value in back[\"holes\"]]).tobytes()
     print((back[\"wide\"].tobytes() == eight).all(), (gaps == eight).all())
     print((back[\"narrow\"].tobytes() == four).all(), (holes == four).all())
 ";
