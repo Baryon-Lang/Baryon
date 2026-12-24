@@ -76,7 +76,7 @@ costs what they cost.
 | Operation | What happens to the unit |
 | --- | --- |
 | `stars[mask]`, a slice, `head`, `itertuples`, `df[["a", "b"]]`, `drop`, `rename` | Kept |
-| `sort_values`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
+| `sort_values`, `take`, `round`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
 | `concat`, `merge` | Kept; a column that both frames have must have the same unit in both. A left, right or outer join and `concat(..., join="outer")` leave NaN where a row has no value |
 | `groupby(...).agg(...)` with `sum`, `mean`, `min`, `max`, `first`, `last`, `median`, `std` | Kept |
 | `agg` with `var` | Squared |
@@ -466,6 +466,8 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 ## For AstroPy users
 
 [Three AstroPy table programs in Baryon](astropy-table-programs.md) shows whole programs side by side.
+[Coming from AstroPy's tables](../guide/astropy-tables.md) follows AstroPy's own guide section by
+section. In short:
 
 | AstroPy | Baryon | Differences |
 | --- | --- | --- |

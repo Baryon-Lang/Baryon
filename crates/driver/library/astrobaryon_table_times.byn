@@ -128,11 +128,11 @@ def _datetime_cell(jd1: f64, jd2: f64, scale: str) -> str:
         return to_iso(jd1, jd2, scale, 6, False)
 
 
-def cells(times: Time[Array[f64, 1]]) -> list[str]:
-    """Each time of the rows that `print` shows, in the format the times were given in, as AstroPy
-    prints a column of a table."""
+def cells(times: Time[Array[f64, 1]], whole: bool) -> list[str]:
+    """Each time of the rows written, every one when `whole`, in the format the times were
+    given in, as AstroPy prints a column of a table."""
     kind = times.format_code
-    chosen = Array(shown(len(times)))
+    chosen = Array(shown(len(times), whole))
     jd1 = times.jd1[chosen]
     jd2 = times.jd2[chosen]
     if kind in [JD, MJD, UNIX, UNIX_TAI, GPS, CXCSEC, DECIMALYEAR, JYEAR, BYEAR]:
