@@ -39,8 +39,8 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | [`UnivariateSpline(x, y, w=None, bbox=[], k=3, s=None, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's smoothing spline as an object | `scipy.interpolate.UnivariateSpline` |
 | [`InterpolatedUnivariateSpline(x, y, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's interpolating spline, `s = 0` | `scipy.interpolate.InterpolatedUnivariateSpline` |
 | [`LSQUnivariateSpline(x, y, t, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's least-squares spline on given interior knots | `scipy.interpolate.LSQUnivariateSpline` |
-| [`RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)`](grid-interpolation.md) | The interpolant on a 2-D grid, called on one point `(x, y)` | `scipy.interpolate.RegularGridInterpolator` |
-| `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
+| [`RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)`](grid-interpolation.md) | The interpolant on a 2-D grid, called on one point `(x, y)` or an array with a point a row | `scipy.interpolate.RegularGridInterpolator` |
+| `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point or an array of them, a function | `scipy.interpolate.interpn` |
 | [`interp1d(x, y, kind="linear", axis=-1, copy=True, bounds_error=None, fill_value=nan, assume_sorted=False)`](#interp1d) | Legacy 1-D interpolator across linear, nearest, step and spline kinds | `scipy.interpolate.interp1d` |
 | [`RectBivariateSpline(x, y, z, bbox=[], kx=3, ky=3, s=0.0, maxit=20)`](fitpack-splines.md#rectbivariatespline) | FITPACK's bivariate spline on a rectangular grid (`s = 0`) | `scipy.interpolate.RectBivariateSpline` |
 | [`RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |
@@ -62,6 +62,37 @@ def main():
     print(f"speed at 0.8 s: {ball(0.8, 1):.3f} m/s")
     print(f"mean height over 2 s: {ball.integrate(0.0, 2.0) / 2.0:.3f} m")
 ```
+
+## Many points at once
+
+An interpolator called on an `Array[f64, 1]` gives an array as long, with the value at each point.
+The other arguments apply to every point: `cs(t, 1)` is the slope at each time.
+
+```python
+from interpolate import CubicSpline
+
+
+def main():
+    # Sunspot numbers by year, read at every month of eight years.
+    year = Array([2000.0, 2002.0, 2004.0, 2006.0, 2008.0])
+    count = Array([173.9, 163.6, 65.3, 24.7, 4.2])
+    spots = CubicSpline(year, count)
+    months = Array.linspace(2000.0, 2008.0, 97)
+    monthly = spots(months)
+    print(f"{len(monthly)} months, highest {monthly.max():.1f}, mean {monthly.mean():.1f}")
+```
+
+Each value has the bits a call on that point alone gives. Prefer the array: the search for a
+point's interval starts from the point before, so points in order cost no search, a spline of
+`splev` or `UnivariateSpline` finds a derivative's coefficients once, and from 1,025 points on
+the work is shared among every core. A million points in order take a `CubicSpline` about 11 ms on
+one core of a 2.3 GHz Xeon and 3.4 ms on four, and points in any order 49 and 14 ms; SciPy takes
+6.6 and 44 ms, on one core whatever the machine has.
+
+[`RegularGridInterpolator`](grid-interpolation.md) takes an array with a point a row, and
+[`RectBivariateSpline`](fitpack-splines.md#rectbivariatespline) two arrays, the axes of a grid.
+
+## Same bits as SciPy
 
 Every coefficient, value, derivative and integral has the bits SciPy 1.18 gives on Linux x86_64,
 so a test can compare with SciPy using `==`. The exceptions are
@@ -142,7 +173,7 @@ p(t) = c[0, i] * s**(k - 1) + c[1, i] * s**(k - 2) + ... + c[k - 1, i]
 
 | Method | Result |
 | --- | --- |
-| `p(t, nu=0, extrapolate=None)` | The polynomial's `nu`-th derivative at `t` |
+| `p(t, nu=0, extrapolate=None)` | The polynomial's `nu`-th derivative at `t`, a number or an array |
 | `p.derivative(nu=1)` | The `nu`-th derivative, a `PPoly` of order `k - nu` |
 | `p.antiderivative(nu=1)` | The `nu`-th antiderivative, a `PPoly` of order `k + nu`, zero at `x[0]` and continuous |
 | `p.integrate(a, b, extrapolate=None)` | The integral from `a` to `b`, negative when `b < a` |
@@ -163,7 +194,7 @@ S(x) = c[0] * B[0](x) + c[1] * B[1](x) + ... + c[n - 1] * B[n - 1](x)
 
 The spline lives on `[t[k], t[n]]`; the `k` knots at each end beyond that only shape the end
 pieces. At any `x` only `k + 1` of the B-splines are not zero, and de Boor's recursion finds
-them in about `k * k` operations, so a call costs that plus a walk along the knots. Where
+them in about `k * k` operations, so a call costs that plus a bisection of the knots. Where
 `PPoly` holds every polynomial's coefficients, a `BSpline` holds one number a knot, and moving
 one coefficient changes the curve over only `k + 1` intervals.
 
@@ -173,7 +204,7 @@ Its fields are `t`, `c`, `k` and `extrapolate`, and its methods are `PPoly`'s:
 
 | Method | Result |
 | --- | --- |
-| `spl(x, nu=0, extrapolate=None)` | The spline's `nu`-th derivative at `x`; 0 for `nu > k` |
+| `spl(x, nu=0, extrapolate=None)` | The spline's `nu`-th derivative at `x`, a number or an array; 0 for `nu > k` |
 | `spl.derivative(nu=1)` | The `nu`-th derivative, a `BSpline` of degree `k - nu` with two knots fewer for each order |
 | `spl.antiderivative(nu=1)` | The `nu`-th antiderivative, a `BSpline` of degree `k + nu`, zero at `t[k]` |
 | `spl.integrate(a, b, extrapolate=None)` | The integral from `a` to `b`, negative when `b < a` |
@@ -310,7 +341,7 @@ def main():
 ## `interp1d`
 
 `interp1d(x, y)` builds SciPy's legacy 1-D interpolator across linear, nearest, step and spline
-kinds, called on one `f64` as `f(x_new)`. It copies `x` and `y` and sorts them stably with
+kinds, called on one `f64` or an array of them as `f(x_new)`. It copies `x` and `y` and sorts them stably with
 `x.argsort()` (placing `NaN` last) unless `assume_sorted=True`.
 
 | `kind` | What it builds |
@@ -403,9 +434,9 @@ FITPACK's splines have [their own list](fitpack-splines.md#input-that-does-not-f
 
 ## Differences from SciPy
 
-- A call takes one `f64` and gives one `f64`. SciPy also takes an array and gives an array, and
-  gives a 0-d array for one number. Calling on an array waits for functions that apply element
-  by element (idea I.61).
+- A call takes one `f64`, and gives one `f64` where SciPy gives a 0-d array, or an
+  `Array[f64, 1]`, and gives an array as long. SciPy also takes arrays of more dimensions:
+  reshape them first, `cs(image.reshape((image.size,)))`.
 - `y` has one dimension, so one spline interpolates one quantity.
 - `bc_type` takes its four names. SciPy's `((order, value), (order, value))` form, which sets a
   first or second derivative at each end, waits for strings in unions.
@@ -437,8 +468,8 @@ FITPACK's splines have [their own list](fitpack-splines.md#input-that-does-not-f
   invalid string `fill_value` (SciPy converts lazily on out-of-bounds calls and wraps the value
   in `np.str_(...)`).
 - `RectBivariateSpline` takes `bbox: list[f64] = []` without per-element `None`, only supports
-  interpolating fits (`s = 0.0`, panicking on `s > 0.0`), exposes scalar `__call__` (array
-  `__call__` is not available yet; use overloaded `ev` on 1-D or 2-D arrays or loop), defers
+  interpolating fits (`s = 0.0`, panicking on `s > 0.0`), refuses `grid=False` on arrays, which
+  is `ev(x, y)`, defers
   `partial_derivative` (idea I.513), and clamps out-of-domain points to the knot domain as
   SciPy's C `fpbisp` does. See [FITPACK splines](fitpack-splines.md#differences-from-scipy).
 - FITPACK's splines have [their own differences](fitpack-splines.md#differences-from-scipy).
