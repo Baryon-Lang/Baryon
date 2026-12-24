@@ -1115,6 +1115,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`next(it, default)`**, which gives the default at the end of an iterator, and
   `next((s for s in stars if s.hot), None)`, the first value that passes a test
   ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
+- `min`, `max`, `sum`, `any` and `all` take whatever a `for` loop goes over: `max(d.values())`,
+  `max(d, key=f)`, `sum(range(n))`, `min(text)`. So do `list` and `sorted` of an iterator class;
+  `dict(zip(names, values))` makes a `dict`, and `zip(xs, ys, strict=True)` panics when the lengths
+  differ ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.123).
 
 ### Changed
 

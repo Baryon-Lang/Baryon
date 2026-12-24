@@ -24,6 +24,10 @@ impl<'db> Body<'db> {
     /// The type of a call, after checking its arguments. `expected` is the type the context
     /// needs, which gives `Array.zeros(n)` its element type.
     pub(super) fn call(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        let listed = self.listed.contains(&node);
+        if let Some(list) = listed.then(|| self.walked_call(node)).flatten() {
+            return list;
+        }
         let arguments = self.arguments(node);
         let Some(function) = self.tree.child(node, Role::Function) else {
             return self.untyped(&arguments);
